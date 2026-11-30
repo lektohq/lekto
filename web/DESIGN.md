@@ -376,7 +376,8 @@ shown (`aria-current="page"`, selected and bolder), the lenses on a phone. Its v
 | `selected` | What is chosen: active filters, a toggle that is on (`bg-panel`, text `brand`, a 1 px edge `primary/45`) |
 | `add`      | The dashed "+ Gruppe" / "+ Thema" / "+ Name" that opens a picker                                         |
 
-Tags and topics in their colours (`chipLook()`) are `TagChip`, drawn in the same shape. The colours of the tags
+Tags and topics in their colours (`chipLook()`) are `TagChip`, drawn in the same shape; a closed tag
+(see [Closed tags](#closed-tags)) is a `TagChip` with `closed`, without its colour. The colours of the tags
 belong to the tags: a mark of another kind is a `Badge`. What a signal said about a value
 (`CandidateSources`, the options of `FilingBox`) is a `Chip size="sm"`: `selected` where it counts,
 `neutral` where the signal was not sure (Tobi, 09.11.2026). A count that is no state (the facts
@@ -1110,6 +1111,26 @@ each document once.
   titles (a tab of one group), the phone keeps the badge.
 - **Nothing is decided in the list:** no candidates to pick, no confirming many at once; the
   row opens the document (Tobi, 30.11.2026). "Als gesehen markieren" stays.
+
+### Closed tags
+
+A document tag can be closed (Tobi, 30.11.2026): a season or a project that is over ("Steuer
+2025"). It stays on its documents, in the search and in the rules, but Lekto no longer proposes
+it, and the UI hides it everywhere but in the document view and the master data. A tag below a
+closed one counts as closed.
+
+- **Hidden:** in the chips of cards and rows (in its place stands its nearest ancestor that is
+  neither hidden nor closed, as for a tag not shown on documents; nothing without one), in every
+  choice to set a tag (`TagPicker` does not offer it; a search that finds only closed tags says
+  so in a line), in filters, facets and the lens editor.
+- **Document view:** the document's closed tags stand after its open ones, as `TagChip` with
+  `closed`: the `muted` ground and text, a hairline in `border`, its icon kept, none of its
+  colour; the tooltip names its path and "abgeschlossen". It can be removed, not added again.
+- **Master data:** in the tree of the Tags tab at its place, the name muted, a `Badge` `muted`
+  "Abgeschlossen" beside it and "seit 30.11.2026" below; the count of its documents stays the
+  link to the documents list filtered by it. The tag dialog closes and opens it with the switch
+  "Abgeschlossen" (document tags only), saved with "Speichern"; while it is closed, "Automatisch
+  setzen" stands disabled with its reason.
 
 ### System page
 
