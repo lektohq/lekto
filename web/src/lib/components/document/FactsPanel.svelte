@@ -15,12 +15,13 @@
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import { copyText } from '#lib/clipboard.ts';
+	import ChoiceCard from '#lib/components/ChoiceCard.svelte';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
 	import CodeThumb from '#lib/components/document/CodeThumb.svelte';
 	import FactAdd from '#lib/components/document/FactAdd.svelte';
 	import FactDecide from '#lib/components/document/FactDecide.svelte';
 	import SourceChip from '#lib/components/document/SourceChip.svelte';
-	import Select from '#lib/components/Select.svelte';
+	import SearchSelect from '#lib/components/SearchSelect.svelte';
 	import TagPicker from '#lib/components/TagPicker.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { reportError } from '#lib/errors.ts';
@@ -53,7 +54,6 @@
 	import { phone } from '#lib/phone.svelte.ts';
 	import { ofScope, pathLabel } from '#lib/tags.ts';
 	import { cn } from '#lib/utils.ts';
-	import { Choice } from '#lib/components/ui/choice/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import Eyebrow from '#lib/components/page/Eyebrow.svelte';
@@ -499,31 +499,33 @@
 					void attach(identifier);
 				}}
 			>
-				<span class="text-sm font-medium">
+				<span id="facts-attach-title" class="text-sm font-medium">
 					{m.facts_attach_title({ kind: kindLabel(identifier.kind) })}
 				</span>
-				{#if facts.contact_id}
-					<Choice type="radio" name="attach-target" value="document" bind:group={target}>
-						<span class="flex flex-col">
-							<span class="inline-flex items-center gap-1.5">
+				<!-- Where the identifier goes, as cards (web/DESIGN.md, "Checkboxes, radios, switches"). -->
+				<div role="radiogroup" aria-labelledby="facts-attach-title" class="flex flex-col gap-2">
+					{#if facts.contact_id}
+						<ChoiceCard name="attach-target" value="document" bind:group={target}>
+							<span class="inline-flex items-center gap-1.5 text-sm font-medium">
 								<ContactAvatar contact={contactOf(facts.contact_id) ?? { name: '…' }} size="xs" />
 								{documentContact}
 							</span>
-							<span class="text-xs text-muted-foreground">{m.facts_attach_document_contact()}</span>
-						</span>
-					</Choice>
-				{/if}
-				<Choice type="radio" name="attach-target" value="other" bind:group={target}>
-					{m.facts_attach_other()}
-				</Choice>
+							<span class="text-xs text-muted-foreground">
+								{m.facts_attach_document_contact()}
+							</span>
+						</ChoiceCard>
+					{/if}
+					<ChoiceCard name="attach-target" value="other" bind:group={target}>
+						<span class="text-sm font-medium">{m.facts_attach_other()}</span>
+					</ChoiceCard>
+				</div>
 				{#if target === 'other'}
-					<Select
+					<SearchSelect
 						bind:value={other}
+						options={contacts.map((contact) => ({ value: contact.id, label: contact.name }))}
+						title={m.facts_attach_pick()}
+						placeholder={m.facts_attach_pick()}
 						aria-label={m.facts_attach_other()}
-						options={[
-							{ value: '', label: m.facts_attach_pick() },
-							...contacts.map((contact) => ({ value: contact.id, label: contact.name }))
-						]}
 					/>
 				{/if}
 				{#if attachTopics.length > 0}

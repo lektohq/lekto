@@ -318,8 +318,10 @@ divider.
   phone the system's native picker.
 - **`SearchSelect`** (one of many by searching: contact, document type), looking like a
   `Select`, wherever one is chosen: a document, many documents, a mailbox's and a mail rule's type
-  of the mail text, a rule's action and the value of its condition (Tobi, 05.11.2026). Without
-  `noneLabel` where a value must be chosen (a rule's contact or type). A `PickerShell`: a popover on desktop; on the phone a sheet from the bottom named by
+  of the mail text, a rule's action and the value of its condition (Tobi, 05.11.2026); the
+  contact of a user's identifier and the other contact an identifier of the facts goes to (Tobi,
+  30.11.2026). A contact is never chosen from a `Select`; `design-system.test.ts` enforces it.
+  Without `noneLabel` where a value must be chosen (a rule's contact or type). A `PickerShell`: a popover on desktop; on the phone a sheet from the bottom named by
   its `title` ("Kontakt wählen"), with a close button and rows of 48 px; a choice closes it
   (Tobi, 28.10.2026). Admins can create from the search (`CreateOffer`).
 - **`SearchField`**: every search input, in pickers, lists and pages alike; no other `type="search"`.
@@ -361,8 +363,8 @@ divider.
   `no-raw-choice.test.ts` enforces it.
 - **`ChoiceCard`**: one answer of a choice among a few as a card, the radio at its start, what
   the answer is and does beside it (the kind of a new tag, the types a field applies to, where a
-  document goes). `rounded-xl`, `p-3`; chosen, `border-primary` and `bg-panel`, a border, no ring
-  (Tobi, 09.11.2026). A lone radio (`ChoiceBox type="radio"`) stands only in it.
+  document goes, the contact an identifier of the facts goes to). `rounded-xl`, `p-3`; chosen,
+  `border-primary` and `bg-panel`, a border, no ring (Tobi, 09.11.2026). A lone radio (`ChoiceBox type="radio"`) stands only in it.
 - **`Switch`**: a setting that stays on or off (a rule active, a webhook active, a field set by
   hand only). Outside a form it takes effect at once; in a dialog or form it takes effect with
   its save and stands as a switch row ("Fields"). A switch is never shown together with a badge
@@ -1809,8 +1811,9 @@ LayerChart stand here without one: no rule reaches into a shadow root or `app.cs
     `flush` card outside the exceptions ("Spacing and layout"); the owl (`Mascot`, `EmptyNote` with `mascot`) only at its
     places ("Logo and owl"); a dashed box of muted words, and a paragraph of muted words for a card or list with nothing in it, only as `EmptyNote` ("States"); an inline
     style and a colour as a value only in the files of "Exceptions"; a lone
-    radio only in `ChoiceCard` ("Checkboxes, radios, switches"); a described switch only as
-    `SwitchRow`, its line short ("Fields"); a pill of a chip only as `Chip` or `TagChip` ("Chips"); the phone's editor bar only in `PhoneEditorBar` ("Dialogs, sheets,
+    radio only in `ChoiceCard` ("Checkboxes, radios, switches"); a contact chosen by searching,
+    never from a `Select`, a described switch only as `SwitchRow`, its line short ("Fields"); a
+    pill of a chip only as `Chip` or `TagChip` ("Chips"); the phone's editor bar only in `PhoneEditorBar` ("Dialogs, sheets,
     editors"); every action of a selection bar with its icon ("Lists"); spins, pulses and
     turns only `motion-safe` ("Motion"); a sticky element only
     below the header at its offsets ("Sticky heads"); every page frame

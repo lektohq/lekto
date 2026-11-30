@@ -4,10 +4,10 @@
 // through `IconButton`, one way to view a document (the Beam), toggle chips only where each
 // toggles on its own, one order on the master data tabs, tooltips through `ui/tooltip`, a run's
 // progress in the selection bar, fields in the API's order, short lines under fields, a document's
-// pages through `DocumentPages`, a topic chosen through the tag picker, a described switch as
-// `SwitchRow`, one height for fields, dates and times through `DateInput`, "Abbrechen" before the
-// primary action, the owl only at its places. An exception needs its line in DESIGN.md
-// ("Exceptions") and here; the lists of exceptions may only shrink.
+// pages through `DocumentPages`, a topic chosen through the tag picker, a contact by searching, a
+// described switch as `SwitchRow`, one height for fields, dates and times through `DateInput`,
+// "Abbrechen" before the primary action, the owl only at its places. An exception needs its line
+// in DESIGN.md ("Exceptions") and here; the lists of exceptions may only shrink.
 import { describe, expect, it } from 'vitest';
 import de from '../messages/de.json';
 import en from '../messages/en.json';
@@ -709,6 +709,14 @@ describe('the design system (web/DESIGN.md)', () => {
 				}
 				return null;
 			})
+		).toEqual([]);
+	});
+
+	it('chooses a contact by searching, never from a plain Select', () => {
+		// One of many by searching (DESIGN.md, "Fields"): a select of contacts names them in its
+		// label, its options or the variables that hold them.
+		expect(
+			offenders((source) => tags(source, 'Select').find((tag) => /contact/i.test(tag)) ?? null)
 		).toEqual([]);
 	});
 

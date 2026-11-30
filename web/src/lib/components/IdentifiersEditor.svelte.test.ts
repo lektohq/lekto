@@ -15,6 +15,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { calls, fakeApi } from '#lib/testing/api.ts';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
+import { choose, selectedValue } from '#lib/testing/select.ts';
 import IdentifiersEditor from './IdentifiersEditor.svelte';
 
 vi.mock('$app/navigation', () => import('#lib/testing/app-navigation.ts'));
@@ -234,7 +235,12 @@ describe('IdentifiersEditor, a user’s identifiers at contacts', () => {
 		await user.click(screen.getByRole('button', { name: m.identifier_add_short() }));
 		expect(props.rows).toHaveLength(5);
 		expect(group(m.number_contact_none()).getAttribute('aria-expanded')).toBe('true');
-		expect(screen.getByLabelText(m.number_contact())).toBeTruthy();
+		// Its contact is one of many: found by searching (web/DESIGN.md, "Fields").
+		const contact = screen.getByLabelText(m.number_contact());
+		expect(contact.textContent).toContain(m.number_contact_choose());
+		await choose(user, contact, 'utility');
+		expect(props.rows[4].contact_id).toBe('utility');
+		expect(selectedValue(screen.getByLabelText(m.number_contact()))).toBe('utility');
 	});
 });
 
