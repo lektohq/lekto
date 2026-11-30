@@ -130,6 +130,13 @@
 	const isTopic = $derived(kind === 'topic');
 	// Closing is for a document tag that exists.
 	const closable = $derived(kind === 'document' && initial !== null);
+	// Closed with the tag above it (a branch closes with its tag): the switch stands on and
+	// fixed, the tag opens with the one above it or under another parent.
+	const closedWithParent = $derived(
+		closable && tags.some((tag) => tag.id === parentId && tag.closed)
+	);
+	// Closed either way, the classification leaves it alone.
+	const resting = $derived(closable && (closed || closedWithParent));
 	// The topics a contact enables; its identifiers point to one of them.
 	const enabledTopics = $derived(
 		ofScope(tags, 'topic').filter((topic) => topicIds.includes(topic.id))
@@ -375,13 +382,13 @@
 				<SwitchRow
 					bind:checked={manual}
 					label={m.tag_assignment_manual()}
-					line={closable && closed
+					line={resting
 						? m.tag_closed_assignment()
 						: isTopic
 							? m.topic_manual_line()
 							: m.tag_manual_line()}
 					hint={isTopic ? m.topic_assignment_hint() : m.tag_assignment_hint()}
-					disabled={closable && closed}
+					disabled={resting}
 				/>
 			{/if}
 			<SwitchRow
@@ -400,10 +407,11 @@
 			/>
 			{#if closable}
 				<SwitchRow
-					bind:checked={closed}
+					bind:checked={() => closed || closedWithParent, (next) => (closed = next)}
 					label={m.tag_closed()}
-					line={m.tag_closed_line()}
+					line={closedWithParent ? m.tag_closed_with_parent_line() : m.tag_closed_line()}
 					hint={m.tag_closed_hint()}
+					disabled={closedWithParent}
 				/>
 			{/if}
 			<div

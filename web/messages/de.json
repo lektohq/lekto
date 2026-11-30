@@ -1147,6 +1147,7 @@
 	"topic_shown_line": "Sonst steht dort das nächste gezeigte Thema darüber.",
 	"tag_group_shown_line": "Sonst steht dort die nächste gezeigte Gruppe darüber.",
 	"tag_closed_line": "Nur noch im Dokument und hier gezeigt, nicht vorgeschlagen.",
+	"tag_closed_with_parent_line": "Mit dem Tag darüber abgeschlossen.",
 	"tag_shown": "Am Dokument zeigen",
 	"tag_shown_hint": "Filter, Suche, Regeln und Templates sehen ihn auch ausgeblendet.",
 	"topic_shown_hint": "Filter, Suche, Regeln und Templates sehen es auch ausgeblendet.",

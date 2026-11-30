@@ -1146,7 +1146,10 @@ closed one counts as closed.
   "Abgeschlossen" beside it and "seit 30.11.2026" below; the count of its documents stays the
   link to the documents list filtered by it. The tag dialog closes and opens it with the switch
   "Abgeschlossen" (document tags only), saved with "Speichern"; while it is closed, the switch
-  "Nur von Hand" stands disabled, its line the reason.
+  "Nur von Hand" stands disabled, its line the reason. A tag closed with the tag above it shows
+  the switch "Abgeschlossen" on and disabled, its line "Mit dem Tag darüber abgeschlossen."
+  (Tobi, 30.11.2026): it opens with that tag or under another parent, and the switch follows
+  the parent chosen in the dialog.
 
 ### System page
 
