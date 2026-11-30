@@ -318,13 +318,13 @@
 								<Table.Head>{dueColumn}</Table.Head>
 								<Table.Head class={NUMBER}>{m.jobs_col_attempts()}</Table.Head>
 								<Table.Head class={NUMBER}>{m.jobs_col_wait_time()}</Table.Head>
-								<Table.Head class={cn(NUMBER, !anyRetry && 'pr-0')}
-									>{m.jobs_col_run_time()}</Table.Head
-								>
+								<Table.Head class={cn(NUMBER, !anyRetry && 'pr-0')}>
+									{m.jobs_col_run_time()}
+								</Table.Head>
 								{#if anyRetry}
-									<Table.Head class="pr-0"
-										><span class="sr-only">{m.jobs_col_actions()}</span></Table.Head
-									>
+									<Table.Head class="pr-0">
+										<span class="sr-only">{m.jobs_col_actions()}</span>
+									</Table.Head>
 								{/if}
 							</Table.Row>
 						</Table.Header>
@@ -362,15 +362,16 @@
 											<span class="text-muted-foreground">–</span>
 										{/if}
 									</Table.Cell>
-									<Table.Cell class="text-muted-foreground tabular-nums"
-										>{jobDue(job, now)}</Table.Cell
-									>
+									<Table.Cell class="text-muted-foreground tabular-nums">
+										{jobDue(job, now)}
+									</Table.Cell>
 									<Table.Cell class={NUMBER}>{formatNumber(job.attempts)}</Table.Cell>
-									<Table.Cell class={cn(NUMBER, 'text-muted-foreground')}
-										>{jobWait(job, now)}</Table.Cell
-									>
-									<Table.Cell class={cn(NUMBER, !anyRetry && 'pr-0')}>{jobRun(job, now)}</Table.Cell
-									>
+									<Table.Cell class={cn(NUMBER, 'text-muted-foreground')}>
+										{jobWait(job, now)}
+									</Table.Cell>
+									<Table.Cell class={cn(NUMBER, !anyRetry && 'pr-0')}>
+										{jobRun(job, now)}
+									</Table.Cell>
 									{#if anyRetry}
 										<Table.Cell class="w-px py-1 pr-0 text-right">
 											{#if job.retry}
@@ -421,8 +422,9 @@
 					<SectionTitle
 						size="card"
 						tip={{ name: m.jobs_durations_title(), text: m.jobs_durations_info() }}
-						>{m.jobs_durations_title()}</SectionTitle
 					>
+						{m.jobs_durations_title()}
+					</SectionTitle>
 					<span class="text-meta text-muted-foreground">
 						{m.jobs_kept_since({ date: keptSince })}
 					</span>
@@ -449,9 +451,9 @@
 										<Table.Cell class={cn(NUMBER, 'text-muted-foreground')}>
 											{formatDuration(item.wait_median_ms / 1000)}
 										</Table.Cell>
-										<Table.Cell class={NUMBER}
-											>{formatDuration(item.run_median_ms / 1000)}</Table.Cell
-										>
+										<Table.Cell class={NUMBER}>
+											{formatDuration(item.run_median_ms / 1000)}
+										</Table.Cell>
 										<Table.Cell class={cn(NUMBER, 'pr-0 text-muted-foreground')}>
 											{formatDuration(item.run_p90_ms / 1000)}
 										</Table.Cell>

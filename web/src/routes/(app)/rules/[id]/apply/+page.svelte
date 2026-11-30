@@ -335,11 +335,11 @@
 	}
 </script>
 
-<svelte:head
-	><title
+<svelte:head>
+	<title
 		>{rule ? m.rule_apply_title({ name: rule.name }) : m.rule_apply_generic()} · {m.app_name()}</title
-	></svelte:head
->
+	>
+</svelte:head>
 
 {#snippet switcher()}
 	<RuleSwitch

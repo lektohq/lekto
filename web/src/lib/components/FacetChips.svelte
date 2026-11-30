@@ -73,9 +73,9 @@
 						{#snippet icon()}
 							{#if item.icon}<LucideIcon name={item.icon} class="size-3 shrink-0" />{/if}
 						{/snippet}
-						{item.label}{#if item.count !== null}<span class="ml-1 tabular-nums opacity-70"
-								>{formatNumber(item.count)}</span
-							>{/if}
+						{item.label}{#if item.count !== null}<span class="ml-1 tabular-nums opacity-70">
+								{formatNumber(item.count)}
+							</span>{/if}
 					</Chip>
 				{:else}
 					<TagChip

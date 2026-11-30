@@ -275,9 +275,9 @@
 			{/each}
 		</div>
 		<div class="flex items-center gap-2">
-			<span id="automation-period" class="text-meta text-muted-foreground"
-				>{m.automation_period()}</span
-			>
+			<span id="automation-period" class="text-meta text-muted-foreground">
+				{m.automation_period()}
+			</span>
 			<Segmented
 				size="sm"
 				labelledby="automation-period"
@@ -302,8 +302,9 @@
 					<SectionTitle
 						size="card"
 						tip={{ name: m.automation_first_title(), text: m.automation_first_info() }}
-						>{m.automation_first_title()}</SectionTitle
 					>
+						{m.automation_first_title()}
+					</SectionTitle>
 					<span class="text-meta text-muted-foreground">{scope}</span>
 				</div>
 				{#if total === 0}
@@ -348,8 +349,9 @@
 				<SectionTitle
 					size="card"
 					tip={{ name: m.automation_duration_title(), text: m.automation_duration_info() }}
-					>{m.automation_duration_title()}</SectionTitle
 				>
+					{m.automation_duration_title()}
+				</SectionTitle>
 				<span class="text-meta text-muted-foreground">{m.automation_duration_hint()}</span>
 				<div class="mt-4 flex items-baseline gap-2">
 					<span class="text-figure tabular-nums">
@@ -377,8 +379,9 @@
 					<SectionTitle
 						size="card"
 						tip={{ name: m.automation_flow_title(), text: m.automation_flow_info() }}
-						>{m.automation_flow_title()}</SectionTitle
 					>
+						{m.automation_flow_title()}
+					</SectionTitle>
 					<span class="text-meta text-muted-foreground">{m.automation_flow_hint()}</span>
 				</div>
 				<div class="mt-4 flex flex-col gap-4">
@@ -413,8 +416,9 @@
 				<SectionTitle
 					size="card"
 					tip={{ name: m.automation_months_title(), text: m.automation_months_info() }}
-					>{m.automation_months_title()}</SectionTitle
 				>
+					{m.automation_months_title()}
+				</SectionTitle>
 				<span class="text-meta text-muted-foreground">
 					{#if shares.length > 1}
 						{m.automation_months_share({
@@ -463,8 +467,9 @@
 				<SectionTitle
 					size="card"
 					tip={{ name: m.automation_hits_title(), text: m.automation_hits_info() }}
-					>{m.automation_hits_title()}</SectionTitle
 				>
+					{m.automation_hits_title()}
+				</SectionTitle>
 				<span class="text-meta text-muted-foreground">{m.automation_hits_hint()}</span>
 			</div>
 			<p class="mt-2 max-w-3xl text-meta text-muted-foreground">
@@ -611,8 +616,9 @@
 					<SectionTitle
 						size="card"
 						tip={{ name: m.automation_steps_title(), text: m.automation_steps_info() }}
-						>{m.automation_steps_title()}</SectionTitle
 					>
+						{m.automation_steps_title()}
+					</SectionTitle>
 					<span class="text-meta text-muted-foreground">{m.automation_steps_hint()}</span>
 				</div>
 				<div class="mt-3 flex flex-wrap gap-x-[18px] gap-y-2 text-meta text-muted-foreground">
@@ -649,9 +655,9 @@
 							</div>
 							<span class="text-right text-meta whitespace-nowrap tabular-nums">
 								{duration(step.median_ms)}
-								<span class="text-muted-foreground"
-									>{m.automation_step_p90({ duration: duration(step.p90_ms) })}</span
-								>
+								<span class="text-muted-foreground">
+									{m.automation_step_p90({ duration: duration(step.p90_ms) })}
+								</span>
 							</span>
 						</div>
 					{/each}

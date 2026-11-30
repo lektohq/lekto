@@ -264,8 +264,9 @@
 						{m.template_missing({ title: reference.title, value: preview.missing })}
 					</span>
 				{:else if preview?.rendered !== undefined && preview?.rendered !== null}
-					<span class="text-muted-foreground">{m.template_preview({ title: reference.title })}</span
-					>
+					<span class="text-muted-foreground">
+						{m.template_preview({ title: reference.title })}
+					</span>
 					{#if purpose === 'webhook'}
 						<pre
 							class="mt-1 max-h-48 overflow-auto rounded-lg border bg-secondary p-2 font-mono text-xs whitespace-pre-wrap">{preview.rendered}</pre>

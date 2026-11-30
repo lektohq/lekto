@@ -196,8 +196,10 @@
 								tip={{
 									name: m.classifier_model_title({ number: model.number }),
 									text: m.classifier_model_info()
-								}}>{m.classifier_model_title({ number: model.number })}</SectionTitle
+								}}
 							>
+								{m.classifier_model_title({ number: model.number })}
+							</SectionTitle>
 							<span class="text-meta text-muted-foreground">
 								{model.examples_until
 									? m.classifier_model_trained_until({
@@ -219,8 +221,9 @@
 							<SectionTitle
 								size="card"
 								tip={{ name: m.classifier_no_model(), text: m.classifier_model_info() }}
-								>{m.classifier_no_model()}</SectionTitle
 							>
+								{m.classifier_no_model()}
+							</SectionTitle>
 						{/if}
 					</div>
 					{#if session.isAdmin}
@@ -277,8 +280,9 @@
 				<SectionTitle
 					size="card"
 					tip={{ name: m.classifier_next_title(), text: m.classifier_next_info() }}
-					>{m.classifier_next_title()}</SectionTitle
 				>
+					{m.classifier_next_title()}
+				</SectionTitle>
 				<div class="flex items-baseline gap-2">
 					<span class="text-figure tabular-nums">
 						{formatNumber(done)}
@@ -322,8 +326,9 @@
 				<SectionTitle
 					size="card"
 					tip={{ name: m.classifier_history_title(), text: m.classifier_history_info() }}
-					>{m.classifier_history_title()}</SectionTitle
 				>
+					{m.classifier_history_title()}
+				</SectionTitle>
 				<span class="text-meta text-muted-foreground">{m.classifier_history_hint()}</span>
 			</div>
 			{#if measured.length < 2}
@@ -403,8 +408,9 @@
 				<SectionTitle
 					size="card"
 					tip={{ name: m.classifier_signals_title(), text: m.classifier_signals_info() }}
-					>{m.classifier_signals_title()}</SectionTitle
 				>
+					{m.classifier_signals_title()}
+				</SectionTitle>
 				<span class="text-meta text-muted-foreground">{m.classifier_signals_hint()}</span>
 			</div>
 			{#if !anySignal}

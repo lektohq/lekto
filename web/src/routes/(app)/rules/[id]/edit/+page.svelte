@@ -105,11 +105,11 @@
 	}
 </script>
 
-<svelte:head
-	><title
+<svelte:head>
+	<title
 		>{rule ? m.rule_edit_title({ name: rule.name }) : m.rule_edit_generic()} · {m.app_name()}</title
-	></svelte:head
->
+	>
+</svelte:head>
 
 <UnsavedGuard dirty={changed && !leaving} />
 

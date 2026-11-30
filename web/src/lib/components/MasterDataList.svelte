@@ -214,8 +214,10 @@
 			<Chip
 				variant="selected"
 				removeLabel={m.master_filter_remove({ name: label })}
-				onremove={() => goto(`?tab=${kind}`, { reset: false })}>{label}</Chip
+				onremove={() => goto(`?tab=${kind}`, { reset: false })}
 			>
+				{label}
+			</Chip>
 		</div>
 	{/if}
 	<PanelState
@@ -317,7 +319,8 @@
 <!-- Facts in a line, a dot between them (a comma to a screen reader). -->
 {#snippet line(facts: Fact[])}
 	{#each facts as fact, index (index)}
-		{#if index > 0}<span class="sr-only">, </span><span class="px-1.5" aria-hidden="true">·</span
-			>{/if}<span title={fact.title}>{fact.text}</span>
+		{#if index > 0}<span class="sr-only">, </span><span class="px-1.5" aria-hidden="true">
+				·
+			</span>{/if}<span title={fact.title}>{fact.text}</span>
 	{/each}
 {/snippet}

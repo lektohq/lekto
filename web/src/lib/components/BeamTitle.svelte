@@ -42,7 +42,9 @@
 	onclick={onview}
 >
 	<ScanEye class="size-4 shrink-0" aria-hidden="true" />
-	<span class={cn('truncate underline-offset-2 group-hover:underline', mono && 'font-mono text-sm')}
-		>{title}</span
+	<span
+		class={cn('truncate underline-offset-2 group-hover:underline', mono && 'font-mono text-sm')}
 	>
+		{title}
+	</span>
 </button>

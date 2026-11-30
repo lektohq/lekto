@@ -54,7 +54,8 @@
 			aria-describedby={errors.priority ? `${prefix}-priority-error` : undefined}
 		/>
 		<Field.Description>{m.rule_priority_hint()}</Field.Description>
-		{#if errors.priority}<Field.Error id={`${prefix}-priority-error`}>{errors.priority}</Field.Error
-			>{/if}
+		{#if errors.priority}<Field.Error id={`${prefix}-priority-error`}>
+				{errors.priority}
+			</Field.Error>{/if}
 	</Field.Field>
 </div>

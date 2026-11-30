@@ -478,8 +478,10 @@
 											size="inline"
 											class="block h-auto max-w-full justify-start truncate p-0 text-left font-mono text-meta"
 											aria-label={m.open_open({ value })}
-											onclick={() => openItem(item)}>{value}</Button
+											onclick={() => openItem(item)}
 										>
+											{value}
+										</Button>
 									</span>
 								</Table.Cell>
 								<Table.Cell>
@@ -492,11 +494,14 @@
 												class={cn(
 													'truncate text-sm',
 													item.contacts.length > 1 && 'text-muted-foreground'
-												)}>{contactText(item)}</span
+												)}
 											>
+												{contactText(item)}
+											</span>
 											{#if item.source === 'suggested'}
-												<span class="truncate text-xs text-muted-foreground">{whereText(item)}</span
-												>
+												<span class="truncate text-xs text-muted-foreground">
+													{whereText(item)}
+												</span>
 											{/if}
 										</span>
 									</span>
@@ -505,8 +510,10 @@
 									<span class="flex flex-col items-start">
 										<a
 											class="inline-flex min-h-6 items-center text-sm text-brand tabular-nums hover:underline"
-											href={documentsHref(item)}>{documentsText(item.documents)}</a
+											href={documentsHref(item)}
 										>
+											{documentsText(item.documents)}
+										</a>
 										{#if item.last}
 											<span class="text-xs text-muted-foreground">
 												{m.open_last({ date: formatDate(item.last) })}

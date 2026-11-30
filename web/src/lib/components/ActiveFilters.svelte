@@ -167,8 +167,10 @@
 				<Chip
 					variant={chip.shape === 'outline' ? 'outline' : 'selected'}
 					onremove={readonly ? undefined : () => onchange?.({ ...filters, ...chip.without })}
-					removeLabel={chip.label}>{chip.name}</Chip
+					removeLabel={chip.label}
 				>
+					{chip.name}
+				</Chip>
 			{/if}
 		{/each}
 		{#if !readonly && isFiltered(filters)}

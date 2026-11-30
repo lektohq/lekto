@@ -109,8 +109,10 @@
 							<button
 								type="button"
 								class="truncate text-left font-medium after:absolute after:inset-0 hover:underline"
-								onclick={() => (managing = user.id)}>{userLabel(user)}</button
+								onclick={() => (managing = user.id)}
 							>
+								{userLabel(user)}
+							</button>
 							<Badge variant={user.active ? 'green' : 'muted'}>
 								{#if user.active}<Check aria-hidden="true" />{/if}
 								{user.active ? m.user_active() : m.user_inactive()}

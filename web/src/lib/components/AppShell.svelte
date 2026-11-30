@@ -150,8 +150,9 @@
 <a
 	href="#main"
 	class="sr-only z-50 rounded-xl bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
-	>{m.skip_to_content()}</a
 >
+	{m.skip_to_content()}
+</a>
 
 <!-- A page that needs the room (the document view) marks itself `data-wide`: from the desktop
 	width on it fills the window, and only its own areas scroll. One that only needs the width
@@ -163,14 +164,14 @@
 		<!-- Narrower gaps on a phone, and a little narrower below 380 pixels, so that the wordmark,
 		     the magnifier and the menu fit beside each other down to 360. -->
 		<div class="flex h-16 items-center gap-2 px-4 max-[380px]:px-3 sm:gap-4 sm:px-8 lg:gap-7">
-			<a href={home()} class="relative rounded-md text-lg after:absolute after:-inset-y-1.5"
-				><Logo /></a
-			>
+			<a href={home()} class="relative rounded-md text-lg after:absolute after:-inset-y-1.5">
+				<Logo />
+			</a>
 			<!-- Without a connection (web/DESIGN.md, "App"); the pages say what they cannot load. -->
 			{#if online.current === false}
-				<Badge variant="muted" size="md" role="status"
-					><WifiOff aria-hidden="true" />{m.offline()}</Badge
-				>
+				<Badge variant="muted" size="md" role="status">
+					<WifiOff aria-hidden="true" />{m.offline()}
+				</Badge>
 			{/if}
 
 			<!-- The menu in the header from lg (web/DESIGN.md, "Navigation"): the work, then

@@ -752,8 +752,9 @@
 					aria-invalid={fieldErrors.title ? true : undefined}
 					aria-describedby={fieldErrors.title ? 'doc-title-error' : undefined}
 				/>
-				{#if fieldErrors.title}<Field.Error id="doc-title-error">{fieldErrors.title}</Field.Error
-					>{/if}
+				{#if fieldErrors.title}<Field.Error id="doc-title-error">
+						{fieldErrors.title}
+					</Field.Error>{/if}
 			</FieldShell>
 			<FieldShell
 				key="document_date"
@@ -1028,9 +1029,9 @@
 				<Button type="button" variant="ghost" {busy} onclick={reset}>
 					{m.review_reset()}
 				</Button>
-				<Button type="submit" {busy} disabled={blocked || (filing !== null && spaceTarget === '')}
-					>{m.review_confirm()}</Button
-				>
+				<Button type="submit" {busy} disabled={blocked || (filing !== null && spaceTarget === '')}>
+					{m.review_confirm()}
+				</Button>
 			</div>
 		{:else}
 			<p class="text-sm text-muted-foreground">{m.edit_hint()}</p>

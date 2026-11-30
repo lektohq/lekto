@@ -72,8 +72,10 @@
 		{#snippet end()}
 			<kbd
 				class="rounded-md border bg-card px-1.5 font-mono text-micro leading-5 text-muted-foreground"
-				aria-hidden="true">/</kbd
+				aria-hidden="true"
 			>
+				/
+			</kbd>
 		{/snippet}
 	</SearchField>
 </form>

@@ -102,7 +102,7 @@ services:
     restart: "no"
 
   meilisearch:
-    image: getmeili/meilisearch:v1.56.2
+    image: getmeili/meilisearch:v1.57.0
     environment:
       MEILI_ENV: development
       MEILI_MASTER_KEY: dev-meilisearch-master-key

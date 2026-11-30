@@ -77,8 +77,10 @@
 			<div class="flex min-w-0 flex-col gap-2">
 				<Eyebrow as="h3" class="whitespace-nowrap">
 					{PHASE_LABELS[group.phase]()}{#if phaseDuration(group.steps)}<span
-							class="tracking-normal normal-case">{` · ${phaseDuration(group.steps)}`}</span
-						>{/if}
+							class="tracking-normal normal-case"
+						>
+							{` · ${phaseDuration(group.steps)}`}
+						</span>{/if}
 				</Eyebrow>
 				{#each group.steps as step (step.node)}
 					<StepCard
