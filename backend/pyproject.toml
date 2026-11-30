@@ -50,12 +50,12 @@ lekto = "lekto.composition.__main__:cli"
 
 [dependency-groups]
 dev = [
-    "import-linter==2.16",
+    "import-linter==2.17",
     "mypy==2.4.1",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
     "pytest-xdist==3.8.0",
-    "ruff==0.17.5",
+    "ruff==0.17.6",
     # The migration client's own dependencies (its way to Lekto, its plan), for the flow tests
     # that run it.
     "pylekto==0.9.0",
