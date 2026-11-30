@@ -11,6 +11,10 @@ it; for `DONE_PERIOD` it is done, with how, when and by whom.
 
 `inbox_state` is the rule. The SQL adapter has it in its query language; the core and the
 in-memory adapter use this one.
+
+What is open stands in groups by what the person has to do (`InboxGroup`, Tobi, 30.11.2026;
+`.knowledge/decisions/2026-11-30-inbox-by-question.md`): a yellow document under each question
+it leaves open (`questions`), so once per question; the others under their tab's group.
 """
 
 from collections.abc import Mapping
@@ -18,10 +22,11 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
 
+from lekto.core.domain.classification import CheckField, field_id_of
 from lekto.core.domain.documents import Document
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import UserId
-from lekto.core.domain.pipeline import Lane
+from lekto.core.domain.pipeline import Lane, Outcome
 
 
 class InboxTab(StrEnum):
@@ -158,6 +163,96 @@ def inbox_state(
         seen_via=seen_via,
     )
     return None if done is None else InboxState(InboxTab.DONE, done)
+
+
+class InboxGroup(StrEnum):
+    """What an open document waits for, the groups of the inbox in their order: red first, the
+    questions of a yellow document in the order of the document's details (date, contact, topic,
+    type, fields, space; then the title, a review a rule asks for, and what no field names: a
+    reading without PDF/A, a document changed meanwhile), then processing, then new."""
+
+    INTERVENE = "intervene"
+    DOCUMENT_DATE = "document_date"
+    CONTACT = "contact"
+    TOPIC = "topic"
+    DOCUMENT_TYPE = "document_type"
+    FIELDS = "fields"
+    SPACE = "space"
+    TITLE = "title"
+    REVIEW = "review"
+    OTHER = "other"
+    PROCESSING = "processing"
+    NEW = "new"
+
+    @property
+    def rank(self) -> int:
+        """Its place in the order of the groups, from 0."""
+        return _RANKS[self]
+
+
+_RANKS = {group: rank for rank, group in enumerate(InboxGroup)}
+
+QUESTIONS = (
+    InboxGroup.DOCUMENT_DATE,
+    InboxGroup.CONTACT,
+    InboxGroup.TOPIC,
+    InboxGroup.DOCUMENT_TYPE,
+    InboxGroup.FIELDS,
+    InboxGroup.SPACE,
+    InboxGroup.TITLE,
+    InboxGroup.REVIEW,
+    InboxGroup.OTHER,
+)
+"""The groups of a yellow document: its questions, in their order."""
+
+_BY_CHECK: dict[str, InboxGroup] = {
+    CheckField.DOCUMENT_DATE: InboxGroup.DOCUMENT_DATE,
+    CheckField.CONTACT: InboxGroup.CONTACT,
+    CheckField.TOPIC: InboxGroup.TOPIC,
+    CheckField.DOCUMENT_TYPE: InboxGroup.DOCUMENT_TYPE,
+    CheckField.SPACE: InboxGroup.SPACE,
+    CheckField.TITLE: InboxGroup.TITLE,
+    CheckField.REVIEW: InboxGroup.REVIEW,
+}
+
+
+def question_of(check: str) -> InboxGroup:
+    """The question a check left open asks (a custom field: the fields; one no group names,
+    the tags of an import: other)."""
+    if field_id_of(check) is not None:
+        return InboxGroup.FIELDS
+    return _BY_CHECK.get(check, InboxGroup.OTHER)
+
+
+def questions(document: Document) -> tuple[InboxGroup, ...]:
+    """The questions a yellow document leaves open, in their order: one for each field its
+    uncertain nodes left open (`NodeState.open_fields`), and other for an uncertain node that
+    left none; none for a document that is not yellow."""
+    if document.lane is not Lane.YELLOW:
+        return ()
+    found: set[InboxGroup] = set()
+    for state in document.processing.nodes.values():
+        if state.outcome is not Outcome.UNCERTAIN:
+            continue
+        found.update(question_of(check) for check in state.open_fields)
+        if not state.open_fields:
+            found.add(InboxGroup.OTHER)
+    return tuple(sorted(found or {InboxGroup.OTHER}, key=lambda group: group.rank))
+
+
+def groups(document: Document, tab: InboxTab) -> tuple[InboxGroup, ...]:
+    """The groups the document stands in under `tab`: a yellow one under each of its
+    questions, the others under their tab's group; none under done, which is not grouped."""
+    match tab:
+        case InboxTab.REVIEW:
+            return questions(document)
+        case InboxTab.INTERVENE:
+            return (InboxGroup.INTERVENE,)
+        case InboxTab.PROCESSING:
+            return (InboxGroup.PROCESSING,)
+        case InboxTab.NEW:
+            return (InboxGroup.NEW,)
+    return ()
 
 
 def worst_lane(counts: Mapping[InboxTab, int]) -> Lane | None:

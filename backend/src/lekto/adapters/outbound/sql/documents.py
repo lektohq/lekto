@@ -42,6 +42,7 @@ from lekto.core.domain.ids import (
     TagId,
     UserId,
 )
+from lekto.core.domain.inbox import questions
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import (
     Lane,
@@ -440,9 +441,16 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
                 for field_id, value in entity.fields.items()
             ],
         )
+        await self._insert_many(
+            t.document_questions,
+            [
+                {"document_id": entity.id, "question": question.value}
+                for question in questions(entity)
+            ],
+        )
 
     async def _delete_children(self, ids: list[UUID]) -> None:
-        for table in (t.document_tags, t.document_fields):
+        for table in (t.document_tags, t.document_fields, t.document_questions):
             await self._tx.write(delete(table).where(table.c.document_id.in_(ids)))
 
 
@@ -560,7 +568,7 @@ def _node_run(row: Row[Any]) -> NodeRun:
 
 
 def _node_json(state: NodeState) -> dict[str, Any]:
-    data = {
+    data: dict[str, Any] = {
         "status": state.status.value,
         "outcome": None if state.outcome is None else state.outcome.value,
         "started_at": _iso(state.started_at),
@@ -568,6 +576,8 @@ def _node_json(state: NodeState) -> dict[str, Any]:
     }
     if state.deadline is not None:
         data["deadline"] = _iso(state.deadline)
+    if state.open_fields:
+        data["open_fields"] = list(state.open_fields)
     return data
 
 
@@ -579,6 +589,7 @@ def _node_state(data: dict[str, Any]) -> NodeState:
         started_at=_from_iso(data.get("started_at")),
         finished_at=_from_iso(data.get("finished_at")),
         deadline=_from_iso(data.get("deadline")),
+        open_fields=tuple(data.get("open_fields", ())),
     )
 
 

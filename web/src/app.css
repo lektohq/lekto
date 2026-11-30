@@ -13,6 +13,9 @@
  */
 :root {
 	--radius: 0.75rem;
+	/* Where a group's title sticks (`GroupTitle`): below the header (`AppShell`, 64 px), unless the
+	   page sets it (the documents list, below its tools). */
+	--group-top: 4rem;
 
 	--background: #fafaf8;
 	--foreground: #1b1a17;

@@ -401,7 +401,7 @@ async def test_the_inbox_is_the_editors_and_all_of_them_for_admins(api: Api) -> 
     spaces a user edits; reading a space never brings one in; admins have every user's with
     `all_users`."""
     scene = await build_scene(api)
-    open = [scene.processing, scene.yellow, scene.green]  # newest first
+    open = [scene.yellow, scene.processing, scene.green]  # by group: yellow, processing, new
     for actor, expected in [("owner", open), ("read_token", open), ("writer", open)] + [
         (actor, []) for actor in ("reader", "stranger", "admin")
     ]:

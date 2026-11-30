@@ -4,7 +4,7 @@ its query language). Marks are written as the SQL adapter's upserts are: the las
 no version is checked."""
 
 from collections.abc import Collection, Iterator
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from lekto.adapters.outbound.memory.database import DOCUMENTS, SPACES, USERS, SeenMark
@@ -12,7 +12,16 @@ from lekto.adapters.outbound.memory.rows import _copy
 from lekto.core.domain.documents import Document
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import DocumentId, UserId
-from lekto.core.domain.inbox import Confirmation, InboxState, InboxTab, inbox_state, open_tab
+from lekto.core.domain.inbox import (
+    OPEN_TABS,
+    Confirmation,
+    InboxGroup,
+    InboxState,
+    InboxTab,
+    groups,
+    inbox_state,
+    open_tab,
+)
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.validation import require_utc
 from lekto.core.ports.repository import InboxCriterion, InboxEntry, InboxPosition, InboxRepository
@@ -21,6 +30,7 @@ if TYPE_CHECKING:
     from lekto.adapters.outbound.memory.unit_of_work import MemoryUnitOfWork
 
 type SeenKey = tuple[UserId, DocumentId]
+type _Found = tuple[Document, InboxState, SeenMark | None, Confirmation | None]
 
 
 class MemoryInboxRepository(InboxRepository):
@@ -36,19 +46,25 @@ class MemoryInboxRepository(InboxRepository):
         since: datetime,
         after: InboxPosition | None = None,
         limit: int,
+        grouped: bool = False,
     ) -> list[InboxEntry]:
         found = [
             (document, state, mark, confirmation)
             for document, state, mark, confirmation in self._states(viewer, editor, since)
             if (state.tab is not InboxTab.DONE if tab is None else state.tab is tab)
         ]
+        grouped = grouped and tab is not InboxTab.DONE
         if tab is InboxTab.DONE:  # by when they left, newest first, ties by id
             found.sort(key=lambda item: (_left(item[1]), item[0].id), reverse=True)
+        listed: list[tuple[_Found, InboxGroup | None]] = [(item, None) for item in found]
+        if grouped:  # once in each group, by group, then newest first (the order `_states` gives)
+            listed = [(item, group) for item in found for group in groups(item[0], item[1].tab)]
+            listed.sort(key=lambda entry: _rank(entry[1]))
         entries: list[InboxEntry] = []
-        for document, state, mark, confirmation in found:
-            if after is not None and not _before(document, state, after, tab):
+        for (document, state, mark, confirmation), group in listed:
+            if after is not None and not _before(document, state, group, after, tab):
                 continue
-            entries.append(_entry(document, mark, confirmation))
+            entries.append(_entry(document, mark, confirmation, group))
             if len(entries) == limit:
                 break
         return entries
@@ -68,6 +84,15 @@ class MemoryInboxRepository(InboxRepository):
         counts = dict.fromkeys(InboxTab, 0)
         for _, state, _, _ in self._states(viewer, editor, since):
             counts[state.tab] += 1
+        return counts
+
+    async def count_groups(self, viewer: UserId, *, editor: UserId | None) -> dict[InboxGroup, int]:
+        counts = dict.fromkeys(InboxGroup, 0)
+        # Done needs no `since` here: it is not counted.
+        for document, state, _, _ in self._states(viewer, editor, datetime.max.replace(tzinfo=UTC)):
+            if state.tab in OPEN_TABS:
+                for group in groups(document, state.tab):
+                    counts[group] += 1
         return counts
 
     async def seen(
@@ -217,7 +242,10 @@ def _at(mark: SeenMark | None) -> datetime | None:
 
 
 def _entry(
-    document: Document, mark: SeenMark | None, confirmation: Confirmation | None
+    document: Document,
+    mark: SeenMark | None,
+    confirmation: Confirmation | None,
+    group: InboxGroup | None = None,
 ) -> InboxEntry:
     return InboxEntry(
         _copy(document),
@@ -225,7 +253,13 @@ def _entry(
         confirmation,
         mark is not None and mark.silent,
         None if mark is None else mark.via,
+        group,
     )
+
+
+def _rank(group: InboxGroup | None) -> int:
+    assert group is not None  # every entry under the open tabs has one
+    return group.rank
 
 
 def _left(state: InboxState) -> datetime:
@@ -234,10 +268,19 @@ def _left(state: InboxState) -> datetime:
 
 
 def _before(
-    document: Document, state: InboxState, after: InboxPosition, tab: InboxTab | None
+    document: Document,
+    state: InboxState,
+    group: InboxGroup | None,
+    after: InboxPosition,
+    tab: InboxTab | None,
 ) -> bool:
-    """Whether the document comes after `after` in the order of `tab`."""
-    if tab is not InboxTab.DONE:
+    """Whether the document, in `group`, comes after `after` in the order of `tab`
+    (`group`: grouped)."""
+    if tab is not InboxTab.DONE and group is None:
         return document.id < after.id
+    if tab is not InboxTab.DONE:
+        assert after.group is not None, "a grouped position names its group"
+        # A later group, or in the same group an older document.
+        return (after.group.rank, document.id) < (_rank(group), after.id)
     assert after.left_at is not None, "a position under done names when its document left"
     return (_left(state), document.id) < (after.left_at, after.id)

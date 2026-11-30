@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+import { documentsOnce, groupTone, questionOf, sections, waitsFor } from '#lib/inbox-groups.ts';
+import { inboxItem, openCheck, openNode } from '#lib/testing/documents.ts';
+
+const FIELD = 'field:01a168c2-d0cc-73f9-b6a1-5c0e58e82940';
+const LOOKUP = { fields: [{ id: FIELD.slice('field:'.length), name: 'Betrag' }] } as never;
+
+describe('the groups of the inbox', () => {
+	it('asks the question of a check as the API groups it', () => {
+		expect(questionOf('contact')).toBe('contact');
+		expect(questionOf('review')).toBe('review');
+		expect(questionOf(FIELD)).toBe('fields');
+		expect(questionOf('tags')).toBe('other');
+	});
+
+	it('looks red, new, plain or yellow', () => {
+		expect(groupTone('intervene')).toBe('intervene');
+		expect(groupTone('new')).toBe('new');
+		expect(groupTone('processing')).toBeNull();
+		expect(groupTone('document_type')).toBe('review');
+		expect(groupTone('other')).toBe('review');
+	});
+
+	it('cuts the list into its groups as listed, and names each document once', () => {
+		const items = [
+			inboxItem('review', { id: 'a' }, { group: 'contact' }),
+			inboxItem('review', { id: 'b' }, { group: 'contact' }),
+			inboxItem('review', { id: 'a' }, { group: 'document_type' }),
+			inboxItem('new', { id: 'c' })
+		];
+		expect(sections(items).map((section) => [section.group, section.items.length])).toEqual([
+			['contact', 2],
+			['document_type', 1],
+			['new', 1]
+		]);
+		expect(documentsOnce(items)).toEqual(['a', 'b', 'c']);
+	});
+
+	it('says what an entry waits for without the field its title names', () => {
+		const open = [
+			openNode('judge', 'contact; amount', [
+				openCheck('contact', 'nur ein Signal nennt „Muster Bank“'),
+				openCheck(FIELD, 'nicht im Text')
+			]),
+			openNode('ocr', 'kein PDF/A')
+		];
+		const asked = (group: Parameters<typeof groupTone>[0]) =>
+			waitsFor(inboxItem('review', {}, { open, group }), LOOKUP);
+		expect(asked('contact')).toBe('Nur ein Signal nennt „Muster Bank“');
+		expect(asked('fields')).toBe('Betrag: nicht im Text');
+		expect(asked('other')).toBe('kein PDF/A');
+		// A question none of its checks names falls back to the first open node.
+		expect(asked('topic')).toBe('contact; amount');
+	});
+});

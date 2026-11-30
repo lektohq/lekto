@@ -33,7 +33,13 @@ from lekto.adapters.inbound.rest.auth import (
     right,
 )
 from lekto.adapters.inbound.rest.context import Context
-from lekto.adapters.inbound.rest.cursors import Cursor, decode_cursor, encode_cursor
+from lekto.adapters.inbound.rest.cursors import (
+    Cursor,
+    decode_cursor,
+    decode_inbox_cursor,
+    encode_cursor,
+    encode_inbox_cursor,
+)
 from lekto.adapters.inbound.rest.params import AllDocuments, AllInboxes, InInbox, Listed
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.documents import (
@@ -1122,15 +1128,19 @@ async def confirm(
     "",
     summary="The caller's inbox",
     description=(
-        "The documents in the spaces the caller edits that wait for them, newest first: in "
-        "processing, yellow "
-        "(`review`), red (`intervene`), and new ones, which went green without a person's "
-        "decision and are not seen by the caller since (`PUT /documents/{id}/seen`); each with "
-        "its open nodes and fields. Documents in spaces the caller only reads never stand "
-        "there. `tab` takes one of them, or `done`: what left the inbox in the last "
-        f"{DONE_PERIOD.days} days, "
+        "The documents in the spaces the caller edits that wait for them: in processing, "
+        "yellow (`review`), red (`intervene`), and new ones, which went green without a "
+        "person's decision and are not seen by the caller since (`PUT /documents/{id}/seen`); "
+        "each with its open nodes and fields. They stand in groups by what is to be done "
+        "(`group`), in the order of the groups, newest first in each: red (`intervene`), the "
+        "questions a yellow document leaves open in the order of its details "
+        "(`document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, "
+        "`review` a rule asks for, `other`), `processing`, `new`. A yellow document stands "
+        "once under each of its questions; `GET /inbox/summary` counts the groups. Documents "
+        "in spaces the caller only reads never stand there. `tab` takes one of them, or "
+        f"`done`: what left the inbox in the last {DONE_PERIOD.days} days, "
         "with how (confirmed out of yellow or red, or seen), when and by whom, newest first by "
-        "when it left (a `cursor` whose document is no longer done: 422). With "
+        "when it left, without groups (a `cursor` whose document is no longer done: 422). With "
         "`all_users` (admins, others: 403) every user's inbox, with the caller's own seen. "
         "Confirm yellow and red documents with `POST /documents/{id}/confirm`, or repeat a "
         "failed node with `retry`."
@@ -1148,10 +1158,18 @@ async def list_inbox(
     cursor: Cursor = None,
     all_users: AllInboxes = False,
 ) -> InboxPage:
+    after, group = decode_inbox_cursor(cursor)
     items = await context.inbox.items(
-        user, tab=tab, after=decode_cursor(cursor), limit=limit, all_users=all_users
+        user,
+        tab=tab,
+        after=after,
+        after_group=group,
+        limit=limit,
+        all_users=all_users,
+        grouped=True,
     )
-    next_cursor = encode_cursor(items[-1].document.id) if len(items) == limit else None
+    last = items[-1] if len(items) == limit else None
+    next_cursor = None if last is None else encode_inbox_cursor(last.document.id, last.group)
     return InboxPage(items=[InboxItemOut.of(item) for item in items], next_cursor=next_cursor)
 
 
@@ -1161,9 +1179,10 @@ async def list_inbox(
     summary="What the caller's inbox holds",
     description=(
         "How many documents stand under each tab of the caller's inbox (as `GET /inbox`), "
-        "everything open together, and the worst lane among the open ones (red before yellow "
-        "before green; null with nothing open but documents in processing). With `all_users` "
-        "(admins, others: 403) every user's inbox."
+        "everything open together, the worst lane among the open ones (red before yellow "
+        "before green; null with nothing open but documents in processing), and how many "
+        "entries stand in each group of what is open (`groups`: a yellow document once per "
+        "question). With `all_users` (admins, others: 403) every user's inbox."
     ),
     response_model=InboxSummaryOut,
     responses=problem_responses(401, 403, 422),

@@ -466,7 +466,8 @@ async def test_what_the_source_system_lacks_a_person_decides(api: Api) -> None:
     document = (await api.client.get(url, headers=auth(owner))).json()
     assert (document["lane"], document["processing"]["status"]) == ("yellow", "review")
     assert document["title"] == "Electricity March"  # the values there are applied
-    (item,) = (await api.client.get(f"{PREFIX}/inbox", headers=auth(owner))).json()["items"]
+    item, again = (await api.client.get(f"{PREFIX}/inbox", headers=auth(owner))).json()["items"]
+    assert (item["group"], again["group"]) == ("contact", "document_type")
     (open,) = item["open"]
     assert (open["node"], open["outcome"]) == ("judge", "uncertain")
     assert open["reason"] == (

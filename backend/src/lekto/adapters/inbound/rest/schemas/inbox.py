@@ -11,7 +11,7 @@ from lekto.adapters.inbound.rest.schemas.documents import DocumentDetails, Docum
 from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
 from lekto.core.domain.classification import Candidate, CandidateSource, FieldCheck
 from lekto.core.domain.documents import RESUMABLE_NODES
-from lekto.core.domain.inbox import DONE_PERIOD, Departure, Done, InboxTab
+from lekto.core.domain.inbox import DONE_PERIOD, Departure, Done, InboxGroup, InboxTab
 from lekto.core.domain.labels import LABEL_LINES, LabelCheck, LabelOutcome
 from lekto.core.domain.locations import Box, Location
 from lekto.core.domain.pipeline import SIGNALS, Lane, Node, Outcome
@@ -367,6 +367,14 @@ class InboxItemOut(BaseModel):
             f"(left the caller's inbox in the last {DONE_PERIOD.days} days)."
         )
     )
+    group: InboxGroup | None = Field(
+        description=(
+            "The group it stands in, by what is to be done (`GET /inbox`): `intervene`, a "
+            "question of a yellow document (`document_date`, `contact`, `topic`, "
+            "`document_type`, `fields`, `space`, `title`, `review`, `other`), `processing`, "
+            "`new`; null under `done`. A yellow document stands once under each question."
+        )
+    )
     open: list[OpenNodeOut]
     done: InboxDoneOut | None = Field(description="How it left the inbox; `done` only.")
 
@@ -376,6 +384,7 @@ class InboxItemOut(BaseModel):
         return cls(
             document=DocumentDetails.of(item.document, item.access),
             tab=item.state.tab,
+            group=item.group,
             open=[OpenNodeOut.of(node) for node in item.open],
             done=None if done is None else InboxDoneOut.of(done),
         )
@@ -402,6 +411,7 @@ class InboxSummaryOut(BaseModel):
                     "done": 12,
                     "open": 6,
                     "worst_lane": "yellow",
+                    "groups": {"document_type": 1, "processing": 2, "new": 3},
                 }
             ]
         }
@@ -419,6 +429,12 @@ class InboxSummaryOut(BaseModel):
             "(new ones); null with only documents in processing, or none."
         )
     )
+    groups: dict[InboxGroup, int] = Field(
+        description=(
+            "How many entries stand in each group of what is open (`GET /inbox`, `group`); a "
+            "yellow document counts once per question. Groups without an entry are left out."
+        )
+    )
 
     @classmethod
     def of(cls, summary: InboxSummary) -> InboxSummaryOut:
@@ -427,6 +443,7 @@ class InboxSummaryOut(BaseModel):
             **{tab.value: counts.get(tab, 0) for tab in InboxTab},
             open=summary.open,
             worst_lane=summary.worst_lane,
+            groups={group: count for group, count in summary.groups.items() if count},
         )
 
 

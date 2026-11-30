@@ -26,7 +26,7 @@ from lekto.core.domain.json_value import (
 )
 from lekto.core.domain.labels import LabelCheck
 from lekto.core.domain.locations import Location, locations_from_json, locations_to_json
-from lekto.core.domain.pipeline import Outcome
+from lekto.core.domain.pipeline import NodeResult, Outcome
 from lekto.core.domain.reasons import Reason, reasons_from_json, reasons_to_json, text_of
 
 
@@ -343,6 +343,19 @@ def checks_from_json(data: JsonValue) -> list[FieldCheck]:
     if not isinstance(data, list):
         return []
     return [FieldCheck.from_json(item) for item in data]
+
+
+def open_checks(result: NodeResult) -> tuple[str, ...]:
+    """The fields an uncertain result leaves to a person: its checks that are not OK, by name,
+    in their order (`NodeState.open_fields`, the inbox's questions); none for any other result
+    and none where its checks cannot be read."""
+    if result.outcome is not Outcome.UNCERTAIN:
+        return ()
+    try:
+        checks = checks_from_json(result.output.get(CHECKS))
+    except ValidationError:
+        return ()
+    return tuple(dict.fromkeys(check.field for check in checks if not check.ok))
 
 
 def _candidates(value: JsonValue) -> tuple[Candidate, ...]:

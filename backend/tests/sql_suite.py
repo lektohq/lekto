@@ -4405,6 +4405,128 @@ class MigrationSuite:
         async with empty_database.reading() as connection:
             assert await connection.run_sync(_schema) == schema
 
+    async def test_revision_0087_keeps_the_questions_of_yellow_documents_and_back(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0087: a yellow document gets the fields its uncertain nodes left open (the
+        checks of each node's latest log entry that are not OK) and its questions; an uncertain
+        node that left none, or a log without checks, is other. A document that is not yellow
+        gets none. The downgrade drops the table and the open fields."""
+        await migrate(empty_database, "0086")
+        ids = {name: new_id() for name in ("user", "space", "yellow", "bare", "green")}
+
+        def state(outcome: str) -> dict[str, Any]:
+            return {"status": "done", "outcome": outcome, "started_at": None, "finished_at": None}
+
+        ok, uncertain = state("ok"), state("uncertain")
+        nodes = ("receive", "separate", "ocr", "pages", "parse", *_SIGNALS, "judge", "fields")
+        graphs = {
+            "yellow": {**dict.fromkeys(nodes, ok), "judge": uncertain, "fields": uncertain},
+            "bare": {**dict.fromkeys(nodes, ok), "ocr": uncertain},
+            "green": dict.fromkeys(nodes, ok),
+        }
+
+        def check(field: str, outcome: str) -> dict[str, Any]:
+            return {"field": field, "outcome": outcome, "confidence": 0.5}
+
+        field = f"field:{new_id()}"
+        log = {"input": {}, "started_at": NOW, "duration_us": 1_000}
+        await _insert(
+            empty_database,
+            [
+                (t.users, _user(ids["user"])),
+                (
+                    t.spaces,
+                    {"id": ids["space"], "name": "A", "name_key": "a", "personal_of": ids["user"]},
+                ),
+                *(
+                    (
+                        t.documents,
+                        {
+                            "id": ids[name],
+                            "space_id": ids["space"],
+                            "sha256": str(number) * 64,
+                            "lane": "green" if name == "green" else "yellow",
+                            "processing_nodes": graph,
+                        },
+                    )
+                    for number, (name, graph) in enumerate(graphs.items())
+                ),
+                # An older entry of the judge; the latest counts.
+                (
+                    t.processing_log,
+                    {
+                        **log,
+                        "document_id": ids["yellow"],
+                        "node": "judge",
+                        "output": {"fields": [check("topic", "uncertain")]},
+                    },
+                ),
+                (
+                    t.processing_log,
+                    {
+                        **log,
+                        "document_id": ids["yellow"],
+                        "node": "judge",
+                        "output": {
+                            "fields": [
+                                check("contact", "uncertain"),
+                                check("document_date", "ok"),
+                                check("contact", "uncertain"),
+                            ]
+                        },
+                    },
+                ),
+                (
+                    t.processing_log,
+                    {
+                        **log,
+                        "document_id": ids["yellow"],
+                        "node": "fields",
+                        "output": {"fields": [check(field, "uncertain")]},
+                    },
+                ),
+                (
+                    t.processing_log,
+                    {**log, "document_id": ids["bare"], "node": "ocr", "output": {}},
+                ),
+            ],
+        )
+        async with empty_database.reading() as connection:
+            schema = await connection.run_sync(_schema)
+
+        async def stored() -> dict[Any, Any]:
+            async with empty_database.reading() as connection:
+                rows = await connection.execute(
+                    select(t.documents.c.id, t.documents.c.processing_nodes)
+                )
+                return {id: graph for id, graph in rows.all()}
+
+        await migrate(empty_database)
+        async with empty_database.reading() as connection:
+            questions = (
+                await connection.execute(
+                    select(t.document_questions.c.document_id, t.document_questions.c.question)
+                )
+            ).all()
+        assert sorted((str(id), question) for id, question in questions) == sorted(
+            [
+                (str(ids["yellow"]), "contact"),
+                (str(ids["yellow"]), "fields"),
+                (str(ids["bare"]), "other"),
+            ]
+        )
+        after = await stored()
+        assert after[ids["yellow"]]["judge"]["open_fields"] == ["contact"]
+        assert after[ids["yellow"]]["fields"]["open_fields"] == [field]
+        assert "open_fields" not in after[ids["bare"]]["ocr"]
+        assert after[ids["green"]] == graphs["green"]
+
+        await downgrade(empty_database, "0086")
+        async with empty_database.reading() as connection:
+            assert await connection.run_sync(_schema) == schema
+        assert await stored() == {ids[name]: graph for name, graph in graphs.items()}
+
     async def test_revision_0067_turns_the_json_null_into_null(
         self, empty_database: Database
     ) -> None:

@@ -2090,7 +2090,7 @@ export interface paths {
 		};
 		/**
 		 * The caller's inbox
-		 * @description The documents in the spaces the caller edits that wait for them, newest first: in processing, yellow (`review`), red (`intervene`), and new ones, which went green without a person's decision and are not seen by the caller since (`PUT /documents/{id}/seen`); each with its open nodes and fields. Documents in spaces the caller only reads never stand there. `tab` takes one of them, or `done`: what left the inbox in the last 14 days, with how (confirmed out of yellow or red, or seen), when and by whom, newest first by when it left (a `cursor` whose document is no longer done: 422). With `all_users` (admins, others: 403) every user's inbox, with the caller's own seen. Confirm yellow and red documents with `POST /documents/{id}/confirm`, or repeat a failed node with `retry`.
+		 * @description The documents in the spaces the caller edits that wait for them: in processing, yellow (`review`), red (`intervene`), and new ones, which went green without a person's decision and are not seen by the caller since (`PUT /documents/{id}/seen`); each with its open nodes and fields. They stand in groups by what is to be done (`group`), in the order of the groups, newest first in each: red (`intervene`), the questions a yellow document leaves open in the order of its details (`document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, `review` a rule asks for, `other`), `processing`, `new`. A yellow document stands once under each of its questions; `GET /inbox/summary` counts the groups. Documents in spaces the caller only reads never stand there. `tab` takes one of them, or `done`: what left the inbox in the last 14 days, with how (confirmed out of yellow or red, or seen), when and by whom, newest first by when it left, without groups (a `cursor` whose document is no longer done: 422). With `all_users` (admins, others: 403) every user's inbox, with the caller's own seen. Confirm yellow and red documents with `POST /documents/{id}/confirm`, or repeat a failed node with `retry`.
 		 */
 		get: operations['list_inbox_api_v1_inbox_get'];
 		put?: never;
@@ -2110,7 +2110,7 @@ export interface paths {
 		};
 		/**
 		 * What the caller's inbox holds
-		 * @description How many documents stand under each tab of the caller's inbox (as `GET /inbox`), everything open together, and the worst lane among the open ones (red before yellow before green; null with nothing open but documents in processing). With `all_users` (admins, others: 403) every user's inbox.
+		 * @description How many documents stand under each tab of the caller's inbox (as `GET /inbox`), everything open together, the worst lane among the open ones (red before yellow before green; null with nothing open but documents in processing), and how many entries stand in each group of what is open (`groups`: a yellow document once per question). With `all_users` (admins, others: 403) every user's inbox.
 		 */
 		get: operations['inbox_summary_api_v1_inbox_summary_get'];
 		put?: never;
@@ -6583,11 +6583,34 @@ export interface components {
 			 */
 			via_token?: string | null;
 		};
+		/**
+		 * InboxGroup
+		 * @description What an open document waits for, the groups of the inbox in their order: red first, the
+		 *     questions of a yellow document in the order of the document's details (date, contact, topic,
+		 *     type, fields, space; then the title, a review a rule asks for, and what no field names: a
+		 *     reading without PDF/A, a document changed meanwhile), then processing, then new.
+		 * @enum {string}
+		 */
+		InboxGroup:
+			| 'intervene'
+			| 'document_date'
+			| 'contact'
+			| 'topic'
+			| 'document_type'
+			| 'fields'
+			| 'space'
+			| 'title'
+			| 'review'
+			| 'other'
+			| 'processing'
+			| 'new';
 		/** InboxItemOut */
 		InboxItemOut: {
 			document: components['schemas']['DocumentDetails'];
 			/** @description Where it stands: `new` (green by itself, not seen by the caller since it became new), `review` (yellow), `intervene` (red), `processing` (no lane yet), `done` (left the caller's inbox in the last 14 days). */
 			tab: components['schemas']['InboxTab'];
+			/** @description The group it stands in, by what is to be done (`GET /inbox`): `intervene`, a question of a yellow document (`document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, `review`, `other`), `processing`, `new`; null under `done`. A yellow document stands once under each question. */
+			group: components['schemas']['InboxGroup'] | null;
 			/** Open */
 			open: components['schemas']['OpenNodeOut'][];
 			/** @description How it left the inbox; `done` only. */
@@ -6616,6 +6639,11 @@ export interface components {
 		 * @description How many documents stand under each tab of the caller's inbox.
 		 * @example {
 		 *       "done": 12,
+		 *       "groups": {
+		 *         "document_type": 1,
+		 *         "new": 3,
+		 *         "processing": 2
+		 *       },
 		 *       "intervene": 0,
 		 *       "new": 3,
 		 *       "open": 6,
@@ -6642,6 +6670,13 @@ export interface components {
 			open: number;
 			/** @description The worst lane among the open documents, `red` before `yellow` before `green` (new ones); null with only documents in processing, or none. */
 			worst_lane: components['schemas']['Lane'] | null;
+			/**
+			 * Groups
+			 * @description How many entries stand in each group of what is open (`GET /inbox`, `group`); a yellow document counts once per question. Groups without an entry are left out.
+			 */
+			groups: {
+				[key: string]: number;
+			};
 		};
 		/**
 		 * InboxTab

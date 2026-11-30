@@ -1085,6 +1085,32 @@ Kennungen bei Kontakten, the last with its count. Each part keeps what was typed
 shows. Its frame is `EditorShell` without an action of its own, so on a phone it takes the whole
 screen like every editor (Tobi, 09.11.2026).
 
+### Inbox
+
+The inbox stands in groups by what is to be done (Tobi, 30.11.2026), as `GET /inbox` lists
+them (`group`, in its order): "Eingreifen"; the questions of a yellow document in the order of
+the document's details ("Dokumentdatum prüfen", "Kontakt prüfen", "Thema prüfen", "Dokumenttyp
+prüfen", "Felder prüfen", "Space prüfen", then "Titel prüfen", "Von einer Regel zur Prüfung
+vorgelegt", "Weiteres prüfen"); "In Verarbeitung"; "Neu". A document with several questions
+stands in each of their groups until a person decided; the Beam and the stepper go through
+each document once.
+
+- **Titles:** each group starts with a `GroupTitle` (sticky below the header, as in the
+  documents list): the lane's icon and tone (`TriangleAlert` yellow, `OctagonX` red, the dot in
+  `brand` for "Neu", `Clock` plain for "In Verarbeitung"), the words, and the count of the group
+  (`groups` of `GET /inbox/summary`). Titles stand in "Alle" and "Prüfen"; a tab of one group
+  ("Neu", "Eingreifen", "In Verarbeitung") needs none, and "Erledigt" is not grouped.
+- **Rows** stay `InboxRow`, a `DocumentRow` as today (preview, title, contact, type and date,
+  the `TagChips` on a line of their own). What the document waits for is said in words without
+  the field the title names already ("Die Signale sind uneins: „Bescheid“ oder „Rechnung“";
+  under "Felder prüfen" each field with its name): on a desktop at the end of the row
+  (`text-sm`, muted), the `LaneBadge` beside it at the outer right; on a phone as a line under
+  the tags, without a `LaneBadge`: the title of its group gives the lane with icon and word, so
+  "State is never colour alone" holds per group, not per row. Where the list stands without
+  titles (a tab of one group), the phone keeps the badge.
+- **Nothing is decided in the list:** no candidates to pick, no confirming many at once; the
+  row opens the document (Tobi, 30.11.2026). "Als gesehen markieren" stays.
+
 ### System page
 
 The page "System" shows its tabs in this order: Jobs · Automatisierung · Klassifikator ·
@@ -1396,7 +1422,8 @@ The documents list keeps its tools and the group at hand (Tobi, 11.11.2026):
   (`top-18`, `z-30`), and once the head of the page has gone below the header a band behind it
   across the list (`bg-background`, a line below, `z-20`; earlier it would hide a long count of
   hits passing the line).
-  The title of the group at the top (`GroupTitle`: a month, a contact, a deadline) stands on that
+  The title of the group at the top (`GroupTitle`: a month, a contact, a deadline; also the groups
+  of the inbox, see [Inbox](#inbox)) stands on that
   line, the tools over the end of its line, until the next group's title pushes it away. The
   filters beside the list stay as they are (`top-20`). Below `xl` the sort and "Lens bearbeiten"
   are icons (their names as tooltips), so that the title of a group keeps room beside the tools.

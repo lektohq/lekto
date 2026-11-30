@@ -5,20 +5,48 @@ from datetime import datetime, timedelta
 
 import pytest
 
+from lekto.core.domain.classification import CONTACT as CONTACT_CHECK
+from lekto.core.domain.classification import (
+    DOCUMENT_DATE,
+    DOCUMENT_TYPE,
+    REVIEW,
+    SPACE,
+    TAGS,
+    TOPIC,
+    FieldCheck,
+    checks_to_json,
+    field_key,
+    open_checks,
+)
 from lekto.core.domain.documents import Document, DocumentChanges, metadata_digest
-from lekto.core.domain.ids import ContactId, TagId, UserId, new_id
+from lekto.core.domain.errors import ValidationError
+from lekto.core.domain.ids import ContactId, FieldId, TagId, UserId, new_id
 from lekto.core.domain.inbox import (
     DONE_PERIOD,
+    QUESTIONS,
     Confirmation,
     Departure,
     Done,
+    InboxGroup,
     InboxState,
     InboxTab,
+    groups,
     inbox_state,
     open_tab,
+    question_of,
+    questions,
     worst_lane,
 )
-from lekto.core.domain.pipeline import Lane, Node, NodeResult, ProcessingStatus
+from lekto.core.domain.pipeline import (
+    Lane,
+    Node,
+    NodeResult,
+    NodeState,
+    NodeStatus,
+    Outcome,
+    ProcessingStatus,
+)
+from lekto.core.domain.reasons import written
 from tests import builders
 from tests.builders import FAILED, NOW, UNCERTAIN
 
@@ -240,3 +268,106 @@ def test_a_document_confirmed_before_it_became_new_counts_as_new() -> None:
 )
 def test_the_worst_lane_among_the_open_cases(counts: dict[InboxTab, int], lane: Lane) -> None:
     assert worst_lane(counts) is lane
+
+
+# --- groups -----------------------------------------------------------------------------------
+
+
+def asking(*fields: str, outcome: Outcome = Outcome.UNCERTAIN) -> NodeResult:
+    """A result whose checks leave `fields` open, the date OK."""
+    checks = [
+        FieldCheck(field=field, outcome=Outcome.UNCERTAIN, confidence=0.3, reasons=(UNSURE,))
+        for field in fields
+    ]
+    checks.append(FieldCheck(field=DOCUMENT_DATE, outcome=Outcome.OK, confidence=1.0))
+    reasons = (UNSURE,) if outcome is not Outcome.OK else ()
+    return NodeResult(outcome=outcome, reasons=reasons, output={"fields": checks_to_json(checks)})
+
+
+UNSURE = written("unsure")
+
+
+def test_an_uncertain_result_leaves_its_checks_that_are_not_ok_open() -> None:
+    field = field_key(FieldId(new_id()))
+    assert open_checks(asking(field, TOPIC, field)) == (field, TOPIC)
+    assert open_checks(asking(TOPIC, outcome=Outcome.OK)) == ()
+    assert open_checks(NodeResult(outcome=Outcome.UNCERTAIN, reasons=(UNSURE,))) == ()
+    broken = NodeResult(outcome=Outcome.UNCERTAIN, reasons=(UNSURE,), output={"fields": [1]})
+    assert open_checks(broken) == ()
+
+
+def test_only_an_uncertain_node_leaves_fields_open() -> None:
+    with pytest.raises(ValidationError, match="only an uncertain node"):
+        NodeState(
+            status=NodeStatus.DONE,
+            outcome=Outcome.OK,
+            started_at=NOW,
+            finished_at=NOW,
+            open_fields=(TOPIC,),
+        )
+
+
+def test_a_check_asks_its_question() -> None:
+    assert question_of(CONTACT_CHECK) is InboxGroup.CONTACT
+    assert question_of(field_key(FieldId(new_id()))) is InboxGroup.FIELDS
+    assert question_of(REVIEW) is InboxGroup.REVIEW
+    assert question_of(TAGS) is InboxGroup.OTHER
+    assert question_of("field:not-an-id") is InboxGroup.OTHER
+
+
+def test_the_groups_stand_in_the_order_of_the_details() -> None:
+    """Red, then the questions as the details list them (date, contact, topic, type, fields,
+    space), then title, a rule's review and the rest, then processing and new."""
+    assert list(InboxGroup) == [
+        InboxGroup.INTERVENE,
+        *QUESTIONS,
+        InboxGroup.PROCESSING,
+        InboxGroup.NEW,
+    ]
+    assert [group.rank for group in InboxGroup] == list(range(len(InboxGroup)))
+
+
+def test_a_yellow_document_asks_each_open_question_once() -> None:
+    owner = builders.user()
+    space = builders.space(owner)
+    field = field_key(FieldId(new_id()))
+    document = builders.processed(
+        owner,
+        space,
+        {
+            Node.OCR: UNCERTAIN,  # no field: other
+            Node.JUDGE: asking(DOCUMENT_TYPE, CONTACT_CHECK),
+            Node.FIELDS: asking(field, field),
+        },
+    )
+    assert document.lane is Lane.YELLOW
+    assert document.processing.nodes[Node.JUDGE].open_fields == (DOCUMENT_TYPE, CONTACT_CHECK)
+    assert questions(document) == (
+        InboxGroup.CONTACT,
+        InboxGroup.DOCUMENT_TYPE,
+        InboxGroup.FIELDS,
+        InboxGroup.OTHER,
+    )
+    assert groups(document, InboxTab.REVIEW) == questions(document)
+    assert groups(document, InboxTab.DONE) == ()
+
+
+def test_only_a_yellow_document_has_questions() -> None:
+    owner = builders.user()
+    space = builders.space(owner)
+    assert questions(builders.processed(owner, space)) == ()
+    red = builders.processed(owner, space, {Node.OCR: FAILED})
+    assert questions(red) == ()
+    assert groups(red, InboxTab.INTERVENE) == (InboxGroup.INTERVENE,)
+    assert groups(builders.document(owner, space), InboxTab.PROCESSING) == (InboxGroup.PROCESSING,)
+    assert groups(builders.processed(owner, space), InboxTab.NEW) == (InboxGroup.NEW,)
+
+
+def test_a_settled_question_goes() -> None:
+    """A later node answered what the judge left open (the rules filed the document): the
+    judge counts as OK and leaves nothing open."""
+    owner = builders.user()
+    space = builders.space(owner)
+    document = builders.processed(owner, space, {Node.JUDGE: asking(SPACE)})
+    document.settle(Node.JUDGE, LATER)
+    assert document.processing.nodes[Node.JUDGE].open_fields == ()
