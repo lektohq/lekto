@@ -645,7 +645,8 @@ def judge_tags(
     signal could have, without the ancestors of others set (`TagTree.normalise`); those one
     signal names are a suggestion (their ids). `tags`: all tags; only the classification's
     targets that are not closed (`TagTree.targets`) are named."""
-    targets = TagTree.of(tags).targets()
+    tree = TagTree.of(tags)
+    targets = tree.targets()
     names = {tag.id: tag for tag in targets}
     model = signals.model
     proposed_names = model.tags if model else ()
@@ -684,7 +685,7 @@ def judge_tags(
         else:
             suggested.append(id)
     by_name = sorted([*applied, *suggested], key=lambda id: sort_key(names[id].name))
-    kept = TagTree.of(tags).normalise(applied)
+    kept = tree.normalise(applied)
     applied = [id for id in applied if id in kept]
     candidates = tuple(
         Candidate(
