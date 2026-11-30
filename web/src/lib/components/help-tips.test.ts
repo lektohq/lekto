@@ -9,11 +9,14 @@ import { elapse, fakeTime } from '#lib/testing/time.ts';
 const icon = createRawSnippet(() => ({ render: () => '<svg aria-hidden="true"></svg>' }));
 const text = createRawSnippet(() => ({ render: () => '<p>Was die Herkunft heißt</p>' }));
 
-/** The boxes of help on the page, by their text. */
+/** The boxes of help the page shows, by their text: a closed one is hidden at once
+ * (`data-[state=closed]:hidden`), though bits-ui removes it a frame later. */
 function boxes(): string[] {
-	return [...document.querySelectorAll('[data-slot="tooltip-content"], [data-info-tip]')].map(
-		(box) => box.textContent?.trim() ?? ''
-	);
+	return [
+		...document.querySelectorAll(
+			'[data-slot="tooltip-content"]:not([data-state="closed"]), [data-info-tip]'
+		)
+	].map((box) => box.textContent?.trim() ?? '');
 }
 
 afterEach(() => {

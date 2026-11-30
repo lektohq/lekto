@@ -17,6 +17,25 @@ afterEach(() => {
 	document.body.style.pointerEvents = '';
 });
 
+// Frames on the real clock of the start. jsdom runs its frames in one loop it starts with the
+// first frame asked for: started while a test faked the clock (`fakeTime` in
+// `lib/testing/time.ts`), the loop never runs again once `vi.useRealTimers()` gave the clock
+// back, and no frame came for any later test. Since 2.20 bits-ui waits for a frame before it
+// removes a closed dialog, menu or list, so those stayed on the page. A test that fakes the
+// clock still gets fake frames; each test starts with these.
+const realTimeout = setTimeout;
+const realClearTimeout = clearTimeout;
+const frame = (callback: FrameRequestCallback): number =>
+	Number(realTimeout(() => callback(performance.now()), 16));
+const cancelFrame = (id: number): void => realClearTimeout(id);
+window.requestAnimationFrame = frame;
+window.cancelAnimationFrame = cancelFrame;
+beforeEach(() => {
+	if (vi.isFakeTimers()) return;
+	window.requestAnimationFrame = frame;
+	window.cancelAnimationFrame = cancelFrame;
+});
+
 // A fake API answers only what a test routes (`lib/testing/api.ts`): a request it has no route
 // for is a wrong path or method, or one the test did not expect, and fails the test (WT1-05).
 // Checked once the test finished, after every `afterEach`: a throw there skipped the cleanup.

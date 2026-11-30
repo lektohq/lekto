@@ -7,6 +7,7 @@ import { quoted } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { fakeApi, problem } from '#lib/testing/api.ts';
 import PageEditor from './PageEditor.svelte';
+import { left } from '#lib/testing/layers.ts';
 
 // The Beam is the app's: here only what the editor hands it.
 vi.mock('#lib/beam.svelte.ts', async (original) => ({
@@ -160,6 +161,7 @@ describe('PageEditor', () => {
 			const chooser = within(bar()).getByRole('button', { name: m.bulk_mode() });
 			await fireEvent.pointerDown(chooser, { button: 0, pointerType: 'mouse' });
 			await user.click(await screen.findByRole('menuitem', { name: item }));
+			await left('menu');
 		};
 		await choose(m.page_edit_select_all());
 		expect(screen.getByRole('region', { name: m.page_edit_chosen({ count: 3 }) })).toBeTruthy();
@@ -233,7 +235,7 @@ describe('PageEditor', () => {
 		await user.click(screen.getByRole('button', { name: m.page_edit_next_parts({ count: 2 }) }));
 		await user.click(screen.getByRole('button', { name: m.page_edit_apply() }));
 		await user.click(within(summary()).getByRole('button', { name: m.cancel() }));
-		expect(screen.queryByRole('dialog', { name: m.dryrun_title() })).toBeNull();
+		await left('dialog', m.dryrun_title());
 		expect(sent).toBeNull();
 		// Still the parts, as they were.
 		expect(screen.getAllByRole('button', { name: m.page_edit_version() })).toHaveLength(2);

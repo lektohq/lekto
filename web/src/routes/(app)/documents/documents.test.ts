@@ -25,6 +25,7 @@ import Page from './+page.svelte';
 import { FakeEventSource } from '#lib/testing/events.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
 import { elapse, fakeTime } from '#lib/testing/time.ts';
+import { left } from '#lib/testing/layers.ts';
 
 /** No document in any facet. */
 const NO_FACETS = {
@@ -612,7 +613,7 @@ describe('the archive page', () => {
 		const show = within(sheet).getByRole('button', { name: m.filters_show({ count: '3' }) });
 		expect(within(sheet).getByRole('button', { name: m.filters_reset() })).toBeTruthy();
 		await user.click(show);
-		expect(screen.queryByRole('dialog', { name: m.filters_title() })).toBeNull();
+		await left(sheet);
 	});
 
 	it('opens a lens: its name as title, its sort by a field asked of the API', async () => {
