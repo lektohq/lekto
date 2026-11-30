@@ -320,9 +320,9 @@
 				{:else if tested?.error}
 					<span class="text-destructive">{reasonText(tested.error)}</span>
 				{:else if tested}
-					<span class="text-lane-green-foreground"
-						>{m.mail_test_ok({ count: formatNumber(tested.folders.length) })}</span
-					>
+					<span class="text-lane-green-foreground">
+						{m.mail_test_ok({ count: formatNumber(tested.folders.length) })}
+					</span>
 					{#if !tested.own_keywords}
 						<span class="text-muted-foreground">{m.mail_test_no_own_keywords()}</span>
 					{/if}

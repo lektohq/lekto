@@ -116,22 +116,22 @@
 {#snippet tagsChange()}
 	<span class="flex flex-wrap gap-1.5">
 		{#each removedTags as id (id)}
-			<span
-				><span class="sr-only">{m.dryrun_removed()}</span><TagChip
+			<span>
+				<span class="sr-only">{m.dryrun_removed()}</span><TagChip
 					tag={tag(id)}
 					size="sm"
 					change="removed"
-				/></span
-			>
+				/>
+			</span>
 		{/each}
 		{#each addedTags as id (id)}
-			<span
-				><span class="sr-only">{m.dryrun_added()}</span><TagChip
+			<span>
+				<span class="sr-only">{m.dryrun_added()}</span><TagChip
 					tag={tag(id)}
 					size="sm"
 					change="added"
-				/></span
-			>
+				/>
+			</span>
 		{/each}
 	</span>
 {/snippet}

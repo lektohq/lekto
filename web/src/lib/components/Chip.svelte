@@ -80,9 +80,9 @@
 </script>
 
 {#snippet steady()}
-	<span class={cn('steady-weight min-w-0', on && 'font-medium')} {@attach steadyText}
-		><span class="truncate">{@render children()}</span></span
-	>
+	<span class={cn('steady-weight min-w-0', on && 'font-medium')} {@attach steadyText}>
+		<span class="truncate">{@render children()}</span>
+	</span>
 {/snippet}
 
 {#if link}

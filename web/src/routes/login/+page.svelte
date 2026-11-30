@@ -210,8 +210,10 @@
 								variant="link"
 								size="inline"
 								class="font-normal text-muted-foreground hover:text-foreground"
-								onclick={back}>{m.login_back()}</Button
+								onclick={back}
 							>
+								{m.login_back()}
+							</Button>
 							<Button variant="link" size="inline" onclick={swapCode}>
 								{step === 'recovery' ? m.login_use_totp() : m.login_use_recovery()}
 							</Button>

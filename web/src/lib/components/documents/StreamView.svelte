@@ -159,11 +159,11 @@
 		onview={() => view(lane, document.id)}
 	>
 		<span class="truncate font-medium">{document.title}</span>
-		<span class="text-muted-foreground"
-			>{target ? `${m.stream_target()} · ` : ''}{short(document)}{document.lane === null
+		<span class="text-muted-foreground">
+			{target ? `${m.stream_target()} · ` : ''}{short(document)}{document.lane === null
 				? ` · ${m.inbox_processing()}`
-				: ''}</span
-		>
+				: ''}
+		</span>
 	</DocumentLink>
 {/snippet}
 
@@ -178,9 +178,9 @@
 			]}
 		>
 			<CalendarClock class="size-3.5 shrink-0" aria-hidden="true" />
-			<span class="truncate"
-				>{m.stream_expected({ date: formatDate(lane.expected.next_date) })}</span
-			>
+			<span class="truncate">
+				{m.stream_expected({ date: formatDate(lane.expected.next_date) })}
+			</span>
 		</div>
 	{/if}
 {/snippet}
@@ -318,13 +318,13 @@
 									</span>
 									<!-- What a branch refers to stands there, as on a phone: not only on hover. -->
 									{#if joined(lane)}
-										<span class="line-clamp-2 pl-3 text-xs text-muted-foreground"
-											>{joined(lane)}</span
-										>
+										<span class="line-clamp-2 pl-3 text-xs text-muted-foreground">
+											{joined(lane)}
+										</span>
 									{:else if lane.number}
-										<span class="truncate font-mono text-xs text-muted-foreground"
-											>{lane.number}</span
-										>
+										<span class="truncate font-mono text-xs text-muted-foreground">
+											{lane.number}
+										</span>
 									{/if}
 								</div>
 								{#each axis as column (column.kind === 'gap' ? column.from : column.month)}

@@ -228,9 +228,9 @@
 					</Field.Field>
 					<Choice bind:checked={revoke}>{m.user_revoke_tokens()}</Choice>
 					<div>
-						<Button type="submit" {busy} disabled={password === ''}
-							>{m.user_password_reset()}</Button
-						>
+						<Button type="submit" {busy} disabled={password === ''}>
+							{m.user_password_reset()}
+						</Button>
 					</div>
 				</form>
 			{/if}

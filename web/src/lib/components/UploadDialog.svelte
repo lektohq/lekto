@@ -94,25 +94,27 @@
 		{#if apple && !shortcutReady}
 			<p class="flex items-center gap-2.5 border-t pt-4 text-sm text-muted-foreground">
 				<Zap class="size-4 shrink-0" aria-hidden="true" />
-				<span
-					>{m.upload_share_hint()}
+				<span>
+					{m.upload_share_hint()}
 					<Button
 						variant="link"
 						size="inline"
 						href={`${BASE}/settings?tab=tokens`}
-						onclick={() => (open = false)}>{m.upload_set_up_shortcut()}</Button
-					></span
-				>
+						onclick={() => (open = false)}
+					>
+						{m.upload_set_up_shortcut()}
+					</Button>
+				</span>
 			</p>
 		{:else if offerInstall}
 			<p class="flex items-center gap-2.5 border-t pt-4 text-sm text-muted-foreground">
 				<Download class="size-4 shrink-0" aria-hidden="true" />
-				<span
-					>{m.upload_share_hint()}
-					<Button variant="link" size="inline" onclick={() => void install.ask()}
-						>{m.upload_install_app()}</Button
-					></span
-				>
+				<span>
+					{m.upload_share_hint()}
+					<Button variant="link" size="inline" onclick={() => void install.ask()}>
+						{m.upload_install_app()}
+					</Button>
+				</span>
 			</p>
 		{/if}
 	</Dialog.Content>

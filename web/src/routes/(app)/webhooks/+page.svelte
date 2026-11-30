@@ -90,8 +90,9 @@
 							<a
 								href="{BASE}/webhooks/{hook.id}"
 								class="truncate font-medium after:absolute after:inset-0 hover:underline"
-								>{hook.name}</a
 							>
+								{hook.name}
+							</a>
 							{#if !hook.signed}
 								<Badge variant="yellow">{m.webhook_unsigned()}</Badge>
 							{/if}
@@ -108,9 +109,9 @@
 						</span>
 						<span class="truncate font-mono text-sm text-muted-foreground">{hook.url}</span>
 						{#if switchedOffFailing(hook)}
-							<span class="text-sm text-destructive"
-								>{m.webhook_failing({ count: formatNumber(hook.failed_streak) })}</span
-							>
+							<span class="text-sm text-destructive">
+								{m.webhook_failing({ count: formatNumber(hook.failed_streak) })}
+							</span>
 						{/if}
 					</div>
 					<Switch

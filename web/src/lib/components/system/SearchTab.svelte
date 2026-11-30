@@ -121,8 +121,9 @@
 					<SectionTitle
 						size="card"
 						tip={{ name: m.search_state_title(), text: m.search_state_info() }}
-						>{m.search_state_title()}</SectionTitle
 					>
+						{m.search_state_title()}
+					</SectionTitle>
 					{#if status.index.indexing}
 						<Badge variant="note" size="md">
 							<span
@@ -199,9 +200,9 @@
 			</Card.Root>
 
 			<Card.Root as="section" size="lg" class="flex min-w-0 flex-[1_1_280px] flex-col gap-2.5">
-				<SectionTitle size="card" tip={{ name: m.search_open_title(), text: m.search_open_info() }}
-					>{m.search_open_title()}</SectionTitle
-				>
+				<SectionTitle size="card" tip={{ name: m.search_open_title(), text: m.search_open_info() }}>
+					{m.search_open_title()}
+				</SectionTitle>
 				<div class="flex items-baseline gap-2">
 					<span class="text-figure tabular-nums">
 						{formatNumber(status.queued + status.running)}
@@ -238,8 +239,9 @@
 				<SectionTitle
 					size="card"
 					tip={{ name: m.search_durations_title(), text: m.search_durations_info() }}
-					>{m.search_durations_title()}</SectionTitle
 				>
+					{m.search_durations_title()}
+				</SectionTitle>
 				<span class="text-meta text-muted-foreground">
 					{m.search_durations_since({ date: since })}
 				</span>
@@ -282,8 +284,9 @@
 					<SectionTitle
 						size="card"
 						tip={{ name: m.search_check_title(), text: m.search_check_info() }}
-						>{m.search_check_title()}</SectionTitle
 					>
+						{m.search_check_title()}
+					</SectionTitle>
 					<Button variant="outline" disabled={checking} onclick={runCheck}>
 						<ListChecks aria-hidden="true" />{m.search_check_button()}
 					</Button>
@@ -311,8 +314,9 @@
 					<SectionTitle
 						size="card"
 						tip={{ name: m.search_reindex_title(), text: m.search_reindex_info() }}
-						>{m.search_reindex_title()}</SectionTitle
 					>
+						{m.search_reindex_title()}
+					</SectionTitle>
 					<Button
 						variant="outline"
 						disabled={status.index.indexing}

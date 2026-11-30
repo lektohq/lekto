@@ -78,8 +78,10 @@
 				measure: measureLabel(measure),
 				outcome: outcomeLabel(outcome)
 			})}
-			onclick={() => open(measure, outcome)}>{formatNumber(value)}</button
+			onclick={() => open(measure, outcome)}
 		>
+			{formatNumber(value)}
+		</button>
 	{:else}
 		{formatNumber(value)}
 	{/if}

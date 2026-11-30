@@ -155,8 +155,10 @@
 							<Badge
 								variant="muted"
 								class="shrink-0"
-								title={rest.map((chip) => chip.tag.name).join(', ')}>+{rest.length}</Badge
+								title={rest.map((chip) => chip.tag.name).join(', ')}
 							>
+								+{rest.length}
+							</Badge>
 						{/if}
 					</span>
 				{/if}

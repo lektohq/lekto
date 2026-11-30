@@ -80,8 +80,10 @@
 	{#each values as value, index (index)}
 		<Chip
 			removeLabel={m.alias_remove({ name: value })}
-			onremove={() => (values = values.filter((_, other) => other !== index))}>{value}</Chip
+			onremove={() => (values = values.filter((_, other) => other !== index))}
 		>
+			{value}
+		</Chip>
 	{/each}
 	{#if adding}
 		<input

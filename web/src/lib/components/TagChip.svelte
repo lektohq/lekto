@@ -125,8 +125,10 @@
 				'steady-weight min-w-0 [--steady-weight:var(--font-weight-semibold)]',
 				pressed && 'font-semibold'
 			)}
-			{@attach steadyText}><span class="truncate">{tag.name}</span></span
+			{@attach steadyText}
 		>
+			<span class="truncate">{tag.name}</span>
+		</span>
 		{@render end?.()}
 	</button>
 {:else}

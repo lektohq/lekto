@@ -616,9 +616,9 @@
 			{/snippet}
 			{#snippet hint()}{m.dev_sample_dialog_text()}{/snippet}
 			{#snippet actions()}
-				<Button variant="outline" size="sm"
-					><Tag aria-hidden="true" />{m.dev_sample_button()}</Button
-				>
+				<Button variant="outline" size="sm">
+					<Tag aria-hidden="true" />{m.dev_sample_button()}
+				</Button>
 				<Button size="sm"><Pencil aria-hidden="true" />{m.dev_sample_button()}</Button>
 			{/snippet}
 		</SelectionBar>
@@ -636,9 +636,9 @@
 				<Figure count={12} label={m.overview_open()} />
 				<ul class="flex flex-wrap gap-1.5">
 					<li>
-						<Badge variant="yellow"
-							><TriangleAlert aria-hidden="true" />{m.overview_lane_yellow({ count: '12' })}</Badge
-						>
+						<Badge variant="yellow">
+							<TriangleAlert aria-hidden="true" />{m.overview_lane_yellow({ count: '12' })}
+						</Badge>
 					</li>
 				</ul>
 			</Tile>
@@ -740,12 +740,12 @@
 				<Trash2 aria-hidden="true" />
 				{m.delete_title()}
 			</Button>
-			<Button variant="outline" onclick={() => (editing = true)}
-				>{m.dev_sample_open_dialog()}</Button
-			>
-			<Button variant="outline" onclick={() => (changing = true)}
-				>{m.dev_sample_alternative()}</Button
-			>
+			<Button variant="outline" onclick={() => (editing = true)}>
+				{m.dev_sample_open_dialog()}
+			</Button>
+			<Button variant="outline" onclick={() => (changing = true)}>
+				{m.dev_sample_alternative()}
+			</Button>
 			<ChangeDialog
 				bind:open={changing}
 				description={m.dev_sample_dialog_text()}
@@ -766,9 +766,9 @@
 			>
 				<p class="text-sm">{m.dev_sample_dialog_text()}</p>
 			</EditorShell>
-			<Button variant="outline" onclick={() => (removing = true)}
-				>{m.dev_sample_destructive()}</Button
-			>
+			<Button variant="outline" onclick={() => (removing = true)}>
+				{m.dev_sample_destructive()}
+			</Button>
 			<FormDialog
 				bind:open={removing}
 				title={m.dev_sample_destructive()}
@@ -783,9 +783,9 @@
 			<Button variant="outline" onclick={() => (sheet = true)}>{m.dev_sample_option()}</Button>
 			<PhoneSheet bind:open={sheet} title={m.dev_sample_option()}>
 				{#snippet close()}
-					<Button variant="ghost" size="sm" onclick={() => (sheet = false)}
-						>{m.dev_sample_toast()}</Button
-					>
+					<Button variant="ghost" size="sm" onclick={() => (sheet = false)}>
+						{m.dev_sample_toast()}
+					</Button>
 				{/snippet}
 				<p class="p-4 text-sm">{m.dev_sample_text()}</p>
 			</PhoneSheet>

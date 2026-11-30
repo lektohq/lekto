@@ -108,9 +108,9 @@
 	const copy = () => copyText(body);
 </script>
 
-{#snippet discarded(part: string)}{#if part}<del class="text-muted-foreground line-through"
-			><span class="sr-only">{`${m.prompt_discarded()}: `}</span>{part}</del
-		>{/if}{/snippet}
+{#snippet discarded(part: string)}{#if part}<del class="text-muted-foreground line-through">
+			<span class="sr-only">{`${m.prompt_discarded()}: `}</span>{part}
+		</del>{/if}{/snippet}
 
 <Dialog.Root bind:open>
 	<Dialog.Content size="xl">

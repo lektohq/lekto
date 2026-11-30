@@ -57,9 +57,9 @@
 {/snippet}
 
 {#snippet where()}
-	<span class="text-sm whitespace-nowrap text-muted-foreground tabular-nums" aria-live="polite"
-		>{text}</span
-	>
+	<span class="text-sm whitespace-nowrap text-muted-foreground tabular-nums" aria-live="polite">
+		{text}
+	</span>
 {/snippet}
 
 <nav aria-label={label} class={cn('flex items-center gap-2', className)}>

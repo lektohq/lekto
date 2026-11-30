@@ -263,8 +263,9 @@
 						</IconButton>
 					{/if}
 					{#if !phone.current}<Icon class="size-4 shrink-0 text-brand" aria-hidden="true" />{/if}
-					<SectionTitle size="card" id="tags-{kind}" class="whitespace-nowrap">{title}</SectionTitle
-					>
+					<SectionTitle size="card" id="tags-{kind}" class="whitespace-nowrap">
+						{title}
+					</SectionTitle>
 					<span class="min-w-0 flex-1 truncate text-sm text-muted-foreground">
 						{#if !phone.current}{SECTIONS[kind].about()}{/if}
 					</span>
@@ -344,9 +345,9 @@
 										{#if !phone.current && kind === 'type-groups'}
 											{@const typeNames = members(tag)}
 											{#if typeNames}
-												<span class="min-w-0 truncate text-sm text-muted-foreground"
-													>{typeNames}</span
-												>
+												<span class="min-w-0 truncate text-sm text-muted-foreground">
+													{typeNames}
+												</span>
 											{/if}
 										{/if}
 									</span>

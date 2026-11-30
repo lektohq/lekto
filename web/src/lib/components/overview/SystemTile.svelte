@@ -62,14 +62,14 @@
 			<ul class="flex flex-wrap gap-1.5">
 				{#each failed as kind (kind.kind)}
 					<li class="max-w-full">
-						<Badge variant="red" class="max-w-full"
-							><OctagonX aria-hidden="true" /><span class="truncate"
-								>{m.overview_failed_kind({
+						<Badge variant="red" class="max-w-full">
+							<OctagonX aria-hidden="true" /><span class="truncate">
+								{m.overview_failed_kind({
 									kind: kindLabel(kind.kind),
 									count: formatNumber(kind.failed)
-								})}</span
-							></Badge
-						>
+								})}
+							</span>
+						</Badge>
 					</li>
 				{/each}
 			</ul>
@@ -79,14 +79,15 @@
 					variant="yellow"
 					size="md"
 					class="max-sm:h-auto max-sm:py-0.5 max-sm:whitespace-normal"
-					><TriangleAlert aria-hidden="true" />{m.jobs_worker_stale()}</Badge
 				>
+					<TriangleAlert aria-hidden="true" />{m.jobs_worker_stale()}
+				</Badge>
 			</p>
 		{:else}
 			<p>
-				<Badge variant="green" size="md"
-					><CircleCheck aria-hidden="true" />{m.overview_jobs_ok()}</Badge
-				>
+				<Badge variant="green" size="md">
+					<CircleCheck aria-hidden="true" />{m.overview_jobs_ok()}
+				</Badge>
 			</p>
 		{/if}
 	{/if}

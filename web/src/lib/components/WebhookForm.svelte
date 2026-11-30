@@ -430,12 +430,12 @@
 				aria-invalid={!openTasksValid || undefined}
 				aria-describedby="wh-open-tasks-hint wh-open-tasks-rule"
 			/>
-			<Field.Description id="wh-open-tasks-rule"
-				>{m.webhook_open_tasks_rule({
+			<Field.Description id="wh-open-tasks-rule">
+				{m.webhook_open_tasks_rule({
 					min: formatNumber(WEBHOOK_LIMITS.openTasks.min),
 					max: formatNumber(WEBHOOK_LIMITS.openTasks.max)
-				})}</Field.Description
-			>
+				})}
+			</Field.Description>
 		</Field.Field>
 		{#if showsModelCall}
 			<div class="flex flex-wrap items-end gap-3">
