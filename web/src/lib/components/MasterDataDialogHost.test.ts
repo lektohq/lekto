@@ -6,10 +6,10 @@ import { signIn } from '#lib/testing/session.ts';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
-import { choose, optionsOf, selectedValue } from '#lib/testing/select.ts';
 import { session } from '#lib/session.svelte.ts';
 import WithDialogs from '#lib/testing/WithDialogs.svelte';
 import { fakeApi, json, masterData, noContent, problem, type Routes } from '#lib/testing/api.ts';
+import { left } from '#lib/testing/layers.ts';
 import { settled } from '#lib/testing/time.ts';
 
 const PAYSLIP = '0199a6c4-0000-7000-8000-0000000000e1';
@@ -128,6 +128,34 @@ async function pickerNamed(name: string): Promise<HTMLElement> {
 	return found!;
 }
 
+/** The parents a tag's dialog offers under `label` (the tag picker with one choice), opened by
+ * the chosen one's chip or by the dashed chip `add`. */
+async function parentChoices(label: string, open: { chosen: string } | { add: string }) {
+	const field = screen.getByRole('group', { name: label });
+	const opener = 'chosen' in open ? m.picker_change({ name: open.chosen }) : open.add;
+	await userEvent.click(within(field).getByRole('button', { name: opener }));
+	const picker = await pickerNamed(label);
+	// The choice stands beside the dialog, which hides the rest of the page from roles.
+	const radios = await within(picker).findAllByRole('radio', { hidden: true });
+	return radios.map((radio) => radio.getAttribute('aria-label'));
+}
+
+/** Choose `name` in the open choice of one tag, which closes it. Hidden from roles beside the
+ * dialog, the radio has no accessible name there; its `aria-label` names it. */
+async function pickRadio(name: string) {
+	const radio = [...document.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find(
+		(input) => input.getAttribute('aria-label') === name
+	);
+	expect(radio).toBeTruthy();
+	await userEvent.click(radio!);
+	await left(radio!);
+}
+
+/** Whether the switch row named `name` is on. */
+function switchedOn(name: string): boolean {
+	return screen.getByRole('switch', { name }).getAttribute('aria-checked') === 'true';
+}
+
 describe('MasterDataDialogHost', () => {
 	it('opens a document type from anywhere and links the rule of its pattern', async () => {
 		render(WithDialogs);
@@ -165,23 +193,33 @@ describe('MasterDataDialogHost', () => {
 		render(WithDialogs);
 		masterDataDialogs.open('tags', TAGS[1] as Item);
 		expect(await screen.findByDisplayValue('Health')).toBeTruthy();
-		const parent = screen.getByLabelText(m.tag_parent());
-		const options = (await optionsOf(parent)).map((option) => option.label);
-		expect(options).toEqual([m.tag_parent_none(), 'Insurance']);
-		expect(selectedValue(parent)).toBe('t1');
-		expect(screen.getByLabelText(m.tag_assignment_auto())).toBeTruthy();
+		expect(switchedOn(m.tag_assignment_manual())).toBe(false);
+		// The parent is a chip; its name opens the choice, a click there chooses and closes it.
+		expect(await parentChoices(m.tag_parent(), { chosen: 'Insurance' })).toEqual(['Insurance']);
+		await pickRadio('Insurance');
+		// Its × puts the tag at the top level.
+		const parent = screen.getByRole('group', { name: m.tag_parent() });
+		await userEvent.click(
+			within(parent).getByRole('button', { name: m.rule_remove_value({ name: 'Insurance' }) })
+		);
+		expect(within(parent).getByRole('button', { name: m.field_tag_add() })).toBeTruthy();
+		await userEvent.click(screen.getByRole('button', { name: m.save() }));
+		const patch = fetchMock.mock.calls
+			.map((call) => call[0])
+			.find((request) => request.method === 'PATCH');
+		expect((await patch!.json()).parent_id).toBeNull();
 	});
 
 	it('asks a group neither how it is set nor for a document tag as parent', async () => {
 		render(WithDialogs);
 		masterDataDialogs.open('contact-groups');
-		expect(await screen.findByLabelText(m.tag_parent_group())).toBeTruthy();
-		expect(screen.queryByLabelText(m.tag_assignment_auto())).toBeNull();
-		const parent = screen.getByLabelText(m.tag_parent_group());
-		const options = await optionsOf(parent);
-		expect(options.map((option) => option.value)).toEqual(['', 'g1']);
-		expect(options[0].label).toBe(m.tag_parent_group_none());
-		expect((screen.getByLabelText(m.tag_shown()) as HTMLInputElement).checked).toBe(false);
+		expect(await screen.findByRole('group', { name: m.tag_parent_group() })).toBeTruthy();
+		expect(screen.queryByRole('switch', { name: m.tag_assignment_manual() })).toBeNull();
+		expect(switchedOn(m.tag_shown())).toBe(false);
+		expect(screen.getByText(m.tag_group_shown_line())).toBeTruthy();
+		expect(await parentChoices(m.tag_parent_group(), { add: m.picker_add_group_label() })).toEqual([
+			'Insurer'
+		]);
 	});
 });
 
@@ -388,13 +426,15 @@ describe('looks', () => {
 		const user = userEvent.setup();
 		render(WithDialogs);
 		masterDataDialogs.open('tags', TAGS[1] as Item);
-		const closed = (await screen.findByLabelText(m.tag_closed())) as HTMLInputElement;
-		expect(closed.checked).toBe(false);
+		const closed = await screen.findByRole('switch', { name: m.tag_closed() });
+		expect(switchedOn(m.tag_closed())).toBe(false);
+		expect(screen.getByText(m.tag_manual_line())).toBeTruthy();
 		await user.click(closed);
-		expect((screen.getByLabelText(m.tag_assignment_auto()) as HTMLInputElement).disabled).toBe(
-			true
-		);
+		const manual = screen.getByRole('switch', { name: m.tag_assignment_manual() });
+		expect((manual as HTMLButtonElement).disabled).toBe(true);
+		// The row of "Nur von Hand" says why it rests.
 		expect(screen.getByText(m.tag_closed_assignment())).toBeTruthy();
+		expect(screen.queryByText(m.tag_manual_line())).toBeNull();
 		await user.click(screen.getByRole('button', { name: m.save() }));
 		const patch = fetchMock.mock.calls
 			.map((call) => call[0])
@@ -405,7 +445,7 @@ describe('looks', () => {
 		masterDataDialogs.close();
 		masterDataDialogs.open('contact-groups', TAGS[3] as Item);
 		expect(await screen.findByDisplayValue('Insurer')).toBeTruthy();
-		expect(screen.queryByLabelText(m.tag_closed())).toBeNull();
+		expect(screen.queryByRole('switch', { name: m.tag_closed() })).toBeNull();
 	});
 
 	it('gives a document type an icon and no colour', async () => {
@@ -522,17 +562,23 @@ describe('a new tag', () => {
 			true
 		);
 		await user.click(within(kinds).getByLabelText(m.tag_kind_topic(), { exact: false }));
-		const parent = screen.getByLabelText(m.topic_parent());
-		expect((await optionsOf(parent)).map((option) => option.value)).toEqual(['', 'p1', 'p2']);
+		expect(await parentChoices(m.topic_parent(), { add: m.picker_add_topic_label() })).toEqual([
+			'Arbeit',
+			'Krankenversicherung'
+		]);
+		await user.keyboard('{Escape}');
+		await left('radio', 'Arbeit');
 		expect(screen.getByText(m.tag_preview_topic())).toBeTruthy();
+		expect(screen.getByText(m.topic_manual_line())).toBeTruthy();
 		// Another kind: its parents, no assignment for a group, hidden at documents.
 		await user.click(within(kinds).getByLabelText(m.tag_kind_contact(), { exact: false }));
-		const groups = screen.getByLabelText(m.tag_parent_group());
-		expect((await optionsOf(groups)).map((option) => option.value)).toEqual(['', 'g1']);
-		expect(screen.queryByLabelText(m.tag_assignment_auto())).toBeNull();
-		expect((screen.getByLabelText(m.tag_shown()) as HTMLInputElement).checked).toBe(false);
+		expect(screen.queryByRole('switch', { name: m.tag_assignment_manual() })).toBeNull();
+		expect(switchedOn(m.tag_shown())).toBe(false);
 		await user.type(screen.getByLabelText(m.field_name()), 'Versicherungsmakler');
-		await choose(user, groups, 'g1');
+		expect(await parentChoices(m.tag_parent_group(), { add: m.picker_add_group_label() })).toEqual([
+			'Insurer'
+		]);
+		await pickRadio('Insurer');
 		await user.click(screen.getByRole('button', { name: m.create() }));
 		const post = fetchMock.mock.calls.map((call) => call[0]).find((r) => r.method === 'POST');
 		expect(new URL(post!.url).pathname).toBe('/api/v1/tags');

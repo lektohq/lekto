@@ -310,9 +310,9 @@ divider.
 - **A switch row** (`SwitchRow`): the label with its `InfoHint`, under it one short line that
   says what the switch does (a message of at most 60 characters, as the line under a field), the
   `Switch` at the end of the row. Every switch of a setting in a dialog or form is one (Tobi,
-  30.11.2026): "Nur von Hand" in the field dialog, "Alle Ereignisse" and "Anfragen signieren" of
-  a webhook. `design-system.test.ts` allows a described switch only in it, and keeps its line
-  short.
+  30.11.2026): "Nur von Hand" in the field dialog and the tag dialog, "Am Dokument zeigen" and
+  "Abgeschlossen" in the tag dialog, "Alle Ereignisse" and "Anfragen signieren" of a webhook.
+  `design-system.test.ts` allows a described switch only in it, and keeps its line short.
 - **Errors:** `Field.Error` under the field, tied to it with `aria-describedby`.
 - **`Select`**: a short, fixed list. On desktop a list in the style of the other pickers, on the
   phone the system's native picker.
@@ -340,8 +340,11 @@ divider.
   "+ Thema" chip; with one its chip alone, no "+": the × clears it, its name opens the choice to
   change it. The choice is a flat list of radios, without the topics above a topic; a click chooses
   and closes it (no "Fertig"; the keys only move the choice, Escape closes). The topics a contact
-  enables are several: the plain `TagPicker`; a topic's parent is chosen as every tag's.
+  enables are several: the plain `TagPicker`.
   `design-system.test.ts` keeps the topic out of `Select` and `SearchSelect`.
+- **A tag's parent**, of every kind (Tobi, 30.11.2026): the `TagPicker` with one choice as well,
+  without the offer to create; without a parent the tag stands at the top. It offers the tags of
+  its scope but itself, those below it and the closed ones.
 - **Free values as chips** (other spellings, other names): `ChipInput`.
 - **One height** (Tobi, 03.11.2026): every field is 44 px high (`FIELD_HEIGHT`), in a row of
   fields too (a rule's conditions and actions, an identifier opened in its list, a space member's
@@ -1132,16 +1135,16 @@ closed one counts as closed.
 
 - **Hidden:** in the chips of cards and rows (in its place stands its nearest ancestor that is
   neither hidden nor closed, as for a tag not shown on documents; nothing without one), in every
-  choice to set a tag (`TagPicker` does not offer it; a search that finds only closed tags says
-  so in a line), in filters, facets and the lens editor.
+  choice to set a tag or a parent (`TagPicker` does not offer it; a search that finds only
+  closed tags says so in a line), in filters, facets and the lens editor.
 - **Document view:** the document's closed tags stand after its open ones, as `TagChip` with
   `closed`: the `muted` ground and text, a hairline in `border`, its icon kept, none of its
   colour; the tooltip names its path and "abgeschlossen". It can be removed, not added again.
 - **Master data:** in the tree of the Tags tab at its place, the name muted, a `Badge` `muted`
   "Abgeschlossen" beside it and "seit 30.11.2026" below; the count of its documents stays the
   link to the documents list filtered by it. The tag dialog closes and opens it with the switch
-  "Abgeschlossen" (document tags only), saved with "Speichern"; while it is closed, "Automatisch
-  setzen" stands disabled with its reason.
+  "Abgeschlossen" (document tags only), saved with "Speichern"; while it is closed, the switch
+  "Nur von Hand" stands disabled, its line the reason.
 
 ### System page
 

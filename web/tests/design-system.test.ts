@@ -703,11 +703,9 @@ describe('the design system (web/DESIGN.md)', () => {
 						? /scope="topic"/.test(element)
 						: /topic/i.test(element);
 					const one = element.startsWith('<TagPicker') && /\bsingle\b/.test(element);
-					// The topics a contact enables are several, chosen in the master data; a topic's
-					// place in its tree is chosen as every tag's.
+					// The topics a contact enables are several, chosen in the master data.
 					const several = /title=\{m\.master_topics\(\)\}/.test(element);
-					const parent = /bind:value=\{parentId\}/.test(element);
-					if (topic && !one && !several && !parent) return element.split('\n')[0];
+					if (topic && !one && !several) return element.split('\n')[0];
 				}
 				return null;
 			})
