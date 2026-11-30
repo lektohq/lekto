@@ -16,15 +16,15 @@ from uuid import UUID
 
 from lekto.core.domain.classification import (
     CHANGE_FIELDS,
-    CHECKS,
     CONTACT,
     REVIEW,
     SPACE,
     TITLE,
     CheckField,
     FieldCheck,
-    checks_from_json,
+    checks_of,
     field_id_of,
+    open_checks,
 )
 from lekto.core.domain.documents import Document, DocumentChanges, Unset
 from lekto.core.domain.errors import OpenFieldsError, ValidationError
@@ -197,7 +197,7 @@ def field_checks(log: Sequence[NodeRun]) -> dict[str, FieldCheck]:
     checks: dict[str, FieldCheck] = {}
     for node in MODEL_NODES:
         if node in latest:
-            checks.update((check.field, check) for check in _checks(latest[node].result))
+            checks.update((check.field, check) for check in checks_of(latest[node].result))
     return checks
 
 
@@ -213,7 +213,7 @@ def open_nodes(document: Document, log: Sequence[NodeRun]) -> tuple[OpenNode, ..
         reasons = entry.result.reasons if entry is not None else ()
         fields: tuple[FieldCheck, ...] = ()
         if entry is not None and outcome is Outcome.UNCERTAIN:
-            fields = tuple(check for check in _checks(entry.result) if not check.ok)
+            fields = tuple(open_checks(entry.result))
         result.append(OpenNode(node, outcome, reasons, fields))
     return tuple(result)
 
@@ -234,7 +234,7 @@ def node_reviews(log: Sequence[NodeRun]) -> tuple[NodeReview, ...]:
                 reasons=entry.result.reasons,
                 model_version=entry.result.model_version,
                 truncated=truncated if isinstance(truncated, bool) else None,
-                fields=tuple(_checks(entry.result)),
+                fields=tuple(checks_of(entry.result)),
             )
         )
     return tuple(reviews)
@@ -374,13 +374,6 @@ def confirmation(
         KEPT: list(decision.kept.get(node, ())),
     }
     return NodeResult(outcome=Outcome.OK, model_version=PERSON, output=output)
-
-
-def _checks(result: NodeResult) -> list[FieldCheck]:
-    try:
-        return checks_from_json(result.output.get(CHECKS))
-    except ValidationError:
-        return []
 
 
 def _given(changes: DocumentChanges, field: str, field_id: FieldId | None) -> bool:

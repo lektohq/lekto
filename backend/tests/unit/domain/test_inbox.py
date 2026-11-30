@@ -14,9 +14,11 @@ from lekto.core.domain.classification import (
     TAGS,
     TOPIC,
     FieldCheck,
+    checks_of,
     checks_to_json,
     field_key,
     open_checks,
+    open_fields,
 )
 from lekto.core.domain.documents import Document, DocumentChanges, metadata_digest
 from lekto.core.domain.errors import ValidationError
@@ -289,11 +291,17 @@ UNSURE = written("unsure")
 
 def test_an_uncertain_result_leaves_its_checks_that_are_not_ok_open() -> None:
     field = field_key(FieldId(new_id()))
-    assert open_checks(asking(field, TOPIC, field)) == (field, TOPIC)
-    assert open_checks(asking(TOPIC, outcome=Outcome.OK)) == ()
-    assert open_checks(NodeResult(outcome=Outcome.UNCERTAIN, reasons=(UNSURE,))) == ()
+    assert open_fields(asking(field, TOPIC, field)) == (field, TOPIC)
+    assert open_fields(asking(TOPIC, outcome=Outcome.OK)) == ()
+    assert open_fields(NodeResult(outcome=Outcome.UNCERTAIN, reasons=(UNSURE,))) == ()
     broken = NodeResult(outcome=Outcome.UNCERTAIN, reasons=(UNSURE,), output={"fields": [1]})
-    assert open_checks(broken) == ()
+    assert (checks_of(broken), open_checks(broken), open_fields(broken)) == ([], [], ())
+    # The open checks are the checks themselves, each as often as the result names it.
+    assert [check.field for check in open_checks(asking(field, TOPIC, field))] == [
+        field,
+        TOPIC,
+        field,
+    ]
 
 
 def test_only_an_uncertain_node_leaves_fields_open() -> None:

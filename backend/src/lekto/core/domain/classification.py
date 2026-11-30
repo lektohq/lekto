@@ -345,17 +345,27 @@ def checks_from_json(data: JsonValue) -> list[FieldCheck]:
     return [FieldCheck.from_json(item) for item in data]
 
 
-def open_checks(result: NodeResult) -> tuple[str, ...]:
-    """The fields an uncertain result leaves to a person: its checks that are not OK, by name,
-    in their order (`NodeState.open_fields`, the inbox's questions); none for any other result
-    and none where its checks cannot be read."""
+def checks_of(result: NodeResult) -> list[FieldCheck]:
+    """The field checks of a node's result (`CHECKS`); none where it has none or they cannot be
+    read."""
+    try:
+        return checks_from_json(result.output.get(CHECKS))
+    except ValidationError:
+        return []
+
+
+def open_checks(result: NodeResult) -> list[FieldCheck]:
+    """The checks of a result that are not OK, in their order: what it leaves to a person."""
+    return [check for check in checks_of(result) if not check.ok]
+
+
+def open_fields(result: NodeResult) -> tuple[str, ...]:
+    """The fields an uncertain result leaves to a person: its open checks by name, each once,
+    in their order (`NodeState.open_fields`, the inbox's questions); none for any other
+    result."""
     if result.outcome is not Outcome.UNCERTAIN:
         return ()
-    try:
-        checks = checks_from_json(result.output.get(CHECKS))
-    except ValidationError:
-        return ()
-    return tuple(dict.fromkeys(check.field for check in checks if not check.ok))
+    return tuple(dict.fromkeys(check.field for check in open_checks(result)))
 
 
 def _candidates(value: JsonValue) -> tuple[Candidate, ...]:
