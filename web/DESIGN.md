@@ -1149,8 +1149,8 @@ closed one counts as closed.
   "Abgeschlossen" (document tags only), saved with "Speichern"; while it is closed, the switch
   "Nur von Hand" stands disabled, its line the reason. A tag closed with the tag above it shows
   the switch "Abgeschlossen" on and disabled, its line "Mit dem Tag darüber abgeschlossen."
-  (Tobi, 30.11.2026): it opens with that tag or under another parent, and the switch follows
-  the parent chosen in the dialog.
+  (Tobi, 30.11.2026): it opens with that tag or under another parent, unless it was closed
+  itself as well, and the switch follows the parent chosen in the dialog.
 
 ### System page
 

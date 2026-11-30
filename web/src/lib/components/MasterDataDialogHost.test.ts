@@ -448,16 +448,39 @@ describe('looks', () => {
 		expect(screen.queryByRole('switch', { name: m.tag_closed() })).toBeNull();
 	});
 
+	// "Insurance" closed, and "Health" below it closed with it.
+	const CLOSED_BRANCH = [
+		{ ...TAGS[0], closed_at: '2026-11-30T12:00:00Z', closed: true },
+		{ ...TAGS[1], closed_at: null, closed: true },
+		...TAGS.slice(2)
+	];
+
+	it('saves a tag closed with its parent without closing it itself', async () => {
+		const user = userEvent.setup();
+		serve(masterData({ tags: CLOSED_BRANCH }));
+		render(WithDialogs);
+		masterDataDialogs.open('tags', CLOSED_BRANCH[1] as Item);
+		await screen.findByRole('switch', { name: m.tag_closed() });
+		expect(switchedOn(m.tag_closed())).toBe(true);
+		await user.type(await screen.findByDisplayValue('Health'), ' care');
+		// What the switch shows is the parent's closing: saved, the tag gets none of its own,
+		// so it opens again with the tag above it.
+		await user.click(screen.getByRole('button', { name: m.save() }));
+		const patch = fetchMock.mock.calls
+			.map((call) => call[0])
+			.find((request) => request.method === 'PATCH');
+		expect(await patch!.json()).toMatchObject({
+			name: 'Health care',
+			closed: false,
+			parent_id: 't1'
+		});
+	});
+
 	it('shows a tag below a closed one as closed with it, until it leaves that tag', async () => {
 		const user = userEvent.setup();
-		const tags = [
-			{ ...TAGS[0], closed_at: '2026-11-30T12:00:00Z', closed: true },
-			{ ...TAGS[1], closed_at: null, closed: true },
-			...TAGS.slice(2)
-		];
-		serve(masterData({ tags }));
+		serve(masterData({ tags: CLOSED_BRANCH }));
 		render(WithDialogs);
-		masterDataDialogs.open('tags', tags[1] as Item);
+		masterDataDialogs.open('tags', CLOSED_BRANCH[1] as Item);
 		// On and fixed, its line the reason; "Nur von Hand" rests as under a tag closed itself.
 		const closed = await screen.findByRole('switch', { name: m.tag_closed() });
 		expect(switchedOn(m.tag_closed())).toBe(true);
@@ -476,7 +499,7 @@ describe('looks', () => {
 		expect((closed as HTMLButtonElement).disabled).toBe(false);
 		expect(screen.getByText(m.tag_closed_line())).toBeTruthy();
 		expect((manual as HTMLButtonElement).disabled).toBe(false);
-		// Saved, it is not closed itself: what its parent closed was never its own.
+		// Saved there, it is open.
 		await user.click(screen.getByRole('button', { name: m.save() }));
 		const patch = fetchMock.mock.calls
 			.map((call) => call[0])
