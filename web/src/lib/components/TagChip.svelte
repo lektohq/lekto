@@ -45,6 +45,7 @@
 	import { CHIP_REMOVE, CHIP_REMOVE_BESIDE_TEXT } from '#lib/components/Chip.svelte';
 	import { steadyText } from '#lib/steady-text.ts';
 	import { TONE_FILL } from '#lib/tones.ts';
+	import { m } from '#lib/paraglide/messages.js';
 
 	// A tag as a chip: its icon and own name in its colour, the path as tooltip and, where
 	// `interactive`, on a tap (a phone has no hover); a group outlined, a topic with an edge;
@@ -74,7 +75,7 @@
 		end,
 		change
 	}: {
-		tag: Pick<Tag, 'id' | 'name' | 'path'> & Partial<Pick<Tag, 'icon' | 'color'>>;
+		tag: Pick<Tag, 'id' | 'name' | 'path'> & Partial<Pick<Tag, 'icon' | 'color' | 'closed'>>;
 		group?: boolean;
 		topic?: boolean;
 		interactive?: boolean;
@@ -95,7 +96,10 @@
 
 	const path = $derived(pathLabel(tag));
 	const nested = $derived(tag.path.length > 1);
-	const style = $derived(change ? null : chipStyle(tag.color));
+	// A closed tag (web/DESIGN.md, "Closed tags"): muted, without its colour, its icon kept.
+	const closed = $derived(!change && pressed === undefined && tag.closed === true);
+	const style = $derived(change || closed ? null : chipStyle(tag.color));
+	const tip = $derived(closed ? m.tag_closed_title({ path }) : path);
 </script>
 
 {#if pressed !== undefined}
@@ -130,13 +134,16 @@
 		class={cn(
 			change
 				? cn(chipLook('tag', null), 'font-medium', TONE_FILL[change === 'added' ? 'green' : 'red'])
-				: chipLook(topic ? 'topic' : group ? 'group' : 'tag', tag.color),
+				: closed
+					? 'inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border bg-muted text-muted-foreground'
+					: chipLook(topic ? 'topic' : group ? 'group' : 'tag', tag.color),
 			size === 'sm' ? 'h-6 px-2 text-xs' : 'h-8 pl-3 text-sm',
 			size === 'md' && (onremove ? 'pr-1' : 'pr-3')
 		)}
 		{style}
-		title={path}
+		title={tip}
 		data-color={tag.color ?? undefined}
+		data-closed={closed || undefined}
 	>
 		{#if tag.icon}
 			<LucideIcon name={tag.icon} class={size === 'sm' ? 'size-3' : 'size-3.5'} />

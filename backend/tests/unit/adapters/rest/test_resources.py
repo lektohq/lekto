@@ -1161,6 +1161,34 @@ async def test_groups_and_topics_come_with_their_contacts_and_types(api: Api) ->
     assert {count for _, *counts in await listed() for count in counts} == {None}
 
 
+async def test_a_document_tag_closes_with_its_branch_and_opens_again(api: Api) -> None:
+    admin = await api.admin()
+    a = auth(admin)
+    taxes = await post(api, "/tags", {"name": "Steuer"}, a)
+    year = await post(api, "/tags", {"name": "Steuer 2025", "parent_id": taxes["id"]}, a)
+    topic = await post(api, "/tags", {"name": "Haus", "scope": "topic"}, a)
+    assert (year["closed_at"], year["closed"]) == (None, False)
+
+    closed = await api.client.patch(
+        f"{PREFIX}/tags/{taxes['id']}", json={"closed": True}, headers=a
+    )
+    assert closed.status_code == 200, closed.text
+    assert datetime.fromisoformat(closed.json()["closed_at"]) == api.clock.now()
+    listed = {
+        tag["name"]: tag for tag in (await api.client.get(f"{PREFIX}/tags", headers=a)).json()
+    }
+    # The tag below counts as closed, without being closed itself.
+    assert (listed["Steuer 2025"]["closed_at"], listed["Steuer 2025"]["closed"]) == (None, True)
+    refused = await api.client.patch(
+        f"{PREFIX}/tags/{topic['id']}", json={"closed": True}, headers=a
+    )
+    assert refused.status_code == 422
+    opened = await api.client.patch(
+        f"{PREFIX}/tags/{taxes['id']}", json={"closed": False}, headers=a
+    )
+    assert (opened.json()["closed_at"], opened.json()["closed"]) == (None, False)
+
+
 async def test_tags_and_types_carry_icons_and_colours(api: Api) -> None:
     admin, user = await api.admin(), await api.user()
     a = auth(admin)

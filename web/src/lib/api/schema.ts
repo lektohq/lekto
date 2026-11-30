@@ -742,7 +742,7 @@ export interface paths {
 		head?: never;
 		/**
 		 * Change a tag
-		 * @description Admins only. Name, parent (of the same scope, not below the tag itself; at most five levels), assignment, whether documents show it, icon and colour. The scope stays. A new name or parent brings the search index of the documents concerned up to date. After a new parent, a job leaves documents (for a group: contacts or document types) that carry the tag and one now above it only the one below; a topic needs none.
+		 * @description Admins only. Name, parent (of the same scope, not below the tag itself; at most five levels), assignment, whether documents show it, icon and colour; `closed` closes a document tag or opens it again. The scope stays. A new name or parent brings the search index of the documents concerned up to date. After a new parent, a job leaves documents (for a group: contacts or document types) that carry the tag and one now above it only the one below; a topic needs none.
 		 */
 		patch: operations['change_tag_api_v1_tags__id__patch'];
 		trace?: never;
@@ -9938,6 +9938,7 @@ export interface components {
 			| 'template_unknown_value_at'
 			| 'tag_own_parent'
 			| 'groups_manual'
+			| 'closed_document_tags_only'
 			| 'tag_wrong_scope'
 			| 'tag_parent_other_scope'
 			| 'tag_under_own_child'
@@ -11520,6 +11521,7 @@ export interface components {
 		 * TagOut
 		 * @example {
 		 *       "assignment": "auto",
+		 *       "closed": false,
 		 *       "color": "pink",
 		 *       "created_at": "2026-01-10T09:00:00Z",
 		 *       "icon": "heart-pulse",
@@ -11581,6 +11583,16 @@ export interface components {
 			 */
 			color: string | null;
 			/**
+			 * Closed At
+			 * @description When a person closed it, a document tag of a season or a project that is over: it stays on its documents, in the search and in the rules, the classification no longer proposes it, and the web UI hides it but in the document view and the master data. Null while it is open.
+			 */
+			closed_at: string | null;
+			/**
+			 * Closed
+			 * @description Whether it counts as closed: closed itself, or below a closed tag.
+			 */
+			closed: boolean;
+			/**
 			 * Contact Count
 			 * @description With `document_counts`, for a contact group or a topic (else null): how many contacts are in it or a group below it (enable it or a topic below it), each once.
 			 */
@@ -11610,6 +11622,11 @@ export interface components {
 			icon?: string | null;
 			/** Color */
 			color?: string | null;
+			/**
+			 * Closed
+			 * @description `true` closes a document tag (a season or a project that is over), `false` opens it again; see `closed_at`.
+			 */
+			closed?: boolean | null;
 		};
 		/**
 		 * TagScope

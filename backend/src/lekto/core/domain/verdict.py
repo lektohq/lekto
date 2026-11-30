@@ -644,8 +644,8 @@ def judge_tags(
     """Always OK: tags set are those two signals name, or the model alone where no other
     signal could have, without the ancestors of others set (`TagTree.normalise`); those one
     signal names are a suggestion (their ids). `tags`: all tags; only the classification's
-    targets (`Tag.is_target`) are named."""
-    targets = [tag for tag in tags if tag.is_target]
+    targets that are not closed (`TagTree.targets`) are named."""
+    targets = TagTree.of(tags).targets()
     names = {tag.id: tag for tag in targets}
     model = signals.model
     proposed_names = model.tags if model else ()

@@ -396,6 +396,7 @@ class ReasonCode(StrEnum):
     TEMPLATE_UNKNOWN_VALUE_AT = "template_unknown_value_at"
     TAG_OWN_PARENT = "tag_own_parent"
     GROUPS_MANUAL = "groups_manual"
+    CLOSED_DOCUMENT_TAGS_ONLY = "closed_document_tags_only"
     TAG_WRONG_SCOPE = "tag_wrong_scope"
     TAG_PARENT_OTHER_SCOPE = "tag_parent_other_scope"
     TAG_UNDER_OWN_CHILD = "tag_under_own_child"
@@ -974,6 +975,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ),
     ReasonCode.TAG_OWN_PARENT: "a tag cannot be its own parent",
     ReasonCode.GROUPS_MANUAL: "groups are set by hand only (assignment 'manual')",
+    ReasonCode.CLOSED_DOCUMENT_TAGS_ONLY: "only a document tag can be closed",
     ReasonCode.TAG_WRONG_SCOPE: "'{tag}' is a {scope:thing}, not a {expected:thing}",
     ReasonCode.TAG_PARENT_OTHER_SCOPE: (
         "'{parent}' is a tag of another scope: a parent tag has the scope of its children"

@@ -437,13 +437,16 @@ class MasterDataService:
         shown: bool | None = None,
         icon: str | Unset | None = UNSET,
         color: str | Unset | None = UNSET,
+        closed: bool | None = None,
     ) -> Tag:
-        """Admins only. `None` (name, assignment, shown) or UNSET (parent, icon, colour)
+        """Admins only. `None` (name, assignment, shown, closed) or UNSET (parent, icon, colour)
         leaves it as it is; a `parent_id` of None makes it a top-level tag, an `icon` or
-        `color` of None removes it. The scope never changes. A new name or parent queues the
-        refresh of the search index of the documents concerned (they hold the tag's
-        ancestors). A new parent of a document tag or a group queues normalising what carries
-        the tag and one now above it (`NORMALISE_JOB`, `normalise_tagged`)."""
+        `color` of None removes it. `closed` closes a document tag (now; one closed already
+        keeps when) or opens it again (`Tag.closed_at`). The scope never changes. A new name
+        or parent queues the refresh of the search index of the documents concerned (they
+        hold the tag's ancestors). A new parent of a document tag or a group queues
+        normalising what carries the tag and one now above it (`NORMALISE_JOB`,
+        `normalise_tagged`)."""
         parents: list[TagId | None] = []
 
         def change(tag: Tag) -> None:
@@ -463,6 +466,10 @@ class MasterDataService:
                 tag.set_icon(icon)
             if not isinstance(color, Unset):
                 tag.set_color(color)
+            if closed is True:
+                tag.close(self._clock.now())
+            elif closed is False:
+                tag.reopen()
 
         async def normalise(uow: UnitOfWork, tag: Tag) -> None:
             # A topic needs no normalising: a document has one, a contact may enable both.

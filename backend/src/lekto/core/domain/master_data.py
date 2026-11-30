@@ -436,7 +436,12 @@ class Tag(MasterData):
     only) or only a person or a rule does (`manual`: status tags such as "to pay"; groups
     always). `shown`: whether documents show it (in their chips; filters, search, rules and
     templates see it either way). `icon` and `color`: how its chips look
-    (`appearance.checked_icon`, `appearance.checked_color`)."""
+    (`appearance.checked_icon`, `appearance.checked_color`). `closed_at`: when a person closed
+    it, a document tag of a season or a project that is over (Tobi, 30.11.2026;
+    `.knowledge/decisions/2026-11-30-closed-tags.md`): it stays on its documents, in the search
+    and in the rules, the classification no longer proposes it, and the UI hides it but in the
+    document view and the master data. The tags below a closed one count as closed
+    (`TagTree.closed`)."""
 
     id: TagId
     scope: TagScope = TagScope.DOCUMENT
@@ -445,11 +450,14 @@ class Tag(MasterData):
     shown: bool = True
     icon: str | None = None
     color: str | None = None
+    closed_at: datetime | None = None
 
     def __post_init__(self) -> None:
         super().__post_init__()
         self.icon = checked_icon(self.icon)
         self.color = checked_color(self.color)
+        if self.closed_at is not None:
+            self.closed_at = require_utc(self.closed_at, "closed_at")
         self._check()
 
     @classmethod
@@ -494,6 +502,15 @@ class Tag(MasterData):
         self.assignment = assignment
         self._check()
 
+    def close(self, now: datetime) -> None:
+        """Close it (a document tag only); one closed already keeps when it was."""
+        if self.closed_at is None:
+            self.closed_at = require_utc(now, "closed_at")
+        self._check()
+
+    def reopen(self) -> None:
+        self.closed_at = None
+
     @property
     def is_target(self) -> bool:
         """Whether the classification proposes and sets it as a tag: a document tag set
@@ -511,6 +528,8 @@ class Tag(MasterData):
             raise ValidationError(because(ReasonCode.TAG_OWN_PARENT))
         if self.scope.is_group and self.assignment is not Assignment.MANUAL:
             raise ValidationError(because(ReasonCode.GROUPS_MANUAL))
+        if self.closed_at is not None and self.scope is not TagScope.DOCUMENT:
+            raise ValidationError(because(ReasonCode.CLOSED_DOCUMENT_TAGS_ONLY))
 
 
 def _aliases(name: str, aliases: Iterable[str]) -> list[str]:

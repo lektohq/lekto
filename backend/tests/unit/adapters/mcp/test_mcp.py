@@ -908,6 +908,10 @@ async def test_tags_list_gives_each_tag_as_its_path_by_scope(api: Api, scene: Sc
     assert tags == {"document": ["alpha", "Zeta", "Zeta / Child"], "contact": ["Insurer"]}
     groups = data(await call(api, scene.headers["read_token"], "tags_list", scope="contact"))
     assert groups == {"contact": ["Insurer"]}
+    # A closed tag and the tags below it stand apart, not to be set again.
+    await master.change_tag(Actor(admin.id), zeta.id, closed=True)
+    tags = data(await call(api, scene.headers["read_token"], "tags_list", scope="document"))
+    assert tags == {"document": ["alpha"], "closed": ["Zeta", "Zeta / Child"]}
 
 
 # --- search -------------------------------------------------------------------------------------

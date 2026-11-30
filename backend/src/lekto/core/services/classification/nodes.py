@@ -93,6 +93,7 @@ from lekto.core.domain.reading import (
 )
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.sorting import sort_key
+from lekto.core.domain.tag_tree import TagTree
 from lekto.core.domain.tasks import TaskKind
 from lekto.core.domain.text import Shortened, shorten
 from lekto.core.domain.validation import name_key
@@ -513,10 +514,9 @@ class LlmSignal(_ModelStep):
                 await uow.document_types.list_all(), key=lambda item: sort_key(item.name)
             )
             every = await uow.tags.list_all()
-            # Only the tags the classification sets: document tags, not those set by hand.
-            tags = sorted(
-                (item for item in every if item.is_target), key=lambda item: sort_key(item.name)
-            )
+            # Only the tags the classification sets: document tags, not those set by hand,
+            # nor closed ones.
+            tags = sorted(TagTree.of(every).targets(), key=lambda item: sort_key(item.name))
             topics = {item.id: item.name for item in every if item.is_topic_target}
             definitions = sorted(
                 (item for item in await uow.fields.list_all() if item.is_read),
