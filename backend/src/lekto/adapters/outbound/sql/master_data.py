@@ -205,6 +205,7 @@ class SqlTagRepository(SqlNamedRepository[TagId, Tag], TagRepository):
             "shown": entity.shown,
             "icon": entity.icon,
             "color": entity.color,
+            "closed_at": entity.closed_at,
         }
 
     def _entity(self, row: Row[Any]) -> Tag:
@@ -217,6 +218,7 @@ class SqlTagRepository(SqlNamedRepository[TagId, Tag], TagRepository):
             shown=row.shown,
             icon=row.icon,
             color=row.color,
+            closed_at=row.closed_at,
             created_at=row.created_at,
             version=row.version,
         )

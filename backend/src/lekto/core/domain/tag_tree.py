@@ -11,6 +11,7 @@ anyway, walking up stops where it would repeat itself.
 
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
+from functools import cached_property
 
 from lekto.core.domain.errors import NotFoundError, ValidationError
 from lekto.core.domain.ids import TagId
@@ -87,6 +88,18 @@ class TagTree:
     def descendants(self, id: TagId) -> list[Tag]:
         """The tags below `id`, in the order of the tree."""
         return [self.tags[child] for child in self._walk(id)]
+
+    @cached_property
+    def closed(self) -> frozenset[TagId]:
+        """The tags that count as closed: those closed (`Tag.closed_at`) and every tag below
+        one (Tobi, 30.11.2026: a branch closes with its tag)."""
+        own = [tag.id for tag in self.tags.values() if tag.closed_at is not None]
+        return self.with_descendants(own)
+
+    def targets(self) -> list[Tag]:
+        """The tags the classification proposes and sets: its targets (`Tag.is_target`) that
+        are not closed."""
+        return [tag for tag in self.tags.values() if tag.is_target and tag.id not in self.closed]
 
     def with_ancestors(self, ids: Iterable[TagId]) -> frozenset[TagId]:
         """`ids` and the ancestors of each (an unknown id stays as it is)."""

@@ -473,6 +473,13 @@ class TagPatch(RequestBody):
     shown: Shown | None = None
     icon: Icon | None = None
     color: Color | None = None
+    closed: bool | None = Field(
+        default=None,
+        description=(
+            "`true` closes a document tag (a season or a project that is over), `false` opens it "
+            "again; see `closed_at`."
+        ),
+    )
 
 
 class TagOut(MasterDataOut):
@@ -489,6 +496,8 @@ class TagOut(MasterDataOut):
                     "shown": True,
                     "icon": "heart-pulse",
                     "color": "pink",
+                    "closed_at": None,
+                    "closed": False,
                     "created_at": "2026-01-10T09:00:00Z",
                 }
             ]
@@ -505,6 +514,17 @@ class TagOut(MasterDataOut):
     shown: Shown
     icon: str | None = Field(description="The name of a Lucide icon.")
     color: str | None = Field(description="A colour of the palette or `#rrggbb`.")
+    closed_at: datetime | None = Field(
+        description=(
+            "When a person closed it, a document tag of a season or a project that is over: it "
+            "stays on its documents, in the search and in the rules, the classification no "
+            "longer proposes it, and the web UI hides it but in the document view and the "
+            "master data. Null while it is open."
+        )
+    )
+    closed: bool = Field(
+        description="Whether it counts as closed: closed itself, or below a closed tag."
+    )
     document_count: int | None = Field(
         default=None,
         description=(
@@ -542,6 +562,8 @@ class TagOut(MasterDataOut):
             shown=item.shown,
             icon=item.icon,
             color=item.color,
+            closed_at=item.closed_at,
+            closed=item.id in tree.closed,
             created_at=item.created_at,
         )
 
