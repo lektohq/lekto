@@ -33,7 +33,6 @@ from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import DocumentId, UserId
 from lekto.core.domain.inbox import (
     OPEN_TABS,
-    QUESTIONS,
     Confirmation,
     InboxGroup,
     InboxTab,
@@ -307,40 +306,21 @@ def _grouped_rows(viewer: UserId) -> Select[Any]:
     return select(*columns, _group().label("inbox_group")).select_from(_with_questions(viewer))
 
 
-def _by_lane(*, red: Any, yellow: Any, processing: Any, new: Any) -> ColumnElement[Any]:
-    """One value for each open tab, by the document's lane (green: new)."""
+def _group() -> ColumnElement[Any]:
+    """The group of a row of `_with_questions` under the open tabs, by the document's lane: red,
+    its question (other where a yellow document names none), processing, or new (green)."""
     lane = _documents.c.lane
     return case(
-        (lane == Lane.RED.value, red),
-        (lane == Lane.YELLOW.value, yellow),
-        (lane.is_(None), processing),
-        else_=new,
-    )
-
-
-def _group() -> ColumnElement[Any]:
-    """The group of a row of `_with_questions` under the open tabs: red, its question (other
-    where a yellow document names none), processing, or new."""
-    return _by_lane(
-        red=InboxGroup.INTERVENE.value,
-        yellow=func.coalesce(_questions.c.question, InboxGroup.OTHER.value),
-        processing=InboxGroup.PROCESSING.value,
-        new=InboxGroup.NEW.value,
+        (lane == Lane.RED.value, InboxGroup.INTERVENE.value),
+        (lane == Lane.YELLOW.value, func.coalesce(_questions.c.question, InboxGroup.OTHER.value)),
+        (lane.is_(None), InboxGroup.PROCESSING.value),
+        else_=InboxGroup.NEW.value,
     )
 
 
 def _rank() -> ColumnElement[Any]:
     """The place of `_group` in the order of the groups (`InboxGroup.rank`)."""
-    return _by_lane(
-        red=InboxGroup.INTERVENE.rank,
-        yellow=case(
-            {question.value: question.rank for question in QUESTIONS},
-            value=_questions.c.question,
-            else_=InboxGroup.OTHER.rank,
-        ),
-        processing=InboxGroup.PROCESSING.rank,
-        new=InboxGroup.NEW.rank,
-    )
+    return case({group.value: group.rank for group in InboxGroup}, value=_group())
 
 
 def _left_at() -> ColumnElement[Any]:
