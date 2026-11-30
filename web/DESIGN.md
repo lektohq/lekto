@@ -1114,7 +1114,8 @@ each document once.
 
 - **Titles:** each group starts with a `GroupTitle` (sticky below the header, as in the
   documents list): the lane's icon and tone (`TriangleAlert` yellow, `OctagonX` red, the dot in
-  `brand` for "Neu", `Clock` plain for "In Verarbeitung"), the words, and the count of the group
+  `brand` for "Neu", `Clock` plain for "In Verarbeitung"; `GroupTitle` draws them by its `tone`,
+  the icons those of `LaneBadge`), the words, and the count of the group
   (`groups` of `GET /inbox/summary`). Titles stand in "Alle" and "Prüfen"; a tab of one group
   ("Neu", "Eingreifen", "In Verarbeitung") needs none, and "Erledigt" is not grouped.
 - **Rows** stay `InboxRow`, a `DocumentRow` as today (preview, title, contact, type and date,

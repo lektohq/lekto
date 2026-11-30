@@ -20,10 +20,10 @@ describe('the groups of the inbox', () => {
 		expect(questionOf('tags')).toBe('other');
 	});
 
-	it('looks red, new, plain or yellow', () => {
+	it('looks red, new, processing or yellow', () => {
 		expect(groupTone('intervene')).toBe('intervene');
 		expect(groupTone('new')).toBe('new');
-		expect(groupTone('processing')).toBeNull();
+		expect(groupTone('processing')).toBe('processing');
 		expect(groupTone('document_type')).toBe('review');
 		expect(groupTone('other')).toBe('review');
 	});

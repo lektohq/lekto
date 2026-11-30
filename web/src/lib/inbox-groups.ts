@@ -28,11 +28,11 @@ export const GROUP_TITLES: Record<InboxGroup, () => string> = {
 	new: m.inbox_new
 };
 
-/** How a group's title looks (`GroupTitle`'s tone): red, new, plain for processing, else the
- * yellow of a question. */
-export function groupTone(group: InboxGroup): 'intervene' | 'review' | 'new' | null {
-	if (group === 'intervene' || group === 'new') return group;
-	return group === 'processing' ? null : 'review';
+/** How a group's title looks (`GroupTitle`'s tone, which gives its mark too): red, new,
+ * processing, else the yellow of a question. */
+export function groupTone(group: InboxGroup): 'intervene' | 'review' | 'new' | 'processing' {
+	if (group === 'intervene' || group === 'new' || group === 'processing') return group;
+	return 'review';
 }
 
 /** The question a check's field asks, as the API groups it (`domain.inbox.question_of`): a
