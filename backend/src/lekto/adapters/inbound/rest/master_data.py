@@ -491,8 +491,8 @@ async def get_tag(id: UUID, user: CurrentUser, context: Context) -> TagOut:
     summary="Change a tag",
     description=(
         ADMINS_ONLY + " Name, parent (of the same scope, not below the tag itself; at most "
-        f"{in_words(MAX_LEVELS)} levels), assignment, whether documents show it, icon and colour. "
-        "The scope "
+        f"{in_words(MAX_LEVELS)} levels), assignment, whether documents show it, icon and colour; "
+        "`closed` closes a document tag or opens it again. The scope "
         "stays. A new name or parent brings the search index of the documents concerned up to "
         "date. After a new parent, a job leaves documents (for a group: contacts or document "
         "types) that carry the tag and one now above it only the one below; a topic needs "
@@ -515,6 +515,7 @@ async def change_tag(id: UUID, body: TagPatch, user: CurrentUser, context: Conte
         shown=body.shown,
         icon=body.icon if "icon" in given else UNSET,
         color=body.color if "color" in given else UNSET,
+        closed=body.closed,
     )
     return TagOut.of(tag, await _tree(context, user))
 

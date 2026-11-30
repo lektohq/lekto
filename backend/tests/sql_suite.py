@@ -4527,6 +4527,24 @@ class MigrationSuite:
             assert await connection.run_sync(_schema) == schema
         assert await stored() == {ids[name]: graph for name, graph in graphs.items()}
 
+    async def test_revision_0088_keeps_when_a_tag_was_closed_and_back(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0088: tags get room for when they were closed, every tag open; the
+        downgrade drops it."""
+        await migrate(empty_database, "0087")
+        async with empty_database.reading() as connection:
+            schema = await connection.run_sync(_schema)
+        await migrate(empty_database)
+        async with empty_database.reading() as connection:
+            columns = await connection.run_sync(
+                lambda sync: {item["name"] for item in sa.inspect(sync).get_columns("tags")}
+            )
+        assert "closed_at" in columns
+        await downgrade(empty_database, "0087")
+        async with empty_database.reading() as connection:
+            assert await connection.run_sync(_schema) == schema
+
     async def test_revision_0067_turns_the_json_null_into_null(
         self, empty_database: Database
     ) -> None:

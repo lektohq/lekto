@@ -61,7 +61,9 @@
 		counted: Map<string, number>,
 		chosen: readonly string[]
 	): ChipItem[] {
+		// A closed tag is no filter to choose; one chosen (a link, a lens) stays to take off.
 		return ofScope(lookup.tags, scope)
+			.filter((tag) => !tag.closed || chosen.includes(tag.id))
 			.filter((tag) => facets === null || counted.has(tag.id) || chosen.includes(tag.id))
 			.map((tag) => ({
 				id: tag.id,

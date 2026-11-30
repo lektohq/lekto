@@ -117,6 +117,8 @@
 	let parentId = $state('');
 	let manual = $state(false);
 	let shown = $state(true);
+	// A document tag closed itself (web/DESIGN.md, "Closed tags").
+	let closed = $state(false);
 	let icon = $state<string | null>(null);
 	let color = $state<string | null>(null);
 	// A tag's scope: as given, or as chosen for a new one.
@@ -126,6 +128,8 @@
 	);
 	const isGroup = $derived(kind === 'contact' || kind === 'document_type');
 	const isTopic = $derived(kind === 'topic');
+	// Closing is for a document tag that exists.
+	const closable = $derived(kind === 'document' && initial !== null);
 	// The topics a contact enables; its identifiers point to one of them.
 	const enabledTopics = $derived(
 		ofScope(tags, 'topic').filter((topic) => topicIds.includes(topic.id))
@@ -210,6 +214,7 @@
 		parentId = initial?.parent_id ?? '';
 		manual = initial?.assignment === 'manual';
 		shown = initial?.shown ?? (scope === null || scope === 'document' || scope === 'topic');
+		closed = (initial?.closed_at ?? null) !== null;
 		icon = initial?.icon ?? null;
 		color = initial?.color ?? null;
 		const id = initial?.id;
@@ -248,6 +253,7 @@
 				parent_id: parentId || null,
 				assignment: manual ? 'manual' : 'auto',
 				shown,
+				closed: closable ? closed : null,
 				icon,
 				color,
 				scope: kind
@@ -381,13 +387,28 @@
 						/>
 					</div>
 					<div class="flex flex-wrap gap-x-6 gap-y-2">
-						<Choice type="radio" name="{uid}-assignment" value={false} bind:group={manual}>
+						<Choice
+							type="radio"
+							name="{uid}-assignment"
+							value={false}
+							bind:group={manual}
+							disabled={closable && closed}
+						>
 							{m.tag_assignment_auto()}
 						</Choice>
-						<Choice type="radio" name="{uid}-assignment" value={true} bind:group={manual}>
+						<Choice
+							type="radio"
+							name="{uid}-assignment"
+							value={true}
+							bind:group={manual}
+							disabled={closable && closed}
+						>
 							{m.tag_assignment_manual()}
 						</Choice>
 					</div>
+					{#if closable && closed}
+						<p class="text-sm text-muted-foreground">{m.tag_closed_assignment()}</p>
+					{/if}
 				</fieldset>
 			{/if}
 			<div class="flex items-center gap-1">
@@ -404,6 +425,14 @@
 					id="{uid}-shown-hint"
 				/>
 			</div>
+			{#if closable}
+				<div class="flex items-center gap-1">
+					<Choice bind:checked={closed} aria-describedby="{uid}-closed-hint" class="font-medium">
+						{m.tag_closed()}
+					</Choice>
+					<InfoHint text={m.tag_closed_hint()} about={m.tag_closed()} id="{uid}-closed-hint" />
+				</div>
+			{/if}
 			<div
 				class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-muted/60 px-3 py-2.5 text-sm text-muted-foreground"
 			>

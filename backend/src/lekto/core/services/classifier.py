@@ -40,6 +40,7 @@ from lekto.core.domain.profiles import Person
 from lekto.core.domain.reasons import Action, ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import Space
+from lekto.core.domain.tag_tree import TagTree
 from lekto.core.domain.text import shorten
 from lekto.core.ports.classifier import Classifier, Prediction, TrainedModel, TrainingExample
 from lekto.core.ports.clock import Clock
@@ -320,9 +321,9 @@ class ClassifierService:
         texts (one without a text yet is left out)."""
         async with self._uow() as uow:
             # Only the tags and topics the classification sets are learned, not those set by
-            # hand.
+            # hand, nor closed tags.
             tags = await uow.tags.list_all()
-            targets = {tag.id for tag in tags if tag.is_target}
+            targets = {tag.id for tag in TagTree.of(tags).targets()}
             topics = {tag.id for tag in tags if tag.is_topic_target}
             spaces = {space.id: space for space in await uow.spaces.list_all()}
             names = {contact.id: contact.names() for contact in await uow.contacts.list_all()}

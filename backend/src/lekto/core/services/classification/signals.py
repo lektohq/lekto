@@ -77,6 +77,7 @@ from lekto.core.domain.profiles import Person
 from lekto.core.domain.reasons import Reason, ReasonCode, because, written
 from lekto.core.domain.search import Visibility
 from lekto.core.domain.spaces import Space
+from lekto.core.domain.tag_tree import TagTree
 from lekto.core.domain.text_places import TextPlaces
 from lekto.core.domain.verdict import (
     ClassifierView,
@@ -544,9 +545,9 @@ class NeighboursSignal:
         async with self._uow() as uow:
             known = await uow.documents.confirmed_labels(owner.id)
             # They vote on the tags and topics the classification sets only, not on those set
-            # by hand.
+            # by hand, nor on closed tags.
             tags = await uow.tags.list_all()
-            targets = {tag.id for tag in tags if tag.is_target}
+            targets = {tag.id for tag in TagTree.of(tags).targets()}
             topics = {tag.id for tag in tags if tag.is_topic_target}
             for hit in hits:
                 found = await uow.documents.find(hit.id)

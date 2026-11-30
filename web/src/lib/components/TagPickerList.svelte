@@ -3,6 +3,7 @@
 	import SearchField from '#lib/components/SearchField.svelte';
 	import TagChip from '#lib/components/TagChip.svelte';
 	import type { Tag, TagScope } from '#lib/masterdata.svelte.ts';
+	import { formatList } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { toggled } from '#lib/picking.ts';
 	import { matchesQuery, ofScope, pathLabel } from '#lib/tags.ts';
@@ -50,11 +51,21 @@
 
 	const radios = $props.id();
 
+	// A closed tag is never offered, one chosen stays to be taken off (web/DESIGN.md, "Closed
+	// tags").
 	const own = $derived(
-		ofScope(tags, scope).filter((tag) => selected.includes(tag.id) || offered(tag))
+		ofScope(tags, scope).filter((tag) => selected.includes(tag.id) || (!tag.closed && offered(tag)))
 	);
 	const searching = $derived(query.trim() !== '');
 	const matches = $derived(searching ? own.filter((tag) => matchesQuery(tag, query)) : own);
+	// What the search finds among the closed tags: said, instead of finding nothing silently.
+	const closedFound = $derived(
+		searching
+			? ofScope(tags, scope).filter(
+					(tag) => tag.closed && !selected.includes(tag.id) && matchesQuery(tag, query)
+				)
+			: []
+	);
 	// Nothing found: all of them, to choose from anyway.
 	const listed = $derived(searching && matches.length === 0 ? own : matches);
 	const isGroup = $derived(scope === 'contact' || scope === 'document_type');
@@ -82,7 +93,11 @@
 <div class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain px-4 pb-4">
 	{@render actions?.()}
 	{#if searching && matches.length === 0}
-		<p class="px-1 text-sm text-muted-foreground">{m.picker_no_match()}</p>
+		<p class="px-1 text-sm text-muted-foreground">
+			{closedFound.length > 0
+				? m.picker_closed_match({ names: formatList(closedFound.map((tag) => pathLabel(tag))) })
+				: m.picker_no_match()}
+		</p>
 		<Eyebrow as="h3" class="mt-2 px-1">
 			{m.picker_all({ kind: title })}
 		</Eyebrow>

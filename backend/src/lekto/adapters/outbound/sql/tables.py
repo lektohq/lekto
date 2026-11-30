@@ -199,6 +199,8 @@ tags = Table(
     # The name of a Lucide icon; a colour of the palette or `#rrggbb`.
     Column("icon", Text, nullable=True),
     Column("color", Text, nullable=True),
+    # When a person closed it (a document tag of a season or a project that is over).
+    Column("closed_at", UtcDateTime, nullable=True),
     Column("created_at", UtcDateTime, nullable=False),
     Column("version", Integer, nullable=False),
     UniqueConstraint("scope", "name_key"),
