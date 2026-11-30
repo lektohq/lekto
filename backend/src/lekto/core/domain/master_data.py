@@ -513,8 +513,9 @@ class Tag(MasterData):
 
     @property
     def is_target(self) -> bool:
-        """Whether the classification proposes and sets it as a tag: a document tag set
-        `auto`."""
+        """Whether the classification may propose and set it as a tag: a document tag set
+        `auto`. Whether it is closed, itself or with a tag above it, only the tree knows: the
+        tags the classification proposes are `TagTree.targets`."""
         return self.scope is TagScope.DOCUMENT and self.assignment is Assignment.AUTO
 
     @property
