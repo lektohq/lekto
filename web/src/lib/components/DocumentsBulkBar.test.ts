@@ -11,6 +11,7 @@ import { fakeApi } from '#lib/testing/api.ts';
 import { BulkRun } from '#lib/bulk.svelte.ts';
 import { MAX_CHOSEN } from '#lib/bulk.ts';
 import DocumentsBulkBar from './DocumentsBulkBar.svelte';
+import { left } from '#lib/testing/layers.ts';
 
 const node = (name: string, requires: string[] = []) => ({ node: name, requires, waits_for: [] });
 const GRAPH = [
@@ -161,6 +162,7 @@ describe('the selection bar of the documents', () => {
 		await fireEvent.pointerDown(more, { button: 0, pointerType: 'mouse' });
 		await userEvent.click(await screen.findByRole('menuitem', { name: m.bulk_merge() }));
 		expect(start).toHaveBeenCalled();
+		await left('menu');
 		await rerender({ merge: { blocked: m.bulk_merge_two(), start } });
 		await fireEvent.pointerDown(more, { button: 0, pointerType: 'mouse' });
 		const item = await screen.findByRole('menuitem', { name: new RegExp(m.bulk_merge()) });

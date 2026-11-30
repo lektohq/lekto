@@ -10,6 +10,7 @@ import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { SEPARATOR } from '#lib/tags.ts';
 import TagPicker from './TagPicker.svelte';
+import { left } from '#lib/testing/layers.ts';
 
 function tag(id: string, path: string[], parent: string | null, scope = 'contact'): Tag {
 	return {
@@ -99,7 +100,7 @@ describe('TagPicker on a phone', () => {
 		await user.click(boxes[2]);
 		expect(props.selected).toEqual(['g1', 'g3']);
 		await user.click(within(dialog).getByRole('button', { name: m.picker_done() }));
-		expect(screen.queryByRole('dialog')).toBeNull();
+		await left('dialog');
 	});
 
 	it('opens with an empty search after "Fertig", and tells whether it is open', async () => {

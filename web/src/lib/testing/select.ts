@@ -5,6 +5,7 @@
  */
 import { fireEvent, screen, within } from '@testing-library/svelte';
 import type { UserEvent } from '@testing-library/user-event';
+import { left } from '#lib/testing/layers.ts';
 
 export interface Choice {
 	value: string;
@@ -46,6 +47,7 @@ export async function optionsOf(field: HTMLElement): Promise<Choice[]> {
 	const list = await open(field);
 	const found = choices(list).map(({ choice }) => choice);
 	await fireEvent.keyDown(list, { key: 'Escape' });
+	await left('listbox');
 	return found;
 }
 
@@ -61,4 +63,5 @@ export async function choose(user: User, field: HTMLElement, wanted: string): Pr
 	);
 	if (!found) throw new Error(`no option ${wanted}`);
 	await user.click(found.element);
+	await left('listbox');
 }
