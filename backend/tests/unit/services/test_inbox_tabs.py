@@ -9,7 +9,7 @@ import pytest
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import NotFoundError, PermissionDeniedError, ValidationError
 from lekto.core.domain.ids import DocumentId, new_id
-from lekto.core.domain.inbox import DONE_PERIOD, Departure, Done, InboxTab
+from lekto.core.domain.inbox import DONE_PERIOD, Departure, Done, InboxGroup, InboxTab
 from lekto.core.domain.master_data import Assignment, Contact
 from lekto.core.domain.pipeline import Lane, Node
 from lekto.core.domain.rights import Actor
@@ -58,6 +58,13 @@ async def test_a_document_green_by_itself_is_new_until_its_owner_sees_it(world: 
     )
     summary = await world.inbox.summary(Actor(owner.id))
     assert (summary.counts[InboxTab.PROCESSING], summary.open, summary.worst_lane) == (1, 1, None)
+    # The groups are counted only where they are asked for.
+    assert summary.groups == {}
+    grouped = await world.inbox.summary(Actor(owner.id), grouped=True)
+    assert grouped.counts == summary.counts
+    assert {group: count for group, count in grouped.groups.items() if count} == {
+        InboxGroup.PROCESSING: 1
+    }
 
     await world.drain(pipeline)
     (item,) = await world.inbox.items(Actor(owner.id))

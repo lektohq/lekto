@@ -150,7 +150,8 @@ class InboxItem:
 class InboxSummary:
     """How many documents stand under each tab of the caller's inbox, and the worst lane among
     the open ones (`domain.inbox.worst_lane`); `groups`: how many entries stand in each group of
-    what is open (a yellow document once per question; `InboxRepository.count_groups`)."""
+    what is open (a yellow document once per question; `InboxRepository.count_groups`), none
+    where the groups were not asked for."""
 
     counts: Mapping[InboxTab, int]
     worst_lane: Lane | None
@@ -513,9 +514,12 @@ class InboxService:
                 items.append(InboxItem(document, access, opened[document.id], state, entry.group))
         return items
 
-    async def summary(self, actor: Actor, *, all_users: bool = False) -> InboxSummary:
+    async def summary(
+        self, actor: Actor, *, all_users: bool = False, grouped: bool = False
+    ) -> InboxSummary:
         """How many documents stand under each tab of the caller's inbox (with `all_users`,
-        admins only: every user's), and the worst lane among the open ones."""
+        admins only: every user's), and the worst lane among the open ones; with `grouped`, how
+        many entries stand in each group of what is open, as `items` lists them by group."""
         async with self._uow() as uow:
             await load_lister(
                 uow, actor, all_users, Action.SEE_ALL_INBOXES, TokenRight.ADMIN_COUNT_ALL
@@ -524,7 +528,7 @@ class InboxService:
             counts = await uow.inbox.count(
                 actor.id, editor=editor, since=self._clock.now() - DONE_PERIOD
             )
-            groups = await uow.inbox.count_groups(actor.id, editor=editor)
+            groups = await uow.inbox.count_groups(actor.id, editor=editor) if grouped else {}
         return InboxSummary(counts, worst_lane(counts), groups)
 
     async def mark_seen(self, actor: Actor, id: DocumentId, *, via: ViaToken | None = None) -> None:

@@ -1190,7 +1190,8 @@ async def list_inbox(
 async def inbox_summary(
     user: CurrentUser, context: Context, all_users: AllInboxes = False
 ) -> InboxSummaryOut:
-    return InboxSummaryOut.of(await context.inbox.summary(user, all_users=all_users))
+    summary = await context.inbox.summary(user, all_users=all_users, grouped=True)
+    return InboxSummaryOut.of(summary)
 
 
 @inbox.post(
