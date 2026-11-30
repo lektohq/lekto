@@ -59,18 +59,6 @@ export function documentsOnce(items: readonly InboxItem[]): string[] {
 	return [...new Set(items.map((item) => item.document.id))];
 }
 
-/** The groups of a question that names its fields (all but other). */
-const ASKED = new Set<InboxGroup>([
-	'document_date',
-	'contact',
-	'topic',
-	'document_type',
-	'fields',
-	'space',
-	'title',
-	'review'
-]);
-
 /** Consecutive entries of one group, as the API lists them. */
 export interface Section {
 	group: InboxGroup | null;
@@ -97,7 +85,8 @@ export function sections(items: readonly InboxItem[]): Section[] {
  */
 export function waitsFor(item: InboxItem, lookup: Lookup | null): string | null {
 	const group = item.group;
-	if (group && ASKED.has(group)) {
+	// A question that names its fields: every yellow group but other.
+	if (group && group !== 'other' && groupTone(group) === 'review') {
 		const texts = item.open
 			.flatMap((node) => node.fields)
 			.filter((check) => questionOf(check.field) === group)

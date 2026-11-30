@@ -192,17 +192,14 @@ class InboxGroup(StrEnum):
 
 _RANKS = {group: rank for rank, group in enumerate(InboxGroup)}
 
-QUESTIONS = (
-    InboxGroup.DOCUMENT_DATE,
-    InboxGroup.CONTACT,
-    InboxGroup.TOPIC,
-    InboxGroup.DOCUMENT_TYPE,
-    InboxGroup.FIELDS,
-    InboxGroup.SPACE,
-    InboxGroup.TITLE,
-    InboxGroup.REVIEW,
-    InboxGroup.OTHER,
-)
+_BY_TAB = {
+    InboxTab.INTERVENE: InboxGroup.INTERVENE,
+    InboxTab.PROCESSING: InboxGroup.PROCESSING,
+    InboxTab.NEW: InboxGroup.NEW,
+}
+"""The group of each open tab that is one group; under review stand the questions."""
+
+QUESTIONS = tuple(group for group in InboxGroup if group not in _BY_TAB.values())
 """The groups of a yellow document: its questions, in their order."""
 
 _BY_CHECK: dict[str, InboxGroup] = {
@@ -243,16 +240,10 @@ def questions(document: Document) -> tuple[InboxGroup, ...]:
 def groups(document: Document, tab: InboxTab) -> tuple[InboxGroup, ...]:
     """The groups the document stands in under `tab`: a yellow one under each of its
     questions, the others under their tab's group; none under done, which is not grouped."""
-    match tab:
-        case InboxTab.REVIEW:
-            return questions(document)
-        case InboxTab.INTERVENE:
-            return (InboxGroup.INTERVENE,)
-        case InboxTab.PROCESSING:
-            return (InboxGroup.PROCESSING,)
-        case InboxTab.NEW:
-            return (InboxGroup.NEW,)
-    return ()
+    if tab is InboxTab.REVIEW:
+        return questions(document)
+    group = _BY_TAB.get(tab)
+    return () if group is None else (group,)
 
 
 def worst_lane(counts: Mapping[InboxTab, int]) -> Lane | None:

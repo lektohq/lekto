@@ -77,6 +77,7 @@ from lekto.adapters.inbound.rest.schemas.editing import (
 from lekto.adapters.inbound.rest.schemas.facts import FactDecisionIn, FactsOut
 from lekto.adapters.inbound.rest.schemas.files import DocumentFilesOut
 from lekto.adapters.inbound.rest.schemas.inbox import (
+    QUESTIONS_LISTED,
     ConfirmRequest,
     InboxItemOut,
     InboxPage,
@@ -1134,9 +1135,9 @@ async def confirm(
         "each with its open nodes and fields. They stand in groups by what is to be done "
         "(`group`), in the order of the groups, newest first in each: red (`intervene`), the "
         "questions a yellow document leaves open in the order of its details "
-        "(`document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, "
-        "`review` a rule asks for, `other`), `processing`, `new`. A yellow document stands "
-        "once under each of its questions; `GET /inbox/summary` counts the groups. Documents "
+        f"({QUESTIONS_LISTED}; `review`: a rule asks for it), `processing`, `new`. A yellow "
+        "document stands once under each of its questions; `GET /inbox/summary` counts the "
+        "groups. Documents "
         "in spaces the caller only reads never stand there. `tab` takes one of them, or "
         f"`done`: what left the inbox in the last {DONE_PERIOD.days} days, "
         "with how (confirmed out of yellow or red, or seen), when and by whom, newest first by "
