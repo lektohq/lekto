@@ -102,23 +102,34 @@ export function normalise(tags: readonly TagLike[], ids: readonly string[]): str
 }
 
 /** The chips of `ids`: for each, the nearest shown tag on its way up (itself, else a tag above
- * it), each once, by path. A hidden tag shows nothing unless a tag above it is shown. */
-export function shownChips<T extends TagLike & Pick<Tag, 'shown'>>(
+ * it) that is not closed, each once, by path. A hidden or closed tag shows nothing unless a tag
+ * above it is shown and open (web/DESIGN.md, "Closed tags"). */
+export function shownChips<T extends TagLike & Pick<Tag, 'shown'> & Partial<Pick<Tag, 'closed'>>>(
 	tags: readonly T[],
 	ids: readonly string[]
 ): T[] {
 	const byId = new Map(tags.map((tag) => [tag.id, tag]));
 	const found = new Map<string, T>();
+	const visible = (tag: T) => tag.shown && !tag.closed;
 	for (const id of ids) {
 		const seen = new Set<string>();
 		let tag = byId.get(id);
-		while (tag && !tag.shown && tag.parent_id && !seen.has(tag.id)) {
+		while (tag && !visible(tag) && tag.parent_id && !seen.has(tag.id)) {
 			seen.add(tag.id);
 			tag = byId.get(tag.parent_id);
 		}
-		if (tag?.shown) found.set(tag.id, tag);
+		if (tag && visible(tag)) found.set(tag.id, tag);
 	}
 	return [...found.values()].sort((a, b) => pathLabel(a).localeCompare(pathLabel(b)));
+}
+
+/** `ids` with the closed tags last, each part in its order: a document view's chips. */
+export function closedLast(
+	tags: readonly Pick<Tag, 'id' | 'closed'>[],
+	ids: readonly string[]
+): string[] {
+	const closed = new Set(tags.filter((tag) => tag.closed).map((tag) => tag.id));
+	return [...ids.filter((id) => !closed.has(id)), ...ids.filter((id) => closed.has(id))];
 }
 
 /** The ids of the tags above those of `ids`. */

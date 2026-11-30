@@ -4,7 +4,7 @@ import pytest
 
 from lekto.core.domain.errors import NotFoundError, ValidationError
 from lekto.core.domain.ids import TagId
-from lekto.core.domain.master_data import Tag, TagScope
+from lekto.core.domain.master_data import Assignment, Tag, TagScope
 from lekto.core.domain.tag_tree import MAX_LEVELS, SEPARATOR, TagTree
 
 NOW = datetime(2026, 10, 16, 12, 0, tzinfo=UTC)
@@ -122,3 +122,28 @@ def test_a_cycle_in_stored_data_does_not_hang() -> None:
     assert tree.height(first.id) == 2
     # No top-level tag leads to them: they come last, as if at the top, and stay visible.
     assert [item.name for item in tree.of_scope(TagScope.DOCUMENT)] == ["Top", "First", "Second"]
+
+
+def test_a_branch_closes_with_its_tag(insurance: dict[str, Tag]) -> None:
+    """Closed counts for the tag and every tag below it; the classification's targets leave
+    them out, and so do they a target set by hand."""
+    insurance["health"].close(NOW)
+    insurance["bills"].assign(Assignment.MANUAL)
+    tree = TagTree.of(insurance.values())
+    assert tree.closed == {insurance["health"].id, insurance["dental"].id}
+    assert {tag.name for tag in tree.targets()} == {"Insurance", "Car"}
+    insurance["health"].reopen()
+    assert TagTree.of(insurance.values()).closed == frozenset()
+
+
+def test_only_a_document_tag_closes() -> None:
+    topic = tag("Car", scope=TagScope.TOPIC)
+    with pytest.raises(ValidationError, match="only a document tag"):
+        topic.close(NOW)
+    group = tag("Insurance", scope=TagScope.CONTACT)
+    with pytest.raises(ValidationError, match="only a document tag"):
+        group.close(NOW)
+    bills = tag("Bills")
+    bills.close(NOW)
+    bills.close(NOW.replace(year=2027))  # closed already: it keeps when
+    assert bills.closed_at == NOW

@@ -658,6 +658,18 @@ class UnitOfWorkContract:
             await uow.commit()
         async with uow_factory() as uow:
             assert (await uow.tags.get(child.id)).parent_id is None
+            stored = await uow.tags.get(child.id)
+            stored.close(NOW)
+            await uow.tags.update(stored)
+            await uow.commit()
+        async with uow_factory() as uow:  # when it was closed is kept, and goes again
+            stored = await uow.tags.get(child.id)
+            assert stored.closed_at == NOW
+            stored.reopen()
+            await uow.tags.update(stored)
+            await uow.commit()
+        async with uow_factory() as uow:
+            assert (await uow.tags.get(child.id)).closed_at is None
         # Names are unique per scope.
         with pytest.raises(ConflictError):
             async with uow_factory() as uow:

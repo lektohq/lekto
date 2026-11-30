@@ -129,7 +129,9 @@
 		assignment: 'auto',
 		shown: true,
 		icon: null,
-		color: null
+		color: null,
+		closed_at: null,
+		closed: false
 	}));
 	let tagIds = $state<string[]>(['tag-0']);
 	let color = $state<string | null>(null);

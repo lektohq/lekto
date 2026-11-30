@@ -384,6 +384,30 @@ describe('looks', () => {
 		expect([body.icon, body.color]).toEqual(['piggy-bank', 'teal']);
 	});
 
+	it('closes a document tag, which lets its assignment rest; a group has no such switch', async () => {
+		const user = userEvent.setup();
+		render(WithDialogs);
+		masterDataDialogs.open('tags', TAGS[1] as Item);
+		const closed = (await screen.findByLabelText(m.tag_closed())) as HTMLInputElement;
+		expect(closed.checked).toBe(false);
+		await user.click(closed);
+		expect((screen.getByLabelText(m.tag_assignment_auto()) as HTMLInputElement).disabled).toBe(
+			true
+		);
+		expect(screen.getByText(m.tag_closed_assignment())).toBeTruthy();
+		await user.click(screen.getByRole('button', { name: m.save() }));
+		const patch = fetchMock.mock.calls
+			.map((call) => call[0])
+			.find((request) => request.method === 'PATCH');
+		expect(patch).toBeTruthy();
+		expect((await patch!.json()).closed).toBe(true);
+		masterDataDialogs.finishAll();
+		masterDataDialogs.close();
+		masterDataDialogs.open('contact-groups', TAGS[3] as Item);
+		expect(await screen.findByDisplayValue('Insurer')).toBeTruthy();
+		expect(screen.queryByLabelText(m.tag_closed())).toBeNull();
+	});
+
 	it('gives a document type an icon and no colour', async () => {
 		render(WithDialogs);
 		masterDataDialogs.open('document-types', PAYSLIP);

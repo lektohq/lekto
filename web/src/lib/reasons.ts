@@ -437,6 +437,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	template_unknown_value_at: entry(m.reason_template_unknown_value_at, { known: 'list' }),
 	tag_own_parent: entry(m.reason_tag_own_parent),
 	groups_manual: entry(m.reason_groups_manual),
+	closed_document_tags_only: entry(m.reason_closed_document_tags_only),
 	tag_wrong_scope: entry(m.reason_tag_wrong_scope, { scope: 'thing', expected: 'thing' }),
 	tag_parent_other_scope: entry(m.reason_tag_parent_other_scope),
 	tag_under_own_child: entry(m.reason_tag_under_own_child),

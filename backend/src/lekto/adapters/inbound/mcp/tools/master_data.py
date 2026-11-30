@@ -74,6 +74,7 @@ class TagsOut(BaseModel):
     """The tags of each scope asked for, each as its path from the top-level tag down."""
 
     document: list[str] | None = None
+    closed: list[str] | None = None
     contact: list[str] | None = None
     document_type: list[str] | None = None
     topic: list[str] | None = None
@@ -194,8 +195,10 @@ def add_master_data_tools(tools: Tools, context: ApiContext) -> None:
         "tags_list",
         "The tags by scope, in the order of their trees, each as its path from the top ' / ' "
         "between names; the other tools take a tag's own name. document: tags of documents "
-        "(a tag finds those below it too); topic: topics (the topic of a document); contact "
-        "and document_type: groups of contacts and types.",
+        "(a tag finds those below it too); closed: document tags of a season or a project "
+        "that is over, still on their documents and found by them, but not to be set again; "
+        "topic: topics (the topic of a document); contact and document_type: groups of "
+        "contacts and types.",
         needs=TokenRight.MASTER_DATA_READ,
     )
     async def tags_list(
@@ -204,16 +207,13 @@ def add_master_data_tools(tools: Tools, context: ApiContext) -> None:
         user = principal_of(ctx).actor
         tree = TagTree.of(await context.master_data.list_tags(user))
         scopes = list(TagScope) if scope is None else [TagScope(scope)]
-        return compact(
-            TagsOut.model_validate(
-                {
-                    wanted.value: [
-                        PATH_SEPARATOR.join(tree.path(tag.id)) for tag in tree.of_scope(wanted)
-                    ]
-                    for wanted in scopes
-                }
-            )
-        )
+        listed: dict[str, list[str]] = {}
+        for wanted in scopes:
+            for tag in tree.of_scope(wanted):
+                key = "closed" if tag.id in tree.closed else wanted.value
+                listed.setdefault(key, []).append(PATH_SEPARATOR.join(tree.path(tag.id)))
+            listed.setdefault(wanted.value, [])
+        return compact(TagsOut.model_validate(listed))
 
 
 def _contact(contact: Contact, names: Names, documents: int) -> ContactOut:

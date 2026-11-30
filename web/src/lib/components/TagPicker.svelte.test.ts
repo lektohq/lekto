@@ -22,6 +22,8 @@ function tag(id: string, path: string[], parent: string | null, scope = 'contact
 		shown: false,
 		icon: null,
 		color: null,
+		closed_at: null,
+		closed: false,
 		created_at: '2026-10-17T12:00:00Z'
 	};
 }
@@ -403,5 +405,57 @@ describe('TagPicker with one choice', () => {
 		expect(masterDataDialogs.nested).toMatchObject([{ kind: 'topics', name: 'Dental' }]);
 		masterDataDialogs.finish(tag('p9', ['Dental'], null, 'topic'));
 		await waitFor(() => expect(props.selected).toEqual(['p9']));
+	});
+});
+
+// web/DESIGN.md, "Closed tags".
+describe('TagPicker with closed tags', () => {
+	beforeEach(() => phone.override(true));
+
+	const closed = (entry: Tag): Tag => ({ ...entry, closed: true });
+	const DOCUMENT_TAGS = [
+		tag('tax', ['Steuer'], null, 'document'),
+		closed(tag('t24', ['Steuer', 'Steuer 2024'], 'tax', 'document')),
+		closed(tag('t25', ['Steuer', 'Steuer 2025'], 'tax', 'document')),
+		tag('house', ['Haus'], null, 'document')
+	];
+
+	function documentPicker(selected: string[]) {
+		const props = $state({
+			id: 'tags',
+			label: m.field_tags(),
+			title: m.field_tags(),
+			scope: 'document' as const,
+			tags: DOCUMENT_TAGS,
+			selected,
+			onchange: (next: string[]) => {
+				props.selected = next;
+			}
+		});
+		render(TagPicker, props);
+		return props;
+	}
+
+	it('shows a chosen closed tag muted and last, never offers one, and says why', async () => {
+		const user = userEvent.setup();
+		const props = documentPicker(['t25', 'house']);
+		const chips = screen.getByRole('group', { name: m.field_tags() });
+		const names = [...chips.querySelectorAll('[title]')].map((chip) => chip.getAttribute('title'));
+		expect(names).toEqual(['Haus', m.tag_closed_title({ path: `Steuer${SEPARATOR}Steuer 2025` })]);
+		expect(chips.querySelector('[data-closed]')?.textContent).toContain('Steuer 2025');
+
+		await user.click(screen.getByRole('button', { name: m.field_tag_add() }));
+		const dialog = await screen.findByRole('dialog');
+		// The closed one chosen stays to take off; the other closed one is not offered.
+		const offered = within(dialog)
+			.getAllByRole('checkbox')
+			.map((box) => box.closest('label')?.textContent?.trim());
+		expect(offered.some((text) => text?.includes('Steuer 2024'))).toBe(false);
+		expect(offered.some((text) => text?.includes('Steuer 2025'))).toBe(true);
+		await user.type(within(dialog).getByRole('searchbox'), '2024');
+		expect(
+			within(dialog).getByText(m.picker_closed_match({ names: `Steuer${SEPARATOR}Steuer 2024` }))
+		).toBeTruthy();
+		expect(props.selected).toEqual(['t25', 'house']);
 	});
 });

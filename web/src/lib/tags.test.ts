@@ -7,6 +7,7 @@ import {
 	ofScope,
 	pathLabel,
 	SEPARATOR,
+	closedLast,
 	shownChips,
 	visibleRows
 } from './tags.ts';
@@ -22,6 +23,8 @@ function tag(id: string, path: string[], parent: string | null, scope = 'documen
 		shown: scope === 'document',
 		icon: null,
 		color: null,
+		closed_at: null,
+		closed: false,
 		created_at: '2026-10-16T12:00:00Z'
 	};
 }
@@ -91,5 +94,25 @@ describe('tags at a document', () => {
 		]);
 		const insurer = TAGS[5]; // a group, hidden by default
 		expect(shownChips(TAGS, [insurer.id])).toEqual([]);
+	});
+});
+
+describe('closed tags', () => {
+	const TAX = [
+		tag('tax', ['Tax'], null),
+		{ ...tag('y25', ['Tax', '2025'], 'tax'), closed: true },
+		{ ...tag('top', ['Project'], null), closed: true },
+		tag('home', ['Home'], null)
+	];
+
+	it('show the nearest open, shown tag above them in a list, nothing without one', () => {
+		expect(shownChips(TAX, ['y25', 'top', 'home']).map((entry) => entry.id)).toEqual([
+			'home',
+			'tax'
+		]);
+	});
+
+	it('stand last in a document view', () => {
+		expect(closedLast(TAX, ['y25', 'home', 'top', 'tax'])).toEqual(['home', 'tax', 'y25', 'top']);
 	});
 });

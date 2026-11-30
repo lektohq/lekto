@@ -58,6 +58,8 @@ export function tagOf(given: Given<Tag>): Tag {
 		shown: true,
 		icon: null,
 		color: null,
+		closed_at: null,
+		closed: false,
 		...given
 	};
 }
