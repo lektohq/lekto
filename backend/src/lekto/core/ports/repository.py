@@ -55,7 +55,7 @@ from lekto.core.domain.ids import (
     ends_with,
     id_reference,
 )
-from lekto.core.domain.inbox import Confirmation, InboxTab
+from lekto.core.domain.inbox import Confirmation, InboxGroup, InboxTab
 from lekto.core.domain.lenses import Lens
 from lekto.core.domain.mail import Mailbox
 from lekto.core.domain.mail_intake import MailOrigin, MailOutcome, MailRecord
@@ -655,23 +655,27 @@ class InboxEntry:
     """A document in a viewer's inbox, with what `domain.inbox.inbox_state` decides by: when
     the viewer saw it last (None: never), and who confirmed it out of yellow or red last.
     `silent`: the viewer's mark is a move's (`InboxRepository.mark_seen`); `seen_via`: the API
-    token the viewer marked it through."""
+    token the viewer marked it through. `group`: the group it stands in where the query listed
+    it under the open tabs (`domain.inbox.groups`); None under done and from `entry`."""
 
     document: Document
     seen_at: datetime | None
     confirmation: Confirmation | None
     silent: bool = False
     seen_via: ViaToken | None = None
+    group: InboxGroup | None = None
 
 
 @dataclass(frozen=True)
 class InboxPosition:
     """Where a page of an inbox ended: its last document, and under done when that document
-    left the inbox (`domain.inbox.left_at`), which done is sorted by; the other tabs go by
-    arrival, the id."""
+    left the inbox (`domain.inbox.left_at`), which done is sorted by; under the open tabs the
+    group it stood in (`InboxEntry.group`), which they are sorted by first, then by arrival,
+    the id."""
 
     id: DocumentId
     left_at: datetime | None = None
+    group: InboxGroup | None = None
 
 
 class InboxRepository(Protocol):
@@ -693,11 +697,15 @@ class InboxRepository(Protocol):
         since: datetime,
         after: InboxPosition | None = None,
         limit: int,
+        grouped: bool = False,
     ) -> list[InboxEntry]:
         """The documents of `editor` that stand under `tab` in the inbox (`inbox_state`; None:
         under any open tab), newest first: by id, and under done by when they left
         (`domain.inbox.left_at`), ties by id; those after `after` in that order, at most
-        `limit`."""
+        `limit`. `grouped` (not under done): each once in each of its groups instead
+        (`domain.inbox.groups`, a yellow one once per question, with `InboxEntry.group`), by
+        group in their order, then newest first; a yellow document that names no question (from
+        before questions were kept) stands under other."""
         ...
 
     async def entry(self, viewer: UserId, document: DocumentId) -> InboxEntry | None:
@@ -709,6 +717,11 @@ class InboxRepository(Protocol):
         self, viewer: UserId, *, editor: UserId | None, since: datetime
     ) -> dict[InboxTab, int]:
         """How many documents of `editor` stand under each tab of the inbox (as `query`)."""
+        ...
+
+    async def count_groups(self, viewer: UserId, *, editor: UserId | None) -> dict[InboxGroup, int]:
+        """How many entries of `editor`'s inbox stand in each group under the open tabs (as
+        `query` lists them: a yellow document once per question); every group, zero too."""
         ...
 
     async def seen(

@@ -9,12 +9,19 @@ from uuid import UUID
 
 import pytest
 
+from lekto.core.domain.classification import (
+    CONTACT,
+    DOCUMENT_TYPE,
+    FieldCheck,
+    checks_to_json,
+)
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ConflictError
 from lekto.core.domain.ids import DocumentId, TagId, UserId, new_id
-from lekto.core.domain.inbox import DONE_PERIOD, Confirmation, InboxTab, left_at
+from lekto.core.domain.inbox import DONE_PERIOD, Confirmation, InboxGroup, InboxTab, left_at
 from lekto.core.domain.master_data import Tag
-from lekto.core.domain.pipeline import Node
+from lekto.core.domain.pipeline import Node, NodeResult, Outcome
+from lekto.core.domain.reasons import written
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import User
 from lekto.core.ports.repository import (
@@ -49,6 +56,22 @@ def green(owner: User, space: Space, *, new: bool = True) -> Document:
     if not new:
         document.new_at = None
     return document
+
+
+def asking_result(*fields: str) -> NodeResult:
+    """An uncertain result that leaves `fields` open (and one more check OK)."""
+    checks = [
+        FieldCheck(
+            field=field, outcome=Outcome.UNCERTAIN, confidence=0.3, reasons=(written("unsure"),)
+        )
+        for field in fields
+    ]
+    checks.append(FieldCheck(field="document_date", outcome=Outcome.OK, confidence=1.0))
+    return NodeResult(
+        outcome=Outcome.UNCERTAIN,
+        reasons=(written(", ".join(fields)),),
+        output={"fields": checks_to_json(checks)},
+    )
 
 
 @dataclass
@@ -411,6 +434,89 @@ class InboxRepositoryContract:
                     break
                 after = InboxPosition(page[-1].document.id)
         assert found == open
+
+    async def test_grouped_by_question_then_newest_first(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """Grouped, each open document once in each of its groups, in their order: red, the
+        questions of the yellow ones (one without a question named: other), processing, new;
+        newest first within a group. Pages go on from a position's group and id; the groups
+        are counted as listed."""
+        scene = await inbox(uow_factory)
+        owner = scene.owner.id
+        async with uow_factory() as uow:
+            space = await uow.spaces.get(scene.documents["yellow"].space_id)
+        asking = builders.processed(
+            scene.owner, space, {Node.JUDGE: asking_result(DOCUMENT_TYPE, CONTACT)}
+        )
+        await store(uow_factory, asking)
+        async with uow_factory() as uow:  # the open fields are kept with the document
+            loaded = await uow.documents.get(asking.id)
+        assert loaded.processing.nodes[Node.JUDGE].open_fields == (DOCUMENT_TYPE, CONTACT)
+        documents = scene.documents
+        newest_new = scene.ids("new", "new_again")
+        expected = [
+            (documents["red"].id, InboxGroup.INTERVENE),
+            (asking.id, InboxGroup.CONTACT),
+            (asking.id, InboxGroup.DOCUMENT_TYPE),
+            (documents["yellow"].id, InboxGroup.OTHER),
+            (documents["processing"].id, InboxGroup.PROCESSING),
+            *((id, InboxGroup.NEW) for id in newest_new),
+        ]
+        async with uow_factory() as uow:
+            listed = await uow.inbox.query(
+                owner, editor=owner, tab=None, since=SINCE, limit=20, grouped=True
+            )
+            assert [(entry.document.id, entry.group) for entry in listed] == expected
+            found: list[tuple[DocumentId, InboxGroup | None]] = []
+            after = None
+            while page := await uow.inbox.query(
+                owner, editor=owner, tab=None, since=SINCE, after=after, limit=2, grouped=True
+            ):
+                found += [(entry.document.id, entry.group) for entry in page]
+                after = InboxPosition(page[-1].document.id, group=page[-1].group)
+            assert found == expected
+            review = await uow.inbox.query(
+                owner, editor=owner, tab=InboxTab.REVIEW, since=SINCE, limit=9, grouped=True
+            )
+            assert [(entry.document.id, entry.group) for entry in review] == expected[1:4]
+            counts = await uow.inbox.count_groups(owner, editor=owner)
+            assert counts == {
+                **dict.fromkeys(InboxGroup, 0),
+                InboxGroup.INTERVENE: 1,
+                InboxGroup.CONTACT: 1,
+                InboxGroup.DOCUMENT_TYPE: 1,
+                InboxGroup.OTHER: 1,
+                InboxGroup.PROCESSING: 1,
+                InboxGroup.NEW: 2,
+            }
+            # Not grouped (and done in any case): once each, newest first, no group.
+            plain = await uow.inbox.query(owner, editor=owner, tab=None, since=SINCE, limit=20)
+            assert [entry.document.id for entry in plain] == sorted(
+                {id for id, _ in expected}, reverse=True
+            )
+            assert {entry.group for entry in plain} == {None}
+
+    async def test_a_decided_document_leaves_its_questions(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """Its questions go with the document's yellow: confirmed, it is processed again and
+        stands under processing alone."""
+        owner, space = await owner_with_space(uow_factory)
+        asking = builders.processed(owner, space, {Node.JUDGE: asking_result(CONTACT)})
+        await store(uow_factory, asking)
+        async with uow_factory() as uow:
+            document = await uow.documents.get(asking.id)
+            document.confirm(Node.APPLY_RULES, LATER)
+            await uow.documents.update(document)
+            await uow.commit()
+        async with uow_factory() as uow:
+            listed = await uow.inbox.query(
+                owner.id, editor=owner.id, tab=None, since=SINCE, limit=9, grouped=True
+            )
+            assert [(entry.document.id, entry.group) for entry in listed] == [
+                (asking.id, InboxGroup.PROCESSING)
+            ]
 
     async def test_done_goes_by_when_documents_left(self, uow_factory: UnitOfWorkFactory) -> None:
         """Newest first by when they left (`left_at`), ties by id, whenever they arrived; the

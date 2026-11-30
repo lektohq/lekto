@@ -316,15 +316,21 @@ class NodeStatus(StrEnum):
 @dataclass(kw_only=True)
 class NodeState:
     """The state of one node in the current processing run. `deadline`: of a delegated node,
-    when the last of its open tasks ends at the latest (None while they wait to be sent)."""
+    when the last of its open tasks ends at the latest (None while they wait to be sent).
+    `open_fields`: of an uncertain node, the fields its result left to a person, by the names
+    of its checks (`classification.open_checks`); the inbox groups by them
+    (`domain.inbox.questions`)."""
 
     status: NodeStatus = NodeStatus.WAITING
     outcome: Outcome | None = None
     started_at: datetime | None = None
     finished_at: datetime | None = None
     deadline: datetime | None = None
+    open_fields: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        if self.open_fields and self.outcome is not Outcome.UNCERTAIN:
+            raise ValidationError("only an uncertain node leaves fields open")
         if self.started_at is not None:
             self.started_at = require_utc(self.started_at, "started_at")
         if self.finished_at is not None:

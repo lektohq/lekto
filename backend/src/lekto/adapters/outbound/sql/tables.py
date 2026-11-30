@@ -391,6 +391,15 @@ document_tags = Table(
     Column("tag_id", Uuid, ForeignKey("tags.id"), primary_key=True, index=True),
 )
 
+# The questions a yellow document leaves open (`domain.inbox.questions`), kept with the
+# document so that the inbox sorts and pages by them; none for a document that is not yellow.
+document_questions = Table(
+    "document_questions",
+    metadata,
+    Column("document_id", Uuid, ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True),
+    Column("question", Text, primary_key=True),  # `domain.inbox.InboxGroup`
+)
+
 # One typed column per kind of value; `kind` says which one is set and how to read it.
 document_fields = Table(
     "document_fields",
