@@ -154,7 +154,8 @@ describe('AppShell', () => {
 			processing: 1,
 			done: 7,
 			open: 5,
-			worst_lane: 'red'
+			worst_lane: 'red',
+			groups: {}
 		};
 		render(AppShell, { children });
 		const label = [
@@ -176,7 +177,8 @@ describe('AppShell', () => {
 			review: 0,
 			new: 0,
 			open: 1,
-			worst_lane: null
+			worst_lane: null,
+			groups: {}
 		};
 		await tick();
 		const grey = within(mainNavigation()).getByRole('img', {

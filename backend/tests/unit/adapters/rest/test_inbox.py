@@ -74,6 +74,38 @@ def uncertain(contact: Contact) -> NodeResult:
     )
 
 
+async def test_the_inbox_pages_through_its_groups(api: Api) -> None:
+    """A yellow document with two questions stands in both groups; a page goes on in the group
+    its cursor names, and a cursor without one (from before the groups) asks for the first
+    page. The summary counts the groups."""
+    owner = await api.user()
+    contact = Contact.create(name="Stadtwerke", now=NOW)
+    async with api.container.unit_of_work() as uow:
+        await uow.contacts.add(contact)
+        await uow.commit()
+    api.services.pipeline.replace_executor(Node.JUDGE, Returns(uncertain(contact)))
+    await api.client.post(DOCUMENTS, files=sample_file(), headers=auth(owner))
+    await api.drain()
+    inbox = f"{PREFIX}/inbox"
+
+    first = (await api.client.get(inbox, params={"limit": 1}, headers=auth(owner))).json()
+    (item,) = first["items"]
+    assert item["group"] == "document_date"
+    params = {"limit": 1, "cursor": first["next_cursor"]}
+    second = (await api.client.get(inbox, params=params, headers=auth(owner))).json()
+    (again,) = second["items"]
+    assert (again["group"], again["document"]["id"]) == ("contact", item["document"]["id"])
+    old = encode_cursor(DocumentId(UUID(item["document"]["id"])))
+    stale = await api.client.get(inbox, params={"cursor": old}, headers=auth(owner))
+    assert stale.status_code == 422
+    assert "first page" in stale.json()["detail"]
+    broken = await api.client.get(inbox, params={"cursor": "AAAA"}, headers=auth(owner))
+    assert broken.status_code == 422
+
+    summary = (await api.client.get(f"{inbox}/summary", headers=auth(owner))).json()
+    assert (summary["review"], summary["groups"]) == (1, {"document_date": 1, "contact": 1})
+
+
 async def test_confirm_from_the_inbox(api: Api) -> None:
     owner = await api.user()
     contact = Contact.create(name="Stadtwerke", now=NOW)
@@ -86,7 +118,11 @@ async def test_confirm_from_the_inbox(api: Api) -> None:
     await api.drain()
 
     inbox = (await api.client.get(f"{PREFIX}/inbox", headers=auth(owner))).json()
-    (item,) = inbox["items"]
+    # Once under each question it leaves open, in the order of the details.
+    item, again = inbox["items"]
+    assert (item["group"], again["group"]) == ("document_date", "contact")
+    assert item["document"]["id"] == again["document"]["id"]
+    assert item["open"] == again["open"]
     assert inbox["next_cursor"] is None
     assert item["document"]["lane"] == "yellow"
     assert item["document"]["processing"]["status"] == "review"
@@ -197,6 +233,7 @@ async def test_the_tabs_the_summary_and_seen(api: Api) -> None:
         "done": 0,
         "open": 2,
         "worst_lane": "green",
+        "groups": {"new": 2},
     }
 
     api.clock.advance(timedelta(minutes=1))

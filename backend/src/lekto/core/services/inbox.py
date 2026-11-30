@@ -9,7 +9,7 @@ of the judge and the fields node). These functions read it from there; the rules
 
 import logging
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from typing import Any
 from uuid import UUID
@@ -42,6 +42,7 @@ from lekto.core.domain.ids import (
 from lekto.core.domain.inbox import (
     DONE_PERIOD,
     OPEN_TABS,
+    InboxGroup,
     InboxState,
     InboxTab,
     inbox_state,
@@ -135,21 +136,25 @@ class NodeReview:
 @dataclass(frozen=True)
 class InboxItem:
     """A document in the caller's inbox: where it stands (with how it left, under done), and
-    what is open in it."""
+    what is open in it; `group`: the group it is listed in, where the inbox was listed by group
+    (`domain.inbox.groups`)."""
 
     document: Document
     access: SpaceRole  # the caller's, as in `DocumentView`
     open: tuple[OpenNode, ...]
     state: InboxState
+    group: InboxGroup | None = None
 
 
 @dataclass(frozen=True)
 class InboxSummary:
     """How many documents stand under each tab of the caller's inbox, and the worst lane among
-    the open ones (`domain.inbox.worst_lane`)."""
+    the open ones (`domain.inbox.worst_lane`); `groups`: how many entries stand in each group of
+    what is open (a yellow document once per question; `InboxRepository.count_groups`)."""
 
     counts: Mapping[InboxTab, int]
     worst_lane: Lane | None
+    groups: Mapping[InboxGroup, int] = field(default_factory=dict)
 
     @property
     def open(self) -> int:
@@ -456,27 +461,38 @@ class InboxService:
         *,
         tab: InboxTab | None = None,
         after: DocumentId | None = None,
+        after_group: InboxGroup | None = None,
         limit: int = PAGE_SIZE,
         all_users: bool = False,
+        grouped: bool = False,
     ) -> list[InboxItem]:
         """The documents under `tab` of the caller's inbox (None: under any open tab), newest
         first (by arrival; under done by when they left), after the page ending at the document
         `after`; with `all_users` (admins only), of every user. Each with what is open in it,
-        and under done how, when and by whom it left. ValidationError for a page of done after
-        a document that is no longer done (seen marks taken back)."""
+        and under done how, when and by whom it left. `grouped` (but under done): each once in
+        each of its groups, by group, then newest first (`InboxRepository.query`); the page
+        before ended at `after` in `after_group`. ValidationError for a page of done after a
+        document that is no longer done (seen marks taken back), and for a grouped page after a
+        document without its group."""
         limit = max(1, min(limit, PAGE_LIMIT))
+        grouped = grouped and tab is not InboxTab.DONE
+        if grouped and after is not None and after_group is None:
+            raise ValidationError("cursor: it names no group; start from the first page")
         async with self._uow() as uow:
             user = await load_lister(uow, actor, all_users, Action.SEE_ALL_INBOXES)
             since = self._clock.now() - DONE_PERIOD
+            position = await _position(uow, user, tab, after, everyone=all_users)
             entries = await uow.inbox.query(
                 actor.id,
                 editor=None if all_users else actor.id,
                 tab=tab,
                 since=since,
-                after=await _position(uow, user, tab, after, everyone=all_users),
+                after=None if position is None else replace(position, group=after_group),
                 limit=limit,
+                grouped=grouped,
             )
             spaces: dict[SpaceId, Space] = {}
+            opened: dict[DocumentId, tuple[OpenNode, ...]] = {}
             items = []
             for entry in entries:
                 document = entry.document
@@ -499,7 +515,9 @@ class InboxService:
                     spaces[document.space_id] = await uow.spaces.get(document.space_id)
                 access = document_access(user, document, spaces[document.space_id])
                 assert access is not None  # an editor's, or any to an admin
-                items.append(InboxItem(document, access, await _open(uow, user, document), state))
+                if document.id not in opened:  # a document listed in several groups
+                    opened[document.id] = await _open(uow, user, document)
+                items.append(InboxItem(document, access, opened[document.id], state, entry.group))
         return items
 
     async def summary(self, actor: Actor, *, all_users: bool = False) -> InboxSummary:
@@ -509,12 +527,12 @@ class InboxService:
             await load_lister(
                 uow, actor, all_users, Action.SEE_ALL_INBOXES, TokenRight.ADMIN_COUNT_ALL
             )
+            editor = None if all_users else actor.id
             counts = await uow.inbox.count(
-                actor.id,
-                editor=None if all_users else actor.id,
-                since=self._clock.now() - DONE_PERIOD,
+                actor.id, editor=editor, since=self._clock.now() - DONE_PERIOD
             )
-        return InboxSummary(counts, worst_lane(counts))
+            groups = await uow.inbox.count_groups(actor.id, editor=editor)
+        return InboxSummary(counts, worst_lane(counts), groups)
 
     async def mark_seen(self, actor: Actor, id: DocumentId, *, via: ViaToken | None = None) -> None:
         """The caller saw the document (through the API token `via`): the web UI reports it

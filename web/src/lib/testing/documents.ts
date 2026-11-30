@@ -81,11 +81,21 @@ export function inboxItem(
 	return {
 		document: documentOf({ lane: LANES[tab], ...document }),
 		tab,
+		group: GROUPS[tab],
 		open: [],
 		done: tab === 'done' ? { how: 'seen', at: '2026-10-18T09:30:00Z', by: OWNER } : null,
 		...extra
 	};
 }
+
+/** The group an inbox item stands in under its tab; a yellow one without a question: other. */
+const GROUPS: Record<InboxTab, InboxItem['group']> = {
+	new: 'new',
+	review: 'other',
+	intervene: 'intervene',
+	processing: 'processing',
+	done: null
+};
 
 /** The summary of an inbox with these counts; open and the worst lane follow from them. */
 export function summaryOf(counts: Partial<Summary> = {}): Summary {
@@ -94,6 +104,7 @@ export function summaryOf(counts: Partial<Summary> = {}): Summary {
 		...base,
 		open: base.new + base.review + base.intervene + base.processing,
 		worst_lane: base.intervene ? 'red' : base.review ? 'yellow' : base.new ? 'green' : null,
+		groups: {},
 		...counts
 	};
 }

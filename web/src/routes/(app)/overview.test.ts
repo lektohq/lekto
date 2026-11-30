@@ -64,7 +64,8 @@ describe('Übersicht', () => {
 			processing: 1,
 			done: 4,
 			open: 13,
-			worst_lane: 'red'
+			worst_lane: 'red',
+			groups: {}
 		};
 		render(Page);
 		expect(screen.getByRole('heading', { level: 1, name: m.overview_title() })).toBeTruthy();
@@ -113,7 +114,8 @@ describe('Übersicht', () => {
 			processing: 2,
 			done: 4,
 			open: 0,
-			worst_lane: null
+			worst_lane: null,
+			groups: {}
 		};
 		render(Page);
 		const tile = screen.getByRole('region', { name: m.nav_inbox() });
@@ -164,7 +166,8 @@ describe('Übersicht', () => {
 			intervene: 0,
 			processing: 0,
 			done: 0,
-			worst_lane: null
+			worst_lane: null,
+			groups: {}
 		} as never;
 		inbox.failure = null;
 		await waitFor(() => expect(within(tile).queryByRole('alert')).toBeNull());

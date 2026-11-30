@@ -3,7 +3,7 @@
   "info": {
     "title": "Lekto DMS API",
     "description": "Lekto is a headless document management system; this API is the only way in.\n\nErrors are problem details (RFC 9457, `application/problem+json`).\n\nAuthentication: a session cookie from `POST /auth/login` (web UI; changing requests also send\nthe header `X-CSRF-Token`) or a personal API token as `Authorization: Bearer lekto_…`. Every\nendpoint needs one of them (401 without), except health, the sign-in endpoints (`POST\n/auth/login` and, below `/auth/oidc`, information, start and callback) and the answer to a task\n(`/external/tasks/{id}/result`, with the task's own token).\n\nAn API token carries rights: the read and write right of each area (`documents`,\n`master_data`, `rules`, `spaces`, `webhooks`, `lenses`, `push`, `system`), `documents:upload`,\n`documents:count` (the numbers alone), and for an admin's token the admin rights one by one\n(`admin:count_all`, `admin:documents_all`, `admin:mailboxes`, `admin:private_webhooks`,\n`admin:manage`), which count only while the user is an active admin. Each operation names the\nright it needs as `x-right` (`any`: every token; `session`: no token); without it a token gets\n403 (`token_lacks_right`). The presets `read`, `read_write` and `upload` give a token the rights\nit had as a scope (`POST /auth/tokens`).\n\nA session is needed, and a token gets 403, for the own account (profile, password, sessions,\nTOTP, API tokens, provider links) and, for admins, for creating a user with a password or the\nrole admin, resetting a user's sign-in and deleting a user. Documents and spaces the caller may\nnot see are \"not found\" (404), the same as ones that do not exist.\n\nThe same services are available to AI clients over MCP (Streamable HTTP, stateless) at\n`/api/v1/mcp`, with the same API tokens as bearer; it is not part of this OpenAPI document.\nTools are named `<area>_<verb>` (such as `documents_search` or `inbox_confirm`); each needs the\nright of its area, a tool for admins also an admin right. `tools/list` names the tools the\ncaller may use.\n",
-    "version": "0.9",
+    "version": "0.10",
     "x-lekto-version": "0.0.0.dev0"
   },
   "paths": {
@@ -18822,7 +18822,7 @@
           "inbox"
         ],
         "summary": "The caller's inbox",
-        "description": "The documents in the spaces the caller edits that wait for them, newest first: in processing, yellow (`review`), red (`intervene`), and new ones, which went green without a person's decision and are not seen by the caller since (`PUT /documents/{id}/seen`); each with its open nodes and fields. Documents in spaces the caller only reads never stand there. `tab` takes one of them, or `done`: what left the inbox in the last 14 days, with how (confirmed out of yellow or red, or seen), when and by whom, newest first by when it left (a `cursor` whose document is no longer done: 422). With `all_users` (admins, others: 403) every user's inbox, with the caller's own seen. Confirm yellow and red documents with `POST /documents/{id}/confirm`, or repeat a failed node with `retry`.",
+        "description": "The documents in the spaces the caller edits that wait for them: in processing, yellow (`review`), red (`intervene`), and new ones, which went green without a person's decision and are not seen by the caller since (`PUT /documents/{id}/seen`); each with its open nodes and fields. They stand in groups by what is to be done (`group`), in the order of the groups, newest first in each: red (`intervene`), the questions a yellow document leaves open in the order of its details (`document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, `review` a rule asks for, `other`), `processing`, `new`. A yellow document stands once under each of its questions; `GET /inbox/summary` counts the groups. Documents in spaces the caller only reads never stand there. `tab` takes one of them, or `done`: what left the inbox in the last 14 days, with how (confirmed out of yellow or red, or seen), when and by whom, newest first by when it left, without groups (a `cursor` whose document is no longer done: 422). With `all_users` (admins, others: 403) every user's inbox, with the caller's own seen. Confirm yellow and red documents with `POST /documents/{id}/confirm`, or repeat a failed node with `retry`.",
         "operationId": "list_inbox_api_v1_inbox_get",
         "parameters": [
           {
@@ -18980,7 +18980,7 @@
           "inbox"
         ],
         "summary": "What the caller's inbox holds",
-        "description": "How many documents stand under each tab of the caller's inbox (as `GET /inbox`), everything open together, and the worst lane among the open ones (red before yellow before green; null with nothing open but documents in processing). With `all_users` (admins, others: 403) every user's inbox.",
+        "description": "How many documents stand under each tab of the caller's inbox (as `GET /inbox`), everything open together, the worst lane among the open ones (red before yellow before green; null with nothing open but documents in processing), and how many entries stand in each group of what is open (`groups`: a yellow document once per question). With `all_users` (admins, others: 403) every user's inbox.",
         "operationId": "inbox_summary_api_v1_inbox_summary_get",
         "parameters": [
           {
@@ -33478,6 +33478,25 @@
         "title": "InboxDoneOut",
         "description": "How a document left the caller's inbox."
       },
+      "InboxGroup": {
+        "type": "string",
+        "enum": [
+          "intervene",
+          "document_date",
+          "contact",
+          "topic",
+          "document_type",
+          "fields",
+          "space",
+          "title",
+          "review",
+          "other",
+          "processing",
+          "new"
+        ],
+        "title": "InboxGroup",
+        "description": "What an open document waits for, the groups of the inbox in their order: red first, the\nquestions of a yellow document in the order of the document's details (date, contact, topic,\ntype, fields, space; then the title, a review a rule asks for, and what no field names: a\nreading without PDF/A, a document changed meanwhile), then processing, then new."
+      },
       "InboxItemOut": {
         "properties": {
           "document": {
@@ -33486,6 +33505,17 @@
           "tab": {
             "$ref": "#/components/schemas/InboxTab",
             "description": "Where it stands: `new` (green by itself, not seen by the caller since it became new), `review` (yellow), `intervene` (red), `processing` (no lane yet), `done` (left the caller's inbox in the last 14 days)."
+          },
+          "group": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InboxGroup"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The group it stands in, by what is to be done (`GET /inbox`): `intervene`, a question of a yellow document (`document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, `review`, `other`), `processing`, `new`; null under `done`. A yellow document stands once under each question."
           },
           "open": {
             "items": {
@@ -33510,6 +33540,7 @@
         "required": [
           "document",
           "tab",
+          "group",
           "open",
           "done"
         ],
@@ -33595,6 +33626,17 @@
               }
             ],
             "description": "The worst lane among the open documents, `red` before `yellow` before `green` (new ones); null with only documents in processing, or none."
+          },
+          "groups": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/InboxGroup"
+            },
+            "type": "object",
+            "title": "Groups",
+            "description": "How many entries stand in each group of what is open (`GET /inbox`, `group`); a yellow document counts once per question. Groups without an entry are left out."
           }
         },
         "type": "object",
@@ -33605,13 +33647,19 @@
           "processing",
           "done",
           "open",
-          "worst_lane"
+          "worst_lane",
+          "groups"
         ],
         "title": "InboxSummaryOut",
         "description": "How many documents stand under each tab of the caller's inbox.",
         "examples": [
           {
             "done": 12,
+            "groups": {
+              "document_type": 1,
+              "new": 3,
+              "processing": 2
+            },
             "intervene": 0,
             "new": 3,
             "open": 6,
