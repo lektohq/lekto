@@ -4494,8 +4494,9 @@ class MigrationSuite:
                     t.processing_log,
                     {**log, "document_id": ids["bare"], "node": "ocr", "output": {}},
                 ),
-                # A rule asked for a review; the change a person made afterwards stands under
-                # the same node and says nothing about it.
+                # A rule asked for a review; what was written beside processing afterwards (a
+                # change by a person, a rule applied on request, a space chosen by hand, as
+                # named at this revision) stands under the same node and says nothing about it.
                 (
                     t.processing_log,
                     {
@@ -4506,15 +4507,18 @@ class MigrationSuite:
                         "output": {"fields": [check("review", "uncertain")]},
                     },
                 ),
-                (
-                    t.processing_log,
-                    {
-                        **log,
-                        "document_id": ids["ruled"],
-                        "node": "apply_rules",
-                        "model_version": "rules:change",
-                        "output": {"changed": ["tags"]},
-                    },
+                *(
+                    (
+                        t.processing_log,
+                        {
+                            **log,
+                            "document_id": ids["ruled"],
+                            "node": "apply_rules",
+                            "model_version": beside,
+                            "output": {"changed": ["tags"]},
+                        },
+                    )
+                    for beside in ("rules:change", "rules:apply", "person:space")
                 ),
             ],
         )
