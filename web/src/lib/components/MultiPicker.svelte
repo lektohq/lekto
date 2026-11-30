@@ -64,8 +64,10 @@
 		{#each chips as value (value)}
 			<Chip
 				removeLabel={m.rule_remove_value({ name: labelOf(value) })}
-				onremove={() => toggle(value, false)}>{labelOf(value)}</Chip
+				onremove={() => toggle(value, false)}
 			>
+				{labelOf(value)}
+			</Chip>
 		{:else}
 			<span class="px-1 text-sm text-muted-foreground">{m.rule_nothing_chosen()}</span>
 		{/each}

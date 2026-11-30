@@ -111,8 +111,10 @@
 							<a
 								href="{BASE}/system/mailboxes/{mailbox.id}"
 								class="truncate font-medium after:absolute after:inset-0 hover:underline"
-								aria-label={m.mailbox_open({ name: mailbox.name })}>{mailbox.name}</a
+								aria-label={m.mailbox_open({ name: mailbox.name })}
 							>
+								{mailbox.name}
+							</a>
 							<StatusBadge tone={status.tone} label={status.label} icon={Icon} />
 						</span>
 						<MailboxLines {mailbox} />

@@ -6,6 +6,6 @@
 	let { children }: { children: Snippet } = $props();
 </script>
 
-<mark class="rounded-sm bg-lane-yellow px-0.5 text-lane-yellow-foreground"
-	>{@render children()}</mark
->
+<mark class="rounded-sm bg-lane-yellow px-0.5 text-lane-yellow-foreground">
+	{@render children()}
+</mark>

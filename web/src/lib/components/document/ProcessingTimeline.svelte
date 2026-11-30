@@ -106,8 +106,10 @@
 			<div class={cn('flex min-w-0 flex-col gap-2', !last && 'pb-5')}>
 				<Eyebrow as="h3" class="tracking-wider whitespace-nowrap">
 					{PHASE_LABELS[group.phase]()}{#if phaseDuration(group.steps)}<span
-							class="tracking-normal normal-case">{` · ${phaseDuration(group.steps)}`}</span
-						>{/if}
+							class="tracking-normal normal-case"
+						>
+							{` · ${phaseDuration(group.steps)}`}
+						</span>{/if}
 				</Eyebrow>
 				<div class={grid ? 'grid grid-cols-2 gap-2' : 'flex flex-col gap-2'}>
 					{#each group.steps as step (step.node)}

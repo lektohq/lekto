@@ -64,9 +64,9 @@
 			{@const own = rules.filter((rule) => rule.mailbox_id === mailbox.id)}
 			<section class="flex flex-col gap-2" aria-labelledby="mail-rules-{mailbox.id}">
 				<div class="flex flex-wrap items-center justify-between gap-2">
-					<SectionTitle size="card" id="mail-rules-{mailbox.id}"
-						>{m.mail_rules_mailbox({ name: mailbox.name })}</SectionTitle
-					>
+					<SectionTitle size="card" id="mail-rules-{mailbox.id}">
+						{m.mail_rules_mailbox({ name: mailbox.name })}
+					</SectionTitle>
 					<span class="flex flex-wrap items-center gap-3">
 						<a href={mailboxHref(mailbox)} class={ownLink}>{m.mail_rules_to_mailbox()}</a>
 						<a

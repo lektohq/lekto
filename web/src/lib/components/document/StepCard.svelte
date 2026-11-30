@@ -102,9 +102,9 @@
 				{NODE_LABELS[step.node]()}
 			</span>
 			{#if look.tone !== 'green'}
-				<span class={cn('mt-px hidden shrink-0 text-xs @[15.5rem]:inline', TONE_TEXT[look.tone])}
-					>{look.label}</span
-				>
+				<span class={cn('mt-px hidden shrink-0 text-xs @[15.5rem]:inline', TONE_TEXT[look.tone])}>
+					{look.label}
+				</span>
 			{/if}
 			<span
 				class="mt-px ml-auto hidden shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums @[15.5rem]:inline"
@@ -116,8 +116,9 @@
 			<span class="flex min-w-0 flex-wrap gap-x-2 pl-6 text-xs @[15.5rem]:hidden">
 				{#if look.tone !== 'green'}<span
 						class={cn('min-w-0 wrap-break-word hyphens-auto', TONE_TEXT[look.tone])}
-						>{look.label}</span
-					>{/if}
+					>
+						{look.label}
+					</span>{/if}
 				{#if duration}
 					<span class="whitespace-nowrap text-muted-foreground tabular-nums">{duration}</span>
 				{/if}

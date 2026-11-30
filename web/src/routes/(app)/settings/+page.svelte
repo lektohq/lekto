@@ -203,9 +203,9 @@
 						<Card.Description>{m.sessions_hint()}</Card.Description>
 					</Card.Header>
 					<Card.Content>
-						<Button variant="outline" onclick={() => (ending = true)}
-							>{m.sessions_end_others()}</Button
-						>
+						<Button variant="outline" onclick={() => (ending = true)}>
+							{m.sessions_end_others()}
+						</Button>
 					</Card.Content>
 				</Card.Root>
 			{:else if tab === 'notifications'}

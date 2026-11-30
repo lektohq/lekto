@@ -125,10 +125,10 @@
 						<li class="flex items-center gap-1.5 whitespace-nowrap">
 							<span class={cn('size-2.5 shrink-0 rounded-full', tally.dot)} aria-hidden="true"
 							></span>
-							<span
-								><strong class="font-semibold text-foreground">{tally.count}</strong>
-								{tally.label}</span
-							>
+							<span>
+								<strong class="font-semibold text-foreground">{tally.count}</strong>
+								{tally.label}
+							</span>
 						</li>
 					{/each}
 				</ul>

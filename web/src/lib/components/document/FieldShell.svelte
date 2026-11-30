@@ -142,8 +142,10 @@
 
 {#snippet labelText()}
 	{label}{#if required}<span class="text-destructive" aria-hidden="true">&nbsp;*</span><span
-			class="sr-only">({m.field_required()})</span
-		>{/if}
+			class="sr-only"
+		>
+			({m.field_required()})
+		</span>{/if}
 {/snippet}
 
 {#snippet chips()}

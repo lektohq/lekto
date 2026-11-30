@@ -7,8 +7,8 @@
 	const parts = $derived(segments(text));
 </script>
 
-<span class="font-mono break-words whitespace-pre-wrap {className}"
-	>{#each parts as part, index (index)}{#if part.kind}<span class="tpl-{part.kind}"
-				>{part.text}</span
-			>{:else}{part.text}{/if}{/each}</span
->
+<span class="font-mono break-words whitespace-pre-wrap {className}">
+	{#each parts as part, index (index)}{#if part.kind}<span class="tpl-{part.kind}">
+				{part.text}
+			</span>{:else}{part.text}{/if}{/each}
+</span>

@@ -79,8 +79,9 @@
 			class="self-start"
 			removeLabel={m.filter_remove({ name: factFilterLabel(fact) })}
 			onremove={() => onchange(facts.filter((entry) => entry !== fact))}
-			>{factFilterLabel(fact)}</Chip
 		>
+			{factFilterLabel(fact)}
+		</Chip>
 	{/each}
 	<form
 		class="flex flex-col gap-2"

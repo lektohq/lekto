@@ -158,8 +158,10 @@
 					<span id="field-def-key-label">{m.field_def_key()}:</span>
 					<code
 						class="rounded-md bg-secondary px-1.5 py-0.5 font-mono text-meta break-all text-foreground"
-						aria-labelledby="field-def-key-label">{`field.${initial.key}`}</code
+						aria-labelledby="field-def-key-label"
 					>
+						{`field.${initial.key}`}
+					</code>
 					<InfoHint text={m.field_def_key_hint()} about={m.field_def_key()} />
 				</div>
 			{/if}

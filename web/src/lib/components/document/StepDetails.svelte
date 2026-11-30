@@ -188,12 +188,12 @@
 								></span>
 							</span>
 							<span class="text-xs font-medium tabular-nums" aria-hidden="true">{page.label}</span>
-							<span class="text-micro whitespace-nowrap text-muted-foreground" aria-hidden="true"
-								>{m.details_page_short({ page: String(page.page) })}</span
-							>
-							<span class="text-micro whitespace-nowrap text-muted-foreground" aria-hidden="true"
-								>{m.details_page_words({ words: formatNumber(page.words) })}</span
-							>
+							<span class="text-micro whitespace-nowrap text-muted-foreground" aria-hidden="true">
+								{m.details_page_short({ page: String(page.page) })}
+							</span>
+							<span class="text-micro whitespace-nowrap text-muted-foreground" aria-hidden="true">
+								{m.details_page_words({ words: formatNumber(page.words) })}
+							</span>
 							<span class="sr-only">{page.text}{weak ? ` (${m.details_poor()})` : ''}</span>
 						</li>
 					{/each}
@@ -224,9 +224,9 @@
 									decoding="async"
 									class="h-24 w-auto max-w-20 rounded-md border bg-surface object-contain group-hover:border-primary"
 								/>
-								<span class="text-micro text-muted-foreground"
-									>{m.details_page_short({ page: String(number) })}</span
-								>
+								<span class="text-micro text-muted-foreground">
+									{m.details_page_short({ page: String(number) })}
+								</span>
 							</a>
 						</li>
 					{/each}
@@ -264,12 +264,12 @@
 								<span class="w-full bg-primary" style:height="{Math.max(4, (amount / most) * 100)}%"
 								></span>
 							</span>
-							<span class="text-xs font-medium tabular-nums" aria-hidden="true"
-								>{formatNumber(amount)}</span
-							>
-							<span class="text-micro whitespace-nowrap text-muted-foreground" aria-hidden="true"
-								>{m.details_page_short({ page: String(index + 1) })}</span
-							>
+							<span class="text-xs font-medium tabular-nums" aria-hidden="true">
+								{formatNumber(amount)}
+							</span>
+							<span class="text-micro whitespace-nowrap text-muted-foreground" aria-hidden="true">
+								{m.details_page_short({ page: String(index + 1) })}
+							</span>
 							<span class="sr-only">{label}</span>
 						</li>
 					{/each}
@@ -277,9 +277,9 @@
 			</figure>
 		{/if}
 		{#if latest}
-			<a href={context.textHref} class="self-start text-sm text-brand hover:underline"
-				>{m.details_text_open()}</a
-			>
+			<a href={context.textHref} class="self-start text-sm text-brand hover:underline">
+				{m.details_text_open()}
+			</a>
 		{/if}
 	{:else if entry.node === 'signal_classifier'}
 		{@const groups = classifierRanks(output, lookup, context.thresholds)}
@@ -290,8 +290,8 @@
 						{group.label}{#if group.threshold !== null}<span>
 								· {m.details_threshold({
 									value: formatNumber(group.threshold, { style: 'percent' })
-								})}</span
-							>{/if}
+								})}
+							</span>{/if}
 					</Eyebrow>
 					{#if group.ranks.length === 0}
 						<p class="text-sm text-muted-foreground">{m.signal_none()}</p>
@@ -337,9 +337,9 @@
 						{:else}
 							<span class="whitespace-nowrap">{neighbour.title}</span>
 						{/if}
-						<span class="truncate text-muted-foreground" title={neighbour.about}
-							>{neighbour.about}</span
-						>
+						<span class="truncate text-muted-foreground" title={neighbour.about}>
+							{neighbour.about}
+						</span>
 						{#if neighbour.similarity !== null && neighbour.label !== null}
 							<span class="max-@lg:hidden contents">
 								{@render bar(neighbour.similarity, null, false)}

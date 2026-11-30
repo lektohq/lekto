@@ -342,8 +342,10 @@
 					class={cn(
 						'font-mono text-meta break-words',
 						fact.state === 'rejected' && 'text-muted-foreground line-through'
-					)}>{fact.written ?? fact.value}</span
+					)}
 				>
+					{fact.written ?? fact.value}
+				</span>
 				{#if stateLabel(fact.state)}
 					<span class="text-xs text-muted-foreground">{stateLabel(fact.state)}</span>
 				{/if}
@@ -567,9 +569,9 @@
 	<Card.Root as="section" size="sm" aria-labelledby="facts-title">
 		<div class="flex items-baseline gap-2 px-1 pb-1">
 			<SectionTitle size="card" id="facts-title">{m.facts_title()}</SectionTitle>
-			<span class="text-xs text-muted-foreground"
-				>{phone.current ? m.facts_hint_phone() : m.facts_hint()}</span
-			>
+			<span class="text-xs text-muted-foreground">
+				{phone.current ? m.facts_hint_phone() : m.facts_hint()}
+			</span>
 		</div>
 		{#if groups.own.length + groups.others.length + groups.unknown.length + groups.third.length === 0}
 			<EmptyNote size="line" class="px-1">{m.facts_none()}</EmptyNote>
@@ -782,8 +784,9 @@
 							<div class="flex items-start gap-1 rounded-lg bg-surface py-1.5 pr-1 pl-2.5">
 								<code
 									class="max-h-24 min-w-0 flex-1 overflow-auto font-mono text-xs break-all whitespace-pre-wrap"
-									>{code.text}</code
 								>
+									{code.text}
+								</code>
 								<IconButton
 									size="sm"
 									class="shrink-0"

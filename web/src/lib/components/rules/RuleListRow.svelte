@@ -42,15 +42,17 @@
 			<a
 				{href}
 				class="truncate font-medium after:absolute after:inset-0 hover:underline"
-				aria-label={m.rule_open({ name })}>{name}</a
+				aria-label={m.rule_open({ name })}
 			>
+				{name}
+			</a>
 			{@render badges?.()}
 		</span>
 		<span class="text-sm text-muted-foreground">{@render summary()}</span>
 		{#if disabledReason}
-			<span class="text-sm text-destructive"
-				>{m.rule_disabled_reason({ reason: disabledReason })}</span
-			>
+			<span class="text-sm text-destructive">
+				{m.rule_disabled_reason({ reason: disabledReason })}
+			</span>
 		{/if}
 	</div>
 	{#if canChange}

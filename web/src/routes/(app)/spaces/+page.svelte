@@ -178,8 +178,10 @@
 					<button
 						type="button"
 						class="truncate text-left after:absolute after:inset-0 hover:underline"
-						onclick={() => (editing = space)}>{label(space)}</button
+						onclick={() => (editing = space)}
 					>
+						{label(space)}
+					</button>
 				{:else}
 					<span class="truncate">{label(space)}</span>
 				{/if}

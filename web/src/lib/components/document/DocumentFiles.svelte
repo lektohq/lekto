@@ -238,8 +238,10 @@
 		<div class="flex items-center gap-3 px-4 pt-4 pb-3">
 			<span
 				class="grid h-14 w-11 shrink-0 place-items-end justify-center rounded-md border bg-surface pb-1.5 text-nano font-bold text-brand"
-				aria-hidden="true">{metadata?.format ?? '?'}</span
+				aria-hidden="true"
 			>
+				{metadata?.format ?? '?'}
+			</span>
 			<div class="flex min-w-0 flex-col gap-1">
 				<SectionTitle size="card">{title}</SectionTitle>
 				{#if metadata}
@@ -557,12 +559,12 @@
 								<Table.Body>
 									{#each entries as entry, index (index)}
 										<Table.Row class="border-t align-top">
-											<Table.Cell class="px-2.5 py-2 font-mono text-meta break-all"
-												>{entry.key}</Table.Cell
-											>
-											<Table.Cell class="px-2.5 py-2 break-words whitespace-pre-line"
-												>{entry.value}</Table.Cell
-											>
+											<Table.Cell class="px-2.5 py-2 font-mono text-meta break-all">
+												{entry.key}
+											</Table.Cell>
+											<Table.Cell class="px-2.5 py-2 break-words whitespace-pre-line">
+												{entry.value}
+											</Table.Cell>
 											<Table.Cell class="px-2.5 py-2">
 												<Badge variant="muted">
 													{SOURCES[entry.source]()}

@@ -30,11 +30,11 @@
 )}
 	{#if count > 0}
 		<li>
-			<Badge {variant}
-				><Icon aria-hidden="true" /><span class="sm:hidden" aria-hidden="true"
-					>{formatNumber(count)}</span
-				><span class="max-sm:sr-only">{label({ count: formatNumber(count) })}</span></Badge
-			>
+			<Badge {variant}>
+				<Icon aria-hidden="true" /><span class="sm:hidden" aria-hidden="true">
+					{formatNumber(count)}
+				</span><span class="max-sm:sr-only">{label({ count: formatNumber(count) })}</span>
+			</Badge>
 		</li>
 	{/if}
 {/snippet}
