@@ -64,5 +64,10 @@ describe('the groups of the inbox', () => {
 		expect(asked('other')).toBe('kein PDF/A');
 		// A question none of its checks names falls back to the first open node.
 		expect(asked('topic')).toBe('contact; amount');
+		// Under other the node speaks, also where a check asks it (the tags of an import).
+		const imported = [openNode('judge', 'tags', [openCheck('tags', 'aus dem Import')])];
+		expect(waitsFor(inboxItem('review', {}, { open: imported, group: 'other' }), LOOKUP)).toBe(
+			'tags'
+		);
 	});
 });
