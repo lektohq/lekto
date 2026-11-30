@@ -273,7 +273,12 @@
 						params: { query: { limit: INBOX_PAGE_MAX, cursor, all_users: scope.query } }
 					})
 				);
-				now.push(...listed.items.map((item) => ({ id: item.document.id, tab: item.tab })));
+				// The inbox lists a document once per open question: step through it once.
+				for (const item of listed.items) {
+					if (!now.some((place) => place.id === item.document.id)) {
+						now.push({ id: item.document.id, tab: item.tab });
+					}
+				}
 				cursor = listed.next_cursor;
 			} while (cursor !== null && now.length < INBOX_PLACES_MAX);
 			inboxPlaces = keepPlace(inboxPlaces ?? [], now, id);

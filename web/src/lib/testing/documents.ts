@@ -178,3 +178,31 @@ export function lensOf(
 		filter: { ...NO_LENS_FILTER, ...filter }
 	};
 }
+
+type OpenNode = InboxItem['open'][number];
+type FieldCheck = OpenNode['fields'][number];
+
+/** An uncertain check of `field`, with its reason in words. */
+export function openCheck(field: string, reason: string): FieldCheck {
+	return {
+		field,
+		outcome: 'uncertain',
+		confidence: 0.4,
+		reason,
+		proposed: null,
+		evidence: null,
+		value: null,
+		suggestion: null,
+		new_name: null
+	};
+}
+
+/** An open node: uncertain with `fields`, or failed. */
+export function openNode(
+	node: OpenNode['node'],
+	reason: string,
+	fields: FieldCheck[] = [],
+	outcome: OpenNode['outcome'] = 'uncertain'
+): OpenNode {
+	return { node, outcome, reason, fields };
+}

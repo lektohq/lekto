@@ -12,19 +12,22 @@
 	import type { InboxItem } from '#lib/inbox-view.ts';
 	import { byId, userLabel, type Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { labelled, reasonsText } from '#lib/reasons.ts';
+	import { waitsFor } from '#lib/inbox-groups.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { onlySpace, suggestedSpace, suggestionText } from '#lib/space-suggestion.ts';
 	import { viaToken } from '#lib/via-token.ts';
 
 	// One document of the inbox, by where it stands: in processing with its progress; yellow or
-	// red with its lane and why (a suggested space as the suggestion); new calmly, marked and
-	// with "seen" (no call to act); done with how, when and by whom, and "new again" for one
-	// seen. The actions stand beside the row's link; on a phone as icons a finger can hit.
-	// `onview`: a click or a tap shows it in the Beam, a double click or a long press opens it.
+	// red with what it waits for in its group (a suggested space as the suggestion) and its
+	// lane, on a desktop at the end of the row, on a phone under the tags (web/DESIGN.md,
+	// "Inbox"); new calmly, marked and with "seen" (no call to act); done with how, when and by
+	// whom, and "new again" for one seen. The actions stand beside the row's link; on a phone as
+	// icons a finger can hit. `onview`: a click or a tap shows it in the Beam, a double click or
+	// a long press opens it.
 	let {
 		item,
 		lookup,
+		grouped = false,
 		busy = false,
 		onseen,
 		onunseen,
@@ -32,6 +35,8 @@
 	}: {
 		item: InboxItem;
 		lookup: Lookup | null;
+		/** The row stands under its group's title, which gives the lane: a phone shows no badge. */
+		grouped?: boolean;
 		/** An action of this row is running. */
 		busy?: boolean;
 		onseen: (id: string) => void;
@@ -50,6 +55,12 @@
 	const when = $derived(done ? formatMoment(done.at) : '');
 	// Waiting only for the space Lekto suggests: say which, and who would see it there.
 	const suggestion = $derived(onlySpace(item.open) ? suggestedSpace(item.open) : null);
+	const waiting = $derived(
+		suggestion
+			? suggestionText(suggestion, document.space_id, lookup)
+			: (waitsFor(item, lookup) ?? m.inbox_open_fields({ count: formatNumber(item.open.length) }))
+	);
+	const deciding = $derived(item.tab === 'review' || item.tab === 'intervene');
 	// Small beside the row; on a phone only the icon, as wide as a finger.
 	const action = 'shrink-0 max-sm:w-11 max-sm:px-0';
 </script>
@@ -62,18 +73,11 @@
 >
 	{#if item.tab === 'processing'}
 		<ProcessingProgress processing={document.processing} compact class="mt-1 max-w-48" />
-	{:else if item.tab === 'review' || item.tab === 'intervene'}
-		<!-- On a phone the reason gets a line of its own, two at most, instead of a few words. -->
-		<span
-			class="flex min-w-0 flex-col items-start gap-1 text-sm sm:flex-row sm:items-center sm:gap-2"
-		>
-			<LaneBadge lane={document.lane} class="shrink-0" />
-			<span class="line-clamp-2 text-muted-foreground sm:line-clamp-1">
-				{suggestion
-					? suggestionText(suggestion, document.space_id, lookup)
-					: (reasonsText(item.open[0]?.reasons, item.open[0]?.reason, labelled(lookup)) ??
-						m.inbox_open_fields({ count: formatNumber(item.open.length) }))}
-			</span>
+	{:else if deciding}
+		<!-- On a phone under the tags, two lines at most; the badge only without a title above. -->
+		<span class="flex min-w-0 flex-col items-start gap-1 text-sm sm:hidden">
+			{#if !grouped}<LaneBadge lane={document.lane} class="shrink-0" />{/if}
+			<span class="line-clamp-2 text-muted-foreground">{waiting}</span>
 		</span>
 	{:else if item.tab === 'new'}
 		<span class="flex items-center gap-1.5 text-sm font-medium text-brand">
@@ -92,7 +96,13 @@
 		</span>
 	{/if}
 	{#snippet aside()}
-		{#if item.tab === 'new'}
+		{#if deciding}
+			<!-- On a desktop at the end of the row: what it waits for, the lane at the outer right. -->
+			<span class="hidden max-w-sm min-w-0 shrink items-center gap-3 sm:flex">
+				<span class="line-clamp-2 text-right text-sm text-muted-foreground">{waiting}</span>
+				<LaneBadge lane={document.lane} class="shrink-0" />
+			</span>
+		{:else if item.tab === 'new'}
 			<Button variant="outline" size="sm" class={action} {busy} onclick={() => onseen(document.id)}>
 				<Check aria-hidden="true" />
 				<span class="max-sm:sr-only">{m.inbox_seen()}</span>

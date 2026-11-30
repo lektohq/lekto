@@ -1,5 +1,8 @@
 <script lang="ts">
 	import CheckCheck from '@lucide/svelte/icons/check-check';
+	import Clock from '@lucide/svelte/icons/clock';
+	import OctagonX from '@lucide/svelte/icons/octagon-x';
+	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
 	import Upload from '@lucide/svelte/icons/upload';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
@@ -13,6 +16,8 @@
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import InboxRow from '#lib/components/InboxRow.svelte';
+	import GroupTitle from '#lib/components/documents/GroupTitle.svelte';
+	import { GROUP_TITLES, documentsOnce, groupTone, sections } from '#lib/inbox-groups.ts';
 	import TabBar from '#lib/components/TabBar.svelte';
 	import UploadDialog from '#lib/components/UploadDialog.svelte';
 	import UploadSummary from '#lib/components/UploadSummary.svelte';
@@ -195,6 +200,10 @@
 		done: m.inbox_empty_done
 	};
 	const fresh = $derived(inbox.summary?.new ?? 0);
+	// By group (web/DESIGN.md, "Inbox"): titles where the tab holds several groups; a tab of one
+	// group needs none, and done is not grouped.
+	const titled = $derived(tab === null || tab === 'review');
+	const grouped = $derived(sections(list.items));
 </script>
 
 <svelte:head><title>{m.nav_inbox()} · {m.app_name()}</title></svelte:head>
@@ -239,26 +248,51 @@
 		<!-- The owl only when nothing at all waits (web/DESIGN.md, "Logo and owl"). -->
 		<EmptyNote mascot={!tab}>{EMPTY[tab ?? 'all']()}</EmptyNote>
 	{:else}
-		<ul class="flex flex-col gap-2" aria-busy={list.loading}>
-			{#each list.items as item (item.document.id)}
-				<li>
-					<InboxRow
-						{item}
-						lookup={lookup.value}
-						busy={busy === item.document.id}
-						onseen={(id) => mark(id, true)}
-						onunseen={(id) => mark(id, false)}
-						onview={(id) =>
-							openBeam(
-								list.items.map((entry) => entry.document.id),
-								id,
-								m.nav_inbox(),
-								{ inbox: true, source: { kind: 'review' } }
-							)}
-					/>
-				</li>
+		<div class="flex flex-col gap-6" aria-busy={list.loading}>
+			{#each grouped as section (section.group ?? 'all')}
+				{@const group = titled ? section.group : null}
+				<section class="flex flex-col gap-3" aria-label={group ? GROUP_TITLES[group]() : undefined}>
+					{#if group}
+						<GroupTitle
+							tone={groupTone(group)}
+							count={formatNumber(inbox.summary?.groups[group] ?? section.items.length)}
+						>
+							{#snippet icon()}
+								{#if group === 'intervene'}
+									<OctagonX class="size-4.5" aria-hidden="true" strokeWidth={2.2} />
+								{:else if group === 'new'}
+									<span class="size-2 rounded-full bg-primary" aria-hidden="true"></span>
+								{:else if group === 'processing'}
+									<Clock class="size-4.5 text-muted-foreground" aria-hidden="true" />
+								{:else}
+									<TriangleAlert class="size-4.5" aria-hidden="true" strokeWidth={2.2} />
+								{/if}
+							{/snippet}
+							{GROUP_TITLES[group]()}
+						</GroupTitle>
+					{/if}
+					<ul class="flex flex-col gap-2">
+						{#each section.items as item (`${item.document.id}:${item.group}`)}
+							<li>
+								<InboxRow
+									{item}
+									lookup={lookup.value}
+									grouped={group !== null}
+									busy={busy === item.document.id}
+									onseen={(id) => mark(id, true)}
+									onunseen={(id) => mark(id, false)}
+									onview={(id) =>
+										openBeam(documentsOnce(list.items), id, m.nav_inbox(), {
+											inbox: true,
+											source: { kind: 'review' }
+										})}
+								/>
+							</li>
+						{/each}
+					</ul>
+				</section>
 			{/each}
-		</ul>
+		</div>
 		{#if list.loading && !list.loaded}
 			<Loading />
 		{/if}

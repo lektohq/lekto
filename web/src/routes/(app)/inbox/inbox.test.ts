@@ -7,7 +7,7 @@ import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import { session, type User } from '#lib/session.svelte.ts';
-import { inboxItem, OWNER, summaryOf } from '#lib/testing/documents.ts';
+import { inboxItem, openCheck, openNode, OWNER, summaryOf } from '#lib/testing/documents.ts';
 import { calls, fakeApi, json, masterData, noContent, problem } from '#lib/testing/api.ts';
 import { uploads } from '#lib/upload.svelte.ts';
 import Page from './+page.svelte';
@@ -174,6 +174,58 @@ describe('inbox tabs', () => {
 });
 
 describe('inbox rows', () => {
+	it('stands in groups by what is to be done, a document under each of its questions', async () => {
+		const asking = {
+			open: [
+				openNode('judge', 'contact; document type', [
+					openCheck('contact', 'nur ein Signal nennt „Muster Bank“'),
+					openCheck('document_type', 'die Signale sind uneins')
+				])
+			]
+		};
+		start(
+			[
+				inboxItem('review', { id: 'y1', title: 'Zwei Fragen' }, { ...asking, group: 'contact' }),
+				inboxItem(
+					'review',
+					{ id: 'y1', title: 'Zwei Fragen' },
+					{ ...asking, group: 'document_type' }
+				),
+				inboxItem('new', { id: 'n1', title: 'Neu da' })
+			],
+			summaryOf({ review: 1, new: 1, groups: { contact: 1, document_type: 1, new: 1 } })
+		);
+		const contact = await screen.findByRole('region', { name: m.inbox_group_contact() });
+		const type = screen.getByRole('region', { name: m.inbox_group_document_type() });
+		expect(within(contact).getByRole('heading').textContent).toContain('1');
+		// Each says what it asks without the field its title names; the lane only once, beside it.
+		expect(within(contact).getAllByText('Nur ein Signal nennt „Muster Bank“')).toHaveLength(2);
+		expect(within(type).getAllByText('Die Signale sind uneins')).toHaveLength(2);
+		expect(within(contact).getAllByText(m.lane_yellow())).toHaveLength(1);
+		expect(screen.getByRole('region', { name: m.inbox_new() })).toBeTruthy();
+		// The Beam goes through the document once.
+		const link = within(contact).getByRole('link');
+		link.focus();
+		await userEvent.keyboard('{Enter}');
+		expect(vi.mocked(goto).mock.lastCall?.[1]).toMatchObject({
+			state: { beam: { ids: ['y1', 'n1'], index: 0 } }
+		});
+	});
+
+	it('names no group in a tab of one, and keeps the lane in the row there', async () => {
+		goTo('/ui/inbox?tab=intervene');
+		start([
+			inboxItem(
+				'intervene',
+				{ id: 'r1', title: 'Rot' },
+				{ open: [{ node: 'ocr', outcome: 'failed', reason: 'OCR gescheitert', fields: [] }] }
+			)
+		]);
+		const row = (await screen.findByText('Rot')).closest('li')!;
+		expect(screen.queryByRole('region', { name: m.inbox_intervene() })).toBeNull();
+		expect(within(row).getAllByText(m.lane_red())).toHaveLength(2);
+	});
+
 	it('shows the progress of a document in processing and why one waits', async () => {
 		start([
 			inboxItem('processing', { id: 'p1', title: 'Läuft noch' }),
@@ -189,7 +241,8 @@ describe('inbox rows', () => {
 		expect(within(running).getByRole('progressbar')).toBeTruthy();
 		const yellow = screen.getByText('Gelb').closest('li')!;
 		expect(within(yellow).getByText(m.lane_yellow())).toBeTruthy();
-		expect(within(yellow).getByText('Kontakt unsicher')).toBeTruthy();
+		// Once under the tags for a phone, once at the end of the row for a desktop.
+		expect(within(yellow).getAllByText('Kontakt unsicher')).toHaveLength(2);
 		// No action of its own: its link shows it in the Beam.
 		expect(within(yellow).queryAllByRole('button')).toEqual([]);
 		expect(within(yellow).getByRole('link').getAttribute('aria-haspopup')).toBe('dialog');
@@ -241,8 +294,8 @@ describe('inbox rows', () => {
 		]);
 		const row = (await screen.findByText('Vorschlag')).closest('li')!;
 		expect(
-			await within(row).findByText(m.space_suggestion_for({ space: 'Haushalt', names: 'erika' }))
-		).toBeTruthy();
+			await within(row).findAllByText(m.space_suggestion_for({ space: 'Haushalt', names: 'erika' }))
+		).toHaveLength(2);
 	});
 
 	it('marks a new document calmly, with "seen" in its row', async () => {
