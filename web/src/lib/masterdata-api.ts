@@ -57,6 +57,9 @@ export type Item = MasterData & {
 	path?: string[];
 	assignment?: Tag['assignment'];
 	shown?: boolean;
+	/** When a document tag was closed itself, and whether it counts as closed (below one too). */
+	closed_at?: string | null;
+	closed?: boolean;
 	icon?: string | null;
 	color?: string | null;
 	logo?: Contact['logo'];
@@ -104,6 +107,8 @@ export interface Values {
 	parent_id: string | null;
 	assignment: Tag['assignment'];
 	shown: boolean;
+	/** Close a document tag (true) or open it again (false); null leaves it. */
+	closed: boolean | null;
 	/** The icon of a tag or a document type, the colour of a tag; null: none. */
 	icon: string | null;
 	color: string | null;
@@ -219,11 +224,19 @@ function tagOps(
 					body: { name, scope, parent_id, shown, icon, color, ...assigned(assignment) }
 				})
 			),
-		change: (id, { name, parent_id, assignment, shown, icon, color }) =>
+		change: (id, { name, parent_id, assignment, shown, closed, icon, color }) =>
 			unwrap(
 				api.PATCH('/api/v1/tags/{id}', {
 					...path(id),
-					body: { name, parent_id, shown, icon, color, ...assigned(assignment) }
+					body: {
+						name,
+						parent_id,
+						shown,
+						icon,
+						color,
+						...assigned(assignment),
+						...(closed === null ? {} : { closed })
+					}
 				})
 			),
 		remove: (id) => unwrap(api.DELETE('/api/v1/tags/{id}', path(id)))

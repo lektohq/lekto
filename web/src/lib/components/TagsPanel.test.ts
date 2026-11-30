@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
+import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import TagsPanel from './TagsPanel.svelte';
@@ -114,6 +115,35 @@ describe('TagsPanel', () => {
 			'/ui/admin/master-data?tab=contacts&topic=p1'
 		);
 		expect(href(topics, m.master_documents({ count: '4' }))).toBe('/ui/documents?topic=p1');
+	});
+
+	it('marks a closed tag and the tags below it, its documents still a link', async () => {
+		const closedTags = [
+			tag('s1', ['Steuer'], null, 'document', { document_count: 9 }),
+			tag('s2', ['Steuer', 'Steuer 2025'], 's1', 'document', {
+				document_count: 52,
+				closed_at: '2026-11-30T10:00:00Z',
+				closed: true
+			}),
+			tag('s3', ['Steuer', 'Steuer 2025', 'Belege'], 's2', 'document', {
+				document_count: 4,
+				closed: true
+			})
+		];
+		fetchMock = fakeApi({ ...masterData(), 'GET /api/v1/tags': () => closedTags });
+		vi.stubGlobal('fetch', fetchMock);
+		render(TagsPanel);
+		const row = async (name: string) => within((await screen.findByText(name)).closest('li')!);
+		const year = await row('Steuer 2025');
+		expect(year.getByText(m.tag_closed())).toBeTruthy();
+		expect(
+			year.getByText(m.tag_closed_since({ date: formatDate('2026-11-30T10:00:00Z') }))
+		).toBeTruthy();
+		expect(year.getByRole('link', { name: m.master_documents({ count: '52' }) })).toBeTruthy();
+		// Below a closed tag it counts as closed, without a date of its own.
+		const receipts = await row('Belege');
+		expect(receipts.getByText(m.tag_closed())).toBeTruthy();
+		expect((await row('Steuer')).queryByText(m.tag_closed())).toBeNull();
 	});
 
 	it('shows the kind the URL names and puts another choice there', async () => {

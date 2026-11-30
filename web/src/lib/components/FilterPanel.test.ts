@@ -188,6 +188,27 @@ describe('FilterPanel', () => {
 		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, tags: ['t2', 't1'] });
 	});
 
+	it('offers no closed tag, but keeps one chosen to take off', () => {
+		const closedLookup = {
+			...lookup,
+			tags: lookup.tags.map((entry) => (entry.id === 't2' ? { ...entry, closed: true } : entry))
+		};
+		const render_ = (filters: Filters) =>
+			render(FilterPanel, {
+				filters,
+				lookup: closedLookup,
+				facets,
+				showCounts: true,
+				onchange: vi.fn()
+			});
+		const first = render_(NO_FILTERS);
+		expect(within(section(m.facet_tags())).queryByRole('button', { name: /^Lohn/ })).toBeNull();
+		first.unmount();
+		render_({ ...NO_FILTERS, tags: ['t2'] });
+		const lohn = within(section(m.facet_tags())).getByRole('button', { name: /^Lohn/ });
+		expect(lohn.getAttribute('aria-pressed')).toBe('true');
+	});
+
 	it('keeps a chosen value that holds no documents, and shows no counts while searching', () => {
 		panel({ ...NO_FILTERS, contacts: ['post'] }, false);
 		const contacts = section(m.facet_contact());

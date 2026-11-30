@@ -13,7 +13,7 @@
 	import { phone } from '#lib/phone.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { creatable, createWithDetails } from '#lib/tag-create.ts';
-	import { pathLabel } from '#lib/tags.ts';
+	import { closedLast, pathLabel } from '#lib/tags.ts';
 	import Chip from '#lib/components/Chip.svelte';
 	import { cn } from '#lib/utils.ts';
 
@@ -80,8 +80,9 @@
 	]);
 	const canCreate = $derived(creating && session.isAdmin && creatable(known, scope, query));
 	const byId = $derived(new Map(known.map((tag) => [tag.id, tag])));
+	// The closed ones after the open (web/DESIGN.md, "Closed tags").
 	const chips = $derived(
-		[...new Set(selected)].map(
+		closedLast(known, [...new Set(selected)]).map(
 			(value) => byId.get(value) ?? { id: value, name: m.rule_unknown(), path: [m.rule_unknown()] }
 		)
 	);

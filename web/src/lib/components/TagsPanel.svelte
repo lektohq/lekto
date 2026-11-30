@@ -48,7 +48,7 @@
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import Segmented, { type Segment } from '#lib/components/Segmented.svelte';
-	import { formatNumber } from '#lib/i18n.ts';
+	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import IconButton, { ICON_BUTTON_ROOM } from '#lib/components/IconButton.svelte';
 
@@ -148,12 +148,14 @@
 		else collapsedTags.add(id);
 	}
 
-	/** How a tag is set and whether documents show it, where it is not the default of its kind:
-	 * a document tag or topic set by hand only or hidden, a group shown. */
+	/** Whether a tag is closed (itself or below a closed one), how it is set and whether
+	 * documents show it, where it is not the default of its kind: a document tag or topic set by
+	 * hand only or hidden, a group shown. */
 	function hints(tag: Tag): string[] {
 		const short = phone.current;
 		const group = tag.scope === 'contact' || tag.scope === 'document_type';
 		const found: (string | null)[] = [
+			tag.closed ? m.tag_closed() : null,
 			!group && tag.assignment === 'manual'
 				? short
 					? m.tag_manual_short()
@@ -329,6 +331,11 @@
 												{hint}
 											</Badge>
 										{/each}
+										{#if !phone.current && tag.closed_at}
+											<span class="text-sm text-muted-foreground">
+												{m.tag_closed_since({ date: formatDate(tag.closed_at) })}
+											</span>
+										{/if}
 										{#if !phone.current && hasChildren}
 											<span class="text-sm text-muted-foreground">
 												{m.tag_below({ count: formatNumber(childCount.get(tag.id) ?? 0) })}
