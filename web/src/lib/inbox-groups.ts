@@ -54,9 +54,19 @@ export function questionOf(field: string): InboxGroup {
 }
 
 /** The entries of `items` that name a document for the first time: the Beam and the stepper
- * go through each document once, where the inbox lists one in several groups. */
+ * go through each document once, where the inbox lists one in several groups. `seen`: the
+ * documents named before (on the pages loaded so far); those of `items` are added to it. */
+export function firstEntries(items: readonly InboxItem[], seen = new Set<string>()): InboxItem[] {
+	return items.filter((item) => {
+		if (seen.has(item.document.id)) return false;
+		seen.add(item.document.id);
+		return true;
+	});
+}
+
+/** The documents of `items`, each once, in the order of the list. */
 export function documentsOnce(items: readonly InboxItem[]): string[] {
-	return [...new Set(items.map((item) => item.document.id))];
+	return firstEntries(items).map((item) => item.document.id);
 }
 
 /** Consecutive entries of one group, as the API lists them. */

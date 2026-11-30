@@ -61,6 +61,7 @@
 	import { describeError, reportError } from '#lib/errors.ts';
 	import { coalesced } from '#lib/coalesce.ts';
 	import { events, NODE_EVENTS, type DocumentEvent } from '#lib/events.svelte.ts';
+	import { firstEntries } from '#lib/inbox-groups.ts';
 	import { inbox as inboxSummary } from '#lib/inbox.svelte.ts';
 	import { PageLookup } from '#lib/lookup.svelte.ts';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
@@ -266,6 +267,7 @@
 		try {
 			// Page by page up to `INBOX_PLACES_MAX`: the open document may stand far back.
 			const now: InboxPlace[] = [];
+			const seen = new Set<string>();
 			let cursor: string | null = null;
 			do {
 				const listed: components['schemas']['InboxPage'] = await unwrap(
@@ -274,10 +276,8 @@
 					})
 				);
 				// The inbox lists a document once per open question: step through it once.
-				for (const item of listed.items) {
-					if (!now.some((place) => place.id === item.document.id)) {
-						now.push({ id: item.document.id, tab: item.tab });
-					}
+				for (const item of firstEntries(listed.items, seen)) {
+					now.push({ id: item.document.id, tab: item.tab });
 				}
 				cursor = listed.next_cursor;
 			} while (cursor !== null && now.length < INBOX_PLACES_MAX);

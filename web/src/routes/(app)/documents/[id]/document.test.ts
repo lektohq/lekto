@@ -305,6 +305,31 @@ describe('the document view and seen', () => {
 		).toBeTruthy();
 		expect(calls(api)).toContain('GET /api/v1/inbox?limit=200&cursor=page-2');
 	});
+
+	it('steps once through a document the inbox lists under several questions', async () => {
+		goTo('/ui/documents/doc-1?from=inbox&tab=properties', { id: 'doc-1' });
+		const listed = (id: string, group: 'contact' | 'topic' | 'document_type') =>
+			inboxItem('review', { id }, { group });
+		// Under two questions on the first page, under a third on the next.
+		serve(() => documentOf({ lane: 'green' }), {
+			'GET /api/v1/inbox': (_, url) =>
+				url.searchParams.get('cursor') === 'page-2'
+					? {
+							items: [listed('doc-0', 'document_type'), listed('doc-1', 'document_type')],
+							next_cursor: null
+						}
+					: {
+							items: [
+								listed('doc-0', 'contact'),
+								listed('doc-1', 'contact'),
+								listed('doc-1', 'topic')
+							],
+							next_cursor: 'page-2'
+						}
+		});
+		render(Page);
+		expect(await screen.findByText(m.doc_inbox_position({ position: 2, total: 2 }))).toBeTruthy();
+	});
 });
 
 describe('the inbox while one document is open', () => {
