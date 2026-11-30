@@ -17,6 +17,7 @@
 	import Logo from '#lib/components/Logo.svelte';
 	import SidewaysRow from '#lib/components/SidewaysRow.svelte';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
+	import SwitchRow from '#lib/components/SwitchRow.svelte';
 	import TagChip from '#lib/components/TagChip.svelte';
 	import ToTop from '#lib/components/ToTop.svelte';
 	import GroupTitle from '#lib/components/documents/GroupTitle.svelte';
@@ -500,6 +501,13 @@
 			<Switch bind:checked={on} aria-label={m.dev_sample_option()} />
 			{m.dev_sample_option()}
 		</span>
+		<SwitchRow
+			bind:checked={on}
+			label={m.dev_sample_option()}
+			line={m.dev_sample_hint()}
+			hint={m.dev_sample_info_text()}
+			class="max-w-md"
+		/>
 	</section>
 
 	<section class="flex flex-col gap-4" aria-labelledby="dev-tabs">

@@ -4,10 +4,10 @@
 // through `IconButton`, one way to view a document (the Beam), toggle chips only where each
 // toggles on its own, one order on the master data tabs, tooltips through `ui/tooltip`, a run's
 // progress in the selection bar, fields in the API's order, short lines under fields, a document's
-// pages through `DocumentPages`, a topic chosen through the tag picker, one height for fields,
-// dates and times through `DateInput`, "Abbrechen" before the primary action, the owl only at its
-// places. An exception needs its line in DESIGN.md ("Exceptions") and here; the lists of
-// exceptions may only shrink.
+// pages through `DocumentPages`, a topic chosen through the tag picker, a described switch as
+// `SwitchRow`, one height for fields, dates and times through `DateInput`, "Abbrechen" before the
+// primary action, the owl only at its places. An exception needs its line in DESIGN.md
+// ("Exceptions") and here; the lists of exceptions may only shrink.
 import { describe, expect, it } from 'vitest';
 import de from '../messages/de.json';
 import en from '../messages/en.json';
@@ -664,6 +664,22 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(found).toEqual([]);
 	});
 
+	it('keeps the line of a switch row as short, each text it may say', () => {
+		const long = offenders((source) => {
+			for (const tag of tags(source, 'SwitchRow')) {
+				const line = /\bline=\{([\s\S]*?)\}\s*(?:\w[\w:-]*=|\/?>)/.exec(tag)?.[1] ?? '';
+				const keys = [...line.matchAll(/\bm\.(\w+)\(/g)].map((match) => match[1]);
+				if (keys.length === 0) return `${tag.split('\n')[0]} (no message as its line)`;
+				for (const key of keys) {
+					const texts = [de, en].map((messages) => (messages as Record<string, string>)[key]);
+					if (texts.some((text) => text.length > 60)) return `${key} (over 60 characters)`;
+				}
+			}
+			return null;
+		});
+		expect(long).toEqual([]);
+	});
+
 	it("shows a document's pages one way, in the document view and the Beam alike", () => {
 		// The Beam shows the parts of an edit, before they are stored, as page images too.
 		const beam = '/src/lib/components/Beam.svelte';
@@ -695,6 +711,18 @@ describe('the design system (web/DESIGN.md)', () => {
 				}
 				return null;
 			})
+		).toEqual([]);
+	});
+
+	it('describes a switch only in a SwitchRow', () => {
+		// A switch with a line that says what it does is a row of its own (DESIGN.md, "Fields"): its
+		// label, the line, the info button, the switch at the end.
+		expect(
+			offenders((source, path) =>
+				path.endsWith('/SwitchRow.svelte')
+					? null
+					: (tags(source, 'Switch').find((tag) => /aria-describedby/.test(tag)) ?? null)
+			)
 		).toEqual([]);
 	});
 

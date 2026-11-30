@@ -13,6 +13,7 @@
 	import SecretDialog from '#lib/components/SecretDialog.svelte';
 	import Segmented from '#lib/components/Segmented.svelte';
 	import Select from '#lib/components/Select.svelte';
+	import SwitchRow from '#lib/components/SwitchRow.svelte';
 	import TemplateInput from '#lib/components/templates/TemplateInput.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Choice } from '#lib/components/ui/choice/index.ts';
@@ -298,7 +299,12 @@
 					aria-describedby={eventsMissing ? 'wh-events-missing' : undefined}
 				>
 					<legend class="sr-only">{m.webhook_events()}</legend>
-					<Choice bind:checked={all}>{m.webhook_events_all()}</Choice>
+					<SwitchRow
+						bind:checked={all}
+						label={m.webhook_events_all()}
+						line={m.webhook_events_all_line()}
+						class="max-w-md"
+					/>
 					{#if !all}
 						{#each WEBHOOK_EVENT_TYPES as type (type)}
 							<!-- How often the event comes for one document, in words and as bars (Tobi,
@@ -469,12 +475,12 @@
 				{/if}
 			</div>
 		{/if}
-		<div class="flex items-center gap-1">
-			<Choice bind:checked={signed} aria-describedby="wh-signed-hint" class="font-medium">
-				{m.webhook_signed()}
-			</Choice>
-			<InfoHint text={m.webhook_signed_hint()} about={m.webhook_signed()} id="wh-signed-hint" />
-		</div>
+		<SwitchRow
+			bind:checked={signed}
+			label={m.webhook_signed()}
+			line={m.webhook_signed_line()}
+			hint={m.webhook_signed_hint()}
+		/>
 		<div class="flex flex-col gap-3 border-t pt-4">
 			{#if error}<Field.Error>{error}</Field.Error>{/if}
 			<div class="flex flex-wrap justify-end gap-2">

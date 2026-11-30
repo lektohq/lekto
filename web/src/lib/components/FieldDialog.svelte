@@ -12,6 +12,7 @@
 	import HintLabel from '#lib/components/HintLabel.svelte';
 	import InfoHint from '#lib/components/InfoHint.svelte';
 	import Select from '#lib/components/Select.svelte';
+	import SwitchRow from '#lib/components/SwitchRow.svelte';
 	import { Switch } from '#lib/components/ui/switch/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
@@ -207,27 +208,12 @@
 			/>
 			<Field.Description>{m.field_def_position_rule()}</Field.Description>
 		</Field.Field>
-		<!-- Set by hand: a switch at the end of its line, as the required ones of the types. -->
-		<div class="flex items-center gap-3">
-			<div class="flex min-w-0 flex-1 flex-col gap-0.5">
-				<div class="flex items-center gap-1">
-					<span id="field-def-manual-label" class="text-sm font-medium">
-						{m.field_def_manual()}
-					</span>
-					<InfoHint
-						text={m.field_def_manual_hint()}
-						about={m.field_def_manual()}
-						id="field-def-manual-hint"
-					/>
-				</div>
-				<p class="text-sm text-muted-foreground">{m.field_def_manual_line()}</p>
-			</div>
-			<Switch
-				bind:checked={manual}
-				aria-labelledby="field-def-manual-label"
-				aria-describedby="field-def-manual-hint"
-			/>
-		</div>
+		<SwitchRow
+			bind:checked={manual}
+			label={m.field_def_manual()}
+			line={m.field_def_manual_line()}
+			hint={m.field_def_manual_hint()}
+		/>
 		{#if isChoice}
 			<Field.Field>
 				<HintLabel
