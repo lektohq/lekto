@@ -13,8 +13,8 @@
 	import HintLabel from '#lib/components/HintLabel.svelte';
 	import InfoHint from '#lib/components/InfoHint.svelte';
 	import TagChip from '#lib/components/TagChip.svelte';
+	import SwitchRow from '#lib/components/SwitchRow.svelte';
 	import TagPicker from '#lib/components/TagPicker.svelte';
-	import Select from '#lib/components/Select.svelte';
 	import IdentifiersEditor from '#lib/components/IdentifiersEditor.svelte';
 	import TemplateInput from '#lib/components/templates/TemplateInput.svelte';
 	import * as Field from '#lib/components/ui/field/index.ts';
@@ -33,7 +33,7 @@
 	} from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
-	import { below, ofScope, pathLabel } from '#lib/tags.ts';
+	import { below, ofScope } from '#lib/tags.ts';
 	import { Choice } from '#lib/components/ui/choice/index.ts';
 
 	/** The kinds of tag a new one can be, each with an example. */
@@ -135,14 +135,12 @@
 		ofScope(tags, 'topic').filter((topic) => topicIds.includes(topic.id))
 	);
 	// A tag goes under one of its scope, never under itself or one below it.
-	const parents = $derived.by(() => {
-		if (kind === null) return [];
-		const own = initial?.id;
-		const excluded = own ? below(tags, own).add(own) : new Set<string>();
-		return ofScope(tags, kind)
-			.filter((tag) => !excluded.has(tag.id))
-			.map((tag) => ({ value: tag.id, label: pathLabel(tag) }));
-	});
+	const notParents = $derived(
+		initial?.id ? below(tags, initial.id).add(initial.id) : new Set<string>()
+	);
+	const parentLabel = $derived(
+		isGroup ? m.tag_parent_group() : isTopic ? m.topic_parent() : m.tag_parent()
+	);
 	const typed = $derived((fields ?? []).filter((field) => field.document_type_ids !== null));
 	const everywhere = $derived((fields ?? []).filter((field) => field.document_type_ids === null));
 	// A contact and a document type are long: their identifiers or fields stand in a tab of
@@ -351,23 +349,20 @@
 		{#if extra === 'description'}{@render iconField()}{/if}
 		{#if extra === 'tag' && kind !== null}
 			<Field.Field>
-				<Field.Label for="{uid}-parent">
-					{isGroup ? m.tag_parent_group() : isTopic ? m.topic_parent() : m.tag_parent()}
-				</Field.Label>
-				<Select
+				<Field.Label id="{uid}-parent-label">{parentLabel}</Field.Label>
+				<!-- One tag of its scope, as a topic is chosen (`single`); none: the top level. -->
+				<TagPicker
 					id="{uid}-parent"
-					bind:value={parentId}
-					options={[
-						{
-							value: '',
-							label: isGroup
-								? m.tag_parent_group_none()
-								: isTopic
-									? m.topic_parent_none()
-									: m.tag_parent_none()
-						},
-						...parents
-					]}
+					label={parentLabel}
+					labelledby="{uid}-parent-label"
+					title={parentLabel}
+					scope={kind}
+					{tags}
+					selected={parentId === '' ? [] : [parentId]}
+					onchange={(next) => (parentId = next[0] ?? '')}
+					offered={(tag) => !notParents.has(tag.id)}
+					creating={false}
+					single
 				/>
 			</Field.Field>
 			{@render iconField()}
@@ -375,63 +370,41 @@
 				<Field.Label id="{uid}-color-label">{m.master_color()}</Field.Label>
 				<ColorPicker id="{uid}-color" bind:value={color} />
 			</Field.Field>
+			<!-- Settings that stay, as switch rows; they take effect with "Speichern". -->
 			{#if !isGroup}
-				<fieldset class="flex flex-col gap-2" aria-labelledby="{uid}-assignment-label">
-					<div class="mb-2 flex items-center gap-1">
-						<span id="{uid}-assignment-label" class="text-sm font-medium">
-							{m.tag_assignment()}
-						</span>
-						<InfoHint
-							text={isTopic ? m.topic_assignment_hint() : m.tag_assignment_hint()}
-							about={m.tag_assignment()}
-						/>
-					</div>
-					<div class="flex flex-wrap gap-x-6 gap-y-2">
-						<Choice
-							type="radio"
-							name="{uid}-assignment"
-							value={false}
-							bind:group={manual}
-							disabled={closable && closed}
-						>
-							{m.tag_assignment_auto()}
-						</Choice>
-						<Choice
-							type="radio"
-							name="{uid}-assignment"
-							value={true}
-							bind:group={manual}
-							disabled={closable && closed}
-						>
-							{m.tag_assignment_manual()}
-						</Choice>
-					</div>
-					{#if closable && closed}
-						<p class="text-sm text-muted-foreground">{m.tag_closed_assignment()}</p>
-					{/if}
-				</fieldset>
-			{/if}
-			<div class="flex items-center gap-1">
-				<Choice bind:checked={shown} aria-describedby="{uid}-shown-hint" class="font-medium">
-					{m.tag_shown()}
-				</Choice>
-				<InfoHint
-					text={isGroup
-						? m.tag_group_shown_hint()
+				<SwitchRow
+					bind:checked={manual}
+					label={m.tag_assignment_manual()}
+					line={closable && closed
+						? m.tag_closed_assignment()
 						: isTopic
-							? m.topic_shown_hint()
-							: m.tag_shown_hint()}
-					about={m.tag_shown()}
-					id="{uid}-shown-hint"
+							? m.topic_manual_line()
+							: m.tag_manual_line()}
+					hint={isTopic ? m.topic_assignment_hint() : m.tag_assignment_hint()}
+					disabled={closable && closed}
 				/>
-			</div>
+			{/if}
+			<SwitchRow
+				bind:checked={shown}
+				label={m.tag_shown()}
+				line={isGroup
+					? m.tag_group_shown_line()
+					: isTopic
+						? m.topic_shown_line()
+						: m.tag_shown_line()}
+				hint={isGroup
+					? m.tag_group_shown_hint()
+					: isTopic
+						? m.topic_shown_hint()
+						: m.tag_shown_hint()}
+			/>
 			{#if closable}
-				<div class="flex items-center gap-1">
-					<Choice bind:checked={closed} aria-describedby="{uid}-closed-hint" class="font-medium">
-						{m.tag_closed()}
-					</Choice>
-					<InfoHint text={m.tag_closed_hint()} about={m.tag_closed()} id="{uid}-closed-hint" />
-				</div>
+				<SwitchRow
+					bind:checked={closed}
+					label={m.tag_closed()}
+					line={m.tag_closed_line()}
+					hint={m.tag_closed_hint()}
+				/>
 			{/if}
 			<div
 				class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-muted/60 px-3 py-2.5 text-sm text-muted-foreground"

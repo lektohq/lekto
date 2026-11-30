@@ -18,6 +18,7 @@
 	import Segmented from '#lib/components/Segmented.svelte';
 	import SearchField from '#lib/components/SearchField.svelte';
 	import Select from '#lib/components/Select.svelte';
+	import SearchSelect from '#lib/components/SearchSelect.svelte';
 	import TagPicker from '#lib/components/TagPicker.svelte';
 	import TagChip from '#lib/components/TagChip.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
@@ -96,10 +97,9 @@
 		{ value: '', label: m.identifier_user_none() },
 		...(users ?? []).map((user) => ({ value: user.id, label: userChoice(user) }))
 	]);
-	const contactOptions = $derived([
-		{ value: '', label: m.number_contact_choose() },
-		...(contacts ?? []).map((contact) => ({ value: contact.id, label: contact.name }))
-	]);
+	const contactOptions = $derived(
+		(contacts ?? []).map((contact) => ({ value: contact.id, label: contact.name }))
+	);
 	const compact = (text: string) => text.replace(/\s+/g, '').toLocaleLowerCase();
 	const found = $derived.by(() => {
 		const wanted = compact(query);
@@ -345,9 +345,11 @@
 					{#if contacts}
 						<div class="mb-2 grid items-center gap-2 sm:grid-cols-[12.5rem_minmax(0,1fr)]">
 							<span class="text-sm text-muted-foreground">{m.number_contact()}</span>
-							<Select
+							<SearchSelect
 								bind:value={rows[index].contact_id}
 								options={contactOptions}
+								title={m.number_contact_choose()}
+								placeholder={m.number_contact_choose()}
 								aria-label={m.number_contact()}
 							/>
 						</div>

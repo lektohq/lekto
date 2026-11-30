@@ -128,6 +128,7 @@ beforeEach(() => {
 	// Every change succeeds; the panel reloads through `onchanged`.
 	fetchMock = fakeApi({
 		[`POST /api/v1/contacts/${UTILITY}/identifiers`]: () => contactOf({ id: UTILITY }),
+		[`POST /api/v1/contacts/${BANK}/identifiers`]: () => contactOf({ id: BANK }),
 		'POST /api/v1/documents/doc-1/facts/decisions': () => FACTS
 	});
 	vi.stubGlobal('fetch', fetchMock);
@@ -289,6 +290,21 @@ describe('FactsPanel', () => {
 		const [request] = fetchMock.mock.calls[0];
 		expect(calls(fetchMock)[0]).toBe(`POST /api/v1/contacts/${UTILITY}/identifiers`);
 		expect(await request.json()).toEqual({ kind: 'customer_number', value: '12345678' });
+	});
+
+	it('attaches an identifier to another contact, found by searching', async () => {
+		render(FactsPanel, props());
+		const user = userEvent.setup();
+		await user.click(screen.getAllByRole('button', { name: pinAny })[0]);
+		// Where it goes are cards; the other contact is searched for.
+		const targets = screen.getByRole('radiogroup', {
+			name: m.facts_attach_title({ kind: m.identifier_kind_customer_number() })
+		});
+		expect(within(targets).getAllByRole('radio')).toHaveLength(2);
+		await user.click(within(targets).getByRole('radio', { name: m.facts_attach_other() }));
+		await choose(user, screen.getByLabelText(m.facts_attach_other(), { selector: 'button' }), BANK);
+		await user.click(screen.getByRole('button', { name: m.facts_attach() }));
+		expect(calls(fetchMock)[0]).toBe(`POST /api/v1/contacts/${BANK}/identifiers`);
 	});
 
 	it("attaches an identifier with a topic of the contact, the document's at first", async () => {

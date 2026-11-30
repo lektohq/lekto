@@ -253,7 +253,11 @@ describe('WebhookForm', () => {
 			screen.getByRole('button', { name: m.webhook_trigger_rules() }).getAttribute('aria-pressed')
 		).toBe('true');
 		await userEvent.click(screen.getByRole('button', { name: m.webhook_trigger_events() }));
-		expect((screen.getByLabelText(m.webhook_events_all()) as HTMLInputElement).checked).toBe(true);
+		const all = screen.getByRole('switch', { name: m.webhook_events_all() });
+		expect(all.getAttribute('aria-checked')).toBe('true');
+		// The row says what the switch does (web/DESIGN.md, "Checkboxes, radios, switches").
+		expect(all.getAttribute('aria-describedby')).toBeTruthy();
+		expect(screen.getByText(m.webhook_events_all_line())).toBeTruthy();
 	});
 
 	it('asks for at least one event while not all are chosen', async () => {

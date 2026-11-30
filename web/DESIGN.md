@@ -307,15 +307,21 @@ divider.
   läuft nicht ab."), or the values that go with it ("Für alle Typen: …"). One line, at most 60
   characters of its own text (values aside), always a message. Whatever explains goes into the
   `HintLabel`; a field may have both. `design-system.test.ts` enforces it.
-- **A switch row:** the label with its `InfoHint`, under it one short line that says what the
-  switch does, the `Switch` at the end of the row ("Nur von Hand" in the field dialog).
+- **A switch row** (`SwitchRow`): the label with its `InfoHint`, under it one short line that
+  says what the switch does (a message of at most 60 characters, as the line under a field), the
+  `Switch` at the end of the row. Every switch of a setting in a dialog or form is one (Tobi,
+  30.11.2026): "Nur von Hand" in the field dialog and the tag dialog, "Am Dokument zeigen" and
+  "Abgeschlossen" in the tag dialog, "Alle Ereignisse" and "Anfragen signieren" of a webhook.
+  `design-system.test.ts` allows a described switch only in it, and keeps its line short.
 - **Errors:** `Field.Error` under the field, tied to it with `aria-describedby`.
 - **`Select`**: a short, fixed list. On desktop a list in the style of the other pickers, on the
   phone the system's native picker.
 - **`SearchSelect`** (one of many by searching: contact, document type), looking like a
   `Select`, wherever one is chosen: a document, many documents, a mailbox's and a mail rule's type
-  of the mail text, a rule's action and the value of its condition (Tobi, 05.11.2026). Without
-  `noneLabel` where a value must be chosen (a rule's contact or type). A `PickerShell`: a popover on desktop; on the phone a sheet from the bottom named by
+  of the mail text, a rule's action and the value of its condition (Tobi, 05.11.2026); the
+  contact of a user's identifier and the other contact an identifier of the facts goes to (Tobi,
+  30.11.2026). A contact is never chosen from a `Select`; `design-system.test.ts` enforces it.
+  Without `noneLabel` where a value must be chosen (a rule's contact or type). A `PickerShell`: a popover on desktop; on the phone a sheet from the bottom named by
   its `title` ("Kontakt wählen"), with a close button and rows of 48 px; a choice closes it
   (Tobi, 28.10.2026). Admins can create from the search (`CreateOffer`).
 - **`SearchField`**: every search input, in pickers, lists and pages alike; no other `type="search"`.
@@ -336,8 +342,11 @@ divider.
   "+ Thema" chip; with one its chip alone, no "+": the × clears it, its name opens the choice to
   change it. The choice is a flat list of radios, without the topics above a topic; a click chooses
   and closes it (no "Fertig"; the keys only move the choice, Escape closes). The topics a contact
-  enables are several: the plain `TagPicker`; a topic's parent is chosen as every tag's.
+  enables are several: the plain `TagPicker`.
   `design-system.test.ts` keeps the topic out of `Select` and `SearchSelect`.
+- **A tag's parent**, of every kind (Tobi, 30.11.2026): the `TagPicker` with one choice as well,
+  without the offer to create; without a parent the tag stands at the top. It offers the tags of
+  its scope but itself, those below it and the closed ones.
 - **Free values as chips** (other spellings, other names): `ChipInput`.
 - **One height** (Tobi, 03.11.2026): every field is 44 px high (`FIELD_HEIGHT`), in a row of
   fields too (a rule's conditions and actions, an identifier opened in its list, a space member's
@@ -354,10 +363,16 @@ divider.
   `no-raw-choice.test.ts` enforces it.
 - **`ChoiceCard`**: one answer of a choice among a few as a card, the radio at its start, what
   the answer is and does beside it (the kind of a new tag, the types a field applies to, where a
-  document goes). `rounded-xl`, `p-3`; chosen, `border-primary` and `bg-panel`, a border, no ring
-  (Tobi, 09.11.2026). A lone radio (`ChoiceBox type="radio"`) stands only in it.
-- **`Switch`**: on/off that takes effect at once (a rule active, a webhook active, a setting). A
-  switch is never shown together with a badge that says the same thing.
+  document goes, the contact an identifier of the facts goes to). `rounded-xl`, `p-3`; chosen,
+  `border-primary` and `bg-panel`, a border, no ring (Tobi, 09.11.2026). A lone radio (`ChoiceBox type="radio"`) stands only in it.
+- **`Switch`**: a setting that stays on or off (a rule active, a webhook active, a field set by
+  hand only). Outside a form it takes effect at once; in a dialog or form it takes effect with
+  its save and stands as a switch row ("Fields"). A switch is never shown together with a badge
+  that says the same thing.
+- **Checkbox or switch** (Tobi, 30.11.2026): a checkbox for an option of the one action it stands
+  at ("Auch alle API-Tokens widerrufen", "Danach das nächste Dokument öffnen", reading again with
+  the VLM) and for several values of one choice (the rights of a token, the events of a webhook,
+  when a rule runs); a switch for a setting that stays.
 - **`ColorPicker`**: its own `radiogroup` of swatches. **`IconPicker`**: the Lucide picker.
 
 ### Chips
@@ -1025,7 +1040,8 @@ the phone a full-screen editor carries the same two actions in its top bar.
 ### Saving and leaving
 
 - Forms save with "Speichern" or a verb that names the result ("Speichern und Probelauf",
-  "Anlegen"). An action that takes effect at once (switch, chip) needs no save.
+  "Anlegen"). An action that takes effect at once (a switch outside a form, a chip) needs no
+  save.
 - **Missing fields are marked when sent.** A form whose missing parts are not seen at a glance
   (a rule, a webhook, a new API token) keeps its button active: sent with a field still to fill
   or fix, it marks the field (`aria-invalid`, with words where the mark alone does not say
@@ -1121,16 +1137,16 @@ closed one counts as closed.
 
 - **Hidden:** in the chips of cards and rows (in its place stands its nearest ancestor that is
   neither hidden nor closed, as for a tag not shown on documents; nothing without one), in every
-  choice to set a tag (`TagPicker` does not offer it; a search that finds only closed tags says
-  so in a line), in filters, facets and the lens editor.
+  choice to set a tag or a parent (`TagPicker` does not offer it; a search that finds only
+  closed tags says so in a line), in filters, facets and the lens editor.
 - **Document view:** the document's closed tags stand after its open ones, as `TagChip` with
   `closed`: the `muted` ground and text, a hairline in `border`, its icon kept, none of its
   colour; the tooltip names its path and "abgeschlossen". It can be removed, not added again.
 - **Master data:** in the tree of the Tags tab at its place, the name muted, a `Badge` `muted`
   "Abgeschlossen" beside it and "seit 30.11.2026" below; the count of its documents stays the
   link to the documents list filtered by it. The tag dialog closes and opens it with the switch
-  "Abgeschlossen" (document tags only), saved with "Speichern"; while it is closed, "Automatisch
-  setzen" stands disabled with its reason.
+  "Abgeschlossen" (document tags only), saved with "Speichern"; while it is closed, the switch
+  "Nur von Hand" stands disabled, its line the reason.
 
 ### System page
 
@@ -1795,8 +1811,9 @@ LayerChart stand here without one: no rule reaches into a shadow root or `app.cs
     `flush` card outside the exceptions ("Spacing and layout"); the owl (`Mascot`, `EmptyNote` with `mascot`) only at its
     places ("Logo and owl"); a dashed box of muted words, and a paragraph of muted words for a card or list with nothing in it, only as `EmptyNote` ("States"); an inline
     style and a colour as a value only in the files of "Exceptions"; a lone
-    radio only in `ChoiceCard` ("Checkboxes, radios, switches"); a pill of a chip only as `Chip`
-    or `TagChip` ("Chips"); the phone's editor bar only in `PhoneEditorBar` ("Dialogs, sheets,
+    radio only in `ChoiceCard` ("Checkboxes, radios, switches"); a contact chosen by searching,
+    never from a `Select`, a described switch only as `SwitchRow`, its line short ("Fields"); a
+    pill of a chip only as `Chip` or `TagChip` ("Chips"); the phone's editor bar only in `PhoneEditorBar` ("Dialogs, sheets,
     editors"); every action of a selection bar with its icon ("Lists"); spins, pulses and
     turns only `motion-safe` ("Motion"); a sticky element only
     below the header at its offsets ("Sticky heads"); every page frame
