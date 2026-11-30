@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
+import { left } from '#lib/testing/layers.ts';
 import { choose, selectedValue } from '#lib/testing/select.ts';
 import SearchSelect from './SearchSelect.svelte';
 import { elapse, fakeTime } from '#lib/testing/time.ts';
@@ -82,6 +83,8 @@ describe('SearchSelect', () => {
 		await user.click(options[0]);
 		expect(onchange).toHaveBeenLastCalledWith('c1');
 		expect(selectedValue(trigger)).toBe('c1');
+		// The list it chose from leaves a frame later; opened again before, the old one is taken.
+		await left('listbox');
 		await choose(user, trigger, 'No contact');
 		expect(onchange).toHaveBeenLastCalledWith('');
 		expect(trigger.textContent).toContain('none yet');
