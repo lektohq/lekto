@@ -9,7 +9,7 @@ of the judge and the fields node). These functions read it from there; the rules
 
 import logging
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from typing import Any
 from uuid import UUID
@@ -143,7 +143,7 @@ class InboxItem:
     access: SpaceRole  # the caller's, as in `DocumentView`
     open: tuple[OpenNode, ...]
     state: InboxState
-    group: InboxGroup | None = None
+    group: InboxGroup | None
 
 
 @dataclass(frozen=True)
@@ -154,7 +154,7 @@ class InboxSummary:
 
     counts: Mapping[InboxTab, int]
     worst_lane: Lane | None
-    groups: Mapping[InboxGroup, int] = field(default_factory=dict)
+    groups: Mapping[InboxGroup, int]
 
     @property
     def open(self) -> int:
