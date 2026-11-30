@@ -10,8 +10,11 @@ uncertain node keeps the fields it left open in its state (`open_fields`), and t
 yellow document stand in `document_questions`.
 
 The upgrade fills both for the documents that are yellow now, from the latest log entry of each
-uncertain node: its checks that are not OK. The mapping of a check to its question is the one of
-`domain.inbox.question_of` at this revision. The downgrade drops the table and the open fields.
+uncertain node that processing wrote: its checks that are not OK. The entries written beside
+processing (a change by a person, a rule applied on request, a space chosen by hand) stand under
+a node too and say nothing about its state (`ProcessingHistory.latest` leaves them out as well).
+The mapping of a check to its question is the one of `domain.inbox.question_of` at this
+revision. The downgrade drops the table and the open fields.
 """
 
 from collections.abc import Sequence
@@ -29,6 +32,9 @@ depends_on: str | Sequence[str] | None = None
 
 _QUESTIONS = ("document_date", "contact", "topic", "document_type", "space", "title", "review")
 _FIELDS, _OTHER, _FIELD_PREFIX = "fields", "other", "field:"
+# `model_version` of the entries written beside processing (`pipeline.OUTSIDE_PIPELINE` at this
+# revision).
+_BESIDE = ("rules:change", "rules:apply", "person:space")
 
 _documents = sa.table(
     "documents",
@@ -41,6 +47,7 @@ _log = sa.table(
     sa.column("seq", sa.BigInteger()),
     sa.column("document_id", sa.Uuid()),
     sa.column("node", sa.Text()),
+    sa.column("model_version", sa.Text()),
     sa.column("output", types.json_type()),
 )
 
@@ -101,10 +108,16 @@ def downgrade() -> None:
 
 
 def _open_fields(connection: sa.Connection, document: Any, node: str) -> list[str]:
-    """The checks of the node's latest log entry that are not OK, by name, in their order."""
+    """The checks of the node's latest log entry written by processing that are not OK, by
+    name, in their order."""
+    version = _log.c.model_version
     output = connection.execute(
         sa.select(_log.c.output)
-        .where(_log.c.document_id == document, _log.c.node == node)
+        .where(
+            _log.c.document_id == document,
+            _log.c.node == node,
+            sa.or_(version.is_(None), version.not_in(_BESIDE)),
+        )
         .order_by(_log.c.seq.desc())
         .limit(1)
     ).scalar()
