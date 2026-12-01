@@ -1,5 +1,5 @@
 """The version of Lekto and whether a newer one is out
-(`.knowledge/open/update-notifier-fas.md`)."""
+(`.knowledge/closed/update-notifier-fas.md`)."""
 
 from fastapi import APIRouter
 

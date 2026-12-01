@@ -1,4 +1,4 @@
-"""Where Lekto learns of its releases (`.knowledge/open/update-notifier-fas.md`)."""
+"""Where Lekto learns of its releases (`.knowledge/closed/update-notifier-fas.md`)."""
 
 from typing import Protocol
 

@@ -5,7 +5,7 @@ Revises: 0083
 Create Date: 2026-11-19 22:00:00.000000
 
 The worker asks for Lekto's releases every hour (Tobi, 19.11.2026,
-`.knowledge/open/update-notifier-fas.md`) and keeps, in the row of the instance, when it asked
+`.knowledge/closed/update-notifier-fas.md`) and keeps, in the row of the instance, when it asked
 and the newest release that was news then.
 """
 

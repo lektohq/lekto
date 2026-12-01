@@ -1,5 +1,5 @@
 """The worker looks for a newer Lekto shortly after it starts and then every hour; the last look
-is kept with the instance (`.knowledge/open/update-notifier-fas.md`)."""
+is kept with the instance (`.knowledge/closed/update-notifier-fas.md`)."""
 
 import logging
 from datetime import timedelta

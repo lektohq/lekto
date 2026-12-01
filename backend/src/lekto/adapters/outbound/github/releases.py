@@ -1,4 +1,4 @@
-"""The releases of Lekto from GitHub's REST API (`.knowledge/open/update-notifier-fas.md`).
+"""The releases of Lekto from GitHub's REST API (`.knowledge/closed/update-notifier-fas.md`).
 
 One unauthenticated GET of the newest page of releases of `lektohq/lekto`; GitHub sees the address
 and the user agent (`Lekto/<version>`), nothing else. Drafts are not public, and a release without

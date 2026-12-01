@@ -1,4 +1,4 @@
-"""Which release is news to a running Lekto (`.knowledge/open/update-notifier-fas.md`)."""
+"""Which release is news to a running Lekto (`.knowledge/closed/update-notifier-fas.md`)."""
 
 from datetime import UTC, datetime
 

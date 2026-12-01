@@ -1,4 +1,4 @@
-"""The version of the REST API (Tobi, 19.11.2026, `.knowledge/open/api-version-fas.md`): its own,
+"""The version of the REST API (Tobi, 19.11.2026, `.knowledge/closed/api-version-fas.md`): its own,
 apart from Lekto's release, so that a client knows whether it still fits.
 
 `MAJOR.MINOR`. During the beta MAJOR is 0 and every change of the API raises MINOR, whether it
