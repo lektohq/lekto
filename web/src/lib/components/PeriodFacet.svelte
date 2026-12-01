@@ -184,10 +184,11 @@
 			which === 'to' ? Math.max(Math.min(year, axis[axis.length - 1]), handles.from) : handles.to;
 		if (from !== handles.from || to !== handles.to) settle(from, to);
 	}
-	// The years the axis names: its ends, and one between where it is long.
+	// The years the axis names: its ends, and one between where it is long; a single year once,
+	// under its bar.
 	const marks = $derived(
-		axis.length === 0
-			? []
+		axis.length <= 1
+			? axis
 			: axis.length > 8
 				? [axis[0], axis[Math.floor((axis.length - 1) / 2)], axis[axis.length - 1]]
 				: [axis[0], axis[axis.length - 1]]
@@ -305,7 +306,10 @@
 				</div>
 			{/if}
 			<div
-				class="flex justify-between text-xs text-muted-foreground tabular-nums"
+				class={[
+					'flex text-xs text-muted-foreground tabular-nums',
+					marks.length > 1 ? 'justify-between' : 'justify-center'
+				]}
 				aria-hidden="true"
 			>
 				{#each marks as mark (mark)}<span>{mark}</span>{/each}

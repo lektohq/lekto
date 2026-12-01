@@ -551,6 +551,27 @@ describe('PeriodFacet', () => {
 		expect(document.activeElement).toBe(bars[0]);
 	});
 
+	it('stands with documents of this year alone, the year named once', () => {
+		const now = new Date().getFullYear();
+		const props = {
+			years: span(1),
+			undated: 0,
+			period: NO_PERIOD,
+			showCounts: true,
+			onchange: vi.fn()
+		};
+		for (const onPhone of [false, true]) {
+			phone.override(onPhone);
+			try {
+				const { unmount } = render(PeriodFacet, props);
+				expect(screen.getAllByText(String(now))).toHaveLength(1);
+				unmount();
+			} finally {
+				phone.override(null);
+			}
+		}
+	});
+
 	it('chooses the years with two handles on a phone, every year at both ends', async () => {
 		const user = userEvent.setup();
 		phone.override(true);
