@@ -2461,7 +2461,7 @@
 	"vision_hint": "Jede Seite geht als Bild an {endpoint} (Modell {model}). Sein Text ersetzt die Texterkennung im Archiv; Klassifizierung, Felder und Regeln laufen danach neu.",
 	"vision_started": "Das VLM liest die Seiten.",
 	"vision_advice_no_text": "Die Texterkennung fand keinen Text. Das VLM kann ihn meist lesen.",
-	"vision_advice_nothing_recognised": "In dem, was die Texterkennung las, fand Lekto weder Kontakt noch Dokumenttyp noch Datum. Das VLM liest Fotos und schwache Scans meist besser.",
+	"vision_advice_nothing_recognised": "Im gelesenen Text erkannte Lekto nichts. Das VLM liest solche Seiten meist besser.",
 	"vision_advice_poor_page": "Die Texterkennung war sich unsicher (Seite {pages}). Das VLM liest solche Seiten meist besser.",
 	"vision_read_by": "vom VLM gelesen",
 	"expected_hint": "Dokumente, die in festem Abstand kommen, und wann das nächste fällig ist.",

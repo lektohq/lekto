@@ -2461,7 +2461,7 @@
 	"vision_hint": "Every page goes as an image to {endpoint} (model {model}). Its text replaces the text recognition in the archive; classification, fields and rules run again afterwards.",
 	"vision_started": "The VLM is reading the pages.",
 	"vision_advice_no_text": "Text recognition found no text. The VLM can usually read it.",
-	"vision_advice_nothing_recognised": "In what the text recognition read, Lekto found no contact, document type or date. The VLM usually reads photos and faint scans better.",
+	"vision_advice_nothing_recognised": "Lekto recognised nothing in the text read. The VLM usually reads such pages better.",
 	"vision_advice_poor_page": "Text recognition was unsure (page {pages}). The VLM usually reads such pages better.",
 	"vision_read_by": "read by the VLM",
 	"expected_hint": "Documents that come at a steady interval, and when the next one is due.",
