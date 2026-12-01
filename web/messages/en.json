@@ -1146,7 +1146,7 @@
 	"tag_shown_line": "Otherwise the nearest shown tag above it stands there.",
 	"topic_shown_line": "Otherwise the nearest shown topic above it stands there.",
 	"tag_group_shown_line": "Otherwise the nearest shown group above it stands there.",
-	"tag_closed_line": "Shown only in the document and here, not suggested.",
+	"tag_closed_line": "Only seen in the document and the master data.",
 	"tag_closed_with_parent_line": "Closed with the tag above it.",
 	"tag_shown": "Show at documents",
 	"tag_shown_hint": "Filters, search, rules and templates see it either way.",
