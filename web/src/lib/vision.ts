@@ -31,6 +31,7 @@ export function visionAvailable(
 export function adviceText(reading: Reading | null): string | null {
 	if (!reading?.advice) return null;
 	if (reading.advice === 'no_text') return m.vision_advice_no_text();
+	if (reading.advice === 'nothing_recognised') return m.vision_advice_nothing_recognised();
 	const pages = reading.pages.filter((page) => page.poor).map((page) => formatNumber(page.page));
 	return m.vision_advice_poor_page({ pages: formatList(pages) });
 }

@@ -313,8 +313,9 @@ process (`services/_kept.py`).
   model, endpoint and prompt (`output.vision`) and the tokens per call (`output.tokens`); the calls are kept like those of the
   language model (`exchanges/ocr.json`, the image as a placeholder). `GET
   /documents/{id}/reading` gives each recognised page and the advice to read with the model:
-  `no_text` (red, the parse found no text) or `poor_page` (yellow or red, with a poorly read
-  page); none once the model has read it.
+  `no_text` (red, the parse found no text), `nothing_recognised` (red, the judge recognised
+  nothing in the text read) or `poor_page` (yellow or red, with a poorly read page); none once
+  the model has read it.
 - Three kinds of file get a further OCRmyPDF run. A digitally signed PDF is processed with
   `--invalidate-digital-signatures`: the original keeps its signature (originals never change),
   the archive has none, and the OCR entry of the log says so (outcome OK, `note`). A file with

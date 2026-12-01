@@ -524,6 +524,7 @@ class VisionAdvice(StrEnum):
     text recognition made it red or yellow."""
 
     NO_TEXT = "no_text"  # red: no text was recognised
+    NOTHING_RECOGNISED = "nothing_recognised"  # red: nothing recognised in the text read
     POOR_PAGE = "poor_page"  # yellow or red, with a poorly read page
 
 
@@ -544,14 +545,18 @@ def vision_advice(
     poor: Sequence[int],
     needs_person: bool,
     no_text: bool,
+    nothing_recognised: bool = False,
 ) -> VisionAdvice | None:
     """The advice for a document that waits for a person (`needs_person`: yellow or red, not
-    being processed): its parse found no text, or a page was read poorly. None once the model
-    has read it: reading again would cost and change nothing."""
+    being processed): its parse found no text, the judge recognised nothing in the text read
+    (most often too little of a photo or a faint scan; Tobi, 01.12.2026), or a page was read
+    poorly. None once the model has read it: reading again would cost and change nothing."""
     if vision or not needs_person:
         return None
     if no_text:
         return VisionAdvice.NO_TEXT
+    if nothing_recognised:
+        return VisionAdvice.NOTHING_RECOGNISED
     if poor:
         return VisionAdvice.POOR_PAGE
     return None

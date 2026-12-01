@@ -9589,7 +9589,7 @@ export interface components {
 			 * @description Each page the reader recognised, by the archive's latest OCR; none for pages with text of their own, and for documents read before the readings were logged.
 			 */
 			pages: components['schemas']['PageReadingOut'][];
-			/** @description Why reading the document with the vision language model is advised, if it is: `no_text`, the OCR found no text (red); `poor_page`, it waits for a person and a page was read poorly. None once the model has read it. */
+			/** @description Why reading the document with the vision language model is advised, if it is: `no_text`, the OCR found no text (red); `nothing_recognised`, classification recognised nothing in the text read (red); `poor_page`, it waits for a person and a page was read poorly. None once the model has read it. */
 			advice: components['schemas']['VisionAdvice'] | null;
 		};
 		/**
@@ -12202,7 +12202,7 @@ export interface components {
 		 *     text recognition made it red or yellow.
 		 * @enum {string}
 		 */
-		VisionAdvice: 'no_text' | 'poor_page';
+		VisionAdvice: 'no_text' | 'nothing_recognised' | 'poor_page';
 		/** VisionOut */
 		VisionOut: {
 			/** Model */
