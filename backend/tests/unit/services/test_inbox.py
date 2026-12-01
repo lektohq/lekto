@@ -22,7 +22,7 @@ from lekto.core.domain.ids import ContactId, SpaceId, UserId
 from lekto.core.domain.inbox import Confirmation
 from lekto.core.domain.master_data import Assignment, Contact
 from lekto.core.domain.pipeline import PERSON, Lane, Node, NodeResult, Outcome, ProcessingStatus
-from lekto.core.domain.reasons import written
+from lekto.core.domain.reasons import ReasonCode, because, written
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
@@ -509,6 +509,62 @@ async def test_a_red_document_can_be_taken_over(world: World) -> None:
     ]
     assert taken[0].result.output["outcome_before"] == "failed"
     assert taken[1].result.output["outcome_before"] is None
+
+
+def recognised_nothing() -> NodeResult:
+    """The judge's result where no signal recognised anything: red, with its checks open."""
+    checks = [
+        FieldCheck(field=name, outcome=Outcome.UNCERTAIN, confidence=0, reasons=(written(UNSURE),))
+        for name in ("contact", "document_type", "document_date")
+    ]
+    return NodeResult(
+        outcome=Outcome.FAILED,
+        reasons=(because(ReasonCode.NOTHING_RECOGNISED),),
+        output={"fields": checks_to_json(checks)},
+    )
+
+
+async def test_a_document_nothing_was_recognised_in_is_classified_by_a_person(
+    world: World,
+) -> None:
+    # Red stays red, but its checks are open as an uncertain judge's: repeating the judge with
+    # the same signals would fail again (Tobi, 01.12.2026).
+    owner = await world.user()
+    contact = Contact.create(name="Muster Bäckerei", now=NOW)
+    async with world.uow() as uow:
+        await uow.contacts.add(contact)
+        await uow.commit()
+    pipeline = world.pipeline({Node.JUDGE: Returns(recognised_nothing())})
+    document = await pipeline.receive(
+        Actor(owner.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
+    )
+    await world.drain(pipeline)
+    (item,) = await world.inbox.items(Actor(owner.id))
+    assert item.document.lane is Lane.RED
+    (judged,) = item.open
+    assert (judged.node, judged.outcome) == (Node.JUDGE, Outcome.FAILED)
+    assert [check.field for check in judged.fields] == [
+        "contact",
+        "document_type",
+        "document_date",
+    ]
+    with pytest.raises(OpenFieldsError) as error:
+        await pipeline.confirm(Actor(owner.id), document.id, DocumentChanges())
+    assert error.value.fields == ("contact", "document_type", "document_date")
+    await pipeline.confirm(
+        Actor(owner.id),
+        document.id,
+        DocumentChanges(
+            contact_id=contact.id, document_type_id=None, document_date=date(2024, 9, 6)
+        ),
+    )
+    await world.drain(pipeline)
+    stored = await world.documents.get(Actor(owner.id), document.id)
+    assert (stored.lane, stored.contact_id, stored.document_date) == (
+        Lane.GREEN,
+        contact.id,
+        date(2024, 9, 6),
+    )
 
 
 async def test_only_documents_in_the_inbox_can_be_confirmed(world: World) -> None:

@@ -854,6 +854,49 @@ describe('DocumentForm', () => {
 		expect(screen.getByRole('button', { name: m.edit_review() })).toBeTruthy();
 	});
 
+	it('lets a person classify a red document Lekto recognised nothing in, with no retry', async () => {
+		// Repeating the judge with the same signals fails again (Tobi, 01.12.2026).
+		const nothing = {
+			document: {},
+			open: [
+				{
+					node: 'judge',
+					outcome: 'failed',
+					reason: 'nothing recognised: no contact, document type or date',
+					reasons: [{ code: 'nothing_recognised', params: {} }],
+					fields: ['contact', 'document_type', 'document_date'].map((field) =>
+						check(field, { outcome: 'uncertain', confidence: 0, reason: 'none' })
+					)
+				}
+			],
+			nodes: []
+		} as unknown as Review;
+		render(
+			DocumentForm,
+			props({ document: documentOf('failed', 'red'), review: nothing, next: null })
+		);
+		expect(screen.queryByRole('button', { name: m.retry_node() })).toBeNull();
+		await choose(userEvent, screen.getByRole('combobox', { name: m.field_contact() }), CONTACT);
+		await userEvent.click(screen.getByRole('button', { name: m.review_confirm() }));
+		const request = fetchMock.mock.calls[0][0];
+		expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/confirm');
+		expect(await request.json()).toEqual({
+			changes: { contact_id: CONTACT, document_type_id: INVOICE, document_date: '2026-03-12' },
+			accept_suggestions: false,
+			resume_at: 'apply_rules'
+		});
+	});
+
+	it('offers to repeat a failed node that leaves nothing to decide', () => {
+		const failed = {
+			document: {},
+			open: [{ node: 'ocr', outcome: 'failed', reason: 'the PDF is damaged', fields: [] }],
+			nodes: []
+		} as unknown as Review;
+		render(DocumentForm, props({ document: documentOf('failed', 'red'), review: failed }));
+		expect(screen.getByRole('button', { name: m.retry_node() })).toBeTruthy();
+	});
+
 	it("after a corrected type sends no suggestion of the old type as the person's value", async () => {
 		const OTHER = '0199a6c4-0000-7000-8000-0000000000e2';
 		const typed = {

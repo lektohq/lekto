@@ -218,7 +218,9 @@ next one) and `document.node_completed` follow it. A node that fails stops the
 document (red): nodes still running finish, nothing new starts. A retry repeats the failed
 nodes, a reprocessing from node X repeats X and every node after it (from the judge also the
 signals that ask no model, so new aliases, identifiers or a new model count); both start a new run, so
-jobs of the old run are recognised as stale. A document keeps the lane its first run ended in
+jobs of the old run are recognised as stale. A judge that recognised nothing
+(`nothing_recognised`) leaves its checks open for a person to decide and confirm, as an
+uncertain one does: the same signals would fail it again. A document keeps the lane its first run ended in
 (`first_lane`: green went through without a review, yellow needed one, red failed); neither
 a confirmation nor a later run changes it, so reports can tell how many documents went straight
 through. For the page "System", Lekto keeps more as it happens (`core/domain/first_runs.py`,
@@ -311,8 +313,9 @@ process (`services/_kept.py`).
   model, endpoint and prompt (`output.vision`) and the tokens per call (`output.tokens`); the calls are kept like those of the
   language model (`exchanges/ocr.json`, the image as a placeholder). `GET
   /documents/{id}/reading` gives each recognised page and the advice to read with the model:
-  `no_text` (red, the parse found no text) or `poor_page` (yellow or red, with a poorly read
-  page); none once the model has read it.
+  `no_text` (red, the parse found no text), `nothing_recognised` (red, the judge recognised
+  nothing in the text read) or `poor_page` (yellow or red, with a poorly read page); none once
+  the model has read it.
 - Three kinds of file get a further OCRmyPDF run. A digitally signed PDF is processed with
   `--invalidate-digital-signatures`: the original keeps its signature (originals never change),
   the archive has none, and the OCR entry of the log says so (outcome OK, `note`). A file with

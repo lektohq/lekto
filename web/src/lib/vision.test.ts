@@ -56,6 +56,9 @@ describe('adviceText', () => {
 		expect(adviceText({ vision: false, pages: [], advice: 'no_text' })).toBe(
 			m.vision_advice_no_text()
 		);
+		expect(adviceText({ vision: false, pages, advice: 'nothing_recognised' })).toBe(
+			m.vision_advice_nothing_recognised()
+		);
 		expect(adviceText({ vision: false, pages, advice: 'poor_page' })).toBe(
 			m.vision_advice_poor_page({ pages: formatList(['2', '3']) })
 		);

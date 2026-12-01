@@ -24,6 +24,7 @@ from lekto.core.ports.ocr import OcrResult
 from lekto.core.services.nodes import OcrNode, PagesNode, ParseNode
 from lekto.core.services.objects import archive_key, exchanges_key, original_key
 from lekto.core.services.pipeline import PipelineService
+from tests.builders import Returns
 from tests.unit.services.support import World, ingest
 
 
@@ -215,6 +216,39 @@ async def test_no_text_advises_the_model(world: World) -> None:
     await world.drain(service)
     after = await service.reading(Actor(owner.id), document.id)
     assert (after.vision, after.advice) == (True, None)
+
+
+async def test_nothing_recognised_in_the_text_advises_the_model(world: World) -> None:
+    # Most often a photo or a faint scan the OCR read too little of (Tobi, 01.12.2026).
+    nothing = NodeResult(outcome=Outcome.FAILED, reasons=(because(ReasonCode.NOTHING_RECOGNISED),))
+    ocr = FakeOcr(vision=FAKE_VISION)
+    service = world.pipeline(
+        {
+            Node.OCR: OcrNode(world.object_store, ocr),
+            Node.PAGES: PagesNode(world.object_store, FakePageRenderer()),
+            Node.PARSE: ParseNode(world.object_store, FakeParser("Danke")),
+            Node.JUDGE: Returns(nothing),
+        },
+        vision=ocr.vision,
+    )
+    owner, document = await ingest(world, service)
+    assert document.lane is Lane.RED
+    reading = await service.reading(Actor(owner.id), document.id)
+    assert reading.advice is VisionAdvice.NOTHING_RECOGNISED
+    # Another failure of the judge is repeated: no advice.
+    other = NodeResult(outcome=Outcome.FAILED, reasons=(because(ReasonCode.SIGNAL_DID_NOT_RUN),))
+    service = world.pipeline(
+        {
+            Node.OCR: OcrNode(world.object_store, ocr),
+            Node.PAGES: PagesNode(world.object_store, FakePageRenderer()),
+            Node.PARSE: ParseNode(world.object_store, FakeParser("Danke")),
+            Node.JUDGE: Returns(other),
+        },
+        vision=ocr.vision,
+    )
+    owner, document = await ingest(world, service, "photo.jpg")
+    assert document.lane is Lane.RED
+    assert (await service.reading(Actor(owner.id), document.id)).advice is None
 
 
 class PoorAndPlain(FakeOcr):

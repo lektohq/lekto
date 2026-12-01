@@ -806,8 +806,9 @@ class ReadingOut(BaseModel):
     advice: VisionAdvice | None = Field(
         description=(
             "Why reading the document with the vision language model is advised, if it is: "
-            "`no_text`, the OCR found no text (red); `poor_page`, it waits for a person and a "
-            "page was read poorly. None once the model has read it."
+            "`no_text`, the OCR found no text (red); `nothing_recognised`, classification "
+            "recognised nothing in the text read (red); `poor_page`, it waits for a person and "
+            "a page was read poorly. None once the model has read it."
         )
     )
 

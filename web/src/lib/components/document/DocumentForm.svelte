@@ -184,7 +184,8 @@
 	);
 	const hasSpace = $derived(reviewing && openChecks.some((check) => check.field === 'space'));
 	// Something to confirm. A failed node alone is repeated, not confirmed; its document can
-	// still be changed (dry run and save).
+	// still be changed (dry run and save). A judge that recognised nothing leaves its fields to
+	// decide: those are confirmed, as an uncertain one's (Tobi, 01.12.2026).
 	const confirming = $derived(reviewing && (!failedNode || decisions.length > 0 || hasSpace));
 	// The space Lekto suggests (the judge's open check): chosen from the start.
 	const spaceSuggestion = $derived(hasSpace ? suggestedSpace(review?.open ?? []) : null);
@@ -681,7 +682,8 @@
 					{#if failedNode.reason}
 						<p>{reasonsText(failedNode.reasons, failedNode.reason, labelled(lookup))}</p>
 					{/if}
-					{#if editable}
+					<!-- Repeating a node that left fields to decide fails again: those are decided. -->
+					{#if editable && failedNode.fields.length === 0}
 						<Button type="button" variant="outline" {busy} onclick={retry}>
 							<RotateCcw aria-hidden="true" />
 							{m.retry_node()}

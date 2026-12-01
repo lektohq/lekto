@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Protocol, runtime_checkable
 
 from lekto.core.domain import media_types
-from lekto.core.domain.classification import CLASSIFIER_LABELS, SPACE
+from lekto.core.domain.classification import CLASSIFIER_LABELS, SPACE, nothing_recognised
 from lekto.core.domain.documents import (
     MAX_TITLE,
     Channel,
@@ -627,7 +627,8 @@ class PipelineService:
     async def reading(self, actor: Actor, id: DocumentId) -> DocumentReading:
         """Editors and admins, as the log: how the archive's text was read (its latest OCR that
         made one), and whether reading it with the vision language model is advised: the
-        document waits for a person because no text was found, or with a poorly read page."""
+        document waits for a person because no text was found or nothing was recognised in it,
+        or with a poorly read page."""
         async with self._uow() as uow:
             document, _ = await controllable_document(
                 uow, await load_actor(uow, actor), id, Action.CONTROL_PROCESSING
@@ -648,12 +649,22 @@ class PipelineService:
             and parse.result.outcome is Outcome.FAILED
             and parse.result.reason == NO_TEXT_REASON
         )
+        judged = history.latest(Node.JUDGE)
+        unrecognised = (
+            document.processing.outcome(Node.JUDGE) is Outcome.FAILED
+            and judged is not None
+            and nothing_recognised(judged.result)
+        )
         return DocumentReading(
             vision=vision,
             pages=pages,
             poor=poor,
             advice=vision_advice(
-                vision=vision, poor=poor, needs_person=needs_person, no_text=no_text
+                vision=vision,
+                poor=poor,
+                needs_person=needs_person,
+                no_text=no_text,
+                nothing_recognised=unrecognised,
             ),
         )
 
