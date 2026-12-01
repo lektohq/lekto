@@ -1,13 +1,14 @@
 // The layout rules of web/DESIGN.md in a browser, for every area at the narrowest width a page
 // must reflow to, a phone's, a laptop's and a desktop's: nothing scrolls sideways, no step of a
 // run breaks its name letter by letter, every control is a finger's size on the phone (44
-// pixels, a larger invisible hit area counts) and at least 24 pixels wider, and no page logs an
-// error. Every area, with something in it: the spec creates what the pages show (a contact, a
-// type with a title pattern, a tag, a rule, a webhook, a paused mailbox, a document) and
-// deletes it again, so that it measures the same on an empty instance and on a used one. And
-// every frame a page opens, one of each: the navigation sheet and the filter sheet of the
-// phone, a dialog, a form dialog, an editor, a question, a menu. Signs in as the admin of the
-// environment, as `areas.spec.ts` does. CI runs it (`.github/workflows/ci.yml`, job `layout`).
+// pixels, a larger invisible hit area counts) and at least 24 pixels wider, no page logs an
+// error, and none falls to the error page. Every area, with something in it: the spec creates
+// what the pages show (a contact, a type with a title pattern, a tag, a rule, a webhook, a
+// paused mailbox, a document) and deletes it again, so that it measures the same on an empty
+// instance and on a used one. And every frame a page opens, one of each: the navigation sheet
+// and the filter sheet of the phone, a dialog, a form dialog, an editor, a question, a menu.
+// Signs in as the admin of the environment, as `areas.spec.ts` does. CI runs it
+// (`.github/workflows/ci.yml`, job `layout`).
 import { watch } from './watch.ts';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
@@ -45,6 +46,10 @@ const PATHS = [
 	'/ui/admin/users',
 	'/ui/settings'
 ];
+
+/** The headings of the error page (`src/routes/+error.svelte`): a fault, a missing page, no
+ * connection. */
+const ERROR_PAGE = /^(Something went wrong|This page does not exist\.|No connection)$/;
 
 let api: APIRequestContext;
 let csrf = '';
@@ -322,6 +327,9 @@ for (const size of WIDTHS) {
 		for (const path of [...PATHS, ...madePaths()]) {
 			await page.goto(path);
 			await page.waitForLoadState('networkidle');
+			// The error page holds the layout rules too: measured in place of the page, it passed.
+			const fallen = await page.getByRole('heading', { level: 1, name: ERROR_PAGE }).count();
+			if (fallen > 0) findings.push(`${path}: the error page`);
 			const { overflow, small } = await measure(page.locator('html'), size.target);
 			if (overflow > 1) findings.push(`${path}: ${overflow} px wider than the window`);
 			for (const control of small) findings.push(`${path}: ${control}`);
