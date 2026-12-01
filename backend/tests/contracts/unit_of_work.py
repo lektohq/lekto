@@ -260,7 +260,7 @@ class UnitOfWorkContract:
 
     async def test_the_instance_has_one_id_that_stays(self, uow_factory: UnitOfWorkFactory) -> None:
         """Made once (by revision 0083, else by the first unit that asks) and kept; units that
-        ask at the same time get the same (`.knowledge/open/instance-id-fas.md`)."""
+        ask at the same time get the same (`.knowledge/closed/instance-id-fas.md`)."""
 
         async def ask() -> UUID:
             async with uow_factory() as uow:

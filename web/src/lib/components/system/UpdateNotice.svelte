@@ -9,7 +9,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { session } from '#lib/session.svelte.ts';
 
-	// A newer Lekto is out (`GET /version`; .knowledge/open/update-notifier-fas.md): a note above
+	// A newer Lekto is out (`GET /version`; .knowledge/closed/update-notifier-fas.md): a note above
 	// the tabs of the page System, for admins only, while the release is newer than the running
 	// one (Tobi, 19.11.2026, after a mock). It goes by itself once the new version runs; a
 	// failed load shows nothing, as without news.

@@ -17,7 +17,7 @@ Python backend, hexagonal (ports and adapters); the REST API is the only way in.
 | `.devcontainer/` | Devcontainer: Compose services (Postgres, Garage, Meilisearch, GreenMail), the fixed credentials for tests and CI (in `compose.yml`), the development instance (`README.md`, `dev.local.env.example`, `dev-setup.sh`) |
 | `.vscode/tasks.json` | VS Code tasks that run the development instance from the devcontainer (start, stop, migrate, UI, reindex, render-pages, read-facts, relate, migration) |
 | `Dockerfile` | Stages `base`, `deps`, `app`, `s6`, `web` (UI build), `dev` (devcontainer) and `runtime` (production image); `migration/Dockerfile` builds `lekto-migration` |
-| `.knowledge/` | The knowledge in German as small notes with frontmatter: `architecture/` (binding), `decisions/`, `open/`, `process/`, `ops/`, `history/` and more; start with `INDEX.md` and `README.md`. A checkout of the private repository `lektohq/lekto-knowledge`, ignored by this one (see "Working style") |
+| `.knowledge/` | The knowledge in German as small notes with frontmatter: `architecture/` (binding), `decisions/`, `open/` (what is open), `closed/` (answered), `process/`, `ops/`, `history/` and more; read `INDEX.md` first, `INDEX-archive.md` holds what is done and the history, `README.md` the rules. A checkout of the private repository `lektohq/lekto-knowledge`, ignored by this one (see "Working style") |
 
 ## Commands
 
@@ -130,10 +130,11 @@ changes in `migration/` its checks, with changes to YAML files yamllint.
   tokens, type scale, components, patterns, texts (German in the polite "Du" with a capital D). Read
   it before changing anything in `web/`. A change it does not cover, or a deviation, needs a
   decision and a change of `web/DESIGN.md` in the same pull request; never work around it in a
-  component.
+  component. A decided pattern gets a guard test (`.knowledge/process/design-rules-enforced.md`).
 
 ## Labels
 
+The rules in `.knowledge/process/labels.md` and `.knowledge/process/release-notes.md`.
 Every pull request carries exactly one category label from `.github/labels.yml` (`new-feature`,
 `bugfix`, `enhancement`, `refactor`, `performance`, `maintenance`, `ci`, `documentation`,
 `dependencies`, `dev-deps`, `breaking-change`); the Release Drafter builds the release notes from
@@ -160,7 +161,9 @@ not (it names the new `FINGERPRINT`). The line under `## API` names the new vers
 ## Language
 
 Code, comments, commit messages and documentation (README, docstrings) are English. The notes in
-`.knowledge/` are German.
+`.knowledge/` are German (`.knowledge/process/language.md`). Titles and texts of pull requests,
+commits and release notes name a UI element by its label in `web/messages/en.json`
+(`.knowledge/process/english-ui-names.md`).
 
 ## Public repository
 
@@ -177,19 +180,29 @@ placeholders are fixed:
 | A number | `12345` |
 | An IP address | `127.128.129.23` |
 
-Before every push, read the diff, the commit message and the pull request text for real values.
+Before every push, read the diff, the commit message and the pull request text for real values
+(`.knowledge/process/public-repo-hygiene.md`).
 
 ## Working style
 
-- Plan first: read the notes in `.knowledge/` (`INDEX.md` first), propose a plan, wait for approval.
+- Plan first (`.knowledge/process/plan-first.md`): read `.knowledge/INDEX.md` first
+  (`INDEX-archive.md` holds what is done and the history), then the notes the task needs and the
+  `process/` notes it touches, named with each rule here; propose a plan, wait for approval.
 - Decisions, plans, open points, working rules and history live only in the private repository
   `lektohq/lekto-knowledge`, checked out at `.knowledge/` (after a fresh clone:
   `git clone https://github.com/lektohq/lekto-knowledge.git .knowledge`), as one note per piece of
-  knowledge with YAML frontmatter (`.knowledge/README.md`; `uv run tools/index.py` lints it with
-  yamllint, checks the notes and writes the index). Commit and push every change to them straight
-  to its `main`; nothing stays only local, and none of it goes into this repository. Docstrings
-  point at notes as `.knowledge/<folder>/<name>.md`.
+  knowledge with YAML frontmatter (`.knowledge/README.md`, `.knowledge/process/knowledge-notes.md`;
+  `uv run tools/index.py` lints it with yamllint, checks the notes and writes the indexes). What
+  is open is the list of `.knowledge/open/`; an answered note moves to `closed/` once what it found
+  out stands in a current note. Commit and push every change to them straight to its `main`;
+  nothing stays only local, and none of it goes into this repository. Docstrings point at notes as
+  `.knowledge/<folder>/<name>.md`.
 - If something is unclear or a decision is missing, ask before implementing. Do not deviate from
   the decisions in `.knowledge/architecture/` and `.knowledge/decisions/` on your own.
-- New dependencies need agreement first.
-- Small, thematically separate commits. Keep answers short and precise.
+- New dependencies need agreement first (`.knowledge/process/dependencies.md`).
+- Push and open a pull request only when Tobi asks; merge after his look and with green CI
+  (`.knowledge/process/push-and-merge.md`, `.knowledge/process/check-ci-before-merge.md`).
+- No reindex, restart, training or other mass job on the development or a production instance
+  without being asked (`.knowledge/process/no-mass-jobs-without-asking.md`).
+- Small, thematically separate commits; many small findings in few pull requests by area
+  (`.knowledge/process/bundle-prs.md`). Keep answers short and precise.

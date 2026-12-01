@@ -1,5 +1,5 @@
 // The note of a newer Lekto above the tabs of the page System: for admins only, while the release
-// is newer than the running one (.knowledge/open/update-notifier-fas.md).
+// is newer than the running one (.knowledge/closed/update-notifier-fas.md).
 import { render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';

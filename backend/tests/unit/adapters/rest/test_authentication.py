@@ -572,7 +572,7 @@ async def test_a_read_token_may_call_a_post_that_only_reads(api: Api, path: str)
 
 async def test_me_names_the_instance_alike_for_everyone(api: Api) -> None:
     """One id of the instance, the same for every caller and every time
-    (`.knowledge/open/instance-id-fas.md`)."""
+    (`.knowledge/closed/instance-id-fas.md`)."""
     first, second = await api.user(), await api.user()
     ids = {
         (await api.client.get(f"{PREFIX}/auth/me", headers=auth(user))).json()["instance_id"]

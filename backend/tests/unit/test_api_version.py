@@ -1,5 +1,6 @@
-"""The version of the API rises with every change of the API (`.knowledge/open/api-version-fas.md`):
-the fingerprint beside it is the OpenAPI document without its texts and examples."""
+"""The version of the API rises with every change of the API
+(`.knowledge/closed/api-version-fas.md`): the fingerprint beside it is the OpenAPI document
+without its texts and examples."""
 
 import hashlib
 import json

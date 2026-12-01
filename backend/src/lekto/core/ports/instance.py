@@ -1,4 +1,4 @@
-"""The instance itself: its stable id (`.knowledge/open/instance-id-fas.md`)."""
+"""The instance itself: its stable id (`.knowledge/closed/instance-id-fas.md`)."""
 
 from typing import Protocol
 from uuid import UUID

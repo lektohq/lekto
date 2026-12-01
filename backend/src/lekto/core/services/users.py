@@ -118,7 +118,7 @@ class UserService:
 
     async def instance_id(self, actor: Actor) -> UUID:
         """The id of this instance, for every caller (`GET /auth/me`; Home Assistant tells
-        instances apart by it, `.knowledge/open/instance-id-fas.md`)."""
+        instances apart by it, `.knowledge/closed/instance-id-fas.md`)."""
         async with self._uow() as uow:
             await load_actor(uow, actor)
             id = await uow.instance.id()
