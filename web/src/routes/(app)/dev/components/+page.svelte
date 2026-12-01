@@ -243,6 +243,8 @@
 		<SectionTitle level={3} size="card">{m.dev_sample_heading()}</SectionTitle>
 		<GroupTitle count={formatNumber(12)}>{m.dev_sample_heading()}</GroupTitle>
 		<GroupTitle tone="overdue">{m.dev_sample_heading()}</GroupTitle>
+		<GroupTitle tone="review" count={formatNumber(3)}>{m.dev_sample_heading()}</GroupTitle>
+		<GroupTitle tone="new" count={formatNumber(2)}>{m.dev_sample_heading()}</GroupTitle>
 		<div class="flex items-end gap-6">
 			<Logo />
 		</div>

@@ -13,10 +13,13 @@ from lekto.core.domain.classification import (
     SPACE,
     TAGS,
     TOPIC,
+    CheckField,
     FieldCheck,
+    checks_of,
     checks_to_json,
     field_key,
     open_checks,
+    open_fields,
 )
 from lekto.core.domain.documents import Document, DocumentChanges, metadata_digest
 from lekto.core.domain.errors import ValidationError
@@ -289,11 +292,17 @@ UNSURE = written("unsure")
 
 def test_an_uncertain_result_leaves_its_checks_that_are_not_ok_open() -> None:
     field = field_key(FieldId(new_id()))
-    assert open_checks(asking(field, TOPIC, field)) == (field, TOPIC)
-    assert open_checks(asking(TOPIC, outcome=Outcome.OK)) == ()
-    assert open_checks(NodeResult(outcome=Outcome.UNCERTAIN, reasons=(UNSURE,))) == ()
+    assert open_fields(asking(field, TOPIC, field)) == (field, TOPIC)
+    assert open_fields(asking(TOPIC, outcome=Outcome.OK)) == ()
+    assert open_fields(NodeResult(outcome=Outcome.UNCERTAIN, reasons=(UNSURE,))) == ()
     broken = NodeResult(outcome=Outcome.UNCERTAIN, reasons=(UNSURE,), output={"fields": [1]})
-    assert open_checks(broken) == ()
+    assert (checks_of(broken), open_checks(broken), open_fields(broken)) == ([], [], ())
+    # The open checks are the checks themselves, each as often as the result names it.
+    assert [check.field for check in open_checks(asking(field, TOPIC, field))] == [
+        field,
+        TOPIC,
+        field,
+    ]
 
 
 def test_only_an_uncertain_node_leaves_fields_open() -> None:
@@ -318,13 +327,24 @@ def test_a_check_asks_its_question() -> None:
 def test_the_groups_stand_in_the_order_of_the_details() -> None:
     """Red, then the questions as the details list them (date, contact, topic, type, fields,
     space), then title, a rule's review and the rest, then processing and new."""
-    assert list(InboxGroup) == [
-        InboxGroup.INTERVENE,
-        *QUESTIONS,
-        InboxGroup.PROCESSING,
-        InboxGroup.NEW,
+    assert [group.value for group in InboxGroup] == [
+        "intervene",
+        "document_date",
+        "contact",
+        "topic",
+        "document_type",
+        "fields",
+        "space",
+        "title",
+        "review",
+        "other",
+        "processing",
+        "new",
     ]
     assert [group.rank for group in InboxGroup] == list(range(len(InboxGroup)))
+    # The questions are the groups of a yellow document: all but those of the other open tabs.
+    assert tuple(InboxGroup)[1:-2] == QUESTIONS
+    assert {question_of(check) for check in CheckField} | {InboxGroup.FIELDS} == set(QUESTIONS)
 
 
 def test_a_yellow_document_asks_each_open_question_once() -> None:

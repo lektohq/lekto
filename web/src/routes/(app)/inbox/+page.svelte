@@ -1,8 +1,5 @@
 <script lang="ts">
 	import CheckCheck from '@lucide/svelte/icons/check-check';
-	import Clock from '@lucide/svelte/icons/clock';
-	import OctagonX from '@lucide/svelte/icons/octagon-x';
-	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
 	import Upload from '@lucide/svelte/icons/upload';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
@@ -257,17 +254,6 @@
 							tone={groupTone(group)}
 							count={formatNumber(inbox.summary?.groups[group] ?? section.items.length)}
 						>
-							{#snippet icon()}
-								{#if group === 'intervene'}
-									<OctagonX class="size-4.5" aria-hidden="true" strokeWidth={2.2} />
-								{:else if group === 'new'}
-									<span class="size-2 rounded-full bg-primary" aria-hidden="true"></span>
-								{:else if group === 'processing'}
-									<Clock class="size-4.5 text-muted-foreground" aria-hidden="true" />
-								{:else}
-									<TriangleAlert class="size-4.5" aria-hidden="true" strokeWidth={2.2} />
-								{/if}
-							{/snippet}
 							{GROUP_TITLES[group]()}
 						</GroupTitle>
 					{/if}

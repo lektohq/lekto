@@ -2090,7 +2090,7 @@ export interface paths {
 		};
 		/**
 		 * The caller's inbox
-		 * @description The documents in the spaces the caller edits that wait for them: in processing, yellow (`review`), red (`intervene`), and new ones, which went green without a person's decision and are not seen by the caller since (`PUT /documents/{id}/seen`); each with its open nodes and fields. They stand in groups by what is to be done (`group`), in the order of the groups, newest first in each: red (`intervene`), the questions a yellow document leaves open in the order of its details (`document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, `review` a rule asks for, `other`), `processing`, `new`. A yellow document stands once under each of its questions; `GET /inbox/summary` counts the groups. Documents in spaces the caller only reads never stand there. `tab` takes one of them, or `done`: what left the inbox in the last 14 days, with how (confirmed out of yellow or red, or seen), when and by whom, newest first by when it left, without groups (a `cursor` whose document is no longer done: 422). With `all_users` (admins, others: 403) every user's inbox, with the caller's own seen. Confirm yellow and red documents with `POST /documents/{id}/confirm`, or repeat a failed node with `retry`.
+		 * @description The documents in the spaces the caller edits that wait for them: in processing, yellow (`review`), red (`intervene`), and new ones, which went green without a person's decision and are not seen by the caller since (`PUT /documents/{id}/seen`); each with its open nodes and fields. They stand in groups by what is to be done (`group`), in the order of the groups, newest first in each: red (`intervene`), the questions a yellow document leaves open in the order of its details (`document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, `review`, `other`; `review`: a rule asks for it), `processing`, `new`. A yellow document stands once under each of its questions; `GET /inbox/summary` counts the groups. Documents in spaces the caller only reads never stand there. `tab` takes one of them, or `done`: what left the inbox in the last 14 days, with how (confirmed out of yellow or red, or seen), when and by whom, newest first by when it left, without groups (a `cursor` whose document is no longer done: 422). With `all_users` (admins, others: 403) every user's inbox, with the caller's own seen. Confirm yellow and red documents with `POST /documents/{id}/confirm`, or repeat a failed node with `retry`.
 		 */
 		get: operations['list_inbox_api_v1_inbox_get'];
 		put?: never;
@@ -5814,6 +5814,7 @@ export interface components {
 		 *       "field": "contact",
 		 *       "outcome": "uncertain",
 		 *       "proposed": "Stadtwerke",
+		 *       "question": "contact",
 		 *       "reason": "'Stadtwerke' does not appear in the text",
 		 *       "suggestion": "01999d5e-3333-7c1e-b6a3-2f4d5e6f7a8b"
 		 *     }
@@ -5824,6 +5825,8 @@ export interface components {
 			 * @description `contact`, `document_type`, `topic`, `tags`, `document_date`, or `field:<id>`. The topic, as the tags, is never uncertain: one not set comes as a `suggestion`.
 			 */
 			field: string;
+			/** @description The question the field asks where its check is open: the group a yellow document stands in for it in the inbox (`group` of `GET /inbox`; `document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, `review`, `other`). A custom field asks `fields`, a field no group names (the tags) `other`. */
+			question: components['schemas']['Question'];
 			/** @description `ok` or `uncertain`. */
 			outcome: components['schemas']['Outcome'];
 			/**
@@ -9536,6 +9539,20 @@ export interface components {
 			/** @description `delivered`: the push service took it; `gone`: it no longer knows the device, which is forgotten; `failed`: no answer or a refusal. */
 			outcome: components['schemas']['PushOutcome'];
 		};
+		/**
+		 * Question
+		 * @enum {string}
+		 */
+		Question:
+			| 'document_date'
+			| 'contact'
+			| 'topic'
+			| 'document_type'
+			| 'fields'
+			| 'space'
+			| 'title'
+			| 'review'
+			| 'other';
 		/** QueuedOut */
 		QueuedOut: {
 			/**

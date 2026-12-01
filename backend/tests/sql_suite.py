@@ -4410,10 +4410,13 @@ class MigrationSuite:
     ) -> None:
         """Revision 0087: a yellow document gets the fields its uncertain nodes left open (the
         checks of each node's latest log entry that are not OK) and its questions; an uncertain
-        node that left none, or a log without checks, is other. A document that is not yellow
-        gets none. The downgrade drops the table and the open fields."""
+        node that left none, or a log without checks, is other. An entry written beside
+        processing (a person changed the document afterwards) is not the node's latest. A
+        document that is not yellow gets none. The downgrade drops the table and the open
+        fields."""
         await migrate(empty_database, "0086")
-        ids = {name: new_id() for name in ("user", "space", "yellow", "bare", "green")}
+        names = ("user", "space", "yellow", "bare", "ruled", "green")
+        ids = {name: new_id() for name in names}
 
         def state(outcome: str) -> dict[str, Any]:
             return {"status": "done", "outcome": outcome, "started_at": None, "finished_at": None}
@@ -4423,6 +4426,7 @@ class MigrationSuite:
         graphs = {
             "yellow": {**dict.fromkeys(nodes, ok), "judge": uncertain, "fields": uncertain},
             "bare": {**dict.fromkeys(nodes, ok), "ocr": uncertain},
+            "ruled": {**dict.fromkeys(nodes, ok), "apply_rules": uncertain},
             "green": dict.fromkeys(nodes, ok),
         }
 
@@ -4490,6 +4494,32 @@ class MigrationSuite:
                     t.processing_log,
                     {**log, "document_id": ids["bare"], "node": "ocr", "output": {}},
                 ),
+                # A rule asked for a review; what was written beside processing afterwards (a
+                # change by a person, a rule applied on request, a space chosen by hand, as
+                # named at this revision) stands under the same node and says nothing about it.
+                (
+                    t.processing_log,
+                    {
+                        **log,
+                        "document_id": ids["ruled"],
+                        "node": "apply_rules",
+                        "model_version": "rules",
+                        "output": {"fields": [check("review", "uncertain")]},
+                    },
+                ),
+                *(
+                    (
+                        t.processing_log,
+                        {
+                            **log,
+                            "document_id": ids["ruled"],
+                            "node": "apply_rules",
+                            "model_version": beside,
+                            "output": {"changed": ["tags"]},
+                        },
+                    )
+                    for beside in ("rules:change", "rules:apply", "person:space")
+                ),
             ],
         )
         async with empty_database.reading() as connection:
@@ -4514,12 +4544,14 @@ class MigrationSuite:
                 (str(ids["yellow"]), "contact"),
                 (str(ids["yellow"]), "fields"),
                 (str(ids["bare"]), "other"),
+                (str(ids["ruled"]), "review"),
             ]
         )
         after = await stored()
         assert after[ids["yellow"]]["judge"]["open_fields"] == ["contact"]
         assert after[ids["yellow"]]["fields"]["open_fields"] == [field]
         assert "open_fields" not in after[ids["bare"]]["ocr"]
+        assert after[ids["ruled"]]["apply_rules"]["open_fields"] == ["review"]
         assert after[ids["green"]] == graphs["green"]
 
         await downgrade(empty_database, "0086")

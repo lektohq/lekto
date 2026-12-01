@@ -318,7 +318,7 @@ class NodeState:
     """The state of one node in the current processing run. `deadline`: of a delegated node,
     when the last of its open tasks ends at the latest (None while they wait to be sent).
     `open_fields`: of an uncertain node, the fields its result left to a person, by the names
-    of its checks (`classification.open_checks`); the inbox groups by them
+    of its checks (`classification.open_fields`); the inbox groups by them
     (`domain.inbox.questions`)."""
 
     status: NodeStatus = NodeStatus.WAITING

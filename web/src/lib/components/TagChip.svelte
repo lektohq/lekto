@@ -5,23 +5,27 @@
 	/** The colours of a chip, a pill like every chip (web/DESIGN.md, "Chips"): filled for a tag,
 	 * filled with an edge for a topic, outlined for a group; in `color` where it has one
 	 * (`chipStyle` sets the variables). An own colour may be close to the card (white in light,
-	 * black in dark): with `ring`, a faint ring keeps a tag's shape. */
+	 * black in dark): with `ring`, a faint ring keeps a tag's shape. A closed tag
+	 * (web/DESIGN.md, "Closed tags") is muted with a hairline, whatever its colour. */
 	export function chipLook(
-		kind: 'tag' | 'topic' | 'group',
-		color: string | null | undefined,
+		kind: 'tag' | 'topic' | 'group' | 'closed',
+		given: string | null | undefined,
 		ring = true
 	): string {
+		const color = kind === 'closed' ? null : given;
 		const coloured = chipStyle(color) !== null;
 		return cn(
 			'inline-flex max-w-full min-w-0 items-center gap-1',
 			'rounded-full',
-			kind === 'topic' && 'border',
+			(kind === 'topic' || kind === 'closed') && 'border',
 			!coloured &&
-				(kind === 'topic'
-					? 'border-primary/25 bg-primary/10'
-					: kind === 'group'
-						? 'border bg-background'
-						: 'bg-secondary'),
+				(kind === 'closed'
+					? 'bg-muted text-muted-foreground'
+					: kind === 'topic'
+						? 'border-primary/25 bg-primary/10'
+						: kind === 'group'
+							? 'border bg-background'
+							: 'bg-secondary'),
 			coloured &&
 				(kind === 'group'
 					? 'border border-(--chip-fg)/45 bg-background text-(--chip-fg)'
@@ -136,9 +140,7 @@
 		class={cn(
 			change
 				? cn(chipLook('tag', null), 'font-medium', TONE_FILL[change === 'added' ? 'green' : 'red'])
-				: closed
-					? 'inline-flex max-w-full min-w-0 items-center gap-1 rounded-full border bg-muted text-muted-foreground'
-					: chipLook(topic ? 'topic' : group ? 'group' : 'tag', tag.color),
+				: chipLook(closed ? 'closed' : topic ? 'topic' : group ? 'group' : 'tag', tag.color),
 			size === 'sm' ? 'h-6 px-2 text-xs' : 'h-8 pl-3 text-sm',
 			size === 'md' && (onremove ? 'pr-1' : 'pr-3')
 		)}

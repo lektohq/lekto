@@ -4,7 +4,7 @@ its query language). Marks are written as the SQL adapter's upserts are: the las
 no version is checked."""
 
 from collections.abc import Collection, Iterator
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from lekto.adapters.outbound.memory.database import DOCUMENTS, SPACES, USERS, SeenMark
@@ -13,7 +13,6 @@ from lekto.core.domain.documents import Document
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import DocumentId, UserId
 from lekto.core.domain.inbox import (
-    OPEN_TABS,
     Confirmation,
     InboxGroup,
     InboxState,
@@ -88,10 +87,11 @@ class MemoryInboxRepository(InboxRepository):
 
     async def count_groups(self, viewer: UserId, *, editor: UserId | None) -> dict[InboxGroup, int]:
         counts = dict.fromkeys(InboxGroup, 0)
-        # Done needs no `since` here: it is not counted.
-        for document, state, _, _ in self._states(viewer, editor, datetime.max.replace(tzinfo=UTC)):
-            if state.tab in OPEN_TABS:
-                for group in groups(document, state.tab):
+        marks = self._marks()
+        for document in self._documents(editor):
+            tab = open_tab(document, _at(marks.get((viewer, document.id))))
+            if tab is not None:
+                for group in groups(document, tab):
                     counts[group] += 1
         return counts
 

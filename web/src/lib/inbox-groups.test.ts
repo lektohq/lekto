@@ -1,22 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { documentsOnce, groupTone, questionOf, sections, waitsFor } from '#lib/inbox-groups.ts';
+import { documentsOnce, firstEntries, groupTone, sections, waitsFor } from '#lib/inbox-groups.ts';
 import { inboxItem, openCheck, openNode } from '#lib/testing/documents.ts';
 
 const FIELD = 'field:01a168c2-d0cc-73f9-b6a1-5c0e58e82940';
 const LOOKUP = { fields: [{ id: FIELD.slice('field:'.length), name: 'Betrag' }] } as never;
 
 describe('the groups of the inbox', () => {
-	it('asks the question of a check as the API groups it', () => {
-		expect(questionOf('contact')).toBe('contact');
-		expect(questionOf('review')).toBe('review');
-		expect(questionOf(FIELD)).toBe('fields');
-		expect(questionOf('tags')).toBe('other');
-	});
-
-	it('looks red, new, plain or yellow', () => {
+	it('looks red, new, processing or yellow', () => {
 		expect(groupTone('intervene')).toBe('intervene');
 		expect(groupTone('new')).toBe('new');
-		expect(groupTone('processing')).toBeNull();
+		expect(groupTone('processing')).toBe('processing');
 		expect(groupTone('document_type')).toBe('review');
 		expect(groupTone('other')).toBe('review');
 	});
@@ -34,13 +27,19 @@ describe('the groups of the inbox', () => {
 			['new', 1]
 		]);
 		expect(documentsOnce(items)).toEqual(['a', 'b', 'c']);
+		// Page by page, a document named on an earlier page is not named again.
+		const seen = new Set<string>();
+		const pages = [items.slice(0, 2), items.slice(2)].map((page) =>
+			firstEntries(page, seen).map((item) => item.document.id)
+		);
+		expect(pages).toEqual([['a', 'b'], ['c']]);
 	});
 
-	it('says what an entry waits for without the field its title names', () => {
+	it('says what an entry waits for without the field its title names, by the question each check asks', () => {
 		const open = [
 			openNode('judge', 'contact; amount', [
-				openCheck('contact', 'nur ein Signal nennt „Muster Bank“'),
-				openCheck(FIELD, 'nicht im Text')
+				openCheck('contact', 'contact', 'nur ein Signal nennt „Muster Bank“'),
+				openCheck(FIELD, 'fields', 'nicht im Text')
 			]),
 			openNode('ocr', 'kein PDF/A')
 		];
@@ -51,5 +50,10 @@ describe('the groups of the inbox', () => {
 		expect(asked('other')).toBe('kein PDF/A');
 		// A question none of its checks names falls back to the first open node.
 		expect(asked('topic')).toBe('contact; amount');
+		// Under other the node speaks, also where a check asks it (the tags of an import).
+		const imported = [openNode('judge', 'tags', [openCheck('tags', 'other', 'aus dem Import')])];
+		expect(waitsFor(inboxItem('review', {}, { open: imported, group: 'other' }), LOOKUP)).toBe(
+			'tags'
+		);
 	});
 });

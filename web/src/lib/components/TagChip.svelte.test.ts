@@ -53,6 +53,28 @@ describe('TagChip in its colours', () => {
 		await waitFor(() => expect(chip.querySelector('svg.lucide-heart-pulse')).not.toBeNull());
 	});
 
+	it('draws a closed tag muted with a hairline, its icon kept, none of its colour', async () => {
+		const { container } = render(TagChip, {
+			tag: {
+				id: 'x',
+				name: 'Steuer 2025',
+				path: ['Steuer 2025'],
+				icon: 'heart-pulse',
+				color: '#FFFFFF',
+				closed: true
+			}
+		});
+		const chip = container.querySelector('[data-closed]') as HTMLElement;
+		const classes = chip.className.split(/\s+/);
+		// The shape of every chip, from `chipLook`.
+		expect(classes).toEqual(
+			expect.arrayContaining(['rounded-full', 'border', 'bg-muted', 'text-muted-foreground'])
+		);
+		expect(chip.getAttribute('style')).toBeNull();
+		expect(chip.className).not.toContain('chip-');
+		await waitFor(() => expect(chip.querySelector('svg.lucide-heart-pulse')).not.toBeNull());
+	});
+
 	it('mixes an own colour so that the writing stays readable in each theme', () => {
 		const { container } = render(TagChip, {
 			tag: { id: 'x', name: 'Weiß', path: ['Weiß'], color: '#FFFFFF' },

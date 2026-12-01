@@ -178,8 +178,8 @@ describe('inbox rows', () => {
 		const asking = {
 			open: [
 				openNode('judge', 'contact; document type', [
-					openCheck('contact', 'nur ein Signal nennt „Muster Bank“'),
-					openCheck('document_type', 'die Signale sind uneins')
+					openCheck('contact', 'contact', 'nur ein Signal nennt „Muster Bank“'),
+					openCheck('document_type', 'document_type', 'die Signale sind uneins')
 				])
 			]
 		};
@@ -277,6 +277,7 @@ describe('inbox rows', () => {
 							fields: [
 								{
 									field: 'space',
+									question: 'space',
 									outcome: 'uncertain',
 									confidence: 0.89,
 									reason: 'suggests another space, which shows it to more people',

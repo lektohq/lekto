@@ -11,7 +11,15 @@ from lekto.adapters.inbound.rest.schemas.documents import DocumentDetails, Docum
 from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
 from lekto.core.domain.classification import Candidate, CandidateSource, FieldCheck
 from lekto.core.domain.documents import RESUMABLE_NODES
-from lekto.core.domain.inbox import DONE_PERIOD, Departure, Done, InboxGroup, InboxTab
+from lekto.core.domain.inbox import (
+    DONE_PERIOD,
+    QUESTIONS,
+    Departure,
+    Done,
+    InboxGroup,
+    InboxTab,
+    question_of,
+)
 from lekto.core.domain.labels import LABEL_LINES, LabelCheck, LabelOutcome
 from lekto.core.domain.locations import Box, Location
 from lekto.core.domain.pipeline import SIGNALS, Lane, Node, Outcome
@@ -27,6 +35,15 @@ ResumeNode = StrEnum(  # type: ignore[misc]
     "ResumeNode", {node.name: node.value for node in RESUMABLE_NODES}
 )
 """Nodes processing can resume with after a confirmation (`documents.RESUMABLE_NODES`)."""
+
+
+Question = StrEnum(  # type: ignore[misc]
+    "Question", {question.name: question.value for question in QUESTIONS}
+)
+"""The questions a yellow document leaves open (`inbox.QUESTIONS`): what a check can ask."""
+
+QUESTIONS_LISTED = ", ".join(f"`{question.value}`" for question in QUESTIONS)
+"""The questions of a yellow document in their order, for the texts of the API."""
 
 
 class BoxOut(BaseModel):
@@ -189,6 +206,7 @@ class FieldCheckOut(BaseModel):
             "examples": [
                 {
                     "field": "contact",
+                    "question": "contact",
                     "outcome": "uncertain",
                     "confidence": 0.5,
                     "reason": "'Stadtwerke' does not appear in the text",
@@ -206,6 +224,13 @@ class FieldCheckOut(BaseModel):
         description=(
             "`contact`, `document_type`, `topic`, `tags`, `document_date`, or `field:<id>`. The "
             "topic, as the tags, is never uncertain: one not set comes as a `suggestion`."
+        )
+    )
+    question: Question = Field(
+        description=(
+            "The question the field asks where its check is open: the group a yellow document "
+            f"stands in for it in the inbox (`group` of `GET /inbox`; {QUESTIONS_LISTED}). A "
+            "custom field asks `fields`, a field no group names (the tags) `other`."
         )
     )
     outcome: Outcome = Field(description="`ok` or `uncertain`.")
@@ -285,6 +310,7 @@ class FieldCheckOut(BaseModel):
     def of(cls, check: FieldCheck) -> FieldCheckOut:
         return cls(
             field=check.field,
+            question=Question(question_of(check.field).value),
             outcome=check.outcome,
             confidence=round(check.confidence, 4),
             reason=check.reason,
@@ -370,9 +396,8 @@ class InboxItemOut(BaseModel):
     group: InboxGroup | None = Field(
         description=(
             "The group it stands in, by what is to be done (`GET /inbox`): `intervene`, a "
-            "question of a yellow document (`document_date`, `contact`, `topic`, "
-            "`document_type`, `fields`, `space`, `title`, `review`, `other`), `processing`, "
-            "`new`; null under `done`. A yellow document stands once under each question."
+            f"question of a yellow document ({QUESTIONS_LISTED}), `processing`, `new`; null "
+            "under `done`. A yellow document stands once under each question."
         )
     )
     open: list[OpenNodeOut]

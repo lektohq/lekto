@@ -9,22 +9,22 @@ of the judge and the fields node). These functions read it from there; the rules
 
 import logging
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from typing import Any
 from uuid import UUID
 
 from lekto.core.domain.classification import (
     CHANGE_FIELDS,
-    CHECKS,
     CONTACT,
     REVIEW,
     SPACE,
     TITLE,
     CheckField,
     FieldCheck,
-    checks_from_json,
+    checks_of,
     field_id_of,
+    open_checks,
 )
 from lekto.core.domain.documents import Document, DocumentChanges, Unset
 from lekto.core.domain.errors import OpenFieldsError, ValidationError
@@ -143,18 +143,19 @@ class InboxItem:
     access: SpaceRole  # the caller's, as in `DocumentView`
     open: tuple[OpenNode, ...]
     state: InboxState
-    group: InboxGroup | None = None
+    group: InboxGroup | None
 
 
 @dataclass(frozen=True)
 class InboxSummary:
     """How many documents stand under each tab of the caller's inbox, and the worst lane among
     the open ones (`domain.inbox.worst_lane`); `groups`: how many entries stand in each group of
-    what is open (a yellow document once per question; `InboxRepository.count_groups`)."""
+    what is open (a yellow document once per question; `InboxRepository.count_groups`), none
+    where the groups were not asked for."""
 
     counts: Mapping[InboxTab, int]
     worst_lane: Lane | None
-    groups: Mapping[InboxGroup, int] = field(default_factory=dict)
+    groups: Mapping[InboxGroup, int]
 
     @property
     def open(self) -> int:
@@ -197,7 +198,7 @@ def field_checks(log: Sequence[NodeRun]) -> dict[str, FieldCheck]:
     checks: dict[str, FieldCheck] = {}
     for node in MODEL_NODES:
         if node in latest:
-            checks.update((check.field, check) for check in _checks(latest[node].result))
+            checks.update((check.field, check) for check in checks_of(latest[node].result))
     return checks
 
 
@@ -213,7 +214,7 @@ def open_nodes(document: Document, log: Sequence[NodeRun]) -> tuple[OpenNode, ..
         reasons = entry.result.reasons if entry is not None else ()
         fields: tuple[FieldCheck, ...] = ()
         if entry is not None and outcome is Outcome.UNCERTAIN:
-            fields = tuple(check for check in _checks(entry.result) if not check.ok)
+            fields = tuple(open_checks(entry.result))
         result.append(OpenNode(node, outcome, reasons, fields))
     return tuple(result)
 
@@ -234,7 +235,7 @@ def node_reviews(log: Sequence[NodeRun]) -> tuple[NodeReview, ...]:
                 reasons=entry.result.reasons,
                 model_version=entry.result.model_version,
                 truncated=truncated if isinstance(truncated, bool) else None,
-                fields=tuple(_checks(entry.result)),
+                fields=tuple(checks_of(entry.result)),
             )
         )
     return tuple(reviews)
@@ -376,13 +377,6 @@ def confirmation(
     return NodeResult(outcome=Outcome.OK, model_version=PERSON, output=output)
 
 
-def _checks(result: NodeResult) -> list[FieldCheck]:
-    try:
-        return checks_from_json(result.output.get(CHECKS))
-    except ValidationError:
-        return []
-
-
 def _given(changes: DocumentChanges, field: str, field_id: FieldId | None) -> bool:
     if field_id is not None:
         return field_id in changes.fields
@@ -520,9 +514,12 @@ class InboxService:
                 items.append(InboxItem(document, access, opened[document.id], state, entry.group))
         return items
 
-    async def summary(self, actor: Actor, *, all_users: bool = False) -> InboxSummary:
+    async def summary(
+        self, actor: Actor, *, all_users: bool = False, grouped: bool = False
+    ) -> InboxSummary:
         """How many documents stand under each tab of the caller's inbox (with `all_users`,
-        admins only: every user's), and the worst lane among the open ones."""
+        admins only: every user's), and the worst lane among the open ones; with `grouped`, how
+        many entries stand in each group of what is open, as `items` lists them by group."""
         async with self._uow() as uow:
             await load_lister(
                 uow, actor, all_users, Action.SEE_ALL_INBOXES, TokenRight.ADMIN_COUNT_ALL
@@ -531,7 +528,7 @@ class InboxService:
             counts = await uow.inbox.count(
                 actor.id, editor=editor, since=self._clock.now() - DONE_PERIOD
             )
-            groups = await uow.inbox.count_groups(actor.id, editor=editor)
+            groups = await uow.inbox.count_groups(actor.id, editor=editor) if grouped else {}
         return InboxSummary(counts, worst_lane(counts), groups)
 
     async def mark_seen(self, actor: Actor, id: DocumentId, *, via: ViaToken | None = None) -> None:

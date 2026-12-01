@@ -28,7 +28,7 @@ from lekto.core.domain.classification import (
     TITLE,
     TOPIC,
     field_key,
-    open_checks,
+    open_fields,
 )
 from lekto.core.domain.errors import InvalidTransitionError, NotFoundError, ValidationError
 from lekto.core.domain.events import (
@@ -426,7 +426,7 @@ class Document:
             outcome=result.outcome,
             started_at=state.started_at or now,
             finished_at=now,
-            open_fields=open_checks(result),
+            open_fields=open_fields(result),
         )
         self._record(
             NodeCompleted(
@@ -640,7 +640,7 @@ class Document:
                 outcome=result.outcome,
                 started_at=started,
                 finished_at=now,
-                open_fields=open_checks(result),
+                open_fields=open_fields(result),
             )
         self._record(
             NodeCompleted(

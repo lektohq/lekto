@@ -1114,7 +1114,8 @@ each document once.
 
 - **Titles:** each group starts with a `GroupTitle` (sticky below the header, as in the
   documents list): the lane's icon and tone (`TriangleAlert` yellow, `OctagonX` red, the dot in
-  `brand` for "Neu", `Clock` plain for "In Verarbeitung"), the words, and the count of the group
+  `brand` for "Neu", `Clock` plain for "In Verarbeitung"; `GroupTitle` draws them by its `tone`,
+  the icons those of `LaneBadge`), the words, and the count of the group
   (`groups` of `GET /inbox/summary`). Titles stand in "Alle" and "Prüfen"; a tab of one group
   ("Neu", "Eingreifen", "In Verarbeitung") needs none, and "Erledigt" is not grouped.
 - **Rows** stay `InboxRow`, a `DocumentRow` as today (preview, title, contact, type and date,
@@ -1142,11 +1143,16 @@ closed one counts as closed.
 - **Document view:** the document's closed tags stand after its open ones, as `TagChip` with
   `closed`: the `muted` ground and text, a hairline in `border`, its icon kept, none of its
   colour; the tooltip names its path and "abgeschlossen". It can be removed, not added again.
-- **Master data:** in the tree of the Tags tab at its place, the name muted, a `Badge` `muted`
-  "Abgeschlossen" beside it and "seit 30.11.2026" below; the count of its documents stays the
-  link to the documents list filtered by it. The tag dialog closes and opens it with the switch
+- **Master data:** in the tree of the Tags tab at its place, its chip the closed `TagChip`, a
+  `Badge` `muted` "Abgeschlossen" beside it and, on a desktop, "seit 30.11.2026" after the badge
+  for a tag closed itself: muted text in the row, as its other notes ("3 darunter"), not a line
+  of its own (Tobi, 01.12.2026); the count of its documents stays the link to the documents
+  list filtered by it. The tag dialog closes and opens it with the switch
   "Abgeschlossen" (document tags only), saved with "Speichern"; while it is closed, the switch
-  "Nur von Hand" stands disabled, its line the reason.
+  "Nur von Hand" stands disabled, its line the reason. A tag closed with the tag above it shows
+  the switch "Abgeschlossen" on and disabled, its line "Mit dem Tag darüber abgeschlossen."
+  (Tobi, 30.11.2026): it opens with that tag or under another parent, unless it was closed
+  itself as well, and the switch follows the parent chosen in the dialog.
 
 ### System page
 

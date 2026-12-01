@@ -11,12 +11,11 @@ from lekto.core.domain.classification import (
     DOCUMENT_TYPE,
     SPACE,
     FieldCheck,
-    checks_from_json,
     field_key,
     node_reasons,
+    open_checks,
 )
 from lekto.core.domain.documents import Document, DocumentChanges
-from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import FieldDefinition
 from lekto.core.domain.ids import DocumentTypeId, FieldId, SpaceId
 from lekto.core.domain.json_value import JsonObject, JsonValue, as_list
@@ -337,12 +336,7 @@ def _suggested_here(log: Sequence[NodeRun], document: Document) -> bool:
     entry = latest_entries(log).get(Node.JUDGE)
     if entry is None:
         return False
-    try:
-        open = [
-            check for check in checks_from_json(entry.result.output.get(CHECKS)) if not check.ok
-        ]
-    except ValidationError:
-        return False
+    open = open_checks(entry.result)
     return bool(open) and all(
         check.field == SPACE and check.suggestion == str(document.space_id) for check in open
     )

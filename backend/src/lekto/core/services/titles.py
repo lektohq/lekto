@@ -8,9 +8,8 @@ without the document becoming uncertain. A title a person or a rule gave stays.
 
 from collections.abc import Sequence
 
-from lekto.core.domain.classification import CHECKS, TITLE, checks_from_json
+from lekto.core.domain.classification import TITLE, checks_of
 from lekto.core.domain.documents import Document
-from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.pipeline import Node, NodeRun, ProcessingHistory
 
 RENDERED_TITLE = "rendered_title"
@@ -27,11 +26,7 @@ def machine_title(log: Sequence[NodeRun]) -> str | None:
             return rendered
         if entry.node is not Node.FIELDS:
             continue
-        try:
-            checks = checks_from_json(entry.result.output.get(CHECKS))
-        except ValidationError:
-            continue
-        for check in checks:
+        for check in checks_of(entry.result):
             if check.field == TITLE and isinstance(check.value, str):
                 return check.value
     return None

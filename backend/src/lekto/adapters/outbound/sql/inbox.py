@@ -6,7 +6,7 @@ document is listed once per question, and every entry is sorted by its group
 (`domain.inbox.InboxGroup`) first."""
 
 from collections.abc import Collection, Sequence
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
@@ -31,13 +31,7 @@ from lekto.adapters.outbound.sql.spaces import member_space_ids
 from lekto.adapters.outbound.sql.transaction import Transaction
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import DocumentId, UserId
-from lekto.core.domain.inbox import (
-    OPEN_TABS,
-    QUESTIONS,
-    Confirmation,
-    InboxGroup,
-    InboxTab,
-)
+from lekto.core.domain.inbox import Confirmation, InboxGroup, InboxTab
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.ports.repository import InboxEntry, InboxPosition, InboxRepository
@@ -62,8 +56,7 @@ class SqlInboxRepository(InboxRepository):
         limit: int,
         grouped: bool = False,
     ) -> list[InboxEntry]:
-        conditions = _conditions(since)
-        wanted = or_(*(conditions[item] for item in OPEN_TABS)) if tab is None else conditions[tab]
+        wanted = _open() if tab is None else _conditions(since)[tab]
         criteria = [wanted, *_whose(editor)]
         id_ = _documents.c.id
         if tab is InboxTab.DONE:  # by when they left, newest first, ties by id
@@ -134,12 +127,11 @@ class SqlInboxRepository(InboxRepository):
         return {tab: int(row._mapping[tab.value]) for tab in conditions}
 
     async def count_groups(self, viewer: UserId, *, editor: UserId | None) -> dict[InboxGroup, int]:
-        conditions = _conditions(datetime.now(UTC))  # the open tabs do not depend on it
         group = _group()
         statement = (
             select(group.label("inbox_group"), func.count().label("entries"))
             .select_from(_with_questions(viewer))
-            .where(or_(*(conditions[tab] for tab in OPEN_TABS)), *_whose(editor))
+            .where(_open(), *_whose(editor))
             .group_by(group)
         )
         counts = dict.fromkeys(InboxGroup, 0)
@@ -307,40 +299,21 @@ def _grouped_rows(viewer: UserId) -> Select[Any]:
     return select(*columns, _group().label("inbox_group")).select_from(_with_questions(viewer))
 
 
-def _by_lane(*, red: Any, yellow: Any, processing: Any, new: Any) -> ColumnElement[Any]:
-    """One value for each open tab, by the document's lane (green: new)."""
+def _group() -> ColumnElement[Any]:
+    """The group of a row of `_with_questions` under the open tabs, by the document's lane: red,
+    its question (other where a yellow document names none), processing, or new (green)."""
     lane = _documents.c.lane
     return case(
-        (lane == Lane.RED.value, red),
-        (lane == Lane.YELLOW.value, yellow),
-        (lane.is_(None), processing),
-        else_=new,
-    )
-
-
-def _group() -> ColumnElement[Any]:
-    """The group of a row of `_with_questions` under the open tabs: red, its question (other
-    where a yellow document names none), processing, or new."""
-    return _by_lane(
-        red=InboxGroup.INTERVENE.value,
-        yellow=func.coalesce(_questions.c.question, InboxGroup.OTHER.value),
-        processing=InboxGroup.PROCESSING.value,
-        new=InboxGroup.NEW.value,
+        (lane == Lane.RED.value, InboxGroup.INTERVENE.value),
+        (lane == Lane.YELLOW.value, func.coalesce(_questions.c.question, InboxGroup.OTHER.value)),
+        (lane.is_(None), InboxGroup.PROCESSING.value),
+        else_=InboxGroup.NEW.value,
     )
 
 
 def _rank() -> ColumnElement[Any]:
     """The place of `_group` in the order of the groups (`InboxGroup.rank`)."""
-    return _by_lane(
-        red=InboxGroup.INTERVENE.rank,
-        yellow=case(
-            {question.value: question.rank for question in QUESTIONS},
-            value=_questions.c.question,
-            else_=InboxGroup.OTHER.rank,
-        ),
-        processing=InboxGroup.PROCESSING.rank,
-        new=InboxGroup.NEW.rank,
-    )
+    return case({group.value: group.rank for group in InboxGroup}, value=_group())
 
 
 def _left_at() -> ColumnElement[Any]:
@@ -363,6 +336,22 @@ def _new() -> ColumnElement[bool]:
     )
 
 
+def _open_conditions() -> dict[InboxTab, ColumnElement[bool]]:
+    """Each open tab as a condition on `_joined` (`domain.inbox.open_tab`)."""
+    lane = _documents.c.lane
+    return {
+        InboxTab.NEW: _new(),
+        InboxTab.REVIEW: lane == Lane.YELLOW.value,
+        InboxTab.INTERVENE: lane == Lane.RED.value,
+        InboxTab.PROCESSING: lane.is_(None),
+    }
+
+
+def _open() -> ColumnElement[bool]:
+    """Under any open tab."""
+    return or_(*_open_conditions().values())
+
+
 def _conditions(since: datetime) -> dict[InboxTab, ColumnElement[bool]]:
     """Each tab as a condition on `_joined` (`domain.inbox.inbox_state`); done from `since`."""
     lane, new_at, seen_at = _documents.c.lane, _documents.c.new_at, _seen.c.seen_at
@@ -370,10 +359,5 @@ def _conditions(since: datetime) -> dict[InboxTab, ColumnElement[bool]]:
         new_at.is_not(None), seen_at >= new_at, seen_at >= since, _seen.c.silent == false()
     )
     confirmed = and_(new_at.is_(None), _confirmations.c.confirmed_at >= since)
-    return {
-        InboxTab.NEW: _new(),
-        InboxTab.REVIEW: lane == Lane.YELLOW.value,
-        InboxTab.INTERVENE: lane == Lane.RED.value,
-        InboxTab.PROCESSING: lane.is_(None),
-        InboxTab.DONE: and_(lane == Lane.GREEN.value, or_(seen_since_new, confirmed)),
-    }
+    done = and_(lane == Lane.GREEN.value, or_(seen_since_new, confirmed))
+    return {**_open_conditions(), InboxTab.DONE: done}
