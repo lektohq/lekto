@@ -1001,7 +1001,14 @@ beside the list, under the lenses, one card (`FilterPanel`); below the desktop t
 filters' sheet.
 
 - **Period** first: its name, and what is chosen as a removable chip, else "Alle Jahre"; under
-  it the choice of the period (`PeriodFacet`).
+  it the choice of the period (`PeriodFacet`): the quick picks as toggle chips in one row of
+  three, then a bar for every year from the oldest with documents to this one, as high as its
+  share (`bg-primary/40`, the chosen ones `bg-primary`, a year without documents a line). A tap
+  chooses the year, a tap on a second year the years from the one to the other ("2017 bis
+  2026"), a tap on the chosen year lets it go; the keyboard reaches one bar and steps with the
+  arrows. Below the axis its first, middle and last year. A chosen year shows its months as
+  bars; under all "Ohne Dokumentdatum: N". On a phone two handles (`slider`, 44 px, arrows and
+  Home/End) choose the years; at both ends every year counts, the undated ones too.
 - **A row for each kind** there is something of, divided by lines: Kontakt (groups and
   contacts), Dokumenttyp (groups and types), Thema, Tags, Weitere (spaces, a field with a value,
   facts). The name (`text-sm font-medium`, one width so that the values line up), what is chosen
@@ -1660,6 +1667,9 @@ worker, and Lekto works as a website.
   - The months of a year in the period filter (`PeriodFacet`): twelve bars in one row, 26 px wide
     on a phone and 20 px wider, 48 px tall. One row shows the year at a glance; two rows of six
     would be a finger wide and lose that.
+  - The years of the period filter on a desktop (`PeriodFacet`): a bar each, 44 px tall, as narrow
+    as the archive's years leave them, so that the whole archive stands in one row. A phone has
+    no bar to tap: two handles of 44 px under the bars choose the years.
 
 ## Accessibility baseline
 

@@ -10,6 +10,7 @@ import ActiveFilters from './ActiveFilters.svelte';
 import FilterPanel from './FilterPanel.svelte';
 import PeriodFacet from './PeriodFacet.svelte';
 import { lookupOf } from '#lib/testing/master-data.ts';
+import { phone } from '#lib/phone.svelte.ts';
 
 type Facets = components['schemas']['DocumentFacetsOut'];
 
@@ -312,7 +313,31 @@ describe('FilterPanel', () => {
 		});
 		expect(within(period).getByText(m.facet_undated({ count: '2' }))).toBeTruthy();
 		// No months until a year is chosen.
-		expect(within(period).queryByRole('group')).toBeNull();
+		expect(within(period).queryByRole('group', { name: /^Months|^Monate/ })).toBeNull();
+	});
+
+	it('chooses the years from one to another with a tap on a second year', async () => {
+		const user = userEvent.setup();
+		const onchange = panel({ ...NO_FILTERS, ...yearPeriod(2025) });
+		const period = section(m.facet_period());
+		await user.click(within(period).getByRole('button', { name: /^2026/ }));
+		const span = { dateFrom: yearPeriod(2025).dateFrom, dateTo: yearPeriod(2026).dateTo };
+		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, ...span, period: null });
+	});
+
+	it('names whole years as such, and lets them go', async () => {
+		const user = userEvent.setup();
+		const span = { dateFrom: yearPeriod(2025).dateFrom, dateTo: yearPeriod(2026).dateTo };
+		const onchange = panel({ ...NO_FILTERS, ...span });
+		const period = section(m.facet_period());
+		for (const year of [/^2025/, /^2026/]) {
+			expect(within(period).getByRole('button', { name: year }).getAttribute('aria-pressed')).toBe(
+				'true'
+			);
+		}
+		const name = m.period_span({ from: '2025', to: '2026' });
+		await user.click(within(period).getByRole('button', { name: m.filter_remove({ name }) }));
+		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, period: null });
 	});
 
 	it('shows the months of a chosen year, those without documents disabled', async () => {
@@ -352,50 +377,96 @@ describe('FilterPanel', () => {
 describe('PeriodFacet', () => {
 	const years = [{ year: new Date().getFullYear() - 1, count: 3, months: [] }];
 	const last = new Date().getFullYear() - 1;
+	const span = (count: number) =>
+		Array.from({ length: count }, (_, index) => ({
+			year: new Date().getFullYear() - index,
+			count: index + 1,
+			months: []
+		}));
+	const NO_PERIOD = { dateFrom: null, dateTo: null, period: null };
 
-	it('tells a quick pick from the tile of the same days (WG-03)', async () => {
+	it('tells a quick pick from the bar of the same days (WG-03)', async () => {
 		const user = userEvent.setup();
 		const onchange = vi.fn();
 		const props = { years, undated: 0, showCounts: true, onchange };
-		// The quick pick: the chip is pressed, the tile of that year is not.
+		// The quick pick: the chip is pressed, the bar of that year is not.
 		const { unmount } = render(PeriodFacet, {
 			...props,
 			period: { ...yearPeriod(last), period: 'last_year' as const }
 		});
 		const chip = () => screen.getByRole('button', { name: m.facet_last_year() });
-		const tile = () => screen.getByRole('button', { name: new RegExp(`^${last}`) });
+		const bar = () => screen.getByRole('button', { name: new RegExp(`^${last}`) });
 		expect(chip().getAttribute('aria-pressed')).toBe('true');
-		expect(tile().getAttribute('aria-pressed')).toBe('false');
-		await user.click(tile());
+		expect(bar().getAttribute('aria-pressed')).toBe('false');
+		await user.click(bar());
 		expect(onchange).toHaveBeenLastCalledWith({ ...yearPeriod(last), period: null });
 		unmount();
-		// The tile: the other way round.
+		// The bar: the other way round.
 		render(PeriodFacet, { ...props, period: { ...yearPeriod(last), period: null } });
 		expect(chip().getAttribute('aria-pressed')).toBe('false');
-		expect(tile().getAttribute('aria-pressed')).toBe('true');
+		expect(bar().getAttribute('aria-pressed')).toBe('true');
 		await user.click(chip());
 		expect(onchange).toHaveBeenLastCalledWith({ ...yearPeriod(last), period: 'last_year' });
 	});
 
-	it('keeps the older years behind one tile, but not a single one', async () => {
+	it('stands every year from the oldest to this one in view, one stop for the keyboard', async () => {
 		const user = userEvent.setup();
-		const years = (count: number) =>
-			Array.from({ length: count }, (_, index) => ({ year: 2026 - index, count: 1, months: [] }));
-		const props = {
+		render(PeriodFacet, {
+			years: span(12).filter((_, index) => index !== 3),
 			undated: 0,
-			period: { dateFrom: null, dateTo: null, period: null },
+			period: NO_PERIOD,
 			showCounts: true,
 			onchange: vi.fn()
-		};
-		const { unmount } = render(PeriodFacet, { ...props, years: years(10) });
-		expect(screen.getByRole('button', { name: /^2017/ })).toBeTruthy();
-		unmount();
-		render(PeriodFacet, { ...props, years: years(12) });
-		expect(screen.queryByRole('button', { name: /^2017/ })).toBeNull();
-		await user.click(
-			screen.getByRole('button', { name: `${m.facet_older({ from: '2015', to: '2017' })} 3` })
+		});
+		const bars = within(screen.getByRole('group', { name: m.facet_years() })).getAllByRole(
+			'button'
 		);
-		expect(screen.getByRole('button', { name: /^2015/ })).toBeTruthy();
+		// The year without documents stands too.
+		expect(bars).toHaveLength(12);
+		const now = new Date().getFullYear();
+		expect(bars.filter((bar) => bar.tabIndex === 0).map((bar) => bar.dataset.year)).toEqual([
+			String(now)
+		]);
+		bars[11].focus();
+		await user.keyboard('{ArrowLeft}');
+		expect(document.activeElement).toBe(bars[10]);
+		await user.keyboard('{Home}');
+		expect(document.activeElement).toBe(bars[0]);
+	});
+
+	it('chooses the years with two handles on a phone, every year at both ends', async () => {
+		const user = userEvent.setup();
+		phone.override(true);
+		try {
+			const onchange = vi.fn();
+			render(PeriodFacet, {
+				years: span(5),
+				undated: 0,
+				period: NO_PERIOD,
+				showCounts: true,
+				onchange
+			});
+			const now = new Date().getFullYear();
+			const from = screen.getByRole('slider', { name: m.facet_period_from() });
+			const to = screen.getByRole('slider', { name: m.facet_period_to() });
+			expect([from.getAttribute('aria-valuenow'), to.getAttribute('aria-valuenow')]).toEqual([
+				String(now - 4),
+				String(now)
+			]);
+			from.focus();
+			await user.keyboard('{ArrowRight}');
+			expect(onchange).toHaveBeenLastCalledWith({
+				dateFrom: yearPeriod(now - 3).dateFrom,
+				dateTo: yearPeriod(now).dateTo,
+				period: null
+			});
+			// No bar to tap: a finger's handles choose.
+			expect(
+				screen.queryByRole('group', { name: m.facet_years() })?.querySelector('button[data-year]')
+			).toBeFalsy();
+		} finally {
+			phone.override(null);
+		}
 	});
 });
 

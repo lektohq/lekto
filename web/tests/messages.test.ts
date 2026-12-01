@@ -59,6 +59,7 @@ const NO_SINGULAR: ReadonlySet<string> = new Set([
 	'expected_spread',
 	'facet_month_count',
 	'facet_undated',
+	'facet_year_count',
 	'facts_more',
 	'filter_dialog_count',
 	'filters_expand_active',
