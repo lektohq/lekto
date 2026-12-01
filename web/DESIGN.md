@@ -1143,9 +1143,11 @@ closed one counts as closed.
 - **Document view:** the document's closed tags stand after its open ones, as `TagChip` with
   `closed`: the `muted` ground and text, a hairline in `border`, its icon kept, none of its
   colour; the tooltip names its path and "abgeschlossen". It can be removed, not added again.
-- **Master data:** in the tree of the Tags tab at its place, the name muted, a `Badge` `muted`
-  "Abgeschlossen" beside it and "seit 30.11.2026" below; the count of its documents stays the
-  link to the documents list filtered by it. The tag dialog closes and opens it with the switch
+- **Master data:** in the tree of the Tags tab at its place, its chip the closed `TagChip`, a
+  `Badge` `muted` "Abgeschlossen" beside it and, on a desktop, "seit 30.11.2026" after the badge
+  for a tag closed itself: muted text in the row, as its other notes ("3 darunter"), not a line
+  of its own (Tobi, 01.12.2026); the count of its documents stays the link to the documents
+  list filtered by it. The tag dialog closes and opens it with the switch
   "Abgeschlossen" (document tags only), saved with "Speichern"; while it is closed, the switch
   "Nur von Hand" stands disabled, its line the reason. A tag closed with the tag above it shows
   the switch "Abgeschlossen" on and disabled, its line "Mit dem Tag darüber abgeschlossen."
