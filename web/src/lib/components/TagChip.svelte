@@ -74,6 +74,7 @@
 		pickLabel = '',
 		expanded = false,
 		pressed,
+		disabled = false,
 		onclick,
 		title,
 		end,
@@ -92,6 +93,8 @@
 		expanded?: boolean;
 		/** A toggle: chosen or not. */
 		pressed?: boolean;
+		/** A toggle that holds nothing now: greyed, not to choose. */
+		disabled?: boolean;
 		onclick?: () => void;
 		title?: string;
 		end?: Snippet;
@@ -110,6 +113,7 @@
 	<button
 		type="button"
 		aria-pressed={pressed}
+		{disabled}
 		title={title ?? path}
 		{style}
 		class={cn(
@@ -117,7 +121,8 @@
 			chipLook(topic ? 'topic' : group ? 'group' : 'tag', tag.color, !pressed),
 			size === 'sm' ? 'h-6 px-2 text-xs' : 'h-8 px-3 text-sm',
 			'relative transition-shadow max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-1.5',
-			pressed && 'ring-2 ring-primary ring-offset-2 ring-offset-card'
+			pressed && 'ring-2 ring-primary ring-offset-2 ring-offset-card',
+			'disabled:cursor-default disabled:opacity-45'
 		)}
 		{onclick}
 	>

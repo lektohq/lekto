@@ -5,7 +5,8 @@
 	import { cn } from '#lib/utils.ts';
 
 	// A sheet from the bottom (web/DESIGN.md, "Dialogs"), built on `ui/sheet`: a choice from many
-	// on a phone, 85 % of the screen high, or the filters, as high as they need up to that (`fit`).
+	// on a phone, 85 % of the screen high, or a short sheet whose content stays (the maintenance)
+	// as high as it needs up to that (`fit`).
 	// A grab handle, then a row fixed on top with its `title` and the way out (`close`: an X,
 	// "Fertig"), then what it offers (`children`), which scrolls on its own, and `footer` fixed at
 	// the bottom. Pulled down by the handle or the title it follows the finger, and closes once it
@@ -114,7 +115,8 @@
 		{style}
 		class={cn(
 			'gap-0 overflow-hidden rounded-t-2xl p-0 text-base',
-			fit ? 'max-h-[85dvh]' : 'h-[85dvh] max-h-[85dvh]',
+			// The height in the sheet's own variant: a plain `h-*` loses to its `h-auto` there.
+			fit ? 'max-h-[85dvh]' : 'max-h-[85dvh] data-[side=bottom]:h-[85dvh]',
 			pulling && 'transition-none'
 		)}
 	>

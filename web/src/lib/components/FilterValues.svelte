@@ -1,0 +1,123 @@
+<script lang="ts" module>
+	export interface FilterValue {
+		id: string;
+		label: string;
+		/** How many documents it would add or keep; null where none is known or shown. */
+		count: number | null;
+		/** A contact (its logo or initials) or a type (its icon) at the start of the row. */
+		avatar: { contact: { name: string; logo?: { url: string } | null } } | { icon: string | null };
+		/** What it belongs to, e.g. a contact's groups. */
+		hint?: string;
+	}
+</script>
+
+<script lang="ts">
+	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
+	import FoldedGroup from '#lib/components/FoldedGroup.svelte';
+	import SearchField from '#lib/components/SearchField.svelte';
+	import TypeAvatar from '#lib/components/TypeAvatar.svelte';
+	import { ChoiceBox } from '#lib/components/ui/choice/index.ts';
+	import { formatNumber, listLocale } from '#lib/i18n.ts';
+	import { matchesWords, searchWords, toggled } from '#lib/picking.ts';
+
+	// The values of a kind of the filters in its dialog (web/DESIGN.md, "Filter bar"): a row each
+	// with its box, its avatar, its name, its count and a bar behind the row for how many it
+	// holds, most first, in two columns from `sm`. Those without documents in the choice fold
+	// away at the end (`FoldedGroup`), so that what counts stands first; a chosen one stays. A
+	// search finds every value, folded or not. Without counts (while searching by words) all
+	// stand by name. Choices apply at once.
+	let {
+		items,
+		selected,
+		onchange,
+		label,
+		searchLabel,
+		folded
+	}: {
+		items: readonly FilterValue[];
+		selected: readonly string[];
+		onchange: (next: string[]) => void;
+		/** The name of the list: "Kontakte in Versicherung". */
+		label: string;
+		searchLabel: string;
+		/** What the folded ones are, as `FoldedGroup` says it: count in words, and a hint. */
+		folded: { count: (count: number) => string; hint: string };
+	} = $props();
+
+	const id = $props.id();
+	let query = $state('');
+	let openRest = $state(false);
+
+	const sorted = $derived(
+		items.toSorted(
+			(a, b) => (b.count ?? 0) - (a.count ?? 0) || a.label.localeCompare(b.label, listLocale())
+		)
+	);
+	const words = $derived(searchWords(query));
+	const found = $derived(sorted.filter((item) => matchesWords(item.label, words)));
+	// Folded: a count of nothing, unless chosen; nothing folds while a search stands.
+	const quiet = (item: FilterValue) => item.count === 0 && !selected.includes(item.id);
+	const shown = $derived(words ? found : found.filter((item) => !quiet(item)));
+	const rest = $derived(words ? [] : found.filter(quiet));
+	const most = $derived(Math.max(1, ...items.map((item) => item.count ?? 0)));
+</script>
+
+{#snippet row(item: FilterValue)}
+	<li>
+		<label
+			class="relative flex min-h-10 cursor-pointer items-center gap-2.5 rounded-lg px-2 text-sm hover:bg-secondary max-sm:min-h-12"
+		>
+			{#if item.count}
+				<span
+					aria-hidden="true"
+					class="absolute inset-y-1 left-0 rounded-lg bg-secondary"
+					style:width={`${Math.round((item.count / most) * 100)}%`}
+				></span>
+			{/if}
+			<ChoiceBox
+				class="relative"
+				checked={selected.includes(item.id)}
+				onchange={(event) => onchange(toggled(selected, item.id, event.currentTarget.checked))}
+			/>
+			{#if 'contact' in item.avatar}
+				<ContactAvatar contact={item.avatar.contact} class="relative" />
+			{:else}
+				<TypeAvatar icon={item.avatar.icon} class="relative size-6 [&_svg]:size-3.5" />
+			{/if}
+			<span class="relative flex min-w-0 flex-1 flex-col">
+				<span class="truncate">{item.label}</span>
+				{#if item.hint}
+					<span class="truncate text-xs text-muted-foreground">{item.hint}</span>
+				{/if}
+			</span>
+			{#if item.count !== null}
+				<span class="relative shrink-0 text-xs text-muted-foreground tabular-nums">
+					{formatNumber(item.count)}
+				</span>
+			{/if}
+		</label>
+	</li>
+{/snippet}
+
+<div class="flex flex-col gap-2">
+	{#if items.length > 5}
+		<SearchField bind:value={query} label={searchLabel} />
+	{/if}
+	<div class="flex flex-col gap-1" role="group" aria-labelledby="{id}-label">
+		<span id="{id}-label" class="text-xs text-muted-foreground">{label}</span>
+		<ul class="grid gap-x-4 sm:grid-cols-2">
+			{#each shown as item (item.id)}
+				{@render row(item)}
+			{/each}
+		</ul>
+		{#if rest.length > 0}
+			<FoldedGroup bind:open={openRest} count={folded.count(rest.length)} hint={folded.hint}>
+				<ul class="grid gap-x-4 sm:grid-cols-2">
+					{#each rest as item (item.id)}
+						{@render row(item)}
+					{/each}
+				</ul>
+			</FoldedGroup>
+		{/if}
+	</div>
+</div>
