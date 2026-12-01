@@ -1109,7 +1109,9 @@ row of filters, on a desktop narrow by the title. -->
 				</IconButton>
 				<!-- Title and close stay at the top, reset and show at the bottom; between them the
 				filters scroll. -->
-				<PhoneSheet bind:open={filtersOpen} title={m.filters_title()} fit>
+				<!-- Always 85 % high: the search of the filters changes what stands in it with every
+				letter, and the sheet keeps its height meanwhile (Tobi, 01.12.2026). -->
+				<PhoneSheet bind:open={filtersOpen} title={m.filters_title()}>
 					{#snippet close()}
 						<IconButton label={m.close()} onclick={() => (filtersOpen = false)}>
 							<X aria-hidden="true" />

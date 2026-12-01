@@ -35,6 +35,15 @@ beforeEach(() => vi.useFakeTimers({ toFake: ['Date', 'performance'] }));
 afterEach(() => vi.useRealTimers());
 
 describe('PhoneSheet', () => {
+	it('stands 85 % high whatever it shows, unless it fits its content', () => {
+		// The sheet's own `data-[side=bottom]:h-auto` beat a plain `h-[85dvh]`: the filters'
+		// sheet shrank and grew with every letter of their search (Tobi, 01.12.2026).
+		const { dialog } = sheet();
+		const classes = dialog.className.split(' ');
+		expect(classes).toContain('data-[side=bottom]:h-[85dvh]');
+		expect(classes).not.toContain('data-[side=bottom]:h-auto');
+	});
+
 	it('takes the focus itself when it opens: no field, and not left behind it (WZ-02)', async () => {
 		// The focus stayed on the button behind the modal sheet: Tab went over covered buttons
 		// of the page first, and a screen reader did not start in the dialog.
