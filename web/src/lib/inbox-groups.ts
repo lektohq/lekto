@@ -35,24 +35,6 @@ export function groupTone(group: InboxGroup): 'intervene' | 'review' | 'new' | '
 	return 'review';
 }
 
-/** The question a check's field asks, as the API groups it (`domain.inbox.question_of`): a
- * custom field the fields; one no group names (the tags of an import) other. */
-export function questionOf(field: string): InboxGroup {
-	if (field.startsWith('field:')) return 'fields';
-	switch (field) {
-		case 'document_date':
-		case 'contact':
-		case 'topic':
-		case 'document_type':
-		case 'space':
-		case 'title':
-		case 'review':
-			return field;
-		default:
-			return 'other';
-	}
-}
-
 /** The entries of `items` that name a document for the first time: the Beam and the stepper
  * go through each document once, where the inbox lists one in several groups. `seen`: the
  * documents named before (on the pages loaded so far); those of `items` are added to it. */
@@ -99,7 +81,7 @@ export function waitsFor(item: InboxItem, lookup: Lookup | null): string | null 
 	if (group && group !== 'other' && groupTone(group) === 'review') {
 		const texts = item.open
 			.flatMap((node) => node.fields)
-			.filter((check) => questionOf(check.field) === group)
+			.filter((check) => check.question === group)
 			.map((check) => {
 				const text = reasonsText(check.reasons, check.reason);
 				if (!text) return null;

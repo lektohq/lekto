@@ -182,10 +182,16 @@ export function lensOf(
 type OpenNode = InboxItem['open'][number];
 type FieldCheck = OpenNode['fields'][number];
 
-/** An uncertain check of `field`, with its reason in words. */
-export function openCheck(field: string, reason: string): FieldCheck {
+/** An uncertain check of `field`, which asks `question` in the inbox, with its reason in
+ * words. */
+export function openCheck(
+	field: string,
+	question: FieldCheck['question'],
+	reason: string
+): FieldCheck {
 	return {
 		field,
+		question,
 		outcome: 'uncertain',
 		confidence: 0.4,
 		reason,

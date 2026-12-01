@@ -6,13 +6,16 @@ from uuid import UUID
 
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.adapters.inbound.rest.cursors import encode_cursor
+from lekto.adapters.inbound.rest.schemas.inbox import FieldCheckOut, Question
 from lekto.core.domain.classification import (
     Candidate,
     CandidateSource,
     FieldCheck,
     checks_to_json,
+    field_key,
 )
-from lekto.core.domain.ids import DocumentId
+from lekto.core.domain.ids import DocumentId, FieldId, new_id
+from lekto.core.domain.inbox import QUESTIONS
 from lekto.core.domain.labels import LabelCheck, LabelOutcome
 from lekto.core.domain.master_data import Contact
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
@@ -24,6 +27,25 @@ from tests.unit.adapters.rest.support import DOCUMENTS, Api, sample_file, unique
 
 PROBLEM = "application/problem+json"
 NEIGHBOUR = UUID("01999d5e-3333-7c1e-b6a3-2f4d5e6f7a8b")
+
+
+def test_a_check_names_the_question_it_asks() -> None:
+    """A check carries the inbox's question for its field (`domain.inbox.question_of`), so a
+    client groups the checks as the API groups the documents: a custom field asks the fields,
+    a field no group names (the tags) other. The API's questions are the core's, in order."""
+
+    def asked(field: str) -> str:
+        check = FieldCheck(field=field, outcome=Outcome.OK, confidence=1.0)
+        return str(FieldCheckOut.of(check).question.value)
+
+    custom = field_key(FieldId(new_id()))
+    assert [asked(field) for field in ("contact", "review", custom, "tags")] == [
+        "contact",
+        "review",
+        "fields",
+        "other",
+    ]
+    assert [question.value for question in Question] == [group.value for group in QUESTIONS]
 
 
 def uncertain(contact: Contact) -> NodeResult:
@@ -129,6 +151,8 @@ async def test_confirm_from_the_inbox(api: Api) -> None:
     (open,) = item["open"]
     assert (open["node"], open["outcome"]) == ("judge", "uncertain")
     assert [field["field"] for field in open["fields"]] == ["contact", "document_date"]
+    # Each check names the question it asks: the group the document stands in for it.
+    assert [field["question"] for field in open["fields"]] == ["contact", "document_date"]
     assert open["fields"][0]["suggestion"] == str(contact.id)
     (candidate,) = open["fields"][0]["candidates"]
     assert (candidate["label"], candidate["contradicted"]) == ("Stadtwerke", False)

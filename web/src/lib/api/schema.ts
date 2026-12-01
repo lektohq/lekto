@@ -5814,6 +5814,7 @@ export interface components {
 		 *       "field": "contact",
 		 *       "outcome": "uncertain",
 		 *       "proposed": "Stadtwerke",
+		 *       "question": "contact",
 		 *       "reason": "'Stadtwerke' does not appear in the text",
 		 *       "suggestion": "01999d5e-3333-7c1e-b6a3-2f4d5e6f7a8b"
 		 *     }
@@ -5824,6 +5825,8 @@ export interface components {
 			 * @description `contact`, `document_type`, `topic`, `tags`, `document_date`, or `field:<id>`. The topic, as the tags, is never uncertain: one not set comes as a `suggestion`.
 			 */
 			field: string;
+			/** @description The question the field asks where its check is open: the group a yellow document stands in for it in the inbox (`group` of `GET /inbox`; `document_date`, `contact`, `topic`, `document_type`, `fields`, `space`, `title`, `review`, `other`). A custom field asks `fields`, a field no group names (the tags) `other`. */
+			question: components['schemas']['Question'];
 			/** @description `ok` or `uncertain`. */
 			outcome: components['schemas']['Outcome'];
 			/**
@@ -9536,6 +9539,20 @@ export interface components {
 			/** @description `delivered`: the push service took it; `gone`: it no longer knows the device, which is forgotten; `failed`: no answer or a refusal. */
 			outcome: components['schemas']['PushOutcome'];
 		};
+		/**
+		 * Question
+		 * @enum {string}
+		 */
+		Question:
+			| 'document_date'
+			| 'contact'
+			| 'topic'
+			| 'document_type'
+			| 'fields'
+			| 'space'
+			| 'title'
+			| 'review'
+			| 'other';
 		/** QueuedOut */
 		QueuedOut: {
 			/**

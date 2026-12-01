@@ -18,6 +18,7 @@ from lekto.core.domain.inbox import (
     Done,
     InboxGroup,
     InboxTab,
+    question_of,
 )
 from lekto.core.domain.labels import LABEL_LINES, LabelCheck, LabelOutcome
 from lekto.core.domain.locations import Box, Location
@@ -35,6 +36,11 @@ ResumeNode = StrEnum(  # type: ignore[misc]
 )
 """Nodes processing can resume with after a confirmation (`documents.RESUMABLE_NODES`)."""
 
+
+Question = StrEnum(  # type: ignore[misc]
+    "Question", {question.name: question.value for question in QUESTIONS}
+)
+"""The questions a yellow document leaves open (`inbox.QUESTIONS`): what a check can ask."""
 
 QUESTIONS_LISTED = ", ".join(f"`{question.value}`" for question in QUESTIONS)
 """The questions of a yellow document in their order, for the texts of the API."""
@@ -200,6 +206,7 @@ class FieldCheckOut(BaseModel):
             "examples": [
                 {
                     "field": "contact",
+                    "question": "contact",
                     "outcome": "uncertain",
                     "confidence": 0.5,
                     "reason": "'Stadtwerke' does not appear in the text",
@@ -217,6 +224,13 @@ class FieldCheckOut(BaseModel):
         description=(
             "`contact`, `document_type`, `topic`, `tags`, `document_date`, or `field:<id>`. The "
             "topic, as the tags, is never uncertain: one not set comes as a `suggestion`."
+        )
+    )
+    question: Question = Field(
+        description=(
+            "The question the field asks where its check is open: the group a yellow document "
+            f"stands in for it in the inbox (`group` of `GET /inbox`; {QUESTIONS_LISTED}). A "
+            "custom field asks `fields`, a field no group names (the tags) `other`."
         )
     )
     outcome: Outcome = Field(description="`ok` or `uncertain`.")
@@ -296,6 +310,7 @@ class FieldCheckOut(BaseModel):
     def of(cls, check: FieldCheck) -> FieldCheckOut:
         return cls(
             field=check.field,
+            question=Question(question_of(check.field).value),
             outcome=check.outcome,
             confidence=round(check.confidence, 4),
             reason=check.reason,

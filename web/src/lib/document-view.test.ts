@@ -32,6 +32,7 @@ import {
 function check(field: string, changes: Partial<Check> = {}): Check {
 	return {
 		field,
+		question: 'other',
 		outcome: 'ok',
 		confidence: 1,
 		reason: null,
