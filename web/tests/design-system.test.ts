@@ -109,6 +109,7 @@ const DOCUMENT_LINK = /documentHref\(|inboxDocument\(|BASE\}\/documents\/(?:\{|\
  * guide shows it. One of a few, always one, is `Segmented`. */
 const TOGGLE_CHIPS = new Set([
 	'/src/lib/components/FacetChips.svelte',
+	'/src/lib/components/FilterPanel.svelte',
 	'/src/lib/components/PeriodFacet.svelte',
 	'/src/lib/components/system/AutomationTab.svelte',
 	'/src/routes/(app)/dev/components/+page.svelte'

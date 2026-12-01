@@ -639,6 +639,7 @@
 	"filter_search_results": "Treffer",
 	"filter_search_none": "Kein Filter passt zu „{words}“.",
 	"filter_search_chosen": "gewählt",
+	"filter_suggestions": "Häufig in dieser Auswahl",
 	"facet_fields": "Felder",
 	"filters_shown_of": "{shown} von {total} Dokumenten",
 	"filters_show_all": "Ergebnisse anzeigen",

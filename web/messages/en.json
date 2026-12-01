@@ -639,6 +639,7 @@
 	"filter_search_results": "Matches",
 	"filter_search_none": "No filter matches “{words}”.",
 	"filter_search_chosen": "chosen",
+	"filter_suggestions": "Frequent in this choice",
 	"facet_fields": "Fields",
 	"filters_shown_of": "{shown} of {total} documents",
 	"filters_show_all": "Show results",

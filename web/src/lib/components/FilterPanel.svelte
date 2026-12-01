@@ -202,6 +202,91 @@
 			.join(', ')
 	);
 
+	// "Häufig in dieser Auswahl": the most frequent values that narrow the choice further, of
+	// the kinds where nothing is chosen yet (one of the chosen must match there, a second one
+	// would widen it) and of the tags (all must match); two of each, the four with most.
+	interface Suggestion {
+		key: string;
+		count: number;
+		label: string;
+		take: Partial<Filters>;
+		contact?: (typeof lookup.contacts)[number];
+		icon?: string | null;
+		tag?: (typeof lookup.tags)[number];
+		look?: 'topic' | 'tag';
+	}
+	const suggestions = $derived.by((): Suggestion[] => {
+		if (!counting || !facets) return [];
+		const total = facets.total;
+		const narrows = (count: number | null | undefined) =>
+			count !== null && count !== undefined && count > 0 && count < total;
+		const top = <T extends { count: number }>(entries: T[], limit: number) =>
+			entries
+				.filter((entry) => narrows(entry.count))
+				.toSorted((a, b) => b.count - a.count)
+				.slice(0, limit);
+		const found: Suggestion[] = [];
+		if (filters.contacts.length === 0) {
+			found.push(
+				...top(
+					contacts.map((value) => ({ ...value, count: value.count ?? 0 })),
+					2
+				).map((value) => ({
+					key: `contact:${value.id}`,
+					count: value.count,
+					label: value.label,
+					take: { contacts: [value.id] },
+					contact: lookup.contacts.find((entry) => entry.id === value.id)
+				}))
+			);
+		}
+		if (filters.types.length === 0) {
+			found.push(
+				...top(
+					types.map((value) => ({ ...value, count: value.count ?? 0 })),
+					2
+				).map((value) => ({
+					key: `type:${value.id}`,
+					count: value.count,
+					label: value.label,
+					take: { types: [value.id] },
+					icon: 'icon' in value.avatar ? value.avatar.icon : null
+				}))
+			);
+		}
+		if (filters.topics.length === 0) {
+			found.push(
+				...top(
+					topics.map((chip) => ({ ...chip, count: chip.count ?? 0 })),
+					1
+				).map((chip) => ({
+					key: `topic:${chip.id}`,
+					count: chip.count,
+					label: chip.label,
+					take: { topics: [chip.id] },
+					tag: tagById.get(chip.id),
+					look: 'topic' as const
+				}))
+			);
+		}
+		found.push(
+			...top(
+				tags
+					.filter((chip) => !filters.tags.includes(chip.id))
+					.map((chip) => ({ ...chip, count: chip.count ?? 0 })),
+				2
+			).map((chip) => ({
+				key: `tag:${chip.id}`,
+				count: chip.count,
+				label: chip.label,
+				take: { tags: [...filters.tags, chip.id] },
+				tag: tagById.get(chip.id),
+				look: 'tag' as const
+			}))
+		);
+		return found.toSorted((a, b) => b.count - a.count).slice(0, 4);
+	});
+
 	let dialogOpen = $state(false);
 	let kind = $state<Kind>('contact');
 	function openKind(next: Kind) {
@@ -298,6 +383,51 @@
 				</IconButton>
 			</div>
 		{/each}
+		{#if suggestions.length > 0}
+			<div
+				class="flex flex-col gap-2 border-t px-3.5 pt-2.5 pb-3"
+				role="group"
+				aria-labelledby="{id}-often"
+			>
+				<span id="{id}-often" class="text-xs text-muted-foreground">{m.filter_suggestions()}</span>
+				<div class="flex flex-wrap gap-1.5 max-sm:gap-y-3">
+					{#each suggestions as suggestion (suggestion.key)}
+						{#if suggestion.tag}
+							<TagChip
+								tag={suggestion.tag}
+								topic={suggestion.look === 'topic'}
+								{size}
+								pressed={false}
+								onclick={() => set(suggestion.take)}
+							>
+								{#snippet end()}
+									<span class="shrink-0 tabular-nums opacity-70">
+										{formatNumber(suggestion.count)}
+									</span>
+								{/snippet}
+							</TagChip>
+						{:else}
+							<Chip {size} pressed={false} onclick={() => set(suggestion.take)}>
+								{#snippet icon()}
+									{#if suggestion.contact}
+										<ContactAvatar contact={suggestion.contact} size="xs" class="-ml-1" />
+									{:else}
+										<TypeIcon
+											icon={suggestion.icon}
+											class="size-3.5 shrink-0 text-muted-foreground"
+										/>
+									{/if}
+								{/snippet}
+								{suggestion.label}
+								<span class="tabular-nums opacity-70">
+									{formatNumber(suggestion.count)}
+								</span>
+							</Chip>
+						{/if}
+					{/each}
+				</div>
+			</div>
+		{/if}
 	{/if}
 
 	{#if footer}

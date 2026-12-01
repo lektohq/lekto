@@ -398,7 +398,8 @@ belong to the tags: a mark of another kind is a `Badge`. What a signal said abou
 `neutral` where the signal was not sure (Tobi, 09.11.2026). A count that is no state (the facts
 of a document) is a text link, not a pill in a lane's tone. All chips
 are pills, topics included. The field a chip stands in names its kind. `TagChips`, `GroupChips`,
-`FacetChips` and `ChipInput` render `Chip` or `TagChip`. A filter's value (`FacetChips`) is a toggle (`pressed`):
+`FacetChips` and `ChipInput` render `Chip` or `TagChip`; a chip of a contact carries its
+`ContactAvatar` (`xs`) in the place of the icon (the filter bar). A filter's value (`FacetChips`) is a toggle (`pressed`):
 a plain one a `Chip`, a tag, topic or group a `TagChip` in its colour, chosen with a 2 px ring of
 `primary` around it (its colour stays readable) and a bolder name; 24 px (`sm`) on a desktop,
 32 px (`md`) with a finger's 44 px on a phone, the rows `gap-y-3` apart (Tobi, 09.11.2026). One
@@ -1035,6 +1036,12 @@ filters' sheet.
   columns from `sm`; those without documents in the choice folded at the end (`FoldedGroup`).
   Topics and tags as `FacetChips`; the rest: spaces, field (`Select`), facts (`FactFilter`).
   Choices apply at once; "Auswahl leeren" lets go of the kind, "Fertig" closes.
+- **"Häufig in dieser Auswahl"** under the rows, while counts are known: the most frequent
+  values that narrow the choice further, the four with most of two contacts and two types
+  (only while none of their kind is chosen: one of the chosen must match, a second would widen
+  it), one topic (likewise) and two tags (all must match). Filter toggles as in `FacetChips`,
+  off; a tap chooses the value, which then stands in its row. A contact's chip carries its
+  `ContactAvatar` (`xs`) in the place of the icon, a type's its icon.
 - **The foot:** how many documents the filters leave of all ("123 von 12.345 Dokumenten";
   unfiltered "Dokumente: 12.345") and "Zurücksetzen" (`ghost`, disabled while nothing is chosen).
   The sheet of a phone has its own foot instead.

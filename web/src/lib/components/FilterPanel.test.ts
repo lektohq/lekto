@@ -299,6 +299,38 @@ describe('FilterPanel', () => {
 		expect(screen.queryByRole('button', { name: m.filters_reset() })).toBeNull();
 	});
 
+	it('suggests the most frequent values that narrow the choice, as filter toggles', async () => {
+		const user = userEvent.setup();
+		const onchange = panel();
+		const often = screen.getByRole('group', { name: m.filter_suggestions() });
+		const chips = within(often).getAllByRole('button');
+		expect(chips.map((chip) => chip.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+			'Rechnung 9',
+			'N Nord 5',
+			'Steuer 4',
+			'S Süd 3'
+		]);
+		expect(chips.every((chip) => chip.getAttribute('aria-pressed') === 'false')).toBe(true);
+		await user.click(chips[1]);
+		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, contacts: ['nord'] });
+	});
+
+	it('suggests no second value of a kind where one must match, nor while searching', () => {
+		const { unmount } = render(FilterPanel, {
+			filters: { ...NO_FILTERS, contacts: ['nord'], types: ['k1'] },
+			lookup,
+			facets,
+			showCounts: true,
+			onchange: vi.fn()
+		});
+		const often = screen.getByRole('group', { name: m.filter_suggestions() });
+		expect(within(often).queryByRole('button', { name: /Süd/ })).toBeNull();
+		expect(within(often).queryByRole('button', { name: /Rechnung/ })).toBeNull();
+		unmount();
+		panel(NO_FILTERS, false);
+		expect(screen.queryByRole('group', { name: m.filter_suggestions() })).toBeNull();
+	});
+
 	it('chooses a year, a quick period, or a month of the chosen year', async () => {
 		const user = userEvent.setup();
 		const onchange = panel();
