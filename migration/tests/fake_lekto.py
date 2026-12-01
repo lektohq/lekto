@@ -311,8 +311,9 @@ class FakeLekto:
             )
         if path == "/tags":
             shown = {"assignment": "manual", "shown": True, "icon": None, "color": None}
+            open_ = {"closed_at": None, "closed": False}
             tag = {"scope": "document", "parent_id": None, "path": [item["name"]]} | item
-            return _fit(TagOut, made | shown | tag)
+            return _fit(TagOut, made | shown | open_ | tag)
         if path == "/fields":
             defaults: dict[str, Any] = {
                 "key": re.sub(r"\W+", "_", item["name"].lower()),
