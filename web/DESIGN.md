@@ -351,8 +351,8 @@ divider.
 - **One height** (Tobi, 03.11.2026): every field is 44 px high (`FIELD_HEIGHT`), in a row of
   fields too (a rule's conditions and actions, an identifier opened in its list, a space member's
   role), and a `TagPicker` or `ChipInput` with one line of chips is as high. Only the narrow filter
-  panel and the lens editor beside it (`FilterPanel`, `FactFilter`, `LensEditor`, the search of a
-  facet as `SearchField size="sm"`) have fields of 36 px (`h-9`). `design-system.test.ts` allows no other height on a field, also through
+  bar and the lens editor beside it (`FilterPanel`, `FactFilter`, `LensEditor`) have fields of
+  36 px (`h-9`). `design-system.test.ts` allows no other height on a field, also through
   `class={…}`; a raw `<input>` with a type (the colour well of `ColorPicker`) takes `h-11` by
   hand.
 
@@ -401,7 +401,9 @@ are pills, topics included. The field a chip stands in names its kind. `TagChips
 `FacetChips` and `ChipInput` render `Chip` or `TagChip`. A filter's value (`FacetChips`) is a toggle (`pressed`):
 a plain one a `Chip`, a tag, topic or group a `TagChip` in its colour, chosen with a 2 px ring of
 `primary` around it (its colour stays readable) and a bolder name; 24 px (`sm`) on a desktop,
-32 px (`md`) with a finger's 44 px on a phone, the rows `gap-y-3` apart (Tobi, 09.11.2026).
+32 px (`md`) with a finger's 44 px on a phone, the rows `gap-y-3` apart (Tobi, 09.11.2026). One
+that holds no documents in the choice stays where it stands, greyed and not to choose
+(`disabled`), so that nothing moves ("Steady layout"; Tobi, 01.12.2026).
 
 ### Stepper
 
@@ -691,8 +693,9 @@ line (`border-t`), then one `button` the width of the card, at least 44 px: a `C
 (`muted-foreground`) turned down when open (`motion-safe`), the count in words (`text-sm
 font-medium`) and below it what they are (`text-xs text-muted-foreground`); `aria-expanded` and
 `aria-controls`. Closed at first; opened, it stays open while the page shows the same thing. The
-rows inside look as elsewhere in the card, indented to the text of the button (`pl-6`). A whole
-card that folds is `FilterSection`.
+rows inside look as elsewhere in the card, indented to the text of the button (`pl-6`). In a
+filter's dialog the values without documents in the choice fold away so ("3 weitere Kontakte",
+"ohne Dokumente in dieser Auswahl"); a search finds them unfolded.
 
 **The first ones of a long group** (the facts, Tobi 22.11.2026): a group of rows in a card that
 can grow to hundreds (the identifiers and numbers of a long bank statement) shows its first 20.
@@ -753,15 +756,15 @@ list pages the same way (see [Lists](#lists)).
 
 ### Dialogs, sheets, editors
 
-| Need                                                                                             | Component                                                                              | Desktop                          | Phone                                                                                                                                           |
-| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ask before a destructive action                                                                  | `ConfirmDialog` (alert dialog)                                                         | centred, `size="md"`             | centred with gutter                                                                                                                             |
-| A short form (space, token, code, move, reprocess, new user)                                     | `FormDialog`                                                                           | centred, `size` `sm`/`md`/`lg`   | full screen with the editor bar                                                                                                                 |
-| An editor of master data, lenses, a mailbox                                                      | `EditorShell`                                                                          | dialog with sticky head and foot | full screen with the editor bar                                                                                                                 |
-| A secret shown once                                                                              | `SecretDialog`                                                                         | centred, `size="md"`             | centred with gutter                                                                                                                             |
-| A choice from many (tags, facets, topic; contact, type; a document to relate, a field to assign) | `TagPickerDialog`, `PickerShell` (`SearchSelect`, `ReferencePicker`, `AssignmentList`) | dialog or popover                | sheet from the bottom (`PhoneSheet`; `SearchSelect`: see [Fields](#fields))                                                                     |
-| Filters                                                                                          | sidebar                                                                                | sidebar                          | sheet from the bottom (`PhoneSheet` with `fit`), title and close fixed on top, "Zurücksetzen" and "Ergebnisse anzeigen (N)" fixed at the bottom |
-| A document's pages without leaving the place                                                     | `Beam`                                                                                 | sheet from the right, 640 px     | full screen                                                                                                                                     |
+| Need                                                                                             | Component                                                                              | Desktop                          | Phone                                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ask before a destructive action                                                                  | `ConfirmDialog` (alert dialog)                                                         | centred, `size="md"`             | centred with gutter                                                                                                                                                        |
+| A short form (space, token, code, move, reprocess, new user)                                     | `FormDialog`                                                                           | centred, `size` `sm`/`md`/`lg`   | full screen with the editor bar                                                                                                                                            |
+| An editor of master data, lenses, a mailbox                                                      | `EditorShell`                                                                          | dialog with sticky head and foot | full screen with the editor bar                                                                                                                                            |
+| A secret shown once                                                                              | `SecretDialog`                                                                         | centred, `size="md"`             | centred with gutter                                                                                                                                                        |
+| A choice from many (tags, facets, topic; contact, type; a document to relate, a field to assign) | `TagPickerDialog`, `PickerShell` (`SearchSelect`, `ReferencePicker`, `AssignmentList`) | dialog or popover                | sheet from the bottom (`PhoneSheet`; `SearchSelect`: see [Fields](#fields))                                                                                                |
+| Filters                                                                                          | `FilterPanel` ([Filter bar](#filter-bar)); every value of a kind `FilterDialog`        | sidebar; the dialog `size="lg"`  | sheet from the bottom (`PhoneSheet` with `fit`), title and close fixed on top, "Zurücksetzen" and "Ergebnisse anzeigen (N)" fixed at the bottom; the dialog a `PhoneSheet` |
+| A document's pages without leaving the place                                                     | `Beam`                                                                                 | sheet from the right, 640 px     | full screen                                                                                                                                                                |
 
 - **Scrolling:** a dialog's body scrolls in an area as wide as the dialog, with its own padding,
   so the scrollbar stands at the dialog's edge, never over a field; title, parts and footer stay
@@ -991,11 +994,40 @@ stands above it (`relative z-10`).
 "Kennungen" (the suggestions alone, no to-do; #215) is a tile for admins, also with none ("0
 vorgeschlagen", like "0 offen"; Tobi, 12.11.2026). The page asks for its counts.
 
+### Filter bar
+
+The filters of the documents (Tobi, 01.12.2026, after a mock with the data of a real instance):
+beside the list, under the lenses, one card (`FilterPanel`); below the desktop the same in the
+filters' sheet.
+
+- **Period** first: its name, and what is chosen as a removable chip, else "Alle Jahre"; under
+  it the choice of the period (`PeriodFacet`).
+- **A row for each kind** there is something of, divided by lines: Kontakt (groups and
+  contacts), Dokumenttyp (groups and types), Thema, Tags, Weitere (spaces, a field with a value,
+  facts). The name (`text-sm font-medium`, one width so that the values line up), what is chosen
+  as the chips that let it go (a tag, topic or group its `TagChip`, a contact a `selected` chip
+  with its `ContactAvatar`, a type with its icon, the rest `selected`), else "Alle" (the rest:
+  what it holds, "Fakten"), and at the end a "›" (`IconButton`, `ghost`) that opens every value
+  of the kind.
+- **The dialog of a kind** (`FilterDialog`, `size="lg"`; on a phone a `PhoneSheet`): its title
+  the kind, under it how many documents the choice leaves ("Dokumente in dieser Auswahl: 123",
+  none while searching by words). Groups as `FacetChips`; contacts and types as rows
+  (`FilterValues`): box, avatar (`ContactAvatar`, `TypeAvatar`), name with its groups below,
+  count, and behind the row a bar (`bg-secondary`) as long as its share; most first, in two
+  columns from `sm`; those without documents in the choice folded at the end (`FoldedGroup`).
+  Topics and tags as `FacetChips`; the rest: spaces, field (`Select`), facts (`FactFilter`).
+  Choices apply at once; "Auswahl leeren" lets go of the kind, "Fertig" closes.
+- **The foot:** how many documents the filters leave of all ("123 von 12.345 Dokumenten";
+  unfiltered "Dokumente: 12.345") and "Zurücksetzen" (`ghost`, disabled while nothing is chosen).
+  The sheet of a phone has its own foot instead.
+- The chips above the list show what is chosen only where the bar does not stand beside it
+  (collapsed, below the desktop); a selection's chip always.
+
 ### Lenses
 
-`Lenses` lists the user's lenses as links, "Alle Dokumente" first: beside the documents' filters
-a card under the eyebrow "LENSES" (`list`), on the phone and with the filters collapsed a row
-of chips (`chips`). On a desktop a count in `text-xs text-muted-foreground tabular-nums` stands
+`Lenses` lists the user's lenses as links, "Alle Dokumente" first: above the documents' filters
+a navigation without a card under the eyebrow "LENSES" (`list`; Tobi, 01.12.2026), on the phone
+and with the filters collapsed a row of chips (`chips`). On a desktop a count in `text-xs text-muted-foreground tabular-nums` stands
 beside each name, "Alle Dokumente" counted too: counted with the list, again on events and on a
 switch of the scope (Tobi, 28.10.2026). The chips show none.
 
@@ -1771,20 +1803,20 @@ it off ("von John über Token „Claude“"). Guard: `src/lib/via-token.test.ts`
 
 Allowed outside the token rules, each for a stated reason:
 
-| Where                                                                                                                                                                                                        | What                                                 | Why                                                                                                                                                                                           |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PageViewer`, `DocumentThumb`, `CodeThumb`, `ContactAvatar`, `TotpCard`                                                                                                                                      | `bg-white`                                           | Paper, logos and the QR code are drawn for white                                                                                                                                              |
-| Overlays of `ui/dialog`, `ui/alert-dialog`, `ui/sheet`                                                                                                                                                       | `bg-black/*`                                         | The dimmed page behind a dialog, as shadcn draws it                                                                                                                                           |
-| The sign-in page, the error page                                                                                                                                                                             | a font size beyond the scale                         | The wordmark scales with its font size                                                                                                                                                        |
-| The sign-in page                                                                                                                                                                                             | taller fields                                        | Alone on the page; the code to type in large digits                                                                                                                                           |
-| `DocumentFiles`                                                                                                                                                                                              | `hsl()` from data                                    | The fingerprint colour comes from the file's hash                                                                                                                                             |
-| `ColorPicker`, `lib/colors.ts`, `lib/theme-color.ts`                                                                                                                                                         | a colour as a value                                  | A tag's own colour is data: the picker starts at one, and its contrast is computed against the themes' grounds; the browser's bars take no token (`tests/app.test.ts` holds them to `--card`) |
-| `PageViewer`, `PageImages`, `CodeThumb`, `ProcessingBand`, `ProcessingGraph`, `StepDetails`, `DocumentFiles`, `PeriodFacet`, `StreamView`, `AutomationTab`, `ClassifierTab`, `SearchTab`, the documents page | `style=` and `style:` with computed sizes and places | They come from data (zoom, durations, bars, columns) or are measured (the sticky bars of the list)                                                                                            |
-| `ColorPicker`, `TagsPanel`, `TagPickerList`, `DocumentFiles`, the documents page                                                                                                                             | `style=` that sets a custom property                 | A value from data that a class reads (`--depth`, `--steps`, `--chip-bg` from a token)                                                                                                         |
-| `lib/templates/codemirror.ts`                                                                                                                                                                                | its own theme                                        | The editor sits in a shadow root that the page's styles do not reach                                                                                                                          |
-| `.lc-tooltip-*` in `app.css`                                                                                                                                                                                 | LayerChart override                                  | The library's tooltip ground is otherwise transparent                                                                                                                                         |
-| `ui/*`                                                                                                                                                                                                       | shadcn internals (`data-[…]` variants)               | Primitives; their look follows this document                                                                                                                                                  |
-| `FilterSection`, `Lenses`, `SelectionBar`                                                                                                                                                                    | `Card size="flush"` with side padding                | Their rows or buttons pad themselves top and bottom; only the sides are the frame's                                                                                                           |
+| Where                                                                                                                                                                                                                        | What                                                 | Why                                                                                                                                                                                           |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PageViewer`, `DocumentThumb`, `CodeThumb`, `ContactAvatar`, `TotpCard`                                                                                                                                                      | `bg-white`                                           | Paper, logos and the QR code are drawn for white                                                                                                                                              |
+| Overlays of `ui/dialog`, `ui/alert-dialog`, `ui/sheet`                                                                                                                                                                       | `bg-black/*`                                         | The dimmed page behind a dialog, as shadcn draws it                                                                                                                                           |
+| The sign-in page, the error page                                                                                                                                                                                             | a font size beyond the scale                         | The wordmark scales with its font size                                                                                                                                                        |
+| The sign-in page                                                                                                                                                                                                             | taller fields                                        | Alone on the page; the code to type in large digits                                                                                                                                           |
+| `DocumentFiles`                                                                                                                                                                                                              | `hsl()` from data                                    | The fingerprint colour comes from the file's hash                                                                                                                                             |
+| `ColorPicker`, `lib/colors.ts`, `lib/theme-color.ts`                                                                                                                                                                         | a colour as a value                                  | A tag's own colour is data: the picker starts at one, and its contrast is computed against the themes' grounds; the browser's bars take no token (`tests/app.test.ts` holds them to `--card`) |
+| `PageViewer`, `PageImages`, `CodeThumb`, `ProcessingBand`, `ProcessingGraph`, `StepDetails`, `DocumentFiles`, `PeriodFacet`, `FilterValues`, `StreamView`, `AutomationTab`, `ClassifierTab`, `SearchTab`, the documents page | `style=` and `style:` with computed sizes and places | They come from data (zoom, durations, bars, columns) or are measured (the sticky bars of the list)                                                                                            |
+| `ColorPicker`, `TagsPanel`, `TagPickerList`, `DocumentFiles`, the documents page                                                                                                                                             | `style=` that sets a custom property                 | A value from data that a class reads (`--depth`, `--steps`, `--chip-bg` from a token)                                                                                                         |
+| `lib/templates/codemirror.ts`                                                                                                                                                                                                | its own theme                                        | The editor sits in a shadow root that the page's styles do not reach                                                                                                                          |
+| `.lc-tooltip-*` in `app.css`                                                                                                                                                                                                 | LayerChart override                                  | The library's tooltip ground is otherwise transparent                                                                                                                                         |
+| `ui/*`                                                                                                                                                                                                                       | shadcn internals (`data-[…]` variants)               | Primitives; their look follows this document                                                                                                                                                  |
+| `SelectionBar`                                                                                                                                                                                                               | `Card size="flush"` with side padding                | Their rows or buttons pad themselves top and bottom; only the sides are the frame's                                                                                                           |
 
 A new exception needs a row here and, where a guard test would refuse it, its entry in
 `tests/design-system.test.ts` (`EXCEPTIONS`). The theme of CodeMirror and the override of

@@ -272,6 +272,10 @@
 		if (lens && lens.id !== shownLens) layout = lens.layout;
 		shownLens = lens?.id ?? null;
 	});
+	// The filter bar stands beside the list (a desktop, not collapsed): it shows the chosen
+	// values, the chips above the list need not.
+	const barBeside = $derived(desktop.current && !collapsed);
+	const chipsAbove = $derived(isFiltered(filters) && !barBeside);
 	const activeFilters = $derived(
 		filters.contacts.length +
 			filters.types.length +
@@ -915,9 +919,18 @@ row of filters, on a desktop narrow by the title. -->
 	/>
 {/snippet}
 
-{#snippet filterPanel()}
+{#snippet filterPanel(footer: boolean)}
 	{#if lookup}
-		<FilterPanel {filters} {lookup} {facets} showCounts={!searching} onchange={change} />
+		<FilterPanel
+			{filters}
+			{lookup}
+			{facets}
+			showCounts={!searching}
+			onchange={change}
+			shown={shownCount}
+			total={lensCounts.all ?? null}
+			{footer}
+		/>
 	{/if}
 {/snippet}
 
@@ -1039,10 +1052,10 @@ row of filters, on a desktop narrow by the title. -->
 		{#if !collapsed}
 			<aside id={asideId} class="hidden w-72 shrink-0 lg:block" aria-label={m.filters_title()}>
 				<div
-					class="sticky top-20 flex max-h-[calc(100dvh-6rem)] flex-col gap-2 overflow-y-auto pr-1 pb-4"
+					class="sticky top-20 flex max-h-[calc(100dvh-6rem)] flex-col gap-4 overflow-y-auto pr-1 pb-4"
 				>
 					{@render lensLinks('list')}
-					{@render filterPanel()}
+					{@render filterPanel(true)}
 				</div>
 			</aside>
 		{/if}
@@ -1089,7 +1102,7 @@ row of filters, on a desktop narrow by the title. -->
 						</IconButton>
 					{/snippet}
 					<div class="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t p-4">
-						{@render filterPanel()}
+						{@render filterPanel(false)}
 					</div>
 					{#snippet footer()}
 						<Button
@@ -1140,11 +1153,12 @@ row of filters, on a desktop narrow by the title. -->
 				</DropdownMenu.Root>
 			</div>
 			<!-- Empty without filters, words or changes: then it takes no room, and on a desktop
-			the list stands level with the lenses. -->
+			the list stands level with the lenses. The filter bar beside the list shows the chosen
+			values itself; above the list they stand where it does not (collapsed, narrower). -->
 			<div
 				class={[
 					'flex flex-col gap-3 max-lg:-mt-3',
-					!(changed || isFiltered(filters) || selected.length > 0 || lookupError) && 'hidden'
+					!(changed || chipsAbove || selected.length > 0 || lookupError) && 'hidden'
 				]}
 			>
 				{#if lens && changed}
@@ -1163,6 +1177,7 @@ row of filters, on a desktop narrow by the title. -->
 						onchange={change}
 						selection={selected.length}
 						onclearselection={clearSelection}
+						values={!barBeside}
 					/>
 				{:else if lookupError}
 					<LoadProblem problem={lookupError} onretry={() => void pageLookup.load()} />

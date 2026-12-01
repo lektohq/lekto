@@ -4,7 +4,6 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import type { Lens } from '#lib/lenses.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import * as Card from '#lib/components/ui/card/index.ts';
 	import Eyebrow from '#lib/components/page/Eyebrow.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import AlertDot from '#lib/components/AlertDot.svelte';
@@ -12,7 +11,9 @@
 	import { formatNumber } from '#lib/i18n.ts';
 
 	// The user's lenses as links: all documents first, then each lens, each with how many
-	// documents it shows (`counts`, Tobi 28.10.2026); `onadd` offers a new one from the filters. Beside the list a card (`list`), on a phone a row of chips (`chips`).
+	// documents it shows (`counts`, Tobi 28.10.2026); `onadd` offers a new one from the filters.
+	// Above the filters beside the list a navigation without a card (`list`; web/DESIGN.md,
+	// "Lenses"), on a phone a row of chips (`chips`).
 	let {
 		lenses,
 		active,
@@ -44,15 +45,15 @@
 </script>
 
 {#if variant === 'list'}
-	<Card.Root as="section" size="flush" class="px-2 pb-2" aria-labelledby="{id}-title">
-		<div class="flex h-10 items-center gap-2 px-1">
+	<nav class="flex flex-col gap-0.5" aria-labelledby="{id}-title">
+		<div class="flex h-9 items-center gap-2 pl-2.5">
 			<Eyebrow as="h2" id="{id}-title" class="m-0 flex-1 tracking-wider">
 				{m.lens_title()}
 			</Eyebrow>
 			{#if onadd}
 				<IconButton
 					label={m.lens_new()}
-					variant="outline"
+					variant="ghost"
 					size="sm"
 					class="text-brand"
 					onclick={onadd}
@@ -61,7 +62,7 @@
 				</IconButton>
 			{/if}
 		</div>
-		<ul class="flex flex-col">
+		<ul class="flex flex-col gap-0.5">
 			{#each entries as entry (entry.id)}
 				{@const current = entry.id === active}
 				<li>
@@ -69,7 +70,7 @@
 						href={entry.href}
 						aria-current={current ? 'page' : undefined}
 						class={[
-							'flex h-9 items-center gap-2.5 rounded-lg px-2 text-sm hover:bg-secondary',
+							'flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm hover:bg-secondary',
 							current && 'bg-secondary font-medium'
 						]}
 					>
@@ -97,7 +98,7 @@
 				</li>
 			{/each}
 		</ul>
-	</Card.Root>
+	</nav>
 {:else}
 	<nav class="-mx-4 -my-1.5 flex gap-1.5 overflow-x-auto px-4 py-1.5" aria-label={m.lens_title()}>
 		{#each entries as entry (entry.id)}

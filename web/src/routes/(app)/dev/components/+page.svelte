@@ -43,7 +43,6 @@
 	import ChangePreview from '#lib/components/document/ChangePreview.svelte';
 	import DocumentRow from '#lib/components/DocumentRow.svelte';
 	import EditorShell from '#lib/components/EditorShell.svelte';
-	import FilterSection from '#lib/components/FilterSection.svelte';
 	import HintLabel from '#lib/components/HintLabel.svelte';
 	import IconPicker from '#lib/components/IconPicker.svelte';
 	import PeriodInput from '#lib/components/PeriodInput.svelte';
@@ -59,6 +58,8 @@
 	import DateInput from '#lib/components/DateInput.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import FoldedGroup from '#lib/components/FoldedGroup.svelte';
+	import FilterDialog from '#lib/components/FilterDialog.svelte';
+	import FilterValues from '#lib/components/FilterValues.svelte';
 	import FormDialog from '#lib/components/FormDialog.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import IdentifiersEditor from '#lib/components/IdentifiersEditor.svelte';
@@ -199,6 +200,30 @@
 		{ name: 'Kontoauszug', icon: 'receipt', count: 48, contact: false },
 		{ name: 'Garantieschein', icon: null, count: 3, contact: false }
 	];
+	// The values of a filter's dialog: most first, the one without documents folded.
+	const FILTER_VALUES = [
+		{
+			id: 'f1',
+			label: 'Stadtwerke Musterstadt',
+			count: 12,
+			avatar: { contact: { name: 'Stadtwerke Musterstadt' } }
+		},
+		{
+			id: 'f2',
+			label: 'Muster Versicherung',
+			count: 5,
+			avatar: { contact: { name: 'Muster Versicherung' } }
+		},
+		{ id: 'f3', label: 'Kontoauszug', count: 3, avatar: { icon: 'receipt' } },
+		{
+			id: 'f4',
+			label: 'Muster Bäckerei',
+			count: 0,
+			avatar: { contact: { name: 'Muster Bäckerei' } }
+		}
+	];
+	let filterValues = $state<string[]>(['f2']);
+	let filterDialog = $state(false);
 	const SAMPLE_CONTACTS = [
 		{ id: 'c1', name: 'Stadtwerke Musterstadt', topic_ids: [] },
 		{ id: 'c2', name: 'Muster Versicherung', topic_ids: [] }
@@ -587,6 +612,30 @@
 				<p class="py-1 text-sm text-muted-foreground">{m.dev_sample_text()}</p>
 			</FoldedGroup>
 		</Card.Root>
+		{#snippet filterValuesSample()}
+			<FilterValues
+				items={FILTER_VALUES}
+				selected={filterValues}
+				onchange={(next) => (filterValues = next)}
+				label={m.facet_contacts()}
+				searchLabel={m.facet_search_contacts()}
+				folded={{ count: () => m.facet_more_contacts_one(), hint: m.facet_folded_hint() }}
+			/>
+		{/snippet}
+		<Card.Root size="sm" class="flex max-w-2xl flex-col gap-3">
+			{@render filterValuesSample()}
+			<Button variant="outline" class="w-fit" onclick={() => (filterDialog = true)}>
+				{m.facet_contact()}
+			</Button>
+			<FilterDialog
+				bind:open={filterDialog}
+				title={m.facet_contact()}
+				count={12}
+				onclear={filterValues.length > 0 ? () => (filterValues = []) : undefined}
+			>
+				{@render filterValuesSample()}
+			</FilterDialog>
+		</Card.Root>
 		<Card.Root as="ul" size="flush" class="max-w-3xl divide-y overflow-hidden">
 			{#each SAMPLE_ROWS as sample (sample.name)}
 				<MasterRow
@@ -705,11 +754,6 @@
 				}}
 				lookup={null}
 			/>
-		</div>
-		<div class="max-w-xs">
-			<FilterSection title={m.dev_section_chips()} summary={TAGS[0].name}>
-				<p class="pb-3 text-sm text-muted-foreground">{m.dev_sample_text()}</p>
-			</FilterSection>
 		</div>
 		<div class="max-w-2xl">
 			<DocumentRow document={SAMPLE_DOCUMENT} lookup={null} href="#dev-states" />

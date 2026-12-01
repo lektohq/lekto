@@ -1,46 +1,65 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import type { components } from '#lib/api/schema.ts';
+	import Chip from '#lib/components/Chip.svelte';
+	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
 	import FacetChips, { type ChipItem } from '#lib/components/FacetChips.svelte';
-	import FacetList, { type FacetItem } from '#lib/components/FacetList.svelte';
 	import FactFilter from '#lib/components/FactFilter.svelte';
-	import FilterSection from '#lib/components/FilterSection.svelte';
-	import Select from '#lib/components/Select.svelte';
+	import FilterDialog from '#lib/components/FilterDialog.svelte';
+	import FilterValues, { type FilterValue } from '#lib/components/FilterValues.svelte';
+	import IconButton from '#lib/components/IconButton.svelte';
 	import PeriodFacet from '#lib/components/PeriodFacet.svelte';
-	import { factFilterLabel } from '#lib/facts.ts';
-	import type { Filters } from '#lib/filters.ts';
+	import Select from '#lib/components/Select.svelte';
+	import TagChip from '#lib/components/TagChip.svelte';
+	import TypeIcon from '#lib/components/TypeIcon.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Card from '#lib/components/ui/card/index.ts';
+	import { filterChips, type FilterChip, type FilterKind } from '#lib/filter-chips.ts';
+	import { isFiltered, NO_FILTERS, type Filters } from '#lib/filters.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { spaceLabel, type Lookup, type TagScope } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { periodLabel } from '#lib/period-label.ts';
+	import { phone } from '#lib/phone.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { below, ofScope, pathLabel } from '#lib/tags.ts';
 
 	type Facets = components['schemas']['DocumentFacetsOut'];
 	type ValueCount = components['schemas']['ValueCount'];
+	type Kind = Exclude<FilterKind, 'period'>;
 
-	// The filters of the document view, beside the list (or in a sheet on a phone), compact
-	// however much there is: the period as tiles of years and bars of months; the contact by its
-	// groups first (a bank, an insurer: which one matters less), then the most frequent contacts
-	// of the chosen groups, a search and a picker of all; the type the same way; topics and tags
-	// as their chips. Counts (`facets`) say how many documents each holds, most first; none while
-	// searching (`showCounts`). Within a kind one of the chosen must match; tags all of them.
+	// The filters of the documents (web/DESIGN.md, "Filter bar"), beside the list (or in a sheet
+	// on a phone), as one card: the period, then a row for each kind (contact, type, topic, tags,
+	// the rest) with what is chosen as chips that let it go, and a "›" that opens every value of
+	// the kind in a dialog; at the foot how many documents the filters leave of all and a reset.
+	// Counts (`facets`) say how many documents each value holds; none while searching
+	// (`showCounts`). Within a kind one of the chosen must match; tags all of them.
 	let {
 		filters,
 		lookup,
 		facets,
 		showCounts,
-		onchange
+		onchange,
+		shown = null,
+		total = null,
+		footer = true
 	}: {
 		filters: Filters;
 		lookup: Lookup;
 		facets: Facets | null;
 		showCounts: boolean;
 		onchange: (filters: Filters) => void;
+		/** How many documents the filters leave; null while unknown. */
+		shown?: number | null;
+		/** How many documents there are; null while unknown. */
+		total?: number | null;
+		/** The count and the reset at the foot; a phone's sheet has its own. */
+		footer?: boolean;
 	} = $props();
 
+	const id = $props.id();
 	// Counts only where they are known: not while searching, not without facets.
 	const counting = $derived(showCounts && facets !== null);
+	const size = $derived(phone.current ? 'md' : 'sm');
 
 	function set(patch: Partial<Filters>) {
 		onchange({ ...filters, ...patch });
@@ -53,56 +72,54 @@
 		(b.count ?? 0) - (a.count ?? 0) || a.label.localeCompare(b.label);
 
 	const tagById = $derived(new Map(lookup.tags.map((tag) => [tag.id, tag])));
+	const groupNames = (ids: readonly string[]) =>
+		ids.map((tagId) => tagById.get(tagId)?.name ?? tagId).join(', ');
 
-	/** The tags of `scope` as their chips (colour, icon): those with documents (or chosen), most
-	 * first. */
+	/** The tags of `scope` as their chips (colour, icon), most first: every one but a closed tag
+	 * (one chosen stays to take off), so that nothing moves; one without documents in the
+	 * choice greyed (web/DESIGN.md, "Steady layout"). */
 	function chips(
 		scope: TagScope,
 		counted: Map<string, number>,
 		chosen: readonly string[]
 	): ChipItem[] {
-		// A closed tag is no filter to choose; one chosen (a link, a lens) stays to take off.
 		return ofScope(lookup.tags, scope)
 			.filter((tag) => !tag.closed || chosen.includes(tag.id))
-			.filter((tag) => facets === null || counted.has(tag.id) || chosen.includes(tag.id))
-			.map((tag) => ({
-				id: tag.id,
-				label: tag.name,
-				title: pathLabel(tag),
-				count: counting ? (counted.get(tag.id) ?? 0) : null,
-				color: tag.color,
-				icon: tag.icon
-			}))
+			.map((tag) => {
+				const count = counting ? (counted.get(tag.id) ?? 0) : null;
+				return {
+					id: tag.id,
+					label: tag.name,
+					title: pathLabel(tag),
+					count,
+					color: tag.color,
+					icon: tag.icon,
+					disabled: count === 0 && !chosen.includes(tag.id)
+				};
+			})
 			.toSorted((a, b) => (counting ? byCount(a, b) : 0));
 	}
 
-	function groupNames(ids: readonly string[]): string {
-		return ids.map((id) => tagById.get(id)?.name ?? id).join(', ');
-	}
-
-	function values(
-		entries: readonly { id: string; name: string; group_ids: string[]; icon?: string | null }[],
+	/** The contacts or types of the chosen groups (and those below them), or all of them. */
+	function values<T extends { id: string; name: string; group_ids: string[] }>(
+		entries: readonly T[],
 		counted: Map<string, number>,
-		groups: readonly string[]
-	): { all: FacetItem[]; top: FacetItem[] } {
+		groups: readonly string[],
+		avatar: (entry: T) => FilterValue['avatar']
+	): FilterValue[] {
 		const within =
-			groups.length > 0 ? new Set(groups.flatMap((id) => [id, ...below(lookup.tags, id)])) : null;
-		const all = entries
-			.filter((entry) => within === null || entry.group_ids.some((id) => within.has(id)))
+			groups.length > 0
+				? new Set(groups.flatMap((tagId) => [tagId, ...below(lookup.tags, tagId)]))
+				: null;
+		return entries
+			.filter((entry) => within === null || entry.group_ids.some((tagId) => within.has(tagId)))
 			.map((entry) => ({
 				id: entry.id,
 				label: entry.name,
 				count: counting ? (counted.get(entry.id) ?? 0) : null,
-				icon: entry.icon ?? null,
-				hint: groupNames(entry.group_ids)
+				avatar: avatar(entry),
+				hint: within === null ? groupNames(entry.group_ids) : undefined
 			}));
-		const top = all.filter((item) => counted.has(item.id)).toSorted(byCount);
-		return { all, top };
-	}
-
-	function chosenSummary(names: readonly string[]): string | null {
-		if (names.length === 0) return null;
-		return names.length === 1 ? names[0] : m.facet_chosen({ count: formatNumber(names.length) });
 	}
 
 	const contactGroups = $derived(
@@ -114,10 +131,14 @@
 	const topics = $derived(chips('topic', counts(facets?.topics), filters.topics));
 	const tags = $derived(chips('document', counts(facets?.tags), filters.tags));
 	const contacts = $derived(
-		values(lookup.contacts, counts(facets?.contacts), filters.contactGroups)
+		values(lookup.contacts, counts(facets?.contacts), filters.contactGroups, (contact) => ({
+			contact
+		}))
 	);
 	const types = $derived(
-		values(lookup.documentTypes, counts(facets?.document_types), filters.typeGroups)
+		values(lookup.documentTypes, counts(facets?.document_types), filters.typeGroups, (type) => ({
+			icon: type.icon ?? null
+		}))
 	);
 	const spaces = $derived(
 		lookup.spaces.map((space) => ({
@@ -131,163 +152,272 @@
 		...lookup.fields.map((field) => ({ value: field.id, label: field.name }))
 	]);
 
-	const contactSummary = $derived(
-		chosenSummary([
-			...filters.contactGroups.map((id) => tagById.get(id)?.name ?? id),
-			...filters.contacts.map((id) => lookup.contacts.find((entry) => entry.id === id)?.name ?? id)
-		])
+	// What is chosen, as the chips each row shows.
+	const chosen = $derived(filterChips(filters, lookup));
+	const period = $derived(chosen.find((chip) => chip.kind === 'period') ?? null);
+
+	const TITLES: Record<Kind, () => string> = {
+		contact: m.facet_contact,
+		type: m.facet_type,
+		topic: m.facet_topic,
+		tags: m.facet_tags,
+		more: m.facet_further
+	};
+	const CLEARED: Record<Kind, Partial<Filters>> = {
+		contact: { contacts: [], contactGroups: [] },
+		type: { types: [], typeGroups: [] },
+		topic: { topics: [] },
+		tags: { tags: [] },
+		more: { spaces: [], field: null, facts: [] }
+	};
+	// A row for each kind there is something of; the rest always (facts).
+	const rows = $derived(
+		(
+			[
+				['contact', lookup.contacts.length + contactGroups.length > 0],
+				['type', lookup.documentTypes.length + typeGroups.length > 0],
+				['topic', topics.length > 0],
+				['tags', tags.length > 0],
+				['more', true]
+			] as const
+		)
+			.filter(([, there]) => there)
+			.map(([kind]) => ({
+				kind,
+				title: TITLES[kind](),
+				chips: chosen.filter((chip) => chip.kind === kind)
+			}))
 	);
-	const typeSummary = $derived(
-		chosenSummary([
-			...filters.typeGroups.map((id) => tagById.get(id)?.name ?? id),
-			...filters.types.map(
-				(id) => lookup.documentTypes.find((entry) => entry.id === id)?.name ?? id
-			)
-		])
+	// What the rest holds, while nothing of it is chosen.
+	const furtherHint = $derived(
+		[
+			spaces.length > 1 ? m.facet_spaces() : null,
+			lookup.fields.length > 0 ? m.facet_hint_field() : null,
+			m.facet_facts()
+		]
+			.filter((hint) => hint !== null)
+			.join(', ')
 	);
 
-	// Open at first: what is used most, and what has a choice.
-	const initial = untrack(() => filters);
-	let periodOpen = $state(true);
-	let contactOpen = $state(true);
-	let typeOpen = $state(initial.types.length > 0 || initial.typeGroups.length > 0);
-	let topicOpen = $state(initial.topics.length > 0);
-	let tagsOpen = $state(true);
-	let furtherOpen = $state(initial.spaces.length > 0 || initial.field !== null);
-	let factsOpen = $state(initial.facts.length > 0);
+	let dialogOpen = $state(false);
+	let kind = $state<Kind>('contact');
+	function openKind(next: Kind) {
+		kind = next;
+		dialogOpen = true;
+	}
+	const kindChosen = $derived(chosen.some((chip) => chip.kind === kind));
+
+	// "123 von 12.345 Dokumenten" while something is filtered, else how many there are.
+	const countLine = $derived(
+		shown === null
+			? null
+			: total === null || !isFiltered(filters)
+				? m.documents_total({ count: formatNumber(shown) })
+				: m.filters_shown_of({ shown: formatNumber(shown), total: formatNumber(total) })
+	);
 </script>
 
-<div class="flex flex-col gap-2">
-	<FilterSection title={m.facet_period()} summary={periodLabel(filters)} bind:open={periodOpen}>
+{#snippet chip(value: FilterChip)}
+	{#if value.tag}
+		<TagChip
+			tag={value.tag}
+			group={value.shape === 'outline'}
+			topic={value.shape === 'square'}
+			{size}
+			onremove={() => set(value.without)}
+			removeLabel={value.label}
+		/>
+	{:else}
+		<Chip variant="selected" {size} onremove={() => set(value.without)} removeLabel={value.label}>
+			{#snippet icon()}
+				{#if value.contact}
+					<ContactAvatar contact={value.contact} size="xs" class="-ml-1" />
+				{:else if value.icon !== undefined}
+					<TypeIcon icon={value.icon} class="size-3.5 shrink-0" />
+				{/if}
+			{/snippet}
+			{value.name}
+		</Chip>
+	{/if}
+{/snippet}
+
+<Card.Root size="flush" class="overflow-hidden">
+	<div class="flex flex-col gap-2.5 px-3.5 pt-3 pb-3.5" role="group" aria-labelledby="{id}-period">
+		<div class="flex min-h-6 items-center gap-2">
+			<span id="{id}-period" class="flex-1 text-sm font-medium">{m.facet_period()}</span>
+			{#if period}
+				{@render chip(period)}
+			{:else}
+				<span class="text-sm text-muted-foreground">{m.facet_all_years()}</span>
+			{/if}
+		</div>
 		<PeriodFacet
 			years={facets?.years ?? []}
 			undated={facets?.undated ?? 0}
 			period={filters}
 			showCounts={counting}
-			onchange={(period) => set(period)}
+			onchange={(next) => set(next)}
 		/>
-	</FilterSection>
+	</div>
 
-	{#if contactGroups.length > 0 || contacts.all.length > 0}
-		<FilterSection title={m.facet_contact()} summary={contactSummary} bind:open={contactOpen}>
-			<FacetChips
-				look="group"
-				label={m.facet_contact_groups()}
-				items={contactGroups}
-				selected={filters.contactGroups}
-				onchange={(next) => set({ contactGroups: next })}
-			/>
-			<FacetList
-				heading={filters.contactGroups.length > 0
-					? m.facet_contacts_in({ groups: groupNames(filters.contactGroups) })
-					: m.facet_top_contacts()}
-				top={contacts.top}
-				items={contacts.all}
-				selected={filters.contacts}
-				onchange={(next) => set({ contacts: next })}
-				searchLabel={m.facet_search_contacts()}
-				allLabel={m.facet_all_contacts({ count: formatNumber(contacts.all.length) })}
-				pickerTitle={m.facet_contacts()}
-			/>
-		</FilterSection>
-	{/if}
-
-	{#if typeGroups.length > 0 || types.all.length > 0}
-		<FilterSection title={m.facet_type()} summary={typeSummary} bind:open={typeOpen}>
-			<FacetChips
-				look="group"
-				label={m.facet_type_groups()}
-				items={typeGroups}
-				selected={filters.typeGroups}
-				onchange={(next) => set({ typeGroups: next })}
-			/>
-			<FacetList
-				heading={filters.typeGroups.length > 0
-					? m.facet_types_in({ groups: groupNames(filters.typeGroups) })
-					: m.facet_top_types()}
-				top={types.top}
-				items={types.all}
-				selected={filters.types}
-				onchange={(next) => set({ types: next })}
-				searchLabel={m.facet_search_types()}
-				allLabel={m.facet_all_types({ count: formatNumber(types.all.length) })}
-				pickerTitle={m.facet_types()}
-			/>
-		</FilterSection>
-	{/if}
-
-	{#if topics.length > 0}
-		<FilterSection
-			title={m.facet_topic()}
-			summary={chosenSummary(filters.topics.map((id) => tagById.get(id)?.name ?? id))}
-			bind:open={topicOpen}
+	{#each rows as row (row.kind)}
+		<div
+			class="flex min-h-12 items-center gap-2 border-t py-1.5 pr-1.5 pl-3.5"
+			role="group"
+			aria-labelledby="{id}-{row.kind}"
 		>
-			<FacetChips
-				look="topic"
-				label={m.facet_topics()}
-				items={topics}
-				selected={filters.topics}
-				onchange={(next) => set({ topics: next })}
-			/>
-		</FilterSection>
-	{/if}
+			<span id="{id}-{row.kind}" class="w-24 shrink-0 text-sm font-medium">{row.title}</span>
+			<div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 py-0.5 max-sm:gap-y-3">
+				{#each row.chips as value (value.key)}
+					{@render chip(value)}
+				{:else}
+					<span class="truncate text-sm text-muted-foreground">
+						{row.kind === 'more' ? furtherHint : m.facet_all()}
+					</span>
+				{/each}
+			</div>
+			<IconButton
+				variant="ghost"
+				size="sm"
+				label={m.facet_open({ kind: row.title })}
+				aria-haspopup="dialog"
+				onclick={() => openKind(row.kind)}
+			>
+				<ChevronRight aria-hidden="true" />
+			</IconButton>
+		</div>
+	{/each}
 
-	{#if tags.length > 0}
-		<FilterSection
-			title={m.facet_tags()}
-			summary={chosenSummary(filters.tags.map((id) => tagById.get(id)?.name ?? id))}
-			bind:open={tagsOpen}
-		>
-			<FacetChips
-				look="tag"
-				label={m.facet_tags()}
-				items={tags}
-				selected={filters.tags}
-				onchange={(next) => set({ tags: next })}
-				limit={12}
-				more={(count) => m.facet_all_tags({ count: formatNumber(count) })}
-			/>
-		</FilterSection>
+	{#if footer}
+		<div class="flex items-center gap-2 border-t bg-background py-1.5 pr-1.5 pl-3.5">
+			<p
+				class="min-w-0 flex-1 truncate text-xs text-muted-foreground tabular-nums"
+				aria-live="polite"
+			>
+				{countLine}
+			</p>
+			<Button
+				variant="ghost"
+				size="sm"
+				disabled={!isFiltered(filters)}
+				onclick={() => onchange(NO_FILTERS)}
+			>
+				{m.filters_reset()}
+			</Button>
+		</div>
 	{/if}
+</Card.Root>
 
-	{#if spaces.length > 1 || lookup.fields.length > 0}
-		<FilterSection
-			title={m.facet_further()}
-			summary={chosenSummary([
-				...filters.spaces.map((id) => spaces.find((space) => space.id === id)?.label ?? id),
-				...(filters.field ? [lookup.fields.find((f) => f.id === filters.field)?.name ?? ''] : [])
-			])}
-			bind:open={furtherOpen}
-		>
-			{#if spaces.length > 1}
+<FilterDialog
+	bind:open={dialogOpen}
+	title={TITLES[kind]()}
+	count={counting ? (facets?.total ?? null) : null}
+	onclear={kindChosen ? () => set(CLEARED[kind]) : undefined}
+>
+	{#if kind === 'contact'}
+		{#if contactGroups.length > 0}
+			<div class="flex flex-col gap-1.5">
+				<span class="text-xs text-muted-foreground" aria-hidden="true">
+					{m.facet_contact_groups()}
+				</span>
 				<FacetChips
-					look="plain"
-					label={m.facet_spaces()}
-					items={spaces}
-					selected={filters.spaces}
-					onchange={(next) => set({ spaces: next })}
+					look="group"
+					label={m.facet_contact_groups()}
+					items={contactGroups}
+					selected={filters.contactGroups}
+					onchange={(next) => set({ contactGroups: next })}
 				/>
-			{/if}
-			{#if lookup.fields.length > 0}
-				<Select
-					aria-label={m.filter_field()}
-					value={filters.field ?? ''}
-					options={fields}
-					onchange={(value) => set({ field: value || null })}
-					class="h-9 w-full"
-				/>
-			{/if}
-		</FilterSection>
-	{/if}
-	<FilterSection
-		title={m.facet_facts()}
-		summary={chosenSummary(filters.facts.map(factFilterLabel))}
-		bind:open={factsOpen}
-	>
-		<FactFilter
-			facts={filters.facts}
-			admin={session.isAdmin}
-			onchange={(next) => set({ facts: next })}
+			</div>
+		{/if}
+		<FilterValues
+			items={contacts}
+			selected={filters.contacts}
+			onchange={(next) => set({ contacts: next })}
+			label={filters.contactGroups.length > 0
+				? m.facet_contacts_in({ groups: groupNames(filters.contactGroups) })
+				: m.facet_contacts()}
+			searchLabel={m.facet_search_contacts()}
+			folded={{
+				count: (count) =>
+					count === 1
+						? m.facet_more_contacts_one()
+						: m.facet_more_contacts({ count: formatNumber(count) }),
+				hint: m.facet_folded_hint()
+			}}
 		/>
-	</FilterSection>
-</div>
+	{:else if kind === 'type'}
+		{#if typeGroups.length > 0}
+			<div class="flex flex-col gap-1.5">
+				<span class="text-xs text-muted-foreground" aria-hidden="true">
+					{m.facet_type_groups()}
+				</span>
+				<FacetChips
+					look="group"
+					label={m.facet_type_groups()}
+					items={typeGroups}
+					selected={filters.typeGroups}
+					onchange={(next) => set({ typeGroups: next })}
+				/>
+			</div>
+		{/if}
+		<FilterValues
+			items={types}
+			selected={filters.types}
+			onchange={(next) => set({ types: next })}
+			label={filters.typeGroups.length > 0
+				? m.facet_types_in({ groups: groupNames(filters.typeGroups) })
+				: m.facet_types()}
+			searchLabel={m.facet_search_types()}
+			folded={{
+				count: (count) =>
+					count === 1
+						? m.facet_more_types_one()
+						: m.facet_more_types({ count: formatNumber(count) }),
+				hint: m.facet_folded_hint()
+			}}
+		/>
+	{:else if kind === 'topic'}
+		<FacetChips
+			look="topic"
+			label={m.facet_topics()}
+			items={topics}
+			selected={filters.topics}
+			onchange={(next) => set({ topics: next })}
+		/>
+	{:else if kind === 'tags'}
+		<FacetChips
+			look="tag"
+			label={m.facet_tags()}
+			items={tags}
+			selected={filters.tags}
+			onchange={(next) => set({ tags: next })}
+		/>
+	{:else}
+		{#if spaces.length > 1}
+			<FacetChips
+				look="plain"
+				label={m.facet_spaces()}
+				items={spaces}
+				selected={filters.spaces}
+				onchange={(next) => set({ spaces: next })}
+			/>
+		{/if}
+		{#if lookup.fields.length > 0}
+			<Select
+				aria-label={m.filter_field()}
+				value={filters.field ?? ''}
+				options={fields}
+				onchange={(value) => set({ field: value || null })}
+				class="w-full"
+			/>
+		{/if}
+		<div class="flex flex-col gap-1.5" role="group" aria-labelledby="{id}-facts">
+			<span id="{id}-facts" class="text-xs text-muted-foreground">{m.facet_facts()}</span>
+			<FactFilter
+				facts={filters.facts}
+				admin={session.isAdmin}
+				onchange={(next) => set({ facts: next })}
+			/>
+		</div>
+	{/if}
+</FilterDialog>

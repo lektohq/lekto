@@ -80,15 +80,32 @@ const facets: Facets = {
 	undated: 2
 };
 
-function panel(filters: Filters = NO_FILTERS, showCounts = true) {
+function panel(
+	filters: Filters = NO_FILTERS,
+	showCounts = true,
+	extra: {
+		shown?: number | null;
+		total?: number | null;
+		footer?: boolean;
+		facets?: Facets | null;
+	} = {}
+) {
 	const onchange = vi.fn<(filters: Filters) => void>();
-	render(FilterPanel, { filters, lookup, facets, showCounts, onchange });
+	render(FilterPanel, { filters, lookup, facets, showCounts, onchange, ...extra });
 	return onchange;
 }
 
-/** A section of the panel by its title (its summary follows the title in its name). */
-function section(title: string): HTMLElement {
-	return screen.getByRole('region', { name: new RegExp(`^${title}`) });
+/** The row of a kind, or the period, by its name. */
+function row(title: string): HTMLElement {
+	return screen.getByRole('group', { name: title });
+}
+/** The period's part of the bar (its months are a group of their own). */
+const section = row;
+
+/** Opens the dialog of a kind with the "›" of its row. */
+async function dialog(user: ReturnType<typeof userEvent.setup>, title: string) {
+	await user.click(screen.getByRole('button', { name: m.facet_open({ kind: title }) }));
+	return screen.findByRole('dialog', { name: title });
 }
 
 /** The name of a month of 2026 (`index` from 0) as its bar says it, with its count. */
@@ -103,81 +120,105 @@ function rows(within_: HTMLElement): string[] {
 }
 
 describe('FilterPanel', () => {
-	it('shows the most frequent contacts, most first, with the chosen ones, and chooses more', async () => {
+	it('shows a row for each kind with what is chosen as chips that let it go', async () => {
 		const user = userEvent.setup();
-		const onchange = panel({ ...NO_FILTERS, contacts: ['nord'] });
-		const contacts = section(m.facet_contact());
-		expect(rows(contacts)).toEqual(['Nord 5', 'Süd 3', 'Bahn 1', 'Hafen 1', 'Mitte 1']);
-		expect((within(contacts).getByLabelText(/Nord/) as HTMLInputElement).checked).toBe(true);
-		await user.click(within(contacts).getByLabelText(/Süd/));
-		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, contacts: ['nord', 'süd'] });
-		// A search finds one beyond them.
-		await user.type(within(contacts).getByLabelText(m.facet_search_contacts()), 'po');
-		expect(rows(contacts)).toEqual(['Post 0']);
-	});
-
-	it('shows every contact in a picker, by letter, with its groups', async () => {
-		const user = userEvent.setup();
-		const onchange = panel();
-		await user.click(
-			within(section(m.facet_contact())).getByRole('button', {
-				name: m.facet_all_contacts({ count: '8' })
-			})
+		const filters = { ...NO_FILTERS, contacts: ['nord'], contactGroups: ['g1'], topics: ['p1'] };
+		const onchange = panel(filters);
+		const contact = row(m.facet_contact());
+		const group = within(contact).getByRole('button', {
+			name: m.filter_group_remove({ name: 'Versorger' })
+		});
+		// The group first, as its chip: outlined in its colour.
+		expect(group.closest('span')?.className).toContain('border-(--chip-fg)/45');
+		expect(contact.textContent?.indexOf('Versorger')).toBeLessThan(
+			contact.textContent!.indexOf('Nord')
 		);
-		const picker = await screen.findByRole('dialog', { name: m.facet_contacts() });
-		expect(within(picker).getByText('Versorger')).toBeTruthy();
-		await user.click(within(picker).getByLabelText(/Post/));
-		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, contacts: ['post'] });
+		await user.click(
+			within(contact).getByRole('button', { name: m.filter_remove({ name: 'Nord' }) })
+		);
+		expect(onchange).toHaveBeenLastCalledWith({ ...filters, contacts: [] });
+		expect(
+			within(row(m.facet_topic())).getByRole('button', {
+				name: m.filter_topic_remove({ name: 'Wohnung' })
+			})
+		).toBeTruthy();
+		// Nothing chosen: all; the rest says what it holds.
+		expect(row(m.facet_type()).textContent).toContain(m.facet_all());
+		expect(row(m.facet_further()).textContent).toContain(m.facet_facts());
 	});
 
-	it('shows the contact groups before the contacts, and narrows the contacts to a chosen one', async () => {
+	it('opens every contact in a dialog, most first, those without documents folded', async () => {
 		const user = userEvent.setup();
 		const onchange = panel();
-		const contacts = section(m.facet_contact());
-		const groups = within(contacts).getByRole('group', { name: m.facet_contact_groups() });
-		const list = within(contacts).getByRole('group', { name: m.facet_top_contacts() });
-		expect(groups.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-		// A group as its chip: outlined in its colour.
-		const versorger = within(groups).getByRole('button', { name: /^Versorger/ });
-		expect(versorger.getAttribute('style')).toContain('--tag-blue-foreground');
-		expect(versorger.className).toContain('border-(--chip-fg)/45');
-		await user.click(versorger);
-		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, contactGroups: ['g1'] });
+		const contacts = await dialog(user, m.facet_contact());
+		expect(within(contacts).getByText(m.filter_dialog_count({ count: '12' }))).toBeTruthy();
+		const list = within(contacts).getByRole('group', { name: m.facet_contacts() });
+		// Each with its initials (no logo), its groups and its count.
+		expect(rows(list)).toEqual([
+			'N Nord Versorger 5',
+			'S Süd Wasser 3',
+			'B Bahn 1',
+			'H Hafen 1',
+			'M Mitte 1',
+			'O Ost 1',
+			'W West 1'
+		]);
+		const folded = within(list).getByRole('button', {
+			name: new RegExp(m.facet_more_contacts_one())
+		});
+		expect(folded.getAttribute('aria-expanded')).toBe('false');
+		await user.click(folded);
+		expect(rows(list)).toContain('P Post 0');
+		await user.click(within(list).getByLabelText(/Süd/));
+		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, contacts: ['süd'] });
 	});
 
-	it('lists the contacts of a chosen group and of the groups below it', () => {
-		panel({ ...NO_FILTERS, contactGroups: ['g1'] });
-		const contacts = section(m.facet_contact());
+	it('finds a folded contact by its name', async () => {
+		const user = userEvent.setup();
+		panel();
+		const contacts = await dialog(user, m.facet_contact());
+		await user.type(within(contacts).getByLabelText(m.facet_search_contacts()), 'po');
+		expect(rows(within(contacts).getByRole('group', { name: m.facet_contacts() }))).toEqual([
+			'P Post 0'
+		]);
+	});
+
+	it('shows the contact groups before the contacts, and narrows them to a chosen one', async () => {
+		const user = userEvent.setup();
+		const onchange = panel({ ...NO_FILTERS, contactGroups: ['g1'] });
+		const contacts = await dialog(user, m.facet_contact());
+		const groups = within(contacts).getByRole('group', { name: m.facet_contact_groups() });
 		const list = within(contacts).getByRole('group', {
 			name: m.facet_contacts_in({ groups: 'Versorger' })
 		});
-		expect(rows(list)).toEqual(['Nord 5', 'Süd 3']);
-		const versorger = within(contacts).getByRole('button', { name: /^Versorger/ });
+		expect(groups.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(rows(list)).toEqual(['N Nord 5', 'S Süd 3']);
+		const versorger = within(groups).getByRole('button', { name: /^Versorger/ });
 		expect(versorger.getAttribute('aria-pressed')).toBe('true');
-		// The section is named by its title, and says what is chosen in it.
-		const labels = contacts.getAttribute('aria-labelledby')!.split(' ');
-		expect(labels.map((id) => document.getElementById(id)?.textContent).join(' ')).toContain(
-			m.facet_contact()
-		);
-		expect(within(contacts).getByRole('button', { expanded: true }).textContent).toContain(
-			'Versorger'
-		);
+		expect(versorger.getAttribute('style')).toContain('--tag-blue-foreground');
+		await user.click(within(contacts).getByRole('button', { name: m.filter_dialog_clear() }));
+		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, contacts: [], contactGroups: [] });
 	});
 
-	it('keeps the type section closed until it is opened, unless a type is chosen', async () => {
+	it('shows the types with their groups', async () => {
 		const user = userEvent.setup();
 		panel();
-		const types = section(m.facet_type());
-		const header = within(types).getByRole('button', { expanded: false });
-		expect(within(types).queryByRole('checkbox')).toBeNull();
-		await user.click(header);
-		expect(rows(types)).toEqual(['Rechnung 9']);
+		const types = await dialog(user, m.facet_type());
+		expect(rows(within(types).getByRole('group', { name: m.facet_types() }))).toEqual([
+			'Rechnung Finanzen 9'
+		]);
+		expect(within(types).getByRole('button', { name: /^Finanzen/ })).toBeTruthy();
+		// Nothing of it chosen: nothing to clear.
+		expect(
+			(within(types).getByRole('button', { name: m.filter_dialog_clear() }) as HTMLButtonElement)
+				.disabled
+		).toBe(true);
 	});
 
 	it('shows the tags as their chips in their colours, the path as tooltip', async () => {
 		const user = userEvent.setup();
 		const onchange = panel({ ...NO_FILTERS, tags: ['t2'] });
-		const tags = section(m.facet_tags());
+		const tags = await dialog(user, m.facet_tags());
 		const steuer = within(tags).getByRole('button', { name: /^Steuer/ });
 		expect(steuer.getAttribute('style')).toContain('--tag-amber-foreground');
 		expect(steuer.getAttribute('aria-pressed')).toBe('false');
@@ -188,7 +229,19 @@ describe('FilterPanel', () => {
 		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, tags: ['t2', 't1'] });
 	});
 
-	it('offers no closed tag, but keeps one chosen to take off', () => {
+	it('keeps a value without documents in its place, greyed', async () => {
+		const user = userEvent.setup();
+		panel(NO_FILTERS, true, { facets: { ...facets, tags: [{ id: 't1', count: 4 }] } });
+		const tags = await dialog(user, m.facet_tags());
+		const lohn = within(tags).getByRole('button', { name: /^Lohn/ }) as HTMLButtonElement;
+		expect(lohn.disabled).toBe(true);
+		expect(
+			(within(tags).getByRole('button', { name: /^Steuer/ }) as HTMLButtonElement).disabled
+		).toBe(false);
+	});
+
+	it('offers no closed tag, but keeps one chosen to take off', async () => {
+		const user = userEvent.setup();
 		const closedLookup = {
 			...lookup,
 			tags: lookup.tags.map((entry) => (entry.id === 't2' ? { ...entry, closed: true } : entry))
@@ -202,28 +255,47 @@ describe('FilterPanel', () => {
 				onchange: vi.fn()
 			});
 		const first = render_(NO_FILTERS);
-		expect(within(section(m.facet_tags())).queryByRole('button', { name: /^Lohn/ })).toBeNull();
+		let tags = await dialog(user, m.facet_tags());
+		expect(within(tags).queryByRole('button', { name: /^Lohn/ })).toBeNull();
 		first.unmount();
 		render_({ ...NO_FILTERS, tags: ['t2'] });
-		const lohn = within(section(m.facet_tags())).getByRole('button', { name: /^Lohn/ });
+		tags = await dialog(user, m.facet_tags());
+		const lohn = within(tags).getByRole('button', { name: /^Lohn/ });
 		expect(lohn.getAttribute('aria-pressed')).toBe('true');
 	});
 
-	it('keeps a chosen value that holds no documents, and shows no counts while searching', () => {
+	it('keeps a chosen value, and shows no counts and folds nothing while searching', async () => {
+		const user = userEvent.setup();
 		panel({ ...NO_FILTERS, contacts: ['post'] }, false);
-		const contacts = section(m.facet_contact());
+		const contacts = await dialog(user, m.facet_contact());
 		expect((within(contacts).getByLabelText(/Post/) as HTMLInputElement).checked).toBe(true);
 		expect(within(contacts).queryByText('5')).toBeNull();
+		expect(within(contacts).queryByText(m.filter_dialog_count({ count: '12' }))).toBeNull();
+		expect(rows(within(contacts).getByRole('group', { name: m.facet_contacts() }))).toHaveLength(8);
 	});
 
-	it('shows no counts while none are known', () => {
-		const onchange = vi.fn<(filters: Filters) => void>();
-		render(FilterPanel, { filters: NO_FILTERS, lookup, facets: null, showCounts: true, onchange });
-		const groups = within(section(m.facet_contact())).getByRole('group', {
-			name: m.facet_contact_groups()
+	it('shows how many of all documents the filters leave, and resets them', async () => {
+		const user = userEvent.setup();
+		const onchange = panel({ ...NO_FILTERS, topics: ['p1'] }, true, { shown: 12, total: 30 });
+		expect(screen.getByText(m.filters_shown_of({ shown: '12', total: '30' }))).toBeTruthy();
+		await user.click(screen.getByRole('button', { name: m.filters_reset() }));
+		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
+	});
+
+	it('cannot reset what is not filtered, and leaves its foot to the sheet on a phone', () => {
+		const { unmount } = render(FilterPanel, {
+			filters: NO_FILTERS,
+			lookup,
+			facets,
+			showCounts: true,
+			onchange: vi.fn()
 		});
-		expect(within(groups).getByRole('button', { name: 'Versorger' })).toBeTruthy();
-		expect(within(section(m.facet_tags())).getByRole('button', { name: 'Steuer' })).toBeTruthy();
+		expect(
+			(screen.getByRole('button', { name: m.filters_reset() }) as HTMLButtonElement).disabled
+		).toBe(true);
+		unmount();
+		panel(NO_FILTERS, true, { footer: false });
+		expect(screen.queryByRole('button', { name: m.filters_reset() })).toBeNull();
 	});
 
 	it('chooses a year, a quick period, or a month of the chosen year', async () => {
@@ -362,6 +434,14 @@ describe('ActiveFilters', () => {
 		expect(group.closest('span')?.className).toContain('border-(--chip-fg)/45');
 		await user.click(remove);
 		expect(onchange).toHaveBeenLastCalledWith({ ...filters, tags: [] });
+	});
+
+	it('shows only the chip of a selection beside the filter bar', () => {
+		const filters = { ...NO_FILTERS, contacts: ['nord'] };
+		render(ActiveFilters, { filters, lookup, onchange: vi.fn(), selection: 2, values: false });
+		expect(screen.getByText(m.selection_chip({ count: '2' }))).toBeTruthy();
+		expect(screen.queryByRole('button', { name: m.filter_remove({ name: 'Nord' }) })).toBeNull();
+		expect(screen.queryByRole('button', { name: m.filter_reset() })).toBeNull();
 	});
 
 	it('shows nothing while nothing is chosen, and no lane', () => {

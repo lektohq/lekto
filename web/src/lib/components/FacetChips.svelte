@@ -9,6 +9,8 @@
 		/** A tag's colour (palette name or `#rrggbb`), as its chip shows it elsewhere. */
 		color?: string | null;
 		icon?: string | null;
+		/** Holds no documents in the choice: it stays, greyed, so that nothing moves. */
+		disabled?: boolean;
 	}
 </script>
 
@@ -69,7 +71,7 @@
 			{#each shown as item (item.id)}
 				{@const active = selected.includes(item.id)}
 				{#if look === 'plain'}
-					<Chip {size} pressed={active} onclick={() => toggle(item.id)}>
+					<Chip {size} pressed={active} disabled={item.disabled} onclick={() => toggle(item.id)}>
 						{#snippet icon()}
 							{#if item.icon}<LucideIcon name={item.icon} class="size-3 shrink-0" />{/if}
 						{/snippet}
@@ -90,6 +92,7 @@
 						group={look === 'group'}
 						{size}
 						pressed={active}
+						disabled={item.disabled}
 						title={item.title}
 						onclick={() => toggle(item.id)}
 					>

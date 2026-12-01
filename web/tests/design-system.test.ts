@@ -36,15 +36,12 @@ const EXCEPTIONS = {
 	// The sign-in page's fields: larger, alone on the page, the code to type in large digits.
 	fieldHeight: new Set(['/src/routes/login/+page.svelte']),
 	// Frames whose rows or buttons pad themselves top and bottom; the frame pads the sides.
-	flushPadding: new Set([
-		'/src/lib/components/FilterSection.svelte',
-		'/src/lib/components/Lenses.svelte',
-		'/src/lib/components/SelectionBar.svelte'
-	]),
+	flushPadding: new Set(['/src/lib/components/SelectionBar.svelte']),
 	// A size or a place that comes from data or is measured (zoom, durations, bars, columns),
 	// and a value from data that a class reads as a custom property (`--depth`, `--steps`).
 	inlineStyle: new Set([
 		'/src/lib/components/ColorPicker.svelte',
+		'/src/lib/components/FilterValues.svelte',
 		'/src/lib/components/PageViewer.svelte',
 		'/src/lib/components/PeriodFacet.svelte',
 		'/src/lib/components/TagPickerList.svelte',
@@ -1537,7 +1534,7 @@ describe('the design system (web/DESIGN.md)', () => {
 				new RegExp(`<DatePicker\\.${part}>([\\s\\S]*?)</DatePicker\\.${part}>`).exec(picker) ?? [];
 			expect(inside).toMatch(/<button\b[^>]*\bmax-sm:size-11\b/);
 		}
-		for (const list of ['MultiPicker', 'FacetList', 'FacetPicker'])
+		for (const list of ['MultiPicker', 'FilterValues'])
 			expect(sources[`/src/lib/components/${list}.svelte`]).toMatch(
 				// 44 px, or the 48 px of a row in a sheet from the bottom.
 				/<label\b[^>]*\bmax-sm:min-h-1[12]\b/
