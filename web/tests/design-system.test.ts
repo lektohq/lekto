@@ -41,6 +41,7 @@ const EXCEPTIONS = {
 	// and a value from data that a class reads as a custom property (`--depth`, `--steps`).
 	inlineStyle: new Set([
 		'/src/lib/components/ColorPicker.svelte',
+		'/src/lib/components/FilterSearch.svelte',
 		'/src/lib/components/FilterValues.svelte',
 		'/src/lib/components/PageViewer.svelte',
 		'/src/lib/components/PeriodFacet.svelte',

@@ -60,6 +60,9 @@
 	import FoldedGroup from '#lib/components/FoldedGroup.svelte';
 	import FilterDialog from '#lib/components/FilterDialog.svelte';
 	import FilterValues from '#lib/components/FilterValues.svelte';
+	import FilterSearch from '#lib/components/FilterSearch.svelte';
+	import { NO_FILTERS, type Filters } from '#lib/filters.ts';
+	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import FormDialog from '#lib/components/FormDialog.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import IdentifiersEditor from '#lib/components/IdentifiersEditor.svelte';
@@ -223,6 +226,20 @@
 		}
 	];
 	let filterValues = $state<string[]>(['f2']);
+	// What the search over every filter value finds: the sample tags, two contacts, a type.
+	const SEARCH_LOOKUP = {
+		contacts: [
+			{ id: 's1', name: 'Stadtwerke Musterstadt', group_ids: [], logo: null },
+			{ id: 's2', name: 'Muster Versicherung', group_ids: [], logo: null }
+		],
+		documentTypes: [{ id: 's3', name: 'Rechnung', icon: 'receipt', group_ids: [] }],
+		tags: [],
+		fields: [],
+		spaces: [],
+		users: []
+	} as unknown as Lookup;
+	let searchFilters = $state<Filters>(NO_FILTERS);
+	let filterWords = $state('Muster');
 	let filterDialog = $state(false);
 	const SAMPLE_CONTACTS = [
 		{ id: 'c1', name: 'Stadtwerke Musterstadt', topic_ids: [] },
@@ -622,6 +639,16 @@
 				folded={{ count: () => m.facet_more_contacts_one(), hint: m.facet_folded_hint() }}
 			/>
 		{/snippet}
+		<Card.Root size="sm" class="flex max-w-xs flex-col gap-3">
+			<FilterSearch
+				filters={searchFilters}
+				lookup={{ ...SEARCH_LOOKUP, tags: TAGS }}
+				facets={null}
+				counting={false}
+				onchange={(next) => (searchFilters = next)}
+				bind:query={filterWords}
+			/>
+		</Card.Root>
 		<Card.Root size="sm" class="flex max-w-2xl flex-col gap-3">
 			{@render filterValuesSample()}
 			<Button variant="outline" class="w-fit" onclick={() => (filterDialog = true)}>

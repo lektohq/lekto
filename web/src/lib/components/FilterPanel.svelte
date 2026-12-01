@@ -6,6 +6,7 @@
 	import FacetChips, { type ChipItem } from '#lib/components/FacetChips.svelte';
 	import FactFilter from '#lib/components/FactFilter.svelte';
 	import FilterDialog from '#lib/components/FilterDialog.svelte';
+	import FilterSearch from '#lib/components/FilterSearch.svelte';
 	import FilterValues, { type FilterValue } from '#lib/components/FilterValues.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import PeriodFacet from '#lib/components/PeriodFacet.svelte';
@@ -28,7 +29,7 @@
 	type Kind = Exclude<FilterKind, 'period'>;
 
 	// The filters of the documents (web/DESIGN.md, "Filter bar"), beside the list (or in a sheet
-	// on a phone), as one card: the period, then a row for each kind (contact, type, topic, tags,
+	// on a phone), as one card: a search over every value, the period, then a row for each kind (contact, type, topic, tags,
 	// the rest) with what is chosen as chips that let it go, and a "›" that opens every value of
 	// the kind in a dialog; at the foot how many documents the filters leave of all and a reset.
 	// Counts (`facets`) say how many documents each value holds; none while searching
@@ -57,6 +58,8 @@
 	} = $props();
 
 	const id = $props.id();
+	// The words of the search over every value; while they stand, its matches replace the rows.
+	let query = $state('');
 	// Counts only where they are known: not while searching, not without facets.
 	const counting = $derived(showCounts && facets !== null);
 	const size = $derived(phone.current ? 'md' : 'sm');
@@ -242,51 +245,60 @@
 {/snippet}
 
 <Card.Root size="flush" class="overflow-hidden">
-	<div class="flex flex-col gap-2.5 px-3.5 pt-3 pb-3.5" role="group" aria-labelledby="{id}-period">
-		<div class="flex min-h-6 items-center gap-2">
-			<span id="{id}-period" class="flex-1 text-sm font-medium">{m.facet_period()}</span>
-			{#if period}
-				{@render chip(period)}
-			{:else}
-				<span class="text-sm text-muted-foreground">{m.facet_all_years()}</span>
-			{/if}
-		</div>
-		<PeriodFacet
-			years={facets?.years ?? []}
-			undated={facets?.undated ?? 0}
-			period={filters}
-			showCounts={counting}
-			onchange={(next) => set(next)}
-		/>
+	<div class="px-3 pt-3 pb-1">
+		<FilterSearch {filters} {lookup} {facets} {counting} {onchange} bind:query />
 	</div>
-
-	{#each rows as row (row.kind)}
+	{#if !query.trim()}
 		<div
-			class="flex min-h-12 items-center gap-2 border-t py-1.5 pr-1.5 pl-3.5"
+			class="flex flex-col gap-2.5 px-3.5 pt-2 pb-3.5"
 			role="group"
-			aria-labelledby="{id}-{row.kind}"
+			aria-labelledby="{id}-period"
 		>
-			<span id="{id}-{row.kind}" class="w-24 shrink-0 text-sm font-medium">{row.title}</span>
-			<div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 py-0.5 max-sm:gap-y-3">
-				{#each row.chips as value (value.key)}
-					{@render chip(value)}
+			<div class="flex min-h-6 items-center gap-2">
+				<span id="{id}-period" class="flex-1 text-sm font-medium">{m.facet_period()}</span>
+				{#if period}
+					{@render chip(period)}
 				{:else}
-					<span class="truncate text-sm text-muted-foreground">
-						{row.kind === 'more' ? furtherHint : m.facet_all()}
-					</span>
-				{/each}
+					<span class="text-sm text-muted-foreground">{m.facet_all_years()}</span>
+				{/if}
 			</div>
-			<IconButton
-				variant="ghost"
-				size="sm"
-				label={m.facet_open({ kind: row.title })}
-				aria-haspopup="dialog"
-				onclick={() => openKind(row.kind)}
-			>
-				<ChevronRight aria-hidden="true" />
-			</IconButton>
+			<PeriodFacet
+				years={facets?.years ?? []}
+				undated={facets?.undated ?? 0}
+				period={filters}
+				showCounts={counting}
+				onchange={(next) => set(next)}
+			/>
 		</div>
-	{/each}
+
+		{#each rows as row (row.kind)}
+			<div
+				class="flex min-h-12 items-center gap-2 border-t py-1.5 pr-1.5 pl-3.5"
+				role="group"
+				aria-labelledby="{id}-{row.kind}"
+			>
+				<span id="{id}-{row.kind}" class="w-24 shrink-0 text-sm font-medium">{row.title}</span>
+				<div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 py-0.5 max-sm:gap-y-3">
+					{#each row.chips as value (value.key)}
+						{@render chip(value)}
+					{:else}
+						<span class="truncate text-sm text-muted-foreground">
+							{row.kind === 'more' ? furtherHint : m.facet_all()}
+						</span>
+					{/each}
+				</div>
+				<IconButton
+					variant="ghost"
+					size="sm"
+					label={m.facet_open({ kind: row.title })}
+					aria-haspopup="dialog"
+					onclick={() => openKind(row.kind)}
+				>
+					<ChevronRight aria-hidden="true" />
+				</IconButton>
+			</div>
+		{/each}
+	{/if}
 
 	{#if footer}
 		<div class="flex items-center gap-2 border-t bg-background py-1.5 pr-1.5 pl-3.5">

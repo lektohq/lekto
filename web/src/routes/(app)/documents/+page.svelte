@@ -184,6 +184,20 @@
 		collapsed = !collapsed;
 		rememberFiltersCollapsed(collapsed);
 	}
+	// The key F (web/DESIGN.md, "Filter bar"): with the filters collapsed on a desktop it opens
+	// them and goes into their search; beside the list the search takes it itself.
+	async function filterKey(event: KeyboardEvent) {
+		if (event.key.toLowerCase() !== 'f' || event.ctrlKey || event.metaKey || event.altKey) return;
+		const target = event.target as HTMLElement | null;
+		const typing =
+			target !== null &&
+			(target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+		if (typing || !desktop.current || !collapsed) return;
+		event.preventDefault();
+		toggleFilters();
+		await tick();
+		document.getElementById(asideId)?.querySelector<HTMLElement>('[role="combobox"]')?.focus();
+	}
 	const today = new Date();
 	// The editor of a lens: a new one (null) from the page as it stands, or the open one.
 	let editorOpen = $state(false);
@@ -806,7 +820,7 @@
 	}
 </script>
 
-<svelte:window onscroll={scrolled} />
+<svelte:window onscroll={scrolled} onkeydown={filterKey} />
 
 <svelte:head><title>{m.nav_documents()} · {m.app_name()}</title></svelte:head>
 

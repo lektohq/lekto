@@ -374,6 +374,91 @@ describe('FilterPanel', () => {
 	});
 });
 
+describe('FilterSearch', () => {
+	const field = () => screen.getByRole('combobox', { name: m.filter_search() });
+
+	it('finds every kind of value by its letters, each in its form, the letters marked', async () => {
+		const user = userEvent.setup();
+		panel();
+		await user.type(field(), 'st');
+		const list = screen.getByRole('listbox', { name: m.filter_search_results() });
+		const contacts = within(list).getByRole('group', { name: m.facet_contacts() });
+		expect(
+			within(contacts)
+				.getAllByRole('option')
+				.map((option) => option.textContent?.replace(/\s+/g, ' ').trim())
+		).toEqual(['O Ost 1', 'W West 1', 'P Post 0']);
+		const tags = within(list).getByRole('group', { name: m.facet_tags() });
+		const steuer = within(tags).getByRole('option');
+		// The tag as its chip in its colour, the letters marked inside it.
+		expect(steuer.querySelector('[style]')?.getAttribute('style')).toContain('--tag-amber');
+		expect(steuer.querySelector('mark')?.textContent).toBe('St');
+		// The rows step aside while words stand.
+		expect(screen.queryByRole('group', { name: m.facet_contact() })).toBeNull();
+	});
+
+	it('takes the marked match with Enter, the arrows moving the mark', async () => {
+		const user = userEvent.setup();
+		const onchange = panel();
+		await user.type(field(), 'o');
+		const options = screen.getAllByRole('option');
+		expect(options[0].getAttribute('aria-selected')).toBe('true');
+		await user.keyboard('{ArrowDown}');
+		expect(field().getAttribute('aria-activedescendant')).toBe(options[1].id);
+		await user.keyboard('{Enter}');
+		expect(onchange).toHaveBeenCalledTimes(1);
+		expect((field() as HTMLInputElement).value).toBe('');
+	});
+
+	it('chooses a group, a year or lets a chosen value go', async () => {
+		const user = userEvent.setup();
+		const onchange = panel({ ...NO_FILTERS, contacts: ['nord'] });
+		await user.type(field(), 'versor{Enter}');
+		expect(onchange).toHaveBeenLastCalledWith({
+			...NO_FILTERS,
+			contacts: ['nord'],
+			contactGroups: ['g1']
+		});
+		await user.type(field(), '2025{Enter}');
+		expect(onchange).toHaveBeenLastCalledWith({
+			...NO_FILTERS,
+			contacts: ['nord'],
+			...yearPeriod(2025),
+			period: null
+		});
+		await user.type(field(), 'nord');
+		expect(
+			screen
+				.getByRole('option', { name: /Nord/ })
+				.querySelector('svg[aria-label]')
+				?.getAttribute('aria-label')
+		).toBe(m.filter_search_chosen());
+		await user.keyboard('{Enter}');
+		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
+	});
+
+	it('says when nothing matches, and Escape lets the words go', async () => {
+		const user = userEvent.setup();
+		panel();
+		await user.type(field(), 'xyz');
+		expect(screen.getByText(m.filter_search_none({ words: 'xyz' }))).toBeTruthy();
+		await user.keyboard('{Escape}');
+		expect((field() as HTMLInputElement).value).toBe('');
+		expect(screen.getByRole('group', { name: m.facet_contact() })).toBeTruthy();
+	});
+
+	it('takes the focus with the key F, not while one types', async () => {
+		const user = userEvent.setup();
+		panel();
+		(document.activeElement as HTMLElement | null)?.blur();
+		await user.keyboard('f');
+		expect(document.activeElement).toBe(field());
+		expect((field() as HTMLInputElement).value).toBe('');
+		await user.keyboard('f');
+		expect((field() as HTMLInputElement).value).toBe('f');
+	});
+});
+
 describe('PeriodFacet', () => {
 	const years = [{ year: new Date().getFullYear() - 1, count: 3, months: [] }];
 	const last = new Date().getFullYear() - 1;

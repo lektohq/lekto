@@ -256,9 +256,7 @@
 							onpointerdown={(event) => drag(which, event)}
 							onkeydown={(event) => nudge(which, event)}
 						>
-							<span
-								class="size-6 rounded-full border-2 border-primary bg-card"
-								aria-hidden="true"
+							<span class="size-6 rounded-full border-2 border-primary bg-card" aria-hidden="true"
 							></span>
 						</button>
 					{/each}
