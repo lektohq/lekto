@@ -44,6 +44,7 @@
 		onfocus,
 		onjump,
 		onpick,
+		oncreate,
 		field,
 		children
 	}: {
@@ -71,6 +72,9 @@
 		onjump: (key: string, place: Place) => void;
 		/** Take a proposed value for the field. */
 		onpick?: (key: string, value: unknown) => void;
+		/** Makes what a signal proposed by a name Lekto does not know yet (admins: a contact, a
+		 * type); a candidate without a value then offers it. */
+		oncreate?: (key: string, name: string) => void;
 		/** A field of the document's type: its values as its type shows them (a number). */
 		field?: FieldDefinition;
 		children: Snippet;
@@ -105,6 +109,7 @@
 	const hintId = $derived(`${inputId}-hint`);
 	const sources = $derived(check && applies ? chosen(check) : []);
 	const pick = $derived(onpick ? (value: unknown) => onpick(key, value) : undefined);
+	const create = $derived(oncreate ? (name: string) => oncreate(key, name) : undefined);
 
 	// The mark stays while the field holds the focus: the pointer leaving changes nothing then,
 	// and the focus leaving only counts once it is neither in the field nor in a list the field
@@ -213,9 +218,12 @@
 			</p>
 		{/if}
 		{#if check.candidates?.length}
-			<CandidateList candidates={check.candidates} onpick={pick} {lead} />
+			<CandidateList candidates={check.candidates} onpick={pick} oncreate={create} {lead} />
 		{/if}
-		{#if check.new_name}
+		{#if check.new_name && create}
+			<!-- A new name stands among the candidates as well; where it can be made there, its offer
+			     "„…“ anlegen …" says it already. -->
+		{:else if check.new_name}
 			<p class="text-sm">
 				<span class="text-muted-foreground">{m.review_new_name()}:</span>
 				{check.new_name}

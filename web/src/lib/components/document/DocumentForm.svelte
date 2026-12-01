@@ -358,6 +358,28 @@
 		return made ? { value: made.id, label: made.name } : null;
 	}
 
+	// What an admin made from a name a signal proposed ("„…“ anlegen …" among the candidates):
+	// its select shows it until the page's lookup, loaded again after the dialog saved, holds it.
+	let madeHere = $state<Record<'contacts' | 'document-types', SearchOption[]>>({
+		contacts: [],
+		'document-types': []
+	});
+
+	const withMade = (kind: 'contacts' | 'document-types', options: SearchOption[]) => [
+		...options,
+		...madeHere[kind].filter((made) => !options.some((option) => option.value === made.value))
+	];
+
+	/** Makes the contact or type a signal proposed by a name Lekto does not know yet, in its
+	 * dialog with the name filled in, and takes it for the field, as a click on a candidate does. */
+	async function createProposed(key: string, name: string) {
+		const kind = key === 'contact' ? 'contacts' : 'document-types';
+		const made = await createMasterData(kind, name);
+		if (!made) return;
+		madeHere = { ...madeHere, [kind]: [...madeHere[kind], made] };
+		take(key, made.value);
+	}
+
 	/** What differs from the stored document, in the form of the API (null removes a value). */
 	function buildPatch(): Patch {
 		const next: Patch = {};
@@ -784,6 +806,7 @@
 				onfocus={focus}
 				onjump={jump}
 				onpick={take}
+				oncreate={session.isAdmin ? createProposed : undefined}
 			>
 				<div class="flex min-w-0 items-center gap-2">
 					{#if chosenContact}<ContactAvatar contact={chosenContact} size="md" />{/if}
@@ -792,11 +815,14 @@
 						title={m.picker_title_contact()}
 						value={contact}
 						disabled={!editable}
-						options={lookup.contacts.map((entry) => ({
-							value: entry.id,
-							label: entry.name,
-							keywords: entry.aliases?.join(' ')
-						}))}
+						options={withMade(
+							'contacts',
+							lookup.contacts.map((entry) => ({
+								value: entry.id,
+								label: entry.name,
+								keywords: entry.aliases?.join(' ')
+							}))
+						)}
 						placeholder={m.value_unset()}
 						noneLabel={m.value_unset()}
 						searchLabel={session.isAdmin ? m.picker_search_create() : m.assignment_search()}
@@ -868,6 +894,7 @@
 				onfocus={focus}
 				onjump={jump}
 				onpick={take}
+				oncreate={session.isAdmin ? createProposed : undefined}
 			>
 				<div class="flex min-w-0 items-center gap-2">
 					{#if chosenType?.icon}
@@ -880,7 +907,10 @@
 						title={m.picker_title_type()}
 						bind:value={documentType}
 						disabled={!editable}
-						options={lookup.documentTypes.map((entry) => ({ value: entry.id, label: entry.name }))}
+						options={withMade(
+							'document-types',
+							lookup.documentTypes.map((entry) => ({ value: entry.id, label: entry.name }))
+						)}
 						placeholder={m.value_unset()}
 						noneLabel={m.value_unset()}
 						searchLabel={session.isAdmin ? m.picker_search_create() : m.assignment_search()}

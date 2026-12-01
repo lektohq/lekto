@@ -1186,6 +1186,20 @@ each document once.
 - **Nothing is decided in the list:** no candidates to pick, no confirming many at once; the
   row opens the document (Tobi, 30.11.2026). "Als gesehen markieren" stays.
 
+### What the signals propose
+
+An open field of a document (its card in "Angaben") lists what the signals proposed
+(`CandidateList`), best first, each with what the signals said (`CandidateSources`). A value
+that exists is a link: a click takes it into the field. A name the language model read that
+Lekto does not know yet (a contact or a document type, `new_name` of the check) is, for an
+admin, the offer "„Muster Verkehrsbetriebe“ anlegen …" with a `Plus`, in the same link style: it
+opens the dialog of its kind over the document with the name filled in
+(`masterDataDialogs.create`, as `CreateOffer` in a picker), and what the dialog makes is chosen
+in the field, as a click on a candidate; the document is confirmed as always. Closing the
+dialog without making changes nothing. The line "Gibt es noch nicht: …" is then left out, the
+offer says it already. Others, who may not make master data, see the name with "neu" and that
+line (Tobi, 01.12.2026).
+
 ### Closed tags
 
 A document tag can be closed (Tobi, 30.11.2026): a season or a project that is over ("Steuer

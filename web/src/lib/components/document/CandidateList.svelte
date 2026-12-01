@@ -1,5 +1,6 @@
 <script lang="ts">
 	import CircleAlert from '@lucide/svelte/icons/circle-exclamation-point';
+	import Plus from '@lucide/svelte/icons/plus';
 	import type { Snippet } from 'svelte';
 	import { disputed, type Candidate } from '#lib/candidates.ts';
 	import CandidateSources from '#lib/components/document/CandidateSources.svelte';
@@ -7,16 +8,21 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 
 	// The values the signals proposed for an open field, best first, with what each signal
-	// said; one that exists can be taken with a click. A value a signal names and another signal
+	// said; one that exists can be taken with a click. One that does not exist yet (a name the
+	// language model read) is "neu"; with `oncreate` (admins) it is the offer "„…“ anlegen …",
+	// which makes it in its dialog, the name filled in. A value a signal names and another signal
 	// named another one against is marked (`disputed`). `lead` goes before a value's name (a
 	// contact's logo, a type's icon).
 	let {
 		candidates,
 		onpick,
+		oncreate,
 		lead
 	}: {
 		candidates: readonly Candidate[];
 		onpick?: (value: unknown) => void;
+		/** Makes a value that does not exist yet, by its name. */
+		oncreate?: (name: string) => void;
 		lead?: Snippet<[Candidate]>;
 	} = $props();
 </script>
@@ -37,6 +43,16 @@
 						aria-label={m.candidate_pick({ name: candidate.label })}
 					>
 						{candidate.label}
+					</Button>
+				{:else if candidate.value === null && oncreate}
+					<Button
+						variant="link"
+						size="inline"
+						class="min-w-0 shrink text-left whitespace-normal"
+						onclick={() => oncreate(candidate.label)}
+					>
+						<Plus aria-hidden="true" />
+						{m.create_named({ name: candidate.label })}
 					</Button>
 				{:else}
 					<span class="font-medium">{candidate.label}</span>
