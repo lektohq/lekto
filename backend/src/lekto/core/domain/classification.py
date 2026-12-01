@@ -27,7 +27,13 @@ from lekto.core.domain.json_value import (
 from lekto.core.domain.labels import LabelCheck
 from lekto.core.domain.locations import Location, locations_from_json, locations_to_json
 from lekto.core.domain.pipeline import NodeResult, Outcome
-from lekto.core.domain.reasons import Reason, reasons_from_json, reasons_to_json, text_of
+from lekto.core.domain.reasons import (
+    Reason,
+    ReasonCode,
+    reasons_from_json,
+    reasons_to_json,
+    text_of,
+)
 
 
 class CheckField(StrEnum):
@@ -357,6 +363,16 @@ def checks_of(result: NodeResult) -> list[FieldCheck]:
 def open_checks(result: NodeResult) -> list[FieldCheck]:
     """The checks of a result that are not OK, in their order: what it leaves to a person."""
     return [check for check in checks_of(result) if not check.ok]
+
+
+def nothing_recognised(result: NodeResult) -> bool:
+    """Whether the judge failed because no signal recognised anything (red,
+    `NOTHING_RECOGNISED`; `.knowledge/architecture/judge.md`): a person classifies the document,
+    deciding its open checks as those of an uncertain one; repeating the judge with the same
+    signals fails again (Tobi, 01.12.2026)."""
+    return result.outcome is Outcome.FAILED and any(
+        reason.code is ReasonCode.NOTHING_RECOGNISED for reason in result.reasons
+    )
 
 
 def open_fields(result: NodeResult) -> tuple[str, ...]:

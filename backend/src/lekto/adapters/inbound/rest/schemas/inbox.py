@@ -340,7 +340,9 @@ class OpenNodeOut(BaseModel):
     fields: list[FieldCheckOut] = Field(
         description=(
             "Uncertain fields of classification, field extraction and the rules (also "
-            "`space`, `title`, `review`), and of filing (`space`)."
+            "`space`, `title`, `review`), and of filing (`space`); of a failed node only "
+            "where classification recognised nothing (reason `nothing_recognised`): a person "
+            "decides them and confirms, repeating it would fail again."
         )
     )
 

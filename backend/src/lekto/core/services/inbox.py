@@ -24,6 +24,7 @@ from lekto.core.domain.classification import (
     FieldCheck,
     checks_of,
     field_id_of,
+    nothing_recognised,
     open_checks,
 )
 from lekto.core.domain.documents import Document, DocumentChanges, Unset
@@ -104,7 +105,8 @@ MODEL_NODES = (Node.JUDGE, Node.FIELDS)
 @dataclass(frozen=True)
 class OpenNode:
     """A node whose result is uncertain or failed: why, and the fields an editor has to decide
-    (uncertain fields of the judge or the fields node; none for other nodes)."""
+    (uncertain fields of the judge, the fields node and the rules, and those of a judge that
+    recognised nothing, `nothing_recognised`; none for other nodes)."""
 
     node: Node
     outcome: Outcome
@@ -203,7 +205,9 @@ def field_checks(log: Sequence[NodeRun]) -> dict[str, FieldCheck]:
 
 
 def open_nodes(document: Document, log: Sequence[NodeRun]) -> tuple[OpenNode, ...]:
-    """The uncertain and failed nodes of the document's current state, in graph order."""
+    """The uncertain and failed nodes of the document's current state, in graph order; a
+    failed one with fields to decide only where the judge recognised nothing (the others are
+    repeated, not decided)."""
     latest = latest_entries(log)
     result = []
     for node in NODES:
@@ -213,7 +217,7 @@ def open_nodes(document: Document, log: Sequence[NodeRun]) -> tuple[OpenNode, ..
         entry = latest.get(node)
         reasons = entry.result.reasons if entry is not None else ()
         fields: tuple[FieldCheck, ...] = ()
-        if entry is not None and outcome is Outcome.UNCERTAIN:
+        if entry is not None and (outcome is Outcome.UNCERTAIN or nothing_recognised(entry.result)):
             fields = tuple(open_checks(entry.result))
         result.append(OpenNode(node, outcome, reasons, fields))
     return tuple(result)
