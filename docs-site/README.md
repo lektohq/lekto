@@ -7,7 +7,7 @@ admonitions, tabs or diagrams.
 | Path | Content |
 | --- | --- |
 | [`zensical.toml`](../zensical.toml) | The site: name, navigation, Markdown extensions, theme (Zensical wants it above `docs/`) |
-| `theme/` | What changes Zensical's theme: `assets/stylesheets/lekto.css` (lekto.dev's colours, Geist, header, navigation, search field, footer), the owl and the name (`partials/logo.html`), the footer line (`partials/copyright.html`), the fonts' preload (`main.html`), fonts and favicon |
+| `theme/` | What changes Zensical's theme: `assets/stylesheets/lekto.css` (lekto.dev's colours, Geist, header, navigation, search field, footer), the owl (`partials/logo.html`), the footer line (`partials/copyright.html`), the fonts' preload and the browser's title "Lekto DMS" (`main.html`), fonts and favicon |
 | `wrangler.jsonc` | The Cloudflare Worker `lekto-docs` (static assets only) |
 | [`docs_headers.py`](../.github/scripts/docs_headers.py) | Writes `site/_headers`: the Content Security Policy, a year's cache for the fonts and the hashed assets; fails on anything from another host |
 | [`docs.yml`](../.github/workflows/docs.yml) | Builds the latest release and deploys it |
@@ -43,7 +43,8 @@ or the given tag or `main` (nothing else, so no other branch runs with the Cloud
   changed font needs a new file name. `lekto.css` has no hash and is checked on every load.
 - **No analytics.**
 - The look follows lekto.dev (`assets/css/main.css` of `lektohq/lekto.dev`): colours, Geist, the
-  header (owl and "lekto", 64px), grey navigation, its buttons for the search field, its footer.
+  header (owl and "lekto", 64px; `site_name` is "lekto", and scrolled past a page's heading the
+  header shows the page's title instead), grey navigation, its buttons for the search field, its footer.
   The column is 100px wider than lekto.dev's, for the configuration's tables. Light and dark by the
   system, with the theme's toggle.
 

@@ -3,7 +3,9 @@
 #   uv run --project backend zensical serve -a localhost:8001
 # .github/workflows/docs.yml builds the latest release and deploys it (docs-site/README.md).
 [project]
-site_name = "Lekto DMS"
+# The name in the header, as lekto.dev writes it; scrolled past a page's heading, the header shows
+# the page's title instead. The browser's title says "Lekto DMS" (extra.title, theme/main.html).
+site_name = "lekto"
 site_description = "Documentation of Lekto DMS, a self-hosted document management system."
 site_url = "https://docs.lekto.dev/"
 docs_dir = "docs"
@@ -38,6 +40,9 @@ markdown_extensions = [
   { "pymdownx.tasklist" = { custom_checkbox = true } },
   "pymdownx.magiclink",
 ]
+
+[project.extra]
+title = "Lekto DMS"
 
 [project.theme]
 custom_dir = "docs-site/theme"

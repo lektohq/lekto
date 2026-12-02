@@ -1,6 +1,16 @@
 {#- The fonts load with the page, before the stylesheet asks for them, so the text does not switch
-    from a fallback to Geist after the first paint (lekto.dev does the same). -#}
+    from a fallback to Geist after the first paint (lekto.dev does the same). The browser's title
+    names "Lekto DMS" (extra.title), not the name in the header (site_name). -#}
 {% extends "base.html" %}
+{% block htmltitle %}
+  {% if page.meta and page.meta.title %}
+    <title>{{ page.meta.title }} - {{ config.extra.title }}</title>
+  {% elif page.title and not page.is_homepage %}
+    <title>{{ page.title | striptags }} - {{ config.extra.title }}</title>
+  {% else %}
+    <title>{{ config.extra.title }}</title>
+  {% endif %}
+{% endblock %}
 {% block extrahead %}
   <link rel="preload" href="{{ 'assets/fonts/Geist-Variable.woff2' | url }}" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="{{ 'assets/fonts/GeistMono-Variable.woff2' | url }}" as="font" type="font/woff2" crossorigin>
