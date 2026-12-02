@@ -1,0 +1,63 @@
+# The documentation site docs.lekto.dev, built with Zensical from docs/ (plain GitHub Markdown, so
+# the pages read the same on GitHub). Preview from the repository root:
+#   uv run --project backend zensical serve
+# .github/workflows/docs.yml builds the latest release and deploys it (docs-site/README.md).
+[project]
+site_name = "Lekto DMS"
+site_description = "Documentation of Lekto DMS, a self-hosted document management system."
+site_url = "https://docs.lekto.dev/"
+docs_dir = "docs"
+site_dir = "site"
+copyright = "GPL-3.0"
+# No repo_url: the theme would ask api.github.com for the stars in the visitor's browser.
+extra_css = ["assets/stylesheets/lekto.css"]
+
+nav = [
+  { "Overview" = "index.md" },
+  { "Configuration" = "configuration.md" },
+  { "Templates" = "templates.md" },
+  { "API tokens" = "api-tokens.md" },
+  { "Shortcut" = "shortcut.md" },
+]
+
+# GitHub's Markdown and no more: no admonitions, tabs or diagrams (a diagram would load
+# mermaid from a CDN).
+markdown_extensions = [
+  "tables",
+  "footnotes",
+  { "toc" = { permalink = true } },
+  { "pymdownx.highlight" = { pygments_lang_class = true } },
+  "pymdownx.superfences",
+  "pymdownx.inlinehilite",
+  "pymdownx.betterem",
+  "pymdownx.tilde",
+  { "pymdownx.tasklist" = { custom_checkbox = true } },
+  "pymdownx.magiclink",
+]
+
+[project.theme]
+custom_dir = "docs-site/theme"
+language = "en"
+favicon = "assets/images/favicon.svg"
+# No Google Fonts: Geist comes from docs-site/theme/assets/fonts (lekto.css).
+font = false
+features = [
+  "content.code.copy",
+  "navigation.footer",
+  "search.highlight",
+  "toc.follow",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+primary = "custom"
+accent = "custom"
+toggle = { icon = "lucide/moon", name = "Dark mode" }
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+primary = "custom"
+accent = "custom"
+toggle = { icon = "lucide/sun", name = "Light mode" }

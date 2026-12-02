@@ -55,3 +55,6 @@ migration-reports/
 
 # Backups of the development instance (.devcontainer/README.md)
 backup/
+
+# The documentation site Zensical builds (zensical.toml, docs-site/README.md)
+/site/
