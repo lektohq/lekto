@@ -290,7 +290,7 @@ class ClassifierService:
                 if kind is IdentifierKind.EMAIL_ADDRESS
             ]
             learned = await replace_learned_identifiers(
-                uow, mine_identifiers(found, taken, personal)
+                uow, mine_identifiers(found, taken, personal), now=self._clock.now()
             )
             summary: JsonObject = {
                 **trained.summary,

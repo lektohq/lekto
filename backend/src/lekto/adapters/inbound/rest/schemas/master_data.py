@@ -93,6 +93,20 @@ class IdentifierIn(RequestBody):
     )
 
 
+class IdentifierAttach(IdentifierIn):
+    """An identifier attached to a contact, as found on a document."""
+
+    from_document_id: UUID | None = Field(
+        default=None,
+        description=(
+            "The document it is attached from, in its review: the documents waiting for a "
+            "person whose contact is open and that show it are judged again (the worker "
+            "processes them again from the judge, without asking the language model), except "
+            "this one, which the person reviewing it decides."
+        ),
+    )
+
+
 class IdentifierOut(BaseModel):
     kind: IdentifierKind
     value: str = Field(examples=["DE89370400440532013000"])
@@ -229,9 +243,10 @@ FromDocument = Annotated[
     Field(
         description=(
             "The document it is made from, in its review: the documents waiting for a person "
-            "that proposed its name are judged again (the worker processes them again from the "
-            "judge, without asking the language model), except this one, which the person "
-            "reviewing it decides."
+            "that proposed its name, or (a contact's) show one of its identifiers while their "
+            "contact is open, are judged again (the worker processes them again from the judge, "
+            "without asking the language model), except this one, which the person reviewing it "
+            "decides."
         ),
     ),
 ]

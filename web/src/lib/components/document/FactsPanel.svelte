@@ -225,10 +225,12 @@
 			await unwrap(
 				api.POST('/api/v1/contacts/{id}/identifiers', {
 					params: { path: { id: contact } },
+					// This document waits for the person who attaches it: judging again spares it.
 					body: {
 						kind: item.kind,
 						value: item.value,
-						...(attachTopic ? { topic_id: attachTopic } : {})
+						...(attachTopic ? { topic_id: attachTopic } : {}),
+						from_document_id: documentId
 					}
 				})
 			);

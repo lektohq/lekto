@@ -5,6 +5,7 @@ the facts, and an admin's correction at the contact too."""
 import pytest
 
 from lekto.adapters.outbound.memory import FakeCodeReader
+from lekto.core.domain.classification import CONTACT
 from lekto.core.domain.document_facts import (
     DocumentFact,
     FactOrigin,
@@ -27,6 +28,7 @@ from lekto.core.domain.master_data import Contact
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
+from lekto.core.services._rejudge import REJUDGE_JOB, RejudgeJob
 from lekto.core.services.classification.signals import FactsSignal
 from lekto.core.services.documents import IdentifierFact
 from lekto.core.services.fact_decisions import FactAction, FactDecision
@@ -261,6 +263,13 @@ async def test_an_admin_corrects_a_number_at_the_contact_too(world: World) -> No
         ("12345678", IdentifierSource.REJECTED),
         ("20047719", IdentifierSource.MANUAL),
     ]
+    # The documents waiting that show the new value are judged again, not this one: the person
+    # correcting it decides it (`services._rejudge`).
+    assert [
+        RejudgeJob.from_json(job.payload)
+        for job in world.database.jobs.values()
+        if job.kind == REJUDGE_JOB
+    ] == [RejudgeJob(CONTACT, bank.id, (), document.id, ((K.CUSTOMER_NUMBER, "20047719"),))]
     # Only on a document with a contact and for a contact's kind.
     with pytest.raises(ValidationError):
         await world.documents.decide_fact(
@@ -290,7 +299,7 @@ async def test_a_learned_number_corrected_at_the_contact_stays_learned_where_it_
         learned_in=frozenset({space.id}),
     )
     async with world.uow() as uow:
-        await replace_learned_identifiers(uow, {bank.id: [learned]})
+        await replace_learned_identifiers(uow, {bank.id: [learned]}, now=builders.NOW)
         await uow.commit()
     document = await with_facts(world, owner, bank)
     await world.documents.decide_fact(

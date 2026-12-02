@@ -56,7 +56,7 @@ from lekto.core.services._access import (
 )
 from lekto.core.services._identifiers import as_seen, claim_identifiers, member_spaces
 from lekto.core.services._jobs import LEASE, JobRunner
-from lekto.core.services._rejudge import queue_rejudge
+from lekto.core.services._rejudge import new_identifiers, queue_rejudge
 from lekto.core.services._tags import tag_tree
 
 # A rename queues the indexing service's refresh job; the worker runs it through that service.
@@ -172,9 +172,10 @@ class MasterDataService:
     ) -> Contact:
         """`identifiers`: entered by hand, each pointing to one of `topic_ids` or none;
         `group_ids`: contact groups; `topic_ids`: the topics it enables (see
-        `change_contact`). The documents waiting for a person that proposed one of its names
-        are judged again (`_rejudge`), except `spared`: the document it was made from, which
-        the person reviewing it decides."""
+        `change_contact`). The documents waiting for a person that proposed one of its names,
+        or whose contact is open and that show one of its identifiers, are judged again
+        (`_rejudge`), except `spared`: the document it was made from, which the person
+        reviewing it decides."""
         item = Contact.create(name=name, now=self._now(), aliases=aliases)
 
         async def check(uow: UnitOfWork) -> None:
@@ -185,7 +186,15 @@ class MasterDataService:
 
         async def after(uow: UnitOfWork) -> None:
             await self._logo_for(uow, item, ())
-            await queue_rejudge(uow, CONTACT, item.id, item.names(), self._now(), spared=spared)
+            await queue_rejudge(
+                uow,
+                CONTACT,
+                item.id,
+                item.names(),
+                self._now(),
+                identifiers=new_identifiers((), item.identifiers),
+                spared=spared,
+            )
 
         return await self._create(actor, _contacts, item, check, after=after)
 
@@ -214,13 +223,16 @@ class MasterDataService:
         none (ValidationError otherwise). A new domain entered (a learned one taken over too)
         for a contact without a logo, or with a fetched one, queues fetching it, with fetching
         on. A name or alias it did not have makes the documents waiting for a person that
-        proposed one of its names be judged again (`_rejudge`)."""
+        proposed one of its names be judged again, an identifier that counts now and did not
+        before those whose contact is open and that show it (`_rejudge`)."""
         known: list[str] = []
         named: set[str] = set()
+        held: list[Identifier] = []
 
         def change(item: Contact) -> None:
             known.extend(item.domains)
             named.update(name_key(own) for own in item.names())
+            held[:] = item.identifiers  # as this attempt finds it
             if name is not None:
                 item.rename(name)
             if aliases is not None:
@@ -246,7 +258,14 @@ class MasterDataService:
         async def after(uow: UnitOfWork, item: Contact) -> None:
             await self._logo_for(uow, item, known)
             new = [own for own in item.names() if name_key(own) not in named]
-            await queue_rejudge(uow, CONTACT, item.id, new, self._now())
+            await queue_rejudge(
+                uow,
+                CONTACT,
+                item.id,
+                new,
+                self._now(),
+                identifiers=new_identifiers(held, item.identifiers),
+            )
 
         return await self._change(
             actor,
@@ -261,19 +280,30 @@ class MasterDataService:
             lock=None if topic_ids is None else contact_topics_lock(id),
         )
 
-    async def add_identifier(self, actor: Actor, id: ContactId, identifier: Identifier) -> Contact:
+    async def add_identifier(
+        self,
+        actor: Actor,
+        id: ContactId,
+        identifier: Identifier,
+        *,
+        spared: DocumentId | None = None,
+    ) -> Contact:
         """Enter one identifier by hand for the contact (admins), from a document that shows
         it, with its topic (one the contact enables, ValidationError otherwise) or none; the
         others stay as they are. One the contact learned or rejected is then entered; one
         another contact learned or rejected moves here; one another contact has entered is a
-        conflict."""
+        conflict. If it did not count for the contact before, the documents waiting for a
+        person whose contact is open and that show it are judged again (`_rejudge`), except
+        `spared`: the document it was given from, which the person reviewing it decides."""
         entered = Identifier(
             identifier.kind, identifier.value, MANUAL, identifier.topic_id, identifier.user_id
         )
         known: list[str] = []
+        held: list[Identifier] = []
 
         def change(item: Contact) -> None:
             known.extend(item.domains)
+            held[:] = item.identifiers  # as this attempt finds it
             manual = [e for e in item.identifiers if e.source is MANUAL and e.key != entered.key]
             rejected = [
                 e
@@ -282,13 +312,25 @@ class MasterDataService:
             ]
             item.set_identifiers([*manual, entered], rejected)
 
+        async def after(uow: UnitOfWork, item: Contact) -> None:
+            await self._logo_for(uow, item, known)
+            await queue_rejudge(
+                uow,
+                CONTACT,
+                item.id,
+                (),
+                self._now(),
+                identifiers=new_identifiers(held, item.identifiers),
+                spared=spared,
+            )
+
         return await self._change(
             actor,
             _contacts,
             id,
             change,
             check=lambda uow, item: _check_contact(uow, item, names=False),
-            after=lambda uow, item: self._logo_for(uow, item, known),
+            after=after,
         )
 
     async def reject_identifier(self, actor: Actor, id: ContactId, key: Key) -> Contact:
@@ -1300,13 +1342,18 @@ async def _check_contact_identifiers(uow: UnitOfWork, contact: Contact) -> None:
 async def replace_learned_identifiers(
     uow: UnitOfWork,
     learned: Mapping[ContactId, Collection[Identifier]],
+    *,
+    now: datetime,
 ) -> int:
     """Make `learned` the learned identifiers of all contacts (training found them), in `uow`
     without committing; a contact not in `learned` has none afterwards. Values entered or
     rejected anywhere stay where they are. A learned one points to its topic if its contact
     enables it (`Contact.set_learned`). Returns how many are learned. A learned domain fetches
-    no logo: only one entered does (`Contact.domains`)."""
+    no logo: only one entered does (`Contact.domains`). A contact that has an identifier it
+    did not have before makes the documents waiting for a person whose contact is open and
+    that show it be judged again (`_rejudge`)."""
     contacts = await uow.contacts.list_all()
+    before = {contact.id: list(contact.identifiers) for contact in contacts}
     taken = {
         item.key
         for contact in contacts
@@ -1327,11 +1374,19 @@ async def replace_learned_identifiers(
             await uow.contacts.update(contact)
     count = 0
     for contact in contacts:
-        before = list(contact.identifiers)
+        held = list(contact.identifiers)
         contact.set_learned(fresh[contact.id])
         count += sum(item.source is IdentifierSource.LEARNED for item in contact.identifiers)
-        if contact.identifiers != before:
+        if contact.identifiers != held:
             await uow.contacts.update(contact)
+        await queue_rejudge(
+            uow,
+            CONTACT,
+            contact.id,
+            (),
+            now,
+            identifiers=new_identifiers(before[contact.id], contact.identifiers),
+        )
     return count
 
 

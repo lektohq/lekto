@@ -18,8 +18,10 @@ takes the value from another contact that only learned or rejected it."""
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 
+from lekto.core.domain.classification import CONTACT
 from lekto.core.domain.document_facts import (
     DocumentFact,
     FactOrigin,
@@ -59,6 +61,7 @@ from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import controllable_document, load_actor
 from lekto.core.services._first_runs import keep_verdict
 from lekto.core.services._identifiers import claim_identifiers
+from lekto.core.services._rejudge import new_identifiers, queue_rejudge
 from lekto.core.services.classification.kept_facts import TextFacts, facts_lock, refresh_facts
 from lekto.core.services.classification.signals import model_facts
 from lekto.core.services.objects import load_text
@@ -172,7 +175,7 @@ async def decide_fact(
                 for change in changes:
                     await uow.document_facts.decide(id, change)
                 if decision.at_contact:
-                    await _at_contact(uow, user, document, fact, changes)
+                    await _at_contact(uow, user, document, fact, changes, now)
                 verdict = Verdict.CORRECTED if changes else None
             case FactAction.REJECT:
                 await uow.document_facts.decide(id, rejected(_fact(facts, key)))
@@ -222,9 +225,13 @@ async def _at_contact(
     document: Document,
     old: DocumentFact,
     changes: list[DocumentFact],
+    now: datetime,
 ) -> None:
     """The correction of `old` at the document's contact: its value there gives way to the
-    corrected one, entered by hand with the old one's topic and user."""
+    corrected one, entered by hand with the old one's topic and user. If that counts for the
+    contact now and did not before, the documents waiting for a person whose contact is open
+    and that show it are judged again (`_rejudge`), except this one: the person correcting it
+    decides it."""
     if not user.may(TokenRight.ADMIN_MANAGE):
         raise PermissionDeniedError(because(ReasonCode.FACT_AT_CONTACT_ADMIN))
     if document.contact_id is None or old.kind not in CONTACT_KINDS:
@@ -233,6 +240,7 @@ async def _at_contact(
     if new is None or new.key == old.key:
         return  # only the role changed: a contact keeps no roles
     contact = await uow.contacts.get(document.contact_id)
+    held = list(contact.identifiers)
     before = next((item for item in contact.identifiers if item.key == old.key), None)
     keep_private = before is not None and before.source is IdentifierSource.LEARNED
     manual = [
@@ -280,3 +288,12 @@ async def _at_contact(
         )
     await claim_identifiers(uow, [contact])
     await uow.contacts.update(contact)
+    await queue_rejudge(
+        uow,
+        CONTACT,
+        contact.id,
+        (),
+        now,
+        identifiers=new_identifiers(held, contact.identifiers),
+        spared=document.id,
+    )
