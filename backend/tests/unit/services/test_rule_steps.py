@@ -222,36 +222,61 @@ async def test_confirming_without_a_change_does_not_ask_again(world: World) -> N
     assert len(s.asked()) == 1
 
 
-async def test_confirming_with_a_change_asks_again(world: World) -> None:
+async def test_confirming_with_a_change_does_not_ask_again(world: World) -> None:
+    # The answer of the run stays, whatever the confirmation changed (Tobi, 19.11.2026).
     s = await steps_world(world)
-    await s.rule(AskWebhook("flow", s.webhook.id), ForceReview("look"))
+    tag = await s.r.tag("bezahlt")
+    await s.rule(
+        AskWebhook("flow", s.webhook.id),
+        paid(),
+        add_tags(tag.id),
+        SetField(s.beleg.id, "{{ steps.flow.beleg }}"),
+        ForceReview("look"),
+    )
     document = await s.arrive()
-    await s.answer(s.asked()[0], {})
+    await s.answer(s.asked()[0], {"paid": True, "beleg": "B-4711"})
     document = await s.r.stored(document)
+    assert document.lane is Lane.YELLOW
     await s.pipeline.confirm(
         Actor(s.owner.id), document.id, DocumentChanges(title="Strom März"), accept_suggestions=True
     )
     await s.run()
-    assert len(s.asked()) == 2
+    assert len(s.asked()) == 1
     document = await s.r.stored(document)
-    assert document.processing.nodes[Node.APPLY_RULES].status is NodeStatus.DELEGATED
+    assert document.lane is Lane.GREEN and document.title == "Strom März"
+    assert tag.id in document.tag_ids and document.fields[s.beleg.id] == "B-4711"
 
 
 async def test_after_a_confirmation_a_missing_answer_is_only_reported(world: World) -> None:
     s = await steps_world(world)
     tag = await s.r.tag("after")
-    await s.rule(AskWebhook("flow", s.webhook.id), add_tags(tag.id), ForceReview("look"))
+    await s.rule(
+        AskWebhook("flow", s.webhook.id, missing=Missing.YELLOW), add_tags(tag.id), name="Paid"
+    )
     document = await s.arrive()
-    await s.answer(s.asked()[0], {})
+    world.clock.advance(5 * MINUTE)
+    await s.run()
     document = await s.r.stored(document)
+    assert document.lane is Lane.YELLOW and tag.id not in document.tag_ids
     await s.pipeline.confirm(
         Actor(s.owner.id), document.id, DocumentChanges(title="Neu"), accept_suggestions=True
     )
     await s.run()
-    world.clock.advance(5 * MINUTE)
-    await s.run()
+    assert len(s.asked()) == 1
     document = await s.r.stored(document)
     assert document.lane is Lane.GREEN and tag.id in document.tag_ids
+
+
+async def test_reprocessing_asks_again(world: World) -> None:
+    s = await steps_world(world)
+    await s.rule(AskWebhook("flow", s.webhook.id))
+    document = await s.arrive()
+    await s.answer(s.asked()[0], {})
+    await s.pipeline.reprocess_from(Actor(s.owner.id), document.id, Node.APPLY_RULES)
+    await s.run()
+    assert len(s.asked()) == 2
+    document = await s.r.stored(document)
+    assert document.processing.nodes[Node.APPLY_RULES].status is NodeStatus.DELEGATED
 
 
 async def test_a_rule_asks_only_through_its_author_s_webhook(world: World) -> None:
