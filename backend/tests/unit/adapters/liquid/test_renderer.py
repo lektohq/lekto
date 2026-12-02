@@ -9,7 +9,7 @@ from decimal import Decimal
 
 import pytest
 
-from lekto.adapters.outbound.liquid import LiquidTemplateRenderer, parse_locale
+from lekto.adapters.outbound.liquid import LiquidTemplateRenderer, language_name, parse_locale
 from lekto.adapters.outbound.liquid.renderer import MAX_RESULT
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import Money, Writing
@@ -80,6 +80,14 @@ def test_a_period_in_words_through_its_start() -> None:
 @pytest.mark.parametrize(("text", "locale"), [("de", "de"), ("de-AT", "de_AT"), ("en_us", "en_US")])
 def test_a_locale_is_named_as_babel_names_it(text: str, locale: str) -> None:
     assert parse_locale(text) == locale
+
+
+@pytest.mark.parametrize(
+    ("locale", "name"), [("de", "German"), ("de-AT", "German"), ("en_US", "English")]
+)
+def test_a_locale_s_language_is_named_in_english(locale: str, name: str) -> None:
+    """As a prompt names the language a new name is given in, without the country."""
+    assert language_name(locale) == name
 
 
 @pytest.mark.parametrize("text", ["xx_YY", "de DE", ""])

@@ -54,10 +54,10 @@ from lekto.core.services.classification.prompts import (
     EXTRACT_RULE,
     LABEL_RULE,
     NO_INVENTION,
-    PROPOSE_RULES,
     VALUE_FORMS,
     WRITTEN_FORMS,
     Listed,
+    propose_rules,
 )
 from lekto.core.services.exchanges import keep_answer, keep_request
 from lekto.core.services.objects import text_key
@@ -150,18 +150,20 @@ def _field(definition: FieldDefinition, forms: Mapping[FieldType, str]) -> JsonO
     return item
 
 
-_PROPOSE_DESCRIPTIONS: Mapping[str, str] = {
-    "": f"The metadata proposed for the document. {NO_INVENTION}",
-    **PROPOSE_RULES,
-    "new_document_type": PROPOSE_RULES["document_type"],
-    "new_tags": PROPOSE_RULES["tags"],
-    "sender.evidence": EVIDENCE_RULE,
-    "document_date.evidence": EVIDENCE_RULE,
-    "fields.key": "the key of the field (`fields` of the context)",
-    "fields.value": "the value as written in the document (an amount with its currency)",
-    "fields.evidence": EVIDENCE_RULE,
-    "fields.label": LABEL_RULE,
-}
+def _propose_descriptions(language: str) -> Mapping[str, str]:
+    rules = propose_rules(language)
+    return {
+        "": f"The metadata proposed for the document. {NO_INVENTION}",
+        **rules,
+        "new_document_type": rules["document_type"],
+        "new_tags": rules["tags"],
+        "sender.evidence": EVIDENCE_RULE,
+        "document_date.evidence": EVIDENCE_RULE,
+        "fields.key": "the key of the field (`fields` of the context)",
+        "fields.value": "the value as written in the document (an amount with its currency)",
+        "fields.evidence": EVIDENCE_RULE,
+        "fields.label": LABEL_RULE,
+    }
 
 
 def propose_context(
@@ -174,9 +176,11 @@ def propose_context(
     tags: Sequence[str],
     spaces: Mapping[str, ListedSpace],
     schema: JsonObject,
+    language: str,
 ) -> ModelCallContext:
     """The context of `propose` (`PROPOSE_CONTRACT`): what the task of the prompt lists
-    (`prompts.propose_task`), as JSON, with the schema of the answer."""
+    (`prompts.propose_task`), as JSON, with the schema of the answer (described by the rules of
+    the prompt; `language`: that of a new name, `prompts.propose_rules`)."""
     fields: dict[str, FieldDefinition] = {}
     for _, typed in document_types:
         fields.update(typed)
@@ -201,7 +205,7 @@ def propose_context(
             {"key": key, "label": space.label, "description": space.description}
             for key, space in spaces.items()
         ],
-        "answer_schema": described(schema, _PROPOSE_DESCRIPTIONS),
+        "answer_schema": described(schema, _propose_descriptions(language)),
     }
     keys: JsonObject = {
         CONTRACT: PROPOSE_CONTRACT,

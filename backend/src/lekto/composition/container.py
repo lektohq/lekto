@@ -26,7 +26,7 @@ from lekto.adapters.outbound.crypto import (
 from lekto.adapters.outbound.filesystem import FilesystemObjectStore
 from lekto.adapters.outbound.github.releases import GitHubReleaseFeed
 from lekto.adapters.outbound.imap import ImapMailServer
-from lekto.adapters.outbound.liquid import LiquidTemplateRenderer
+from lekto.adapters.outbound.liquid import LiquidTemplateRenderer, language_name
 from lekto.adapters.outbound.logos import HttpLogoFetcher
 from lekto.adapters.outbound.meilisearch import MeilisearchIndex
 from lekto.adapters.outbound.memory import (
@@ -675,6 +675,7 @@ def policy_of(settings: Settings) -> ClassificationPolicy:
         max_tags=settings.llm_max_tags,
         default_currency=settings.default_currency,
         poor_reading=settings.poor_reading_threshold,
+        naming_language=language_name(settings.template_locale),
     )
 
 

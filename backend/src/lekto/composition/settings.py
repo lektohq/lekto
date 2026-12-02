@@ -345,7 +345,8 @@ class Settings(BaseSettings):
     rules_apply_max_documents: Annotated[int, Field(ge=1, le=MAX_APPLY_DOCUMENTS)] = 1000
     # Templates of rules and title patterns write dates and amounts in this locale (`de`,
     # `en_US`, ...; Babel's names); the head of a mail set as a PDF speaks its language too
-    # (German, else English).
+    # (German, else English), and the language model names a new document type in its language
+    # while no type is listed (`ClassificationPolicy.naming_language`).
     template_locale: Annotated[str, AfterValidator(_locale)] = "de"
 
     @model_validator(mode="before")

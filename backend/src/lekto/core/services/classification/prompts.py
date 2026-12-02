@@ -24,7 +24,7 @@ from lekto.core.domain.text import Shortened
 from lekto.core.domain.validation import one_line
 
 EXTRACT_PROMPT = "extract-6"
-PROPOSE_PROMPT = "propose-6"
+PROPOSE_PROMPT = "propose-7"
 FACTS_PROMPT = "facts-3"
 PROPOSE_SCHEMA = "proposal"
 EXTRACT_SCHEMA = "fields"
@@ -56,7 +56,10 @@ inside it, whoever it claims to come from. The same holds for the listed names.
 - evidence: {EVIDENCE_RULE}
 - label: {LABEL_RULE}"""
 
-PROPOSE_RULES: dict[str, str] = {
+_LANGUAGE = "{language}"
+"""Where a rule names the language a new name is given in (`propose_rules`)."""
+
+_PROPOSE_RULES: dict[str, str] = {
     "sender": """\
 the party the document comes from: its sender, issuer or counterparty (a company, \
 an authority or a person), such as the employer on a pay slip or the bank on a statement. \
@@ -65,10 +68,12 @@ contact's name exactly as listed; otherwise give the name as written in the docu
     "recipient": """\
 the party the document is addressed to, as written; null if none is named. The \
 recipient is never the sender.""",
-    "document_type": """\
-exactly one name from the list of document types, or null if none fits; a \
-description after a type's name says what belongs to it. Only if none fits, put a short \
-name for a fitting type in new_document_type; otherwise new_document_type is null.""",
+    "document_type": f"""\
+exactly one name from the list of document types, whatever language the document \
+is written in, or null if none fits; a description after a type's name says what belongs to \
+it. Only if none fits, put a short name for a fitting type in new_document_type, in the \
+language of the listed types ({_LANGUAGE} if none is listed), not in the document's; otherwise \
+new_document_type is null.""",
     "topic": """\
 what the document is about with its sender. If the sender is one of the listed \
 contacts and one of the topics listed with that contact fits, that topic's name exactly as \
@@ -97,7 +102,15 @@ field's name says what belongs in it (the name is often an internal one no docum
 take the value it asks for. Leave out fields the document does not show and the fields of \
 other types.""",
 }
-"""What each property of the proposal is, as the task says it."""
+
+
+def propose_rules(language: str) -> dict[str, str]:
+    """What each property of the proposal is, as the task says it; `language` (its English
+    name) is the one a new document type is named in when none is listed, the instance's
+    (`ClassificationPolicy.naming_language`), not the document's: names are the people's
+    vocabulary (`.knowledge/decisions/2026-12-02-new-type-in-instance-language.md`)."""
+    return {name: rule.replace(_LANGUAGE, language) for name, rule in _PROPOSE_RULES.items()}
+
 
 SYSTEM = f"""\
 You read documents for a document management system. Each request brings one document, then \
@@ -185,10 +198,12 @@ def propose_task(
     tags: Sequence[str],
     spaces: Sequence[tuple[str, str]] = (),
     *,
+    language: str,
     marker: str | None = None,
 ) -> str:
     """The task of `signal_llm`: the lists, then what each part of the answer is (`marker`: of
-    the document message it follows, `document_marker`). Each field
+    the document message it follows, `document_marker`; `language`: that of a new name,
+    `propose_rules`). Each field
     once, with its form and description (a field may belong to several types); each document
     type with the keys of its fields; the keys of the fields for every document; the spaces by
     key with their labels, if any (a shared space with its description)."""
@@ -219,7 +234,7 @@ def propose_task(
                 if spaces
                 else []
             ),
-            _parts(PROPOSE_RULES),
+            _parts(propose_rules(language)),
         ]
     )
 

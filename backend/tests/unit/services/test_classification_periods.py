@@ -145,5 +145,5 @@ def test_the_prompts_ask_for_a_period_in_its_form() -> None:
     assert value["anyOf"][1] == {"type": "null"}
     asked = extract_task("Zeitnachweis", keys)
     assert "start and end (YYYY-MM-DD, both days included)" in asked
-    proposed = propose_task([], [], [("a1", period)], [])
+    proposed = propose_task([], [], [("a1", period)], [], language="German")
     assert "period: a day, week, month, quarter, year or span" in proposed
