@@ -21,7 +21,7 @@ pnpm lint && pnpm format:check   # ESLint caches its results in node_modules/.ca
 pnpm check           # svelte-check
 pnpm test            # Vitest (CI)
 pnpm build           # static app in build/
-pnpm e2e             # Playwright specs against a running API (CI runs the layout and the texts spec)
+pnpm e2e             # Playwright specs against a running API (CI runs them all)
 ```
 
 `pnpm lint` checks only files whose content changed since its last run. Its rules read types, so a
@@ -37,8 +37,8 @@ deletes it; `rules.spec.ts` does the same with a rule; `layout.spec.ts` measures
 every frame at four widths against the layout rules of `DESIGN.md` ("Enforcement"), with data
 of its own; a worker beside the API takes its document out of processing; `texts.spec.ts` reads
 what the libraries say on a German page (a date field with its calendar, a toast) and fails on
-their English defaults. CI runs these two for every pull request that touches `web/` (job
-`layout`), the others run locally:
+their English defaults. CI runs them all for every pull request that touches `web/` (job
+`e2e`); locally:
 
 ```sh
 pnpm build

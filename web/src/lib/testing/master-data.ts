@@ -27,6 +27,7 @@ export function contactOf(overrides: Partial<Contact> = {}): Contact {
 		topic_ids: [],
 		logo: null,
 		logo_failure: null,
+		version: 1,
 		...overrides
 	};
 }

@@ -349,9 +349,7 @@ class RuleService:
         """A step that asks needs `LEKTO_PUBLIC_URL`: the consumer answers there
         (ValidationError)."""
         if definition.asks and (self._links is None or self._links.public is None):
-            raise ValidationError(
-                "a step that asks a webhook needs LEKTO_PUBLIC_URL: its consumer answers there"
-            )
+            raise ValidationError(because(ReasonCode.RULE_ASKS_WITHOUT_PUBLIC_URL))
 
     async def set_enabled(self, actor: Actor, id: RuleId, enabled: bool) -> Rule:
         """Enabling checks the references again (they may have been deleted meanwhile)."""

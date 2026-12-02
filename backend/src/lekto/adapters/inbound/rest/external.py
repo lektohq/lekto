@@ -21,6 +21,8 @@ from lekto.core.domain.links import TASK_FILE, TASK_RESULT
 from lekto.core.domain.tasks import MAX_ANSWER_BYTES, MAX_REASON
 from lekto.core.services.tasks.service import UNKNOWN_LINK, UNKNOWN_TOKEN
 
+MAX_SIGNATURE = 200
+"""Characters of a file link's signature (`signature`): Lekto's are about 40."""
 PREFIX = "/external"
 ANSWER_PATH = TASK_RESULT
 FILE_PATH = TASK_FILE.replace("{name}", "{name:path}")
@@ -48,7 +50,7 @@ class FileLink:
 async def file_link(
     expires: Annotated[int | None, Query(description="When the link ends (Unix seconds).")] = None,
     signature: Annotated[
-        str | None, Query(max_length=200, description="Lekto's signature.")
+        str | None, Query(max_length=MAX_SIGNATURE, description="Lekto's signature.")
     ] = None,
 ) -> FileLink:
     """The signature of a file's link and its end; AuthenticationError (401) without them."""

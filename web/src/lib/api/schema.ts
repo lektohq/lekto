@@ -945,7 +945,7 @@ export interface paths {
 		};
 		/**
 		 * The value of a reference
-		 * @description To show what a reference names. 422 for one that names no value of the kind. A person's kinds only for admins (403), as `POST /identifiers/refs`.
+		 * @description To show what a reference names. Admins learn every value; anyone else only one they find elsewhere: a fact of a document within their reach (none a person rejected), an identifier of a contact as they see it, or one of their profile. 422 for a reference that names no value of the kind, or none of those: a reference from another user's address tells nothing. A person's kinds only for admins (403), as `POST /identifiers/refs`.
 		 */
 		get: operations['read_ref_api_v1_identifiers_refs__kind___ref__get'];
 		put?: never;
@@ -2250,7 +2250,7 @@ export interface paths {
 		};
 		/**
 		 * Progress of documents (server-sent events)
-		 * @description A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; an active admin gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended. A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it. It checks regularly that its session or token is still valid and ends otherwise.
+		 * @description A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; an active admin gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended. A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks regularly that its session or token is still valid and ends otherwise.
 		 */
 		get: operations['events_api_v1_events_get'];
 		put?: never;
@@ -4451,12 +4451,18 @@ export interface components {
 			logo: components['schemas']['LogoOut'] | null;
 			/** @description The domains whose website had no logo that fits; they are tried again only when an admin asks (`POST /contacts/{id}/logo/fetch`), another domain at once. */
 			logo_failure: components['schemas']['LogoFailureOut'] | null;
+			/**
+			 * Version
+			 * @description Goes up with every change of the contact; `PATCH` takes it as `version` to change only the contact as read.
+			 */
+			version: number;
 		};
 		/**
 		 * ContactPatch
 		 * @description Fields left out stay; `aliases` replaces all aliases, `identifiers` those entered by
 		 *     hand and `rejected_identifiers` the rejected ones. A value another contact learned or
-		 *     rejected moves here; one another contact entered by hand is a conflict (409).
+		 *     rejected moves here; one another contact entered by hand is a conflict (409). With
+		 *     `version`, only the contact as read changes.
 		 * @example {
 		 *       "aliases": [
 		 *         "ACME Strom"
@@ -4476,6 +4482,11 @@ export interface components {
 			group_ids?: string[] | null;
 			/** Topic Ids */
 			topic_ids?: string[] | null;
+			/**
+			 * Version
+			 * @description The contact's `version` as read: if it changed since (someone else, a confirmation that taught it an alias, a logo fetched), nothing changes (409, reason `contact_changed_meanwhile`), and the parts given do not replace what changed meanwhile. Left out: no check.
+			 */
+			version?: number | null;
 		};
 		/**
 		 * Decider
@@ -9811,6 +9822,7 @@ export interface components {
 			| 'in_use'
 			| 'name_taken'
 			| 'topic_carried'
+			| 'contact_changed_meanwhile'
 			| 'choices_in_use'
 			| 'values_outside_scope'
 			| 'title_pattern_uses_field'
@@ -9850,6 +9862,7 @@ export interface components {
 			| 'webhooks_limit'
 			| 'model_call_taken'
 			| 'model_call_admins'
+			| 'model_call_without_public_url'
 			| 'open_fields'
 			| 'duplicate_of'
 			| 'new_version'
@@ -9932,6 +9945,8 @@ export interface components {
 			| 'task_run_over'
 			| 'task_run_stopped'
 			| 'rule_asks_on_arrival'
+			| 'rule_asks_without_public_url'
+			| 'task_no_public_url'
 			| 'skip_changed_meanwhile'
 			| 'skip_not_available'
 			| 'bulk_too_many'
@@ -12315,7 +12330,7 @@ export interface components {
 			 * @default 4
 			 */
 			max_open_tasks: number;
-			/** @description The request to the language model the webhook takes over, for every document: `propose` (the proposal of `signal_llm`) or `extract` (the values of the fields the proposal did not give, in `fields`). Lekto sends it as a task with a fixed contract (`external.propose`, `external.extract` under `webhooks`), whatever `body` says. Only an admin gives it to an admin's webhook; of the active webhooks at most one serves each kind (409). null: none. */
+			/** @description The request to the language model the webhook takes over, for every document: `propose` (the proposal of `signal_llm`) or `extract` (the values of the fields the proposal did not give, in `fields`). Lekto sends it as a task with a fixed contract (`external.propose`, `external.extract` under `webhooks`), whatever `body` says. Only an admin gives it to an admin's webhook; of the active webhooks at most one serves each kind (409). Its consumer answers at Lekto's public URL: without one, an active webhook serves none (422). null: none. */
 			model_call?: components['schemas']['WebhookModelCallIn'] | null;
 		};
 		/** WebhookCreated */
@@ -12360,7 +12375,7 @@ export interface components {
 			 * @description How many tasks (requests that expect an answer, e.g. a rule step that asks) the webhook takes at the same time, 1 to 64; more wait in Lekto, and their time to answer starts when they are sent.
 			 */
 			max_open_tasks: number;
-			/** @description The request to the language model the webhook takes over, for every document: `propose` (the proposal of `signal_llm`) or `extract` (the values of the fields the proposal did not give, in `fields`). Lekto sends it as a task with a fixed contract (`external.propose`, `external.extract` under `webhooks`), whatever `body` says. Only an admin gives it to an admin's webhook; of the active webhooks at most one serves each kind (409). null: none. */
+			/** @description The request to the language model the webhook takes over, for every document: `propose` (the proposal of `signal_llm`) or `extract` (the values of the fields the proposal did not give, in `fields`). Lekto sends it as a task with a fixed contract (`external.propose`, `external.extract` under `webhooks`), whatever `body` says. Only an admin gives it to an admin's webhook; of the active webhooks at most one serves each kind (409). Its consumer answers at Lekto's public URL: without one, an active webhook serves none (422). null: none. */
 			model_call: components['schemas']['WebhookModelCallOut'] | null;
 			/**
 			 * Disabled Reason
@@ -12457,7 +12472,7 @@ export interface components {
 			 * @description How many tasks (requests that expect an answer, e.g. a rule step that asks) the webhook takes at the same time, 1 to 64; more wait in Lekto, and their time to answer starts when they are sent.
 			 */
 			max_open_tasks: number;
-			/** @description The request to the language model the webhook takes over, for every document: `propose` (the proposal of `signal_llm`) or `extract` (the values of the fields the proposal did not give, in `fields`). Lekto sends it as a task with a fixed contract (`external.propose`, `external.extract` under `webhooks`), whatever `body` says. Only an admin gives it to an admin's webhook; of the active webhooks at most one serves each kind (409). null: none. */
+			/** @description The request to the language model the webhook takes over, for every document: `propose` (the proposal of `signal_llm`) or `extract` (the values of the fields the proposal did not give, in `fields`). Lekto sends it as a task with a fixed contract (`external.propose`, `external.extract` under `webhooks`), whatever `body` says. Only an admin gives it to an admin's webhook; of the active webhooks at most one serves each kind (409). Its consumer answers at Lekto's public URL: without one, an active webhook serves none (422). null: none. */
 			model_call: components['schemas']['WebhookModelCallOut'] | null;
 			/**
 			 * Disabled Reason
@@ -12529,7 +12544,7 @@ export interface components {
 			 * @description How many tasks (requests that expect an answer, e.g. a rule step that asks) the webhook takes at the same time, 1 to 64; more wait in Lekto, and their time to answer starts when they are sent.
 			 */
 			max_open_tasks?: number | null;
-			/** @description The request to the language model the webhook takes over, for every document: `propose` (the proposal of `signal_llm`) or `extract` (the values of the fields the proposal did not give, in `fields`). Lekto sends it as a task with a fixed contract (`external.propose`, `external.extract` under `webhooks`), whatever `body` says. Only an admin gives it to an admin's webhook; of the active webhooks at most one serves each kind (409). null: none. Left out: it stays. */
+			/** @description The request to the language model the webhook takes over, for every document: `propose` (the proposal of `signal_llm`) or `extract` (the values of the fields the proposal did not give, in `fields`). Lekto sends it as a task with a fixed contract (`external.propose`, `external.extract` under `webhooks`), whatever `body` says. Only an admin gives it to an admin's webhook; of the active webhooks at most one serves each kind (409). Its consumer answers at Lekto's public URL: without one, an active webhook serves none (422). null: none. Left out: it stays. */
 			model_call?: components['schemas']['WebhookModelCallIn'] | null;
 		};
 		/** YearCount */
@@ -12616,6 +12631,91 @@ export interface components {
 			 * @default null
 			 */
 			reason: string | null;
+		};
+		/**
+		 * ImportedReviewIn
+		 * @description Why a person should look at a document taken over from another system.
+		 */
+		ImportedReviewIn: {
+			/** Reason */
+			reason: string;
+			/**
+			 * Field
+			 * @description The field the reason is about (`contact`, `document_type`, `topic`, `tags`, `document_date`, `title` or `field:<id>`); it is open in the inbox and, without a value, needs a decision. Null: the document as a whole.
+			 * @default null
+			 */
+			field: string | null;
+			/**
+			 * @description A reason the migration gives of its own: its code (`paperless_*_review`, see `x-reasons`), with `reason` as its English text; clients translate it. None for a reason a person wrote.
+			 * @default null
+			 */
+			code: components['schemas']['ReasonCode'] | null;
+			/**
+			 * Params
+			 * @description The code's parameters (`name`: the Paperless object).
+			 */
+			params?: {
+				[key: string]: unknown;
+			};
+		};
+		/**
+		 * ImportedMetadataIn
+		 * @description The metadata a document taken over from another system comes with (form field
+		 *     `metadata` of `POST /documents`, as JSON).
+		 * @example {
+		 *       "contact_id": "01999d5e-3333-7c1e-b6a3-2f4d5e6f7a8b",
+		 *       "created_at": "2026-04-02T09:15:00+02:00",
+		 *       "document_date": "2026-03-31",
+		 *       "fields": {
+		 *         "01999d5e-4444-7c1e-b6a3-2f4d5e6f7a8b": "84.20"
+		 *       },
+		 *       "tag_ids": [
+		 *         "01999d5e-2222-7c1e-b6a3-2f4d5e6f7a8b"
+		 *       ],
+		 *       "title": "Electricity bill March"
+		 *     }
+		 */
+		ImportedMetadataIn: {
+			/**
+			 * Title
+			 * @default null
+			 */
+			title: string | null;
+			/**
+			 * Contact Id
+			 * @default null
+			 */
+			contact_id: string | null;
+			/**
+			 * Document Type Id
+			 * @default null
+			 */
+			document_type_id: string | null;
+			/** Tag Ids */
+			tag_ids?: string[];
+			/**
+			 * Document Date
+			 * @default null
+			 */
+			document_date: string | null;
+			/**
+			 * Fields
+			 * @description Values by field id, as in `PATCH /documents/{id}`.
+			 */
+			fields?: {
+				[key: string]: unknown;
+			};
+			/**
+			 * Created At
+			 * @description When the document came in at the source system, with a time zone; not in the future. It becomes the document's `created_at`.
+			 * @default null
+			 */
+			created_at: string | null;
+			/**
+			 * Review
+			 * @description Reasons to have a person look at the document: it waits in the inbox (yellow) with the values applied, and is filed once confirmed.
+			 */
+			review?: components['schemas']['ImportedReviewIn'][];
 		};
 		/**
 		 * InputErrorOut
@@ -23699,7 +23799,7 @@ export interface operations {
 					 * @description Admins only: the active user named as the document's uploader. Default: the caller. Without `space_id` the document goes to their personal space.
 					 */
 					uploaded_by?: string;
-					/** @description Admins only, with `channel=migration`: JSON of the metadata the document comes with (up to 48 KiB), as `ImportedMetadataIn`. Classification and field extraction apply it instead of asking the language model; the other nodes and the rules run as usual. */
+					/** @description Admins only, with `channel=migration`: JSON of the metadata the document comes with (up to 48 KiB), as `ImportedMetadataIn` (its `contentSchema`). Classification and field extraction apply it instead of asking the language model; the other nodes and the rules run as usual. */
 					metadata?: string;
 				};
 			};

@@ -4,13 +4,16 @@ documents they may read."""
 import asyncio
 from collections.abc import Sequence
 from datetime import timedelta
+from typing import Any
 from uuid import UUID
 
 import httpx2
 
+from lekto.adapters.inbound.context import STREAM_KEEP_ALIVE
 from lekto.adapters.inbound.rest import PREFIX, close_event_streams
-from lekto.adapters.inbound.rest.events import EventHub, message
+from lekto.adapters.inbound.rest.events import EventHub, Listener, message
 from lekto.adapters.outbound.memory import FakeEmbeddings
+from lekto.composition.openapi import openapi_document
 from lekto.composition.settings import Settings
 from lekto.core.domain.events import ClassifierTrained, DocumentUpdated, MailboxFetched
 from lekto.core.domain.ids import DocumentId, MailboxId, UserId, new_id
@@ -155,6 +158,50 @@ async def test_a_stream_ends_when_its_token_is_revoked() -> None:
             _, (task,) = await listening(client, (user,))
             await api.services.auth.revoke_api_token(Actor(user.id), token.id)
             await asyncio.wait_for(task, timeout=5)  # the server ended the stream
+
+
+async def test_a_quiet_stream_pings() -> None:
+    # Lekto's own keep-alive, not FastAPI's (which waits 15 seconds): pylekto takes 30 seconds
+    # of silence as a broken connection (`.knowledge/closed/events-keep-alive.md`).
+    async with api_with(keep_alive=timedelta(milliseconds=100)) as api:
+        user = await api.user()
+        async with serving(api.app) as url, httpx2.AsyncClient(base_url=url, timeout=10) as client:
+            streams, (task,) = await listening(client, (user,))
+            await until(lambda: streams[user.id].pings >= 2)
+            assert streams[user.id].events == []
+            close_event_streams(api.app)
+            await asyncio.wait_for(task, timeout=5)
+
+
+async def test_a_listener_pings_only_after_a_silence() -> None:
+    listener = Listener(Actor(UserId(new_id())), None)
+    keep_alive = timedelta(milliseconds=200)
+    event = MailboxFetched(occurred_at=NOW, mailbox_id=MailboxId(new_id()), mails=1, later=0)
+    got: list[object] = []
+
+    async def collect() -> None:
+        async for item in listener.events(allowed, timedelta(seconds=30), keep_alive):
+            got.append(item)
+
+    async def allowed() -> bool:
+        return True
+
+    task = asyncio.create_task(collect())
+    for _ in range(8):  # an event every 50 ms: never silent for long enough
+        listener.offer(event)
+        await asyncio.sleep(0.05)
+    assert got == [event] * 8
+    await until(lambda: got[-1] is None)
+    assert got[:8] == [event] * 8 and all(item is None for item in got[8:])
+    task.cancel()
+
+
+def test_the_stream_names_its_keep_alive() -> None:
+    assert timedelta(seconds=15) == STREAM_KEEP_ALIVE
+    paths: Any = openapi_document()["paths"]
+    description = paths["/api/v1/events"]["get"]["description"]
+    assert "sends the comment `: ping` every 15 seconds" in description
+    assert "30 seconds of silence" in description
 
 
 async def test_the_meaning_of_a_query_reaches_only_its_searcher() -> None:

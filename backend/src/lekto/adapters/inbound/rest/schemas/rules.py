@@ -10,6 +10,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from lekto.adapters.inbound.rest.cursors import MAX_CURSOR
 from lekto.adapters.inbound.rest.schemas import groups
 from lekto.adapters.inbound.rest.schemas.open_identifiers import OccurrenceOut
 from lekto.adapters.inbound.schemas import (
@@ -629,7 +630,7 @@ class TemplatePreviewOut(BaseModel):
 class ApplyPreviewRequest(RequestBody):
     model_config = ConfigDict(json_schema_extra={"examples": [{"limit": 50}]})
 
-    cursor: str | None = Field(default=None, max_length=64, description="`next_cursor`.")
+    cursor: str | None = Field(default=None, max_length=MAX_CURSOR, description="`next_cursor`.")
     limit: int = Field(default=PAGE_SIZE, ge=1, le=PAGE_LIMIT)
 
 

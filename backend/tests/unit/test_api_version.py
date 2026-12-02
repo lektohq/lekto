@@ -43,8 +43,8 @@ def test_the_version_rises_with_the_api() -> None:
     assert document["info"]["version"] == API_VERSION  # type: ignore[index]
     current = fingerprint(document)
     assert current == FINGERPRINT, (
-        "The API changed: raise API_VERSION in adapters/inbound/rest/version.py (during the "
-        "beta MINOR, for every change; after it MAJOR for a change that breaks a client, with "
-        "the label breaking-change, MINOR for one that only adds), and set "
-        f'FINGERPRINT = "{current}".'
+        "The API changed: raise API_VERSION in adapters/inbound/rest/version.py unless it was "
+        "raised since the last release (once per release; during the beta MINOR; after it "
+        "MAJOR for a change that breaks a client, with the label breaking-change, MINOR for "
+        f'one that only adds), and set FINGERPRINT = "{current}".'
     )

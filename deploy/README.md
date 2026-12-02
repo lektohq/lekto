@@ -252,7 +252,8 @@ Put a TLS proxy in front of the API and remove `LEKTO_COOKIE_SECURE: "false"` (d
 session cookie is `Secure`). Then name the proxy: `LEKTO_FORWARDED_ALLOW_IPS` takes its address
 (comma-separated, `*` only if the proxy sets `X-Forwarded-For` itself and replaces what clients
 send); Lekto counts failed sign-ins per client address from that header, and refuses to start
-with secure cookies and without it. With OIDC set `LEKTO_PUBLIC_URL`.
+with secure cookies and without it. Set `LEKTO_PUBLIC_URL` for the API and the worker with OIDC,
+with a rule that asks a webhook and with a webhook that serves a model call.
 
 `docker/` has three ready extensions: `compose.caddy.yml` (certificate from Let's Encrypt by
 itself), `compose.traefik.yml` (labels, Let's Encrypt) and `compose.nginx.yml` (a certificate you

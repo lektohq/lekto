@@ -216,6 +216,7 @@ class World:
             builders.WEBHOOKS,
             builders.TEMPLATES,
             retention=builders.RETENTION,
+            links=builders.LINKS,
         )
 
     @property

@@ -3,7 +3,7 @@
   "info": {
     "title": "Lekto DMS API",
     "description": "Lekto is a headless document management system; this API is the only way in.\n\nErrors are problem details (RFC 9457, `application/problem+json`).\n\nAuthentication: a session cookie from `POST /auth/login` (web UI; changing requests also send\nthe header `X-CSRF-Token`) or a personal API token as `Authorization: Bearer lekto_…`. Every\nendpoint needs one of them (401 without), except health, the sign-in endpoints (`POST\n/auth/login` and, below `/auth/oidc`, information, start and callback) and the answer to a task\n(`/external/tasks/{id}/result`, with the task's own token).\n\nAn API token carries rights: the read and write right of each area (`documents`,\n`master_data`, `rules`, `spaces`, `webhooks`, `lenses`, `push`, `system`), `documents:upload`,\n`documents:count` (the numbers alone), and for an admin's token the admin rights one by one\n(`admin:count_all`, `admin:documents_all`, `admin:mailboxes`, `admin:private_webhooks`,\n`admin:manage`), which count only while the user is an active admin. Each operation names the\nright it needs as `x-right` (`any`: every token; `session`: no token); without it a token gets\n403 (`token_lacks_right`). The presets `read`, `read_write` and `upload` give a token the rights\nit had as a scope (`POST /auth/tokens`).\n\nA session is needed, and a token gets 403, for the own account (profile, password, sessions,\nTOTP, API tokens, provider links) and, for admins, for creating a user with a password or the\nrole admin, resetting a user's sign-in and deleting a user. Documents and spaces the caller may\nnot see are \"not found\" (404), the same as ones that do not exist.\n\nThe same services are available to AI clients over MCP (Streamable HTTP, stateless) at\n`/api/v1/mcp`, with the same API tokens as bearer; it is not part of this OpenAPI document.\nTools are named `<area>_<verb>` (such as `documents_search` or `inbox_confirm`); each needs the\nright of its area, a tool for admins also an admin right. `tools/list` names the tools the\ncaller may use.\n",
-    "version": "0.15",
+    "version": "0.16",
     "x-lekto-version": "0.0.0.dev0"
   },
   "paths": {
@@ -8125,7 +8125,7 @@
           "identifiers"
         ],
         "summary": "The value of a reference",
-        "description": "To show what a reference names. 422 for one that names no value of the kind. A person's kinds only for admins (403), as `POST /identifiers/refs`.",
+        "description": "To show what a reference names. Admins learn every value; anyone else only one they find elsewhere: a fact of a document within their reach (none a person rejected), an identifier of a contact as they see it, or one of their profile. 422 for a reference that names no value of the kind, or none of those: a reference from another user's address tells nothing. A person's kinds only for admins (403), as `POST /identifiers/refs`.",
         "operationId": "read_ref_api_v1_identifiers_refs__kind___ref__get",
         "parameters": [
           {
@@ -13399,7 +13399,11 @@
                   },
                   "metadata": {
                     "type": "string",
-                    "description": "Admins only, with `channel=migration`: JSON of the metadata the document comes with (up to 48 KiB), as `ImportedMetadataIn`. Classification and field extraction apply it instead of asking the language model; the other nodes and the rules run as usual."
+                    "contentMediaType": "application/json",
+                    "contentSchema": {
+                      "$ref": "#/components/schemas/ImportedMetadataIn"
+                    },
+                    "description": "Admins only, with `channel=migration`: JSON of the metadata the document comes with (up to 48 KiB), as `ImportedMetadataIn` (its `contentSchema`). Classification and field extraction apply it instead of asking the language model; the other nodes and the rules run as usual."
                   }
                 }
               }
@@ -19577,7 +19581,7 @@
           "events"
         ],
         "summary": "Progress of documents (server-sent events)",
-        "description": "A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; an active admin gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended. A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it. It checks regularly that its session or token is still valid and ends otherwise.",
+        "description": "A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; an active admin gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended. A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks regularly that its session or token is still valid and ends otherwise.",
         "operationId": "events_api_v1_events_get",
         "parameters": [
           {
@@ -29048,6 +29052,11 @@
               }
             ],
             "description": "The domains whose website had no logo that fits; they are tried again only when an admin asks (`POST /contacts/{id}/logo/fetch`), another domain at once."
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "description": "Goes up with every change of the contact; `PATCH` takes it as `version` to change only the contact as read."
           }
         },
         "type": "object",
@@ -29060,7 +29069,8 @@
           "group_ids",
           "topic_ids",
           "logo",
-          "logo_failure"
+          "logo_failure",
+          "version"
         ],
         "title": "ContactOut"
       },
@@ -29173,12 +29183,25 @@
               }
             ],
             "title": "Topic Ids"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version",
+            "description": "The contact's `version` as read: if it changed since (someone else, a confirmation that taught it an alias, a logo fetched), nothing changes (409, reason `contact_changed_meanwhile`), and the parts given do not replace what changed meanwhile. Left out: no check."
           }
         },
         "additionalProperties": false,
         "type": "object",
         "title": "ContactPatch",
-        "description": "Fields left out stay; `aliases` replaces all aliases, `identifiers` those entered by\nhand and `rejected_identifiers` the rejected ones. A value another contact learned or\nrejected moves here; one another contact entered by hand is a conflict (409).",
+        "description": "Fields left out stay; `aliases` replaces all aliases, `identifiers` those entered by\nhand and `rejected_identifiers` the rejected ones. A value another contact learned or\nrejected moves here; one another contact entered by hand is a conflict (409). With\n`version`, only the contact as read changes.",
         "examples": [
           {
             "aliases": [
@@ -40045,6 +40068,7 @@
           "in_use",
           "name_taken",
           "topic_carried",
+          "contact_changed_meanwhile",
           "choices_in_use",
           "values_outside_scope",
           "title_pattern_uses_field",
@@ -40084,6 +40108,7 @@
           "webhooks_limit",
           "model_call_taken",
           "model_call_admins",
+          "model_call_without_public_url",
           "open_fields",
           "duplicate_of",
           "new_version",
@@ -40166,6 +40191,8 @@
           "task_run_over",
           "task_run_stopped",
           "rule_asks_on_arrival",
+          "rule_asks_without_public_url",
+          "task_no_public_url",
           "skip_changed_meanwhile",
           "skip_not_available",
           "bulk_too_many",
@@ -44870,7 +44897,7 @@
                 "type": "null"
               }
             ],
-            "description": "The request to the language model the webhook takes over, for every document: `propose` (the proposal of `signal_llm`) or `extract` (the values of the fields the proposal did not give, in `fields`). Lekto sends it as a task with a fixed contract (`external.propose`, `external.extract` under `webhooks`), whatever `body` says. Only an admin gives it to an admin's webhook; of the active webhooks at most one serves each kind (409). null: none."
+            "description": "The request to the language model the webhook takes over, for every document: `propose` (the proposal of `signal_llm`) or `extract` (the values of the fields the proposal did not give, in `fields`). Lekto sends it as a task with a fixed contract (`external.propose`, `external.extract` under `webhooks`), whatever `body` says. Only an admin gives it to an admin's webhook; of the active webhooks at most one serves each kind (409). Its consumer answers at Lekto's public URL: without one, an active webhook serves none (422). null: none."
           }
         },
         "additionalProperties": false,
@@ -44965,7 +44992,7 @@
                 "type": "null"
               }
             ],
-            "description": "The request to the language model the webhook takes over, for every document: `propose` (the proposal of `signal_llm`) or `extract` (the values of the fields the proposal did not give, in `fields`). Lekto sends it as a task with a fixed contract (`external.propose`, `external.extract` under `webhooks`), whatever `body` says. Only an admin gives it to an admin's webhook; of the active webhooks at most one serves each kind (409). null: none."
+            "description": "The request to the language model the webhook takes over, for every document: `propose` (the proposal of `signal_llm`) or `extract` (the values of the fields the proposal did not give, in `fields`). Lekto sends it as a task with a fixed contract (`external.propose`, `external.extract` under `webhooks`), whatever `body` says. Only an admin gives it to an admin's webhook; of the active webhooks at most one serves each kind (409). Its consumer answers at Lekto's public URL: without one, an active webhook serves none (422). null: none."
           },
           "disabled_reason": {
             "anyOf": [
@@ -45167,7 +45194,7 @@
                 "type": "null"
               }
             ],
-            "description": "The request to the language model the webhook takes over, for every document: `propose` (the proposal of `signal_llm`) or `extract` (the values of the fields the proposal did not give, in `fields`). Lekto sends it as a task with a fixed contract (`external.propose`, `external.extract` under `webhooks`), whatever `body` says. Only an admin gives it to an admin's webhook; of the active webhooks at most one serves each kind (409). null: none."
+            "description": "The request to the language model the webhook takes over, for every document: `propose` (the proposal of `signal_llm`) or `extract` (the values of the fields the proposal did not give, in `fields`). Lekto sends it as a task with a fixed contract (`external.propose`, `external.extract` under `webhooks`), whatever `body` says. Only an admin gives it to an admin's webhook; of the active webhooks at most one serves each kind (409). Its consumer answers at Lekto's public URL: without one, an active webhook serves none (422). null: none."
           },
           "disabled_reason": {
             "anyOf": [
@@ -45359,7 +45386,7 @@
                 "type": "null"
               }
             ],
-            "description": "The request to the language model the webhook takes over, for every document: `propose` (the proposal of `signal_llm`) or `extract` (the values of the fields the proposal did not give, in `fields`). Lekto sends it as a task with a fixed contract (`external.propose`, `external.extract` under `webhooks`), whatever `body` says. Only an admin gives it to an admin's webhook; of the active webhooks at most one serves each kind (409). null: none. Left out: it stays."
+            "description": "The request to the language model the webhook takes over, for every document: `propose` (the proposal of `signal_llm`) or `extract` (the values of the fields the proposal did not give, in `fields`). Lekto sends it as a task with a fixed contract (`external.propose`, `external.extract` under `webhooks`), whatever `body` says. Only an admin gives it to an admin's webhook; of the active webhooks at most one serves each kind (409). Its consumer answers at Lekto's public URL: without one, an active webhook serves none (422). null: none. Left out: it stays."
           }
         },
         "additionalProperties": false,
@@ -45505,6 +45532,170 @@
           "status"
         ],
         "title": "TaskAnswer",
+        "type": "object"
+      },
+      "ImportedReviewIn": {
+        "additionalProperties": false,
+        "description": "Why a person should look at a document taken over from another system.",
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The field the reason is about (`contact`, `document_type`, `topic`, `tags`, `document_date`, `title` or `field:<id>`); it is open in the inbox and, without a value, needs a decision. Null: the document as a whole.",
+            "title": "Field"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReasonCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A reason the migration gives of its own: its code (`paperless_*_review`, see `x-reasons`), with `reason` as its English text; clients translate it. None for a reason a person wrote."
+          },
+          "params": {
+            "additionalProperties": true,
+            "description": "The code's parameters (`name`: the Paperless object).",
+            "title": "Params",
+            "type": "object"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "ImportedReviewIn",
+        "type": "object"
+      },
+      "ImportedMetadataIn": {
+        "additionalProperties": false,
+        "description": "The metadata a document taken over from another system comes with (form field\n`metadata` of `POST /documents`, as JSON).",
+        "examples": [
+          {
+            "contact_id": "01999d5e-3333-7c1e-b6a3-2f4d5e6f7a8b",
+            "created_at": "2026-04-02T09:15:00+02:00",
+            "document_date": "2026-03-31",
+            "fields": {
+              "01999d5e-4444-7c1e-b6a3-2f4d5e6f7a8b": "84.20"
+            },
+            "tag_ids": [
+              "01999d5e-2222-7c1e-b6a3-2f4d5e6f7a8b"
+            ],
+            "title": "Electricity bill March"
+          }
+        ],
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Title"
+          },
+          "contact_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Contact Id"
+          },
+          "document_type_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Document Type Id"
+          },
+          "tag_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Tag Ids",
+            "type": "array"
+          },
+          "document_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Document Date"
+          },
+          "fields": {
+            "additionalProperties": true,
+            "description": "Values by field id, as in `PATCH /documents/{id}`.",
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "title": "Fields",
+            "type": "object"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When the document came in at the source system, with a time zone; not in the future. It becomes the document's `created_at`.",
+            "title": "Created At"
+          },
+          "review": {
+            "description": "Reasons to have a person look at the document: it waits in the inbox (yellow) with the values applied, and is filed once confirmed.",
+            "items": {
+              "$ref": "#/components/schemas/ImportedReviewIn"
+            },
+            "maxItems": 50,
+            "title": "Review",
+            "type": "array"
+          }
+        },
+        "title": "ImportedMetadataIn",
         "type": "object"
       },
       "InputErrorOut": {
@@ -46088,6 +46279,9 @@
       "contact": "text",
       "topic": "text"
     },
+    "contact_changed_meanwhile": {
+      "contact": "text"
+    },
     "choices_in_use": {
       "choices": "list"
     },
@@ -46203,6 +46397,7 @@
       "kind": "text"
     },
     "model_call_admins": {},
+    "model_call_without_public_url": {},
     "open_fields": {
       "fields": "fields"
     },
@@ -46381,6 +46576,10 @@
     },
     "rule_asks_on_arrival": {
       "rule": "text"
+    },
+    "rule_asks_without_public_url": {},
+    "task_no_public_url": {
+      "webhook": "text"
     },
     "skip_changed_meanwhile": {},
     "skip_not_available": {},

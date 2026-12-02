@@ -951,6 +951,31 @@ async def test_contact_aliases_and_type_descriptions(api: Api) -> None:
     }
 
 
+async def test_a_contact_changes_only_as_read_when_its_version_is_given(api: Api) -> None:
+    # A dialog open while the contact changes (an alias learned, another admin) does not
+    # replace what changed meanwhile (`.knowledge/closed/contact-patch-version.md`).
+    a = auth(await api.admin())
+    contact = await post(api, "/contacts", {"name": "Muster Werke", "aliases": ["MW"]}, a)
+    path = f"{PREFIX}/contacts/{contact['id']}"
+    read = contact["version"]
+    response = await api.client.patch(
+        path, json={"aliases": ["MW", "Muster AG"], "version": read}, headers=a
+    )
+    assert response.status_code == 200
+    assert response.json()["version"] == read + 1
+    stale = await api.client.patch(path, json={"aliases": ["MW"], "version": read}, headers=a)
+    assert stale.status_code == 409
+    assert stale.json()["reason"] == {
+        "code": "contact_changed_meanwhile",
+        "params": {"contact": "Muster Werke"},
+    }
+    current = (await api.client.get(path, headers=a)).json()
+    assert current["aliases"] == ["MW", "Muster AG"] and current["version"] == read + 1
+    # Without a version, as before: no check.
+    response = await api.client.patch(path, json={"name": "Muster Werke AG"}, headers=a)
+    assert response.status_code == 200 and response.json()["version"] == read + 2
+
+
 # --- M4-04: request sizes ----------------------------------------------------------
 
 

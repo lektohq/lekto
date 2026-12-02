@@ -50,6 +50,12 @@ from lekto.core.services.webhooks import WebhookDeliveryService, WebhookService
 type HealthCheck = Callable[[], Awaitable[None]]
 
 
+STREAM_KEEP_ALIVE = timedelta(seconds=15)
+"""How long an event stream stays silent at most: then it sends the comment `: ping`, so a client
+can take twice as long without anything as a broken connection (pylekto's read timeout is 30 s,
+`.knowledge/closed/events-keep-alive.md`). Lekto's own, not FastAPI's: that one may change."""
+
+
 @dataclass(frozen=True, kw_only=True)
 class ApiContext:
     """What the REST and MCP adapters work with (`composition.api.api_context`); the tuning
@@ -113,6 +119,8 @@ class ApiContext:
     cookie_secure: bool
     # Event streams check every so often that their session or token is still valid.
     stream_recheck_interval: timedelta = timedelta(seconds=30)
+    # After this long without an event, an event stream sends `: ping` (`STREAM_KEEP_ALIVE`).
+    stream_keep_alive: timedelta = STREAM_KEEP_ALIVE
     # The built web UI, served below `/ui`; None: the API only.
     ui_directory: Path | None = None
 

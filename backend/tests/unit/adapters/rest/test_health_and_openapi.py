@@ -291,6 +291,14 @@ async def test_schemas_of_status_log_and_events(api: Api) -> None:
     data = stream["itemSchema"]["properties"]["data"]
     assert data["contentSchema"] == {"$ref": "#/components/schemas/EventMessage"}
     assert "$ref" not in stream["itemSchema"]
+    # The metadata a migrated document comes with: JSON in a form field, its model by name.
+    upload = schema["paths"][f"{PREFIX}/documents"]["post"]["requestBody"]["content"]
+    metadata = upload["multipart/form-data"]["schema"]["properties"]["metadata"]
+    assert metadata["contentMediaType"] == "application/json"
+    assert metadata["contentSchema"] == {"$ref": "#/components/schemas/ImportedMetadataIn"}
+    imported = schemas["ImportedMetadataIn"]["properties"]
+    assert imported["review"]["items"] == {"$ref": "#/components/schemas/ImportedReviewIn"}
+    assert "ImportedReviewIn" in schemas
 
 
 async def test_every_operation_declares_its_security(api: Api) -> None:

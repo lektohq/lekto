@@ -2,12 +2,14 @@
 training)."""
 
 from collections.abc import AsyncIterable
+from datetime import timedelta
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
+from lekto.adapters.inbound.context import STREAM_KEEP_ALIVE
 from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area, still_authenticated
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.events import EventHub, message
@@ -21,6 +23,12 @@ router = APIRouter(route_class=DOCUMENTS_AREA, tags=["events"], dependencies=PRO
 # The first line of a stream (an SSE comment, which EventSource clients ignore): from here on,
 # the stream receives the events. Without it, a client could not tell when that is.
 READY = "ready"
+# The comment a stream sends after `STREAM_KEEP_ALIVE` without an event.
+PING = "ping"
+
+
+def _seconds(span: timedelta) -> int:
+    return int(span.total_seconds())
 
 
 def _hub(request: Request) -> EventHub:
@@ -59,8 +67,11 @@ async def _visible_document(
         "Each event has the event type as `event`, the event id as `id`, and JSON as `data` "
         "(see `EventMessage`). Events are thin: fetch the document for its state. There is "
         "no replay; after reconnecting, fetch the current state. The stream starts with the "
-        f"comment `: {READY}` once it is registered: every event after that reaches it. It checks "
-        "regularly that its session or token is still valid and ends otherwise."
+        f"comment `: {READY}` once it is registered: every event after that reaches it. Without "
+        f"events it sends the comment `: {PING}` every {_seconds(STREAM_KEEP_ALIVE)} seconds: a "
+        f"client may take {_seconds(2 * STREAM_KEEP_ALIVE)} seconds of silence as a broken "
+        "connection. It checks regularly that its session or token is still valid and ends "
+        "otherwise."
     ),
     response_class=EventSourceResponse,
     responses={
@@ -95,5 +106,10 @@ async def events(
 
     async with hub.listen(user, document) as listener:
         yield ServerSentEvent(comment=READY)
-        async for event in listener.events(still_allowed, context.stream_recheck_interval):
-            yield ServerSentEvent(event=event.type, id=str(event.id), data=message(event))
+        async for event in listener.events(
+            still_allowed, context.stream_recheck_interval, context.stream_keep_alive
+        ):
+            if event is None:
+                yield ServerSentEvent(comment=PING)
+            else:
+                yield ServerSentEvent(event=event.type, id=str(event.id), data=message(event))

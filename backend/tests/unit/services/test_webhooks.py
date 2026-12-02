@@ -437,6 +437,41 @@ async def test_an_admin_makes_an_admins_webhook_serve_as_a_model_call(world: Wor
     ).model_call is None
 
 
+async def test_without_a_public_url_no_webhook_serves_a_model_call(world: World) -> None:
+    # Its consumer answers at Lekto's public URL: without one, every task would fail.
+    admin = await world.user(role=Role.ADMIN)
+    service = WebhookService(
+        world.uow,
+        world.clock,
+        world.cipher,
+        builders.WEBHOOKS,
+        builders.TEMPLATES,
+        retention=builders.RETENTION,
+        links=builders.NO_LINKS,
+    )
+    role = ModelCallRole(ModelCallKind.PROPOSE)
+    refusals = []
+    with pytest.raises(ValidationError) as created:
+        await service.create(Actor(admin.id), name="a", url=URL, event_types=[], model_call=role)
+    refusals.append(created.value)
+    plain = (await service.create(Actor(admin.id), name="b", url=URL, event_types=[])).webhook
+    with pytest.raises(ValidationError) as changed:
+        await service.update(Actor(admin.id), plain.id, model_call=role)
+    refusals.append(changed.value)
+    # Switched off it serves nothing: it may be kept so, but not switched on.
+    off = (
+        await service.create(
+            Actor(admin.id), name="c", url=URL, event_types=[], active=False, model_call=role
+        )
+    ).webhook
+    with pytest.raises(ValidationError) as switched:
+        await service.update(Actor(admin.id), off.id, active=True)
+    refusals.append(switched.value)
+    assert [refusal.reason.code for refusal in refusals] == [
+        ReasonCode.MODEL_CALL_WITHOUT_PUBLIC_URL
+    ] * 3
+
+
 async def test_one_active_webhook_serves_each_model_call(world: World) -> None:
     admin, other = await world.user(role=Role.ADMIN), await world.user(role=Role.ADMIN)
     service = world.webhooks

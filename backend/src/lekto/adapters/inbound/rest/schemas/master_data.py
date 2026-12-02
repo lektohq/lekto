@@ -267,7 +267,8 @@ class ContactCreate(NameIn):
 class ContactPatch(RequestBody):
     """Fields left out stay; `aliases` replaces all aliases, `identifiers` those entered by
     hand and `rejected_identifiers` the rejected ones. A value another contact learned or
-    rejected moves here; one another contact entered by hand is a conflict (409)."""
+    rejected moves here; one another contact entered by hand is a conflict (409). With
+    `version`, only the contact as read changes."""
 
     model_config = ConfigDict(
         extra="forbid", json_schema_extra={"examples": [{"aliases": ["ACME Strom"]}]}
@@ -279,6 +280,14 @@ class ContactPatch(RequestBody):
     rejected_identifiers: Rejected | None = None
     group_ids: ContactGroups | None = None
     topic_ids: ContactTopics | None = None
+    version: int | None = Field(
+        default=None,
+        ge=1,
+        description="The contact's `version` as read: if it changed since (someone else, a "
+        "confirmation that taught it an alias, a logo fetched), nothing changes (409, reason "
+        "`contact_changed_meanwhile`), and the parts given do not replace what changed "
+        "meanwhile. Left out: no check.",
+    )
 
 
 class LogoOut(BaseModel):
@@ -332,6 +341,10 @@ class ContactOut(MasterDataOut):
         description="The domains whose website had no logo that fits; they are tried again "
         "only when an admin asks (`POST /contacts/{id}/logo/fetch`), another domain at once."
     )
+    version: int = Field(
+        description="Goes up with every change of the contact; `PATCH` takes it as `version` "
+        "to change only the contact as read."
+    )
 
     @classmethod
     def of(cls, item: Contact) -> ContactOut:
@@ -351,6 +364,7 @@ class ContactOut(MasterDataOut):
             ],
             group_ids=sorted(item.group_ids),
             topic_ids=sorted(item.topic_ids),
+            version=item.version,
             logo=None if item.logo is None else LogoOut.of(item, item.logo),
             logo_failure=(
                 None

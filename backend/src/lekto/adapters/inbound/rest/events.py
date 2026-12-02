@@ -67,29 +67,36 @@ class Listener:
         self,
         still_allowed: Callable[[], Awaitable[bool]],
         every: timedelta,
-    ) -> AsyncIterator[DomainEvent]:
-        """The events for this listener until the hub closes or the client falls behind.
+        keep_alive: timedelta,
+    ) -> AsyncIterator[DomainEvent | None]:
+        """The events for this listener until the hub closes or the client falls behind,
+        and None after `keep_alive` without one: the stream pings then.
 
         The stream asks `still_allowed` at least every `every` (also while no event comes) and
         ends once it answers False, e.g. when the session was revoked."""
         loop = asyncio.get_running_loop()
-        checked = loop.time()
+        checked = sent = loop.time()
+        recheck, silence = every.total_seconds(), keep_alive.total_seconds()
         while True:
             try:
-                wait = max(0.0, checked + every.total_seconds() - loop.time())
+                wait = max(0.0, min(checked + recheck, sent + silence) - loop.time())
                 item = await asyncio.wait_for(self.queue.get(), timeout=wait)
             except TimeoutError:
                 item = None
-            if loop.time() - checked >= every.total_seconds():
+            if loop.time() - checked >= recheck:
                 if not await still_allowed():
                     return
                 checked = loop.time()
             if item is None:
+                if loop.time() - sent >= silence:
+                    yield None
+                    sent = loop.time()
                 continue
             if item is _CLOSED:
                 return
             assert isinstance(item, DomainEvent)
             yield item
+            sent = loop.time()
 
     def offer(self, item: object) -> None:
         try:

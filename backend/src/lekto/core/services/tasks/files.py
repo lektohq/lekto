@@ -36,7 +36,7 @@ def file_link(links: Links, cipher: SecretCipher, task: Task, name: str, expires
     signature = base64url(cipher.encrypt(b"", context=_context(task, name, stamp)))
     query = urlencode({"expires": stamp, "signature": signature})
     url = links.api(TASK_FILE.format(id=task.id, name=name))
-    assert url is not None, "a file link needs LEKTO_PUBLIC_URL"
+    assert url is not None, "a file link needs the public URL"
     return url + "?" + query
 
 

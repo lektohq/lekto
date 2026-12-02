@@ -523,10 +523,14 @@ class UploadFields(BaseModel):
         default=None,
         description=(
             "Admins only, with `channel=migration`: JSON of the metadata the document comes "
-            f"with (up to {METADATA_LIMIT // 1024} KiB), as `ImportedMetadataIn`. "
-            "Classification and field extraction apply it instead of asking the language "
-            "model; the other nodes and the rules run as usual."
+            f"with (up to {METADATA_LIMIT // 1024} KiB), as `ImportedMetadataIn` (its "
+            "`contentSchema`). Classification and field extraction apply it instead of asking "
+            "the language model; the other nodes and the rules run as usual."
         ),
+        json_schema_extra={
+            "contentMediaType": "application/json",
+            "contentSchema": {"$ref": "#/components/schemas/ImportedMetadataIn"},
+        },
     )
 
     @classmethod

@@ -77,7 +77,9 @@ MODEL_CALL_HELP = (
     "(the proposal of `signal_llm`) or `extract` (the values of the fields the proposal did not "
     "give, in `fields`). Lekto sends it as a task with a fixed contract (`external.propose`, "
     "`external.extract` under `webhooks`), whatever `body` says. Only an admin gives it to an "
-    "admin's webhook; of the active webhooks at most one serves each kind (409). null: none."
+    "admin's webhook; of the active webhooks at most one serves each kind (409). Its consumer "
+    "answers at Lekto's public URL: without one, an active webhook serves none (422). null: "
+    "none."
 )
 
 

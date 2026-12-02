@@ -59,6 +59,7 @@ const CONTACT = {
 	topic_ids: [],
 	logo: FETCHED,
 	logo_failure: null,
+	version: 3,
 	created_at: '2026-10-17T12:00:00Z'
 };
 
@@ -83,6 +84,8 @@ function serve(more: Routes = {}) {
 			logo_fetch: true,
 			meaning_search: false
 		}),
+		// A logo changed in the dialog reads the contact's version again.
+		'GET /api/v1/contacts/c1': () => CONTACT,
 		// Saving answers with what was saved.
 		'PATCH /api/v1/contacts/c1': () => CONTACT,
 		'PATCH /api/v1/tags/t2': () => TAGS[1],
@@ -326,6 +329,70 @@ describe('tabs', () => {
 		masterDataDialogs.open('tags', TAGS[2] as Item);
 		expect(await screen.findByDisplayValue('Dental')).toBeTruthy();
 		expect(screen.queryByRole('button', { name: m.master_tab_general() })).toBeNull();
+	});
+});
+
+describe('a contact changed meanwhile', () => {
+	const patched = async () => {
+		const patch = fetchMock.mock.calls.map((call) => call[0]).find((r) => r.method === 'PATCH');
+		return (await patch!.clone().json()) as { version?: number };
+	};
+
+	it('is refused: the dialog stays open with what was typed and says why', async () => {
+		const user = userEvent.setup();
+		serve({
+			'PATCH /api/v1/contacts/c1': () =>
+				problem(409, {
+					code: 'contact_changed_meanwhile',
+					params: { contact: 'Nord Muster Versicherungsgruppe' }
+				})
+		});
+		render(WithDialogs);
+		masterDataDialogs.open('contacts', CONTACT as unknown as Item);
+		const name = await screen.findByDisplayValue('Nord Muster Versicherungsgruppe');
+		await user.clear(name);
+		await user.type(name, 'Nord Muster');
+		await user.click(screen.getByRole('button', { name: m.save() }));
+		const said = m.reason_contact_changed_meanwhile({
+			contact: 'Nord Muster Versicherungsgruppe'
+		});
+		await waitFor(() =>
+			expect(screen.getAllByRole('alert').some((alert) => alert.textContent?.includes(said))).toBe(
+				true
+			)
+		);
+		expect((await patched()).version).toBe(3);
+		expect(screen.getByDisplayValue('Nord Muster')).toBeTruthy();
+	});
+
+	it('goes on from the version its own logo raised, not from one raised by someone else too', async () => {
+		for (const [after, sent] of [
+			[4, 4],
+			[5, 3]
+		]) {
+			const user = userEvent.setup();
+			serve({ 'GET /api/v1/contacts/c1': () => ({ ...CONTACT, logo: UPLOADED, version: after }) });
+			const { unmount } = render(WithDialogs);
+			masterDataDialogs.open('contacts', CONTACT as unknown as Item);
+			expect(await screen.findByDisplayValue('Nord Muster Versicherungsgruppe')).toBeTruthy();
+			const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+			await user.upload(
+				input,
+				new File([new Uint8Array([137, 80, 78, 71])], 'logo.png', { type: 'image/png' })
+			);
+			await waitFor(() =>
+				expect(
+					fetchMock.mock.calls.some(
+						(call) => call[0].method === 'GET' && call[0].url.endsWith('/contacts/c1')
+					)
+				).toBe(true)
+			);
+			await settled();
+			await user.click(screen.getByRole('button', { name: m.save() }));
+			await waitFor(async () => expect((await patched()).version).toBe(sent));
+			masterDataDialogs.close();
+			unmount();
+		}
 	});
 });
 

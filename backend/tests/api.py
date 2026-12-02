@@ -71,6 +71,7 @@ class Stream:
     events: list[dict[str, Any]] = field(default_factory=list)
     status: int | None = None
     ready: asyncio.Event = field(default_factory=asyncio.Event)
+    pings: int = 0  # the comments `: ping` while nothing happened
 
     def types(self) -> list[str]:
         return [event["type"] for event in self.events]
@@ -98,6 +99,8 @@ async def _listen(
         async for line in response.aiter_lines():
             if line == ": ready":
                 stream.ready.set()
+            elif line == ": ping":
+                stream.pings += 1
             elif line.startswith("event: "):
                 name = line.removeprefix("event: ")
             elif line.startswith("data: "):

@@ -78,12 +78,20 @@ test.afterAll(async () => {
 async function choose(field: Locator, value: string) {
 	await field.click();
 	await field.page().locator(`[role="option"][data-value="${value}"]`).click();
+	await closed(field.page());
 }
 
 /** Choose the option labelled `label` in a `Select`. */
 async function chooseLabel(field: Locator, label: string) {
 	await field.click();
 	await field.page().getByRole('option', { name: label, exact: true }).click();
+	await closed(field.page());
+}
+
+/** Until the chosen popover has left: while it fades out its options are still there, and the
+ * next `Select` would find two of the same value. */
+async function closed(page: Page) {
+	await expect(page.getByRole('listbox')).toHaveCount(0);
 }
 
 /** Add an action of `label` through the menu of "Add action". */

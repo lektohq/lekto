@@ -13,7 +13,10 @@ from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.inbox import InboxGroup
 
-Cursor = Annotated[str | None, Query(max_length=64, description="`next_cursor`.")]
+MAX_CURSOR = 64
+"""Characters of a `next_cursor` the API takes back."""
+
+Cursor = Annotated[str | None, Query(max_length=MAX_CURSOR, description="`next_cursor`.")]
 """The `cursor` parameter of a page."""
 
 

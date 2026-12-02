@@ -14,8 +14,9 @@ processing (the rules a space runs when a person moves a document into it) a ste
 not asked: the rule ends there.
 
 What the tasks brought is read from the tasks of the node's run (`TaskBook`); after a
-confirmation in the inbox that changed nothing, from those of the run before as well, so the
-steps do not ask again (Tobi, 25.10.2026).
+confirmation in the inbox, whatever it changed, from those of the run before as well, so the
+steps do not ask again: an answer of the run stays (Tobi, 19.11.2026,
+`.knowledge/closed/rule-asks-twice.md`). Only a new run ("Reprocess") asks anew.
 """
 
 import contextlib
@@ -32,15 +33,7 @@ from lekto.core.domain.fields import FieldDefinition
 from lekto.core.domain.ids import FieldId, RuleId, UserId
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.links import Links
-from lekto.core.domain.pipeline import (
-    CHOSEN_SPACE,
-    CORRECTED,
-    PERSON,
-    TAGS_ADDED,
-    TAGS_REMOVED,
-    Node,
-    NodeRun,
-)
+from lekto.core.domain.pipeline import PERSON, Node, NodeRun
 from lekto.core.domain.reasons import Reason
 from lekto.core.domain.rule_conditions import (
     Facts,
@@ -82,8 +75,8 @@ MAX_LOGGED_ANSWER = 10_000
 @dataclass(frozen=True)
 class TaskBook:
     """What the tasks of a node's run brought, by what they ask for (`Task.key`): `current`
-    those of the run, `earlier` those of the runs before that a confirmation without a change
-    carries on (answered or ended without an answer)."""
+    those of the run, `earlier` those of the runs before that a confirmation carries on
+    (answered or ended without an answer)."""
 
     current: Mapping[str, Task] = field(default_factory=dict)
     earlier: Mapping[str, Task] = field(default_factory=dict)
@@ -103,13 +96,13 @@ class TaskBook:
 
 async def task_book(uow: UnitOfWork, document: Document, log: Sequence[NodeRun]) -> TaskBook:
     """The tasks of the rules node in the document's run, and of the runs before it that a
-    confirmation without a change carries on."""
+    confirmation carries on."""
     run = document.processing.run
     current = {
         task.key: task for task in await uow.tasks.list_for_run(document.id, Node.APPLY_RULES, run)
     }
     earlier: dict[str, Task] = {}
-    while run > 1 and _confirmed_unchanged(log, run):
+    while run > 1 and _confirmed(log, run):
         run -= 1
         for task in reversed(await uow.tasks.list_for_run(document.id, Node.APPLY_RULES, run)):
             if task.status in (TaskStatus.ANSWERED, TaskStatus.FAILED, TaskStatus.EXPIRED):
@@ -117,27 +110,13 @@ async def task_book(uow: UnitOfWork, document: Document, log: Sequence[NodeRun])
     return TaskBook(current, earlier)
 
 
-def _confirmed_unchanged(log: Sequence[NodeRun], run: int) -> bool:
-    """Whether `run` began with a confirmation in the inbox that changed nothing: no value
-    altered, no tag added or removed, no space chosen, no field read again."""
-    confirmed = False
-    for entry in log:
-        if entry.run != run:
-            continue
-        result = entry.result
-        if entry.node is Node.FIELDS and result.model_version != PERSON:
-            return False  # a type correction reads the fields again
-        if entry.node is Node.APPLY_RULES and result.model_version == PERSON:
-            output = result.output
-            if (
-                output.get(CORRECTED)
-                or output.get(TAGS_ADDED)
-                or output.get(TAGS_REMOVED)
-                or output.get(CHOSEN_SPACE)
-            ):
-                return False
-            confirmed = True
-    return confirmed
+def _confirmed(log: Sequence[NodeRun], run: int) -> bool:
+    """Whether `run` began with a confirmation in the inbox, whatever it changed (a value, the
+    tags, the space, the type, which reads the fields again)."""
+    return any(
+        entry.run == run and entry.node is Node.APPLY_RULES and entry.result.model_version == PERSON
+        for entry in log
+    )
 
 
 @dataclass(frozen=True)

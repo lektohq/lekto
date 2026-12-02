@@ -20,10 +20,17 @@ from lekto.core.domain.ids import SpaceId
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.users import MAX_USERNAME, Role, SeenUser, User
 
-Password = Annotated[SecretStr, Field(min_length=1, max_length=1024)]
+MAX_PASSWORD = 1024
+"""Characters of a password the API takes."""
+MAX_TOTP_CODE = 16
+"""Characters of a TOTP code as typed (six digits, spaces and all)."""
+MAX_CODE = 64
+"""Characters of a code as typed: a TOTP or recovery code."""
+
+Password = Annotated[SecretStr, Field(min_length=1, max_length=MAX_PASSWORD)]
 
 
-Code = Annotated[str, Field(min_length=1, max_length=64)]
+Code = Annotated[str, Field(min_length=1, max_length=MAX_CODE)]
 
 
 class LoginRequest(RequestBody):
@@ -36,10 +43,10 @@ class LoginRequest(RequestBody):
     username: str = Field(min_length=1, max_length=MAX_USERNAME, examples=["alice"])
     password: Password = Field(examples=["********"])
     code: str | None = Field(
-        default=None, max_length=16, description="TOTP code, if the account has TOTP."
+        default=None, max_length=MAX_TOTP_CODE, description="TOTP code, if the account has TOTP."
     )
     recovery_code: str | None = Field(
-        default=None, max_length=64, description="Instead of `code`: a recovery code."
+        default=None, max_length=MAX_CODE, description="Instead of `code`: a recovery code."
     )
 
 

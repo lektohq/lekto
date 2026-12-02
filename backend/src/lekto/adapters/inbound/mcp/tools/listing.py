@@ -25,6 +25,8 @@ from lekto.core.domain.periods import Period
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.ports.repository import DocumentFilter, DocumentOrder, SortKey, each_tag
 
+MAX_SHOWN_FIELDS = 10
+"""Fields a listing shows at most (`fields`)."""
 LIST_SIZE = 20
 """Documents one list returns unless the client asks for more."""
 LIST_MAX = 50
@@ -92,7 +94,7 @@ def add_listing_tools(tools: Tools, context: ApiContext) -> None:
         lens: str | None = None,
         group_by: GroupName | None = None,
         sum: str | None = None,
-        fields: Annotated[list[str] | None, Field(max_length=10)] = None,
+        fields: Annotated[list[str] | None, Field(max_length=MAX_SHOWN_FIELDS)] = None,
         limit: Annotated[int, Field(ge=1, le=LIST_MAX)] = LIST_SIZE,
         offset: Annotated[int, Field(ge=0, le=MAX_POSITION)] = 0,
     ) -> str:

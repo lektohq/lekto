@@ -209,6 +209,7 @@ class ReasonCode(StrEnum):
     IN_USE = "in_use"
     NAME_TAKEN = "name_taken"
     TOPIC_CARRIED = "topic_carried"
+    CONTACT_CHANGED_MEANWHILE = "contact_changed_meanwhile"
     CHOICES_IN_USE = "choices_in_use"
     VALUES_OUTSIDE_SCOPE = "values_outside_scope"
     TITLE_PATTERN_USES_FIELD = "title_pattern_uses_field"
@@ -248,6 +249,7 @@ class ReasonCode(StrEnum):
     WEBHOOKS_LIMIT = "webhooks_limit"
     MODEL_CALL_TAKEN = "model_call_taken"
     MODEL_CALL_ADMINS = "model_call_admins"
+    MODEL_CALL_WITHOUT_PUBLIC_URL = "model_call_without_public_url"
     OPEN_FIELDS = "open_fields"
     DUPLICATE_OF = "duplicate_of"
     NEW_VERSION = "new_version"
@@ -331,6 +333,8 @@ class ReasonCode(StrEnum):
     TASK_RUN_OVER = "task_run_over"
     TASK_RUN_STOPPED = "task_run_stopped"
     RULE_ASKS_ON_ARRIVAL = "rule_asks_on_arrival"
+    RULE_ASKS_WITHOUT_PUBLIC_URL = "rule_asks_without_public_url"
+    TASK_NO_PUBLIC_URL = "task_no_public_url"
     SKIP_CHANGED_MEANWHILE = "skip_changed_meanwhile"
     SKIP_NOT_AVAILABLE = "skip_not_available"
     BULK_TOO_MANY = "bulk_too_many"
@@ -713,6 +717,9 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.TOPIC_CARRIED: (
         "documents of '{contact}' carry the topic '{topic}': give them another topic first"
     ),
+    ReasonCode.CONTACT_CHANGED_MEANWHILE: (
+        "'{contact}' was changed meanwhile: read it again and make the change from there"
+    ),
     ReasonCode.CHOICES_IN_USE: "documents use the choices {choices:list}",
     ReasonCode.VALUES_OUTSIDE_SCOPE: "documents outside the new scope have values",
     ReasonCode.TITLE_PATTERN_USES_FIELD: "the title pattern of '{type}' uses field.{key}",
@@ -769,6 +776,9 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.WEBHOOKS_LIMIT: "at most {max:number} webhooks per user",
     ReasonCode.MODEL_CALL_TAKEN: "webhook '{webhook}' serves as the model call '{kind}' already",
     ReasonCode.MODEL_CALL_ADMINS: "only an admin's webhook serves as a model call",
+    ReasonCode.MODEL_CALL_WITHOUT_PUBLIC_URL: (
+        "a webhook that serves a model call needs Lekto's public URL: its consumer answers there"
+    ),
     ReasonCode.OPEN_FIELDS: "decide the open fields first: {fields:fields}",
     ReasonCode.DUPLICATE_OF: "duplicate of document {id}",
     ReasonCode.NEW_VERSION: "the file changed: check what Lekto reads in it",
@@ -878,6 +888,13 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.RULE_ASKS_ON_ARRIVAL: (
         "rule '{rule}' asks a webhook: it runs on arrival only, not on existing documents"
     ),
+    ReasonCode.RULE_ASKS_WITHOUT_PUBLIC_URL: (
+        "a step that asks a webhook needs Lekto's public URL: its consumer answers there"
+    ),
+    ReasonCode.TASK_NO_PUBLIC_URL: (
+        "nothing was sent to webhook '{webhook}': without Lekto's public URL its consumer "
+        "would not know where to answer"
+    ),
     ReasonCode.SKIP_CHANGED_MEANWHILE: "changed meanwhile; not applied",
     ReasonCode.SKIP_NOT_AVAILABLE: "not available",
     ReasonCode.BULK_TOO_MANY: "at most {max:number} documents at once",
@@ -892,7 +909,8 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.HOLDER_KIND_UNKNOWN: "'{holder}' is no holder Lekto knows",
     ReasonCode.HOLDER_NAME_NOT_NEAR: "the name '{name}' does not stand near the number",
     ReasonCode.REF_UNKNOWN: (
-        "the reference names no value of this kind; it is damaged or comes from another instance"
+        "the reference names no value of this kind that you can see; it is damaged, comes from "
+        "another instance or names a value only in documents you cannot see"
     ),
     ReasonCode.FACT_CRITERION_EMPTY: (
         "a filter by facts names a kind, a role, or a kind with its value"
@@ -1072,8 +1090,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ),
     ReasonCode.MAILBOX_PAUSED: "the mailbox is paused; activate it to fetch",
     ReasonCode.MAIL_TOO_LARGE: (
-        "the mail '{subject}' has {size:number} MB; Lekto fetches mails of up to {max:number} MB "
-        "(LEKTO_UPLOAD_MAX_SIZE)"
+        "the mail '{subject}' has {size:number} MB; Lekto fetches mails of up to {max:number} MB"
     ),
     ReasonCode.MAIL_ATTACHMENTS_LEFT: (
         "only the first {max:number} attachments were taken; not taken: {count:number} (the "
