@@ -2981,7 +2981,7 @@
 	"reason_no_write_access_to_document": "Kein Schreibrecht für dieses Dokument.",
 	"reason_session_needed_create_user": "Das braucht eine angemeldete Sitzung: ein API-Token legt nur Nutzer mit der Rolle „Nutzer“ und ohne Passwort an.",
 	"reason_session_needed_role": "Das braucht eine angemeldete Sitzung: ein API-Token ändert keine Rolle und nicht den Zustand eines Admins.",
-	"reason_session_needed_profile": "Das braucht eine angemeldete Sitzung: ein API-Token setzt nur Anzeigename und E-Mail-Adresse.",
+	"reason_session_needed_profile": "Das braucht eine angemeldete Sitzung: ein API-Token setzt nur Anzeigename, E-Mail-Adresse und weitere Namen.",
 	"reason_profile_own_only": "Nur der Nutzer selbst und Admins sehen und ändern ein Profil.",
 	"reason_personal_space_describe": "Nur sein Nutzer und Admins beschreiben einen persönlichen Space.",
 	"reason_space_manage": "Nur Bearbeiter und Admins verwalten diesen Space.",

@@ -2981,7 +2981,7 @@
 	"reason_no_write_access_to_document": "No write access to this document.",
 	"reason_session_needed_create_user": "This needs a signed-in session: an API token can only create users with the role “user” and no password.",
 	"reason_session_needed_role": "This needs a signed-in session: an API token cannot change a role or the state of an admin.",
-	"reason_session_needed_profile": "This needs a signed-in session: an API token sets only the display name and the e-mail address.",
+	"reason_session_needed_profile": "This needs a signed-in session: an API token sets only the display name, the e-mail address and other names.",
 	"reason_profile_own_only": "Only the user and admins see and change a profile.",
 	"reason_personal_space_describe": "Only its user and admins describe a personal space.",
 	"reason_space_manage": "Only editors and admins manage this space.",

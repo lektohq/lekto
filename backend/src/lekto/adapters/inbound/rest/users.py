@@ -112,8 +112,8 @@ async def get_user(id: UUID, principal: Authenticated, context: Context) -> Acco
     summary="A user's profile",
     description=(
         "Admins and the user themself (`GET /auth/me/profile`), with a session. An admin's API "
-        "token reads the display name and e-mail address alone (the rest comes empty); a "
-        "user's own token is refused (403)." + PERSON_NOTE
+        "token reads the display name, e-mail address and aliases alone (the rest comes "
+        "empty); a user's own token is refused (403, `session_needed`)." + PERSON_NOTE
     ),
     response_model=ProfileOut,
     responses=problem_responses(401, 403, 404, 422),
@@ -128,8 +128,10 @@ async def get_profile(id: UUID, principal: Authenticated, context: Context) -> P
     summary="Change a user's profile",
     description=(
         "Admins and the user themself (`PATCH /auth/me/profile`), with a session. What is "
-        "given changes. An admin's API token (a migration) sets only the display name and the "
-        "e-mail address (403 for the rest); a user's own token is refused." + PERSON_NOTE
+        "given changes. An admin's API token (a migration, a script) sets only the display "
+        "name, the e-mail address and the aliases (403 `session_needed_profile` for the rest: "
+        "a token stays in scripts for long); a user's own token is refused (403, "
+        "`session_needed`)." + PERSON_NOTE
     ),
     response_model=ProfileOut,
     responses=problem_responses(401, 403, 404, 409, 422),

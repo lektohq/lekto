@@ -154,7 +154,9 @@ async def open_detail(
         "a learned one out or notes a suggested one rejected, so training does not learn it "
         "and Lekto does not suggest it again. One that cannot be done (no longer open, the "
         "contact unclear, another contact has it entered) says why in its outcome; the others "
-        "are done all the same. In the order given."
+        "are done all the same. A decision about a suggestion for a person's profile needs a "
+        "session: with an API token its outcome is `session_needed_profile`. In the order "
+        "given."
     ),
     response_model=list[OutcomeOut],
     responses=problem_responses(401, 403, 422),

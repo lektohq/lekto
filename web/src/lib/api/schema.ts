@@ -397,7 +397,7 @@ export interface paths {
 		};
 		/**
 		 * A user's profile
-		 * @description Admins and the user themself (`GET /auth/me/profile`), with a session. An admin's API token reads the display name and e-mail address alone (the rest comes empty); a user's own token is refused (403). Only the user and admins see the profile; others see the display name. Of the profile nothing goes to the language model or the search index (the display name does: it labels the user's personal space in the prompt); the processing log keeps only which users a document names and the kinds of evidence, never the values, and shows them to admins and to the user named.
+		 * @description Admins and the user themself (`GET /auth/me/profile`), with a session. An admin's API token reads the display name, e-mail address and aliases alone (the rest comes empty); a user's own token is refused (403, `session_needed`). Only the user and admins see the profile; others see the display name. Of the profile nothing goes to the language model or the search index (the display name does: it labels the user's personal space in the prompt); the processing log keeps only which users a document names and the kinds of evidence, never the values, and shows them to admins and to the user named.
 		 */
 		get: operations['get_profile_api_v1_users__id__profile_get'];
 		put?: never;
@@ -407,7 +407,7 @@ export interface paths {
 		head?: never;
 		/**
 		 * Change a user's profile
-		 * @description Admins and the user themself (`PATCH /auth/me/profile`), with a session. What is given changes. An admin's API token (a migration) sets only the display name and the e-mail address (403 for the rest); a user's own token is refused. Only the user and admins see the profile; others see the display name. Of the profile nothing goes to the language model or the search index (the display name does: it labels the user's personal space in the prompt); the processing log keeps only which users a document names and the kinds of evidence, never the values, and shows them to admins and to the user named.
+		 * @description Admins and the user themself (`PATCH /auth/me/profile`), with a session. What is given changes. An admin's API token (a migration, a script) sets only the display name, the e-mail address and the aliases (403 `session_needed_profile` for the rest: a token stays in scripts for long); a user's own token is refused (403, `session_needed`). Only the user and admins see the profile; others see the display name. Of the profile nothing goes to the language model or the search index (the display name does: it labels the user's personal space in the prompt); the processing log keeps only which users a document names and the kinds of evidence, never the values, and shows them to admins and to the user named.
 		 */
 		patch: operations['change_profile_api_v1_users__id__profile_patch'];
 		trace?: never;
@@ -887,7 +887,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Confirm or reject open identifiers
-		 * @description Admins only. Each decision is a change of its contact on its own: confirming enters the identifier there by hand (a learned one keeps its topic and user), rejecting takes a learned one out or notes a suggested one rejected, so training does not learn it and Lekto does not suggest it again. One that cannot be done (no longer open, the contact unclear, another contact has it entered) says why in its outcome; the others are done all the same. In the order given.
+		 * @description Admins only. Each decision is a change of its contact on its own: confirming enters the identifier there by hand (a learned one keeps its topic and user), rejecting takes a learned one out or notes a suggested one rejected, so training does not learn it and Lekto does not suggest it again. One that cannot be done (no longer open, the contact unclear, another contact has it entered) says why in its outcome; the others are done all the same. A decision about a suggestion for a person's profile needs a session: with an API token its outcome is `session_needed_profile`. In the order given.
 		 */
 		post: operations['decide_open_api_v1_identifiers_open_decisions_post'];
 		delete?: never;

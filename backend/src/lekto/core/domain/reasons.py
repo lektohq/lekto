@@ -856,8 +856,8 @@ TEMPLATES: Mapping[ReasonCode, str] = {
         "this needs a signed-in session: an API token cannot change a role or the state of an admin"
     ),
     ReasonCode.SESSION_NEEDED_PROFILE: (
-        "this needs a signed-in session: an API token sets only the display name and the "
-        "e-mail address"
+        "this needs a signed-in session: an API token sets only the display name, the e-mail "
+        "address and the aliases"
     ),
     ReasonCode.PROFILE_OWN_ONLY: "only the user and admins see and change a profile",
     ReasonCode.PERSONAL_SPACE_DESCRIBE: "only its user and admins describe the personal space {id}",
