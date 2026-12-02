@@ -4,16 +4,18 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from docs_headers import external, headers, inline_scripts, main, script_hash
+from docs_headers import MAX_LINE, external, handlers, headers, inline_scripts, main, script_hash
 
 PAGE = """\
 <html><head>
 <link rel="canonical" href="https://docs.lekto.dev/">
+<link rel="next" href="https://docs.lekto.dev/templates/">
 <link rel="stylesheet" href="../assets/stylesheets/lekto.css">
 <script>__md_scope=new URL(".",location)</script>
 </head><body>
 <script id="__config" type="application/json">{"base": "."}</script>
 <script src="assets/javascripts/bundle.js"></script>
+<script data-src="lazy" type="application/ld+json">{}</script>
 <script type="module">import "./a.js"</script>
 <a href="https://github.com/lektohq/lekto">GitHub</a>
 </body></html>
@@ -37,10 +39,22 @@ class DocsHeadersTest(unittest.TestCase):
     def test_finds_resources_from_other_hosts(self) -> None:
         page = (
             '<script src="https://unpkg.com/mermaid.js"></script>'
-            '<link rel="stylesheet" href="https://fonts.googleapis.com/css.css">'
+            '<img src="//example.org/a.png">'
             "<style>body{background:url('https://example.org/a.png')}</style>"
         )
         self.assertEqual(len(external(page)), 3)
+
+    def test_finds_google_fonts_as_the_theme_writes_them(self) -> None:
+        # What Zensical writes without `font = false`: a preconnect and a stylesheet without .css.
+        page = (
+            '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n'
+            '<link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,400">'
+        )
+        self.assertEqual(len(external(page)), 2)
+
+    def test_finds_inline_event_handlers(self) -> None:
+        self.assertEqual(len(handlers('<button type="button" onclick="go()">Go</button>')), 1)
+        self.assertEqual(handlers(PAGE), [])
 
     def test_allows_each_script_once_and_nothing_else_inline(self) -> None:
         text = headers(["'sha256-b'", "'sha256-a'", "'sha256-b'"])
@@ -57,6 +71,14 @@ class DocsHeadersTest(unittest.TestCase):
             written = (site / "_headers").read_text(encoding="utf-8")
         self.assertTrue(written.startswith("/*\n"))
         self.assertIn(script_hash('__md_scope=new URL(".",location)'), written)
+
+    def test_fails_when_the_policy_is_too_long_for_cloudflare(self) -> None:
+        scripts = "".join(f"<script>var a{n} = {n}</script>" for n in range(MAX_LINE // 50))
+        with tempfile.TemporaryDirectory() as folder:
+            site = Path(folder)
+            (site / "index.html").write_text(scripts, encoding="utf-8")
+            self.assertEqual(main(site), 1)
+            self.assertFalse((site / "_headers").exists())
 
     def test_fails_on_a_resource_from_another_host(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
