@@ -13399,7 +13399,11 @@
                   },
                   "metadata": {
                     "type": "string",
-                    "description": "Admins only, with `channel=migration`: JSON of the metadata the document comes with (up to 48 KiB), as `ImportedMetadataIn`. Classification and field extraction apply it instead of asking the language model; the other nodes and the rules run as usual."
+                    "contentMediaType": "application/json",
+                    "contentSchema": {
+                      "$ref": "#/components/schemas/ImportedMetadataIn"
+                    },
+                    "description": "Admins only, with `channel=migration`: JSON of the metadata the document comes with (up to 48 KiB), as `ImportedMetadataIn` (its `contentSchema`). Classification and field extraction apply it instead of asking the language model; the other nodes and the rules run as usual."
                   }
                 }
               }
@@ -45528,6 +45532,170 @@
           "status"
         ],
         "title": "TaskAnswer",
+        "type": "object"
+      },
+      "ImportedReviewIn": {
+        "additionalProperties": false,
+        "description": "Why a person should look at a document taken over from another system.",
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          },
+          "field": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The field the reason is about (`contact`, `document_type`, `topic`, `tags`, `document_date`, `title` or `field:<id>`); it is open in the inbox and, without a value, needs a decision. Null: the document as a whole.",
+            "title": "Field"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReasonCode"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A reason the migration gives of its own: its code (`paperless_*_review`, see `x-reasons`), with `reason` as its English text; clients translate it. None for a reason a person wrote."
+          },
+          "params": {
+            "additionalProperties": true,
+            "description": "The code's parameters (`name`: the Paperless object).",
+            "title": "Params",
+            "type": "object"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "ImportedReviewIn",
+        "type": "object"
+      },
+      "ImportedMetadataIn": {
+        "additionalProperties": false,
+        "description": "The metadata a document taken over from another system comes with (form field\n`metadata` of `POST /documents`, as JSON).",
+        "examples": [
+          {
+            "contact_id": "01999d5e-3333-7c1e-b6a3-2f4d5e6f7a8b",
+            "created_at": "2026-04-02T09:15:00+02:00",
+            "document_date": "2026-03-31",
+            "fields": {
+              "01999d5e-4444-7c1e-b6a3-2f4d5e6f7a8b": "84.20"
+            },
+            "tag_ids": [
+              "01999d5e-2222-7c1e-b6a3-2f4d5e6f7a8b"
+            ],
+            "title": "Electricity bill March"
+          }
+        ],
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Title"
+          },
+          "contact_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Contact Id"
+          },
+          "document_type_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Document Type Id"
+          },
+          "tag_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "title": "Tag Ids",
+            "type": "array"
+          },
+          "document_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Document Date"
+          },
+          "fields": {
+            "additionalProperties": true,
+            "description": "Values by field id, as in `PATCH /documents/{id}`.",
+            "propertyNames": {
+              "format": "uuid"
+            },
+            "title": "Fields",
+            "type": "object"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "When the document came in at the source system, with a time zone; not in the future. It becomes the document's `created_at`.",
+            "title": "Created At"
+          },
+          "review": {
+            "description": "Reasons to have a person look at the document: it waits in the inbox (yellow) with the values applied, and is filed once confirmed.",
+            "items": {
+              "$ref": "#/components/schemas/ImportedReviewIn"
+            },
+            "maxItems": 50,
+            "title": "Review",
+            "type": "array"
+          }
+        },
+        "title": "ImportedMetadataIn",
         "type": "object"
       },
       "InputErrorOut": {

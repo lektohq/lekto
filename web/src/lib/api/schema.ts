@@ -12633,6 +12633,91 @@ export interface components {
 			reason: string | null;
 		};
 		/**
+		 * ImportedReviewIn
+		 * @description Why a person should look at a document taken over from another system.
+		 */
+		ImportedReviewIn: {
+			/** Reason */
+			reason: string;
+			/**
+			 * Field
+			 * @description The field the reason is about (`contact`, `document_type`, `topic`, `tags`, `document_date`, `title` or `field:<id>`); it is open in the inbox and, without a value, needs a decision. Null: the document as a whole.
+			 * @default null
+			 */
+			field: string | null;
+			/**
+			 * @description A reason the migration gives of its own: its code (`paperless_*_review`, see `x-reasons`), with `reason` as its English text; clients translate it. None for a reason a person wrote.
+			 * @default null
+			 */
+			code: components['schemas']['ReasonCode'] | null;
+			/**
+			 * Params
+			 * @description The code's parameters (`name`: the Paperless object).
+			 */
+			params?: {
+				[key: string]: unknown;
+			};
+		};
+		/**
+		 * ImportedMetadataIn
+		 * @description The metadata a document taken over from another system comes with (form field
+		 *     `metadata` of `POST /documents`, as JSON).
+		 * @example {
+		 *       "contact_id": "01999d5e-3333-7c1e-b6a3-2f4d5e6f7a8b",
+		 *       "created_at": "2026-04-02T09:15:00+02:00",
+		 *       "document_date": "2026-03-31",
+		 *       "fields": {
+		 *         "01999d5e-4444-7c1e-b6a3-2f4d5e6f7a8b": "84.20"
+		 *       },
+		 *       "tag_ids": [
+		 *         "01999d5e-2222-7c1e-b6a3-2f4d5e6f7a8b"
+		 *       ],
+		 *       "title": "Electricity bill March"
+		 *     }
+		 */
+		ImportedMetadataIn: {
+			/**
+			 * Title
+			 * @default null
+			 */
+			title: string | null;
+			/**
+			 * Contact Id
+			 * @default null
+			 */
+			contact_id: string | null;
+			/**
+			 * Document Type Id
+			 * @default null
+			 */
+			document_type_id: string | null;
+			/** Tag Ids */
+			tag_ids?: string[];
+			/**
+			 * Document Date
+			 * @default null
+			 */
+			document_date: string | null;
+			/**
+			 * Fields
+			 * @description Values by field id, as in `PATCH /documents/{id}`.
+			 */
+			fields?: {
+				[key: string]: unknown;
+			};
+			/**
+			 * Created At
+			 * @description When the document came in at the source system, with a time zone; not in the future. It becomes the document's `created_at`.
+			 * @default null
+			 */
+			created_at: string | null;
+			/**
+			 * Review
+			 * @description Reasons to have a person look at the document: it waits in the inbox (yellow) with the values applied, and is filed once confirmed.
+			 */
+			review?: components['schemas']['ImportedReviewIn'][];
+		};
+		/**
 		 * InputErrorOut
 		 * @description What is wrong with one part of a request.
 		 */
@@ -23714,7 +23799,7 @@ export interface operations {
 					 * @description Admins only: the active user named as the document's uploader. Default: the caller. Without `space_id` the document goes to their personal space.
 					 */
 					uploaded_by?: string;
-					/** @description Admins only, with `channel=migration`: JSON of the metadata the document comes with (up to 48 KiB), as `ImportedMetadataIn`. Classification and field extraction apply it instead of asking the language model; the other nodes and the rules run as usual. */
+					/** @description Admins only, with `channel=migration`: JSON of the metadata the document comes with (up to 48 KiB), as `ImportedMetadataIn` (its `contentSchema`). Classification and field extraction apply it instead of asking the language model; the other nodes and the rules run as usual. */
 					metadata?: string;
 				};
 			};

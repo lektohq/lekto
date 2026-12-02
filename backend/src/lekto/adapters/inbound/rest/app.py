@@ -62,6 +62,7 @@ from lekto.adapters.inbound.rest.context import ApiContext
 from lekto.adapters.inbound.rest.events import EventHub
 from lekto.adapters.inbound.rest.middleware import Compress, LimitRequestBody, NoStore
 from lekto.adapters.inbound.rest.paths import HEALTH_PATH, LOGIN_PATH, MCP_PATH, PREFIX
+from lekto.adapters.inbound.rest.schemas.documents import ImportedMetadataIn
 from lekto.adapters.inbound.rest.schemas.events import EventMessage
 from lekto.adapters.inbound.rest.schemas.external import TaskAnswer
 from lekto.adapters.inbound.rest.ui import UI_PREFIX, ui_routes
@@ -276,6 +277,12 @@ def create_app(context: ApiContext, mounts: Sequence[Mount] = ()) -> FastAPI:
         components.setdefault("EventMessage", EventMessage.model_json_schema())
         # Read by the route itself (an invalid answer uses the token up); described here.
         components.setdefault("TaskAnswer", TaskAnswer.model_json_schema())
+        # The JSON of the form field `metadata` of `POST /documents` (its `contentSchema`), so
+        # that clients get the model by its name.
+        imported = ImportedMetadataIn.model_json_schema(ref_template="#/components/schemas/{model}")
+        for name, definition in imported.pop("$defs", {}).items():
+            components.setdefault(name, definition)
+        components.setdefault("ImportedMetadataIn", imported)
         problem = problems.Problem.model_json_schema(ref_template="#/components/schemas/{model}")
         for name, definition in problem.pop("$defs", {}).items():  # the spaces deleting a user
             components.setdefault(name, definition)
