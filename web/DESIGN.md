@@ -395,7 +395,10 @@ Tags and topics in their colours (`chipLook()`) are `TagChip`, drawn in the same
 (see [Closed tags](#closed-tags)) is a `TagChip` with `closed`, without its colour. The colours of the tags
 belong to the tags: a mark of another kind is a `Badge`. What a signal said about a value
 (`CandidateSources`, the options of `FilingBox`) is a `Chip size="sm"`: `selected` where it counts,
-`neutral` where the signal was not sure (Tobi, 09.11.2026). A count that is no state (the facts
+`neutral` where the signal was not sure (Tobi, 09.11.2026). A say with more than one measure is a
+chip per measure ("Sprachmodell", "Name passt 92 % (ab 85 %)"; "2 von 3 ähnlichen Dokumenten",
+"Ähnlichkeit bis 0,73"), never one joined by "·": a chip does not wrap, and that one was wider than
+a card on a phone (Tobi, 02.12.2026). A count that is no state (the facts
 of a document) is a text link, not a pill in a lane's tone. All chips
 are pills, topics included. The field a chip stands in names its kind. `TagChips`, `GroupChips`,
 `FacetChips` and `ChipInput` render `Chip` or `TagChip`; a chip of a contact carries its

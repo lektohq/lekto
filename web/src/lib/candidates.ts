@@ -31,11 +31,12 @@ const given = (value: number | null | undefined): value is number =>
 	value !== null && value !== undefined;
 
 /**
- * The chips of one signal's say: one, or for the facts one per identifier and the name. Each
- * tells the measured value and, where the signal names a value from a threshold on, the
- * threshold: the classifier's probability, how well the name the language model read matches
- * (the model gives no probability of its own), the votes and the highest similarity of the
- * similar documents. Older checks without them keep the shorter text.
+ * The chips of one signal's say: one, or one per thing it measured (the language model, how well
+ * the name it read matches; the votes of the similar documents, their highest similarity), for
+ * the facts one per identifier and the name: none wider than a card on a phone. They tell the
+ * measured value and, where the signal names a value from a threshold on, the threshold: the
+ * classifier's probability, how well the name matches (the model gives no probability of its
+ * own), the highest similarity. Older checks without them keep the shorter say.
  */
 export function sourceChips(source: CandidateSource): SourceChip[] {
 	const chip = (text: string, strong = source.names): SourceChip => ({
@@ -48,11 +49,12 @@ export function sourceChips(source: CandidateSource): SourceChip[] {
 	const { score, threshold } = source;
 	switch (source.signal) {
 		case 'signal_llm': {
-			if (!given(score)) return [{ ...chip(m.candidate_llm()), quote: source.quote ?? null }];
+			const model = { ...chip(m.candidate_llm()), quote: source.quote ?? null };
+			if (!given(score)) return [model];
 			const text = given(threshold)
 				? m.candidate_llm_match({ score: percent(score), threshold: percent(threshold) })
 				: m.candidate_llm_similar({ score: percent(score) });
-			return [{ ...chip(text), quote: source.quote ?? null, note: m.candidate_llm_note() }];
+			return [model, { ...chip(text), note: m.candidate_llm_note() }];
 		}
 		case 'signal_classifier':
 			return [
@@ -66,14 +68,13 @@ export function sourceChips(source: CandidateSource): SourceChip[] {
 				)
 			];
 		case 'signal_neighbours': {
-			const counted = { votes: source.votes ?? 0, found: source.found ?? 0 };
-			const text = given(source.similarity)
-				? m.candidate_neighbours_similar({
-						...counted,
-						similarity: similarity(source.similarity)
-					})
-				: m.candidate_neighbours(counted);
-			return [{ ...chip(text), documents: source.documents ?? [] }];
+			const votes = {
+				...chip(m.candidate_neighbours({ votes: source.votes ?? 0, found: source.found ?? 0 })),
+				documents: source.documents ?? []
+			};
+			return given(source.similarity)
+				? [votes, chip(m.candidate_similarity({ similarity: similarity(source.similarity) }))]
+				: [votes];
 		}
 		case 'signal_facts':
 			return [
