@@ -3,7 +3,9 @@
     python3 .github/scripts/docs_headers.py site
 
 Cloudflare serves the built site (`zensical build`) as static assets and sends the headers of
-`_headers`. The Content Security Policy allows only the site's own resources. Zensical writes a
+`_headers`. The Content Security Policy allows only the site's own resources, and the GitHub API
+for the repository's release, stars and forks, which the theme's script asks for beside the search
+(Tobi's choice; `repo_url` in zensical.toml). Zensical writes a
 few small scripts into every page (the scope of its storage, the colour scheme); the policy allows
 exactly those by their hash, nothing else inline. Inline styles are allowed, as on lekto.dev: the
 theme's script sets some. Exits 1, before anything is written, when a page or a stylesheet loads
@@ -51,7 +53,7 @@ _POLICY = (
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self'",
-    "connect-src 'self'",
+    "connect-src 'self' https://api.github.com",
     "worker-src 'self'",
     "manifest-src 'self'",
     "base-uri 'self'",

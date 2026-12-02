@@ -61,7 +61,7 @@ class DocsHeadersTest(unittest.TestCase):
         policy = next(line for line in text.splitlines() if "Content-Security-Policy" in line)
         self.assertIn("script-src 'self' 'sha256-a' 'sha256-b';", policy)
         self.assertIn("default-src 'none'", policy)
-        self.assertIn("connect-src 'self'", policy)
+        self.assertIn("connect-src 'self' https://api.github.com;", policy)
 
     def test_keeps_the_fonts_and_the_hashed_assets_for_a_year(self) -> None:
         text = headers([])
