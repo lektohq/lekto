@@ -131,18 +131,17 @@
 }
 .md-header__inner { height: 64px; gap: 8px; }
 .md-header__button { margin: 0; }
-/* The owl and "lekto", on every width; the menu stands before them on a phone. */
-.md-header__button.md-logo {
-  display: inline-flex; align-items: center; gap: 10px; padding: 0;
-  color: var(--lekto-fg); text-decoration: none;
-}
+/* The owl on every width; the menu stands before it on a phone. */
+.md-header__button.md-logo { display: inline-flex; align-items: center; margin: 0; padding: 0; color: var(--lekto-fg); }
 .md-header__button.md-logo svg.lekto-owl { width: 30px; height: 30px; color: var(--lekto-brand); fill: currentColor; }
-.lekto-wordmark { font-family: var(--md-code-font-family); font-weight: 500; font-size: 19px; letter-spacing: -.01em; }
 .md-header__button[for="__drawer"] { order: -1; }
-/* The page's title is in the page; the space between grows. */
-.md-header__title { visibility: hidden; }
-/* The drawer on a phone names the site itself. */
-.md-nav__title .lekto-wordmark { display: none; }
+/* Beside it "lekto" (site_name); scrolled past the page's heading, the page's title takes its place. */
+/* 10px from the owl, as on lekto.dev: 8px of the row's gap and 2px. */
+[dir] .md-header__title { margin-inline: 2px 8px; }
+.md-header__topic:first-child, .lekto-wordmark {
+  font-family: var(--md-code-font-family); font-weight: 500; font-size: 19px; letter-spacing: -.01em;
+}
+.md-header__topic + .md-header__topic { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
 .md-nav__title .md-logo svg.lekto-owl { color: var(--lekto-brand); }
 
 /* ── Search field: lekto.dev's buttons (38px, a line, 12px corners, a card). ── */
