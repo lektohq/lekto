@@ -471,7 +471,7 @@
 	"job_kind_pipeline_reparse": "Reading the text again",
 	"job_kind_pipeline_facts": "Reading facts",
 	"job_kind_pipeline_relate": "Finding relations",
-	"job_kind_pipeline_rejudge": "Judging proposed names again",
+	"job_kind_pipeline_rejudge": "Judging waiting documents again",
 	"job_kind_search_index": "Search index",
 	"job_kind_search_refresh": "Search index after a renaming",
 	"job_kind_search_reconcile": "Reconciling the search index",
