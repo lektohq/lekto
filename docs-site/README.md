@@ -17,8 +17,9 @@ admonitions, tabs or diagrams.
 In the repository root (Zensical is in the backend's dev group):
 
 ```sh
-uv run --project backend zensical serve      # http://127.0.0.1:8000, rebuilds on changes
-uv run --project backend zensical build --strict   # into site/, fails on dead links
+uv run --project backend zensical serve -a localhost:8001   # rebuilds on changes; 8000 is the API's
+uv run --project backend zensical build --strict            # into site/, fails on dead links
+python3 .github/scripts/docs_headers.py site                # site/_headers, as the deploy writes it
 ```
 
 A link from `docs/` to a file outside it is a dead link for Zensical; such links point at GitHub.
@@ -28,7 +29,7 @@ A link from `docs/` to a file outside it is a dead link for Zensical; such links
 The latest release: `docs.yml` runs when a release is published and checks out the newest release
 that is not a prerelease (as lekto.dev shows it). Changes on `main`, the theme's too, go live with
 the next release. A manual run (Actions → Docs → Run workflow) deploys the latest release again,
-or the tag or branch given.
+or the given tag or `main` (nothing else, so no other branch runs with the Cloudflare token).
 
 ## Rules
 
@@ -44,5 +45,7 @@ or the tag or branch given.
 
 1. Secrets in this repository: `CLOUDFLARE_API_TOKEN` (template "Edit Cloudflare Workers") and
    `CLOUDFLARE_ACCOUNT_ID`.
-2. After the first deploy: Cloudflare dashboard → Workers & Pages → `lekto-docs` → Settings →
+2. The first deploy: the first release that has `zensical.toml`, or a manual run with the ref
+   `main` before it (older releases cannot be built).
+3. After the first deploy: Cloudflare dashboard → Workers & Pages → `lekto-docs` → Settings →
    Domains & Routes → add the custom domain `docs.lekto.dev`.

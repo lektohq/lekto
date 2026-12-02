@@ -52,7 +52,7 @@ The documentation site, in the repository root (`docs-site/README.md`; CI builds
 `docs`, a dead link fails):
 
 ```sh
-uv run --project backend zensical serve           # http://127.0.0.1:8000
+uv run --project backend zensical serve -a localhost:8001   # http://localhost:8001
 uv run --project backend zensical build --strict  # into site/
 ```
 
@@ -108,7 +108,8 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pyt
 ```
 
 Run all five checks before every commit; with changes in `web/` also the web UI's checks, with
-changes in `migration/` its checks, with changes to YAML files yamllint.
+changes in `migration/` its checks, with changes to YAML files yamllint, with changes in `docs/`,
+`docs-site/` or `zensical.toml` the strict build of the documentation site.
 
 ## Architecture rules
 

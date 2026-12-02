@@ -1,6 +1,6 @@
 # The documentation site docs.lekto.dev, built with Zensical from docs/ (plain GitHub Markdown, so
-# the pages read the same on GitHub). Preview from the repository root:
-#   uv run --project backend zensical serve
+# the pages read the same on GitHub). Preview from the repository root (8000 is the API's):
+#   uv run --project backend zensical serve -a localhost:8001
 # .github/workflows/docs.yml builds the latest release and deploys it (docs-site/README.md).
 [project]
 site_name = "Lekto DMS"
@@ -30,7 +30,8 @@ markdown_extensions = [
   "pymdownx.superfences",
   "pymdownx.inlinehilite",
   "pymdownx.betterem",
-  "pymdownx.tilde",
+  # ~~text~~ strikes through; single tildes stay text, as on GitHub (no subscript).
+  { "pymdownx.tilde" = { subscript = false } },
   { "pymdownx.tasklist" = { custom_checkbox = true } },
   "pymdownx.magiclink",
 ]

@@ -173,7 +173,7 @@
       "groupSlug": "actions"
     },
     {
-      "description": "Collective PR: actionlint goes with the actions",
+      "description": "Collective PR: actionlint and wrangler go with the actions",
       "matchUpdateTypes": [
         "minor",
         "patch",

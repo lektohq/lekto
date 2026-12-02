@@ -3,8 +3,9 @@ name: Docs
 
 # docs.lekto.dev: the documentation of the latest release (docs/), built with Zensical
 # (zensical.toml) and served by Cloudflare as the Worker `lekto-docs` (docs-site/README.md).
-# A published release deploys it; a manual run deploys the latest release again, or the given
-# ref. Secrets CLOUDFLARE_API_TOKEN (template "Edit Cloudflare Workers") and CLOUDFLARE_ACCOUNT_ID.
+# A published release deploys it; a manual run deploys the latest release again, or the given tag
+# or main (no other branch: it would run with the Cloudflare token). Secrets CLOUDFLARE_API_TOKEN
+# (template "Edit Cloudflare Workers") and CLOUDFLARE_ACCOUNT_ID.
 # yamllint disable-line rule:truthy
 on:
   release:
@@ -12,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: Tag or branch to build (empty for the latest release)
+        description: A tag or main to build (empty for the latest release)
         required: false
         default: ""
 
@@ -40,6 +41,11 @@ jobs:
           INPUT: ${{ inputs.ref }}
         run: |
           ref="${INPUT:-$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)}"
+          tag="repos/$GITHUB_REPOSITORY/git/ref/tags/$ref"
+          if [ "$ref" != main ] && ! gh api "$tag" --silent; then
+            echo "::error::$ref is neither main nor a tag"
+            exit 1
+          fi
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
           echo "Building $ref"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
