@@ -1307,7 +1307,7 @@
 	"event_node_deferred": "Schritt zurückgestellt",
 	"event_node_delegated": "Schritt läuft extern",
 	"event_node_completed": "Schritt abgeschlossen",
-	"event_lane_changed": "Spur gewechselt",
+	"event_lane_changed": "Lane gewechselt",
 	"event_filed": "Abgelegt",
 	"event_updated": "Geändert",
 	"event_deleted": "Gelöscht",
