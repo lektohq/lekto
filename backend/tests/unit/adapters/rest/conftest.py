@@ -6,12 +6,20 @@ from collections.abc import AsyncIterator
 import pytest
 
 from lekto.adapters.outbound.memory import FAKE_VISION, FakeOcr
+from tests import builders
 from tests.unit.adapters.rest.support import Api, api_with
 
 
 @pytest.fixture
 async def api() -> AsyncIterator[Api]:
     async with api_with() as made:
+        yield made
+
+
+@pytest.fixture
+async def public_api() -> AsyncIterator[Api]:
+    """The API with a public URL (`LEKTO_PUBLIC_URL`), where webhook consumers answer."""
+    async with api_with(settings=builders.PUBLIC_SETTINGS) as made:
         yield made
 
 

@@ -363,7 +363,16 @@ async def test_test_requests_answer_429_beyond_the_limit(api: Api) -> None:
     assert isinstance(sender, FakeWebhookSender) and len(sender.requests) == 10
 
 
-async def test_an_admins_webhook_serves_as_a_model_call(api: Api) -> None:
+async def test_without_a_public_url_no_webhook_serves_a_model_call(api: Api) -> None:
+    admin = await api.user(role=Role.ADMIN)
+    body = BODY | {"event_types": [], "model_call": {"kind": "propose"}}
+    response = await api.client.post(f"{PREFIX}/webhooks", json=body, headers=auth(admin))
+    assert response.status_code == 422
+    assert response.json()["reason"]["code"] == "model_call_without_public_url"
+
+
+async def test_an_admins_webhook_serves_as_a_model_call(public_api: Api) -> None:
+    api = public_api
     admin, user = await api.user(role=Role.ADMIN), await api.user()
     body = BODY | {"event_types": [], "model_call": {"kind": "propose"}}
     created = await post(api, "/webhooks", body, auth(admin))

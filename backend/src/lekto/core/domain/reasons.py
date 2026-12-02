@@ -249,6 +249,7 @@ class ReasonCode(StrEnum):
     WEBHOOKS_LIMIT = "webhooks_limit"
     MODEL_CALL_TAKEN = "model_call_taken"
     MODEL_CALL_ADMINS = "model_call_admins"
+    MODEL_CALL_WITHOUT_PUBLIC_URL = "model_call_without_public_url"
     OPEN_FIELDS = "open_fields"
     DUPLICATE_OF = "duplicate_of"
     NEW_VERSION = "new_version"
@@ -775,6 +776,9 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.WEBHOOKS_LIMIT: "at most {max:number} webhooks per user",
     ReasonCode.MODEL_CALL_TAKEN: "webhook '{webhook}' serves as the model call '{kind}' already",
     ReasonCode.MODEL_CALL_ADMINS: "only an admin's webhook serves as a model call",
+    ReasonCode.MODEL_CALL_WITHOUT_PUBLIC_URL: (
+        "a webhook that serves a model call needs Lekto's public URL: its consumer answers there"
+    ),
     ReasonCode.OPEN_FIELDS: "decide the open fields first: {fields:fields}",
     ReasonCode.DUPLICATE_OF: "duplicate of document {id}",
     ReasonCode.NEW_VERSION: "the file changed: check what Lekto reads in it",

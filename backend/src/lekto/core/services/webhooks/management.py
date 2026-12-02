@@ -24,6 +24,7 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import ApiTokenId, UserId, WebhookId, new_id
+from lekto.core.domain.links import Links
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.templates import FIELD, STEPS, WEBHOOK_NAMES, unknown_values
@@ -115,13 +116,17 @@ class WebhookService:
         templates: TemplateRenderer,
         *,
         retention: timedelta,
+        links: Links | None = None,
     ) -> None:
+        """`links` (`LEKTO_PUBLIC_URL`): without a public URL no webhook serves a model call,
+        whose consumer answers there."""
         self._uow = uow
         self._clock = clock
         self._cipher = cipher
         self._policy = policy
         self._templates = templates
         self._retention = retention
+        self._answerable = links is not None and links.public is not None
 
     async def create(
         self,
@@ -172,7 +177,7 @@ class WebhookService:
             webhook.set_body(body, await self._checked(uow, body, body_template), now=now)
             if model_call is not None:
                 webhook.serve(model_call, now=now)
-                await _check_model_call(uow, user, webhook)
+                await _check_model_call(uow, user, webhook, answerable=self._answerable)
             self._check_target(webhook, user, user)
             await uow.webhooks.add(webhook)
             await uow.commit()
@@ -252,9 +257,11 @@ class WebhookService:
                 raise ValidationError("give body_template together with body")
             if not isinstance(model_call, Unset) and model_call != webhook.model_call:
                 webhook.serve(model_call, now=now)
-                await _check_model_call(uow, user, webhook)
+                await _check_model_call(uow, user, webhook, answerable=self._answerable)
             elif switched_on and webhook.model_call is not None:
-                await _check_model_call(uow, user, webhook, granted=True)
+                await _check_model_call(
+                    uow, user, webhook, answerable=self._answerable, granted=True
+                )
             if url is not None:
                 owner = (
                     user if webhook.owner_id == user.id else await uow.users.find(webhook.owner_id)
@@ -470,11 +477,12 @@ async def _admins(uow: UnitOfWork, webhook: Webhook) -> bool:
 
 
 async def _check_model_call(
-    uow: UnitOfWork, actor: User, webhook: Webhook, *, granted: bool = False
+    uow: UnitOfWork, actor: User, webhook: Webhook, *, answerable: bool, granted: bool = False
 ) -> None:
     """The model call `webhook` serves as from now on may be: an admin gives it to an admin's
-    webhook (`granted`: it was given before), and no other webhook serves that kind.
-    PermissionDeniedError or ConflictError otherwise."""
+    webhook (`granted`: it was given before), its consumer can answer (`answerable`: Lekto
+    has a public URL), and no other webhook serves that kind. PermissionDeniedError,
+    ValidationError or ConflictError otherwise."""
     role = webhook.model_call
     if role is None:
         return
@@ -483,6 +491,8 @@ async def _check_model_call(
         raise PermissionDeniedError(because(ReasonCode.MODEL_CALL_ADMINS))
     if not (webhook.active and admins):
         return  # it does not serve
+    if not answerable:
+        raise ValidationError(because(ReasonCode.MODEL_CALL_WITHOUT_PUBLIC_URL))
     serving = await serving_model_call(uow, role.kind)
     if serving is not None and serving.id != webhook.id:
         raise ConflictError(

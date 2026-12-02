@@ -134,7 +134,7 @@ Originals, archive PDFs, page images and the classifier's models.
 | `LEKTO_SESSION_IDLE_TIMEOUT` | API | `P1D` | duration | A session ends when unused this long |
 | `LEKTO_SESSION_MAX_AGE` | API | `P30D` | duration | A session ends this long after sign-in; not shorter than the idle timeout |
 | `LEKTO_COOKIE_SECURE` | API | `true` | `true`, `false` | `false` only for development over plain HTTP: the session cookie loses `Secure` |
-| `LEKTO_PUBLIC_URL` | API | – | URL | Where browsers reach Lekto (`https://lekto.example.org`); required with OpenID Connect |
+| `LEKTO_PUBLIC_URL` | both | – | URL | Where browsers and webhook consumers reach Lekto (`https://lekto.example.org`); required with OpenID Connect, with a rule step that asks a webhook and with a webhook that serves a model call (their consumers answer there); without it, webhook templates have no `link` |
 
 ## OpenID Connect
 

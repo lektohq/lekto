@@ -936,6 +936,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             webhook_policy,
             container.templates,
             retention=settings.retention,
+            links=links,
         ),
         lenses=LensService(uow, clock),
         push=PushService(uow, clock, container.push_sender, inbox, links=links),

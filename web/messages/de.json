@@ -2918,6 +2918,7 @@
 	"reason_webhooks_limit": "Höchstens {max} Webhooks je Nutzer.",
 	"reason_model_call_taken": "Webhook „{webhook}“ dient schon als Modellaufruf „{kind}“.",
 	"reason_model_call_admins": "Nur der Webhook eines Admins dient als Modellaufruf.",
+	"reason_model_call_without_public_url": "Ein Webhook, der als Modellaufruf dient, braucht die öffentliche Adresse von Lekto (LEKTO_PUBLIC_URL): Dorthin antwortet der Empfänger.",
 	"reason_open_fields": "Entscheide zuerst die offenen Felder: {fields}.",
 	"reason_duplicate_of_version": "Diese Datei ist schon in Lekto, als Fassung {version} eines Dokuments.",
 	"reason_version_not_found": "Fassung {number} gibt es nicht.",

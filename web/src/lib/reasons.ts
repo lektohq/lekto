@@ -289,6 +289,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	webhooks_limit: entry(m.reason_webhooks_limit, { max: 'number' }),
 	model_call_taken: entry(m.reason_model_call_taken),
 	model_call_admins: entry(m.reason_model_call_admins),
+	model_call_without_public_url: entry(m.reason_model_call_without_public_url),
 	open_fields: entry(m.reason_open_fields, { fields: 'fields' }),
 	duplicate_of: entry(m.reason_duplicate_of),
 	duplicate_of_version: entry(m.reason_duplicate_of_version, { version: 'number' }),

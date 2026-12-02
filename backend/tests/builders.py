@@ -53,7 +53,9 @@ TEMPLATES = LiquidTemplateRenderer(
 )
 THRESHOLDS = thresholds_of(DEFAULT_SETTINGS)
 PUBLIC_URL = "https://lekto.example.org"
-LINKS = links_of(DEFAULT_SETTINGS.model_copy(update={"public_url": PUBLIC_URL}))
+PUBLIC_SETTINGS = DEFAULT_SETTINGS.model_copy(update={"public_url": PUBLIC_URL})
+"""The default settings with a public URL (`LEKTO_PUBLIC_URL`)."""
+LINKS = links_of(PUBLIC_SETTINGS)
 """Where the core's links lead in tests: a public URL, the shipped prefixes."""
 NO_LINKS = links_of(DEFAULT_SETTINGS)
 """Without `LEKTO_PUBLIC_URL`."""
