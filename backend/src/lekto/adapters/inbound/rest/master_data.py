@@ -28,6 +28,7 @@ from lekto.adapters.inbound.rest.schemas.master_data import (
     FieldCreate,
     FieldOut,
     FieldPatch,
+    IdentifierAttach,
     IdentifierIn,
     MasterDataOut,
     TagCreate,
@@ -288,17 +289,23 @@ async def fetch_logos(user: CurrentUser, context: Context) -> QueuedOut:
         "/documents/{id}/facts`), with a topic the contact enables (422 otherwise) or none; the "
         "contact's other identifiers stay as they are. One the contact learned or rejected is "
         "then entered by hand; one another contact learned or rejected moves here; 409 if "
-        "another contact has it entered by hand. Documents use it from their next processing "
+        "another contact has it entered by hand. If it did not count for the contact before, "
+        "the documents waiting for a person whose contact is open and that show it are judged "
+        "again (the worker processes them again from the judge, without asking the language "
+        "model), except `from_document_id`; other documents use it from their next processing "
         "on."
     ),
     response_model=ContactOut,
     responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def attach_identifier(
-    id: UUID, body: IdentifierIn, user: CurrentUser, context: Context
+    id: UUID, body: IdentifierAttach, user: CurrentUser, context: Context
 ) -> ContactOut:
     identifier = _identifier(body)
-    return ContactOut.of(await context.master_data.add_identifier(user, ContactId(id), identifier))
+    spared = None if body.from_document_id is None else DocumentId(body.from_document_id)
+    return ContactOut.of(
+        await context.master_data.add_identifier(user, ContactId(id), identifier, spared=spared)
+    )
 
 
 LOGO_PATH = f"{PREFIX}/contacts/{{id}}/logo"

@@ -1,22 +1,30 @@
-"""Judging again what waits for a person once a name it proposed is known (`services._rejudge`):
-a contact or document type made, renamed or given an alias processes the documents whose open
-check proposed that name again from the judge."""
+"""Judging again what waits for a person once a name it proposed, or an identifier it shows, is
+known (`services._rejudge`): a contact or document type made, renamed or given an alias processes
+the documents whose open check proposed that name again from the judge; a contact given an
+identifier those whose open check of the contact stands beside a fact that is it."""
 
 from collections import Counter
 from collections.abc import Mapping
 from datetime import date
 
+import pytest
+
 from lekto.core.domain.classification import CONTACT, FieldCheck, checks_to_json
 from lekto.core.domain.classification import DOCUMENT_TYPE as TYPE
+from lekto.core.domain.document_facts import rejected
 from lekto.core.domain.documents import Document, DocumentChanges
+from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource, Key
+from lekto.core.domain.ids import DocumentId, new_id
 from lekto.core.domain.master_data import Contact
 from lekto.core.domain.pipeline import Lane, Node, NodeResult, Outcome, ProcessingStatus
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role, User
 from lekto.core.services._rejudge import REJUDGE_JOB, RejudgeJob
+from lekto.core.services.master_data import replace_learned_identifiers
 from lekto.core.services.pipeline import PipelineService
 from tests.builders import NOW, incoming
+from tests.unit.domain.facts_support import fact
 from tests.unit.services.support import World
 
 
@@ -213,3 +221,165 @@ async def test_a_contact_or_type_gone_meanwhile_judges_nothing(world: World) -> 
     assert judge.runs == {"a.pdf": 1}
     results = [job.result for job in world.database.jobs.values() if job.kind == REJUDGE_JOB]
     assert results == [{"judged_again": 0}, {"judged_again": 0}]
+
+
+NUMBER = (IdentifierKind.CUSTOMER_NUMBER, "12345")
+CONTRACT = (IdentifierKind.CONTRACT_NUMBER, "12345")
+OTHER_NUMBER = (IdentifierKind.CUSTOMER_NUMBER, "67890")
+DOMAIN = (IdentifierKind.EMAIL_DOMAIN, "muster.example")
+SUBDOMAIN = (IdentifierKind.EMAIL_DOMAIN, "rechnung.muster.example")
+
+
+async def showing(
+    world: World, documents: Mapping[str, Document], **shown: tuple[Key, ...]
+) -> None:
+    """The documents (by file name, without `.pdf`) show these facts, as found."""
+    async with world.uow() as uow:
+        for name, keys in shown.items():
+            await uow.document_facts.replace_found(
+                documents[f"{name}.pdf"].id, [fact(key) for key in keys]
+            )
+        await uow.commit()
+
+
+async def test_an_identifier_given_to_a_contact_judges_again_what_shows_it(
+    world: World,
+) -> None:
+    judge = Proposes(
+        {
+            "attached-from.pdf": {CONTACT: "Muster Absender"},
+            "number.pdf": {CONTACT: "Muster Absender"},
+            "contract.pdf": {CONTACT: "Muster Absender"},
+            "rejected.pdf": {CONTACT: "Muster Absender"},
+            "other.pdf": {CONTACT: "Muster Absender"},
+            "type-only.pdf": {TYPE: "Fahrkarte"},
+            "saved.pdf": {CONTACT: "Muster Absender"},
+        }
+    )
+    admin, pipeline, documents = await received(world, judge)
+    contact = await world.master_data.create_contact(Actor(admin.id), "Muster Bank")
+    await showing(
+        world,
+        documents,
+        **{
+            "attached-from": (NUMBER,),
+            "number": (NUMBER,),
+            "contract": (CONTRACT,),  # a customer number is the contract number of its value
+            "rejected": (NUMBER,),
+            "other": (OTHER_NUMBER,),
+            "type-only": (NUMBER,),
+            "saved": (NUMBER,),
+        },
+    )
+    async with world.uow() as uow:
+        await uow.document_facts.decide(documents["rejected.pdf"].id, rejected(fact(NUMBER)))
+        await uow.commit()
+    await world.documents.change_metadata(
+        Actor(admin.id), documents["saved.pdf"].id, DocumentChanges(document_date=date(2026, 3, 31))
+    )
+    await world.drain(pipeline)
+    spared = documents["attached-from.pdf"].id
+    await world.master_data.add_identifier(
+        Actor(admin.id), contact.id, Identifier(*NUMBER), spared=spared
+    )
+    assert queued(world)[-1] == RejudgeJob(CONTACT, contact.id, (), spared, (NUMBER,))
+    await world.drain(pipeline)
+    # Spared: the one it was attached from, one whose fact a person rejected, one that shows
+    # another number, one whose contact is not open, and one a person saved.
+    assert judge.runs == {
+        "attached-from.pdf": 1,
+        "number.pdf": 2,
+        "contract.pdf": 2,
+        "rejected.pdf": 1,
+        "other.pdf": 1,
+        "type-only.pdf": 1,
+        "saved.pdf": 1,
+    }
+    results = [job.result for job in world.database.jobs.values() if job.kind == REJUDGE_JOB]
+    assert results[-1] == {"judged_again": 2}
+    # Attached again it counted already: nothing is judged again.
+    jobs = len(queued(world))
+    await world.master_data.add_identifier(Actor(admin.id), contact.id, Identifier(*NUMBER))
+    assert len(queued(world)) == jobs
+
+
+async def test_identifiers_of_a_contact_made_or_changed_judge_again(world: World) -> None:
+    judge = Proposes(
+        {
+            "made-from.pdf": {CONTACT: "Muster Absender"},
+            "number.pdf": {CONTACT: "Muster Absender"},
+            "domain.pdf": {CONTACT: "Muster Absender"},
+        }
+    )
+    admin, pipeline, documents = await received(world, judge)
+    await showing(
+        world,
+        documents,
+        **{"made-from": (NUMBER,), "number": (NUMBER,), "domain": (SUBDOMAIN,)},
+    )
+    spared = documents["made-from.pdf"].id
+    contact = await world.master_data.create_contact(
+        Actor(admin.id), "Muster Bank", identifiers=[Identifier(*NUMBER)], spared=spared
+    )
+    assert queued(world) == [RejudgeJob(CONTACT, contact.id, ("Muster Bank",), spared, (NUMBER,))]
+    await world.drain(pipeline)
+    assert judge.runs == {"made-from.pdf": 1, "number.pdf": 2, "domain.pdf": 1}
+    # A domain entered stands for its subdomains; the number it had counted already.
+    await world.master_data.change_contact(
+        Actor(admin.id), contact.id, identifiers=[Identifier(*NUMBER), Identifier(*DOMAIN)]
+    )
+    assert queued(world)[-1] == RejudgeJob(CONTACT, contact.id, (), None, (DOMAIN,))
+    await world.drain(pipeline)
+    assert judge.runs == {"made-from.pdf": 1, "number.pdf": 2, "domain.pdf": 2}
+
+
+async def test_an_identifier_learned_by_training_judges_again(world: World) -> None:
+    judge = Proposes({"number.pdf": {CONTACT: "Muster Absender"}})
+    admin, pipeline, documents = await received(world, judge)
+    await showing(world, documents, number=(NUMBER,))
+    contact = await world.master_data.create_contact(Actor(admin.id), "Muster Bank")
+    learned = Identifier(*NUMBER, source=IdentifierSource.LEARNED)
+    async with world.uow() as uow:
+        await replace_learned_identifiers(uow, {contact.id: [learned]}, now=NOW)
+        await uow.commit()
+    assert queued(world)[-1] == RejudgeJob(CONTACT, contact.id, (), None, (NUMBER,))
+    await world.drain(pipeline)
+    assert judge.runs == {"number.pdf": 2}
+    # Learned again by the next training: it counted already.
+    jobs = len(queued(world))
+    async with world.uow() as uow:
+        await replace_learned_identifiers(uow, {contact.id: [learned]}, now=NOW)
+        await uow.commit()
+    assert len(queued(world)) == jobs
+
+
+async def test_an_identifier_rejected_meanwhile_judges_nothing(world: World) -> None:
+    judge = Proposes({"number.pdf": {CONTACT: "Muster Absender"}})
+    admin, pipeline, documents = await received(world, judge)
+    await showing(world, documents, number=(NUMBER,))
+    contact = await world.master_data.create_contact(Actor(admin.id), "Muster Bank")
+    learned = Identifier(*NUMBER, source=IdentifierSource.LEARNED)
+    async with world.uow() as uow:
+        await replace_learned_identifiers(uow, {contact.id: [learned]}, now=NOW)
+        await uow.commit()
+    await world.master_data.reject_identifier(Actor(admin.id), contact.id, NUMBER)
+    await world.drain(pipeline)
+    assert judge.runs == {"number.pdf": 1}
+
+
+def test_a_job_keeps_its_identifiers_and_reads_one_from_before_them() -> None:
+    id = new_id()
+    job = RejudgeJob(CONTACT, id, ("Muster Bank",), DocumentId(id), (NUMBER, DOMAIN))
+    assert RejudgeJob.from_json(job.to_json()) == job
+    before = job.to_json()
+    del before["identifiers"]
+    assert RejudgeJob.from_json(before).identifiers == ()
+    with pytest.raises(ValueError, match="no identifiers belong to document_type"):
+        RejudgeJob(TYPE, id, (), None, (NUMBER,))
+
+
+@pytest.mark.parametrize("identifiers", ["12345", [["customer_number"]], [["no_kind", "1"]]])
+def test_a_job_with_identifiers_that_are_none_is_refused(identifiers: object) -> None:
+    payload = RejudgeJob(CONTACT, new_id(), ()).to_json() | {"identifiers": identifiers}
+    with pytest.raises((TypeError, ValueError)):
+        RejudgeJob.from_json(payload)  # type: ignore[arg-type]

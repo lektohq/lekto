@@ -289,7 +289,12 @@ describe('FactsPanel', () => {
 		await waitFor(() => expect(onchanged).toHaveBeenCalled());
 		const [request] = fetchMock.mock.calls[0];
 		expect(calls(fetchMock)[0]).toBe(`POST /api/v1/contacts/${UTILITY}/identifiers`);
-		expect(await request.json()).toEqual({ kind: 'customer_number', value: '12345678' });
+		// The document it is attached from is spared from judging again: its reviewer decides it.
+		expect(await request.json()).toEqual({
+			kind: 'customer_number',
+			value: '12345678',
+			from_document_id: 'doc-1'
+		});
 	});
 
 	it('attaches an identifier to another contact, found by searching', async () => {
@@ -335,7 +340,8 @@ describe('FactsPanel', () => {
 		expect(await request.json()).toEqual({
 			kind: 'customer_number',
 			value: '12345678',
-			topic_id: 'p2'
+			topic_id: 'p2',
+			from_document_id: 'doc-1'
 		});
 	});
 

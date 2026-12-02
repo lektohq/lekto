@@ -173,7 +173,7 @@ async def test_a_customer_number_from_before_145_is_the_same_as_a_contract_numbe
     learned = Identifier(contract.kind, contract.value, LEARNED)
     bank = await service.create_contact(Actor(admin.id), "Bank")
     async with world.uow() as uow:
-        await replace_learned_identifiers(uow, {bank.id: [learned]})
+        await replace_learned_identifiers(uow, {bank.id: [learned]}, now=builders.NOW)
         await uow.commit()
     async with world.uow() as uow:
         assert (await uow.contacts.get(bank.id)).identifiers == [learned]
@@ -190,13 +190,18 @@ async def test_training_replaces_the_learned_identifiers(world: World) -> None:
     learned = [Identifier(DOMAIN.kind, DOMAIN.value, LEARNED)]
     taken = [Identifier(NUMBER.kind, NUMBER.value, LEARNED)]
     async with world.uow() as uow:
-        assert await replace_learned_identifiers(uow, {utility.id: [*learned, *taken]}) == 1
+        assert (
+            await replace_learned_identifiers(
+                uow, {utility.id: [*learned, *taken]}, now=builders.NOW
+            )
+            == 1
+        )
         await uow.commit()
     async with world.uow() as uow:
         assert (await uow.contacts.get(utility.id)).identifiers == learned
         assert (await uow.contacts.get(bank.id)).identifiers == [NUMBER]
         # The value moves to another contact in one go.
-        assert await replace_learned_identifiers(uow, {bank.id: learned}) == 1
+        assert await replace_learned_identifiers(uow, {bank.id: learned}, now=builders.NOW) == 1
         await uow.commit()
     async with world.uow() as uow:
         assert (await uow.contacts.get(utility.id)).identifiers == []

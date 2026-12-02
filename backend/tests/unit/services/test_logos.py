@@ -299,7 +299,7 @@ async def test_a_learned_domain_is_asked_only_once_taken_over(world: World) -> N
     master, logos = world.fetching(fetcher)
     contact = await master.create_contact(Actor(admin.id), "Nord")
     async with world.uow() as uow:
-        await replace_learned_identifiers(uow, {contact.id: [DOMAIN]})
+        await replace_learned_identifiers(uow, {contact.id: [DOMAIN]}, now=NOW)
         await uow.commit()
     assert await queued(world) == []
     assert await logos.request_all() == 0

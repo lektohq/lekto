@@ -15,7 +15,7 @@ from lekto.core.domain.classification import (
     CLASSIFIER_LABELS,
     CONTACT,
     SPACE,
-    CheckField,
+    FieldCheck,
     nothing_recognised,
 )
 from lekto.core.domain.documents import (
@@ -39,6 +39,7 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.events import DocumentUpdated
 from lekto.core.domain.first_runs import FACTS, Decision
+from lekto.core.domain.identifiers import Identifier
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, SpaceId, TagId, UserId
 from lekto.core.domain.imports import IMPORTED, ImportedMetadata
@@ -105,7 +106,13 @@ from lekto.core.services._jobs import (
 )
 from lekto.core.services._moves import move_target
 from lekto.core.services._pages import document_pages
-from lekto.core.services._rejudge import REJUDGE_JOB, RejudgeJob, names_it, queue_rejudge
+from lekto.core.services._rejudge import (
+    REJUDGE_JOB,
+    RejudgeJob,
+    names_it,
+    queue_rejudge,
+    shows,
+)
 from lekto.core.services.documents import DocumentView
 from lekto.core.services.inbox import (
     LEARNED_ALIAS,
@@ -1127,10 +1134,11 @@ class PipelineService:
 
     async def _rejudge(self, job: Job) -> None:
         """Judge again the documents waiting for a person whose open check proposed one of the
-        job's names that its contact or type still carries (`_rejudge.REJUDGE_JOB`), each in a
-        transaction of its own; the job reports how many. One that is gone has nothing to judge
-        again. An attempt that raises runs again later, like a node; what it judged again
-        meanwhile is not waiting any more."""
+        job's names that its contact or type still carries, or whose open check of the contact
+        stands beside a fact that is one of the job's identifiers the contact still has
+        (`_rejudge.REJUDGE_JOB`), each in a transaction of its own; the job reports how many.
+        One that is gone has nothing to judge again. An attempt that raises runs again later,
+        like a node; what it judged again meanwhile is not waiting any more."""
         try:
             target = RejudgeJob.from_json(job.payload)
         except (KeyError, TypeError, ValueError) as error:
@@ -1138,13 +1146,22 @@ class PipelineService:
             return
         again = 0
         try:
-            names = target.still(await self._names_of(target))
-            if names:
+            names, held = await self._carried(target)
+            if names or held:
                 async for page in document_pages(self._uow, WAITING):
+                    showing = await self._showing(page, held)
                     for document in page:
-                        if document.id != target.spared and await self._judge_again(
-                            document.id, target.field, names
-                        ):
+                        if document.id == target.spared:
+                            continue
+                        shown = document.id in showing
+
+                        def wanted(check: FieldCheck, shown: bool = shown) -> bool:
+                            return check.field == target.field and (
+                                shown
+                                or names_it(check, names, suggest_contact=self._suggest_contact)
+                            )
+
+                        if await self._judge_again(document.id, wanted):
                             again += 1
         except Exception as error:
             await self._jobs.failed(
@@ -1153,19 +1170,34 @@ class PipelineService:
             return
         await self._jobs.end(job, result={"judged_again": again})
 
-    async def _names_of(self, target: RejudgeJob) -> list[str]:
-        """The names the contact or type of `target` carries; none if it is gone."""
+    async def _carried(self, target: RejudgeJob) -> tuple[list[str], list[Identifier]]:
+        """The job's names the contact or type of `target` still carries, and the job's
+        identifiers the contact still has and that count; none if it is gone."""
         async with self._uow() as uow:
             if target.field == CONTACT:
                 contact = await uow.contacts.find(ContactId(target.id))
-                return [] if contact is None else contact.names()
+                if contact is None:
+                    return [], []
+                return target.still(contact.names()), target.held(contact.identifiers)
             kind = await uow.document_types.find(DocumentTypeId(target.id))
-            return [] if kind is None else [kind.name]
+            return ([] if kind is None else target.still([kind.name])), []
 
-    async def _judge_again(self, id: DocumentId, field: CheckField, names: Sequence[str]) -> bool:
+    async def _showing(
+        self, page: Sequence[Document], held: Sequence[Identifier]
+    ) -> set[DocumentId]:
+        """The documents of `page` whose facts hold one of `held` (`_rejudge.shows`); all
+        facts of the page at once."""
+        if not held:
+            return set()
+        async with self._uow() as uow:
+            facts = await uow.document_facts.of_documents([item.id for item in page])
+        return {id for id, kept in facts.items() if shows(kept, held)}
+
+    async def _judge_again(self, id: DocumentId, wanted: Callable[[FieldCheck], bool]) -> bool:
         """Process the document again from the judge if it still waits for a person (its
-        metadata nobody's, not being processed) and its open check of `field` proposed one of
-        `names` as new (`_rejudge.names_it`); whether it was."""
+        metadata nobody's, not being processed) and an open check of the judge is `wanted`
+        (one that proposed a name now known, or that an identifier now known may decide);
+        whether it was."""
 
         async def attempt() -> bool:
             async with self._uow() as uow:
@@ -1178,14 +1210,12 @@ class PipelineService:
                 ):
                     return False
                 log = await uow.processing_log.list_for(id)
-                proposed = any(
-                    check.field == field
-                    and names_it(check, names, suggest_contact=self._suggest_contact)
+                if not any(
+                    wanted(check)
                     for item in open_nodes(document, log)
                     if item.node is Node.JUDGE
                     for check in item.fields
-                )
-                if not proposed:
+                ):
                     return False
                 try:
                     document.reprocess_from(Node.JUDGE, self._clock.now())

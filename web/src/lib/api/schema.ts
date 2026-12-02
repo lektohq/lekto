@@ -572,7 +572,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Attach an identifier to a contact
-		 * @description Admins only. Enters one identifier by hand (as found on a document, see `GET /documents/{id}/facts`), with a topic the contact enables (422 otherwise) or none; the contact's other identifiers stay as they are. One the contact learned or rejected is then entered by hand; one another contact learned or rejected moves here; 409 if another contact has it entered by hand. Documents use it from their next processing on.
+		 * @description Admins only. Enters one identifier by hand (as found on a document, see `GET /documents/{id}/facts`), with a topic the contact enables (422 otherwise) or none; the contact's other identifiers stay as they are. One the contact learned or rejected is then entered by hand; one another contact learned or rejected moves here; 409 if another contact has it entered by hand. If it did not count for the contact before, the documents waiting for a person whose contact is open and that show it are judged again (the worker processes them again from the judge, without asking the language model), except `from_document_id`; other documents use it from their next processing on.
 		 */
 		post: operations['attach_identifier_api_v1_contacts__id__identifiers_post'];
 		delete?: never;
@@ -4355,7 +4355,7 @@ export interface components {
 			topic_ids?: string[];
 			/**
 			 * From Document Id
-			 * @description The document it is made from, in its review: the documents waiting for a person that proposed its name are judged again (the worker processes them again from the judge, without asking the language model), except this one, which the person reviewing it decides.
+			 * @description The document it is made from, in its review: the documents waiting for a person that proposed its name, or (a contact's) show one of its identifiers while their contact is open, are judged again (the worker processes them again from the judge, without asking the language model), except this one, which the person reviewing it decides.
 			 */
 			from_document_id?: string | null;
 		};
@@ -5249,7 +5249,7 @@ export interface components {
 			fields?: components['schemas']['FieldAssignmentIn'][];
 			/**
 			 * From Document Id
-			 * @description The document it is made from, in its review: the documents waiting for a person that proposed its name are judged again (the worker processes them again from the judge, without asking the language model), except this one, which the person reviewing it decides.
+			 * @description The document it is made from, in its review: the documents waiting for a person that proposed its name, or (a contact's) show one of its identifiers while their contact is open, are judged again (the worker processes them again from the judge, without asking the language model), except this one, which the person reviewing it decides.
 			 */
 			from_document_id?: string | null;
 		};
@@ -6468,6 +6468,37 @@ export interface components {
 			kinds: components['schemas']['HolderKindOut'][];
 			/** @description The open list's recommendation, every kind. */
 			recommendation: components['schemas']['TallyOut'];
+		};
+		/**
+		 * IdentifierAttach
+		 * @description An identifier attached to a contact, as found on a document.
+		 * @example {
+		 *       "kind": "customer_number",
+		 *       "value": "1234-5678"
+		 *     }
+		 */
+		IdentifierAttach: {
+			kind: components['schemas']['IdentifierKind'];
+			/**
+			 * Value
+			 * @example DE89 3704 0044 0532 0130 00
+			 */
+			value: string;
+			/**
+			 * Topic Id
+			 * @description One of the contact's topics it points to (a personnel number to work): found in a document, it is evidence for the contact and the topic. Not for a rejected one.
+			 */
+			topic_id?: string | null;
+			/**
+			 * User Id
+			 * @description The user a customer, contract or personnel number belongs to (Erika's contract): found in a document, it is hard evidence for whose it is. Not for other kinds, not for a rejected one.
+			 */
+			user_id?: string | null;
+			/**
+			 * From Document Id
+			 * @description The document it is attached from, in its review: the documents waiting for a person whose contact is open and that show it are judged again (the worker processes them again from the judge, without asking the language model), except this one, which the person reviewing it decides.
+			 */
+			from_document_id?: string | null;
 		};
 		/**
 		 * IdentifierIn
@@ -16560,7 +16591,7 @@ export interface operations {
 		};
 		requestBody: {
 			content: {
-				'application/json': components['schemas']['IdentifierIn'];
+				'application/json': components['schemas']['IdentifierAttach'];
 			};
 		};
 		responses: {

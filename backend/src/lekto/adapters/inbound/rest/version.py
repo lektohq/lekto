@@ -10,5 +10,5 @@ that only adds. The path stays `/api/v1` during the beta.
 (`tests/unit/test_api_version.py`): a test fails while the API changed and the version did not.
 """
 
-API_VERSION = "0.14"
-FINGERPRINT = "26c9cebe6eed0d212d373d1b82d9cb79010f67c68db38b2da9e47d578abec268"
+API_VERSION = "0.15"
+FINGERPRINT = "5feeb8641b1b58d05d1bccc922ef7d427eb4a07e4625d4e66762234cb4eabe52"
