@@ -223,8 +223,12 @@ async def make_ref(body: RefIn, user: CurrentUser, context: Context) -> RefOut:
     "/{kind}/{ref}",
     summary="The value of a reference",
     description=(
-        "To show what a reference names. 422 for one that names no value of the kind. A "
-        "person's kinds only for admins (403), as `POST /identifiers/refs`."
+        "To show what a reference names. Admins learn every value; anyone else only one they "
+        "find elsewhere: a fact of a document within their reach (none a person rejected), an "
+        "identifier of a contact as they see it, or one of their profile. 422 for a reference "
+        "that names no value of the kind, or none of those: a reference from another user's "
+        "address tells nothing. A person's kinds only for admins (403), as "
+        "`POST /identifiers/refs`."
     ),
     response_model=RefOut,
     responses=problem_responses(401, 403, 422),
@@ -236,7 +240,9 @@ async def read_ref(
     context: Context,
 ) -> RefOut:
     await context.documents.check_referable(user, kind)
-    return RefOut(kind=kind, value=opened(context.refs, kind, ref), ref=ref)
+    value = opened(context.refs, kind, ref)
+    await context.documents.check_known(user, kind, value)
+    return RefOut(kind=kind, value=value, ref=ref)
 
 
 places_router = APIRouter(

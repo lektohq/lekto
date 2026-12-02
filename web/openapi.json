@@ -8125,7 +8125,7 @@
           "identifiers"
         ],
         "summary": "The value of a reference",
-        "description": "To show what a reference names. 422 for one that names no value of the kind. A person's kinds only for admins (403), as `POST /identifiers/refs`.",
+        "description": "To show what a reference names. Admins learn every value; anyone else only one they find elsewhere: a fact of a document within their reach (none a person rejected), an identifier of a contact as they see it, or one of their profile. 422 for a reference that names no value of the kind, or none of those: a reference from another user's address tells nothing. A person's kinds only for admins (403), as `POST /identifiers/refs`.",
         "operationId": "read_ref_api_v1_identifiers_refs__kind___ref__get",
         "parameters": [
           {

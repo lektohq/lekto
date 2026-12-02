@@ -42,7 +42,8 @@ async function ask(kind: IdentifierKind, ref: string): Promise<void> {
 		values.set(key(kind, ref), found.value);
 	} catch (error) {
 		// No answer at all (offline): the next label asks again. A refusal (a reference of
-		// another instance, a damaged one) stays: the label names the kind only.
+		// another instance, a damaged one, a value only in documents out of the user's reach)
+		// stays: the label names the kind only.
 		if (isNetworkError(error)) asked.delete(key(kind, ref));
 	}
 }

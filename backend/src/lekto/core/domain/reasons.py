@@ -892,7 +892,8 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.HOLDER_KIND_UNKNOWN: "'{holder}' is no holder Lekto knows",
     ReasonCode.HOLDER_NAME_NOT_NEAR: "the name '{name}' does not stand near the number",
     ReasonCode.REF_UNKNOWN: (
-        "the reference names no value of this kind; it is damaged or comes from another instance"
+        "the reference names no value of this kind that you can see; it is damaged, comes from "
+        "another instance or names a value only in documents you cannot see"
     ),
     ReasonCode.FACT_CRITERION_EMPTY: (
         "a filter by facts names a kind, a role, or a kind with its value"

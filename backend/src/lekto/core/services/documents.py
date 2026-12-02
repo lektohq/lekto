@@ -720,6 +720,32 @@ class DocumentService:
             user = await load_actor(uow, actor)
         check_fact_filter(user, DocumentFilter(facts=(FactCriterion(kind=kind),)))
 
+    async def check_known(self, actor: Actor, kind: IdentifierKind, value: str) -> None:
+        """Whether the caller may learn `value` (normalised) of `kind` from its reference
+        (`GET /identifiers/refs`): admins always; anyone else only a value they find elsewhere,
+        a fact of a document within their reach (as the `fact` filter finds it: none a person
+        rejected), an identifier of a contact as they see it (`as_seen`) or one of their
+        profile. ValidationError otherwise, as for a reference that names nothing: a reference
+        from someone else's address tells them nothing (WX-02). A person's kinds only admins
+        (PermissionDeniedError, `check_referable`)."""
+        async with self._uow() as uow:
+            user = await load_actor(uow, actor)
+            check_fact_filter(user, DocumentFilter(facts=(FactCriterion(kind=kind),)))
+            if user.may(TokenRight.ADMIN_MANAGE):
+                return
+            found = DocumentFilter(facts=(FactCriterion(kind, value),))
+            if await uow.documents.count(found, user.id) > 0:
+                return
+            key = (kind, value)
+            profile = await uow.profiles.find(user.id)
+            if profile is not None and key in {item.key for item in profile.evidence()}:
+                return
+            spaces = await member_spaces(uow, user)
+            for contact in await uow.contacts.list_all():
+                if any(item.key == key for item in as_seen(contact, user, spaces).identifiers):
+                    return
+        raise ValidationError(because(ReasonCode.REF_UNKNOWN))
+
     async def identifier_place(
         self, actor: Actor, id: DocumentId, kind: IdentifierKind, value: str
     ) -> Place:

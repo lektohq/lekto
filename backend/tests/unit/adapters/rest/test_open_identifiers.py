@@ -9,6 +9,7 @@ from lekto.core.domain.document_facts import DocumentFact, FactOrigin, role_of
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
 from lekto.core.domain.labels import grid_layout
 from lekto.core.domain.master_data import Contact
+from lekto.core.domain.profiles import Profile
 from lekto.core.domain.users import User
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.services import open_identifiers
@@ -147,7 +148,7 @@ async def test_open_identifiers_are_found_by_words_in_the_body(api: Api) -> None
 
 
 async def test_refs_name_a_value_without_showing_it(api: Api) -> None:
-    user = await api.user()
+    user, admin = await api.user(), await api.admin()
     refs = f"{PREFIX}/identifiers/refs"
     made = await api.client.post(
         refs, json={"kind": "iban", "value": "de89 3704 0044 0532 0130 00"}, headers=auth(user)
@@ -160,13 +161,51 @@ async def test_refs_name_a_value_without_showing_it(api: Api) -> None:
         refs, json={"kind": "iban", "value": "DE89370400440532013000"}, headers=auth(user)
     )
     assert again.json()["ref"] == ref
-    read = await api.client.get(f"{refs}/iban/{ref}", headers=auth(user))
+    read = await api.client.get(f"{refs}/iban/{ref}", headers=auth(admin))
     assert read.json() == made.json()
     bad = await api.client.post(refs, json={"kind": "iban", "value": "DE00"}, headers=auth(user))
     assert bad.status_code == 422
     other = await api.client.get(f"{refs}/vat_id/{ref}", headers=auth(user))
     assert (other.status_code, other.json()["reason"]["code"]) == (422, "ref_unknown")
     assert (await api.client.get(f"{refs}/iban/{ref}")).status_code == 401
+
+
+async def test_a_reference_opens_only_for_a_value_found_elsewhere(api: Api) -> None:
+    """A reference in another user's address tells nothing (WX-02): anyone but an admin learns
+    only a value they find elsewhere, a fact of a document within their reach, an identifier
+    of a contact as they see it, or one of their profile."""
+    admin, jane, john = await api.admin(), await api.user(), await api.user()
+    # Jane's documents carry the customer number, learned at a contact nobody else sees it at.
+    await seeded(api, owner=jane)
+    site = Identifier(IdentifierKind.EMAIL_DOMAIN, "muster-werke.example")
+    iban = Identifier.parse(IdentifierKind.IBAN, "DE21123456780000012345")
+    async with api.container.unit_of_work() as uow:
+        await uow.contacts.add(
+            Contact.create(name="Muster Werke", now=builders.NOW, identifiers=[site])
+        )
+        await uow.profiles.add(Profile(id=john.id, identifiers=[iban]))
+        await uow.commit()
+    refs = f"{PREFIX}/identifiers/refs"
+
+    async def ref_of(kind: IdentifierKind, value: str) -> str:
+        body = {"kind": kind.value, "value": value}
+        made = await api.client.post(refs, json=body, headers=auth(john))
+        assert made.status_code == 200, made.text
+        return str(made.json()["ref"])
+
+    for (kind, value), readers, others in (
+        (CUSTOMER, (admin, jane), (john,)),
+        (site.key, (admin, jane, john), ()),
+        (iban.key, (admin, john), (jane,)),
+    ):
+        url = f"{refs}/{kind.value}/{await ref_of(kind, value)}"
+        for reader in readers:
+            read = await api.client.get(url, headers=auth(reader))
+            assert read.json()["value"] == value, (value, reader.username)
+        for other in others:
+            refused = await api.client.get(url, headers=auth(other))
+            assert (refused.status_code, refused.json()["reason"]["code"]) == (422, "ref_unknown")
+            assert value not in refused.text
 
 
 async def test_only_admins_turn_a_persons_number_into_its_reference_and_back(api: Api) -> None:
