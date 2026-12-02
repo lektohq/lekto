@@ -3000,6 +3000,8 @@
 	"reason_task_run_over": "Das Dokument wurde neu verarbeitet oder gelöscht.",
 	"reason_task_run_stopped": "Die Verarbeitung ist inzwischen gescheitert: An Webhook „{webhook}“ ging nichts.",
 	"reason_rule_asks_on_arrival": "Regel „{rule}“ fragt einen Webhook und läuft darum nur beim Eingang, nicht auf bestehenden Dokumenten.",
+	"reason_rule_asks_without_public_url": "Ein Schritt, der einen Webhook fragt, braucht die öffentliche Adresse von Lekto (LEKTO_PUBLIC_URL): Dorthin antwortet der Empfänger.",
+	"reason_task_no_public_url": "An Webhook „{webhook}“ wurde nichts gesendet: Ohne die öffentliche Adresse von Lekto (LEKTO_PUBLIC_URL) wüsste der Empfänger nicht, wohin er antworten soll.",
 	"reason_skip_changed_meanwhile": "inzwischen geändert; nicht angewendet",
 	"reason_skip_not_available": "nicht verfügbar",
 	"reason_bulk_too_many": "Höchstens {max} Dokumente auf einmal.",

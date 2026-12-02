@@ -170,12 +170,16 @@ class TaskDesk:
         deadline = webhook_timestamp(ends)
         callback = callback_url(self._links, task)
         body = (
-            "LEKTO_PUBLIC_URL is not set: the consumer would not know where to answer"
+            None
             if callback is None
             else self._body(task, ask, document, token, callback, ends, now)
         )
-        if isinstance(body, str) or callback is None:
-            undelivered = because(ReasonCode.TASK_UNDELIVERED, webhook=ask.webhook.name, error=body)
+        if callback is None or not isinstance(body, bytes):
+            undelivered = (
+                because(ReasonCode.TASK_UNDELIVERED, webhook=ask.webhook.name, error=body)
+                if isinstance(body, str)
+                else because(ReasonCode.TASK_NO_PUBLIC_URL, webhook=ask.webhook.name)
+            )
             task.fail(undelivered, now)
             await end_task(uow, task, now, storing=document.id)
             return

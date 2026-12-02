@@ -310,12 +310,13 @@ async def test_steps_refer_only_to_steps_before_and_need_the_public_url(world: W
             SetField(s.beleg.id, "{{ steps.flow.beleg }}"), AskWebhook("flow", s.webhook.id)
         )
     without = RuleService(world.uow, world.clock, builders.TEMPLATES, s.r.matcher)
-    with pytest.raises(ValidationError, match="LEKTO_PUBLIC_URL"):
+    with pytest.raises(ValidationError) as refused:
         await without.create(
             Actor(s.owner.id),
             RuleScope.SPACE,
             definition("x", channel_api(), AskWebhook("flow", s.webhook.id), triggers=INGEST),
         )
+    assert refused.value.reason.code is ReasonCode.RULE_ASKS_WITHOUT_PUBLIC_URL
 
 
 async def test_a_rule_that_asks_is_not_applied_to_existing_documents(world: World) -> None:

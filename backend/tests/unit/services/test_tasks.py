@@ -394,4 +394,4 @@ async def test_without_a_public_url_no_task_can_be_sent(world: World) -> None:
     document = await f.arrive()
     (task,) = await f.tasks(document)
     assert task.status is TaskStatus.FAILED and task.reason is not None
-    assert "LEKTO_PUBLIC_URL" in task.reason.text
+    assert task.reason.code is ReasonCode.TASK_NO_PUBLIC_URL

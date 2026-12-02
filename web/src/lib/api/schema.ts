@@ -9944,6 +9944,8 @@ export interface components {
 			| 'task_run_over'
 			| 'task_run_stopped'
 			| 'rule_asks_on_arrival'
+			| 'rule_asks_without_public_url'
+			| 'task_no_public_url'
 			| 'skip_changed_meanwhile'
 			| 'skip_not_available'
 			| 'bulk_too_many'

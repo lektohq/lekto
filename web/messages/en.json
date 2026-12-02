@@ -3000,6 +3000,8 @@
 	"reason_task_run_over": "The document was processed again or deleted.",
 	"reason_task_run_stopped": "Processing failed meanwhile: nothing was sent to webhook “{webhook}”.",
 	"reason_rule_asks_on_arrival": "Rule “{rule}” asks a webhook: it runs on arrival only, not on existing documents.",
+	"reason_rule_asks_without_public_url": "A step that asks a webhook needs Lekto’s public URL (LEKTO_PUBLIC_URL): its consumer answers there.",
+	"reason_task_no_public_url": "Nothing was sent to webhook “{webhook}”: without Lekto’s public URL (LEKTO_PUBLIC_URL) its consumer would not know where to answer.",
 	"reason_skip_changed_meanwhile": "changed meanwhile; not applied",
 	"reason_skip_not_available": "not available",
 	"reason_bulk_too_many": "At most {max} documents at once.",

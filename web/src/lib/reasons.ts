@@ -371,6 +371,8 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	task_run_over: entry(m.reason_task_run_over),
 	task_run_stopped: entry(m.reason_task_run_stopped),
 	rule_asks_on_arrival: entry(m.reason_rule_asks_on_arrival),
+	rule_asks_without_public_url: entry(m.reason_rule_asks_without_public_url),
+	task_no_public_url: entry(m.reason_task_no_public_url),
 	skip_changed_meanwhile: entry(m.reason_skip_changed_meanwhile),
 	skip_not_available: entry(m.reason_skip_not_available),
 	recommend_confirm: entry(m.reason_recommend_confirm, { count: 'number' }),

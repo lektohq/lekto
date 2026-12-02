@@ -332,6 +332,8 @@ class ReasonCode(StrEnum):
     TASK_RUN_OVER = "task_run_over"
     TASK_RUN_STOPPED = "task_run_stopped"
     RULE_ASKS_ON_ARRIVAL = "rule_asks_on_arrival"
+    RULE_ASKS_WITHOUT_PUBLIC_URL = "rule_asks_without_public_url"
+    TASK_NO_PUBLIC_URL = "task_no_public_url"
     SKIP_CHANGED_MEANWHILE = "skip_changed_meanwhile"
     SKIP_NOT_AVAILABLE = "skip_not_available"
     BULK_TOO_MANY = "bulk_too_many"
@@ -882,6 +884,13 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.RULE_ASKS_ON_ARRIVAL: (
         "rule '{rule}' asks a webhook: it runs on arrival only, not on existing documents"
     ),
+    ReasonCode.RULE_ASKS_WITHOUT_PUBLIC_URL: (
+        "a step that asks a webhook needs Lekto's public URL: its consumer answers there"
+    ),
+    ReasonCode.TASK_NO_PUBLIC_URL: (
+        "nothing was sent to webhook '{webhook}': without Lekto's public URL its consumer "
+        "would not know where to answer"
+    ),
     ReasonCode.SKIP_CHANGED_MEANWHILE: "changed meanwhile; not applied",
     ReasonCode.SKIP_NOT_AVAILABLE: "not available",
     ReasonCode.BULK_TOO_MANY: "at most {max:number} documents at once",
@@ -1077,8 +1086,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ),
     ReasonCode.MAILBOX_PAUSED: "the mailbox is paused; activate it to fetch",
     ReasonCode.MAIL_TOO_LARGE: (
-        "the mail '{subject}' has {size:number} MB; Lekto fetches mails of up to {max:number} MB "
-        "(LEKTO_UPLOAD_MAX_SIZE)"
+        "the mail '{subject}' has {size:number} MB; Lekto fetches mails of up to {max:number} MB"
     ),
     ReasonCode.MAIL_ATTACHMENTS_LEFT: (
         "only the first {max:number} attachments were taken; not taken: {count:number} (the "
