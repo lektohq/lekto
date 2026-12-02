@@ -50,6 +50,7 @@ jobs:
       migration: ${{ steps.diff.outputs.migration }}
       release: ${{ steps.diff.outputs.release }}
       yaml: ${{ steps.diff.outputs.yaml }}
+      docs: ${{ steps.diff.outputs.docs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -88,6 +89,8 @@ jobs:
           release="^docker/|^\.github/(scripts|workflows)/|^Dockerfile$|^renovate\.json$|^web/pnpm-workspace\.yaml$"
           # The YAML files, yamllint's config and what tells it which files are ours.
           yaml='\.ya?ml$|^\.yamllint$|(^|/)\.gitignore$|^backend/(pyproject\.toml|uv\.lock)$'
+          # The documentation site: the pages, its setup, Zensical in the backend's dev group.
+          docs="^docs/|^docs-site/|^zensical\.toml$|^\.github/scripts/docs_headers\.py$|$lock|$ci"
           image="^(Dockerfile|\.dockerignore)$|^\.devcontainer/|$ci"
           # The backend's parts that shape how the image behaves with its Debian programs: settings
           # and startup, OCR, PDF and pictures, the system checks (review 0.12.2, O-13).
@@ -111,6 +114,7 @@ jobs:
             matches "$migration" && echo "migration=true" >> "$GITHUB_OUTPUT"
             matches "$release" && echo "release=true" >> "$GITHUB_OUTPUT"
             matches "$yaml" && echo "yaml=true" >> "$GITHUB_OUTPUT"
+            matches "$docs" && echo "docs=true" >> "$GITHUB_OUTPUT"
             if [ "$DRAFT" != true ]; then
               matches "$code" && echo "integration=true" >> "$GITHUB_OUTPUT"
               matches "$image" && echo "devcontainer=true" >> "$GITHUB_OUTPUT"
@@ -262,6 +266,24 @@ jobs:
         with:
           enable-cache: false
       - run: uv run --project backend --locked --only-group dev yamllint --format github .
+
+  # The documentation site docs.lekto.dev (docs-site/README.md), pull requests only: Zensical
+  # builds docs/ strictly (a dead link fails), and the build loads nothing from other hosts
+  # (docs_headers.py, as before the deploy in docs.yml).
+  docs:
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: false
+      - run: uv run --project backend --locked --only-group dev zensical build --strict
+      - run: python3 .github/scripts/docs_headers.py site
 
   # The web UI, in four parts side by side: lint and format; types, the generated API client
   # against web/openapi.json and the build; the unit tests (Vitest in jsdom) in two halves
@@ -591,7 +613,7 @@ jobs:
   passed:
     name: CI passed
     needs:
-      [changes, backend, migration, release, yaml, web, layout, integration, devcontainer, image]
+      [changes, backend, migration, release, yaml, docs, web, layout, integration, devcontainer, image]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -38,7 +38,7 @@ attributes of objects, no `include` or `render`.
 | `topic` | the topic's name, not its path | `Arbeit` |
 | `document_date` | the document date | `2026-03-14` |
 | `added` | the day the document arrived | `2026-03-16` |
-| `tags` | the tags set on the document (not those above them), a list sorted by name | `{{ tags \| join: ', ' }}` → `Steuer, Wichtig` |
+| `tags` | the tags set on the document (not those above them), a list sorted by name | <code>{{ tags &#124; join: ', ' }}</code> → `Steuer, Wichtig` |
 | `contact_groups` | the groups the contact is in, a list | as `tags` |
 | `document_type_groups` | the groups the type is in, a list | as `tags` |
 | `space` | the space's name; a personal space by its user's name | `Haushalt` |
@@ -81,7 +81,7 @@ one into a field:
 | `facts.<kind>` | the document's own value of the kind, the first as the text reads, as the text writes it: `{{ facts.invoice_number }}` |
 | `facts.refers.<kind>` | the first value of the kind that refers to another document: `Mahnung zu Rechnung {{ facts.refers.invoice_number }}` |
 | `facts.girocode.<part>` | the first GiroCode on the pages: `amount` (an amount), `iban`, `name`, `bic`, `purpose` |
-| `fact_list` | every fact, each with `kind`, `value` (normalised, as Lekto compares it), `written` (as the text writes it), `role` and `origin` (`person`, `model`, `pattern` or `code`): `{{ fact_list \| where: "kind", "iban" \| map: "value" \| join: ", " }}` |
+| `fact_list` | every fact, each with `kind`, `value` (normalised, as Lekto compares it), `written` (as the text writes it), `role` and `origin` (`person`, `model`, `pattern` or `code`): <code>{{ fact_list &#124; where: "kind", "iban" &#124; map: "value" &#124; join: ", " }}</code> |
 
 The kinds are fixed in the code and English (`invoice_number`, `customer_number`,
 `contract_number`, `letter_date`, ...); the template editor offers them with their names. A
@@ -99,22 +99,22 @@ All of [Liquid's standard filters](https://shopify.github.io/liquid/filters/) wo
 
 | Template | Result |
 | --- | --- |
-| `{{ document_date \| date: '%Y-%m' }}` | `2026-03` |
-| `{{ contact \| upcase }}` | `STADTWERKE MUSTERSTADT` |
-| `{{ title \| truncate: 10 }}` | `Stromre...` |
-| `{{ tags \| join: ', ' }}` | `Steuer, Wichtig` |
-| `{{ field.nummer \| default: 'ohne Nummer' }}` | `ohne Nummer` where the field has no value |
-| `{{ title \| replace: 'Rechnung', 'RE' }}` | `Strom-RE` for `Strom-Rechnung` |
+| <code>{{ document_date &#124; date: '%Y-%m' }}</code> | `2026-03` |
+| <code>{{ contact &#124; upcase }}</code> | `STADTWERKE MUSTERSTADT` |
+| <code>{{ title &#124; truncate: 10 }}</code> | `Stromre...` |
+| <code>{{ tags &#124; join: ', ' }}</code> | `Steuer, Wichtig` |
+| <code>{{ field.nummer &#124; default: 'ohne Nummer' }}</code> | `ohne Nummer` where the field has no value |
+| <code>{{ title &#124; replace: 'Rechnung', 'RE' }}</code> | `Strom-RE` for `Strom-Rechnung` |
 
 Three more filters write in `LEKTO_TEMPLATE_LOCALE`:
 
 | Filter | Template | Result |
 | --- | --- | --- |
-| `datetime` | `{{ document_date \| datetime: format: 'MMMM yyyy' }}` | `März 2026` |
-| | `{{ document_date \| datetime: format: 'dd.MM.yyyy' }}` | `14.03.2026` |
-| | `{{ field.zeitraum.start \| datetime: format: 'MMMM yyyy' }}` | `Juni 2026` |
-| `decimal` | `{{ field.stunden \| decimal }}` | `37,5` |
-| `currency` | `{{ field.la_brutto.amount \| currency }}` | `5.914,00 €` |
+| `datetime` | <code>{{ document_date &#124; datetime: format: 'MMMM yyyy' }}</code> | `März 2026` |
+| | <code>{{ document_date &#124; datetime: format: 'dd.MM.yyyy' }}</code> | `14.03.2026` |
+| | <code>{{ field.zeitraum.start &#124; datetime: format: 'MMMM yyyy' }}</code> | `Juni 2026` |
+| `decimal` | <code>{{ field.stunden &#124; decimal }}</code> | `37,5` |
+| `currency` | <code>{{ field.la_brutto.amount &#124; currency }}</code> | `5.914,00 €` |
 
 The `datetime` format uses the
 [Unicode date patterns](https://unicode.org/reports/tr35/tr35-dates.html#Date_Field_Symbol_Table):
@@ -165,7 +165,7 @@ field's type has it, the way Lekto reads a value a document shows:
 | Amount | `{{ field.la_brutto }}` | `5914.00 EUR` |
 | Amount | `{{ steps.accounting.total }} {{ steps.accounting.currency }}` | `84.20 EUR` |
 | Date | `{{ document_date }}` | `2026-03-14` |
-| Number | `{{ field.stunden \| times: 2 }}` (37,5 hours) | `75.0` |
+| Number | <code>{{ field.stunden &#124; times: 2 }}</code> (37,5 hours) | `75.0` |
 | Yes/no | `{% if tags contains 'Bezahlt' %}ja{% else %}nein{% endif %}` | yes |
 | Choice | `{{ steps.crm.status }}` | `offen`, if it is one of the options |
 | Period | `{{ field.leistungszeitraum }}` | `2026-06` |

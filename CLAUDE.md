@@ -10,7 +10,8 @@ Python backend, hexagonal (ports and adapters); the REST API is the only way in.
 | `backend/` | Python package `lekto`: `core` (domain, ports, services), `adapters` (inbound, outbound), `composition` |
 | `web/` | Web UI: SvelteKit single-page app below `/ui`, client generated from `web/openapi.json` (see `web/README.md`); design system in `web/DESIGN.md` (binding) |
 | `migration/` | Paperless-ngx migration client: separate uv project `lekto_migration` (`plan`, `check`, `prepare`, `run`; see `migration/README.md`) |
-| `docs/` | User documentation: `configuration.md` (every `LEKTO_` variable), `templates.md` (Liquid templates), `shortcut.md` (the Apple shortcut), `api-tokens.md` (rights of API tokens) |
+| `docs/` | User documentation: `configuration.md` (every `LEKTO_` variable), `templates.md` (Liquid templates), `shortcut.md` (the Apple shortcut), `api-tokens.md` (rights of API tokens); plain GitHub Markdown, published as docs.lekto.dev |
+| `docs-site/` | The documentation site docs.lekto.dev: Zensical's theme (`theme/`), the Cloudflare Worker (`wrangler.jsonc`), `README.md`; the site's config is `zensical.toml` in the root |
 | `deploy/` | Runtime image files (s6-overlay services, `image/rootfs`), `test-image.sh`, `README.md` (operation, backup) |
 | `examples/` | `model-calls/`: an example consumer of model calls through a webhook (Python, standard library only, Ollama) and a Compose extension to try it; `documents/`: 321 synthetic documents of one household in every quality stage, `manifest.json` with what Lekto should find, search queries for `evaluate-search` (`search/`), their generator (`generate.py`, see its `README.md`); `mcp-eval/`: questions about those documents asked through Claude Code with Lekto's MCP server, hits and tokens (`seed.py`, `tasks.py`, `run.py`, see its `README.md`) |
 | `docker/` | Compose examples with the published images (`ghcr.io/lektohq/lekto:latest`): SQLite, Postgres, extensions (workers, S3, Ollama, Caddy, Traefik, nginx), migration; settings in `.env` (`.env.example`) |
@@ -47,6 +48,14 @@ YAML files (workflows, Compose files, GitHub settings), in the repository root, 
 uv run --project backend yamllint .
 ```
 
+The documentation site, in the repository root (`docs-site/README.md`; CI builds it in the job
+`docs`, a dead link fails):
+
+```sh
+uv run --project backend zensical serve -a localhost:8001   # http://localhost:8001
+uv run --project backend zensical build --strict  # into site/
+```
+
 Web UI, in `web/` (`web/README.md`):
 
 ```sh
@@ -75,7 +84,10 @@ image gets the tags); the tags (version, `beta`/`stable`, `latest`) come from
 tells the homelab its version (`workflow_dispatch` of its `lekto-release.yml`, secrets
 `HOMELAB_DISPATCH_REPO` and `HOMELAB_DISPATCH_TOKEN`; see `deploy/README.md`).
 `.github/workflows/site.yml` asks lekto.dev to rebuild (`repository_dispatch` `lekto-release`,
-organization secret `LEKTO_DEV_DISPATCH_TOKEN`), which then shows the new version. The repository carries the version `0.0.0.dev0`.
+organization secret `LEKTO_DEV_DISPATCH_TOKEN`), which then shows the new version.
+`.github/workflows/docs.yml` builds the documentation of the latest release and deploys it to
+docs.lekto.dev (secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`; `docs-site/README.md`).
+The repository carries the version `0.0.0.dev0`.
 
 A release whose API changed since the previous one (`API_VERSION`) needs the pylekto of that API
 first, so `lekto-migration` brings the client of its own API: release pylekto from the
@@ -96,7 +108,8 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pyt
 ```
 
 Run all five checks before every commit; with changes in `web/` also the web UI's checks, with
-changes in `migration/` its checks, with changes to YAML files yamllint.
+changes in `migration/` its checks, with changes to YAML files yamllint, with changes in `docs/`,
+`docs-site/` or `zensical.toml` the strict build of the documentation site.
 
 ## Architecture rules
 

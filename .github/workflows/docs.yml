@@ -1,0 +1,69 @@
+---
+name: Docs
+
+# docs.lekto.dev: the documentation of the latest release (docs/), built with Zensical
+# (zensical.toml) and served by Cloudflare as the Worker `lekto-docs` (docs-site/README.md).
+# A published release deploys it; a manual run deploys the latest release again, or the given tag
+# or main (no other branch: it would run with the Cloudflare token). Secrets CLOUDFLARE_API_TOKEN
+# (template "Edit Cloudflare Workers") and CLOUDFLARE_ACCOUNT_ID.
+# yamllint disable-line rule:truthy
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: A tag or main to build (empty for the latest release)
+        required: false
+        default: ""
+
+concurrency:
+  group: docs
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  deploy:
+    name: 📚 Deploy docs.lekto.dev
+    # Only this repository, not a fork.
+    if: github.repository == 'lektohq/lekto'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      # The latest release, as lekto.dev shows it: a prerelease does not replace it.
+      - name: 🔖 Pick the ref
+        id: ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT: ${{ inputs.ref }}
+        run: |
+          ref="${INPUT:-$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)}"
+          tag="repos/$GITHUB_REPOSITORY/git/ref/tags/$ref"
+          if [ "$ref" != main ] && ! gh api "$tag" --silent; then
+            echo "::error::$ref is neither main nor a tag"
+            exit 1
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "Building $ref"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.ref.outputs.ref }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: false
+      - name: 🏗 Build
+        run: uv run --project backend --locked --only-group dev zensical build --strict
+      - name: 🔒 Headers, nothing from other hosts
+        run: python3 .github/scripts/docs_headers.py site
+      - name: ⬆️ Deploy to Cloudflare Workers (static assets)
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # renovate: datasource=npm depName=wrangler
+          wranglerVersion: "4.165.0"
+          command: deploy --config docs-site/wrangler.jsonc

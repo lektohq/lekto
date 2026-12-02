@@ -75,6 +75,9 @@ Development in the devcontainer: [.devcontainer/README.md](.devcontainer/README.
 
 ## Documentation
 
+The pages of `docs/` are also on [docs.lekto.dev](https://docs.lekto.dev/), for the latest
+release.
+
 | Document | Content |
 | --- | --- |
 | [docs/configuration.md](docs/configuration.md) | Every `LEKTO_` variable: default, values, meaning |

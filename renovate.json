@@ -50,9 +50,10 @@
       "additionalBranchPrefix": "ci-"
     },
     {
-      "description": "actionlint, run as an image in the workflows (`docker run`, tag and digest): a tool of the workflows like the actions",
+      "description": "actionlint, run as an image in the workflows (`docker run`, tag and digest), and wrangler, which docs.yml deploys with: tools of the workflows like the actions",
       "matchPackageNames": [
-        "rhysd/actionlint"
+        "rhysd/actionlint",
+        "wrangler"
       ],
       "labels": [
         "ci"
@@ -172,7 +173,7 @@
       "groupSlug": "actions"
     },
     {
-      "description": "Collective PR: actionlint goes with the actions",
+      "description": "Collective PR: actionlint and wrangler go with the actions",
       "matchUpdateTypes": [
         "minor",
         "patch",
@@ -181,7 +182,8 @@
         "digest"
       ],
       "matchPackageNames": [
-        "rhysd/actionlint"
+        "rhysd/actionlint",
+        "wrangler"
       ],
       "groupName": "GitHub Actions",
       "groupSlug": "actions"
@@ -214,6 +216,16 @@
         "\\s(?<depName>[a-z0-9][a-z0-9.-]*(?:/[a-z0-9._-]+)+):(?<currentValue>[\\w.-]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
       ],
       "datasourceTemplate": "docker"
+    },
+    {
+      "description": "Tools a workflow installs by version: the value after a `# renovate:` comment line (wrangler in docs.yml)",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/(^|/)\\.github/workflows/[^/]+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\s*[A-Za-z_-]+: \"(?<currentValue>[^\"]+)\""
+      ]
     }
   ]
 }

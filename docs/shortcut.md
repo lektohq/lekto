@@ -17,9 +17,9 @@ shortcut.
    only upload documents, and shows it with Lekto's address. The token is shown only once.
 3. Tap **Zu Kurzbefehle hinzufügen**. The Shortcuts app opens and asks two questions when you add
    the shortcut:
-   - first **the token**: copy it in Lekto (1 · Token) and paste it;
-   - then **the Lekto URL**: copy it in Lekto (2 · Lekto-URL) and paste it, without a `/` at the
-     end.
+    - first **the token**: copy it in Lekto (1 · Token) and paste it;
+    - then **the Lekto URL**: copy it in Lekto (2 · Lekto-URL) and paste it, without a `/` at the
+      end.
 4. Done. The card now says **Eingerichtet**.
 
 Set up every device on its own, each with its own token: **Weiteres Gerät einrichten** creates the
