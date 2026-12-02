@@ -8,7 +8,8 @@ On [docs.lekto.dev](https://docs.lekto.dev/) these pages describe the latest rel
 repository they follow `main`.
 
 > **Beta.** Breaking changes can come with any release: in the REST API, the configuration, the
-> database and the stored data. Read the release notes before you update, and keep a backup.
+> database and the stored data. Read the release notes before you update, and keep a backup. Use
+> it in non-production environments only, not yet for documents you cannot afford to lose.
 
 | Page | Content |
 | --- | --- |
