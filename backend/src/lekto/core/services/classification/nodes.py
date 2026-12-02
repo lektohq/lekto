@@ -218,7 +218,9 @@ class ClassificationPolicy:
     `max_contacts` contacts (those the text names most) are listed in a prompt.
     `default_currency`: the currency of an amount in a text that shows none. `poor_reading`:
     the share of unsure (content) words from which a value's place counts as poorly read
-    (`Surroundings.poor`, `PageReading.poor`). All but `max_contacts` are configuration: the
+    (`Surroundings.poor`, `PageReading.poor`). `naming_language`: the English name of the
+    language a new document type is named in when none is listed (`prompts.propose_rules`),
+    that of `LEKTO_TEMPLATE_LOCALE`. All but `max_contacts` are configuration: the
     composition sets them from the settings, whose defaults are the one source. How well a
     name must match is the judge's (`verdict.Thresholds`)."""
 
@@ -227,6 +229,7 @@ class ClassificationPolicy:
     max_contacts: int = MAX_CONTACTS
     default_currency: str
     poor_reading: float
+    naming_language: str
 
 
 class _UnfitAnswerError(Exception):
@@ -437,6 +440,7 @@ class LlmSignal(_ModelStep):
                     tags=offer.tag_names,
                     spaces=offer.spaces,
                     schema=offer.schema,
+                    language=self._policy.naming_language,
                 )
 
             called = await by_webhook(
@@ -479,6 +483,7 @@ class LlmSignal(_ModelStep):
                     offer.general,
                     offer.tag_names,
                     [(key, space.prompt_label) for key, space in offer.spaces.items()],
+                    language=self._policy.naming_language,
                     marker=document_marker(sent),
                 ),
                 offer.schema,

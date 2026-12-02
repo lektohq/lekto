@@ -556,6 +556,7 @@ def test_the_policies_take_each_setting_as_set() -> None:
         llm_max_tags=40,
         default_currency="CHF",
         poor_reading_threshold=0.2,
+        template_locale="fr_CH",
         classifier_min_examples=7,
         classifier_retrain_after=9,
         classifier_threshold=0.6,
@@ -581,7 +582,7 @@ def test_the_policies_take_each_setting_as_set() -> None:
     assert container.event_retry_of(values).max_attempts == 3
     policy = container.policy_of(values)
     assert (policy.input_budget, policy.max_tags, policy.default_currency) == (9000, 40, "CHF")
-    assert policy.poor_reading == 0.2
+    assert (policy.poor_reading, policy.naming_language) == (0.2, "French")
     classifier = container.classifier_policy_of(values)
     assert (classifier.min_examples, classifier.retrain_after, classifier.threshold) == (7, 9, 0.6)
     thresholds = container.thresholds_of(values)

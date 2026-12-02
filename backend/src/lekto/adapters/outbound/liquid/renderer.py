@@ -47,6 +47,12 @@ def parse_locale(text: str) -> str:
         raise ValueError(f"unknown locale {text!r}") from None
 
 
+def language_name(locale: str) -> str:
+    """The English name of the language of `locale` (`de_AT`: German), as a prompt names it;
+    ValueError if it names none."""
+    return str(Locale(Locale.parse(parse_locale(locale)).language).english_name)
+
+
 class _Environment(Environment):
     context_depth_limit = 10
     local_namespace_limit = 10_000

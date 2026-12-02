@@ -326,6 +326,7 @@ def test_the_fixed_answer_reads_the_keys_the_prompts_ask_for() -> None:
         ],
         [("a4", method), ("a5", note)],
         ["Steuer"],
+        language="German",
     )
     every = {"a4": "Zahlart", "a5": "Notiz"}
     assert _proposal_keys(message, "Lohn") == {"a1": "Bruttolohn", "a2": "Zeitraum", **every}
