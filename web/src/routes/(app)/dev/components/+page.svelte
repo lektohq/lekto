@@ -689,10 +689,12 @@
 			</FilterDialog>
 		</Card.Root>
 		<div class="grid max-w-3xl gap-3 sm:grid-cols-2">
-			<!-- An admin is offered to make the new name; others read it as "neu". -->
+			<!-- An admin is offered to make the new name; others read it as "neu". The value the
+			     field holds is marked. -->
 			<Card.Root size="sm" tone="open">
 				<CandidateList
 					candidates={CANDIDATES}
+					current="c1"
 					onpick={(value) => toast.info(String(value))}
 					oncreate={(name) => toast.info(name)}
 				/>

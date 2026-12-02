@@ -2381,6 +2381,7 @@
 	"candidate_pick": "{name} übernehmen",
 	"candidate_new": "neu",
 	"candidate_contradicted": "Widerspruch",
+	"candidate_held": "ausgewählt",
 	"candidate_weak": "zählt nicht, zu unsicher",
 	"candidate_llm": "Sprachmodell",
 	"candidate_llm_similar": "Sprachmodell, ähnlicher Name {score}",

@@ -55,6 +55,7 @@
 		onpick,
 		oncreate,
 		known = [],
+		current,
 		field,
 		children
 	}: {
@@ -88,6 +89,8 @@
 		/** What the field offers by name (the contacts, the types): a name the signals proposed
 		 * as new that is one of them by now is that one. */
 		known?: readonly Known[];
+		/** What the field holds now: its candidate is marked. */
+		current?: unknown;
 		/** A field of the document's type: its values as its type shows them (a number). */
 		field?: FieldDefinition;
 		children: Snippet;
@@ -223,7 +226,7 @@
 		</div>
 		{#if reason}<p class="text-sm">{reason}</p>{/if}
 		{#if candidates.length}
-			<CandidateList {candidates} onpick={pick} {lead} />
+			<CandidateList {candidates} {current} onpick={pick} {lead} />
 		{/if}
 	{:else if card && check}
 		<div class="flex items-center gap-2">
@@ -242,7 +245,7 @@
 			</p>
 		{/if}
 		{#if candidates.length}
-			<CandidateList {candidates} onpick={pick} oncreate={create} {lead} />
+			<CandidateList {candidates} {current} onpick={pick} oncreate={create} {lead} />
 		{/if}
 		{#if check.new_name && (create || madeSince)}
 			<!-- A new name stands among the candidates as well: where it can be made there, its offer

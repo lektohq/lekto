@@ -827,6 +827,7 @@
 				onpick={take}
 				oncreate={session.isAdmin ? createProposed : undefined}
 				known={contactOptions}
+				current={contact || null}
 			>
 				<div class="flex min-w-0 items-center gap-2">
 					{#if chosenContact}<ContactAvatar contact={chosenContact} size="md" />{/if}
@@ -870,6 +871,7 @@
 					onfocus={focus}
 					onjump={jump}
 					onpick={take}
+					current={topic || null}
 				>
 					<!-- An admin creates a topic here, too; saving enables it at the contact. One the
 					     contact does not enable is offered to nobody. -->
@@ -909,6 +911,7 @@
 				onpick={take}
 				oncreate={session.isAdmin ? createProposed : undefined}
 				known={typeOptions}
+				current={documentType || null}
 			>
 				<div class="flex min-w-0 items-center gap-2">
 					{#if chosenType?.icon}

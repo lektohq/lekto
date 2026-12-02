@@ -442,6 +442,10 @@ describe('DocumentForm', () => {
 					WATERWORKS
 				)
 			);
+			// What the field holds now is marked among the candidates, with a word.
+			expect(within(card).getByText(m.candidate_held()).closest('li')?.textContent).toContain(
+				'Muster Netz'
+			);
 			// The type nobody made is still new.
 			const type = screen.getByRole('group', { name: m.field_document_type() });
 			expect(within(type).getByText(m.candidate_new())).toBeTruthy();

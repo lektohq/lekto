@@ -1208,6 +1208,12 @@ card, for everybody: a link like any candidate, no offer to make it again, no "n
 „…“ wird vorgeschlagen") reads "„Muster Verkehrsbetriebe“ ist jetzt ein Kontakt" (or "… ein
 Dokumenttyp") instead (Tobi, 02.12.2026).
 
+The candidate the field holds now (taken from the list, made from the offer, chosen in the select
+or the check's own value) has the chosen look of a list row (`bg-panel`, `border-primary`; the
+others a transparent border, so nothing shifts) and says so with `Check` and "ausgewählt" in
+`brand` after its name: it is what the select below holds and what confirming saves (Tobi,
+02.12.2026; not "im Feld", which nobody read as that).
+
 ### Closed tags
 
 A document tag can be closed (Tobi, 30.11.2026): a season or a project that is over ("Steuer
