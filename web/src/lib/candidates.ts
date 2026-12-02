@@ -98,6 +98,34 @@ export function chosen(check: Check): Candidate[] {
 		: candidates.filter((item) => item.value === value);
 }
 
+/** A value a field offers by its name (a contact, a document type). */
+export interface Known {
+	value: string;
+	label: string;
+}
+
+/** A name as the API compares names of master data: regardless of case and surrounding spaces. */
+const nameKey = (name: string) => name.trim().toLocaleLowerCase();
+
+/** What of `known` is named `name`, if anything is. */
+export function namedAs<T extends Known>(known: readonly T[], name: string): T | undefined {
+	const key = nameKey(name);
+	return known.find((entry) => nameKey(entry.label) === key);
+}
+
+/**
+ * `candidates` with each that did not exist yet (no value: a name the language model read) as
+ * the one of `known` named so by now: the check knows it only by its name, which an admin may
+ * have made since (from its offer, or elsewhere), and it is taken like any other then.
+ */
+export function resolveNew(candidates: readonly Candidate[], known: readonly Known[]): Candidate[] {
+	return candidates.map((candidate) => {
+		if (candidate.value !== null) return candidate;
+		const found = namedAs(known, candidate.label);
+		return found ? { ...candidate, value: found.value, label: found.label } : candidate;
+	});
+}
+
 /**
  * Whether to mark a candidate as contradicted: a signal names it, and another signal named
  * another value against it. A candidate no signal names (a classifier's 29 %) is only listed:

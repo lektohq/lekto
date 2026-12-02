@@ -1,11 +1,20 @@
+<script lang="ts" module>
+	/** The reasons that call the name the signals proposed new (`core/domain/verdict.py`). */
+	const NEW_NAME_REASONS: ReadonlySet<string> = new Set([
+		'contact_new_proposed',
+		'sender_not_a_contact',
+		'type_new_proposed'
+	]);
+</script>
+
 <script lang="ts">
 	import Lightbulb from '@lucide/svelte/icons/lightbulb';
 	import SearchX from '@lucide/svelte/icons/search-x';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
 	import { tick, type Snippet } from 'svelte';
 	import { formatNumber } from '#lib/i18n.ts';
-	import { chosen } from '#lib/candidates.ts';
-	import type { Candidate } from '#lib/candidates.ts';
+	import { chosen, namedAs, resolveNew } from '#lib/candidates.ts';
+	import type { Candidate, Known } from '#lib/candidates.ts';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
 	import CandidateList from '#lib/components/document/CandidateList.svelte';
 	import SourceChip, { SOURCE_CHIP } from '#lib/components/document/SourceChip.svelte';
@@ -45,6 +54,7 @@
 		onjump,
 		onpick,
 		oncreate,
+		known = [],
 		field,
 		children
 	}: {
@@ -75,6 +85,9 @@
 		/** Makes what a signal proposed by a name Lekto does not know yet (admins: a contact, a
 		 * type); a candidate without a value then offers it. */
 		oncreate?: (key: string, name: string) => void;
+		/** What the field offers by name (the contacts, the types): a name the signals proposed
+		 * as new that is one of them by now is that one. */
+		known?: readonly Known[];
 		/** A field of the document's type: its values as its type shows them (a number). */
 		field?: FieldDefinition;
 		children: Snippet;
@@ -84,11 +97,22 @@
 		field ? fieldText(value, field) : describeValue(value, lookup);
 
 	const check = $derived(evidence?.check);
-	const reason = $derived(
-		check
-			? reasonsText(check.reasons, check.reason, { field: (name) => fieldLabel(name, lookup) })
-			: null
-	);
+	// A name the signals proposed as new that is a contact or type by now (made from its offer,
+	// or elsewhere since the check): the check still calls it new, the card no more.
+	const madeSince = $derived(check?.new_name ? namedAs(known, check.new_name) : undefined);
+	const candidates = $derived(resolveNew(check?.candidates ?? [], known));
+	const reason = $derived.by(() => {
+		if (!check) return null;
+		const options = { field: (name: string) => fieldLabel(name, lookup) };
+		const stale = (check.reasons ?? []).filter((entry) => NEW_NAME_REASONS.has(entry.code));
+		if (!madeSince || stale.length === 0) return reasonsText(check.reasons, check.reason, options);
+		const made =
+			key === 'contact'
+				? m.review_made_contact({ name: madeSince.label })
+				: m.review_made_type({ name: madeSince.label });
+		const rest = (check.reasons ?? []).filter((entry) => !stale.includes(entry));
+		return [made, reasonsText(rest, null, options)].filter(Boolean).join('; ');
+	});
 	// A new version that reads something else than a person confirmed: the field keeps the
 	// confirmed value, the card names the new reading.
 	const anew = $derived(check ? readAnew(check) : null);
@@ -198,8 +222,8 @@
 			<label id={labelId} for={inputId} class="font-semibold">{@render labelText()}</label>
 		</div>
 		{#if reason}<p class="text-sm">{reason}</p>{/if}
-		{#if check.candidates?.length}
-			<CandidateList candidates={check.candidates} onpick={pick} {lead} />
+		{#if candidates.length}
+			<CandidateList {candidates} onpick={pick} {lead} />
 		{/if}
 	{:else if card && check}
 		<div class="flex items-center gap-2">
@@ -217,12 +241,12 @@
 				{shown(anew)}
 			</p>
 		{/if}
-		{#if check.candidates?.length}
-			<CandidateList candidates={check.candidates} onpick={pick} oncreate={create} {lead} />
+		{#if candidates.length}
+			<CandidateList {candidates} onpick={pick} oncreate={create} {lead} />
 		{/if}
-		{#if check.new_name && create}
-			<!-- A new name stands among the candidates as well; where it can be made there, its offer
-			     "„…“ anlegen …" says it already. -->
+		{#if check.new_name && (create || madeSince)}
+			<!-- A new name stands among the candidates as well: where it can be made there, its offer
+			     "„…“ anlegen …" says it already; one that exists by now is taken there. -->
 		{:else if check.new_name}
 			<p class="text-sm">
 				<span class="text-muted-foreground">{m.review_new_name()}:</span>

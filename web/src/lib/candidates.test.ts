@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
 	chosen,
 	disputed,
+	namedAs,
+	resolveNew,
 	sourceChips,
 	type Candidate,
 	type CandidateSource
@@ -87,5 +89,32 @@ describe('disputed', () => {
 		expect(disputed(candidate(true, named(true)))).toBe(true);
 		expect(disputed(candidate(true, named(false)))).toBe(false); // 29 %: only listed
 		expect(disputed(candidate(false, named(true)))).toBe(false);
+	});
+});
+
+describe('resolveNew', () => {
+	const known = [
+		{ value: 'c-1', label: 'Muster Bank' },
+		{ value: 'c-2', label: 'Muster Verkehrsbetriebe' }
+	];
+	const candidate = (value: string | null, label: string) =>
+		({ value, label, contradicted: false, sources: [] }) as Candidate;
+
+	it('takes a new name as the value named so by now, regardless of case and spaces', () => {
+		expect(namedAs(known, ' muster verkehrsbetriebe ')).toBe(known[1]);
+		expect(namedAs(known, 'Muster Versicherung')).toBeUndefined();
+		const resolved = resolveNew(
+			[
+				candidate('c-1', 'Muster Bank'),
+				candidate(null, 'MUSTER VERKEHRSBETRIEBE'),
+				candidate(null, 'Muster Versicherung')
+			],
+			known
+		);
+		expect(resolved.map((item) => [item.value, item.label])).toEqual([
+			['c-1', 'Muster Bank'],
+			['c-2', 'Muster Verkehrsbetriebe'],
+			[null, 'Muster Versicherung']
+		]);
 	});
 });

@@ -975,6 +975,8 @@
 	"review_proposed": "Model answered",
 	"review_evidence": "Quoted",
 	"review_new_name": "Does not exist yet",
+	"review_made_contact": "“{name}” is a contact now",
+	"review_made_type": "“{name}” is a document type now",
 	"review_confirm": "Confirm",
 	"review_confirmed": "Document confirmed.",
 	"review_failed": "A step failed.",

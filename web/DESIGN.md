@@ -1200,6 +1200,14 @@ dialog without making changes nothing. The line "Gibt es noch nicht: …" is the
 offer says it already. Others, who may not make master data, see the name with "neu" and that
 line (Tobi, 01.12.2026).
 
+The check knows such a name only as a name, and it is not judged again when someone makes it.
+A proposed name that is a contact or type by now (made from the offer, or elsewhere since; names
+compared regardless of case and surrounding spaces, as the API compares them) is that one in the
+card, for everybody: a link like any candidate, no offer to make it again, no "neu" and no
+"Gibt es noch nicht". The reason that called it new ("„…“ ist kein Kontakt …", "ein neuer Typ
+„…“ wird vorgeschlagen") reads "„Muster Verkehrsbetriebe“ ist jetzt ein Kontakt" (or "… ein
+Dokumenttyp") instead (Tobi, 02.12.2026).
+
 ### Closed tags
 
 A document tag can be closed (Tobi, 30.11.2026): a season or a project that is over ("Steuer

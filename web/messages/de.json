@@ -975,6 +975,8 @@
 	"review_proposed": "Antwort des Modells",
 	"review_evidence": "Zitat",
 	"review_new_name": "Gibt es noch nicht",
+	"review_made_contact": "„{name}“ ist jetzt ein Kontakt",
+	"review_made_type": "„{name}“ ist jetzt ein Dokumenttyp",
 	"review_confirm": "Bestätigen",
 	"review_confirmed": "Dokument bestätigt.",
 	"review_failed": "Ein Schritt ist fehlgeschlagen.",

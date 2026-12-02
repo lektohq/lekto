@@ -366,6 +366,10 @@ describe('DocumentForm', () => {
 				outcome: 'uncertain',
 				confidence: 0.4,
 				reason: 'no value fits',
+				reasons:
+					field === 'contact'
+						? [{ code: 'contact_new_proposed', params: { sender: name } }]
+						: [{ code: 'type_new_proposed', params: { type: name } }],
 				new_name: name,
 				candidates: [
 					{
@@ -407,7 +411,40 @@ describe('DocumentForm', () => {
 				await waitFor(() => expect(selectedValue(select)).toBe(id));
 				// Shown by its name before the page's lookup holds it.
 				expect(select.textContent).toContain(name);
+				// The card takes it as what it is now: no offer to make it again, the reason says so.
+				expect(within(card).queryByRole('button', { name: m.create_named({ name }) })).toBeNull();
+				expect(within(card).getByRole('button', { name: m.candidate_pick({ name }) })).toBeTruthy();
+				expect(
+					within(card).getByText(
+						kind === 'contacts' ? m.review_made_contact({ name }) : m.review_made_type({ name })
+					)
+				).toBeTruthy();
 			}
+		});
+
+		it('takes a name made since like any other candidate, for everybody', async () => {
+			const since = lookupOf({
+				...lookup,
+				contacts: [...lookup.contacts, named(WATERWORKS, 'Muster Netz')]
+			});
+			render(DocumentForm, props({ review: unknown, lookup: since }));
+			const card = screen.getByRole('group', { name: m.field_contact() });
+			expect(within(card).queryByText(m.candidate_new())).toBeNull();
+			expect(within(card).queryByText(`${m.review_new_name()}:`)).toBeNull();
+			expect(
+				within(card).getByText(m.review_made_contact({ name: 'Muster Netz' }))
+			).toBeTruthy();
+			await userEvent.click(
+				within(card).getByRole('button', { name: m.candidate_pick({ name: 'Muster Netz' }) })
+			);
+			await waitFor(() =>
+				expect(selectedValue(screen.getByRole('combobox', { name: m.field_contact() }))).toBe(
+					WATERWORKS
+				)
+			);
+			// The type nobody made is still new.
+			const type = screen.getByRole('group', { name: m.field_document_type() });
+			expect(within(type).getByText(m.candidate_new())).toBeTruthy();
 		});
 
 		it('chooses nothing when the dialog closes without making it', async () => {
