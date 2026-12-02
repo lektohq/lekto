@@ -358,3 +358,27 @@ async def test_admins_see_and_decide_the_found_facts_of_a_person(world: World) -
         for item in (await world.documents.facts(Actor(owner.id), document.id)).decided
     }
     await world.documents.decide_fact(Actor(admin.id), document.id, decide(FactAction.REJECT, *tax))
+
+
+async def test_a_number_the_patterns_miss_is_an_identifier_of_the_report(world: World) -> None:
+    """The model read it where its label stands apart (or a person added it): the report lists
+    it among the identifiers as the judge counts it, to attach while no contact has it, not
+    among the other kept facts (`domain.document_facts.read_identifiers`)."""
+    admin = await world.user(role=Role.ADMIN)
+    document = await stored(world, admin, TEXT + "K" + " " * 32 + "K-77881\n")
+    number = Identifier.parse(K.CUSTOMER_NUMBER, "K-77881")
+    read = DocumentFact(
+        kind=number.kind,
+        value=number.value,
+        role=FactRole.CONTACT,
+        origins=frozenset({FactOrigin.MODEL}),
+        written="K-77881",
+    )
+    async with world.uow() as uow:
+        await uow.document_facts.replace_found(document.id, [read])
+        await uow.commit()
+    report = await world.documents.facts(Actor(admin.id), document.id)
+    (shown,) = [item for item in report.identifiers if item.found.key == number.key]
+    assert shown.found.contact_id is None and not shown.found.in_text
+    assert shown.found.spans  # where it stands, as its kind writes it
+    assert all(item.fact.key != number.key for item in report.decided)

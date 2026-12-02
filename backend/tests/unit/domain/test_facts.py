@@ -119,3 +119,24 @@ def test_on_the_pages_each_span_has_its_places() -> None:
     assert [location.page for location in customer.locations] == [1]
     # No words with boxes: no places.
     assert on_pages(facts, TextPlaces(TEXT, {})).named[0].spans[0].locations == ()
+
+
+def test_an_identifier_read_elsewhere_counts_as_one_found() -> None:
+    """One the kept facts hold that no pattern finds (the model read it, a person added it): a
+    contact's is evidence for it, one of no contact is unknown; it is not in the text's
+    patterns, and where its kind writes it, it stands."""
+    torn = "K" + " " * 32 + "K-77881\nIhr Zeichen 0815\n"
+    utility = Contact.create(
+        name="Muster Werke",
+        now=NOW,
+        identifiers=[Identifier.parse(IdentifierKind.CUSTOMER_NUMBER, "K-77881")],
+    )
+    read = [(IdentifierKind.CUSTOMER_NUMBER, "K77881"), (IdentifierKind.CUSTOMER_NUMBER, "0815")]
+    assert facts_in(torn, [utility]).identifiers == ()
+    found = {
+        item.value: item for item in facts_in(torn, [utility], read=read, places=True).identifiers
+    }
+    assert found["K77881"].contact_id == utility.id
+    assert found["0815"].contact_id is None
+    assert not found["K77881"].in_text and not found["K77881"].in_code
+    assert spanned(torn, found["K77881"].spans) == ["K-77881"]

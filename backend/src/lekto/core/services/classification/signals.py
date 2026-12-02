@@ -38,6 +38,7 @@ from lekto.core.domain.document_facts import (
     FactState,
     Holder,
     ReadFact,
+    read_identifiers,
 )
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import (
@@ -47,7 +48,7 @@ from lekto.core.domain.errors import (
     SearchError,
     ValidationError,
 )
-from lekto.core.domain.facts import NAME, Strength, facts_in
+from lekto.core.domain.facts import NAME, Strength, facts_in, owners_of
 from lekto.core.domain.holders import Parties, Party, ReadHolder, foreign, holders
 from lekto.core.domain.identifiers import IdentifierKind, IdentifierSource, Key
 from lekto.core.domain.ids import ContactId, DocumentTypeId, SpaceId, TagId, UserId
@@ -839,6 +840,35 @@ def _facts_view(output: JsonObject | None) -> FactsView | None:
         persons=persons,
         public=frozenset(public),
     )
+
+
+def with_read_identifiers(
+    view: FactsView | None, kept: Iterable[DocumentFact], contacts: Sequence[Contact]
+) -> FactsView | None:
+    """`view` (the facts signal's) with the contacts whose identifiers are among the document's
+    kept facts the signal does not find itself (`read_identifiers`): hard evidence for them, and
+    for the topic one points to, as one the patterns find; not one rejected at its contact, and
+    not one whose holder is someone other than that contact (`holders.foreign`). None stays
+    None: the signal had no text."""
+    if view is None:
+        return None
+    read = read_identifiers(kept)
+    if not read:
+        return view
+    owners, topics_of, _ = owners_of(read, contacts)
+    names = {contact.id: contact.names() for contact in contacts}
+    identifiers = dict(view.identifiers)
+    topics = {contact: dict(pairs) for contact, pairs in view.topics.items()}
+    for key, contact in sorted(owners.items(), key=lambda item: (item[0][0].value, item[0][1])):
+        if foreign(read[key].holder, names[contact]):
+            continue
+        kind = key[0].value
+        identifiers[contact] = (*identifiers.get(contact, ()), kind)
+        topic = topics_of.get(key)
+        if topic is not None:
+            pairs = topics.setdefault(contact, {})
+            pairs[topic] = (*pairs.get(topic, ()), kind)
+    return replace(view, identifiers=identifiers, topics=topics)
 
 
 def _optional_text(value: object) -> str | None:

@@ -171,6 +171,7 @@ from lekto.core.services.classification.signals import (
     abstained_reason,
     model_proposal,
     signals_of,
+    with_read_identifiers,
 )
 from lekto.core.services.exchanges import keep_calls
 from lekto.core.services.nodes import ARCHIVE_FILE, work_directory
@@ -707,6 +708,8 @@ class JudgeNode:
             contacts = await uow.contacts.list_all()
             types = await uow.document_types.list_all()
             tags = await uow.tags.list_all()
+            # Both signals stored theirs by now: the facts the model read count here too.
+            kept = await uow.document_facts.of_document(document.id)
             candidates = await space_candidates(uow, document.uploaded_by)
             current = await uow.spaces.find(document.space_id)
             matched = await matching_persons(uow) if candidates is not None else []
@@ -717,6 +720,7 @@ class JudgeNode:
         ]
         entries = ProcessingHistory(log).signals()
         signals = signals_of(entries)
+        signals = replace(signals, facts=with_read_identifiers(signals.facts, kept, contacts))
         proposal = model_proposal(entries)
         text = await _document_text(self._store, document.id)
         facts = await asyncio.to_thread(DocumentText.read, text)

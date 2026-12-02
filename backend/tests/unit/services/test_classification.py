@@ -23,8 +23,10 @@ from lekto.core.domain.classification import (
     field_key,
 )
 from lekto.core.domain.document_facts import (
+    DocumentFact,
     FactOrigin,
     FactRole,
+    FactState,
     Holder,
     HolderKind,
     HolderSource,
@@ -36,6 +38,7 @@ from lekto.core.domain.exchanges import RunExchange, exchanges_from_json
 from lekto.core.domain.fields import FieldDefinition, FieldType, Money
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.identifiers import identifiers_in as identifiers_in
+from lekto.core.domain.ids import TagId, new_id
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.locations import Box, Location
 from lekto.core.domain.master_data import Assignment, Contact, DocumentType, Tag, TagScope
@@ -51,7 +54,7 @@ from lekto.core.domain.reading import PageReading, PageWords, reading_to_json, r
 from lekto.core.domain.reasons import ReasonCode, because, written
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role
-from lekto.core.domain.verdict import judge_contact
+from lekto.core.domain.verdict import FactsView, judge_contact
 from lekto.core.ports.llm import StructuredRequest
 from lekto.core.services.classification import nodes
 from lekto.core.services.classification.nodes import (
@@ -66,6 +69,7 @@ from lekto.core.services.classification.signals import (
     ClassifierSignal,
     FactsSignal,
     NeighboursSignal,
+    with_read_identifiers,
 )
 from lekto.core.services.nodes import OcrNode, ParseNode
 from lekto.core.services.objects import (
@@ -2097,3 +2101,103 @@ async def test_a_text_with_a_byte_that_is_no_utf_8_is_read_with_a_replacement(
     assert "�" in await load_text(world.object_store, document.id)
     result = await signal_step(world, model(proposal())).run(document)
     assert result.outcome is Outcome.OK, result.reason
+
+
+# --- identifiers the patterns miss -------------------------------------------------------------
+
+COLUMNS = "\nK" + " " * 32 + "K-77881\n"
+"""A customer number whose label the layout tore apart: no pattern finds it, the model does."""
+READ_NUMBER: JsonObject = {
+    "facts": [
+        {
+            "kind": "customer_number",
+            "value": "K-77881",
+            "role": "contact",
+            "evidence": "K-77881",
+            "label": None,
+        }
+    ]
+}
+
+
+@pytest.mark.parametrize("model_first", [False, True])
+async def test_an_identifier_only_the_model_read_backs_the_contact(
+    world: World, model_first: bool
+) -> None:
+    """Checked and kept, the number the model read counts for its contact as one the patterns
+    find, whichever signal stores first: the judge reads the kept facts after both."""
+    seeded = await seed(world)
+    utility = seeded.contacts["Stadtwerke Musterstadt GmbH"]
+    utility.set_identifiers([Identifier.parse(IdentifierKind.CUSTOMER_NUMBER, "K-77881")])
+    async with world.uow() as uow:
+        await uow.contacts.update(utility)
+        await uow.commit()
+    text = INVOICE.replace("Stadtwerke Musterstadt GmbH", "SWM") + COLUMNS
+    document = await document_with(world, text)
+    answer = proposal(sender={"value": "SWM", "evidence": None})
+    signal = LlmSignal(
+        world.uow, world.object_store, model(answer, facts=READ_NUMBER), world.clock, policy_with()
+    )
+    facts = FactsSignal(world.uow, world.object_store)
+    steps: list[tuple[Node, Any]] = [(Node.SIGNAL_LLM, signal), (Node.SIGNAL_FACTS, facts)]
+    for node, step in steps if model_first else reversed(steps):
+        result = await stored_result(world, document, await step.run(document))
+        await record(world, document, node, result)
+        if node is Node.SIGNAL_FACTS:
+            assert result.output["identifiers"] == []  # no pattern found it
+    judged = await JudgeNode(
+        world.uow,
+        world.object_store,
+        world.clock,
+        policy_with(),
+        thresholds=builders.THRESHOLDS,
+    ).run(document)
+    assert isinstance(judged, MetadataResult)
+    contact = checks(judged.result)["contact"]
+    assert contact.outcome is Outcome.UNCERTAIN  # an identifier alone is never green
+    assert contact.suggestion == str(utility.id)
+    (candidate, new) = contact.candidates
+    assert candidate.sources[0].identifiers == ("customer_number",)
+    assert (new.value, new.label) == (None, "SWM")
+
+
+def test_only_identifiers_the_signal_does_not_find_join_its_view() -> None:
+    """Not one the patterns found (the signal's result has it), not one a person rejected, not
+    one of another party; one with a topic backs the topic too."""
+    topic = TagId(new_id())
+    utility = Contact.create(name="Muster Werke", now=NOW)
+    numbers = {
+        "read": Identifier(IdentifierKind.CUSTOMER_NUMBER, "12345", topic_id=topic),
+        "pattern": Identifier(IdentifierKind.CUSTOMER_NUMBER, "23456"),
+        "rejected": Identifier(IdentifierKind.CUSTOMER_NUMBER, "34567"),
+        "foreign": Identifier(IdentifierKind.CUSTOMER_NUMBER, "45678"),
+        "added": Identifier(IdentifierKind.PERSONNEL_NUMBER, "56789"),
+    }
+    utility.set_topics([topic])
+    utility.set_identifiers(list(numbers.values()))
+
+    def kept(name: str, **changes: Any) -> DocumentFact:
+        identifier = numbers[name]
+        fact = DocumentFact(
+            kind=identifier.kind,
+            value=identifier.value,
+            role=FactRole.CONTACT,
+            origins=frozenset({FactOrigin.MODEL}),
+        )
+        return replace(fact, **changes)
+
+    facts = [
+        kept("read"),
+        kept("pattern", origins=frozenset({FactOrigin.PATTERN, FactOrigin.MODEL})),
+        kept("rejected", state=FactState.REJECTED),
+        kept("foreign", holder=Holder(HolderKind.THIRD_PARTY, HolderSource.MODEL)),
+        kept("added", origins=frozenset({FactOrigin.PERSON}), state=FactState.ADDED),
+    ]
+    view = FactsView(identifiers={utility.id: ("customer_number",)})
+    joined = with_read_identifiers(view, facts, [utility])
+    assert joined is not None
+    assert joined.identifiers == {
+        utility.id: ("customer_number", "customer_number", "personnel_number")
+    }
+    assert joined.topics == {utility.id: {topic: ("customer_number",)}}
+    assert with_read_identifiers(None, facts, [utility]) is None  # the signal had no text
