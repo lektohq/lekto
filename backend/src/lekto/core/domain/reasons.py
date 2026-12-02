@@ -246,6 +246,7 @@ class ReasonCode(StrEnum):
     DISPLAY_NAME_TAKEN = "display_name_taken"
     USERNAME_OF_OTHER = "username_of_other"
     LENSES_LIMIT = "lenses_limit"
+    RULES_LIMIT = "rules_limit"
     WEBHOOKS_LIMIT = "webhooks_limit"
     MODEL_CALL_TAKEN = "model_call_taken"
     MODEL_CALL_ADMINS = "model_call_admins"
@@ -773,6 +774,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.DISPLAY_NAME_TAKEN: "'{name}' is the name of another user",
     ReasonCode.USERNAME_OF_OTHER: "username '{username}' is another user's name",
     ReasonCode.LENSES_LIMIT: "at most {max:number} lenses per user",
+    ReasonCode.RULES_LIMIT: "at most {max:number} rules per space",
     ReasonCode.WEBHOOKS_LIMIT: "at most {max:number} webhooks per user",
     ReasonCode.MODEL_CALL_TAKEN: "webhook '{webhook}' serves as the model call '{kind}' already",
     ReasonCode.MODEL_CALL_ADMINS: "only an admin's webhook serves as a model call",

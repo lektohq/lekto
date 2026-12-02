@@ -45,6 +45,7 @@ from lekto.core.domain.ids import (
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.rules import RuleScope
 from lekto.core.domain.rules_json import definition_from_json
+from lekto.core.services.rules.management import MAX_SPACE_RULES
 
 RULES_AREA = area(TokenRight.RULES_READ, TokenRight.RULES_WRITE)
 router = APIRouter(route_class=RULES_AREA, prefix="/rules", tags=["rules"], dependencies=PROTECTED)
@@ -59,6 +60,10 @@ WHO_CHANGES = (
 WHO_READS = (
     "Global rules: everyone; space rules: the editors of their space and admins. The rules of "
     "other spaces are not found (404)."
+)
+ROOM = (
+    f" A space holds at most {MAX_SPACE_RULES} rules: one more is refused (409, "
+    "`rules_limit`); global rules have no bound."
 )
 CHECKS = (
     " The content is checked: operators fit the field and the field's data type, patterns "
@@ -104,10 +109,10 @@ async def list_rules(
     summary="Create a rule",
     description=(
         "Global rules: admins only (403). A space rule needs edit rights on its space (403; "
-        "404 for a space the caller is no member of)." + CHECKS
+        "404 for a space the caller is no member of)." + ROOM + CHECKS
     ),
     response_model=RuleOut,
-    responses=problem_responses(401, 403, 404, 422),
+    responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def create_rule(body: RuleCreate, user: CurrentUser, context: Context) -> RuleOut:
     definition = definition_from_json(body.to_json())
@@ -134,7 +139,10 @@ async def get_rule(id: UUID, user: CurrentUser, context: Context) -> RuleOut:
     description=(
         "Makes a new version; earlier ones stay readable. With `scope` the rule moves into "
         "another space or between a space and global: the caller changes it where it is and "
-        "edits where it goes (global: admins); the version names the space. " + WHO_CHANGES + CHECKS
+        "edits where it goes (global: admins); the version names the space. "
+        + WHO_CHANGES
+        + ROOM
+        + CHECKS
     ),
     response_model=RuleOut,
     responses=problem_responses(401, 403, 404, 409, 422),

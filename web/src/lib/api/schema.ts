@@ -1064,7 +1064,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Create a rule
-		 * @description Global rules: admins only (403). A space rule needs edit rights on its space (403; 404 for a space the caller is no member of). The content is checked: operators fit the field and the field's data type, patterns compile (422, the message names the place, such as `conditions.all[1].any[0]` or `actions[2]`); contacts, types, tags, fields and spaces exist (404); a rule files only into spaces the caller may file into (403), or hands documents over into another user's personal space.
+		 * @description Global rules: admins only (403). A space rule needs edit rights on its space (403; 404 for a space the caller is no member of). A space holds at most 200 rules: one more is refused (409, `rules_limit`); global rules have no bound. The content is checked: operators fit the field and the field's data type, patterns compile (422, the message names the place, such as `conditions.all[1].any[0]` or `actions[2]`); contacts, types, tags, fields and spaces exist (404); a rule files only into spaces the caller may file into (403), or hands documents over into another user's personal space.
 		 */
 		post: operations['create_rule_api_v1_rules_post'];
 		delete?: never;
@@ -1087,7 +1087,7 @@ export interface paths {
 		get: operations['get_rule_api_v1_rules__id__get'];
 		/**
 		 * Change a rule
-		 * @description Makes a new version; earlier ones stay readable. With `scope` the rule moves into another space or between a space and global: the caller changes it where it is and edits where it goes (global: admins); the version names the space. A space rule: the editors of its space and admins (its references are checked for the caller, who saves it). A global rule: admins. The content is checked: operators fit the field and the field's data type, patterns compile (422, the message names the place, such as `conditions.all[1].any[0]` or `actions[2]`); contacts, types, tags, fields and spaces exist (404); a rule files only into spaces the caller may file into (403), or hands documents over into another user's personal space.
+		 * @description Makes a new version; earlier ones stay readable. With `scope` the rule moves into another space or between a space and global: the caller changes it where it is and edits where it goes (global: admins); the version names the space. A space rule: the editors of its space and admins (its references are checked for the caller, who saves it). A global rule: admins. A space holds at most 200 rules: one more is refused (409, `rules_limit`); global rules have no bound. The content is checked: operators fit the field and the field's data type, patterns compile (422, the message names the place, such as `conditions.all[1].any[0]` or `actions[2]`); contacts, types, tags, fields and spaces exist (404); a rule files only into spaces the caller may file into (403), or hands documents over into another user's personal space.
 		 */
 		put: operations['change_rule_api_v1_rules__id__put'];
 		post?: never;
@@ -9859,6 +9859,7 @@ export interface components {
 			| 'display_name_taken'
 			| 'username_of_other'
 			| 'lenses_limit'
+			| 'rules_limit'
 			| 'webhooks_limit'
 			| 'model_call_taken'
 			| 'model_call_admins'
@@ -21108,6 +21109,23 @@ export interface operations {
 					 *       "title": "Not Found",
 					 *       "status": 404,
 					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];

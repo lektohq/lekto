@@ -2915,6 +2915,7 @@
 	"reason_display_name_taken": "“{name}” is the name of another user.",
 	"reason_username_of_other": "“{username}” is another user’s username.",
 	"reason_lenses_limit": "At most {max} lenses per user.",
+	"reason_rules_limit": "At most {max} rules per space.",
 	"reason_webhooks_limit": "At most {max} webhooks per user.",
 	"reason_model_call_taken": "Webhook “{webhook}” serves as the model call “{kind}” already.",
 	"reason_model_call_admins": "Only an admin’s webhook serves as a model call.",
