@@ -8,7 +8,7 @@
 // instance and on a used one. And every frame a page opens, one of each: the navigation sheet
 // and the filter sheet of the phone, a dialog, a form dialog, an editor, a question, a menu.
 // Signs in as the admin of the environment, as `areas.spec.ts` does. CI runs it
-// (`.github/workflows/ci.yml`, job `layout`).
+// (`.github/workflows/ci.yml`, job `e2e`).
 import { watch } from './watch.ts';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 

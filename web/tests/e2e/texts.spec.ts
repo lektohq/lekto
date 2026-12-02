@@ -3,8 +3,8 @@
 // passed to the calendar's button; the library laid "Previous" over it all the same (WY-03),
 // and named the toaster's parts itself (WE-12). So this spec opens what the libraries draw, a
 // date field with its calendar and a toast, and looks for the defaults known to be theirs. Signs
-// in as the admin of the environment, as `layout.spec.ts` does; CI runs both
-// (`.github/workflows/ci.yml`, job `layout`).
+// in as the admin of the environment, as `layout.spec.ts` does; CI runs it
+// (`.github/workflows/ci.yml`, job `e2e`).
 import { expect, test, type Page } from '@playwright/test';
 
 const ADMIN = process.env.LEKTO_ADMIN_USERNAME ?? 'admin';

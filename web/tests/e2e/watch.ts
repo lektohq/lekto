@@ -9,7 +9,7 @@ export type Expected = { url: RegExp; why: string };
 /** Requests that fail on purpose in every test instance. */
 const EXPECTED: Expected[] = [
 	{ url: /\/api\/v1\/auth\/me$/, why: 'asking who is signed in before anyone is (401)' },
-	// The test instances (README.md, the CI job `layout`) run without Meilisearch.
+	// The test instances (README.md, the CI job `e2e`) run without Meilisearch.
 	{ url: /\/api\/v1\/search\/status$/, why: 'no search configured (503)' }
 ];
 
