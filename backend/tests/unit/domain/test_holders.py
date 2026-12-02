@@ -24,6 +24,7 @@ from lekto.core.domain.holders import (
     holder_at,
     holders,
     merged_holder,
+    only_in_bookings,
 )
 from lekto.core.domain.identifiers import IdentifierKind, Key, identifiers_in
 from lekto.core.domain.reasons import Reason, ReasonCode
@@ -380,3 +381,14 @@ def test_whose_a_domain_is() -> None:
     # Another contact's domain on the utility's letter is a third party's.
     held = domain_holder("hausverwaltung-ost.de", "", DOMAIN_PARTIES)
     assert held_by(held, ["Stadtwerke Musterstadt GmbH"]) is HolderKind.THIRD_PARTY
+
+
+def test_a_number_only_in_bookings_is_another_party_s_whatever_its_kind() -> None:
+    """A payee's contract number in a statement's booking lines; the same number in the letter
+    itself, or in no line at all, is not."""
+    contract = IdentifierKind.CONTRACT_NUMBER
+    statement = "Kontoauszug\n01.02.2026 Lastschrift Muster Versicherung VS 12345 -24,99 EUR\n"
+    assert only_in_bookings(statement, contract, "12345")
+    letter = statement + "Ihre Vertragsnummer 12345\n"
+    assert not only_in_bookings(letter, contract, "12345")
+    assert not only_in_bookings("Kontoauszug\n", contract, "12345")

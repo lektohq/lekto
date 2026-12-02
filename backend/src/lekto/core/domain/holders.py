@@ -218,6 +218,16 @@ def booking_holder(places: Sequence[Place]) -> Holder | None:
     return None
 
 
+def only_in_bookings(text: str, kind: IdentifierKind, value: str) -> bool:
+    """Whether each place of the number in `text` is a booking (`booking_holder`): another
+    party's then, whatever its kind (a payee's contract number on a bank statement)."""
+    lines = _Lines(text)
+    places = [
+        lines.place(span.start, span.end, None, 1) for span in identifier_spans(text, kind, value)
+    ]
+    return booking_holder(places) is not None
+
+
 def held_by(holder: Holder | None, names: Iterable[str]) -> HolderKind | None:
     """Whose a number is to the contact of `names` (its name and aliases; none: no contact): a
     sender that names someone else is a third party. None without a holder."""

@@ -24,7 +24,7 @@ the words of the text have their boxes, a span also has its places on the pages 
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
 from itertools import islice
@@ -136,12 +136,15 @@ def facts_in(
     places: bool = False,
     most: int | None = MOST,
     rejected: bool = False,
+    read: Collection[Key] = (),
 ) -> Facts:
     """The facts of `text` and of the `codes` on its pages, the `persons` among them; with
     `places`, their spans. Up to `most` names, identifiers of contacts and unknown ones each
     (None: all of them: a bank statement shows dozens of IBANs). An identifier rejected at a
     contact is no evidence: left out, or with `rejected` among the unknown ones, marked
-    (`FoundIdentifier.rejected_at`)."""
+    (`FoundIdentifier.rejected_at`). `read`: identifiers the document's kept facts hold that
+    the patterns may not find (the language model read them, checked, or a person added
+    them): they count as found (`.knowledge/decisions/2026-12-02-model-read-identifiers.md`)."""
     text_key = match_key(text)
     payees = [match_key(giro.name) for code in codes if (giro := giro_code(code.text))]
     named: list[NamedContact] = []
@@ -167,20 +170,8 @@ def facts_in(
     in_codes: set[Key] = set()
     for code in codes:
         in_codes |= code_identifiers(code)
-    keys = in_text | in_codes  # once, not per identifier of every contact (DA-K06)
-    owners: dict[Key, ContactId] = {}
-    topics: dict[Key, TagId | None] = {}
-    refused: dict[Key, ContactId] = {}
-    for contact in contacts:
-        for identifier in contact.identifiers:
-            for key in keys:
-                if matches(identifier, key):
-                    if identifier.counts:
-                        if key not in owners:
-                            owners[key] = contact.id
-                            topics[key] = identifier.topic_id
-                    else:
-                        refused.setdefault(key, contact.id)
+    keys = in_text | in_codes | set(read)  # once, not per identifier of every contact (DA-K06)
+    owners, topics, refused = owners_of(keys, contacts)
     numbers = [item for contact in contacts for item in contact.evidence() if item.user_id]
     found_persons = _persons(text, text_key, keys, numbers, persons, places=places)
     personal = {key for person in persons for item in person.identifiers for key in [item.key]}
@@ -212,6 +203,28 @@ def facts_in(
         identifiers=(*known[:most], *unknown[:most]),
         persons=found_persons,
     )
+
+
+def owners_of(
+    keys: Iterable[Key], contacts: Sequence[Contact]
+) -> tuple[dict[Key, ContactId], dict[Key, TagId | None], dict[Key, ContactId]]:
+    """Whose identifiers `keys` are (`identifiers.matches`): the contact of each that one
+    counts at (the first), the topic it points to there, and a contact it is rejected at."""
+    owners: dict[Key, ContactId] = {}
+    topics: dict[Key, TagId | None] = {}
+    refused: dict[Key, ContactId] = {}
+    found = list(keys)
+    for contact in contacts:
+        for identifier in contact.identifiers:
+            for key in found:
+                if matches(identifier, key):
+                    if identifier.counts:
+                        if key not in owners:
+                            owners[key] = contact.id
+                            topics[key] = identifier.topic_id
+                    else:
+                        refused.setdefault(key, contact.id)
+    return owners, topics, refused
 
 
 def persons_in(

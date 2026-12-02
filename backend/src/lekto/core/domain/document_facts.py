@@ -27,6 +27,7 @@ from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.evidence import contains, normalise
 from lekto.core.domain.facts import identifier_spans
 from lekto.core.domain.identifiers import (
+    CONTACT_KINDS,
     PERSON_ONLY_KINDS,
     TYPES,
     IdentifierKind,
@@ -562,3 +563,21 @@ def fact_tokens(facts: Iterable[DocumentFact]) -> frozenset[str]:
             _token(None, None, role),
         }
     return frozenset(tokens)
+
+
+FOUND_IN_TEXT = frozenset({FactOrigin.PATTERN, FactOrigin.CODE})
+"""Where the facts signal finds an identifier itself: its result holds those already."""
+
+
+def read_identifiers(kept: Iterable[DocumentFact]) -> dict[Key, DocumentFact]:
+    """The identifiers of contacts' kinds among a document's kept facts that the facts signal
+    does not find itself (`FOUND_IN_TEXT`): the language model read them (checked: the value
+    stands in the text, its quote shows it) or a person added or corrected them; none a person
+    rejected (`.knowledge/decisions/2026-12-02-model-read-identifiers.md`)."""
+    return {
+        fact.key: fact
+        for fact in kept
+        if fact.kind in CONTACT_KINDS
+        and fact.state is not FactState.REJECTED
+        and not fact.origins & FOUND_IN_TEXT
+    }

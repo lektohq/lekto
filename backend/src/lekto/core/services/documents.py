@@ -26,6 +26,7 @@ from lekto.core.domain.document_facts import (
     FactState,
     Holder,
     person_only,
+    read_identifiers,
     role_of,
 )
 from lekto.core.domain.documents import (
@@ -573,7 +574,8 @@ class DocumentService:
 
         def found() -> tuple[Facts, tuple[DocumentNumber, ...], tuple[DocumentNumber, ...]]:
             # All of them, also those rejected at a contact: a fact the list leaves out would
-            # show as one the sources do not find.
+            # show as one the sources do not find. One the language model read (or a person
+            # added) counts as the judge counts it: an identifier, to attach if no contact's.
             facts = facts_in(
                 text,
                 contacts,
@@ -582,6 +584,7 @@ class DocumentService:
                 places=True,
                 most=None,
                 rejected=True,
+                read=read_identifiers(stored.values()),
             )
             numbers = tuple(
                 DocumentNumber(fact, identifier_spans(text, fact.kind, fact.value))
