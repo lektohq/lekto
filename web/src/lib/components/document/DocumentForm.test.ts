@@ -321,7 +321,7 @@ describe('DocumentForm', () => {
 								},
 								{
 									value: null,
-									label: 'Stadtwerk Netz',
+									label: 'Muster Netz',
 									contradicted: false,
 									sources: [{ signal: 'signal_llm', names: false }]
 								}
@@ -356,6 +356,121 @@ describe('DocumentForm', () => {
 			within(card).getByRole('button', { name: m.candidate_pick({ name: 'Muster Bank' }) })
 		);
 		expect(selectedValue(select)).toBe(BANK);
+	});
+
+	describe('a name the model read that does not exist yet', () => {
+		const WATERWORKS = '0199a6c4-0000-7000-8000-0000000000d1';
+		const TICKET = '0199a6c4-0000-7000-8000-0000000000d2';
+		const proposed = (field: string, name: string) =>
+			check(field, {
+				outcome: 'uncertain',
+				confidence: 0.4,
+				reason: 'no value fits',
+				reasons:
+					field === 'contact'
+						? [{ code: 'contact_new_proposed', params: { sender: name } }]
+						: [{ code: 'type_new_proposed', params: { type: name } }],
+				new_name: name,
+				candidates: [
+					{
+						value: null,
+						label: name,
+						contradicted: false,
+						sources: [{ signal: 'signal_llm', names: false }]
+					}
+				]
+			});
+		const unknown = {
+			document: {},
+			open: [
+				{
+					node: 'judge',
+					outcome: 'uncertain',
+					reason: 'contact',
+					fields: [proposed('contact', 'Muster Netz'), proposed('document_type', 'Fahrkarte')]
+				}
+			],
+			nodes: []
+		} as unknown as Review;
+
+		it('is an offer to an admin: its dialog with the name, what it makes is chosen', async () => {
+			signIn('admin', { id: OWNER, username: 'admin' });
+			render(DocumentForm, props({ review: unknown }));
+			for (const [label, kind, name, id] of [
+				[m.field_contact(), 'contacts', 'Muster Netz', WATERWORKS],
+				[m.field_document_type(), 'document-types', 'Fahrkarte', TICKET]
+			] as const) {
+				const card = screen.getByRole('group', { name: label });
+				// The offer says it is new; the line that only told so is gone.
+				expect(within(card).queryByText(`${m.review_new_name()}:`)).toBeNull();
+				expect(within(card).queryByText(m.candidate_new())).toBeNull();
+				await userEvent.click(within(card).getByRole('button', { name: m.create_named({ name }) }));
+				expect(masterDataDialogs.nested).toMatchObject([{ kind, name }]);
+				masterDataDialogs.finish({ id, name } as Item);
+				const select = screen.getByRole('combobox', { name: label });
+				await waitFor(() => expect(selectedValue(select)).toBe(id));
+				// Shown by its name before the page's lookup holds it.
+				expect(select.textContent).toContain(name);
+				// The card takes it as what it is now: no offer to make it again, the reason says so.
+				expect(within(card).queryByRole('button', { name: m.create_named({ name }) })).toBeNull();
+				expect(within(card).getByRole('button', { name: m.candidate_pick({ name }) })).toBeTruthy();
+				expect(
+					within(card).getByText(
+						kind === 'contacts' ? m.review_made_contact({ name }) : m.review_made_type({ name })
+					)
+				).toBeTruthy();
+			}
+		});
+
+		it('takes a name made since like any other candidate, for everybody', async () => {
+			const since = lookupOf({
+				...lookup,
+				contacts: [...lookup.contacts, named(WATERWORKS, 'Muster Netz')]
+			});
+			render(DocumentForm, props({ review: unknown, lookup: since }));
+			const card = screen.getByRole('group', { name: m.field_contact() });
+			expect(within(card).queryByText(m.candidate_new())).toBeNull();
+			expect(within(card).queryByText(`${m.review_new_name()}:`)).toBeNull();
+			expect(within(card).getByText(m.review_made_contact({ name: 'Muster Netz' }))).toBeTruthy();
+			await userEvent.click(
+				within(card).getByRole('button', { name: m.candidate_pick({ name: 'Muster Netz' }) })
+			);
+			await waitFor(() =>
+				expect(selectedValue(screen.getByRole('combobox', { name: m.field_contact() }))).toBe(
+					WATERWORKS
+				)
+			);
+			// What the field holds now is marked among the candidates, with a word.
+			expect(within(card).getByText(m.candidate_held()).closest('li')?.textContent).toContain(
+				'Muster Netz'
+			);
+			// The type nobody made is still new.
+			const type = screen.getByRole('group', { name: m.field_document_type() });
+			expect(within(type).getByText(m.candidate_new())).toBeTruthy();
+		});
+
+		it('chooses nothing when the dialog closes without making it', async () => {
+			signIn('admin', { id: OWNER, username: 'admin' });
+			render(DocumentForm, props({ review: unknown }));
+			const select = screen.getByRole('combobox', { name: m.field_contact() });
+			const before = selectedValue(select);
+			await userEvent.click(
+				screen.getByRole('button', { name: m.create_named({ name: 'Muster Netz' }) })
+			);
+			masterDataDialogs.finish(null);
+			await waitFor(() => expect(masterDataDialogs.nested).toHaveLength(0));
+			expect(selectedValue(select)).toBe(before);
+		});
+
+		it('is only told to others, who may not make master data', () => {
+			render(DocumentForm, props({ review: unknown }));
+			const card = screen.getByRole('group', { name: m.field_contact() });
+			expect(within(card).getByText(m.candidate_new())).toBeTruthy();
+			expect(within(card).getByText(`${m.review_new_name()}:`)).toBeTruthy();
+			expect(
+				within(card).queryByRole('button', { name: m.create_named({ name: 'Muster Netz' }) })
+			).toBeNull();
+		});
 	});
 
 	it('tells where a green value comes from, and marks required fields', async () => {

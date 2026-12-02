@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
 	chosen,
 	disputed,
+	namedAs,
+	resolveNew,
 	sourceChips,
 	type Candidate,
 	type CandidateSource
@@ -16,9 +18,10 @@ describe('sourceChips', () => {
 		expect(sourceChips(source({ signal: 'signal_llm', names: true, quote: 'Stadtwerke' }))).toEqual(
 			[{ text: m.candidate_llm(), strong: true, quote: 'Stadtwerke', note: null, documents: [] }]
 		);
-		expect(sourceChips(source({ signal: 'signal_llm', score: 0.82 }))[0].text).toBe(
+		expect(sourceChips(source({ signal: 'signal_llm', score: 0.82 })).map((c) => c.text)).toEqual([
+			m.candidate_llm(),
 			m.candidate_llm_similar({ score: '82%' })
-		);
+		]);
 		expect(sourceChips(source({ signal: 'signal_classifier', score: 0.5 }))[0]).toMatchObject({
 			text: m.candidate_classifier({ score: '50%' }),
 			strong: false
@@ -30,14 +33,19 @@ describe('sourceChips', () => {
 		).toMatchObject({ text: m.candidate_neighbours({ votes: 2, found: 3 }), documents: ['d1'] });
 	});
 
-	it('tells the measured value and the threshold it names a value from', () => {
+	it('tells the measured value and the threshold it names a value from, a chip each', () => {
 		const model = sourceChips(
-			source({ signal: 'signal_llm', names: true, score: 1, threshold: 0.9 })
+			source({ signal: 'signal_llm', names: true, score: 1, threshold: 0.9, quote: 'Muster' })
 		);
-		expect(model[0]).toMatchObject({
-			text: m.candidate_llm_match({ score: '100%', threshold: '90%' }),
-			note: m.candidate_llm_note()
-		});
+		expect(model).toMatchObject([
+			{ text: m.candidate_llm(), quote: 'Muster', note: null, strong: true },
+			{
+				text: m.candidate_llm_match({ score: '100%', threshold: '90%' }),
+				quote: null,
+				note: m.candidate_llm_note(),
+				strong: true
+			}
+		]);
 		expect(
 			sourceChips(source({ signal: 'signal_classifier', score: 0.77, threshold: 0.8 }))[0]
 		).toMatchObject({
@@ -46,9 +54,18 @@ describe('sourceChips', () => {
 		});
 		expect(
 			sourceChips(
-				source({ signal: 'signal_neighbours', votes: 3, found: 5, similarity: 0.8776 })
-			)[0].text
-		).toBe(m.candidate_neighbours_similar({ votes: 3, found: 5, similarity: '0.88' }));
+				source({
+					signal: 'signal_neighbours',
+					votes: 3,
+					found: 5,
+					similarity: 0.8776,
+					documents: ['d1']
+				})
+			)
+		).toMatchObject([
+			{ text: m.candidate_neighbours({ votes: 3, found: 5 }), documents: ['d1'] },
+			{ text: m.candidate_similarity({ similarity: '0.88' }), documents: [] }
+		]);
 	});
 
 	it('gives facts in the text a chip each: they are evidence', () => {
@@ -87,5 +104,32 @@ describe('disputed', () => {
 		expect(disputed(candidate(true, named(true)))).toBe(true);
 		expect(disputed(candidate(true, named(false)))).toBe(false); // 29 %: only listed
 		expect(disputed(candidate(false, named(true)))).toBe(false);
+	});
+});
+
+describe('resolveNew', () => {
+	const known = [
+		{ value: 'c-1', label: 'Muster Bank' },
+		{ value: 'c-2', label: 'Muster Verkehrsbetriebe' }
+	];
+	const candidate = (value: string | null, label: string) =>
+		({ value, label, contradicted: false, sources: [] }) as Candidate;
+
+	it('takes a new name as the value named so by now, regardless of case and spaces', () => {
+		expect(namedAs(known, ' muster verkehrsbetriebe ')).toBe(known[1]);
+		expect(namedAs(known, 'Muster Versicherung')).toBeUndefined();
+		const resolved = resolveNew(
+			[
+				candidate('c-1', 'Muster Bank'),
+				candidate(null, 'MUSTER VERKEHRSBETRIEBE'),
+				candidate(null, 'Muster Versicherung')
+			],
+			known
+		);
+		expect(resolved.map((item) => [item.value, item.label])).toEqual([
+			['c-1', 'Muster Bank'],
+			['c-2', 'Muster Verkehrsbetriebe'],
+			[null, 'Muster Versicherung']
+		]);
 	});
 });

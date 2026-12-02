@@ -60,6 +60,8 @@
 	import FoldedGroup from '#lib/components/FoldedGroup.svelte';
 	import FilterDialog from '#lib/components/FilterDialog.svelte';
 	import FilterValues from '#lib/components/FilterValues.svelte';
+	import CandidateList from '#lib/components/document/CandidateList.svelte';
+	import type { Candidate } from '#lib/candidates.ts';
 	import FilterSearch from '#lib/components/FilterSearch.svelte';
 	import { NO_FILTERS, type Filters } from '#lib/filters.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
@@ -204,6 +206,29 @@
 		{ name: 'Garantieschein', icon: null, count: 3, contact: false }
 	];
 	// The values of a filter's dialog: most first, the one without documents folded.
+	// What the signals propose for an open field: a value that exists, one the language model
+	// read that does not exist yet.
+	const source = (signal: Candidate['sources'][number]['signal'], names: boolean) => ({
+		signal,
+		names,
+		named_in_text: false,
+		recipient: false
+	});
+	const CANDIDATES: Candidate[] = [
+		{
+			value: 'c1',
+			label: 'Muster Bank',
+			contradicted: false,
+			sources: [{ ...source('signal_neighbours', true), votes: 2, found: 3 }]
+		},
+		{
+			value: null,
+			label: 'Muster Verkehrsbetriebe',
+			contradicted: false,
+			sources: [source('signal_llm', false)]
+		}
+	];
+
 	const FILTER_VALUES = [
 		{
 			id: 'f1',
@@ -663,6 +688,21 @@
 				{@render filterValuesSample()}
 			</FilterDialog>
 		</Card.Root>
+		<div class="grid max-w-3xl gap-3 sm:grid-cols-2">
+			<!-- An admin is offered to make the new name; others read it as "neu". The value the
+			     field holds is marked. -->
+			<Card.Root size="sm" tone="open">
+				<CandidateList
+					candidates={CANDIDATES}
+					current="c1"
+					onpick={(value) => toast.info(String(value))}
+					oncreate={(name) => toast.info(name)}
+				/>
+			</Card.Root>
+			<Card.Root size="sm" tone="open">
+				<CandidateList candidates={CANDIDATES} onpick={(value) => toast.info(String(value))} />
+			</Card.Root>
+		</div>
 		<Card.Root as="ul" size="flush" class="max-w-3xl divide-y overflow-hidden">
 			{#each SAMPLE_ROWS as sample (sample.name)}
 				<MasterRow

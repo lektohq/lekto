@@ -358,6 +358,47 @@
 		return made ? { value: made.id, label: made.name } : null;
 	}
 
+	// What an admin made from a name a signal proposed ("„…“ anlegen …" among the candidates):
+	// its select and its card show it until the page's lookup, loaded again after the dialog saved,
+	// holds it.
+	let madeHere = $state<Record<'contacts' | 'document-types', SearchOption[]>>({
+		contacts: [],
+		'document-types': []
+	});
+
+	const withMade = (kind: 'contacts' | 'document-types', options: SearchOption[]) => [
+		...options,
+		...madeHere[kind].filter((made) => !options.some((option) => option.value === made.value))
+	];
+	// What the selects offer; a name the signals proposed as new that is one of them by now is
+	// that one in its card.
+	const contactOptions = $derived(
+		withMade(
+			'contacts',
+			lookup.contacts.map((entry) => ({
+				value: entry.id,
+				label: entry.name,
+				keywords: entry.aliases?.join(' ')
+			}))
+		)
+	);
+	const typeOptions = $derived(
+		withMade(
+			'document-types',
+			lookup.documentTypes.map((entry) => ({ value: entry.id, label: entry.name }))
+		)
+	);
+
+	/** Makes the contact or type a signal proposed by a name Lekto does not know yet, in its
+	 * dialog with the name filled in, and takes it for the field, as a click on a candidate does. */
+	async function createProposed(key: string, name: string) {
+		const kind = key === 'contact' ? 'contacts' : 'document-types';
+		const made = await createMasterData(kind, name);
+		if (!made) return;
+		madeHere = { ...madeHere, [kind]: [...madeHere[kind], made] };
+		take(key, made.value);
+	}
+
 	/** What differs from the stored document, in the form of the API (null removes a value). */
 	function buildPatch(): Patch {
 		const next: Patch = {};
@@ -784,6 +825,9 @@
 				onfocus={focus}
 				onjump={jump}
 				onpick={take}
+				oncreate={session.isAdmin ? createProposed : undefined}
+				known={contactOptions}
+				current={contact || null}
 			>
 				<div class="flex min-w-0 items-center gap-2">
 					{#if chosenContact}<ContactAvatar contact={chosenContact} size="md" />{/if}
@@ -792,11 +836,7 @@
 						title={m.picker_title_contact()}
 						value={contact}
 						disabled={!editable}
-						options={lookup.contacts.map((entry) => ({
-							value: entry.id,
-							label: entry.name,
-							keywords: entry.aliases?.join(' ')
-						}))}
+						options={contactOptions}
 						placeholder={m.value_unset()}
 						noneLabel={m.value_unset()}
 						searchLabel={session.isAdmin ? m.picker_search_create() : m.assignment_search()}
@@ -831,6 +871,7 @@
 					onfocus={focus}
 					onjump={jump}
 					onpick={take}
+					current={topic || null}
 				>
 					<!-- An admin creates a topic here, too; saving enables it at the contact. One the
 					     contact does not enable is offered to nobody. -->
@@ -868,6 +909,9 @@
 				onfocus={focus}
 				onjump={jump}
 				onpick={take}
+				oncreate={session.isAdmin ? createProposed : undefined}
+				known={typeOptions}
+				current={documentType || null}
 			>
 				<div class="flex min-w-0 items-center gap-2">
 					{#if chosenType?.icon}
@@ -880,7 +924,7 @@
 						title={m.picker_title_type()}
 						bind:value={documentType}
 						disabled={!editable}
-						options={lookup.documentTypes.map((entry) => ({ value: entry.id, label: entry.name }))}
+						options={typeOptions}
 						placeholder={m.value_unset()}
 						noneLabel={m.value_unset()}
 						searchLabel={session.isAdmin ? m.picker_search_create() : m.assignment_search()}

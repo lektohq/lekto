@@ -395,7 +395,10 @@ Tags and topics in their colours (`chipLook()`) are `TagChip`, drawn in the same
 (see [Closed tags](#closed-tags)) is a `TagChip` with `closed`, without its colour. The colours of the tags
 belong to the tags: a mark of another kind is a `Badge`. What a signal said about a value
 (`CandidateSources`, the options of `FilingBox`) is a `Chip size="sm"`: `selected` where it counts,
-`neutral` where the signal was not sure (Tobi, 09.11.2026). A count that is no state (the facts
+`neutral` where the signal was not sure (Tobi, 09.11.2026). A say with more than one measure is a
+chip per measure ("Sprachmodell", "Name passt 92 % (ab 85 %)"; "2 von 3 ähnlichen Dokumenten",
+"Ähnlichkeit bis 0,73"), never one joined by "·": a chip does not wrap, and that one was wider than
+a card on a phone (Tobi, 02.12.2026). A count that is no state (the facts
 of a document) is a text link, not a pill in a lane's tone. All chips
 are pills, topics included. The field a chip stands in names its kind. `TagChips`, `GroupChips`,
 `FacetChips` and `ChipInput` render `Chip` or `TagChip`; a chip of a contact carries its
@@ -1185,6 +1188,34 @@ each document once.
   titles (a tab of one group), the phone keeps the badge.
 - **Nothing is decided in the list:** no candidates to pick, no confirming many at once; the
   row opens the document (Tobi, 30.11.2026). "Als gesehen markieren" stays.
+
+### What the signals propose
+
+An open field of a document (its card in "Angaben") lists what the signals proposed
+(`CandidateList`), best first, each with what the signals said (`CandidateSources`). A value
+that exists is a link: a click takes it into the field. A name the language model read that
+Lekto does not know yet (a contact or a document type, `new_name` of the check) is, for an
+admin, the offer "„Muster Verkehrsbetriebe“ anlegen …" with a `Plus`, in the same link style: it
+opens the dialog of its kind over the document with the name filled in
+(`masterDataDialogs.create`, as `CreateOffer` in a picker), and what the dialog makes is chosen
+in the field, as a click on a candidate; the document is confirmed as always. Closing the
+dialog without making changes nothing. The line "Gibt es noch nicht: …" is then left out, the
+offer says it already. Others, who may not make master data, see the name with "neu" and that
+line (Tobi, 01.12.2026).
+
+The check knows such a name only as a name, and it is not judged again when someone makes it.
+A proposed name that is a contact or type by now (made from the offer, or elsewhere since; names
+compared regardless of case and surrounding spaces, as the API compares them) is that one in the
+card, for everybody: a link like any candidate, no offer to make it again, no "neu" and no
+"Gibt es noch nicht". The reason that called it new ("„…“ ist kein Kontakt …", "ein neuer Typ
+„…“ wird vorgeschlagen") reads "„Muster Verkehrsbetriebe“ ist jetzt ein Kontakt" (or "… ein
+Dokumenttyp") instead (Tobi, 02.12.2026).
+
+The candidate the field holds now (taken from the list, made from the offer, chosen in the select
+or the check's own value) has the chosen look of a list row (`bg-panel`, `border-primary`; the
+others a transparent border, so nothing shifts) and says so with `Check` and "ausgewählt" in
+`brand` after its name: it is what the select below holds and what confirming saves (Tobi,
+02.12.2026; not "im Feld", which nobody read as that).
 
 ### Closed tags
 
