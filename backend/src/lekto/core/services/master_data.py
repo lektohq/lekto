@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from uuid import UUID
 
 from lekto.core.domain.changes import UNSET, Unset
+from lekto.core.domain.classification import CONTACT, DOCUMENT_TYPE
 from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.errors import (
     ConflictError,
@@ -40,7 +41,7 @@ from lekto.core.domain.rules_json import definition_to_json
 from lekto.core.domain.sorting import sort_key
 from lekto.core.domain.templates import rename_field_key, unknown_values
 from lekto.core.domain.templates import uses_field as field_used
-from lekto.core.domain.validation import one_line
+from lekto.core.domain.validation import name_key, one_line
 from lekto.core.domain.webhooks import BodyFormat, Webhook
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.object_store import ObjectStore
@@ -55,6 +56,7 @@ from lekto.core.services._access import (
 )
 from lekto.core.services._identifiers import as_seen, claim_identifiers, member_spaces
 from lekto.core.services._jobs import LEASE, JobRunner
+from lekto.core.services._rejudge import queue_rejudge
 from lekto.core.services._tags import tag_tree
 
 # A rename queues the indexing service's refresh job; the worker runs it through that service.
@@ -165,10 +167,14 @@ class MasterDataService:
         identifiers: Collection[Identifier] = (),
         group_ids: Collection[TagId] = (),
         topic_ids: Collection[TagId] = (),
+        *,
+        spared: DocumentId | None = None,
     ) -> Contact:
         """`identifiers`: entered by hand, each pointing to one of `topic_ids` or none;
         `group_ids`: contact groups; `topic_ids`: the topics it enables (see
-        `change_contact`)."""
+        `change_contact`). The documents waiting for a person that proposed one of its names
+        are judged again (`_rejudge`), except `spared`: the document it was made from, which
+        the person reviewing it decides."""
         item = Contact.create(name=name, now=self._now(), aliases=aliases)
 
         async def check(uow: UnitOfWork) -> None:
@@ -177,9 +183,11 @@ class MasterDataService:
             item.set_identifiers(identifiers)
             await _check_contact(uow, item)
 
-        return await self._create(
-            actor, _contacts, item, check, after=lambda uow: self._logo_for(uow, item, ())
-        )
+        async def after(uow: UnitOfWork) -> None:
+            await self._logo_for(uow, item, ())
+            await queue_rejudge(uow, CONTACT, item.id, item.names(), self._now(), spared=spared)
+
+        return await self._create(actor, _contacts, item, check, after=after)
 
     async def change_contact(
         self,
@@ -205,11 +213,14 @@ class MasterDataService:
         identifier points to one of the topics the contact enables after the change, or to
         none (ValidationError otherwise). A new domain entered (a learned one taken over too)
         for a contact without a logo, or with a fetched one, queues fetching it, with fetching
-        on."""
+        on. A name or alias it did not have makes the documents waiting for a person that
+        proposed one of its names be judged again (`_rejudge`)."""
         known: list[str] = []
+        named: set[str] = set()
 
         def change(item: Contact) -> None:
             known.extend(item.domains)
+            named.update(name_key(own) for own in item.names())
             if name is not None:
                 item.rename(name)
             if aliases is not None:
@@ -232,13 +243,18 @@ class MasterDataService:
                 item.set_identifiers(entered, rejected_identifiers)
             await _check_contact(uow, item, names=name is not None or aliases is not None)
 
+        async def after(uow: UnitOfWork, item: Contact) -> None:
+            await self._logo_for(uow, item, known)
+            new = [own for own in item.names() if name_key(own) not in named]
+            await queue_rejudge(uow, CONTACT, item.id, new, self._now())
+
         return await self._change(
             actor,
             _contacts,
             id,
             change,
             check=check,
-            after=lambda uow, item: self._logo_for(uow, item, known),
+            after=after,
             index_as=RefreshKind.CONTACT,
             indexed=lambda item: (item.name, item.group_ids),
             # A document that gets a topic meanwhile is seen, or sees it gone.
@@ -317,6 +333,8 @@ class MasterDataService:
         icon: str | None = None,
         fields: Mapping[FieldId, bool] | None = None,
         relation_target: bool = False,
+        *,
+        spared: DocumentId | None = None,
     ) -> DocumentType:
         """`fields`: the fields that belong to it besides the global ones, each required (True)
         or optional, as `assign_fields` sets them, in the same transaction (issue #73: all or
@@ -324,7 +342,9 @@ class MasterDataService:
         fields; it is carried out by a rule of the type (`rules.title_rule`). `group_ids`: type
         groups (tags of scope `document_type`). `icon`: the name of a Lucide icon.
         `relation_target`: documents refer to those of the type by a contract or customer
-        number (`DocumentType.relation_target`)."""
+        number (`DocumentType.relation_target`). The documents waiting for a person that
+        proposed its name are judged again (`_rejudge`), except `spared` (as
+        `create_contact`)."""
         item = DocumentType.create(
             name=name,
             now=self._now(),
@@ -343,6 +363,9 @@ class MasterDataService:
                 await self._fit_fields(uow, item, fields)
             await self._check_title_pattern(uow, item)
             await self._keep_title_rule(uow, actor, item)
+            await queue_rejudge(
+                uow, DOCUMENT_TYPE, item.id, [item.name], self._now(), spared=spared
+            )
 
         return await self._create(actor, _document_types, item, check, after=after)
 
@@ -361,10 +384,13 @@ class MasterDataService:
         """`None` (name, groups, relation target) or UNSET (description, title pattern, icon)
         leaves it as it is; None removes a description, pattern or icon. A pattern's fields
         must apply to the type. `group_ids` replaces the type groups (tags of scope
-        `document_type`)."""
+        `document_type`). A new name makes the documents waiting for a person that proposed it
+        be judged again (`_rejudge`)."""
+        renamed: list[bool] = []
 
         def change(item: DocumentType) -> None:
             if name is not None:
+                renamed.append(name_key(name) != name_key(item.name))
                 item.rename(name)
             if not isinstance(description, Unset):
                 item.describe(description)
@@ -381,13 +407,18 @@ class MasterDataService:
             if not isinstance(title_pattern, Unset):
                 await self._check_title_pattern(uow, item)
 
+        async def after(uow: UnitOfWork, item: DocumentType) -> None:
+            await self._keep_title_rule(uow, actor, item)
+            if any(renamed):
+                await queue_rejudge(uow, DOCUMENT_TYPE, item.id, [item.name], self._now())
+
         return await self._change(
             actor,
             _document_types,
             id,
             change,
             check=check,
-            after=lambda uow, item: self._keep_title_rule(uow, actor, item),
+            after=after,
             index_as=RefreshKind.DOCUMENT_TYPE,
             indexed=lambda item: (item.name, item.group_ids),
         )
