@@ -45,14 +45,29 @@ test('a webhook is created, tested, changed and deleted', async ({ page }) => {
 	await page.getByRole('link', { name: 'New webhook' }).first().click();
 	await page.waitForURL('**/ui/webhooks/new');
 	await expect(page.getByRole('heading', { name: 'New webhook', level: 1 })).toBeVisible();
+	// "Create" stays enabled: sent incomplete, it creates nothing and marks what is missing
+	// (web/DESIGN.md, "Saving and leaving").
 	const create = page.getByRole('button', { name: 'Create', exact: true });
-	await expect(create).toBeDisabled();
-	await page.getByRole('textbox', { name: 'Name', exact: true }).fill(NAME);
-	await page.getByRole('textbox', { name: 'Target URL' }).fill('http://127.0.0.1:9/hook');
+	const name = page.getByRole('textbox', { name: 'Name', exact: true });
+	const target = page.getByRole('textbox', { name: 'Target URL' });
+	await create.click();
+	await expect(page.getByText('Please check the marked fields.')).toBeVisible();
+	await expect(name).toHaveAttribute('aria-invalid', 'true');
+	await expect(target).toHaveAttribute('aria-invalid', 'true');
+	await expect(page).toHaveURL(/\/ui\/webhooks\/new$/);
+	await name.fill(NAME);
+	await target.fill('http://127.0.0.1:9/hook');
+	await expect(name).not.toHaveAttribute('aria-invalid');
+	// A new header needs a value.
 	await page.getByRole('button', { name: 'Add header' }).click();
 	await page.getByLabel('Header name').fill('Authorization');
-	await expect(create).toBeDisabled();
-	await page.getByLabel('Header value').fill('Bearer t0ken');
+	const value = page.getByLabel('Header value');
+	await expect(value).toHaveAttribute('aria-invalid', 'true');
+	await create.click();
+	await expect(page.getByText('Please check the marked fields.')).toBeVisible();
+	await expect(page).toHaveURL(/\/ui\/webhooks\/new$/);
+	await value.fill('Bearer t0ken');
+	await expect(value).not.toHaveAttribute('aria-invalid');
 	await create.click();
 	await expect(page.getByTestId('secret')).toContainText('whsec_');
 	await page.getByRole('button', { name: 'I have stored it' }).click();
@@ -81,7 +96,7 @@ test('a webhook is created, tested, changed and deleted', async ({ page }) => {
 	await expect(page.getByRole('heading', { name: `Edit ${NAME}`, level: 1 })).toBeVisible();
 	await expect(page.getByLabel('Header value')).toHaveAttribute('placeholder', 'unchanged');
 	await page.getByRole('textbox', { name: 'Name', exact: true }).fill(`${NAME} v2`);
-	await page.getByRole('checkbox', { name: 'Sign requests' }).uncheck();
+	await page.getByRole('switch', { name: 'Sign requests' }).uncheck();
 	await page.getByRole('button', { name: 'Save', exact: true }).click();
 	await page.waitForURL(url);
 	await expect(page.getByRole('heading', { name: `${NAME} v2`, level: 1 })).toBeVisible();
