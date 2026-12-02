@@ -96,9 +96,22 @@ def handlers(html: str) -> list[str]:
     return [match.group(0) for match in _HANDLER.finditer(html)]
 
 
+# Kept for a year: the fonts (a changed font gets a new file name, as on lekto.dev) and the theme's
+# scripts and stylesheets, whose names carry their hash. lekto.css has none and is checked again.
+_IMMUTABLE = (
+    "/assets/fonts/*",
+    "/assets/javascripts/*",
+    "/assets/stylesheets/modern/*",
+    "/assets/stylesheets/classic/*",
+)
+
+
 def headers(hashes: list[str]) -> str:
-    """The `_headers` file for every path of the site."""
+    """The `_headers` file: the policy and more for every path, the cache for the fixed assets."""
     policy = "; ".join(_POLICY).format(hashes=" ".join(sorted(set(hashes))))
+    cache = "".join(
+        f"\n{path}\n  Cache-Control: public, max-age=31536000, immutable\n" for path in _IMMUTABLE
+    )
     return (
         "/*\n"
         f"  Content-Security-Policy: {policy}\n"
@@ -106,6 +119,7 @@ def headers(hashes: list[str]) -> str:
         "  X-Content-Type-Options: nosniff\n"
         "  Permissions-Policy: camera=(), microphone=(), geolocation=()\n"
         "  Cross-Origin-Opener-Policy: same-origin\n"
+        f"{cache}"
     )
 
 

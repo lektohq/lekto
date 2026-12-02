@@ -63,6 +63,11 @@ class DocsHeadersTest(unittest.TestCase):
         self.assertIn("default-src 'none'", policy)
         self.assertIn("connect-src 'self'", policy)
 
+    def test_keeps_the_fonts_and_the_hashed_assets_for_a_year(self) -> None:
+        text = headers([])
+        self.assertIn("/assets/fonts/*\n  Cache-Control: public, max-age=31536000, immutable", text)
+        self.assertNotIn("/assets/stylesheets/*\n", text)
+
     def test_writes_the_headers_into_the_site(self) -> None:
         with tempfile.TemporaryDirectory() as folder:
             site = Path(folder)

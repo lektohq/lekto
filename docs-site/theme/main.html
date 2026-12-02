@@ -1,0 +1,7 @@
+{#- The fonts load with the page, before the stylesheet asks for them, so the text does not switch
+    from a fallback to Geist after the first paint (lekto.dev does the same). -#}
+{% extends "base.html" %}
+{% block extrahead %}
+  <link rel="preload" href="{{ 'assets/fonts/Geist-Variable.woff2' | url }}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{{ 'assets/fonts/GeistMono-Variable.woff2' | url }}" as="font" type="font/woff2" crossorigin>
+{% endblock %}
