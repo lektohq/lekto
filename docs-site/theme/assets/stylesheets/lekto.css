@@ -1,6 +1,6 @@
-/* The docs in lekto.dev's look: its paper and petrol colours (lekto.dev assets/css/main.css,
-   which follows web/src/app.css), Geist, the owl. Light and dark follow the system
-   (zensical.toml, palette). */
+/* The docs in lekto.dev's look: its paper and petrol colours, Geist, the owl, its header, navigation,
+   buttons and footer (lekto.dev assets/css/main.css, which follows web/src/app.css). Light and dark
+   follow the system (zensical.toml, palette). */
 
 @font-face {
   font-family: "Geist"; src: url("../fonts/Geist-Variable.woff2") format("woff2");
@@ -20,6 +20,7 @@
 :root, [data-md-color-scheme="default"] {
   --lekto-bg: #fafaf8;
   --lekto-bg-soft: #f4f3ef;
+  --lekto-card: #ffffff;
   --lekto-fg: #1b1a17;
   --lekto-muted: #5f5c55;
   --lekto-faint: #8c887f;
@@ -47,6 +48,7 @@
 [data-md-color-scheme="slate"] {
   --lekto-bg: #111413;
   --lekto-bg-soft: #151918;
+  --lekto-card: #181c1b;
   --lekto-fg: #ebeae6;
   --lekto-muted: #a2a8a5;
   --lekto-faint: #7a817e;
@@ -113,15 +115,87 @@
   --owl-ink: var(--lekto-bg);
 }
 
-/* The owl and the name, as in lekto.dev's header and footer. */
-.md-logo .lekto-owl, .lekto-footer-brand .lekto-owl { color: var(--lekto-brand); }
-.md-header__button.md-logo .lekto-owl { width: 1.5rem; height: 1.5rem; }
-.md-header__topic:first-child { font-family: var(--md-code-font); font-weight: 500; letter-spacing: -.01em; }
+/* ── Width: lekto.dev's 20px on each side; 100px wider than its 1180px column, so the wide tables of
+   the configuration keep room between the two sidebars. ── */
+.md-grid { max-width: 1280px; }
+.md-header__inner, .md-main__inner, .md-footer-meta__inner, .md-footer__inner {
+  padding-inline: max(20px, env(safe-area-inset-left, 0px)) max(20px, env(safe-area-inset-right, 0px));
+}
 
-.md-copyright { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.6rem; width: 100%; color: var(--lekto-muted); }
-.lekto-footer-brand { display: inline-flex; align-items: center; gap: .5rem; font-family: var(--md-code-font); font-weight: 500; color: var(--lekto-fg); }
-.lekto-footer-brand .lekto-owl { width: 1.2rem; height: 1.2rem; }
-.lekto-footer-links { display: flex; flex-wrap: wrap; gap: 1rem; margin-inline-start: auto; }
-.lekto-footer-links a { color: var(--lekto-muted); text-decoration: none; }
-.lekto-footer-links a:hover { color: var(--lekto-brand); }
+/* ── Header: lekto.dev's .top (64px, paper with a blur, a line below). ── */
+.md-header {
+  background: color-mix(in srgb, var(--lekto-bg) 82%, transparent);
+  -webkit-backdrop-filter: saturate(1.4) blur(14px); backdrop-filter: saturate(1.4) blur(14px);
+  color: var(--lekto-fg);
+  box-shadow: none; border-bottom: 1px solid var(--lekto-border);
+}
+.md-header__inner { height: 64px; gap: 8px; }
+.md-header__button { margin: 0; }
+/* The owl and "lekto", on every width; the menu stands before them on a phone. */
+.md-header__button.md-logo {
+  display: inline-flex; align-items: center; gap: 10px; padding: 0;
+  color: var(--lekto-fg); text-decoration: none;
+}
+.md-header__button.md-logo svg.lekto-owl { width: 30px; height: 30px; color: var(--lekto-brand); fill: currentColor; }
+.lekto-wordmark { font-family: var(--md-code-font-family); font-weight: 500; font-size: 19px; letter-spacing: -.01em; }
+.md-header__button[for="__drawer"] { order: -1; }
+/* The page's title is in the page; the space between grows. */
+.md-header__title { visibility: hidden; }
+/* The drawer on a phone names the site itself. */
+.md-nav__title .lekto-wordmark { display: none; }
+.md-nav__title .md-logo svg.lekto-owl { color: var(--lekto-brand); }
+
+/* ── Search field: lekto.dev's buttons (38px, a line, 12px corners, a card). ── */
+.md-search__button {
+  height: 38px; border: 1px solid var(--lekto-border); border-radius: 12px;
+  background-color: var(--lekto-card); color: var(--lekto-muted);
+  font-family: var(--md-text-font-family); font-size: 14px;
+  transition: border-color .15s;
+}
+.md-search__button:hover, .md-search__button:focus-visible { border-color: var(--lekto-brand); background-color: var(--lekto-card); }
+
+/* ── The repository beside it: its name, release, stars and forks in lekto.dev's count style. ── */
+.md-header__source { margin-inline-start: 8px; }
+.md-source { color: var(--lekto-fg); font-size: 14px; }
+.md-source:hover { color: var(--lekto-brand); opacity: 1; }
+.md-source__repository { font-weight: 500; }
+.md-source__facts { font-family: var(--md-code-font-family); font-size: 12px; color: var(--lekto-muted); opacity: 1; }
+
+/* ── Navigation: lekto.dev's links (muted, grey when picked or pointed at). ── */
+.md-nav { font-size: 14.5px; }
+.md-nav__link { color: var(--lekto-muted); }
+.md-nav--primary .md-nav__link { border-radius: 999px; }
+.md-nav__link:hover, .md-nav__link:focus-visible { color: var(--lekto-fg); }
+.md-nav--primary .md-nav__link:hover { background: var(--lekto-bg-soft); }
+.md-nav__item .md-nav__link--active,
+.md-nav--primary .md-nav__item .md-nav__link--active {
+  color: var(--lekto-fg); background: var(--lekto-bg-soft); font-weight: 500;
+}
+.md-nav--secondary .md-nav__item .md-nav__link--active { background: none; }
+/* On this page: a level below a heading stands indented. */
+.md-nav--secondary .md-nav__list .md-nav__list { padding-inline-start: 12px; }
+
+/* ── Text: lekto.dev's headings. ── */
+.md-typeset h1, .md-typeset h2, .md-typeset h3 { font-weight: 650; letter-spacing: -.025em; text-wrap: balance; }
+/* A name in a table breaks where it has room to, not inside a word (LEKTO_WEBHOOKS_PER_USER);
+   a table too wide for the column scrolls. */
+.md-typeset table:not([class]) code { word-break: normal; overflow-wrap: normal; }
+
+/* ── Footer: lekto.dev's (a line above, 40px each way, 14px, the links on the right). ── */
+.md-footer { background: var(--lekto-bg); color: var(--lekto-fg); }
+.md-footer__link { color: var(--lekto-fg); }
 .md-footer-meta { background: var(--lekto-bg); border-top: 1px solid var(--lekto-border); }
+.md-footer-meta__inner { display: block; }
+.md-copyright {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 20px 32px;
+  width: auto; margin: 0; padding-block: 40px;
+  font-size: 14px; line-height: 1.6; color: var(--lekto-muted);
+}
+.lekto-footer-brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; }
+.lekto-footer-brand svg.lekto-owl { width: 24px; height: 24px; color: var(--lekto-brand); }
+.lekto-footer-brand .lekto-wordmark { font-size: 16px; }
+.lekto-footer-links { display: flex; flex-wrap: wrap; gap: 20px; margin-inline-start: auto; }
+html .md-footer-meta.md-typeset .md-copyright a { text-decoration: none; transition: color .15s; }
+html .md-footer-meta.md-typeset .md-copyright a:not(:focus, :hover) { color: var(--lekto-muted); }
+html .md-footer-meta.md-typeset .md-copyright a.lekto-footer-brand:not(:focus, :hover) { color: var(--lekto-fg); }
+html .md-footer-meta.md-typeset .md-copyright a:hover { color: var(--lekto-brand); }
