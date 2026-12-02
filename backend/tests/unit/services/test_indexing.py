@@ -34,6 +34,7 @@ from lekto.core.domain.pipeline import Lane, Node, Outcome
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.search import LAYOUT, EmbeddingStamp, IndexDocument
 from lekto.core.domain.users import Role
+from lekto.core.services._rejudge import REJUDGE_JOB
 from lekto.core.services.classification.signals import FactsSignal
 from lekto.core.services.fact_decisions import FactAction, FactDecision
 from lekto.core.services.indexing import (
@@ -208,8 +209,11 @@ async def test_renaming_master_data_updates_the_documents_that_carry_it(setup: S
 
     await setup.master_data.change_contact(Actor(admin.id), contact.id, name="Energie AG")
     await setup.master_data.change_tag(Actor(admin.id), tag.id, name="Strom")
+    # Beside judging again what proposed the new name (`services._rejudge`).
     assert sorted(
-        job.kind for job in setup.world.database.jobs.values() if job.status.is_active
+        job.kind
+        for job in setup.world.database.jobs.values()
+        if job.status.is_active and job.kind != REJUDGE_JOB
     ) == [
         REFRESH_JOB,
         REFRESH_JOB,
@@ -343,7 +347,8 @@ async def test_renaming_queues_nothing_without_a_search_index(world: World) -> N
     admin = await world.user(role=Role.ADMIN)
     contact = await world.master_data.create_contact(Actor(admin.id), "Stadtwerke")
     await world.master_data.change_contact(Actor(admin.id), contact.id, name="Energie AG")
-    assert not world.database.jobs
+    # Only judging again what proposed the names (`services._rejudge`).
+    assert {job.kind for job in world.database.jobs.values()} == {REJUDGE_JOB}
 
 
 async def test_a_change_without_new_text_keeps_the_vectors(setup: Setup) -> None:

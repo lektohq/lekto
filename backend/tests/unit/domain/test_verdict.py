@@ -403,6 +403,24 @@ def test_a_new_type_is_proposed() -> None:
     assert check.reason == "no document type fits; a new type 'Sammelbestätigung' is proposed"
 
 
+def test_a_type_proposed_as_new_that_exists_by_now_is_the_one_the_model_names() -> None:
+    """Made since the model answered (`services._rejudge`): no longer new, and green while no
+    other signal knows it (a new value's cold start)."""
+    made = DocumentType.create(name="Sammelbestätigung", now=NOW)
+    signals = Signals(model=model(new_document_type=" sammelbestätigung"))
+    check = judge_type(signals, [*TYPES, made])
+    assert (check.outcome, check.value, check.new_name) == (Outcome.OK, str(made.id), None)
+    assert [(item.value, item.label) for item in check.candidates] == [
+        (str(made.id), "Sammelbestätigung")
+    ]
+    # A type from the list comes first; the one proposed as new is listed while it is new.
+    both = Signals(model=model(document_type="Rechnung", new_document_type="Sammelbestätigung"))
+    before, after = judge_type(both, TYPES), judge_type(both, [*TYPES, made])
+    assert before.value == after.value == str(INVOICE.id)
+    assert [item.label for item in before.candidates] == ["Rechnung", "Sammelbestätigung"]
+    assert [item.label for item in after.candidates] == ["Rechnung"]
+
+
 # --- tags -------------------------------------------------------------------------------------
 
 

@@ -224,6 +224,19 @@ ContactTopics = Annotated[
 ]
 
 
+FromDocument = Annotated[
+    UUID | None,
+    Field(
+        description=(
+            "The document it is made from, in its review: the documents waiting for a person "
+            "that proposed its name are judged again (the worker processes them again from the "
+            "judge, without asking the language model), except this one, which the person "
+            "reviewing it decides."
+        ),
+    ),
+]
+
+
 class ContactCreate(NameIn):
     model_config = ConfigDict(
         json_schema_extra={"examples": [{"name": "ACME Energy", "aliases": ["ACME Strom"]}]},
@@ -233,6 +246,7 @@ class ContactCreate(NameIn):
     identifiers: Identifiers = Field(default_factory=list)
     group_ids: ContactGroups = Field(default_factory=list)
     topic_ids: ContactTopics = Field(default_factory=list)
+    from_document_id: FromDocument = None
 
 
 class ContactPatch(RequestBody):
@@ -369,6 +383,7 @@ class DocumentTypeCreate(NameIn):
         description="The fields of the type besides the global ones, each once, required or "
         "optional: set with it in one transaction (as `PUT /document-types/{id}/fields`).",
     )
+    from_document_id: FromDocument = None
 
     @field_validator("fields")
     @classmethod

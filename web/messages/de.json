@@ -471,6 +471,7 @@
 	"job_kind_pipeline_reparse": "Text neu lesen",
 	"job_kind_pipeline_facts": "Fakten lesen",
 	"job_kind_pipeline_relate": "Bezüge finden",
+	"job_kind_pipeline_rejudge": "Vorgeschlagene Namen neu bewerten",
 	"job_kind_search_index": "Suchindex",
 	"job_kind_search_refresh": "Suchindex nach Umbenennung",
 	"job_kind_search_reconcile": "Suchindex abgleichen",

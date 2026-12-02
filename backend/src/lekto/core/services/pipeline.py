@@ -4,14 +4,20 @@ import asyncio
 import copy
 import hashlib
 import logging
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
 from lekto.core.domain import media_types
-from lekto.core.domain.classification import CLASSIFIER_LABELS, SPACE, nothing_recognised
+from lekto.core.domain.classification import (
+    CLASSIFIER_LABELS,
+    CONTACT,
+    SPACE,
+    CheckField,
+    nothing_recognised,
+)
 from lekto.core.domain.documents import (
     MAX_TITLE,
     Channel,
@@ -34,7 +40,7 @@ from lekto.core.domain.errors import (
 from lekto.core.domain.events import DocumentUpdated
 from lekto.core.domain.first_runs import FACTS, Decision
 from lekto.core.domain.identity import ViaToken
-from lekto.core.domain.ids import DocumentId, SpaceId, TagId, UserId
+from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, SpaceId, TagId, UserId
 from lekto.core.domain.imports import IMPORTED, ImportedMetadata
 from lekto.core.domain.inbox import Confirmation
 from lekto.core.domain.jobs import Job, RetryPolicy
@@ -71,6 +77,7 @@ from lekto.core.domain.versions import VersionKind
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.ocr import VisionModel
+from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import (
     access_to,
@@ -98,6 +105,7 @@ from lekto.core.services._jobs import (
 )
 from lekto.core.services._moves import move_target
 from lekto.core.services._pages import document_pages
+from lekto.core.services._rejudge import REJUDGE_JOB, RejudgeJob, names_it, queue_rejudge
 from lekto.core.services.documents import DocumentView
 from lekto.core.services.inbox import (
     LEARNED_ALIAS,
@@ -131,6 +139,9 @@ of the node `parse`."""
 FACTS_JOB = "pipeline.facts"
 """Job kind of reading a document's facts outside processing (`read-facts`): the codes on its
 pages and the identifiers it shows; payload: document id. Processing and log stay as they are."""
+WAITING = DocumentFilter(lanes=frozenset({Lane.YELLOW, Lane.RED}), confirmed=False)
+"""The documents that may wait for a person to decide what the judge proposed (`_rejudge`):
+yellow or red, their metadata nobody's yet."""
 
 
 class DeferredResult(Protocol):
@@ -266,6 +277,7 @@ class PipelineService:
         REPARSE_JOB,
         FACTS_JOB,
         RELATE_JOB,
+        REJUDGE_JOB,
     )
     """The kinds of jobs `run_next_job` runs."""
 
@@ -791,6 +803,8 @@ class PipelineService:
                 and await learn_alias(uow, *learned, threshold=self._suggest_contact) is not None
             ):
                 chosen[LEARNED_ALIAS] = {"contact_id": str(learned[0]), "alias": learned[1]}
+                # Others waiting may have proposed that name (`_rejudge`).
+                await queue_rejudge(uow, CONTACT, learned[0], [learned[1]], now)
             result = replace(result, output={**result.output, **person, **chosen})
             await self._log(uow, id, Node.APPLY_RULES, run, result, now, now)
             access = document_access(user, document, source if target is None else target)
@@ -956,6 +970,9 @@ class PipelineService:
         if job.kind == RELATE_JOB:
             await self._relate_aside(job)
             return
+        if job.kind == REJUDGE_JOB:
+            await self._rejudge(job)
+            return
         try:
             target = NodeJob.from_json(job.payload)
         except (KeyError, TypeError, ValueError) as error:
@@ -1107,6 +1124,77 @@ class PipelineService:
             await self._jobs.storing(job, store)
         except Exception as error:
             await self._failed_aside(job, "finding the relations failed", document_id, error)
+
+    async def _rejudge(self, job: Job) -> None:
+        """Judge again the documents waiting for a person whose open check proposed one of the
+        job's names that its contact or type still carries (`_rejudge.REJUDGE_JOB`), each in a
+        transaction of its own; the job reports how many. One that is gone has nothing to judge
+        again. An attempt that raises runs again later, like a node; what it judged again
+        meanwhile is not waiting any more."""
+        try:
+            target = RejudgeJob.from_json(job.payload)
+        except (KeyError, TypeError, ValueError) as error:
+            await self._jobs.invalid(job, error)
+            return
+        again = 0
+        try:
+            names = target.still(await self._names_of(target))
+            if names:
+                async for page in document_pages(self._uow, WAITING):
+                    for document in page:
+                        if document.id != target.spared and await self._judge_again(
+                            document.id, target.field, names
+                        ):
+                            again += 1
+        except Exception as error:
+            await self._jobs.failed(
+                job, error, self._retry, "judging again failed", id=str(target.id)
+            )
+            return
+        await self._jobs.end(job, result={"judged_again": again})
+
+    async def _names_of(self, target: RejudgeJob) -> list[str]:
+        """The names the contact or type of `target` carries; none if it is gone."""
+        async with self._uow() as uow:
+            if target.field == CONTACT:
+                contact = await uow.contacts.find(ContactId(target.id))
+                return [] if contact is None else contact.names()
+            kind = await uow.document_types.find(DocumentTypeId(target.id))
+            return [] if kind is None else [kind.name]
+
+    async def _judge_again(self, id: DocumentId, field: CheckField, names: Sequence[str]) -> bool:
+        """Process the document again from the judge if it still waits for a person (its
+        metadata nobody's, not being processed) and its open check of `field` proposed one of
+        `names` as new (`_rejudge.names_it`); whether it was."""
+
+        async def attempt() -> bool:
+            async with self._uow() as uow:
+                document = await uow.documents.find(id)
+                if document is None or document.confirmed_at is not None:
+                    return False
+                if document.processing.status not in (
+                    ProcessingStatus.REVIEW,
+                    ProcessingStatus.FAILED,
+                ):
+                    return False
+                log = await uow.processing_log.list_for(id)
+                proposed = any(
+                    check.field == field
+                    and names_it(check, names, suggest_contact=self._suggest_contact)
+                    for item in open_nodes(document, log)
+                    if item.node is Node.JUDGE
+                    for check in item.fields
+                )
+                if not proposed:
+                    return False
+                try:
+                    document.reprocess_from(Node.JUDGE, self._clock.now())
+                except InvalidTransitionError:
+                    return False
+                await self._restart(uow, document)
+                return True
+
+        return await retrying(attempt, attempts=STORE_ATTEMPTS, backoff=True)
 
     async def request_relations(self) -> int:
         """Queue finding the relations of every document that is not being processed (the

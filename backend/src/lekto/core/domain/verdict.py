@@ -561,8 +561,12 @@ def judge_type(
     names = {kind.id: kind for kind in types}
     model = signals.model
     proposed = model.document_type if model else None
-    by_model = _by_name(types, proposed) if proposed else None
-    new = (model.new_document_type if model else None) or (
+    named_new = model.new_document_type if model else None
+    # A type the model proposed as new that exists by now (made since it answered,
+    # `services._rejudge`) is the one it names.
+    made_since = _by_name(types, named_new) if named_new else None
+    by_model = (_by_name(types, proposed) if proposed else None) or made_since
+    new = (named_new if made_since is None else None) or (
         proposed if proposed and by_model is None else None
     )
     classifier = signals.classifier
