@@ -3,7 +3,9 @@
     python3 .github/scripts/docs_headers.py site
 
 Cloudflare serves the built site (`zensical build`) as static assets and sends the headers of
-`_headers`. The Content Security Policy allows only the site's own resources. Zensical writes a
+`_headers`. The Content Security Policy allows only the site's own resources, and the GitHub API
+for the repository's release, stars and forks, which the theme's script asks for beside the search
+(Tobi's choice; `repo_url` in zensical.toml). Zensical writes a
 few small scripts into every page (the scope of its storage, the colour scheme); the policy allows
 exactly those by their hash, nothing else inline. Inline styles are allowed, as on lekto.dev: the
 theme's script sets some. Exits 1, before anything is written, when a page or a stylesheet loads
@@ -51,7 +53,7 @@ _POLICY = (
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
     "font-src 'self'",
-    "connect-src 'self'",
+    "connect-src 'self' https://api.github.com",
     "worker-src 'self'",
     "manifest-src 'self'",
     "base-uri 'self'",
@@ -96,9 +98,22 @@ def handlers(html: str) -> list[str]:
     return [match.group(0) for match in _HANDLER.finditer(html)]
 
 
+# Kept for a year: the fonts (a changed font gets a new file name, as on lekto.dev) and the theme's
+# scripts and stylesheets, whose names carry their hash. lekto.css has none and is checked again.
+_IMMUTABLE = (
+    "/assets/fonts/*",
+    "/assets/javascripts/*",
+    "/assets/stylesheets/modern/*",
+    "/assets/stylesheets/classic/*",
+)
+
+
 def headers(hashes: list[str]) -> str:
-    """The `_headers` file for every path of the site."""
+    """The `_headers` file: the policy and more for every path, the cache for the fixed assets."""
     policy = "; ".join(_POLICY).format(hashes=" ".join(sorted(set(hashes))))
+    cache = "".join(
+        f"\n{path}\n  Cache-Control: public, max-age=31536000, immutable\n" for path in _IMMUTABLE
+    )
     return (
         "/*\n"
         f"  Content-Security-Policy: {policy}\n"
@@ -106,6 +121,7 @@ def headers(hashes: list[str]) -> str:
         "  X-Content-Type-Options: nosniff\n"
         "  Permissions-Policy: camera=(), microphone=(), geolocation=()\n"
         "  Cross-Origin-Opener-Policy: same-origin\n"
+        f"{cache}"
     )
 
 

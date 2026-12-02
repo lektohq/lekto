@@ -1,12 +1,12 @@
-{#- The footer line, like lekto.dev's: licence, the project site, GitHub. -#}
+{#- The footer line, as lekto.dev's: the owl and the name, the licence, the links. -#}
 <div class="md-copyright">
-  <span class="lekto-footer-brand">
-    {% include "partials/logo.html" %}lekto
-  </span>
-  <span>{{ config.copyright }} · Not a product, never will be.</span>
+  <a class="lekto-footer-brand" href="{{ nav.homepage.url | url }}" aria-label="Lekto docs home">
+    {% include "partials/logo.html" %}
+  </a>
+  <span>{{ config.copyright }} · Not a product, never will be. · Built with <a href="https://zensical.org/">Zensical</a></span>
   <nav class="lekto-footer-links" aria-label="Project">
-    <a href="https://lekto.dev/">lekto.dev</a>
     <a href="https://github.com/lektohq/lekto">GitHub</a>
-    <a href="https://zensical.org/">Built with Zensical</a>
+    <a href="https://lekto.dev/">lekto.dev</a>
+    <a href="https://buymeacoffee.com/tbsch" target="_blank" rel="noopener">Support Lekto</a>
   </nav>
 </div>

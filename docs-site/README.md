@@ -7,9 +7,9 @@ admonitions, tabs or diagrams.
 | Path | Content |
 | --- | --- |
 | [`zensical.toml`](../zensical.toml) | The site: name, navigation, Markdown extensions, theme (Zensical wants it above `docs/`) |
-| `theme/` | What changes Zensical's theme: `assets/stylesheets/lekto.css` (lekto.dev's colours, Geist), the owl (`partials/logo.html`), the footer (`partials/copyright.html`), fonts and favicon |
+| `theme/` | What changes Zensical's theme: `assets/stylesheets/lekto.css` (lekto.dev's colours, Geist, header, navigation, search field, footer), the owl and the name (`partials/logo.html`), the footer line (`partials/copyright.html`), the fonts' preload (`main.html`), fonts and favicon |
 | `wrangler.jsonc` | The Cloudflare Worker `lekto-docs` (static assets only) |
-| [`docs_headers.py`](../.github/scripts/docs_headers.py) | Writes `site/_headers` with the Content Security Policy; fails on anything from another host |
+| [`docs_headers.py`](../.github/scripts/docs_headers.py) | Writes `site/_headers`: the Content Security Policy, a year's cache for the fonts and the hashed assets; fails on anything from another host |
 | [`docs.yml`](../.github/workflows/docs.yml) | Builds the latest release and deploys it |
 
 ## Preview
@@ -33,13 +33,19 @@ or the given tag or `main` (nothing else, so no other branch runs with the Cloud
 
 ## Rules
 
-- **Nothing from other hosts.** `font = false` keeps Google Fonts out, Geist comes from
-  `theme/assets/fonts` (OFL, `Geist-OFL.txt`). No `repo_url`: the theme would ask the GitHub API
-  for the stars in the visitor's browser. The CSP allows only the site itself, and the inline
-  scripts Zensical writes by their hash; inline styles are allowed, as on lekto.dev.
+- **Nothing from other hosts but the GitHub API.** `font = false` keeps Google Fonts out, Geist
+  comes from `theme/assets/fonts` (OFL, `Geist-OFL.txt`) and is preloaded, so the text does not
+  switch fonts after the first paint. The repository beside the search (`repo_url`) shows its
+  release, stars and forks: the visitor's browser asks `api.github.com` for them (Tobi's choice).
+  The CSP allows the site itself, that host for requests only, and the inline scripts Zensical
+  writes by their hash; inline styles are allowed, as on lekto.dev.
+- **Cache.** The fonts and the theme's hashed scripts and stylesheets are kept for a year; a
+  changed font needs a new file name. `lekto.css` has no hash and is checked on every load.
 - **No analytics.**
-- The colours follow lekto.dev (`assets/css/main.css` of `lektohq/lekto.dev`), light and dark by
-  the system, with the theme's toggle.
+- The look follows lekto.dev (`assets/css/main.css` of `lektohq/lekto.dev`): colours, Geist, the
+  header (owl and "lekto", 64px), grey navigation, its buttons for the search field, its footer.
+  The column is 100px wider than lekto.dev's, for the configuration's tables. Light and dark by the
+  system, with the theme's toggle.
 
 ## One-time setup
 
