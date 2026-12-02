@@ -140,6 +140,24 @@ def test_no_iban_without_its_country_and_length(text: str) -> None:
     assert IBAN not in {kind for kind, _ in identifiers_in(text)}
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "IBAN DEO2 1203 0000 0000 2020 51",  # in the check digits
+        "IBAN DE02 12O3 OOOO OOOO 2O2O 51",  # in the account
+        "DEO212O3OOOOOOOO2O2O51",
+    ],
+)
+def test_a_zero_read_as_o_is_a_zero_in_an_iban_where_the_check_sum_then_fits(text: str) -> None:
+    assert identifiers_in(text) == {(IBAN, "DE02120300000000202051")}
+
+
+def test_an_o_makes_no_iban_whose_check_sum_still_fails_nor_one_typed() -> None:
+    assert IBAN not in {kind for kind, _ in identifiers_in("IBAN DEO2 1203 0000 0000 2020 52")}
+    with pytest.raises(ValidationError):
+        normalise_identifier(IBAN, "DEO2 1203 0000 0000 2020 51")
+
+
 def test_an_iban_ends_where_its_country_says() -> None:
     assert identifiers_in("IBAN DE89 3704 0044 0532 0130 00 1234 Sparkasse") == {(IBAN, THEIR_IBAN)}
 

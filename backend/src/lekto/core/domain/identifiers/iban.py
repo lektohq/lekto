@@ -1,6 +1,9 @@
 """IBAN (ISO 13616): a contact's account (where a bill is paid to) or a person's own (their
 profile); found anywhere in a text, in groups of four or not, with a country of the IBAN
-registry, its length and a valid check sum."""
+registry, its length and a valid check sum. OCR reads a zero as the letter O (`DEO2 …`): in a
+text an IBAN whose check sum fails is taken with each O after its country as a zero if the
+check sum then fits (Tobi, 02.12.2026, `.knowledge/closed/iban-letter-o.md`); one typed by a
+person is taken as typed."""
 
 import re
 from collections.abc import Iterator
@@ -11,7 +14,7 @@ from lekto.core.domain.reasons import ReasonCode, because
 
 _FORM = re.compile(r"[A-Z]{2}\d{2}[A-Z0-9]+")
 # Groups of four, the country also apart from its check digits (`DE 89 3704 …`).
-_IN_TEXT = re.compile(r"(?<![a-z0-9])[a-z]{2} ?\d{2}(?: ?[a-z0-9]{4}){2,7}(?: ?[a-z0-9]{1,4})?")
+_IN_TEXT = re.compile(r"(?<![a-z0-9])[a-z]{2} ?[\do]{2}(?: ?[a-z0-9]{4}){2,7}(?: ?[a-z0-9]{1,4})?")
 # The countries of the IBAN registry (SWIFT, ISO 13616) and the length of their IBANs. Without
 # them a creditor reference (ISO 11649, `RF18 5390 0754 7034`) and any string whose check sum
 # happens to fit pass for an IBAN.
@@ -55,6 +58,12 @@ class Iban(IdentifierType):
             # The groups may run into what follows (`DE89 3704 … 3000 Sparkasse`): the IBAN is
             # as long as its country says.
             compact = match.group().replace(" ", "")
-            length = _LENGTHS.get(compact[:2].upper(), 0)
-            if len(compact) >= length and iban_valid(compact[:length].upper()):
-                yield Candidate(self.kind, compact[:length])
+            length = _LENGTHS.get(compact[:2].upper())
+            if length is None or len(compact) < length:
+                continue
+            iban = compact[:length]
+            if not iban_valid(iban.upper()):
+                iban = iban[:2] + iban[2:].replace("o", "0")  # a zero read as O
+                if not iban_valid(iban.upper()):
+                    continue
+            yield Candidate(self.kind, iban)
