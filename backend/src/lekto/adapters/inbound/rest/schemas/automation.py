@@ -17,6 +17,7 @@ from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import ContactId
 from lekto.core.domain.pipeline import Lane, Node
 from lekto.core.ports.identity import RefCipher
+from lekto.core.ports.repository import DecidedVia
 from lekto.core.services.automation import (
     ALL_MONTHS,
     MAX_CASES,
@@ -96,13 +97,22 @@ class FieldVerdictsOut(BaseModel):
         )
 
 
+VIA = Field(
+    description="The decisions counted: those made in Lekto itself (`session`), over an API "
+    "token (`token`), or null: all."
+)
+
+
 class AutomationOut(BaseModel):
     channels: list[Channel]
     period: Period
     since: datetime | None = Field(description="From when the period counts; null: all time.")
+    via: DecidedVia | None = VIA
     lanes: LanesOut = Field(description="The documents by the lane their first run stopped in.")
     flow: list[FlowOut] = Field(description="What became of them: their lane now.")
-    decided: int = Field(description="Of them, those a person decided a field of.")
+    decided: int = Field(
+        description="Of them, those a person decided a field of (as `via` counts decisions)."
+    )
     untouched: int = Field(
         description="Of them, the green ones nobody decided a field of: not contradicted, no hit."
     )
@@ -126,6 +136,7 @@ class AutomationOut(BaseModel):
             channels=sorted(report.channels),
             period=report.period,
             since=report.since,
+            via=report.via,
             lanes=_lanes(report.lanes),
             flow=[
                 FlowOut(first_lane=item.first_lane, lane=item.lane, count=item.count)
@@ -165,6 +176,7 @@ class SignalsOut(BaseModel):
     channels: list[Channel]
     period: Period
     since: datetime | None
+    via: DecidedVia | None = VIA
     signals: list[SignalHitsOut] = Field(
         description="Per field and signal that named a value for it. The date has no candidates "
         "of the signals: the language model's are its verdicts (taken over or accepted a hit, "
@@ -177,6 +189,7 @@ class SignalsOut(BaseModel):
             channels=sorted(report.channels),
             period=report.period,
             since=report.since,
+            via=report.via,
             signals=[SignalHitsOut.of(item) for item in report.signals],
         )
 

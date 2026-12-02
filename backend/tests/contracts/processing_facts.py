@@ -14,7 +14,7 @@ from lekto.core.domain.ids import DocumentId, new_id
 from lekto.core.domain.pipeline import Lane, Node
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import User
-from lekto.core.ports.repository import FactsScope, LaneCount, SignalCount
+from lekto.core.ports.repository import DecidedVia, FactsScope, LaneCount, SignalCount
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from tests import builders
 from tests.builders import FAILED, NOW, UNCERTAIN, VIA
@@ -383,6 +383,51 @@ class ProcessingFactsContract:
             (CONTACT, facts): SignalCount(hits=1, misses=0),
             (SPACE, classifier): SignalCount(hits=1, misses=0),
         }
+
+    async def test_verdicts_count_by_how_they_were_made(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        # In Lekto itself, with a session, or over an API token (an agent through MCP).
+        owner, space = await owner_with_space(uow_factory)
+        person, agent, both, none = (green(owner, space) for _ in range(4))
+        await store(uow_factory, person, agent, both, none)
+        llm = Node.SIGNAL_LLM
+        async with uow_factory() as uow:
+            for document in (person, agent, both, none):
+                await uow.processing_facts.add_first_run(first_run(document))
+            await uow.processing_facts.add_verdicts(
+                [
+                    verdict(person, CONTACT, signals={llm: True}),
+                    replace(
+                        verdict(agent, CONTACT, Verdict.CORRECTED, signals={llm: False}), via=VIA
+                    ),
+                    verdict(both, CONTACT),
+                    replace(verdict(both, SPACE), via=VIA),
+                ]
+            )
+            await uow.commit()
+
+        def scope(via: DecidedVia | None) -> FactsScope:
+            return FactsScope(via=via)
+
+        async with uow_factory() as uow:
+            facts = uow.processing_facts
+            verdicts = {via: await facts.verdict_counts(scope(via)) for via in (None, *DecidedVia)}
+            signals = {via: await facts.signal_counts(scope(via)) for via in (None, *DecidedVia)}
+            decided = {
+                via: sum(item.count for item in await facts.lane_counts(scope(via)) if item.decided)
+                for via in (None, *DecidedVia)
+            }
+
+        assert verdicts[DecidedVia.SESSION] == {(CONTACT, Verdict.TAKEN): 2}
+        assert verdicts[DecidedVia.TOKEN] == {
+            (CONTACT, Verdict.CORRECTED): 1,
+            (SPACE, Verdict.TAKEN): 1,
+        }
+        assert sum(verdicts[None].values()) == 4
+        assert signals[DecidedVia.SESSION] == {(CONTACT, llm): SignalCount(hits=1, misses=0)}
+        assert signals[DecidedVia.TOKEN] == {(CONTACT, llm): SignalCount(hits=0, misses=1)}
+        assert decided == {None: 3, DecidedVia.SESSION: 2, DecidedVia.TOKEN: 2}
 
 
 def _lane_key(count: LaneCount) -> tuple[str, str, bool, int]:

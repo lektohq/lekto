@@ -3625,6 +3625,8 @@ export interface components {
 			 * @description From when the period counts; null: all time.
 			 */
 			since: string | null;
+			/** @description The decisions counted: those made in Lekto itself (`session`), over an API token (`token`), or null: all. */
+			via: components['schemas']['DecidedVia'] | null;
 			/** @description The documents by the lane their first run stopped in. */
 			lanes: components['schemas']['LanesOut'];
 			/**
@@ -3634,7 +3636,7 @@ export interface components {
 			flow: components['schemas']['FlowOut'][];
 			/**
 			 * Decided
-			 * @description Of them, those a person decided a field of.
+			 * @description Of them, those a person decided a field of (as `via` counts decisions).
 			 */
 			decided: number;
 			/**
@@ -4488,6 +4490,14 @@ export interface components {
 			 */
 			version?: number | null;
 		};
+		/**
+		 * DecidedVia
+		 * @description How the verdicts statistics count were made: in Lekto itself, with a session, or over an
+		 *     API token (an agent through MCP, a script), to tell the automation against a person from it
+		 *     against an agent (Tobi, 02.12.2026, `.knowledge/closed/mcp-token-filter.md`).
+		 * @enum {string}
+		 */
+		DecidedVia: 'session' | 'token';
 		/**
 		 * Decider
 		 * @description Who would decide a mail now.
@@ -11272,6 +11282,8 @@ export interface components {
 			period: components['schemas']['Period'];
 			/** Since */
 			since: string | null;
+			/** @description The decisions counted: those made in Lekto itself (`session`), over an API token (`token`), or null: all. */
+			via: components['schemas']['DecidedVia'] | null;
 			/**
 			 * Signals
 			 * @description Per field and signal that named a value for it. The date has no candidates of the signals: the language model's are its verdicts (taken over or accepted a hit, corrected a miss).
@@ -33600,6 +33612,8 @@ export interface operations {
 				/** @description Repeat for several. */
 				channel?: components['schemas']['Channel'][] | null;
 				period?: components['schemas']['Period'];
+				/** @description Only the decisions made in Lekto itself (`session`) or over an API token (`token`: an agent through MCP, a script); left out: all. Counts the verdicts, the hits and the documents decided; the lanes count every decision. */
+				via?: components['schemas']['DecidedVia'] | null;
 				/** @description The IANA time zone the months begin in. */
 				tz?: string;
 			};
@@ -33677,6 +33691,8 @@ export interface operations {
 				/** @description Repeat for several. */
 				channel?: components['schemas']['Channel'][] | null;
 				period?: components['schemas']['Period'];
+				/** @description Only the decisions made in Lekto itself (`session`) or over an API token (`token`: an agent through MCP, a script); left out: all. Counts the verdicts, the hits and the documents decided; the lanes count every decision. */
+				via?: components['schemas']['DecidedVia'] | null;
 				/** @description The IANA time zone the months begin in. */
 				tz?: string;
 			};

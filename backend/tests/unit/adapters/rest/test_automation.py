@@ -105,6 +105,28 @@ async def test_the_signals_hit_rates(api: Api) -> None:
     ]
 
 
+async def test_the_decisions_in_lekto_and_over_a_token_are_told_apart(api: Api) -> None:
+    await seed(api)  # a person decided in Lekto itself
+    user = await api.user()
+
+    for via, decided, verdicts in (
+        ("session", 1, {"taken": 1, "accepted": 0, "corrected": 0, "added": 0}),
+        ("token", 0, None),
+    ):
+        body = (await api.client.get(f"{AUTOMATION}?via={via}", headers=auth(user))).json()
+        signals = (
+            await api.client.get(f"{AUTOMATION}/signals?via={via}", headers=auth(user))
+        ).json()
+        assert (body["via"], signals["via"]) == (via, via)
+        assert body["lanes"]["green"] == 1 and body["untouched"] == 0  # every decision counts
+        assert body["decided"] == decided
+        assert [item["verdicts"] for item in body["fields"]] == ([verdicts] if verdicts else [])
+        assert len(signals["signals"]) == decided
+    every = (await api.client.get(AUTOMATION, headers=auth(user))).json()
+    assert every["via"] is None
+    assert (await api.client.get(f"{AUTOMATION}?via=x", headers=auth(user))).status_code == 422
+
+
 async def test_signed_out_nobody_sees_them(api: Api) -> None:
     assert (await api.client.get(AUTOMATION)).status_code == 401
 

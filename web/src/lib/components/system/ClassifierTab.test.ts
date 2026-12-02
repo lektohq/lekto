@@ -90,6 +90,22 @@ describe('the classifier tab', () => {
 		expect(new URL(post!.url).pathname).toBe('/api/v1/classifier/train');
 	});
 
+	it('asks the hit rates again, alone, for the decisions made over a token', async () => {
+		render(Page);
+		await screen.findByRole('heading', { name: m.classifier_model_title({ number: 2 }) });
+		const asked = () =>
+			fetchMock.mock.calls
+				.map((call) => new URL(call[0].url))
+				.filter((url) => url.pathname === '/api/v1/automation/signals');
+		expect(asked()).toHaveLength(1);
+		expect(asked()[0].searchParams.has('via')).toBe(false);
+		const before = fetchMock.mock.calls.length;
+		await userEvent.click(screen.getByRole('button', { name: m.decided_by_token() }));
+		await waitFor(() => expect(asked()).toHaveLength(2));
+		expect(asked()[1].searchParams.get('via')).toBe('token');
+		expect(fetchMock.mock.calls.length).toBe(before + 1); // the classifier is not asked again
+	});
+
 	it('shows a user the model without the training', async () => {
 		signIn('user', { id: 'user', username: 'erika' });
 		render(Page);
