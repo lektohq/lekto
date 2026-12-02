@@ -720,9 +720,10 @@ class JudgeNode:
         ]
         entries = ProcessingHistory(log).signals()
         signals = signals_of(entries)
-        signals = replace(signals, facts=with_read_identifiers(signals.facts, kept, contacts))
         proposal = model_proposal(entries)
         text = await _document_text(self._store, document.id)
+        read = await asyncio.to_thread(with_read_identifiers, signals.facts, kept, contacts, text)
+        signals = replace(signals, facts=read)
         facts = await asyncio.to_thread(DocumentText.read, text)
         if proposal is None:
             silent = entries.get(Node.SIGNAL_LLM)

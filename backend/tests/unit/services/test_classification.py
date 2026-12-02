@@ -2163,7 +2163,8 @@ async def test_an_identifier_only_the_model_read_backs_the_contact(
 
 def test_only_identifiers_the_signal_does_not_find_join_its_view() -> None:
     """Not one the patterns found (the signal's result has it), not one a person rejected, not
-    one of another party; one with a topic backs the topic too."""
+    one of another party, not one that stands only in a booking (a payee's on a statement);
+    one with a topic backs the topic too."""
     topic = TagId(new_id())
     utility = Contact.create(name="Muster Werke", now=NOW)
     numbers = {
@@ -2172,6 +2173,7 @@ def test_only_identifiers_the_signal_does_not_find_join_its_view() -> None:
         "rejected": Identifier(IdentifierKind.CUSTOMER_NUMBER, "34567"),
         "foreign": Identifier(IdentifierKind.CUSTOMER_NUMBER, "45678"),
         "added": Identifier(IdentifierKind.PERSONNEL_NUMBER, "56789"),
+        "booked": Identifier(IdentifierKind.CONTRACT_NUMBER, "67890"),
     }
     utility.set_topics([topic])
     utility.set_identifiers(list(numbers.values()))
@@ -2192,12 +2194,14 @@ def test_only_identifiers_the_signal_does_not_find_join_its_view() -> None:
         kept("rejected", state=FactState.REJECTED),
         kept("foreign", holder=Holder(HolderKind.THIRD_PARTY, HolderSource.MODEL)),
         kept("added", origins=frozenset({FactOrigin.PERSON}), state=FactState.ADDED),
+        kept("booked", role=FactRole.TARGET),
     ]
+    text = "Ihre Nummer 12345\nPersonal 56789\nLastschrift 01.02.2026 VS 67890 -24,99 EUR\n"
     view = FactsView(identifiers={utility.id: ("customer_number",)})
-    joined = with_read_identifiers(view, facts, [utility])
+    joined = with_read_identifiers(view, facts, [utility], text)
     assert joined is not None
     assert joined.identifiers == {
         utility.id: ("customer_number", "customer_number", "personnel_number")
     }
     assert joined.topics == {utility.id: {topic: ("customer_number",)}}
-    assert with_read_identifiers(None, facts, [utility]) is None  # the signal had no text
+    assert with_read_identifiers(None, facts, [utility], text) is None  # the signal had no text

@@ -49,7 +49,14 @@ from lekto.core.domain.errors import (
     ValidationError,
 )
 from lekto.core.domain.facts import NAME, Strength, facts_in, owners_of
-from lekto.core.domain.holders import Parties, Party, ReadHolder, foreign, holders
+from lekto.core.domain.holders import (
+    Parties,
+    Party,
+    ReadHolder,
+    foreign,
+    holders,
+    only_in_bookings,
+)
 from lekto.core.domain.identifiers import IdentifierKind, IdentifierSource, Key
 from lekto.core.domain.ids import ContactId, DocumentTypeId, SpaceId, TagId, UserId
 from lekto.core.domain.json_value import (
@@ -843,16 +850,25 @@ def _facts_view(output: JsonObject | None) -> FactsView | None:
 
 
 def with_read_identifiers(
-    view: FactsView | None, kept: Iterable[DocumentFact], contacts: Sequence[Contact]
+    view: FactsView | None,
+    kept: Iterable[DocumentFact],
+    contacts: Sequence[Contact],
+    text: str,
 ) -> FactsView | None:
     """`view` (the facts signal's) with the contacts whose identifiers are among the document's
     kept facts the signal does not find itself (`read_identifiers`): hard evidence for them, and
-    for the topic one points to, as one the patterns find; not one rejected at its contact, and
-    not one whose holder is someone other than that contact (`holders.foreign`). None stays
-    None: the signal had no text."""
+    for the topic one points to, as one the patterns find; not one rejected at its contact, not
+    one whose holder is someone other than that contact (`holders.foreign`), and not one that
+    stands in `text` only in bookings: a payee's number on a bank statement, which the patterns'
+    holders keep from the evidence too (`holders.only_in_bookings`). None stays None: the
+    signal had no text."""
     if view is None:
         return None
-    read = read_identifiers(kept)
+    read = {
+        key: fact
+        for key, fact in read_identifiers(kept).items()
+        if not only_in_bookings(text, fact.kind, fact.value)
+    }
     if not read:
         return view
     owners, topics_of, _ = owners_of(read, contacts)
