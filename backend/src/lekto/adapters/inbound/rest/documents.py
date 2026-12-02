@@ -113,6 +113,7 @@ from lekto.core.domain.ids import (
 from lekto.core.domain.imports import ImportedMetadata, ImportedReview
 from lekto.core.domain.inbox import DONE_PERIOD, InboxTab
 from lekto.core.domain.lenses import LensSort
+from lekto.core.domain.media_types import PDF
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
@@ -730,9 +731,7 @@ async def version_original(
     )
 
 
-_file_route(
-    DocumentFile.ARCHIVE, "The archive PDF (PDF/A with text layer)", "application/pdf", "inline"
-)
+_file_route(DocumentFile.ARCHIVE, "The archive PDF (PDF/A with text layer)", PDF, "inline")
 _file_route(DocumentFile.PREVIEW, "The preview image of the first page", PAGE_MEDIA_TYPE, "inline")
 
 

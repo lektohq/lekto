@@ -22,6 +22,8 @@ from lekto.core.domain.rights import TokenRight
 from lekto.core.ports.repository import PAGE_SIZE
 from lekto.core.services.jobs import JOBS_PAGE_LIMIT
 
+MAX_JOB_KIND = 100
+"""Characters of a job kind to filter by (`kind`, as `contacts.logo`)."""
 SYSTEM_AREA = area(TokenRight.SYSTEM_READ, TokenRight.SYSTEM_WRITE)
 router = APIRouter(route_class=SYSTEM_AREA, prefix="/jobs", tags=["jobs"], dependencies=PROTECTED)
 
@@ -61,7 +63,7 @@ async def list_jobs(
     user: CurrentUser,
     context: Context,
     state: Annotated[list[JobState] | None, Query(description="Repeat for several.")] = None,
-    kind: Annotated[str | None, Query(max_length=100)] = None,
+    kind: Annotated[str | None, Query(max_length=MAX_JOB_KIND)] = None,
     offset: Annotated[int, Query(ge=0, le=MAX_POSITION)] = 0,
     limit: Annotated[int, Query(ge=1, le=JOBS_PAGE_LIMIT)] = PAGE_SIZE,
 ) -> JobPageOut:

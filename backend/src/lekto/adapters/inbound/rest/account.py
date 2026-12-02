@@ -65,6 +65,13 @@ from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.validation import MAX_URL_LENGTH, to_utc
 from lekto.core.services.auth import Principal, SignedIn
 
+MAX_OIDC_CODE = 2000
+"""Characters of the code a provider hands back after signing in (`code`)."""
+MAX_OIDC_STATE = 200
+"""Characters of the state Lekto sent the provider (`state`)."""
+MAX_OIDC_ERROR = 200
+"""Characters of the error code a provider sends instead (`error`)."""
+
 public = APIRouter(route_class=MarkedRoute, prefix="/auth", tags=["auth"])
 router = APIRouter(route_class=MarkedRoute, prefix="/auth", tags=["auth"], dependencies=PROTECTED)
 
@@ -441,9 +448,9 @@ async def oidc_callback(
     context: Context,
     oidc: Oidc,
     caller: Annotated[Principal | None, Depends(optional_session)],
-    code: Annotated[str | None, Query(max_length=2000)] = None,
-    state: Annotated[str | None, Query(max_length=200)] = None,
-    error: Annotated[str | None, Query(max_length=200)] = None,
+    code: Annotated[str | None, Query(max_length=MAX_OIDC_CODE)] = None,
+    state: Annotated[str | None, Query(max_length=MAX_OIDC_STATE)] = None,
+    error: Annotated[str | None, Query(max_length=MAX_OIDC_ERROR)] = None,
 ) -> RedirectResponse:
     # The browser lands on a page of the web UI, not on a problem document: a failure comes back
     # as a code in the page's address (`/ui/login?error=<code>`, or the settings while linking).

@@ -16,6 +16,7 @@ from lekto.core.domain.ids import TagId
 from lekto.core.domain.master_data import Contact, TagScope
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.tag_tree import TagTree
+from lekto.core.domain.validation import MAX_NAME
 from lekto.core.ports.repository import CountBy
 
 PATH_SEPARATOR = " / "
@@ -89,7 +90,7 @@ def add_master_data_tools(tools: Tools, context: ApiContext) -> None:
         needs=TokenRight.MASTER_DATA_READ,
     )
     async def contacts_list(
-        ctx: Context, query: Annotated[str | None, Field(max_length=100)] = None
+        ctx: Context, query: Annotated[str | None, Field(max_length=MAX_NAME)] = None
     ) -> str:
         user = principal_of(ctx).actor
         names = await Names.load(context, user)

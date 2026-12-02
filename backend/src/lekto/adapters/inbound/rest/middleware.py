@@ -11,6 +11,7 @@ from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddle
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from lekto.adapters.inbound.rest.problems import PRIVATE_HEADERS, problem
+from lekto.core.domain.media_types import EML, PDF
 
 
 class RequestTooLargeError(HTTPException):
@@ -138,7 +139,7 @@ class NoStore:
         await self._app(scope, receive, marked)
 
 
-FILES = ("application/pdf", "application/octet-stream", "image/*", "message/rfc822")
+FILES = (PDF, "application/octet-stream", "image/*", EML)
 """The media types of the files Lekto sends as they are (a document's original, its archive
 PDF, a page, a logo): they are compressed already or large, and gzip would only cost time."""
 

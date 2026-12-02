@@ -5,7 +5,7 @@ import tempfile
 from collections.abc import Callable, Iterable
 from datetime import date, datetime
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 from uuid import UUID
 
 from mcp.server.mcpserver import Context, Image
@@ -52,6 +52,8 @@ so that the answer leaves room in a model's context."""
 SEARCH_MAX_LIMIT = 25
 
 type Include = Literal["facts", "relations", "review", "reading"]
+MAX_INCLUDE = len(get_args(Include.__value__))
+"""Each part once at most."""
 
 
 class RelationOut(BaseModel):
@@ -308,7 +310,7 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
     async def documents_get(
         ctx: Context,
         id: str,
-        include: Annotated[list[Include] | None, Field(max_length=4)] = None,
+        include: Annotated[list[Include] | None, Field(max_length=MAX_INCLUDE)] = None,
     ) -> str:
         user = principal_of(ctx).actor
         view = await context.documents.view(user, await context.documents.resolve(user, id))

@@ -24,6 +24,8 @@ from lekto.core.domain.webhooks import DeliveryOutcome
 from lekto.core.ports.repository import PAGE_LIMIT, PAGE_SIZE
 from lekto.core.services.webhooks.policy import TEST_REQUESTS, TEST_WINDOW
 
+MAX_EVENT_TYPE = 100
+"""Characters of an event type to filter by (`event_type`, as `document.created`)."""
 WEBHOOKS_AREA = area(TokenRight.WEBHOOKS_READ, TokenRight.WEBHOOKS_WRITE)
 router = APIRouter(
     route_class=WEBHOOKS_AREA, prefix="/webhooks", tags=["webhooks"], dependencies=PROTECTED
@@ -190,7 +192,7 @@ async def list_deliveries(
     outcome: Annotated[
         list[DeliveryOutcome] | None, Query(description="Repeat for several.")
     ] = None,
-    event_type: Annotated[str | None, Query(max_length=100)] = None,
+    event_type: Annotated[str | None, Query(max_length=MAX_EVENT_TYPE)] = None,
     offset: Annotated[int, Query(ge=0, le=MAX_POSITION)] = 0,
     limit: Annotated[int, Query(ge=1, le=PAGE_LIMIT)] = PAGE_SIZE,
 ) -> DeliveryPageOut:
@@ -219,7 +221,7 @@ async def delivery_summary(
     id: UUID,
     user: CurrentUser,
     context: Context,
-    event_type: Annotated[str | None, Query(max_length=100)] = None,
+    event_type: Annotated[str | None, Query(max_length=MAX_EVENT_TYPE)] = None,
 ) -> DeliverySummaryOut:
     return DeliverySummaryOut.of(
         await context.webhooks.delivery_summary(user, WebhookId(id), event_type=event_type)

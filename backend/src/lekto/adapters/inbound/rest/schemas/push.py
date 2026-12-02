@@ -18,6 +18,10 @@ from lekto.core.domain.push import (
 )
 from lekto.core.ports.push import PushOutcome, PushResult
 
+MAX_PUBLIC_KEY = 200
+"""Characters of a browser's public key (base64url of 65 bytes: 87)."""
+MAX_AUTH_SECRET = 100
+"""Characters of a browser's auth secret (base64url of 16 bytes: 22)."""
 Locale = Literal[LOCALES]  # type: ignore[valid-type]
 """The languages notifications speak (`push.LOCALES`; RB-10)."""
 
@@ -35,8 +39,12 @@ class PushSettingsOut(BaseModel):
 class PushKeysIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    p256dh: str = Field(max_length=200, description="The browser's public key (base64url).")
-    auth: str = Field(max_length=100, description="The browser's auth secret (base64url).")
+    p256dh: str = Field(
+        max_length=MAX_PUBLIC_KEY, description="The browser's public key (base64url)."
+    )
+    auth: str = Field(
+        max_length=MAX_AUTH_SECRET, description="The browser's auth secret (base64url)."
+    )
 
 
 class PushDeviceIn(RequestBody):

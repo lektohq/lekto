@@ -170,7 +170,7 @@ def add_reference_tools(tools: Tools, context: ApiContext) -> None:
     async def identifiers_open(
         ctx: Context,
         source: Literal["learned", "suggested"] | None = None,
-        query: Annotated[str | None, Field(max_length=100)] = None,
+        query: Annotated[str | None, Field(max_length=MAX_IDENTIFIER_VALUE)] = None,
         offset: Annotated[int, Field(ge=0, le=MAX_POSITION)] = 0,
     ) -> str:
         user = principal_of(ctx).actor

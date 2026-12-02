@@ -23,6 +23,8 @@ from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.rights import TokenRight
 from lekto.core.services.automation import ALL_MONTHS, DEFAULT_CHANNELS, MAX_CASES, Period
 
+MAX_ZONE = 64
+"""Characters of an IANA time zone name (the longest has about 30)."""
 SYSTEM_AREA = area(TokenRight.SYSTEM_READ, TokenRight.SYSTEM_WRITE)
 router = APIRouter(
     route_class=SYSTEM_AREA, prefix="/automation", tags=["automation"], dependencies=PROTECTED
@@ -51,7 +53,7 @@ Channels = Annotated[
 Zone = Annotated[
     str,
     Query(
-        max_length=64,
+        max_length=MAX_ZONE,
         description="The IANA time zone the months begin in.",
         examples=["Europe/Berlin"],
     ),
