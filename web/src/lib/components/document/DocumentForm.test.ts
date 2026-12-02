@@ -431,9 +431,7 @@ describe('DocumentForm', () => {
 			const card = screen.getByRole('group', { name: m.field_contact() });
 			expect(within(card).queryByText(m.candidate_new())).toBeNull();
 			expect(within(card).queryByText(`${m.review_new_name()}:`)).toBeNull();
-			expect(
-				within(card).getByText(m.review_made_contact({ name: 'Muster Netz' }))
-			).toBeTruthy();
+			expect(within(card).getByText(m.review_made_contact({ name: 'Muster Netz' }))).toBeTruthy();
 			await userEvent.click(
 				within(card).getByRole('button', { name: m.candidate_pick({ name: 'Muster Netz' }) })
 			);
