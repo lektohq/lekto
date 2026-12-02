@@ -1,0 +1,13 @@
+{
+  // Cloudflare Workers (static assets only, no script) for docs.lekto.dev, deployed by
+  // .github/workflows/docs.yml from the site Zensical builds into ../site. The build writes
+  // site/_headers (CSP and more, .github/scripts/docs_headers.py). The custom domain
+  // docs.lekto.dev is attached in the Cloudflare dashboard (README.md).
+  "name": "lekto-docs",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "../site",
+    // Serve Zensical's 404.html (with a 404 status) for unknown paths.
+    "not_found_handling": "404-page"
+  }
+}
