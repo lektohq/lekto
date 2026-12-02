@@ -2878,6 +2878,7 @@
 	"reason_in_use": "„{name}“ wird verwendet.",
 	"reason_name_taken": "„{name}“ gibt es schon.",
 	"reason_topic_carried": "Dokumente von „{contact}“ tragen das Thema „{topic}“: gib ihnen zuerst ein anderes Thema.",
+	"reason_contact_changed_meanwhile": "„{contact}“ wurde inzwischen geändert. Öffne den Kontakt neu und ändere ihn dort.",
 	"reason_choices_in_use": "Dokumente nutzen die Auswahlwerte {choices}.",
 	"reason_values_outside_scope": "Dokumente außerhalb des neuen Geltungsbereichs haben Werte.",
 	"reason_title_pattern_uses_field": "Das Titelmuster von „{type}“ nutzt field.{key}.",

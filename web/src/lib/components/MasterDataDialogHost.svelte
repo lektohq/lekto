@@ -35,6 +35,9 @@
 	);
 
 	let item = $state<Item | null>(null);
+	// The contact's version as read, which saving passes on: a logo changed in the dialog raises
+	// it (`logoChanged`).
+	let version = $state<number | undefined>(undefined);
 	let field = $state<FieldDefinition | null>(null);
 	let types = $state<MasterData[]>([]);
 	let ruleId = $state<string | null>(null);
@@ -86,6 +89,7 @@
 		const wanted = request;
 		ready = false;
 		item = null;
+		version = undefined;
 		field = null;
 		ruleId = null;
 		fields = null;
@@ -97,6 +101,7 @@
 				if (kinds) types = kinds;
 				tags = every;
 				[item, field, ruleId, fields, ready] = [entry, definition, rule, all, true];
+				version = entry?.version;
 			},
 			(failure) => {
 				if (!current) return;
@@ -139,6 +144,23 @@
 		}
 	}
 
+	// A logo uploaded or removed in the dialog changed the contact: saving goes on from its
+	// version then, unless something else changed it meanwhile too (then the API refuses).
+	async function logoChanged() {
+		masterDataDialogs.saved();
+		const id = item?.id;
+		if (simple !== 'contacts' || !id || version === undefined) return;
+		const before = version;
+		try {
+			const fresh = await KINDS.contacts.get(id);
+			if (item?.id === id && version === before && fresh.version === before + 1) {
+				version = fresh.version;
+			}
+		} catch {
+			// Not known: saving keeps the version read, and the API says whether it changed.
+		}
+	}
+
 	async function remove() {
 		if (!simple || !item) return;
 		await KINDS[simple].remove(item.id);
@@ -155,7 +177,7 @@
 		// A new document type comes with its fields (`create`); a type changed sets them after.
 		if (!id) await ops.create(values);
 		else {
-			await ops.change(id, values);
+			await ops.change(id, values, version);
 			if (values.fields) {
 				await unwrap(
 					api.PUT('/api/v1/document-types/{id}/fields', {
@@ -183,7 +205,7 @@
 		{tags}
 		scope={isTagKind(simple) ? TAG_KINDS[simple] : null}
 		{fetching}
-		onlogo={() => masterDataDialogs.saved()}
+		onlogo={logoChanged}
 		ontagcreated={created}
 		onsubmit={submit}
 		ondelete={remove}

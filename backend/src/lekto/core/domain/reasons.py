@@ -209,6 +209,7 @@ class ReasonCode(StrEnum):
     IN_USE = "in_use"
     NAME_TAKEN = "name_taken"
     TOPIC_CARRIED = "topic_carried"
+    CONTACT_CHANGED_MEANWHILE = "contact_changed_meanwhile"
     CHOICES_IN_USE = "choices_in_use"
     VALUES_OUTSIDE_SCOPE = "values_outside_scope"
     TITLE_PATTERN_USES_FIELD = "title_pattern_uses_field"
@@ -712,6 +713,9 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.NAME_TAKEN: "'{name}' already exists",
     ReasonCode.TOPIC_CARRIED: (
         "documents of '{contact}' carry the topic '{topic}': give them another topic first"
+    ),
+    ReasonCode.CONTACT_CHANGED_MEANWHILE: (
+        "'{contact}' was changed meanwhile: read it again and make the change from there"
     ),
     ReasonCode.CHOICES_IN_USE: "documents use the choices {choices:list}",
     ReasonCode.VALUES_OUTSIDE_SCOPE: "documents outside the new scope have values",

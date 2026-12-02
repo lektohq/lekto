@@ -9,6 +9,7 @@ from lekto.core.domain.changes import UNSET, Unset
 from lekto.core.domain.classification import CONTACT, DOCUMENT_TYPE
 from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.errors import (
+    ConcurrencyError,
     ConflictError,
     NotFoundError,
     ValidationError,
@@ -209,13 +210,18 @@ class MasterDataService:
         rejected_identifiers: Collection[Identifier] | None = None,
         group_ids: Collection[TagId] | None = None,
         topic_ids: Collection[TagId] | None = None,
+        version: int | None = None,
     ) -> Contact:
-        """`None` leaves a part as it is. `aliases` replaces all of them; `identifiers`
-        replaces those entered by hand (a learned one given is then entered by hand) and
-        `rejected_identifiers` the rejected ones (a learned one given no longer counts and is
-        not learned again). A value entered here that another contact learned or rejected
-        moves here; one another contact has entered is a conflict. `group_ids` replaces the
-        contact groups (tags of scope `contact`; a child and its parent leave the child).
+        """`None` leaves a part as it is. `version`: the one the change rests on (as the caller
+        read the contact); if the contact changed since, nothing changes (ConcurrencyError),
+        lest the parts replace what someone else, or Lekto learning, did meanwhile
+        (`.knowledge/closed/contact-patch-version.md`). `aliases` replaces all of them;
+        `identifiers` replaces those entered by hand (a learned one given is then entered by
+        hand) and `rejected_identifiers` the rejected ones (a learned one given no longer counts
+        and is not learned again). A value entered here that another contact learned or
+        rejected moves here; one another contact has entered is a conflict. `group_ids`
+        replaces the contact groups (tags of scope `contact`; a child and its parent leave the
+        child).
 
         `topic_ids` replaces the topics it enables (tags of scope `topic`). Taking one away is
         a conflict while a document of the contact carries it; its identifiers lose it. An
@@ -230,6 +236,10 @@ class MasterDataService:
         held: list[Identifier] = []
 
         def change(item: Contact) -> None:
+            if version is not None and item.version != version:
+                raise ConcurrencyError(
+                    because(ReasonCode.CONTACT_CHANGED_MEANWHILE, contact=item.name)
+                )
             known.extend(item.domains)
             named.update(name_key(own) for own in item.names())
             held[:] = item.identifiers  # as this attempt finds it

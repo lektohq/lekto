@@ -246,6 +246,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	in_use: entry(m.reason_in_use),
 	name_taken: entry(m.reason_name_taken),
 	topic_carried: entry(m.reason_topic_carried),
+	contact_changed_meanwhile: entry(m.reason_contact_changed_meanwhile),
 	choices_in_use: entry(m.reason_choices_in_use, { choices: 'list' }),
 	values_outside_scope: entry(m.reason_values_outside_scope),
 	title_pattern_uses_field: entry(m.reason_title_pattern_uses_field),

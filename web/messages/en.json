@@ -2878,6 +2878,7 @@
 	"reason_in_use": "“{name}” is in use.",
 	"reason_name_taken": "“{name}” already exists.",
 	"reason_topic_carried": "Documents of “{contact}” carry the topic “{topic}”: give them another topic first.",
+	"reason_contact_changed_meanwhile": "“{contact}” was changed meanwhile. Open it again and make your change there.",
 	"reason_choices_in_use": "Documents use the choices {choices}.",
 	"reason_values_outside_scope": "Documents outside the new scope have values.",
 	"reason_title_pattern_uses_field": "The title pattern of “{type}” uses field.{key}.",

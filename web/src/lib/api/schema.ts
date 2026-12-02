@@ -4451,12 +4451,18 @@ export interface components {
 			logo: components['schemas']['LogoOut'] | null;
 			/** @description The domains whose website had no logo that fits; they are tried again only when an admin asks (`POST /contacts/{id}/logo/fetch`), another domain at once. */
 			logo_failure: components['schemas']['LogoFailureOut'] | null;
+			/**
+			 * Version
+			 * @description Goes up with every change of the contact; `PATCH` takes it as `version` to change only the contact as read.
+			 */
+			version: number;
 		};
 		/**
 		 * ContactPatch
 		 * @description Fields left out stay; `aliases` replaces all aliases, `identifiers` those entered by
 		 *     hand and `rejected_identifiers` the rejected ones. A value another contact learned or
-		 *     rejected moves here; one another contact entered by hand is a conflict (409).
+		 *     rejected moves here; one another contact entered by hand is a conflict (409). With
+		 *     `version`, only the contact as read changes.
 		 * @example {
 		 *       "aliases": [
 		 *         "ACME Strom"
@@ -4476,6 +4482,11 @@ export interface components {
 			group_ids?: string[] | null;
 			/** Topic Ids */
 			topic_ids?: string[] | null;
+			/**
+			 * Version
+			 * @description The contact's `version` as read: if it changed since (someone else, a confirmation that taught it an alias, a logo fetched), nothing changes (409, reason `contact_changed_meanwhile`), and the parts given do not replace what changed meanwhile. Left out: no check.
+			 */
+			version?: number | null;
 		};
 		/**
 		 * Decider
@@ -9811,6 +9822,7 @@ export interface components {
 			| 'in_use'
 			| 'name_taken'
 			| 'topic_carried'
+			| 'contact_changed_meanwhile'
 			| 'choices_in_use'
 			| 'values_outside_scope'
 			| 'title_pattern_uses_field'

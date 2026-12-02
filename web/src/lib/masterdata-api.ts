@@ -64,6 +64,9 @@ export type Item = MasterData & {
 	color?: string | null;
 	logo?: Contact['logo'];
 	logo_failure?: Contact['logo_failure'];
+	/** A contact's version: saving passes it, and the API refuses a change of one changed
+	 * meanwhile (409). */
+	version?: number;
 	/** With `ListOptions.counts`: how many documents (in the scope) have it. */
 	document_count?: number | null;
 	/** With `ListOptions.counts`: the contacts of a contact group or topic, the document types
@@ -127,7 +130,8 @@ export interface KindOps {
 	/** `made.fromDocument`: made from that document's review (contacts, types), which judging
 	 * again what proposed its name spares. */
 	create(values: Values, made?: { fromDocument: string | null }): Promise<Item>;
-	change(id: string, values: Values): Promise<unknown>;
+	/** `version`: the one read, for the kinds that check it (contacts). */
+	change(id: string, values: Values, version?: number): Promise<unknown>;
 	remove(id: string): Promise<unknown>;
 }
 
@@ -154,11 +158,15 @@ export const KINDS: Record<SimpleKind, KindOps> = {
 					}
 				})
 			),
-		change: (id, { name, aliases, identifiers, rejected_identifiers, group_ids, topic_ids }) =>
+		change: (
+			id,
+			{ name, aliases, identifiers, rejected_identifiers, group_ids, topic_ids },
+			version
+		) =>
 			unwrap(
 				api.PATCH('/api/v1/contacts/{id}', {
 					...path(id),
-					body: { name, aliases, identifiers, rejected_identifiers, group_ids, topic_ids }
+					body: { name, aliases, identifiers, rejected_identifiers, group_ids, topic_ids, version }
 				})
 			),
 		remove: (id) => unwrap(api.DELETE('/api/v1/contacts/{id}', path(id)))
