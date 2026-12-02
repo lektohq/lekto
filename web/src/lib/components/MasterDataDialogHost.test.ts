@@ -724,10 +724,23 @@ describe('creating from a search', () => {
 		await user.click(within(dialog).getByRole('button', { name: m.create() }));
 		expect(await made).toMatchObject({ id: 'c9', name: 'Bäckerei Muster' });
 		const post = fetchMock.mock.calls.map((call) => call[0]).find((r) => r.method === 'POST');
-		expect(await post!.json()).toMatchObject({ name: 'Bäckerei Muster' });
+		expect(await post!.json()).toMatchObject({ name: 'Bäckerei Muster', from_document_id: null });
 		expect(masterDataDialogs.changed).toBe(changed + 1);
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 		expect(masterDataDialogs.nested).toEqual([]);
+	});
+
+	it('names the document it is made from, which judging again spares', async () => {
+		const user = userEvent.setup();
+		const TICKET = { id: 't9', name: 'Fahrkarte' };
+		serve({ 'POST /api/v1/document-types': () => json(TICKET, 201) });
+		render(WithDialogs);
+		const made = masterDataDialogs.create('document-types', 'Fahrkarte', { fromDocument: 'doc-1' });
+		const dialog = await screen.findByRole('dialog', { name: m.master_add_type() });
+		await user.click(within(dialog).getByRole('button', { name: m.create() }));
+		expect(await made).toMatchObject(TICKET);
+		const post = fetchMock.mock.calls.map((call) => call[0]).find((r) => r.method === 'POST');
+		expect(await post!.json()).toMatchObject({ name: 'Fahrkarte', from_document_id: 'doc-1' });
 	});
 
 	it('hands back nothing when the dialog closes without', async () => {

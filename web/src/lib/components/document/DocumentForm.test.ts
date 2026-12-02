@@ -405,7 +405,7 @@ describe('DocumentForm', () => {
 				expect(within(card).queryByText(`${m.review_new_name()}:`)).toBeNull();
 				expect(within(card).queryByText(m.candidate_new())).toBeNull();
 				await userEvent.click(within(card).getByRole('button', { name: m.create_named({ name }) }));
-				expect(masterDataDialogs.nested).toMatchObject([{ kind, name }]);
+				expect(masterDataDialogs.nested).toMatchObject([{ kind, name, fromDocument: 'doc-1' }]);
 				masterDataDialogs.finish({ id, name } as Item);
 				const select = screen.getByRole('combobox', { name: label });
 				await waitFor(() => expect(selectedValue(select)).toBe(id));

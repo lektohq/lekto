@@ -20,10 +20,12 @@ export interface MasterDataRequest {
 }
 
 /** Something to make with its details over the page or dialog a picker is in: of `kind`,
- * named `name` for a start; `resolve` gets what was made, or null. */
+ * named `name` for a start, from the document `fromDocument` (its review), if any; `resolve`
+ * gets what was made, or null. */
 export interface CreateRequest {
 	kind: SimpleKind;
 	name: string;
+	fromDocument: string | null;
 	resolve: (item: Item | null) => void;
 }
 
@@ -51,10 +53,17 @@ class MasterDataDialogs {
 	}
 
 	/** A dialog of `kind` over the current one, the name filled in: what it made, or null
-	 * once it closes without. */
-	create(kind: SimpleKind, name: string): Promise<Item | null> {
+	 * once it closes without. Made from a document's review (`fromDocument`), the documents
+	 * waiting that proposed its name are judged again, all but that one, which its reviewer
+	 * decides. */
+	create(
+		kind: SimpleKind,
+		name: string,
+		options: { fromDocument?: string } = {}
+	): Promise<Item | null> {
 		return new Promise((resolve) => {
-			this.nested = [...this.nested, { kind, name: name.trim(), resolve }];
+			const fromDocument = options.fromDocument ?? null;
+			this.nested = [...this.nested, { kind, name: name.trim(), fromDocument, resolve }];
 		});
 	}
 

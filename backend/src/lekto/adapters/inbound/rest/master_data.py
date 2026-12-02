@@ -38,7 +38,7 @@ from lekto.adapters.inbound.rest.schemas.pipeline import QueuedOut
 from lekto.adapters.inbound.rest.upload import read_upload, upload_body
 from lekto.core.domain.changes import UNSET, Unset
 from lekto.core.domain.identifiers import Identifier
-from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, TagId, UserId
+from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, FieldId, TagId, UserId
 from lekto.core.domain.master_data import MasterData, TagScope
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.tag_tree import MAX_LEVELS, TagTree
@@ -214,11 +214,20 @@ def _identifier(item: IdentifierIn, *, rejected: bool = False) -> Identifier:
     return Identifier.parse(item.kind, item.value, topic_id=topic, user_id=user)
 
 
+def _spared(given: dict[str, Any]) -> dict[str, Any]:
+    """The document a new contact or type is made from as the one its judging again spares
+    (`services._rejudge`)."""
+    made_from = given.pop("from_document_id", None)
+    if made_from is not None:
+        given["spared"] = DocumentId(made_from)
+    return given
+
+
 def _document_type_arguments(given: dict[str, Any]) -> dict[str, Any]:
     """The fields of a new type's body as required or not, by field."""
     if given.get("fields") is not None:
         given["fields"] = {FieldId(item.field_id): item.required for item in given["fields"]}
-    return given
+    return _spared(given)
 
 
 def _contact_arguments(given: dict[str, Any]) -> dict[str, Any]:
@@ -227,7 +236,7 @@ def _contact_arguments(given: dict[str, Any]) -> dict[str, Any]:
         if given.get(key) is not None:
             rejected = key == "rejected_identifiers"
             given[key] = [_identifier(item, rejected=rejected) for item in given[key]]
-    return given
+    return _spared(given)
 
 
 contacts = _simple(

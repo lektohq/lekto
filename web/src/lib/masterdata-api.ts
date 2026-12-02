@@ -124,7 +124,9 @@ export interface KindOps {
 	filter: 'contact' | 'type' | 'tag' | 'contact_group' | 'type_group' | 'topic';
 	list(options?: ListOptions): Promise<Item[]>;
 	get(id: string): Promise<Item>;
-	create(values: Values): Promise<Item>;
+	/** `made.fromDocument`: made from that document's review (contacts, types), which judging
+	 * again what proposed its name spares. */
+	create(values: Values, made?: { fromDocument: string | null }): Promise<Item>;
 	change(id: string, values: Values): Promise<unknown>;
 	remove(id: string): Promise<unknown>;
 }
@@ -139,10 +141,17 @@ export const KINDS: Record<SimpleKind, KindOps> = {
 		filter: 'contact',
 		list: (options) => unwrap(api.GET('/api/v1/contacts', listQuery(options))),
 		get: (id) => unwrap(api.GET('/api/v1/contacts/{id}', path(id))),
-		create: ({ name, aliases, identifiers, group_ids, topic_ids }) =>
+		create: ({ name, aliases, identifiers, group_ids, topic_ids }, made) =>
 			unwrap(
 				api.POST('/api/v1/contacts', {
-					body: { name, aliases, identifiers, group_ids, topic_ids }
+					body: {
+						name,
+						aliases,
+						identifiers,
+						group_ids,
+						topic_ids,
+						from_document_id: made?.fromDocument ?? null
+					}
 				})
 			),
 		change: (id, { name, aliases, identifiers, rejected_identifiers, group_ids, topic_ids }) =>
@@ -162,7 +171,10 @@ export const KINDS: Record<SimpleKind, KindOps> = {
 		list: (options) => unwrap(api.GET('/api/v1/document-types', listQuery(options))),
 		get: (id) => unwrap(api.GET('/api/v1/document-types/{id}', path(id))),
 		// With its fields, in one request: all or nothing (issue #73).
-		create: ({ name, description, title_pattern, relation_target, group_ids, icon, fields }) =>
+		create: (
+			{ name, description, title_pattern, relation_target, group_ids, icon, fields },
+			made
+		) =>
 			unwrap(
 				api.POST('/api/v1/document-types', {
 					body: {
@@ -172,7 +184,8 @@ export const KINDS: Record<SimpleKind, KindOps> = {
 						relation_target,
 						group_ids,
 						icon,
-						fields: (fields ?? []).map(({ id, required }) => ({ field_id: id, required }))
+						fields: (fields ?? []).map(({ id, required }) => ({ field_id: id, required })),
+						from_document_id: made?.fromDocument ?? null
 					}
 				})
 			),

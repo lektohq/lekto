@@ -4353,6 +4353,11 @@ export interface components {
 			 * @description The topics it enables (tags of scope `topic`): its documents carry one of them at most, and its identifiers may point to one. Taking one away is a conflict (409) while a document of the contact carries it; its identifiers lose it.
 			 */
 			topic_ids?: string[];
+			/**
+			 * From Document Id
+			 * @description The document it is made from, in its review: the documents waiting for a person that proposed its name are judged again (the worker processes them again from the judge, without asking the language model), except this one, which the person reviewing it decides.
+			 */
+			from_document_id?: string | null;
 		};
 		/**
 		 * ContactNumberIn
@@ -5242,6 +5247,11 @@ export interface components {
 			 * @description The fields of the type besides the global ones, each once, required or optional: set with it in one transaction (as `PUT /document-types/{id}/fields`).
 			 */
 			fields?: components['schemas']['FieldAssignmentIn'][];
+			/**
+			 * From Document Id
+			 * @description The document it is made from, in its review: the documents waiting for a person that proposed its name are judged again (the worker processes them again from the judge, without asking the language model), except this one, which the person reviewing it decides.
+			 */
+			from_document_id?: string | null;
 		};
 		/** DocumentTypeOut */
 		DocumentTypeOut: {

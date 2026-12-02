@@ -349,12 +349,13 @@
 		lookup.documentTypes.find((entry) => entry.id === documentType)?.name ?? null
 	);
 	/** A contact or type an admin makes from the search, in its dialog with `name` filled in
-	 * (the lists load again); null when the dialog closed without. */
+	 * (the lists load again); null when the dialog closed without. Made from this document:
+	 * the others waiting that proposed its name are judged again, this one is the reviewer's. */
 	async function createMasterData(
 		kind: 'contacts' | 'document-types',
 		name: string
 	): Promise<SearchOption | null> {
-		const made = await masterDataDialogs.create(kind, name);
+		const made = await masterDataDialogs.create(kind, name, { fromDocument: document.id });
 		return made ? { value: made.id, label: made.name } : null;
 	}
 
