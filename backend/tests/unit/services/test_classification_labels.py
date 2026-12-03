@@ -139,7 +139,7 @@ async def test_a_suggested_value_has_its_label_checked_too(world: World) -> None
 
 
 async def test_without_the_words_of_the_parsed_text_nothing_is_found(world: World) -> None:
-    seeded, result = await read(world, labelled(), structure={"text": INVOICE})  # Docling's
+    seeded, result = await read(world, labelled(), structure={"text": INVOICE})  # no words
     assert label(seeded, result, "Rechnungsbetrag") == LabelCheck(
         "Gesamtbetrag", LabelOutcome.UNKNOWN
     )

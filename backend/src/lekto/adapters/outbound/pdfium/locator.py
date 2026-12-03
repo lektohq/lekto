@@ -16,7 +16,6 @@ quote comes from.
 The PDF is read in a child (`child`); a page PDFium cannot read has no places.
 """
 
-import html
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -218,8 +217,7 @@ def _matches(
     if limit <= 0:
         return []
     for page, is_loose in ((strict, False), (loose, True)):
-        # A quote from a text parsed before 0.2.0 may carry its HTML entities.
-        needle = _normalize(html.unescape(text), loose=is_loose).text.strip()
+        needle = _normalize(text, loose=is_loose).text.strip()
         if not needle or (is_loose and len(needle) < _SHORTEST_LOOSE):
             continue
         places: list[tuple[int, int]] = []
@@ -251,7 +249,7 @@ class _Lined:
     def places(self, text: str, limit: int) -> list[tuple[Box, ...]]:
         """The boxes of each place `text` stands at in the lines, at most `limit`."""
         for (spelt, origin), is_loose in ((self.strict, False), (self.loose, True)):
-            needle = _normalize(html.unescape(text), loose=is_loose).text.strip()
+            needle = _normalize(text, loose=is_loose).text.strip()
             if not needle or (is_loose and len(needle) < _SHORTEST_LOOSE):
                 continue
             places: list[tuple[Box, ...]] = []

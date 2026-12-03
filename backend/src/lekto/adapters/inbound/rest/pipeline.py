@@ -57,8 +57,8 @@ async def pipeline(context: Context) -> PipelineOut:  # PROTECTED: signed in
     status_code=202,
     summary="Read the text of every document again",
     description=(
-        ADMINS_ONLY + " After an update of the parser (0.2 reads the text as it is set instead "
-        "of Docling's Markdown): the worker reads the text of every document again whose text "
+        ADMINS_ONLY + " After an update of the parser: the worker reads the text of every "
+        "document again whose text "
         "was read in its current run and that is not being processed. Nodes, lane and metadata "
         "stay as they are; the processing log gets the new reading (`input.reparse`), the "
         "search index takes up the new text (with embeddings, one per document). Train the "

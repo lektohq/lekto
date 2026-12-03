@@ -35,7 +35,7 @@ class SpanOut(BaseModel):
     locations: list[LocationOut] = Field(
         description=(
             "Where it stands on the archive's pages, a box per line; empty where the words of "
-            "the text have no boxes (a text parsed before 0.2)."
+            "the text have no boxes."
         ),
     )
 

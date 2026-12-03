@@ -78,10 +78,6 @@ def test_mentions_whole_words() -> None:
     assert not mentions(text, "")
 
 
-def test_entities_do_not_hide_a_name() -> None:
-    assert mentions(match_key("Brief von Müller &amp; Söhne GmbH"), match_key("Müller & Söhne"))
-
-
 def test_related_shares_a_word_or_reaches_the_threshold() -> None:
     """A shared word of three letters relates names at any threshold; otherwise the
     similarity must reach the suggest threshold, which is the operator's setting."""

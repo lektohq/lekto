@@ -34,7 +34,6 @@ from lekto.core.services.exchanges import keep_calls
 from lekto.core.services.objects import (
     archive_key,
     codes_key,
-    legacy_text_key,
     original_key,
     page_key,
     preview_key,
@@ -247,8 +246,7 @@ class PagesResult:
 
 class ParseNode:
     """The text of the archive PDF as it is set, and its structure. A document without any text
-    fails: there is nothing to classify, a person has to look at it. The Markdown a document
-    parsed before 0.2 kept goes once its text is read again."""
+    fails: there is nothing to classify, a person has to look at it."""
 
     def __init__(self, store: ObjectStore, parser: DocumentParser) -> None:
         self._store = store
@@ -264,7 +262,6 @@ class ParseNode:
             await self._store.upload(
                 structure_key(document.id), structure, content_type=media_types.JSON
             )
-            await self._store.delete(legacy_text_key(document.id))
         input: JsonObject = {"archive": archive_key(document.id)}
         output: JsonObject = {
             "text": text_key(document.id),

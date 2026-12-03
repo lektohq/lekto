@@ -36,7 +36,6 @@ def test_a_long_value_without_its_spaces() -> None:
         ("Herr Müller zahlt", "Mueller", "Müller"),
         ("Ihre Rech-\nnung vom Mai", "Rechnung", "Rech-\nnung"),
         ("Musterstraße 1", "musterstrasse", "Musterstraße"),
-        ("Vertrag mit AT&amp;T", "AT&T", "AT&amp;T"),
         ("Die **Rechnung** Nr. 4711", "Rechnung Nr. 4711", "Rechnung** Nr. 4711"),
         ("| Rechnung | Nr. 4711 |", "rechnung nr. 4711", "Rechnung | Nr. 4711"),
         ("Steuer-ID: ﬁle 12", "file 12", "ﬁle 12"),  # the ligature, NFKC

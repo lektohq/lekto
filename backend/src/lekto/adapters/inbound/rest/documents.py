@@ -810,8 +810,8 @@ class _CopyResponse(FileResponse):
     summary="The recognised text of a document",
     description=(
         "Needs read access. The text read from the archive, plain text as it is set (the "
-        "pages apart by a form feed on a line of its own; a document parsed before 0.2 has "
-        "Markdown until it is read again), in pieces of at most `LEKTO_MCP_TEXT_MAX` "
+        "pages apart by a form feed on a line of its own), in pieces of at most "
+        "`LEKTO_MCP_TEXT_MAX` "
         "characters (a larger `limit` gives as many); continue with `next_offset`. 409 while "
         "the document has no text yet (it is not parsed)."
     ),
@@ -843,8 +843,7 @@ async def document_text(
         "Needs read access. The structure of the text: `pages` with `number`, `width` and "
         "`height` (points), their `lines` with `text`, `box` and `words` (each with `text` and "
         "`box`); a box is `[x1, y1, x2, y2]` in fractions of the page as shown, from its top "
-        "left. A document parsed before 0.2 has Docling's JSON until it is read again. Can be "
-        "large. 409 while the document is not parsed."
+        "left. Can be large. 409 while the document is not parsed."
     ),
     response_class=Response,
     responses={
