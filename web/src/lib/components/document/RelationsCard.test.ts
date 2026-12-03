@@ -183,4 +183,40 @@ describe('RelationsCard', () => {
 			})
 		);
 	});
+	it('words the number of one matter as its evidence and marks it in the Beam', async () => {
+		goTo('/ui/documents/reminder');
+		const letter = {
+			...accepted.refers_to[0],
+			document: other('first', 'Schadenmeldung'),
+			evidence: { kind: 'thread', fact_kind: 'claim_number', value: 'SCH-2026-12345' },
+			changeable: false
+		};
+		serve(() => ({ ...accepted, refers_to: [letter], editable: false }), {
+			'POST /api/v1/identifiers/refs': () => ({
+				kind: 'claim_number',
+				value: 'SCH-2026-12345',
+				ref: 'U0NI'
+			})
+		});
+		const user = userEvent.setup();
+		render(RelationsCard, {
+			props: { documentId: 'reminder', documentTitle: 'Schreiben', lookup: null }
+		});
+		expect(
+			await screen.findByText(
+				m.relations_evidence_fact({ kind: kindLabel('claim_number'), value: 'SCH-2026-12345' })
+			)
+		).toBeTruthy();
+		await user.click(
+			screen.getByRole('button', { name: m.beam_open_named({ title: 'Schadenmeldung' }) })
+		);
+		await waitFor(() =>
+			expect(testPage.state.beam).toEqual({
+				ids: ['reminder', 'first'],
+				index: 1,
+				from: 'Schreiben',
+				source: { kind: 'fact', identifier: 'claim_number', ref: 'U0NI' }
+			})
+		);
+	});
 });

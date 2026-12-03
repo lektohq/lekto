@@ -1116,7 +1116,7 @@ class PipelineService:
                 related = None if document is None else await relate(uow, document, now)
                 # The run over the stock (`relate`) tells nobody: it would send thousands.
                 if related is not None and job.payload.get(QUIET) is not True:
-                    await uow.outbox.add(relation_events([*related.made, *related.dropped], now))
+                    await uow.outbox.add(relation_events(related.changed, now))
                 result: JsonObject = (
                     {}
                     if related is None

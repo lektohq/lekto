@@ -147,7 +147,7 @@ class CaseResult:
     facts: frozenset[ExpectedFact] = frozenset()  # the document's facts (none rejected)
     holders: frozenset[ExpectedHolder] = frozenset()  # whose its numbers with a holder are
     # The documents it is related with, either way (by case name; one of the training corpus as
-    # `corpus`), with the relation's state.
+    # `corpus:<its name>`, another by its id), with the relation's state.
     relations: frozenset[tuple[str, str]] = frozenset()
 
 
@@ -165,10 +165,10 @@ async def evaluate(
     master = replace(
         master, spaces=await _people(environment, evaluation.master_data, admin, owner)
     )
-    if environment.run is Run.TRAINED:
-        await _take_over(environment, evaluation.training, master, admin, owner)
-    results = []
     names: dict[DocumentId, str] = {}
+    if environment.run is Run.TRAINED:
+        names |= await _take_over(environment, evaluation.training, master, admin, owner)
+    results = []
     for case in evaluation.cases_in(environment.run):
         filename = f"{case.name}.pdf" if filename_for is None else filename_for(case)
         result = await _run(case, environment, master, owner, filename)
@@ -189,7 +189,8 @@ async def _relations(
         return frozenset()
     found = await environment.relations.relations(Actor(owner.id), result.document_id)
     return frozenset(
-        (names.get(item.other.id, "corpus"), item.relation.state.value)
+        # Another document a case brought (a mail's attachment) by its id.
+        (names.get(item.other.id, str(item.other.id)), item.relation.state.value)
         for item in (*found.refers_to, *found.referred_by, *found.suggested)
     )
 
@@ -311,15 +312,16 @@ async def _take_over(
     master: MasterData,
     admin: User,
     owner: User,
-) -> None:
+) -> dict[DocumentId, str]:
     """Take the corpus over with its metadata (as the migration does: it counts as confirmed),
     a topic set by a person afterwards (a migration brings none), index it and train the
-    classifier on it."""
+    classifier on it. Return the documents' names as relations name them: `corpus:<name>`."""
     assert environment.indexing is not None and environment.classifier is not None
     pipeline = environment.pipeline_for(None)
     contacts = _ids(master.contacts)
     types = _ids(master.document_types)
     tags = _ids(master.tags)
+    names: dict[DocumentId, str] = {}
     for item in corpus:
         imported = ImportedMetadata(
             title=item.name,
@@ -340,6 +342,7 @@ async def _take_over(
             imported=imported,
         )
         await _drain(pipeline)
+        names[received.id] = f"corpus:{item.name}"
         if item.topic is not None:
             topic = _ids(master.topics)[item.topic]
             await environment.documents.change_metadata(
@@ -347,6 +350,7 @@ async def _take_over(
             )
         await environment.indexing.index_document(received.id)
     await environment.classifier.train()
+    return names
 
 
 async def _receive(
