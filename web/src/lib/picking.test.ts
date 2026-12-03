@@ -5,7 +5,8 @@ import {
 	matchesAllWords,
 	matchesWords,
 	searchWords,
-	toggled
+	toggled,
+	withMade
 } from './picking.ts';
 
 describe('toggled', () => {
@@ -25,6 +26,19 @@ describe('flipped', () => {
 	it('takes a value out when it is in, else adds it', () => {
 		expect(flipped(['a', 'b'], 'a')).toEqual(['b']);
 		expect(flipped(['b'], 'a')).toEqual(['b', 'a']);
+	});
+});
+
+describe('withMade', () => {
+	it('adds what was made after the options until they hold it themselves', () => {
+		const options = [{ value: 'c1', label: 'Muster Bank' }];
+		const made = [
+			{ value: 'c2', label: 'Muster Straßenbau' },
+			{ value: 'c1', label: 'Muster Bank' }
+		];
+		expect(withMade(options, made)).toEqual([options[0], made[0]]);
+		expect(withMade([...options, made[0]], made)).toEqual([options[0], made[0]]);
+		expect(withMade(options, [])).toEqual(options);
 	});
 });
 

@@ -16,6 +16,19 @@ export function flipped(selected: readonly string[], value: string): string[] {
 	return toggled(selected, value, !selected.includes(value));
 }
 
+/** `options`, then what was made from a picker (`made`, a contact made from its search) that
+ * they do not hold yet: what was made shows until the list it belongs to, loaded again, holds
+ * it. */
+export function withMade<T extends { value: string }>(
+	options: readonly T[],
+	made: readonly T[]
+): T[] {
+	return [
+		...options,
+		...made.filter((entry) => !options.some((option) => option.value === entry.value))
+	];
+}
+
 /** A query as it is held against the options: trimmed, regardless of case. */
 export function searchWords(query: string): string {
 	return query.trim().toLocaleLowerCase();
