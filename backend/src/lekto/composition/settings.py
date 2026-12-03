@@ -165,7 +165,9 @@ class Settings(BaseSettings):
     session_max_age: Seconds = timedelta(days=30)
     # `false` only for development over plain HTTP: the session cookie loses `Secure`.
     cookie_secure: bool = True
-    # Where browsers reach Lekto (e.g. `https://lekto.example.org`); needed for OIDC.
+    # Where browsers and webhook consumers reach Lekto (e.g. `https://lekto.example.org`): the
+    # API needs it for OIDC; the worker for the address a webhook answers a task at (a rule step
+    # that asks one, a model call) and the links of webhook templates.
     public_url: AnyHttpUrl | None = None
 
     # OpenID Connect (optional): one provider, Authorization Code Flow with PKCE.
