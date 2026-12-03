@@ -124,14 +124,18 @@ export function filterChips(filters: Filters, lookup: Lookup): FilterChip[] {
 	}
 	if (filters.field) {
 		const field = lookup.fields.find((entry) => entry.id === filters.field)?.name;
-		const name = `${m.filter_field()}: ${field ?? filters.field}`;
+		const values = periodLabel({ dateFrom: filters.fieldFrom, dateTo: filters.fieldTo });
+		// With a period of its values the field names itself ("Bezugszeitraum: September 2026").
+		const name = values
+			? `${field ?? filters.field}: ${values}`
+			: `${m.filter_field()}: ${field ?? filters.field}`;
 		result.push({
 			key: 'field',
 			kind: 'more',
 			name,
 			label: m.filter_remove({ name }),
 			shape: 'round',
-			without: { field: null }
+			without: { field: null, fieldFrom: null, fieldTo: null }
 		});
 	}
 	for (const fact of filters.facts) {

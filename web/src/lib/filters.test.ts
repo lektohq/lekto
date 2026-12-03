@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	apiQuery,
+	fieldValues,
 	isFiltered,
 	monthPeriod,
 	NO_FILTERS,
@@ -27,6 +28,8 @@ describe('filters in the URL', () => {
 			topics: ['p1', 'p2'],
 			spaces: ['d1'],
 			field: 'f1',
+			fieldFrom: null,
+			fieldTo: null,
 			dateFrom: '2026-09-01',
 			dateTo: '2026-09-30',
 			period: null,
@@ -58,6 +61,40 @@ describe('filters in the URL', () => {
 		expect(out.has('all')).toBe(false);
 		expect(apiQuery(filters, true).all_users).toBe(true);
 		expect(apiQuery(filters).all_users).toBeUndefined();
+	});
+
+	it("reads the period of a field's value only with the field", () => {
+		const params = new URLSearchParams('field=f1&field_from=2026-07-01&field_to=2026-09-30');
+		const filters = parseFilters(params);
+		expect(filters).toEqual({
+			...NO_FILTERS,
+			field: 'f1',
+			fieldFrom: '2026-07-01',
+			fieldTo: '2026-09-30'
+		});
+		const out = writeFilters(new URLSearchParams('field_from=2020-01-01'), filters);
+		expect(out.get('field_from')).toBe('2026-07-01');
+		expect(out.get('field_to')).toBe('2026-09-30');
+		expect(apiQuery(filters)).toMatchObject({
+			field_id: 'f1',
+			field_from: '2026-07-01',
+			field_to: '2026-09-30'
+		});
+		// Without the field the days mean nothing; a day that is none is dropped.
+		expect(parseFilters(new URLSearchParams('field_from=2026-07-01'))).toEqual(NO_FILTERS);
+		expect(parseFilters(new URLSearchParams('field=f1&field_to=x')).fieldTo).toBeNull();
+		const open = { ...NO_FILTERS, field: 'f1', fieldFrom: '2026-07-01' };
+		expect(writeFilters(new URLSearchParams(), open).has('field_to')).toBe(false);
+		expect(apiQuery(open).field_to).toBeUndefined();
+	});
+
+	it("takes the days of a field's value open or the right way round", () => {
+		expect(fieldValues('2026-09-30', '2026-07-01')).toEqual({
+			fieldFrom: '2026-07-01',
+			fieldTo: '2026-09-30'
+		});
+		expect(fieldValues('', '2026-09-30')).toEqual({ fieldFrom: null, fieldTo: '2026-09-30' });
+		expect(fieldValues('', '')).toEqual({ fieldFrom: null, fieldTo: null });
 	});
 
 	it('takes a value given twice once, in the order it first came', () => {

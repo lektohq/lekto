@@ -10,13 +10,14 @@
 	import FilterValues, { type FilterValue } from '#lib/components/FilterValues.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import PeriodFacet from '#lib/components/PeriodFacet.svelte';
+	import PeriodInput from '#lib/components/PeriodInput.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import TagChip from '#lib/components/TagChip.svelte';
 	import TypeIcon from '#lib/components/TypeIcon.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { filterChips, type FilterChip, type FilterKind } from '#lib/filter-chips.ts';
-	import { isFiltered, NO_FILTERS, type Filters } from '#lib/filters.ts';
+	import { fieldValues, isFiltered, NO_FILTERS, type Filters } from '#lib/filters.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { spaceLabel, type Lookup, type TagScope } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -155,6 +156,15 @@
 		...lookup.fields.map((field) => ({ value: field.id, label: field.name }))
 	]);
 
+	// A date or period field: the filter takes a period its value lies in (`field_from`,
+	// `field_to`).
+	const datedField = $derived(
+		lookup.fields.find(
+			(field) =>
+				field.id === filters.field && (field.data_type === 'date' || field.data_type === 'period')
+		) ?? null
+	);
+
 	// What is chosen, as the chips each row shows.
 	const chosen = $derived(filterChips(filters, lookup));
 	const period = $derived(chosen.find((chip) => chip.kind === 'period') ?? null);
@@ -171,7 +181,7 @@
 		type: { types: [], typeGroups: [] },
 		topic: { topics: [] },
 		tags: { tags: [] },
-		more: { spaces: [], field: null, facts: [] }
+		more: { spaces: [], field: null, fieldFrom: null, fieldTo: null, facts: [] }
 	};
 	// A row for each kind there is something of; the rest always (facts).
 	const rows = $derived(
@@ -549,9 +559,21 @@
 				aria-label={m.filter_field()}
 				value={filters.field ?? ''}
 				options={fields}
-				onchange={(value) => set({ field: value || null })}
+				onchange={(value) => set({ field: value || null, fieldFrom: null, fieldTo: null })}
 				class="w-full"
 			/>
+			{#if datedField}
+				<div class="flex flex-col gap-1.5" role="group" aria-labelledby="{id}-values">
+					<span id="{id}-values" class="text-xs text-muted-foreground">
+						{m.filter_field_values({ name: datedField.name })}
+					</span>
+					<PeriodInput
+						label={datedField.name}
+						value={{ start: filters.fieldFrom ?? '', end: filters.fieldTo ?? '' }}
+						onchange={(values) => set(fieldValues(values.start, values.end))}
+					/>
+				</div>
+			{/if}
 		{/if}
 		<div class="flex flex-col gap-1.5" role="group" aria-labelledby="{id}-facts">
 			<span id="{id}-facts" class="text-xs text-muted-foreground">{m.facet_facts()}</span>

@@ -19,6 +19,10 @@ export interface Filters {
 	spaces: string[];
 	/** Documents with a value for this field. */
 	field: string | null;
+	/** The value of that field (a date or a period) shares a day with these, both days included
+	 * (ISO days; either open); only with `field`. */
+	fieldFrom: string | null;
+	fieldTo: string | null;
 	/** The document date lies between them, both days included (ISO days; either open). */
 	dateFrom: string | null;
 	dateTo: string | null;
@@ -39,6 +43,8 @@ export const NO_FILTERS: Filters = {
 	topics: [],
 	spaces: [],
 	field: null,
+	fieldFrom: null,
+	fieldTo: null,
 	dateFrom: null,
 	dateTo: null,
 	period: null,
@@ -63,6 +69,7 @@ const LISTS = {
 export function parseFilters(params: URLSearchParams, today: Date = new Date()): Filters {
 	const all = (key: string) => [...new Set(params.getAll(key).filter((value) => value !== ''))];
 	const period = RELATIVE_PERIODS.find((known) => known === params.get('period')) ?? null;
+	const field = params.get('field') || null;
 	const days = period
 		? relativePeriod(period, today)
 		: { dateFrom: day(params.get('date_from')), dateTo: day(params.get('date_to')) };
@@ -74,7 +81,9 @@ export function parseFilters(params: URLSearchParams, today: Date = new Date()):
 		typeGroups: all(LISTS.typeGroups),
 		topics: all(LISTS.topics),
 		spaces: all(LISTS.spaces),
-		field: params.get('field') || null,
+		field,
+		fieldFrom: field ? day(params.get('field_from')) : null,
+		fieldTo: field ? day(params.get('field_to')) : null,
 		...days,
 		period,
 		facts: all('fact')
@@ -83,13 +92,16 @@ export function parseFilters(params: URLSearchParams, today: Date = new Date()):
 
 /** Write the filters into `params` (other parameters stay). */
 export function writeFilters(params: URLSearchParams, filters: Filters): URLSearchParams {
-	for (const key of [...Object.values(LISTS), 'field', 'date_from', 'date_to', 'period', 'fact']) {
-		params.delete(key);
-	}
+	const keys = ['field', 'field_from', 'field_to', 'date_from', 'date_to', 'period', 'fact'];
+	for (const key of [...Object.values(LISTS), ...keys]) params.delete(key);
 	for (const [list, key] of Object.entries(LISTS) as [keyof typeof LISTS, string][]) {
 		for (const id of filters[list]) params.append(key, id);
 	}
-	if (filters.field) params.set('field', filters.field);
+	if (filters.field) {
+		params.set('field', filters.field);
+		if (filters.fieldFrom) params.set('field_from', filters.fieldFrom);
+		if (filters.fieldTo) params.set('field_to', filters.fieldTo);
+	}
 	if (filters.period) {
 		params.set('period', filters.period);
 	} else {
@@ -112,6 +124,8 @@ export function apiQuery(filters: Filters, allUsers = false) {
 		topic_id: list(filters.topics),
 		space_id: list(filters.spaces),
 		field_id: filters.field ?? undefined,
+		field_from: (filters.field && filters.fieldFrom) || undefined,
+		field_to: (filters.field && filters.fieldTo) || undefined,
 		document_date_from: filters.dateFrom ?? undefined,
 		document_date_to: filters.dateTo ?? undefined,
 		fact: list(filters.facts),
@@ -128,6 +142,16 @@ export function isFiltered(filters: Filters): boolean {
 		filters.facts.length > 0 ||
 		Object.keys(LISTS).some((list) => filters[list as keyof typeof LISTS].length > 0)
 	);
+}
+
+/** The period of a field's values from what a `PeriodInput` gives: an empty day is open, days
+ * the wrong way round are taken the right way (the API refuses a start after the end). */
+export function fieldValues(start: string, end: string): Pick<Filters, 'fieldFrom' | 'fieldTo'> {
+	const from = day(start);
+	const to = day(end);
+	return from && to && to < from
+		? { fieldFrom: to, fieldTo: from }
+		: { fieldFrom: from, fieldTo: to };
 }
 
 /** A whole year or month of the document date, as the filters hold it. */

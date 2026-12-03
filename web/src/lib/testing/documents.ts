@@ -150,6 +150,8 @@ export const NO_LENS_FILTER: Lens['filter'] = {
 	tag_ids: [],
 	space_ids: [],
 	field_id: null,
+	field_from: null,
+	field_to: null,
 	document_date_from: null,
 	document_date_to: null,
 	document_period: null,

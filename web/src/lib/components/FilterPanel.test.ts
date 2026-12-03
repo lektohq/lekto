@@ -502,6 +502,41 @@ describe('PeriodFacet', () => {
 		}));
 	const NO_PERIOD = { dateFrom: null, dateTo: null, period: null };
 
+	it("takes the period of a date or period field's value, not of another field", async () => {
+		const user = userEvent.setup();
+		const fields = lookupOf({
+			fields: [
+				{ id: 'f1', name: 'Bezugszeitraum', data_type: 'period' },
+				{ id: 'f2', name: 'Zähler', data_type: 'text' }
+			]
+		}).fields;
+		const onchange = vi.fn<(filters: Filters) => void>();
+		const filters = { ...NO_FILTERS, field: 'f1' };
+		const { rerender } = render(FilterPanel, {
+			filters,
+			lookup: { ...lookup, fields },
+			facets,
+			showCounts: true,
+			onchange
+		});
+		const more = await dialog(user, m.facet_further());
+		const values = within(more).getByRole('group', {
+			name: m.filter_field_values({ name: 'Bezugszeitraum' })
+		});
+		const written = within(values).getByLabelText(m.field_period_notation());
+		await user.type(written, '2026-Q3{Enter}');
+		expect(onchange).toHaveBeenLastCalledWith({
+			...filters,
+			fieldFrom: '2026-07-01',
+			fieldTo: '2026-09-30'
+		});
+		// Another field lets the period go; a field of text has none.
+		await rerender({ filters: { ...NO_FILTERS, field: 'f2' } });
+		expect(
+			within(more).queryByRole('group', { name: m.filter_field_values({ name: 'Zähler' }) })
+		).toBeNull();
+	});
+
 	it('tells a quick pick from the bar of the same days (WG-03)', async () => {
 		const user = userEvent.setup();
 		const onchange = vi.fn();
@@ -627,6 +662,19 @@ describe('ActiveFilters', () => {
 		expect(topic.closest('span')?.className).toMatch(/(^| )border( |$)/);
 		expect(screen.getByText(/September 2026/)).toBeTruthy();
 		await user.click(screen.getByRole('button', { name: m.filter_reset() }));
+		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
+	});
+
+	it('names the field and the period of its value, and lets both go', async () => {
+		const user = userEvent.setup();
+		const onchange = vi.fn<(filters: Filters) => void>();
+		const fields = lookupOf({
+			fields: [{ id: 'f1', name: 'Bezugszeitraum', data_type: 'period' }]
+		}).fields;
+		const filters = { ...NO_FILTERS, field: 'f1', fieldFrom: '2026-09-01', fieldTo: '2026-09-30' };
+		render(ActiveFilters, { filters, lookup: { ...lookup, fields }, onchange });
+		const name = `Bezugszeitraum: ${formatDate('2026-09-01', { month: 'long', year: 'numeric' })}`;
+		await user.click(screen.getByRole('button', { name: m.filter_remove({ name }) }));
 		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
 	});
 
