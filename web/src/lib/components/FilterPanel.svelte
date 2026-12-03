@@ -309,9 +309,21 @@
 
 	let dialogOpen = $state(false);
 	let kind = $state<Kind>('contact');
+	// The places of the chips in the dialog: most first as the counts stood when it opened, kept
+	// while it is open, so that a choice, which changes the counts, moves none of them (web/DESIGN.md,
+	// "Chips": a value without documents "stays where it stands").
+	let places = $state.raw(new Map<string, number>());
 	function openKind(next: Kind) {
+		places = new Map(
+			[...contactGroups, ...typeGroups, ...topics, ...tags].map((chip, index) => [chip.id, index])
+		);
 		kind = next;
 		dialogOpen = true;
+	}
+	/** `items` in their places of the open dialog; one that came since stands at the end. */
+	function placed(items: ChipItem[]): ChipItem[] {
+		const place = (item: ChipItem) => places.get(item.id) ?? places.size;
+		return items.toSorted((a, b) => place(a) - place(b));
 	}
 	const kindChosen = $derived(chosen.some((chip) => chip.kind === kind));
 
@@ -486,7 +498,7 @@
 				<FacetChips
 					look="group"
 					label={m.facet_contact_groups()}
-					items={contactGroups}
+					items={placed(contactGroups)}
 					selected={filters.contactGroups}
 					onchange={(next) => set({ contactGroups: next })}
 				/>
@@ -517,7 +529,7 @@
 				<FacetChips
 					look="group"
 					label={m.facet_type_groups()}
-					items={typeGroups}
+					items={placed(typeGroups)}
 					selected={filters.typeGroups}
 					onchange={(next) => set({ typeGroups: next })}
 				/>
@@ -543,7 +555,7 @@
 		<FacetChips
 			look="topic"
 			label={m.facet_topics()}
-			items={topics}
+			items={placed(topics)}
 			selected={filters.topics}
 			onchange={(next) => set({ topics: next })}
 		/>
@@ -551,7 +563,7 @@
 		<FacetChips
 			look="tag"
 			label={m.facet_tags()}
-			items={tags}
+			items={placed(tags)}
 			selected={filters.tags}
 			onchange={(next) => set({ tags: next })}
 		/>

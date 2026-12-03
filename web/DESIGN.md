@@ -1046,6 +1046,8 @@ filters' sheet.
   count, and behind the row a bar (`bg-secondary`) as long as its share; most first, in two
   columns from `sm`; those without documents in the choice folded at the end (`FoldedGroup`).
   Topics and tags as `FacetChips`; the rest: spaces, field (`Select`), facts (`FactFilter`).
+  The chips stand most first as the counts were when the dialog opened, and keep their places
+  while it is open: a choice changes the counts, never the order (provisional, 03.12.2026).
   A date or period field chosen there takes under it the period its value lies in ("Wert von
   Bezugszeitraum im Zeitraum", a `PeriodInput`: from, to or both, or as written, `2026-Q3`);
   its chip then names the field and the period ("Bezugszeitraum: September 2026") (Tobi,

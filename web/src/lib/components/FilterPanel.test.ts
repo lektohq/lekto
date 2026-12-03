@@ -241,6 +241,44 @@ describe('FilterPanel', () => {
 		).toBe(false);
 	});
 
+	it('keeps every chip in its place while the dialog is open (WF-05)', async () => {
+		const user = userEvent.setup();
+		const many = lookupOf({
+			tags: [
+				tag('t1', ['Steuer'], 'document'),
+				tag('t2', ['Lohn'], 'document'),
+				tag('t3', ['Auto'], 'document')
+			]
+		});
+		const counted = (...counts: [string, number][]) => ({
+			...facets,
+			tags: counts.map(([id, count]) => ({ id, count }))
+		});
+		const { rerender } = render(FilterPanel, {
+			filters: NO_FILTERS,
+			lookup: many,
+			facets: counted(['t1', 9], ['t2', 5], ['t3', 2]),
+			showCounts: true,
+			onchange: vi.fn()
+		});
+		const tags = await dialog(user, m.facet_tags());
+		const chips = () =>
+			within(within(tags).getByRole('group', { name: m.facet_tags() })).getAllByRole('button');
+		const names = () => chips().map((chip) => chip.textContent?.replace(/\s+/g, ' ').trim());
+		expect(names()).toEqual(['Steuer 9', 'Lohn 5', 'Auto 2']);
+		// "Auto" chosen: tags count with the whole filter, "Steuer" holds none now.
+		await rerender({
+			filters: { ...NO_FILTERS, tags: ['t3'] },
+			facets: counted(['t3', 2], ['t2', 1])
+		});
+		expect(names()).toEqual(['Steuer 0', 'Lohn 1', 'Auto 2']);
+		expect(chips().map((chip) => (chip as HTMLButtonElement).disabled)).toEqual([
+			true,
+			false,
+			false
+		]);
+	});
+
 	it('offers no closed tag, but keeps one chosen to take off', async () => {
 		const user = userEvent.setup();
 		const closedLookup = {
