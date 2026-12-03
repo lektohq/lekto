@@ -17,6 +17,7 @@ web/tests/
 web/**/*.test.ts
 web/**/*.md
 web/openapi.json
+web/api-history/
 web/playwright.config.ts
 web/test-results/
 web/playwright-report/

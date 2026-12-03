@@ -1,0 +1,190 @@
+"""The history of the released APIs (`web/api-history`) and the guard against breaks: every break
+from the newest released API to the current one is listed in `breaks.json` for the current
+version (`.knowledge/decisions/2026-12-03-client-compatibility.md`). During the beta a break is
+allowed at any time; the list tells pylekto, which carries a variant for it."""
+
+import json
+import re
+from copy import deepcopy
+from pathlib import Path
+from typing import Any
+
+from lekto.adapters.inbound.rest.version import API_VERSION
+from lekto.composition.openapi import openapi_document
+from tests.api_breaks import breaks
+
+HISTORY = Path(__file__).parents[3] / "web" / "api-history"
+BREAKS = HISTORY / "breaks.json"
+RELEASES = HISTORY / "releases.json"
+
+
+def version_key(version: str) -> tuple[int, int]:
+    major, minor = version.split(".")
+    return int(major), int(minor)
+
+
+def released() -> list[str]:
+    """The API versions in the history, oldest first."""
+    found = [path.stem for path in HISTORY.glob("*.json") if path not in (BREAKS, RELEASES)]
+    return sorted(found, key=version_key)
+
+
+def test_every_released_api_is_named_by_its_version_and_release() -> None:
+    releases: dict[str, str] = json.loads(RELEASES.read_text())
+    assert set(releases) == set(released()), "releases.json names each file's Lekto release"
+    for version in released():
+        assert re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)", version), version
+        assert re.fullmatch(r"\d+\.\d+\.\d+", releases[version]), releases[version]
+        document = json.loads((HISTORY / f"{version}.json").read_text())
+        assert document["info"]["version"] == version
+
+
+def test_the_current_api_lists_its_breaks() -> None:
+    listed: dict[str, dict[str, str]] = json.loads(BREAKS.read_text())
+    assert all(version in released() or version == API_VERSION for version in listed)
+    versions = released()
+    if not versions:
+        assert API_VERSION not in listed
+        return
+    newest = versions[-1]
+    assert version_key(newest) < version_key(API_VERSION), (
+        f"web/api-history/{newest}.json is the API being worked on: the history holds released "
+        "APIs only"
+    )
+    found = set(breaks(json.loads((HISTORY / f"{newest}.json").read_text()), openapi_document()))
+    named = set(listed.get(API_VERSION, {}))
+    assert found <= named, (
+        f"The API breaks clients of {newest} (allowed in the beta; pylekto needs to know): list "
+        f"in web/api-history/breaks.json under {API_VERSION!r}, each with why: "
+        + ", ".join(sorted(found - named))
+    )
+    assert named <= found, f"breaks.json lists what no longer breaks: {sorted(named - found)}"
+
+
+# --- what counts as a break ---------------------------------------------------------------------
+
+
+def document(**schemas: Any) -> dict[str, Any]:
+    """An OpenAPI document with `GET /items` answering `Item`, `POST /items` taking `ItemIn`."""
+    return {
+        "paths": {
+            "/items": {
+                "get": {
+                    "parameters": [{"in": "query", "name": "limit", "required": False}],
+                    "responses": {
+                        "200": {
+                            "content": {
+                                "application/json": {
+                                    "schema": {"$ref": "#/components/schemas/Item"}
+                                }
+                            }
+                        }
+                    },
+                },
+                "post": {
+                    "requestBody": {
+                        "required": True,
+                        "content": {
+                            "application/json": {"schema": {"$ref": "#/components/schemas/ItemIn"}}
+                        },
+                    },
+                    "responses": {"204": {"description": "done"}},
+                },
+            }
+        },
+        "components": {"schemas": schemas},
+    }
+
+
+ITEM = {
+    "type": "object",
+    "properties": {
+        "id": {"type": "string"},
+        "lane": {"$ref": "#/components/schemas/Lane"},
+        "note": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+    },
+    "required": ["id", "lane"],
+}
+ITEM_IN = {
+    "type": "object",
+    "properties": {"name": {"type": "string", "maxLength": 100}, "kind": {"enum": ["a", "b"]}},
+    "required": ["name"],
+}
+LANE = {"type": "string", "enum": ["red", "yellow", "green"]}
+BASE = document(Item=ITEM, ItemIn=ITEM_IN, Lane=LANE)
+
+
+def changed(edit: Any) -> list[str]:
+    new = deepcopy(BASE)
+    edit(new)
+    return breaks(BASE, new)
+
+
+def test_additions_break_nothing() -> None:
+    def add(new: dict[str, Any]) -> None:
+        schemas = new["components"]["schemas"]
+        schemas["Item"]["properties"]["title"] = {"type": "string"}
+        schemas["Item"]["required"].append("title")  # a response gives more
+        schemas["ItemIn"]["properties"]["tag"] = {"type": "string"}  # optional in a request
+        schemas["ItemIn"]["properties"]["kind"]["enum"].append("c")
+        schemas["ItemIn"]["properties"]["name"]["maxLength"] = 200
+        schemas["ItemIn"]["properties"]["name"]["description"] = "the name"
+        schemas["Lane"]["enum"].append("blue")  # a value Lekto may send
+        new["paths"]["/items"]["get"]["parameters"].append({"in": "query", "name": "q"})
+        new["paths"]["/other"] = {"get": {"responses": {}}}
+
+    assert changed(add) == []
+    assert breaks(BASE, BASE) == []
+
+
+def test_what_a_client_used_is_gone() -> None:
+    def remove(new: dict[str, Any]) -> None:
+        del new["paths"]["/items"]["post"]
+        del new["components"]["schemas"]["Item"]["properties"]["note"]
+        new["paths"]["/items"]["get"]["parameters"] = []
+
+    assert changed(remove) == [
+        "field removed: Item.note",
+        "operation removed: POST /items",
+        "parameter removed: GET /items query:limit",
+    ]
+
+
+def test_a_type_that_changed_breaks() -> None:
+    def retype(new: dict[str, Any]) -> None:
+        new["components"]["schemas"]["Item"]["properties"]["id"] = {"type": "integer"}
+
+    assert changed(retype) == ["field changed: Item.id"]
+
+
+def test_what_a_client_sends_needs_more() -> None:
+    def require(new: dict[str, Any]) -> None:
+        schemas = new["components"]["schemas"]
+        schemas["ItemIn"]["required"].append("kind")
+        schemas["ItemIn"]["properties"]["kind"]["enum"] = ["a"]
+        new["paths"]["/items"]["get"]["parameters"][0]["required"] = True
+
+    assert changed(require) == [
+        "field required: ItemIn.kind",
+        "parameter required: GET /items query:limit",
+        "value removed: ItemIn.kind=b",
+    ]
+
+
+def test_what_a_client_reads_gives_less() -> None:
+    def loosen(new: dict[str, Any]) -> None:
+        schemas = new["components"]["schemas"]
+        schemas["Item"]["required"] = ["id"]
+        schemas["Lane"]["enum"] = ["red", "green"]  # read only: Lekto sends one value less
+
+    assert changed(loosen) == ["field optional: Item.lane"]
+
+
+def test_another_shape_of_the_answer_breaks() -> None:
+    def reshape(new: dict[str, Any]) -> None:
+        new["paths"]["/items"]["get"]["responses"]["200"]["content"]["application/json"][
+            "schema"
+        ] = {"type": "array", "items": {"$ref": "#/components/schemas/Item"}}
+        del new["components"]["schemas"]["Lane"]
+
+    assert changed(reshape) == ["response changed: GET /items 200", "schema removed: Lane"]
