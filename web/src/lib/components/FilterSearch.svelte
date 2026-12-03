@@ -10,7 +10,14 @@
 	import LucideIcon from '#lib/components/LucideIcon.svelte';
 	import TagChip, { chipLook } from '#lib/components/TagChip.svelte';
 	import TypeAvatar from '#lib/components/TypeAvatar.svelte';
-	import { periodOf, withField, yearPeriod, type Filters } from '#lib/filters.ts';
+	import {
+		cleared,
+		periodOf,
+		withField,
+		yearPeriod,
+		type Filters,
+		type IdList
+	} from '#lib/filters.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { isShortcut, isShown } from '#lib/key-shortcut.ts';
 	import type { KindValue, ValuesByKind } from '#lib/filter-values.ts';
@@ -50,13 +57,14 @@
 		query?: string;
 	} = $props();
 
+	// A year, a field, or a value of a list of ids (`IdList`), which a match taken toggles.
 	type Match =
 		| { kind: 'year'; year: number }
-		| { kind: 'contactGroups' | 'typeGroups' | 'topics' | 'tags'; tag: Tag }
-		| { kind: 'contacts'; contact: Contact }
-		| { kind: 'types'; type: DocumentType }
-		| { kind: 'spaces'; id: string }
-		| { kind: 'field'; id: string };
+		| { kind: 'field'; id: string }
+		| { kind: 'contactGroups' | 'typeGroups' | 'topics' | 'tags'; id: string; tag: Tag }
+		| { kind: 'contacts'; id: string; contact: Contact }
+		| { kind: 'types'; id: string; type: DocumentType }
+		| { kind: 'spaces'; id: string };
 	interface Found {
 		key: string;
 		label: string;
@@ -108,7 +116,7 @@
 				label: value.label,
 				count: value.count,
 				chosen: filters[kind].includes(value.id),
-				match: { kind, tag: value.value } as Match
+				match: { kind, id: value.id, tag: value.value } as Match
 			}));
 		return [
 			make(
@@ -138,7 +146,7 @@
 					label: value.label,
 					count: value.count,
 					chosen: filters.contacts.includes(value.id),
-					match: { kind: 'contacts', contact: value.value }
+					match: { kind: 'contacts', id: value.id, contact: value.value }
 				}))
 			),
 			make('typeGroups', m.facet_type_groups(), 3, tagged('typeGroups', values.typeGroups)),
@@ -151,7 +159,7 @@
 					label: value.label,
 					count: value.count,
 					chosen: filters.types.includes(value.id),
-					match: { kind: 'types', type: value.value }
+					match: { kind: 'types', id: value.id, type: value.value }
 				}))
 			),
 			make('topics', m.facet_topics(), 3, tagged('topics', values.topics)),
@@ -192,24 +200,17 @@
 
 	function take(found: Found) {
 		const match = found.match;
-		// A field goes with the period of its values (`withField`).
-		const next =
-			match.kind === 'field' ? withField(filters, found.chosen ? null : match.id) : { ...filters };
+		let next: Filters;
 		if (match.kind === 'year') {
-			Object.assign(
-				next,
-				found.chosen
-					? { dateFrom: null, dateTo: null, period: null }
-					: { ...yearPeriod(match.year), period: null }
-			);
-		} else if (match.kind === 'contacts') {
-			next.contacts = flipped(filters.contacts, match.contact.id);
-		} else if (match.kind === 'types') {
-			next.types = flipped(filters.types, match.type.id);
-		} else if (match.kind === 'spaces') {
-			next.spaces = flipped(filters.spaces, match.id);
-		} else if (match.kind !== 'field') {
-			next[match.kind] = flipped(filters[match.kind], match.tag.id);
+			next = found.chosen
+				? cleared(filters, 'period')
+				: { ...filters, ...yearPeriod(match.year), period: null };
+		} else if (match.kind === 'field') {
+			// A field goes with the period of its values (`withField`).
+			next = withField(filters, found.chosen ? null : match.id);
+		} else {
+			const list: IdList = match.kind;
+			next = { ...filters, [list]: flipped(filters[list], match.id) };
 		}
 		onchange(next);
 		query = '';

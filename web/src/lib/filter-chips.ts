@@ -5,15 +5,20 @@
  * type its icon.
  */
 import { factFilterLabel } from '#lib/facts.ts';
-import { withField, type Filters } from '#lib/filters.ts';
+import {
+	cleared,
+	FILTER_KINDS,
+	ID_LISTS,
+	withField,
+	type FilterKind,
+	type Filters,
+	type IdList
+} from '#lib/filters.ts';
 import { spaceLabel, type Contact, type Lookup, type Tag } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { periodLabel } from '#lib/period-label.ts';
 import { session } from '#lib/session.svelte.ts';
 import { pathLabel } from '#lib/tags.ts';
-
-/** The row of the filter bar a chip stands in. */
-export type FilterKind = 'period' | 'contact' | 'type' | 'topic' | 'tags' | 'more';
 
 export interface FilterChip {
 	key: string;
@@ -48,77 +53,51 @@ export function filterChips(filters: Filters, lookup: Lookup): FilterChip[] {
 			name: period,
 			label: m.filter_remove({ name: period }),
 			shape: 'round',
-			without: { dateFrom: null, dateTo: null, period: null }
+			without: cleared(filters, 'period')
 		});
 	}
-	const lists = [
+	// How each list of ids names its values, says what lets one go, and draws its chip.
+	const lists: Record<
+		IdList,
 		{
-			key: 'contactGroups',
-			kind: 'contact',
-			named: (id: string) => tags.get(id),
-			remove: m.filter_group_remove,
-			shape: 'outline'
-		},
-		{
-			key: 'contacts',
-			kind: 'contact',
-			named: (id: string) => contacts.get(id)?.name,
+			named: (id: string) => string | undefined;
+			remove: (inputs: { name: string }) => string;
+			shape: FilterChip['shape'];
+		}
+	> = {
+		contactGroups: { named: (id) => tags.get(id), remove: m.filter_group_remove, shape: 'outline' },
+		contacts: {
+			named: (id) => contacts.get(id)?.name,
 			remove: m.filter_remove,
 			shape: 'round'
 		},
-		{
-			key: 'typeGroups',
-			kind: 'type',
-			named: (id: string) => tags.get(id),
-			remove: m.filter_group_remove,
-			shape: 'outline'
-		},
-		{
-			key: 'types',
-			kind: 'type',
-			named: (id: string) => types.get(id)?.name,
-			remove: m.filter_remove,
-			shape: 'round'
-		},
-		{
-			key: 'topics',
-			kind: 'topic',
-			named: (id: string) => tags.get(id),
-			remove: m.filter_topic_remove,
-			shape: 'square'
-		},
-		{
-			key: 'tags',
-			kind: 'tags',
-			named: (id: string) => tags.get(id),
-			remove: m.filter_tag_remove,
-			shape: 'round'
-		},
-		{
-			key: 'spaces',
-			kind: 'more',
-			named: (id: string) => {
+		typeGroups: { named: (id) => tags.get(id), remove: m.filter_group_remove, shape: 'outline' },
+		types: { named: (id) => types.get(id)?.name, remove: m.filter_remove, shape: 'round' },
+		topics: { named: (id) => tags.get(id), remove: m.filter_topic_remove, shape: 'square' },
+		tags: { named: (id) => tags.get(id), remove: m.filter_tag_remove, shape: 'round' },
+		spaces: {
+			named: (id) => {
 				const space = lookup.spaces.find((entry) => entry.id === id);
 				return space ? spaceLabel(space, lookup.users, session.user?.id) : undefined;
 			},
 			remove: m.filter_remove,
 			shape: 'round'
 		}
-	] as const;
-	for (const list of lists) {
-		for (const id of filters[list.key]) {
+	};
+	for (const key of ID_LISTS) {
+		const list = lists[key];
+		for (const id of filters[key]) {
 			const name = list.named(id) ?? id;
-			const tagged = ['topics', 'tags', 'contactGroups', 'typeGroups'].includes(list.key);
 			result.push({
-				key: `${list.key}:${id}`,
-				kind: list.kind,
+				key: `${key}:${id}`,
+				kind: FILTER_KINDS[key].row,
 				name,
 				label: list.remove({ name }),
 				shape: list.shape,
-				without: { [list.key]: filters[list.key].filter((entry) => entry !== id) },
-				tag: tagged ? byId.get(id) : undefined,
-				contact: list.key === 'contacts' ? contacts.get(id) : undefined,
-				icon: list.key === 'types' ? (types.get(id)?.icon ?? null) : undefined
+				without: { [key]: filters[key].filter((entry) => entry !== id) },
+				tag: key === 'contacts' || key === 'types' || key === 'spaces' ? undefined : byId.get(id),
+				contact: key === 'contacts' ? contacts.get(id) : undefined,
+				icon: key === 'types' ? (types.get(id)?.icon ?? null) : undefined
 			});
 		}
 	}

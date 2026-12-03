@@ -1,16 +1,79 @@
 import { describe, expect, it } from 'vitest';
+import { filterChips } from '#lib/filter-chips.ts';
+import { filtersOf, lensFilter } from '#lib/lenses.ts';
+import { NO_LOOKUP } from '#lib/masterdata.svelte.ts';
 import {
 	apiQuery,
+	cleared,
 	fieldValues,
+	FILTER_KINDS,
+	ID_LISTS,
 	isFiltered,
 	monthPeriod,
 	NO_FILTERS,
 	parseFilters,
 	periodOf,
+	quickPick,
 	withField,
 	writeFilters,
-	yearPeriod
+	yearPeriod,
+	type Filters
 } from './filters.ts';
+
+describe('the kinds of the filters, listed once (WF-09)', () => {
+	it('names every value of the filters', () => {
+		expect(Object.keys(FILTER_KINDS).toSorted()).toEqual(Object.keys(NO_FILTERS).toSorted());
+	});
+
+	it.each(ID_LISTS)(
+		'carries %s through the address, the API, a lens, its chips and its row',
+		(list) => {
+			const { param, api, lens, row } = FILTER_KINDS[list];
+			const filters = parseFilters(
+				new URLSearchParams([
+					[param, 'x1'],
+					[param, 'x2']
+				])
+			);
+			expect(filters).toEqual({ ...NO_FILTERS, [list]: ['x1', 'x2'] });
+			expect(isFiltered(filters)).toBe(true);
+			expect(writeFilters(new URLSearchParams(), filters).getAll(param)).toEqual(['x1', 'x2']);
+			expect(apiQuery(filters)).toMatchObject({ [api]: ['x1', 'x2'] });
+			expect(lensFilter(filters)).toMatchObject({ [lens]: ['x1', 'x2'] });
+			expect(filtersOf(lensFilter(filters), new Date())).toEqual(filters);
+			expect(filterChips(filters, NO_LOOKUP).map((chip) => [chip.kind, chip.name])).toEqual([
+				[row, 'x1'],
+				[row, 'x2']
+			]);
+			expect(cleared(filters, row)).toEqual(NO_FILTERS);
+		}
+	);
+
+	it('lets go of a row with what goes with it, and of nothing else', () => {
+		const today = new Date(2026, 8, 15);
+		const filters: Filters = {
+			...NO_FILTERS,
+			...quickPick('last_year', today),
+			contacts: ['c1'],
+			spaces: ['s1'],
+			field: 'f1',
+			fieldFrom: '2026-01-01',
+			facts: ['invoice_number::']
+		};
+		expect(cleared(filters, 'more')).toEqual({
+			...NO_FILTERS,
+			...quickPick('last_year', today),
+			contacts: ['c1']
+		});
+		expect(cleared(filters, 'period')).toEqual({
+			...filters,
+			dateFrom: null,
+			dateTo: null,
+			period: null
+		});
+		expect(cleared(filters, 'contact')).toEqual({ ...filters, contacts: [] });
+	});
+});
 
 describe('filters in the URL', () => {
 	it('reads and writes all of them', () => {

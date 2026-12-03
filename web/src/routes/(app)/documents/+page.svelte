@@ -60,6 +60,8 @@
 		writeFilters,
 		type Filters
 	} from '#lib/filters.ts';
+	import { filterChips } from '#lib/filter-chips.ts';
+	import { NO_LOOKUP } from '#lib/masterdata.svelte.ts';
 	import { searchPlaces } from '#lib/header-search.ts';
 	import { isShortcut } from '#lib/key-shortcut.ts';
 	import { formatNumber } from '#lib/i18n.ts';
@@ -289,18 +291,8 @@
 	// values, the chips above the list need not.
 	const barBeside = $derived(desktop.current && !collapsed);
 	const chipsAbove = $derived(isFiltered(filters) && !barBeside);
-	const activeFilters = $derived(
-		filters.contacts.length +
-			filters.types.length +
-			filters.tags.length +
-			filters.contactGroups.length +
-			filters.typeGroups.length +
-			filters.topics.length +
-			filters.spaces.length +
-			(filters.field ? 1 : 0) +
-			(filters.dateFrom || filters.dateTo ? 1 : 0) +
-			filters.facts.length
-	);
+	// How many values are chosen: as many as their chips.
+	const activeFilters = $derived(filterChips(filters, lookup ?? NO_LOOKUP).length);
 
 	async function loadLenses() {
 		try {

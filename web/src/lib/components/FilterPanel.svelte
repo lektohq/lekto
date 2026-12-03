@@ -16,9 +16,18 @@
 	import TypeIcon from '#lib/components/TypeIcon.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
-	import { filterChips, type FilterChip, type FilterKind } from '#lib/filter-chips.ts';
+	import { filterChips, type FilterChip } from '#lib/filter-chips.ts';
 	import { valuesByKind, type KindValue } from '#lib/filter-values.ts';
-	import { fieldValues, isFiltered, NO_FILTERS, withField, type Filters } from '#lib/filters.ts';
+	import {
+		cleared,
+		fieldValues,
+		FILTER_ROWS,
+		isFiltered,
+		NO_FILTERS,
+		withField,
+		type FilterKind,
+		type Filters
+	} from '#lib/filters.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import type { Lookup, Tag } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -157,31 +166,20 @@
 		tags: m.facet_tags,
 		more: m.facet_further
 	};
-	// The filters without any value of a kind: "Auswahl leeren" of its dialog.
-	const CLEARED: Record<Kind, (filters: Filters) => Filters> = {
-		contact: (filters) => ({ ...filters, contacts: [], contactGroups: [] }),
-		type: (filters) => ({ ...filters, types: [], typeGroups: [] }),
-		topic: (filters) => ({ ...filters, topics: [] }),
-		tags: (filters) => ({ ...filters, tags: [] }),
-		more: (filters) => ({ ...withField(filters, null), spaces: [], facts: [] })
-	};
 	// A row for each kind there is something of; the rest always (facts).
+	const there = $derived<Record<Kind, boolean>>({
+		contact: lookup.contacts.length + contactGroups.length > 0,
+		type: lookup.documentTypes.length + typeGroups.length > 0,
+		topic: topics.length > 0,
+		tags: tags.length > 0,
+		more: true
+	});
 	const rows = $derived(
-		(
-			[
-				['contact', lookup.contacts.length + contactGroups.length > 0],
-				['type', lookup.documentTypes.length + typeGroups.length > 0],
-				['topic', topics.length > 0],
-				['tags', tags.length > 0],
-				['more', true]
-			] as const
-		)
-			.filter(([, there]) => there)
-			.map(([kind]) => ({
-				kind,
-				title: TITLES[kind](),
-				chips: chosen.filter((chip) => chip.kind === kind)
-			}))
+		FILTER_ROWS.filter((kind): kind is Kind => kind !== 'period' && there[kind]).map((kind) => ({
+			kind,
+			title: TITLES[kind](),
+			chips: chosen.filter((chip) => chip.kind === kind)
+		}))
 	);
 	// What the rest holds, while nothing of it is chosen.
 	const furtherHint = $derived(
@@ -460,7 +458,7 @@
 	bind:open={dialogOpen}
 	title={TITLES[kind]()}
 	count={counting ? (facets?.total ?? null) : null}
-	onclear={kindChosen ? () => onchange(CLEARED[kind](filters)) : undefined}
+	onclear={kindChosen ? () => onchange(cleared(filters, kind)) : undefined}
 >
 	{#if kind === 'contact'}
 		{#if contactGroups.length > 0}

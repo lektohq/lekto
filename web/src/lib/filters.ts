@@ -51,15 +51,65 @@ export const NO_FILTERS: Filters = {
 	facts: []
 };
 
-const LISTS = {
-	contacts: 'contact',
-	types: 'type',
-	tags: 'tag',
-	contactGroups: 'contact_group',
-	typeGroups: 'type_group',
-	topics: 'topic',
-	spaces: 'space'
-} as const;
+/** The row of the filter bar a value stands in (web/DESIGN.md, "Filter bar"), in its order. */
+export const FILTER_ROWS = ['period', 'contact', 'type', 'topic', 'tags', 'more'] as const;
+export type FilterKind = (typeof FILTER_ROWS)[number];
+
+/** Every value of the filters, the one place that lists them: the row of the filter bar it
+ * stands in, whose values go together (a field's period with the field, a quick pick with its
+ * days: `cleared`), its parameter in the address, and for a list of ids its names in the API's
+ * query and in a lens. The lists of ids stand in the order of their chips. A key of `Filters`
+ * missing here fails the type check. */
+export const FILTER_KINDS = {
+	contactGroups: {
+		row: 'contact',
+		param: 'contact_group',
+		api: 'contact_group_id',
+		lens: 'contact_group_ids'
+	},
+	contacts: { row: 'contact', param: 'contact', api: 'contact_id', lens: 'contact_ids' },
+	typeGroups: {
+		row: 'type',
+		param: 'type_group',
+		api: 'document_type_group_id',
+		lens: 'document_type_group_ids'
+	},
+	types: { row: 'type', param: 'type', api: 'document_type_id', lens: 'document_type_ids' },
+	topics: { row: 'topic', param: 'topic', api: 'topic_id', lens: 'topic_ids' },
+	tags: { row: 'tags', param: 'tag', api: 'tag_id', lens: 'tag_ids' },
+	spaces: { row: 'more', param: 'space', api: 'space_id', lens: 'space_ids' },
+	field: { row: 'more', param: 'field' },
+	fieldFrom: { row: 'more', param: 'field_from' },
+	fieldTo: { row: 'more', param: 'field_to' },
+	facts: { row: 'more', param: 'fact' },
+	dateFrom: { row: 'period', param: 'date_from' },
+	dateTo: { row: 'period', param: 'date_to' },
+	period: { row: 'period', param: 'period' }
+} as const satisfies Record<
+	keyof Filters,
+	{ row: FilterKind; param: string; api?: string; lens?: string }
+>;
+type Kinds = typeof FILTER_KINDS;
+
+/** The filters that hold a list of ids (one of them must match; of the tags all). */
+export type IdList = {
+	[K in keyof Kinds]: Kinds[K] extends { api: string } ? K : never;
+}[keyof Kinds];
+export const ID_LISTS = (Object.keys(FILTER_KINDS) as (keyof Kinds)[]).filter(
+	(key): key is IdList => 'api' in FILTER_KINDS[key]
+);
+/** The lists of ids by the names `name` gives them (`api`, `lens`). */
+export type NamedLists<Name extends 'api' | 'lens', Value> = {
+	[K in IdList as Kinds[K][Name]]?: Value;
+};
+
+/** The filters without any value of `row`: its lists empty, and what goes with them. */
+export function cleared(filters: Filters, row: FilterKind): Filters {
+	const empty = (Object.keys(FILTER_KINDS) as (keyof Filters)[]).filter(
+		(key) => FILTER_KINDS[key].row === row
+	);
+	return { ...filters, ...Object.fromEntries(empty.map((key) => [key, NO_FILTERS[key]])) };
+}
 
 /** The filters in `params`; empty values (`?contact=`) count as none, a value given twice
  * (`?contact=c1&contact=c1`, in a link written by hand) once: each value is one chip, and a list
@@ -74,13 +124,10 @@ export function parseFilters(params: URLSearchParams, today: Date = new Date()):
 		? relativePeriod(period, today)
 		: { dateFrom: day(params.get('date_from')), dateTo: day(params.get('date_to')) };
 	return {
-		contacts: all(LISTS.contacts),
-		types: all(LISTS.types),
-		tags: all(LISTS.tags),
-		contactGroups: all(LISTS.contactGroups),
-		typeGroups: all(LISTS.typeGroups),
-		topics: all(LISTS.topics),
-		spaces: all(LISTS.spaces),
+		...(Object.fromEntries(ID_LISTS.map((list) => [list, all(FILTER_KINDS[list].param)])) as Pick<
+			Filters,
+			IdList
+		>),
 		field,
 		fieldFrom: field ? day(params.get('field_from')) : null,
 		fieldTo: field ? day(params.get('field_to')) : null,
@@ -92,10 +139,9 @@ export function parseFilters(params: URLSearchParams, today: Date = new Date()):
 
 /** Write the filters into `params` (other parameters stay). */
 export function writeFilters(params: URLSearchParams, filters: Filters): URLSearchParams {
-	const keys = ['field', 'field_from', 'field_to', 'date_from', 'date_to', 'period', 'fact'];
-	for (const key of [...Object.values(LISTS), ...keys]) params.delete(key);
-	for (const [list, key] of Object.entries(LISTS) as [keyof typeof LISTS, string][]) {
-		for (const id of filters[list]) params.append(key, id);
+	for (const { param } of Object.values(FILTER_KINDS)) params.delete(param);
+	for (const list of ID_LISTS) {
+		for (const id of filters[list]) params.append(FILTER_KINDS[list].param, id);
 	}
 	if (filters.field) {
 		params.set('field', filters.field);
@@ -115,14 +161,11 @@ export function writeFilters(params: URLSearchParams, filters: Filters): URLSear
 /** The query of the API for these filters; `allUsers` from the scope setting. */
 export function apiQuery(filters: Filters, allUsers = false) {
 	const list = (ids: string[]) => (ids.length > 0 ? ids : undefined);
+	const lists = Object.fromEntries(
+		ID_LISTS.map((key) => [FILTER_KINDS[key].api, list(filters[key])])
+	) as NamedLists<'api', string[]>;
 	return {
-		contact_id: list(filters.contacts),
-		document_type_id: list(filters.types),
-		tag_id: list(filters.tags),
-		contact_group_id: list(filters.contactGroups),
-		document_type_group_id: list(filters.typeGroups),
-		topic_id: list(filters.topics),
-		space_id: list(filters.spaces),
+		...lists,
 		field_id: filters.field ?? undefined,
 		field_from: (filters.field && filters.fieldFrom) || undefined,
 		field_to: (filters.field && filters.fieldTo) || undefined,
@@ -140,7 +183,7 @@ export function isFiltered(filters: Filters): boolean {
 		filters.dateFrom ||
 		filters.dateTo ||
 		filters.facts.length > 0 ||
-		Object.keys(LISTS).some((list) => filters[list as keyof typeof LISTS].length > 0)
+		ID_LISTS.some((list) => filters[list].length > 0)
 	);
 }
 
