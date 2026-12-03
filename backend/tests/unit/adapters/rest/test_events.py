@@ -2,6 +2,7 @@
 documents they may read."""
 
 import asyncio
+import itertools
 from collections.abc import Sequence
 from contextlib import AsyncExitStack
 from datetime import timedelta
@@ -9,6 +10,7 @@ from typing import Any
 from uuid import UUID
 
 import httpx2
+import pytest
 
 from lekto.adapters.inbound.context import STREAM_KEEP_ALIVE
 from lekto.adapters.inbound.rest import PREFIX, close_event_streams
@@ -193,26 +195,36 @@ async def test_a_quiet_stream_pings() -> None:
 
 
 async def test_a_listener_pings_only_after_a_silence() -> None:
+    """Events keep a listener from pinging, a silence of `keep_alive` makes it ping. Checked by
+    the times the items came (the listener's clock), not by their order: a process held up
+    between two events is silent too, and its ping is right (BT-11)."""
     listener = Listener(Actor(UserId(new_id())), None)
-    keep_alive = timedelta(milliseconds=200)
+    keep_alive = timedelta(milliseconds=100)
     event = MailboxFetched(occurred_at=NOW, mailbox_id=MailboxId(new_id()), mails=1, later=0)
-    got: list[object] = []
+    loop = asyncio.get_running_loop()
+    got: list[tuple[float, object]] = []
 
     async def collect() -> None:
         async for item in listener.events(allowed, timedelta(seconds=30), keep_alive):
-            got.append(item)
+            got.append((loop.time(), item))
 
     async def allowed() -> bool:
         return True
 
+    started = loop.time()
     task = asyncio.create_task(collect())
-    for _ in range(8):  # an event every 50 ms: never silent for long enough
+    for _ in range(8):  # an event every 25 ms, for longer than `keep_alive`
         listener.offer(event)
-        await asyncio.sleep(0.05)
-    assert got == [event] * 8
-    await until(lambda: got[-1] is None)
-    assert got[:8] == [event] * 8 and all(item is None for item in got[8:])
+        await asyncio.sleep(0.025)
+    await until(lambda: got and got[-1][1] is None)  # silent at last: it pings
     task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert [item for _, item in got if item is not None] == [event] * 8
+    for (before, _), (at, item) in itertools.pairwise([(started, None), *got]):
+        if item is None:
+            assert at - before >= keep_alive.total_seconds(), "a ping without a silence"
 
 
 def test_the_stream_names_its_keep_alive() -> None:
