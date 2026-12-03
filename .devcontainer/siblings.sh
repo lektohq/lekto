@@ -19,6 +19,10 @@ set -euo pipefail
 
 parent=$(cd "$(dirname "$0")/../.." && pwd)
 here=$(cd "$(dirname "$0")/.." && pwd)
+# The repositories beside Lekto, the vault among them. compose.yml mounts each,
+# lekto.code-workspace and .claude/settings.json name each (test_siblings.py compares them);
+# post-create.sh and the uv wrapper take what is mounted.
+siblings=(pylekto lekto-homeassistant lekto-knowledge)
 vault=$parent/lekto-knowledge
 
 checked_out() { [ -e "$1/.git" ]; } # checked_out DIR: a Git checkout (or worktree) is there
@@ -53,14 +57,14 @@ if [ -d "$here/.knowledge" ] && [ ! -L "$here/.knowledge" ]; then
     mv "$here/.knowledge" "$vault"
   fi
 fi
-for name in pylekto lekto-homeassistant lekto-knowledge; do
+for name in "${siblings[@]}"; do
   clone "$name"
 done
 
 # `.knowledge` in each project: a link to the vault, ignored where the project does not say so.
 checked_out "$vault" || exit 0
-for project in "$here" "$parent/pylekto" "$parent/lekto-homeassistant"; do
-  [ -d "$project/.git" ] || continue
+for project in "$here" "${siblings[@]/#/$parent/}"; do
+  [ "$project" != "$vault" ] && [ -d "$project/.git" ] || continue
   link=$project/.knowledge
   if [ ! -e "$link" ] && [ ! -L "$link" ]; then
     ln -s ../lekto-knowledge "$link"

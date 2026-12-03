@@ -5,17 +5,26 @@ It runs on the host before every start. A clone that failed (the private vault w
 leaves nothing, and Compose's bind mount then creates the missing source as an empty directory;
 the next start must try again instead of taking that directory for a checkout (review 0.19,
 OP-01). A fake `git` stands in for the network.
+
+Its list of the repositories beside Lekto is the one the other files that must name them agree
+with: Compose's mounts, the code workspace, Claude Code's directories (OP-14).
 """
 
+import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-SCRIPT = Path(__file__).resolve().parents[2] / ".devcontainer" / "siblings.sh"
-SIBLINGS = ("pylekto", "lekto-homeassistant", "lekto-knowledge")
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / ".devcontainer" / "siblings.sh"
+_LIST = re.search(
+    r"^siblings=\((?P<names>[^)]*)\)$", SCRIPT.read_text(encoding="utf-8"), re.MULTILINE
+)
+SIBLINGS = tuple(_LIST["names"].split()) if _LIST else ()
 FAKE_GIT = """#!/usr/bin/env bash
 # Records each call with GIT_TERMINAL_PROMPT; a clone of a name in $FAIL fails, else it makes
 # a checkout (a directory with .git).
@@ -101,6 +110,29 @@ class SiblingsTest(unittest.TestCase):
         self.assertTrue((self.parent / "lekto-knowledge" / ".git").is_dir())
         self.assertEqual(os.readlink(self.here / ".knowledge"), "../lekto-knowledge")
         self.assertNotIn("lekto-knowledge", self.clones())
+
+
+class SiblingListsTest(unittest.TestCase):
+    """What cannot take the list from siblings.sh names the same repositories."""
+
+    def test_siblings_sh_names_the_vault_among_them(self) -> None:
+        self.assertIn("lekto-knowledge", SIBLINGS)
+
+    def test_compose_mounts_each(self) -> None:
+        compose = (ROOT / ".devcontainer" / "compose.yml").read_text(encoding="utf-8")
+        mounted = re.findall(r"- \.\./\.\./([\w.-]+):/workspaces/\1:cached$", compose, re.MULTILINE)
+        self.assertEqual(mounted, list(SIBLINGS))
+
+    def test_the_code_workspace_shows_each(self) -> None:
+        text = (ROOT / "lekto.code-workspace").read_text(encoding="utf-8")
+        workspace = json.loads(re.sub(r"^\s*//.*$", "", text, flags=re.MULTILINE))
+        folders = [folder["path"] for folder in workspace["folders"]]
+        self.assertEqual(folders, [".", *(f"../{name}" for name in SIBLINGS)])
+
+    def test_claude_code_may_work_in_each(self) -> None:
+        settings = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
+        directories = settings["permissions"]["additionalDirectories"]
+        self.assertEqual(directories, [f"/workspaces/{name}" for name in SIBLINGS])
 
 
 if __name__ == "__main__":
