@@ -11,10 +11,11 @@ from uuid import uuid4
 
 import httpx2
 import pytest
-from pylekto import API_VERSION
+from pylekto import LEKTO_VERSION
 
 from lekto_migration import plan as plans
 from lekto_migration.basis import Basis
+from lekto_migration.lekto import MINIMUM_LEKTO
 from tests import fake_lekto
 from tests.conftest import Setup
 
@@ -540,9 +541,12 @@ async def test_a_wrong_or_read_only_key_cannot_write(setup: Setup) -> None:
 @pytest.mark.parametrize(
     ("api_version", "said"),
     [
-        ("0.1", "update Lekto"),
+        (
+            "0.1",
+            f"Lekto {LEKTO_VERSION} is too old, this client needs Lekto {MINIMUM_LEKTO} or newer",
+        ),
         # Before 0.16 Lekto named none: its answer is no `Me` of pylekto's, `GET /version` is 404.
-        (None, f"Lekto names no API version, this client speaks the API {API_VERSION}"),
+        (None, f"this Lekto is too old, this client needs Lekto {MINIMUM_LEKTO} or newer"),
     ],
 )
 async def test_an_older_lekto_stops_every_command(
@@ -564,7 +568,7 @@ async def test_a_newer_lekto_is_warned_about_and_migrated(setup: Setup, api_vers
     setup.lekto.api_version = api_version
     for command in ("plan", "prepare", "run", "check"):
         assert await setup.run(command) == 0
-    warning = f"warning: Lekto speaks the API {api_version}, this client speaks the API"
+    warning = f"warning: Lekto {LEKTO_VERSION} is newer than this client knows (up to Lekto"
     said = [m for m in setup.messages if m.startswith(warning)]
     assert len(said) == 4 and said[0].endswith(": use the client of that Lekto; going on")
     assert len(setup.lekto.documents) == 8

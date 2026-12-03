@@ -18,7 +18,7 @@ from lekto_migration import report as reports
 from lekto_migration.check import check
 from lekto_migration.config import Config, ConfigError, env_file, forms, public
 from lekto_migration.expect import Context, expect, field_infos
-from lekto_migration.lekto import DELAYS, ApiError, Lekto
+from lekto_migration.lekto import DELAYS, ApiError, Lekto, TooOldError
 from lekto_migration.masterdata import (
     CREATED,
     FAILED,
@@ -203,7 +203,7 @@ async def execute(
         if command == "prepare":
             return await _prepare(config, loaded, target, state, progress, ask)
         return await _run(config, loaded, source, target, state, stop, progress, ask, poll)
-    except (MigrationError, PaperlessError, StateError, ApiError) as error:
+    except (MigrationError, PaperlessError, StateError, ApiError, TooOldError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
     finally:

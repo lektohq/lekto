@@ -52,7 +52,7 @@ async def admin(target: Lekto, *, write: bool, progress: Progress) -> dict[str, 
         if error.status in (401, 403):
             raise MigrationError(f"Lekto refused the API key: {error}") from None
         raise MigrationError(f"cannot read Lekto: {error}") from None
-    if problem := unfit(me.get("api_version")):
+    if problem := unfit(me.get("api_version"), me.get("lekto_version")):
         if problem.stops:
             raise MigrationError(problem.reason)
         progress(f"warning: {problem.reason}; going on")
