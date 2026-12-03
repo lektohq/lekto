@@ -10,6 +10,8 @@ from lekto.core.domain.editing import MAX_MERGED, EditPart, PagePick
 
 PARTS_LIMIT = 256 * 1024
 """Bytes the field `parts` may have: some 6,000 pages."""
+TARGET_LIMIT = 100
+"""Bytes the field `target` may have: a document ID (36 characters), with room to spare."""
 
 
 class PagePickIn(BaseModel):

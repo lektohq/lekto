@@ -70,6 +70,7 @@ from lekto.adapters.inbound.rest.schemas.editing import (
     PARTS,
     PARTS_LIMIT,
     TARGET,
+    TARGET_LIMIT,
     EditedDocuments,
     PagePreviews,
     parts_schema,
@@ -408,7 +409,7 @@ async def edit_pages(
         file_field="files",
         max_files=MAX_ADDED,
         fields=("parts", "documents", "target"),
-        limits={"parts": PARTS_LIMIT, "documents": PARTS_LIMIT, "target": 100},
+        limits={"parts": PARTS_LIMIT, "documents": PARTS_LIMIT, "target": TARGET_LIMIT},
     )
     try:
         parts = _form_field(received.fields, "parts", PARTS.validate_json)
