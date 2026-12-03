@@ -112,7 +112,15 @@ fi
 check "the image runs s6-overlay as PID 1" \
   test "$(docker image inspect --format '{{json .Config.Entrypoint}}' "$image")" = '["/init"]'
 # What the image holds, without starting it; `end` tells an empty finding from a failed run.
-inside() { docker run --rm --entrypoint sh "$image" -c "$1; echo end"; }
+# `-d`, `wait` and `logs`: `docker run --rm` alone at times gives a short container's output
+# back empty (Docker outside of Docker, .knowledge/ops/image-test-in-devcontainer.md).
+inside() {
+  local id
+  id=$(docker run -d --entrypoint sh "$image" -c "$1; echo end")
+  docker wait "$id" >/dev/null
+  docker logs "$id" 2>/dev/null
+  docker rm "$id" >/dev/null
+}
 check "no setuid or setgid program but s6-overlay-suexec" \
   test "$(inside 'find / -xdev -perm /6000 -type f ! -name s6-overlay-suexec')" = end
 check "nothing of Lekto is writable for others" \
