@@ -10,6 +10,11 @@ pull request with the label `breaking-change`), MINOR with one that only adds. T
 `/api/v1` during the beta.
 `FINGERPRINT` is the SHA-256 of the OpenAPI document without its texts and examples
 (`tests/unit/test_api_version.py`): a test fails while the API changed and the version did not.
+
+Every released API from 0.16 on stays in `web/api-history`, for pylekto, which speaks all of them
+(Tobi, 03.12.2026, `.knowledge/decisions/2026-12-03-client-compatibility.md`); raising the version
+keeps the released one there first, and a test names each break against it
+(`tests/unit/test_api_history.py`).
 """
 
 API_VERSION = "0.16"

@@ -8,7 +8,7 @@ Python backend, hexagonal (ports and adapters); the REST API is the only way in.
 | Path | Content |
 | --- | --- |
 | `backend/` | Python package `lekto`: `core` (domain, ports, services), `adapters` (inbound, outbound), `composition` |
-| `web/` | Web UI: SvelteKit single-page app below `/ui`, client generated from `web/openapi.json` (see `web/README.md`); design system in `web/DESIGN.md` (binding) |
+| `web/` | Web UI: SvelteKit single-page app below `/ui`, client generated from `web/openapi.json` (see `web/README.md`); design system in `web/DESIGN.md` (binding); `web/api-history`: every released API from 0.16 on, with its breaks |
 | `migration/` | Paperless-ngx migration client: separate uv project `lekto_migration` (`plan`, `check`, `prepare`, `run`; see `migration/README.md`) |
 | `docs/` | User documentation: `configuration.md` (every `LEKTO_` variable), `templates.md` (Liquid templates), `shortcut.md` (the Apple shortcut), `api-tokens.md` (rights of API tokens); plain GitHub Markdown, published as docs.lekto.dev |
 | `docs-site/` | The documentation site docs.lekto.dev: Zensical's theme (`theme/`), the Cloudflare Worker (`wrangler.jsonc`), `README.md`; the site's config is `zensical.toml` in the root |
@@ -172,6 +172,11 @@ any change; from the first release without beta, starting at 1.0, MAJOR for a ch
 client (only with the label `breaking-change`), MINOR for one that adds. A test fails while the API
 changed and the fingerprint did not (it names the new `FINGERPRINT`). The line under `## API` names
 the new version.
+Every released API from 0.16 on stays in `web/api-history` for pylekto, which speaks all of them:
+before raising `API_VERSION`, save the released `openapi.json` there and name its release
+(`web/api-history/README.md`). A test compares the API with the newest one there and fails until
+`web/api-history/breaks.json` names each change that breaks a client of it, with why; during the
+beta a break is allowed at any time, the list only makes it a known one.
 
 ## Language
 
