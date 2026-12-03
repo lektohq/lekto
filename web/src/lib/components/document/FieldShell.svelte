@@ -23,6 +23,7 @@
 	import { byPage, provenance, type FieldEvidence, type Place } from '#lib/document-view.ts';
 	import type { FieldDefinition, Lookup } from '#lib/masterdata.svelte.ts';
 	import { fieldText } from '#lib/card-fields.ts';
+	import { nameKey } from '#lib/name-key.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { reasonsText } from '#lib/reasons.ts';
 	import { readAnew } from '#lib/review.ts';
@@ -137,6 +138,13 @@
 	const sources = $derived(check && applies ? chosen(check) : []);
 	const pick = $derived(onpick ? (value: unknown) => onpick(key, value) : undefined);
 	const create = $derived(oncreate ? (name: string) => oncreate(key, name) : undefined);
+	// Whether the new name stands among the candidates as the offer to make it (admins): a check
+	// from before such candidates carries none, and its line then names it.
+	const offered = $derived.by(() => {
+		const name = check?.new_name;
+		if (!create || !name) return false;
+		return candidates.some((item) => item.value === null && nameKey(item.label) === nameKey(name));
+	});
 
 	// The mark stays while the field holds the focus: the pointer leaving changes nothing then,
 	// and the focus leaving only counts once it is neither in the field nor in a list the field
@@ -247,8 +255,8 @@
 		{#if candidates.length}
 			<CandidateList {candidates} {current} onpick={pick} oncreate={create} {lead} />
 		{/if}
-		{#if check.new_name && (create || madeSince)}
-			<!-- A new name stands among the candidates as well: where it can be made there, its offer
+		{#if check.new_name && (offered || madeSince)}
+			<!-- A new name stands among the candidates as well: where it is made there, its offer
 			     "„…“ anlegen …" says it already; one that exists by now is taken there. -->
 		{:else if check.new_name}
 			<p class="text-sm">
