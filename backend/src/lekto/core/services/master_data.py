@@ -1429,10 +1429,10 @@ def _name_conflict(contact: Contact, others: Sequence[Contact]) -> Reason | None
 
 async def learn_alias(
     uow: UnitOfWork, contact_id: ContactId, alias: str, *, threshold: float
-) -> Contact | None:
+) -> str | None:
     """Make `alias` an alias of the contact, in `uow` without committing: a person chose the
-    contact for a document in which the language model read `alias`. The contact with the new
-    alias, or None if nothing is learned:
+    contact for a document in which the language model read `alias`. The alias as the contact
+    keeps it (on one line), or None if nothing is learned:
 
     - it is a name or an alias of the contact already, or the contact has all aliases it may;
     - it is not related to the contact's names (`names.related` with `threshold`, the one
@@ -1453,7 +1453,7 @@ async def learn_alias(
         await uow.contacts.update(other)
     target.set_aliases([*target.aliases, word])
     await uow.contacts.update(target)
-    return target
+    return word
 
 
 def _learned(

@@ -196,10 +196,12 @@ async def test_a_red_document_is_judged_again(world: World) -> None:
     assert judge.runs == {"red.pdf": 2}
 
 
-async def test_a_name_learned_on_confirming_judges_the_others_again(world: World) -> None:
-    judge = Proposes(
-        {"confirmed.pdf": {CONTACT: "Muster Verkehr"}, "waiting.pdf": {CONTACT: "Muster Verkehr"}}
-    )
+@pytest.mark.parametrize("read", ["Muster Verkehr", "Muster  Verkehr", "Muster\nVerkehr"])
+async def test_a_name_learned_on_confirming_judges_the_others_again(
+    world: World, read: str
+) -> None:
+    # The alias as the contact keeps it, on one line, is what the others are judged against.
+    judge = Proposes({"confirmed.pdf": {CONTACT: read}, "waiting.pdf": {CONTACT: read}})
     admin, pipeline, documents = await received(world, judge)
     contact = Contact.create(name="Muster Verkehrsbetriebe", now=NOW)
     async with world.uow() as uow:
@@ -208,6 +210,7 @@ async def test_a_name_learned_on_confirming_judges_the_others_again(world: World
     await pipeline.confirm(
         Actor(admin.id), documents["confirmed.pdf"].id, DocumentChanges(contact_id=contact.id)
     )
+    assert [job.names for job in queued(world)] == [("Muster Verkehr",)]
     await world.drain(pipeline)
     async with world.uow() as uow:
         assert (await uow.contacts.get(contact.id)).aliases == ["Muster Verkehr"]

@@ -806,13 +806,16 @@ class PipelineService:
             )
             chosen: JsonObject = {} if target is None else {CHOSEN_SPACE: str(target.id)}
             learned = alias_to_learn(open, decision, document)
-            if (
-                learned is not None
-                and await learn_alias(uow, *learned, threshold=self._suggest_contact) is not None
-            ):
-                chosen[LEARNED_ALIAS] = {"contact_id": str(learned[0]), "alias": learned[1]}
-                # Others waiting may have proposed that name (`_rejudge`).
-                await queue_rejudge(uow, CONTACT, learned[0], [learned[1]], now)
+            alias = (
+                None
+                if learned is None
+                else await learn_alias(uow, *learned, threshold=self._suggest_contact)
+            )
+            if learned is not None and alias is not None:
+                chosen[LEARNED_ALIAS] = {"contact_id": str(learned[0]), "alias": alias}
+                # Others waiting may have proposed that name (`_rejudge`), as the contact
+                # keeps it.
+                await queue_rejudge(uow, CONTACT, learned[0], [alias], now)
             result = replace(result, output={**result.output, **person, **chosen})
             await self._log(uow, id, Node.APPLY_RULES, run, result, now, now)
             access = document_access(user, document, source if target is None else target)
