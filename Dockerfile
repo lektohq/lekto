@@ -140,7 +140,11 @@ RUN useradd --create-home --uid 1000 --shell /bin/bash vscode \
     && echo "vscode ALL=(root) NOPASSWD:ALL" > /etc/sudoers.d/vscode \
     && chmod 0440 /etc/sudoers.d/vscode
 
-COPY --from=uv /uv /uvx /usr/local/bin/
+# uv with a virtual environment of its own for each uv project of the workspace
+# (.devcontainer/uv); the real binary beside it.
+COPY --from=uv /uv /usr/local/lib/uv/uv
+COPY --from=uv /uvx /usr/local/bin/
+COPY .devcontainer/uv /usr/local/bin/uv
 
 # Node.js LTS from the official image (same Debian release, both architectures).
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
@@ -157,8 +161,8 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
 ENV UV_PROJECT_ENVIRONMENT=/home/vscode/.venv \
     UV_LINK_MODE=copy \
     PATH="/home/vscode/.venv/bin:$PATH"
-RUN mkdir -p /home/vscode/.venv /home/vscode/.cache/uv \
-    && chown -R vscode:vscode /home/vscode/.venv /home/vscode/.cache
+RUN mkdir -p /home/vscode/.venv /home/vscode/.venvs /home/vscode/.cache/uv \
+    && chown -R vscode:vscode /home/vscode/.venv /home/vscode/.venvs /home/vscode/.cache
 
 USER vscode
 

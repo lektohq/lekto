@@ -232,6 +232,23 @@ schema. The old volume (`lekto-dev_postgres-data` up to Postgres 17) stays as it
 remove it (`docker volume rm lekto-dev_postgres-data`). The databases of the tests
 (`lekto_test_*`) need no copy. The folder `data/` is ignored by Git.
 
+## pylekto and the Home Assistant integration
+
+The repositories that belong to Lekto sit next to it: before the container starts,
+`siblings.sh` (the `initializeCommand`) clones `lektohq/pylekto` and `lektohq/lekto-homeassistant`
+next to this repository on the host, if they are not there; `compose.yml` mounts them at
+`/workspaces/pylekto` and `/workspaces/lekto-homeassistant`. They stay repositories of their own,
+with their own pull requests, `CLAUDE.md` and checks; File › Open Workspace from File ›
+`lekto.code-workspace` shows all three side by side. Claude Code may work in them
+(`.claude/settings.json`).
+
+Each uv project gets an environment of its own: the container's `uv` (`.devcontainer/uv`, the real
+binary in `/usr/local/lib/uv`) picks it by the project, the backend's `/home/vscode/.venv`, the
+migration client's and the siblings' in `/home/vscode/.venvs/<name>`; without it, `uv run` in
+another project installed that project's packages into the backend's environment.
+`post-create.sh` sets them all up when the container is created; the siblings use their own
+Python (`.python-version`), which uv fetches.
+
 ## Without VS Code
 
 Every task is a shell command (`.vscode/tasks.json`). Lekto's commands are `lekto` (`lekto --help`

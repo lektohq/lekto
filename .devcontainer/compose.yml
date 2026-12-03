@@ -47,6 +47,9 @@ services:
     environment: *test-environment
     volumes:
       - ..:/workspaces/lekto:cached
+      # The repositories beside Lekto (siblings.sh clones them on the host before the start).
+      - ../../pylekto:/workspaces/pylekto:cached
+      - ../../lekto-homeassistant:/workspaces/lekto-homeassistant:cached
       - uv-cache:/home/vscode/.cache/uv
       - claude-config:/home/vscode/.claude
     extra_hosts:
