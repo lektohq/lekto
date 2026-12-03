@@ -10,7 +10,7 @@
 	import LucideIcon from '#lib/components/LucideIcon.svelte';
 	import TagChip, { chipLook } from '#lib/components/TagChip.svelte';
 	import TypeAvatar from '#lib/components/TypeAvatar.svelte';
-	import { periodOf, yearPeriod, type Filters } from '#lib/filters.ts';
+	import { periodOf, withField, yearPeriod, type Filters } from '#lib/filters.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import {
 		spaceLabel,
@@ -212,7 +212,9 @@
 
 	function take(found: Found) {
 		const match = found.match;
-		const next = { ...filters };
+		// A field goes with the period of its values (`withField`).
+		const next =
+			match.kind === 'field' ? withField(filters, found.chosen ? null : match.id) : { ...filters };
 		if (match.kind === 'year') {
 			Object.assign(
 				next,
@@ -226,9 +228,7 @@
 			next.types = flipped(filters.types, match.type.id);
 		} else if (match.kind === 'spaces') {
 			next.spaces = flipped(filters.spaces, match.id);
-		} else if (match.kind === 'field') {
-			next.field = found.chosen ? null : match.id;
-		} else {
+		} else if (match.kind !== 'field') {
 			next[match.kind] = flipped(filters[match.kind], match.tag.id);
 		}
 		onchange(next);

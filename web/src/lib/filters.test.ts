@@ -7,6 +7,7 @@ import {
 	NO_FILTERS,
 	parseFilters,
 	periodOf,
+	withField,
 	writeFilters,
 	yearPeriod
 } from './filters.ts';
@@ -86,6 +87,15 @@ describe('filters in the URL', () => {
 		const open = { ...NO_FILTERS, field: 'f1', fieldFrom: '2026-07-01' };
 		expect(writeFilters(new URLSearchParams(), open).has('field_to')).toBe(false);
 		expect(apiQuery(open).field_to).toBeUndefined();
+	});
+
+	it("lets the period of a field's values go with the field (WF-01)", () => {
+		const dated = { ...NO_FILTERS, field: 'f1', fieldFrom: '2026-07-01', fieldTo: '2026-09-30' };
+		// The same field keeps it; another one, or none, does not take it along.
+		expect(withField(dated, 'f1')).toEqual(dated);
+		expect(withField(dated, 'f2')).toEqual({ ...NO_FILTERS, field: 'f2' });
+		expect(withField(dated, null)).toEqual(NO_FILTERS);
+		expect(apiQuery(withField(dated, 'f2')).field_from).toBeUndefined();
 	});
 
 	it("takes the days of a field's value open or the right way round", () => {

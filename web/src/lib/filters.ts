@@ -144,6 +144,15 @@ export function isFiltered(filters: Filters): boolean {
 	);
 }
 
+/** The filters with `field` as their field (null: none). The period of a field's values belongs
+ * to that field: another field, or none, lets it go, also where it comes from the search of the
+ * bar or a chip (the API refuses a period for a field without dates, `field_filter_not_dated`).
+ * Every way of choosing a field goes through here. */
+export function withField(filters: Filters, field: string | null): Filters {
+	if (field !== null && field === filters.field) return filters;
+	return { ...filters, field, fieldFrom: null, fieldTo: null };
+}
+
 /** The period of a field's values from what a `PeriodInput` gives: an empty day is open, days
  * the wrong way round are taken the right way (the API refuses a start after the end). */
 export function fieldValues(start: string, end: string): Pick<Filters, 'fieldFrom' | 'fieldTo'> {

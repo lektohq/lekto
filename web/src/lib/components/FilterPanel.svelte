@@ -17,7 +17,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { filterChips, type FilterChip, type FilterKind } from '#lib/filter-chips.ts';
-	import { fieldValues, isFiltered, NO_FILTERS, type Filters } from '#lib/filters.ts';
+	import { fieldValues, isFiltered, NO_FILTERS, withField, type Filters } from '#lib/filters.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { spaceLabel, type Lookup, type TagScope } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -176,12 +176,13 @@
 		tags: m.facet_tags,
 		more: m.facet_further
 	};
-	const CLEARED: Record<Kind, Partial<Filters>> = {
-		contact: { contacts: [], contactGroups: [] },
-		type: { types: [], typeGroups: [] },
-		topic: { topics: [] },
-		tags: { tags: [] },
-		more: { spaces: [], field: null, fieldFrom: null, fieldTo: null, facts: [] }
+	// The filters without any value of a kind: "Auswahl leeren" of its dialog.
+	const CLEARED: Record<Kind, (filters: Filters) => Filters> = {
+		contact: (filters) => ({ ...filters, contacts: [], contactGroups: [] }),
+		type: (filters) => ({ ...filters, types: [], typeGroups: [] }),
+		topic: (filters) => ({ ...filters, topics: [] }),
+		tags: (filters) => ({ ...filters, tags: [] }),
+		more: (filters) => ({ ...withField(filters, null), spaces: [], facts: [] })
 	};
 	// A row for each kind there is something of; the rest always (facts).
 	const rows = $derived(
@@ -464,7 +465,7 @@
 	bind:open={dialogOpen}
 	title={TITLES[kind]()}
 	count={counting ? (facets?.total ?? null) : null}
-	onclear={kindChosen ? () => set(CLEARED[kind]) : undefined}
+	onclear={kindChosen ? () => onchange(CLEARED[kind](filters)) : undefined}
 >
 	{#if kind === 'contact'}
 		{#if contactGroups.length > 0}
@@ -559,7 +560,7 @@
 				aria-label={m.filter_field()}
 				value={filters.field ?? ''}
 				options={fields}
-				onchange={(value) => set({ field: value || null, fieldFrom: null, fieldTo: null })}
+				onchange={(value) => onchange(withField(filters, value || null))}
 				class="w-full"
 			/>
 			{#if datedField}

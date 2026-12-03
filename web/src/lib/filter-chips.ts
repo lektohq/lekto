@@ -5,7 +5,7 @@
  * type its icon.
  */
 import { factFilterLabel } from '#lib/facts.ts';
-import type { Filters } from '#lib/filters.ts';
+import { withField, type Filters } from '#lib/filters.ts';
 import { spaceLabel, type Contact, type Lookup, type Tag } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { periodLabel } from '#lib/period-label.ts';
@@ -135,7 +135,7 @@ export function filterChips(filters: Filters, lookup: Lookup): FilterChip[] {
 			name,
 			label: m.filter_remove({ name }),
 			shape: 'round',
-			without: { field: null, fieldFrom: null, fieldTo: null }
+			without: withField(filters, null)
 		});
 	}
 	for (const fact of filters.facts) {

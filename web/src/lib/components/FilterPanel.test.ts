@@ -469,6 +469,31 @@ describe('FilterSearch', () => {
 		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
 	});
 
+	it('takes another field without the period of the one before (WF-01)', async () => {
+		const user = userEvent.setup();
+		const fields = lookupOf({
+			fields: [
+				{ id: 'f1', name: 'Bezugszeitraum', data_type: 'period' },
+				{ id: 'f2', name: 'Zähler', data_type: 'text' }
+			]
+		}).fields;
+		const onchange = vi.fn<(filters: Filters) => void>();
+		const filters = { ...NO_FILTERS, field: 'f1', fieldFrom: '2026-07-01', fieldTo: '2026-09-30' };
+		render(FilterPanel, {
+			filters,
+			lookup: { ...lookup, fields },
+			facets,
+			showCounts: true,
+			onchange
+		});
+		// The API refuses a period for a field without dates.
+		await user.type(field(), 'zähler{Enter}');
+		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, field: 'f2' });
+		// The chosen field taken again lets it go, with its period.
+		await user.type(field(), 'bezugs{Enter}');
+		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
+	});
+
 	it('says when nothing matches, and Escape lets the words go', async () => {
 		const user = userEvent.setup();
 		panel();
