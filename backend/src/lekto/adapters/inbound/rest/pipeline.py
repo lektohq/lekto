@@ -57,8 +57,8 @@ async def pipeline(context: Context) -> PipelineOut:  # PROTECTED: signed in
     status_code=202,
     summary="Read the text of every document again",
     description=(
-        ADMINS_ONLY + " After an update of the parser (0.2 reads the text as it is set instead "
-        "of Docling's Markdown): the worker reads the text of every document again whose text "
+        ADMINS_ONLY + " After an update of the parser: the worker reads the text of every "
+        "document again whose text "
         "was read in its current run and that is not being processed. Nodes, lane and metadata "
         "stay as they are; the processing log gets the new reading (`input.reparse`), the "
         "search index takes up the new text (with embeddings, one per document). Train the "
@@ -112,9 +112,9 @@ async def render_pages(user: CurrentUser, context: Context) -> QueuedOut:
     description=(
         ADMINS_ONLY + " The worker reads the facts of every document whose text was read and "
         "that is not being processed again: the codes on its pages and the identifiers its "
-        "text shows, with whose an IBAN, a creditor ID, a VAT ID or a domain is. For documents "
-        "from before an "
-        "update that reads facts differently. A document queued already is not queued twice."
+        "text shows, with whose an IBAN, an e-mail domain or a customer number in a booking "
+        "is. For documents from before an update that reads facts differently. A document "
+        "queued already is not queued twice."
     ),
     response_model=QueuedOut,
     responses=problem_responses(401, 403),

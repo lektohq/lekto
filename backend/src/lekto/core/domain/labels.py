@@ -12,7 +12,6 @@ lines) and the character (the median width of one in its words' boxes) are measu
 itself, as `reading.gap` measures, so a receipt is measured as truly as a letter.
 """
 
-import html
 import itertools
 import statistics
 from collections.abc import Callable, Mapping, Sequence
@@ -81,8 +80,8 @@ def layout_words(data: JsonValue) -> dict[int, tuple[LaidWord, ...]] | None:
     """The words of the parsed text by page, in reading order, from the structure the parser
     writes (`content.json`: `pages`, each with its `number` and `lines`, each line with its
     `words`, each word with `text` and `box` as `[x1, y1, x2, y2]` in fractions of the page from
-    its top left). None for a structure of another kind (Docling's, before 0.2); a word without
-    a usable box is left out."""
+    its top left). None for a structure of another kind; a word without a usable box is left
+    out."""
     if not isinstance(data, dict) or not isinstance(data.get("pages"), list):
         return None
     pages: dict[int, tuple[LaidWord, ...]] = {}
@@ -150,7 +149,7 @@ def label_places[W: Placed](words: Sequence[W], label: str) -> list[tuple[W, ...
     `**Gesamtbrutto:**` on letters and digits)."""
     for loose in (False, True):
         spelt, origin = _spelt([word.text for word in words], loose=loose)
-        needle = _spelt([html.unescape(label)], loose=loose)[0].strip()
+        needle = _spelt([label], loose=loose)[0].strip()
         if not needle or (loose and len(needle) < _SHORTEST_LOOSE):
             continue
         places = []

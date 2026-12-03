@@ -124,7 +124,6 @@ from lekto.core.services.objects import (
     EXCHANGE_NODES,
     archive_key,
     exchanges_key,
-    legacy_exchanges_key,
     load_codes,
     load_layout,
     load_text,
@@ -701,9 +700,8 @@ class DocumentService:
 
     async def read_structure(self, actor: Actor, id: DocumentId) -> bytes:
         """The structure of the text as JSON: its pages, lines and words with their boxes
-        (`structure_key`; a document parsed before 0.2 has Docling's until it is read again).
-        NotFoundError if the caller may not read the document; ConflictError while it is not
-        parsed."""
+        (`structure_key`). NotFoundError if the caller may not read the document; ConflictError
+        while it is not parsed."""
         store = self._object_store
         async with self._uow() as uow:
             await readable_document(uow, await load_actor(uow, actor), id)
@@ -1178,15 +1176,11 @@ class DocumentService:
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             await controllable_document(uow, user, id, Action.READ_EXCHANGES)
-        for key in (exchanges_key(id, node), legacy_exchanges_key(id, node)):
-            if key is None:
-                continue
-            try:
-                data = await store.get(key)
-            except NotFoundError:
-                continue
-            return exchanges_from_json(json.loads(data))
-        return []
+        try:
+            data = await store.get(exchanges_key(id, node))
+        except NotFoundError:
+            return []
+        return exchanges_from_json(json.loads(data))
 
     async def review(self, actor: Actor, id: DocumentId) -> Review:
         """Editors and admins: what is open, and what the model proposed and how it was

@@ -90,8 +90,6 @@ def test_the_label_is_matched_as_quotes_are() -> None:
     # Too short to be matched loosely, and not at all.
     assert label_places(pages_of("A.B 12,00 €")[1], "AB") == []
     assert outcome(text, "Nettolohn") is LabelOutcome.LABEL_MISSING
-    # An entity of an older parse's quote, as the locator reads it.
-    assert outcome("Brutto & Zulage   3.980,00 €", "Brutto &amp; Zulage") is LabelOutcome.BESIDE
 
 
 def test_the_label_is_matched_as_whole_words() -> None:
@@ -181,7 +179,7 @@ def test_the_words_of_the_parsed_text() -> None:
     assert pages is not None and list(pages) == [1]
     assert [word.text for word in pages[1]] == ["Gesamt", "1,00"]
     assert pages[1][0].box == Box(0.1, 0.1, 0.1, 0.02)
-    # Docling's structure, before 0.2, and the fake parser's.
+    # A structure of another kind: the fake parser's.
     assert layout_words({"text": "Fake text"}) is None
     assert layout_words([]) is None
 

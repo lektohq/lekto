@@ -12,18 +12,10 @@ from lekto.core.domain.classification import TITLE, checks_of
 from lekto.core.domain.documents import Document
 from lekto.core.domain.pipeline import Node, NodeRun, ProcessingHistory
 
-RENDERED_TITLE = "rendered_title"
-"""Key in the output of a confirmation before 0.2.0: the title the pattern gave with the decided
-values (patterns are rules now; the key is still read)."""
-
 
 def machine_title(log: Sequence[NodeRun]) -> str | None:
-    """The title the machine gave last: the fields node's title check, or the title rendered
-    when a person confirmed the document."""
+    """The title the machine gave last: the fields node's title check."""
     for entry in ProcessingHistory(log).newest_first():
-        rendered = entry.result.output.get(RENDERED_TITLE)
-        if isinstance(rendered, str):
-            return rendered
         if entry.node is not Node.FIELDS:
             continue
         for check in checks_of(entry.result):

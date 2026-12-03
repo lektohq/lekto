@@ -49,9 +49,9 @@ meant.
 - `fetch-logos`: queue fetching the logo of every contact without one that has a domain entered
   among its identifiers (one whose fetch failed is not tried again); the worker asks the websites.
   Needs `LEKTO_LOGO_FETCH=true`.
-- `reparse`: queue reading the text of every document again (after the update to 0.2, which
-  reads the text as it is set instead of Docling's Markdown); the worker reads them, and the
-  search index takes up the new texts. Train the classifier afterwards (`train`).
+- `reparse`: queue reading the text of every document again (after an update of the parser);
+  the worker reads them, and the search index takes up the new texts. Train the classifier
+  afterwards (`train`).
 - `train`: train the classifier from the confirmed documents now, in the foreground, and learn
   identifiers of contacts from them (the worker does it on its own after enough confirmations).
 - `calibrate [--output FILE]`: measure, on the confirmed documents, from which threshold the

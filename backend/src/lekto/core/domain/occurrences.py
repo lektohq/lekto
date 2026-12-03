@@ -28,8 +28,7 @@ def occurrences(
     position: int | None,
 ) -> tuple[Occurrence, ...]:
     """Each place `text` writes `value` of `kind` that stands on `pages`, in the order of the
-    text; the one starting at `position` (the fact's) is its own. None without pages (a document
-    parsed before its words were kept)."""
+    text; the one starting at `position` (the fact's) is its own. None without pages."""
     if not pages:
         return ()
     places = TextPlaces(text, pages)

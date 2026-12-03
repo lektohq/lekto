@@ -20,8 +20,7 @@
 	// What was read from the document: the text as it is set, in a fixed-pitch font so that its
 	// columns line up, page by page; `marks` (what a fact points to) and `quotes` (those of the
 	// fields) marked in it.
-	// The text comes as soon as the document is parsed. A document parsed before 0.2 shows
-	// Docling's Markdown as it is until it is read again.
+	// The text comes as soon as the document is parsed.
 	let {
 		documentId,
 		vision = false,

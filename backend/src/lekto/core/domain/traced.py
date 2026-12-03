@@ -26,9 +26,7 @@ class Traced:
         made from."""
         return self.start[first], self.end[last - 1]
 
-    def sub(
-        self, pattern: re.Pattern[str], replacement: str | Callable[[re.Match[str]], str]
-    ) -> Traced:
+    def sub(self, pattern: re.Pattern[str], replacement: str) -> Traced:
         """As `pattern.sub(replacement, text)`: what replaces a match comes from what it
         matched."""
         text: list[str] = []
@@ -40,11 +38,10 @@ class Traced:
             text.append(self.text[last:first])
             start.extend(self.start[last:first])
             end.extend(self.end[last:first])
-            new = replacement if isinstance(replacement, str) else replacement(match)
-            if new and after > first:
-                text.append(new)
-                start.extend([self.start[first]] * len(new))
-                end.extend([self.end[after - 1]] * len(new))
+            if replacement and after > first:
+                text.append(replacement)
+                start.extend([self.start[first]] * len(replacement))
+                end.extend([self.end[after - 1]] * len(replacement))
             last = after
         text.append(self.text[last:])
         start.extend(self.start[last:])

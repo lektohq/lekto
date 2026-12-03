@@ -99,12 +99,3 @@ async def test_a_quote_that_is_one_run_is_not_looked_for_in_the_lines(tmp_path: 
 
 async def test_a_page_without_text_has_no_places() -> None:
     assert await PdfiumTextLocator().locate(SAMPLES / "scan.pdf", ["Rechnung"]) == [()]
-
-
-async def test_entities_of_an_older_parse_do_not_hide_a_quote(tmp_path: Path) -> None:
-    pdf = tmp_path / "entities.pdf"
-    pdf.write_bytes(text_pdf(["Mueller & Soehne", "Std.|TAZPL 7,48"]))
-    found, cell = await PdfiumTextLocator().locate(
-        pdf, ["Mueller &amp; Soehne", "Std.&#124;TAZPL 7,48"]
-    )
-    assert len(found) == 1 and len(cell) == 1
