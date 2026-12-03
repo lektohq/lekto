@@ -251,7 +251,7 @@ def _contact_parties(names: tuple[str, ...]) -> Parties:
 
 def foreign(holder: Holder | None, names: Iterable[str]) -> bool:
     """Whether a number belongs to someone other than the contact of `names`: a person or a
-    third party (`held_by`). A number without a holder (read before 0.8) is not."""
+    third party (`held_by`). A number without a holder is not."""
     return held_by(holder, names) in (HolderKind.RECIPIENT, HolderKind.THIRD_PARTY)
 
 

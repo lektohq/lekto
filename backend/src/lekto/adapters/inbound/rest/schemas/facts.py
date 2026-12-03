@@ -122,8 +122,8 @@ class FoundIdentifierOut(BaseModel):
     holder: HolderOut | None = Field(
         default=None,
         description=(
-            "Whose an IBAN, a creditor ID, a VAT ID or an e-mail domain is; null for other "
-            "kinds and until the facts signal ran again after 0.8 (`read-facts`)."
+            "Whose an IBAN, an e-mail domain or a customer number in a booking is; null for "
+            "other kinds."
         ),
     )
     other_contacts: int | None = Field(

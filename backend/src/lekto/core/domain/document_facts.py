@@ -115,7 +115,7 @@ HOLDER_KINDS = frozenset(
     }
 )
 """The kinds of facts that have a holder: a contact's as often as another's (an IBAN: whose
-account, a person's too; an e-mail domain since 0.8: a parent company's, a payment service's,
+account, a person's too; an e-mail domain: a parent company's, a payment service's,
 a portal's; a customer number in a booking of a bank statement: the payee's, #215). VAT IDs and
 creditor IDs had one until #215: no contact's identifiers any more, nothing needs it."""
 

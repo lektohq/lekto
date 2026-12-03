@@ -955,7 +955,7 @@ what every model learned and how well, oldest first; training on request is for 
    they are. The search index then takes up the new texts, which embeds every document anew
    (with an embedding service elsewhere this takes a while: choose the time), and the
    classifier is trained on the new texts afterwards (`train`).
-3. 0.2 reads the bar and QR codes on the pages. `lekto read-facts` (until 0.8 `read-codes`) has
+3. 0.2 reads the bar and QR codes on the pages. `lekto read-facts` has
    the worker read them for the documents from before and keep the identifiers each document
    shows (`document_facts`, until 0047 `document_identifiers`), so that the warning when attaching an identifier counts
    every confirmed document. It reads locally and sends nothing out; nodes, lane and metadata

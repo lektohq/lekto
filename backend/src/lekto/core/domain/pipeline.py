@@ -394,8 +394,7 @@ class Processing:
     system), and then it does not. Otherwise a run that started on a document that was not
     green (its first run, a retry from red, a reprocessing of a yellow one: `baseline` is
     `NOT_GREEN`) always does, and one that started on a green document if its metadata differ
-    from `baseline`, their digest when the run started (`documents.metadata_digest`). Runs
-    started before 0.4 have no baseline and make no document new, except a first run.
+    from `baseline`, their digest when the run started (`documents.metadata_digest`).
     """
 
     status: ProcessingStatus
@@ -403,7 +402,7 @@ class Processing:
     nodes: dict[Node, NodeState]
     vision: bool = False
     new_version: bool = False
-    baseline: str | None = None
+    baseline: str = NOT_GREEN
     decided: bool = False
 
     def __post_init__(self) -> None:

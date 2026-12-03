@@ -2232,7 +2232,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Read the facts of every document again
-		 * @description Admins only. The worker reads the facts of every document whose text was read and that is not being processed again: the codes on its pages and the identifiers its text shows, with whose an IBAN, a creditor ID, a VAT ID or a domain is. For documents from before an update that reads facts differently. A document queued already is not queued twice.
+		 * @description Admins only. The worker reads the facts of every document whose text was read and that is not being processed again: the codes on its pages and the identifiers its text shows, with whose an IBAN, an e-mail domain or a customer number in a booking is. For documents from before an update that reads facts differently. A document queued already is not queued twice.
 		 */
 		post: operations['read_facts_api_v1_pipeline_read_facts_post'];
 		delete?: never;
@@ -6226,7 +6226,7 @@ export interface components {
 			 * @description The contact it is rejected at (a person said it is not theirs): it backs no contact; `contact_id` is null then.
 			 */
 			rejected_at?: string | null;
-			/** @description Whose an IBAN, a creditor ID, a VAT ID or an e-mail domain is; null for other kinds and until the facts signal ran again after 0.8 (`read-facts`). */
+			/** @description Whose an IBAN, an e-mail domain or a customer number in a booking is; null for other kinds. */
 			holder?: components['schemas']['HolderOut'] | null;
 			/**
 			 * Other Contacts

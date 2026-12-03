@@ -269,7 +269,7 @@ class Document:
     # decision in it (`Processing.decided`) that started on a document that was not green (its
     # first run, a retry from red, a reprocessing of a yellow one), or on a green one whose
     # metadata differ afterwards (`Processing.baseline`). None: new for no one (a person
-    # confirmed it out of yellow or red since, or it never was; documents from before 0.4).
+    # confirmed it out of yellow or red since, or it never was).
     # Who saw it since is per user (`domain.inbox`).
     new_at: datetime | None = None
     # When it came in: when it was received, unless a migration took over the source system's
@@ -705,8 +705,6 @@ class Document:
         processing = self.processing
         if processing.decided:
             return False
-        if processing.baseline is None:  # a run started before 0.4
-            return processing.run == 1
         return processing.baseline == NOT_GREEN or processing.baseline != metadata_digest(self)
 
     # --- metadata -------------------------------------------------------------------------------
