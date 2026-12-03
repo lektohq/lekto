@@ -6,13 +6,11 @@
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import CodeDialog from '#lib/components/CodeDialog.svelte';
-	import FormDialog from '#lib/components/FormDialog.svelte';
+	import PasswordDialog from '#lib/components/PasswordDialog.svelte';
 	import SecretDialog from '#lib/components/SecretDialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
-	import * as Field from '#lib/components/ui/field/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	type Setup = components['schemas']['TotpSetupOut'];
@@ -33,15 +31,10 @@
 	let renewing = $state(false);
 	let codes = $state<string | null>(null);
 	let asking = $state(false);
-	let password = $state('');
-
-	$effect(() => {
-		if (asking) password = '';
-	});
 
 	const qr = $derived(setup ? renderSVG(setup.otpauth_uri, { border: 2 }) : '');
 
-	async function start() {
+	async function start(password: string) {
 		setup = await unwrap(api.POST('/api/v1/auth/totp', { body: { password } }));
 	}
 
@@ -113,30 +106,13 @@
 	</Card.Content>
 </Card.Root>
 
-<FormDialog
+<PasswordDialog
 	bind:open={asking}
-	guarded={false}
 	title={m.totp_title()}
 	description={m.totp_password_hint()}
 	submitLabel={m.totp_setup()}
-	disabled={password === ''}
-	action={start}
->
-	{#snippet children(error, errorId)}
-		<Field.Field>
-			<Field.Label for="totp-password">{m.password_current()}</Field.Label>
-			<Input
-				id="totp-password"
-				type="password"
-				autocomplete="current-password"
-				bind:value={password}
-				required
-				aria-invalid={error ? true : undefined}
-				aria-describedby={error ? errorId : undefined}
-			/>
-		</Field.Field>
-	{/snippet}
-</FormDialog>
+	onsubmit={start}
+/>
 <CodeDialog
 	bind:open={confirming}
 	title={m.totp_confirm()}
