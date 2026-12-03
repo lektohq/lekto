@@ -37,7 +37,9 @@ jobs:
   # parts that work with the image's Debian programs (settings and startup, OCR, PDF, pictures,
   # system checks); the rest of the backend's code its tests cover. The release tests the image it
   # publishes once more (release.yml). `web` runs for changes below web/; on main only when its
-  # lock file changed (to write the pnpm cache).
+  # lock file changed (to write the pnpm cache). `e2e` runs for changes below web/ and of the
+  # backend's code (backend/src/), whose API and worker the Playwright specs drive; pull
+  # requests only.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -47,6 +49,7 @@ jobs:
       devcontainer: ${{ steps.diff.outputs.devcontainer }}
       image: ${{ steps.diff.outputs.image }}
       web: ${{ steps.diff.outputs.web }}
+      e2e: ${{ steps.diff.outputs.e2e }}
       migration: ${{ steps.diff.outputs.migration }}
       release: ${{ steps.diff.outputs.release }}
       yaml: ${{ steps.diff.outputs.yaml }}
@@ -83,6 +86,9 @@ jobs:
           read='^web/(src/routes/|src/lib/jobs\.ts$|package\.json$)|^examples/documents/(manifest\.json$|search/)'
           backend_tests="$code|^migration/|$read"
           web="^web/|^\.github/workflows/ci\.yml$"
+          # The Playwright specs drive the real API and worker: a change of the backend's code can
+          # break what they walk through as well as one of the UI.
+          e2e="$web|^backend/src/"
           # The Compose examples, the scripts and their tests, the workflows, the Dockerfile
           # (test_ocr_packages compares its packages with ocr-packages.sh), the ages of a release
           # Renovate and pnpm wait for (test_release_age), and the devcontainer's scripts the tests
@@ -112,6 +118,7 @@ jobs:
           else
             matches "$backend_tests" && echo "backend=true" >> "$GITHUB_OUTPUT"
             matches "$web" && echo "web=true" >> "$GITHUB_OUTPUT"
+            matches "$e2e" && echo "e2e=true" >> "$GITHUB_OUTPUT"
             matches "$migration" && echo "migration=true" >> "$GITHUB_OUTPUT"
             matches "$release" && echo "release=true" >> "$GITHUB_OUTPUT"
             matches "$yaml" && echo "yaml=true" >> "$GITHUB_OUTPUT"
@@ -350,10 +357,10 @@ jobs:
   # worker of its own, with SQLite and the filesystem and secrets made here; the worker takes
   # the specs' documents out of processing (without the OCR programs it fails, which is a state
   # as any). Chromium is the one of the Playwright version the lock file pins. Only for a pull
-  # request: main was checked in it.
+  # request that changes the web UI or the backend's code (`changes`): main was checked in it.
   e2e:
     needs: changes
-    if: needs.changes.outputs.web == 'true' && github.event_name == 'pull_request'
+    if: needs.changes.outputs.e2e == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
