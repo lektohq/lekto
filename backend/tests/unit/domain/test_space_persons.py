@@ -45,7 +45,7 @@ def test_erika_s_identifier_alone_suggests_handing_it_over() -> None:
     assert check.suggestion == str(ERIKAS)
     assert check.value is None
     # Erika is new there: it shows the document to more people (a hand-over among them).
-    assert str(check.reason).endswith("which shows it to more people")
+    assert str(check.reason).endswith("which shows it to more people or more of it")
     assert check.unseen_by == ()  # Erika sees it where the check leads
     # Names stay out of what is stored, ids only: the service shows it
     # (`test_space_suggestion.named_by_kind`).
@@ -70,7 +70,7 @@ def test_hard_evidence_backs_a_space_a_signal_names() -> None:
     backed = judge_space(signals, choice(), persons={JOHN: Strength.HARD, ERIKA: Strength.HARD})
     assert backed.outcome is Outcome.UNCERTAIN
     assert backed.suggestion == str(HOUSEHOLD)
-    assert backed.reason == "suggests another space, which shows it to more people"
+    assert backed.reason == "suggests another space, which shows it to more people or more of it"
 
 
 def test_hard_evidence_of_two_backs_the_smallest_space_of_both() -> None:
@@ -108,7 +108,7 @@ def test_a_warning_follows_the_suggestion() -> None:
     assert check.outcome is Outcome.UNCERTAIN
     assert check.suggestion == str(HOUSEHOLD)
     assert check.unseen_by == (str(BOB),)
-    assert check.reason == "suggests another space, which shows it to more people"
+    assert check.reason == "suggests another space, which shows it to more people or more of it"
 
 
 def test_weak_evidence_only_breaks_ties() -> None:
@@ -220,7 +220,7 @@ def test_the_model_and_its_recipient_suggest_handing_it_over() -> None:
     assert check.outcome is Outcome.UNCERTAIN
     assert check.value is None
     assert check.suggestion == str(ERIKAS)
-    assert check.reason == "suggests another space, which shows it to more people"
+    assert check.reason == "suggests another space, which shows it to more people or more of it"
     assert "erika" not in str(check.reason).lower()
     proposed = next(item for item in check.candidates if item.value == str(ERIKAS))
     assert any(source.recipient for source in proposed.sources)

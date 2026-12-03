@@ -113,7 +113,7 @@ class SpaceTarget:
     it (its active editors and the active admins); `personal`: the personal space of an active
     user, into which a document may be handed over by anyone (a deactivated user receives
     nothing); `widens`: moving the document there shows it to someone who cannot read it where
-    it lies (`Space.widens`)."""
+    it lies, or more of it (`Space.widens`)."""
 
     name: str
     filers: frozenset[UserId]

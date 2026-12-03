@@ -50,6 +50,7 @@ class SpaceCandidates:
                 name=self._kind(space),
                 members=frozenset(space.members),
                 personal_of=space.personal_of,
+                editors=space.editors,
             )
             for id, space in spaces.items()
         }

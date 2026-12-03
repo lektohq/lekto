@@ -86,10 +86,19 @@ def test_moving_widens_when_the_target_has_someone_new() -> None:
     household = Space.create(name="H", members={a: SpaceRole.EDIT, b: SpaceRole.READ}, now=NOW)
     assert home.widens(household)
     assert not household.widens(home)
-    assert not household.widens(
-        Space.create(name="I", members={a: SpaceRole.READ, b: SpaceRole.EDIT}, now=NOW)
-    )
     assert household.widens(Space.create(name="J", members={c: SpaceRole.EDIT}, now=NOW))
+
+
+def test_moving_widens_when_a_reader_edits_the_target() -> None:
+    # A reader sees green documents only, an editor every one (Tobi, 03.12.2026).
+    a, b, c = UserId(new_id()), UserId(new_id()), UserId(new_id())
+    household = Space.create(name="H", members={a: SpaceRole.EDIT, b: SpaceRole.READ}, now=NOW)
+    b_edits = Space.create(name="I", members={a: SpaceRole.READ, b: SpaceRole.EDIT}, now=NOW)
+    assert household.widens(b_edits)
+    both = Space.create(name="K", members={a: SpaceRole.EDIT, c: SpaceRole.EDIT}, now=NOW)
+    assert not both.widens(  # who edits here and only reads there sees less
+        Space.create(name="L", members={a: SpaceRole.READ, c: SpaceRole.EDIT}, now=NOW)
+    )
 
 
 def test_space_rename_requires_a_name() -> None:

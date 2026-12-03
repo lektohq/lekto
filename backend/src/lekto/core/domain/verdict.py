@@ -823,6 +823,8 @@ class SpaceOption:
     name: str
     members: frozenset[UserId]
     personal_of: UserId | None = None
+    editors: frozenset[UserId] = frozenset()
+    """Who of `members` edits it, and so sees every document in it, not only the green ones."""
 
 
 @dataclass(frozen=True)
@@ -951,7 +953,6 @@ def judge_space(
     listed = tuple(ranking.listed(ranked, contradicted))
     chosen = next((id for id in ranked if sure(id)), None)
     here = names.get(current)
-    seeing = here.members if here is not None else frozenset()
 
     def leading(check: FieldCheck, where: SpaceId) -> FieldCheck:
         """`check` with those named who would not see the document in `where`."""
@@ -988,7 +989,7 @@ def judge_space(
                 candidates=listed,
             )
         if backed is not None and backed != landing:
-            target, why = backed, _moving_why(names[backed], seeing, choice.uploader)
+            target, why = backed, _moving_why(names[backed], here, choice.uploader)
             other = why or because(ReasonCode.SPACE_OTHER)
             return suggested(target, (_NAMED_UNSEEN, other), 1.0)
         if chosen is not None:
@@ -996,7 +997,7 @@ def judge_space(
     if addressed and chosen is None and by_model is not None and by_model != current:
         # The model and its recipient name the same person: a hand-over to suggest, even
         # against similar documents that all stayed with the uploader (there was no one else).
-        why = _moving_why(names[by_model], seeing, choice.uploader)
+        why = _moving_why(names[by_model], here, choice.uploader)
         return suggested(by_model, (why or _HANDING_OVER,), thresholds.accept)
     if chosen is None or chosen == current:
         top = next((id for id in ranked if id != current), None)
@@ -1016,7 +1017,7 @@ def judge_space(
         if len(namers[chosen]) >= 2 or not probabilities
         else max(probabilities.get(chosen, 0.0), thresholds.accept)
     )
-    why = _moving_why(names[chosen], seeing, choice.uploader)
+    why = _moving_why(names[chosen], here, choice.uploader)
     if why is None:
         return leading(
             FieldCheck(
@@ -1046,12 +1047,15 @@ def _addressed(target: SpaceOption, recipients: frozenset[UserId], uploader: Use
 
 
 def _moving_why(
-    target: SpaceOption, seeing: frozenset[UserId], uploader: UserId | None
+    target: SpaceOption, here: SpaceOption | None, uploader: UserId | None
 ) -> Reason | None:
     """Why a move into `target` needs a person (None: the judge may make it): it shows the
-    document to more people than those `seeing` it now, hands it over into another user's
-    personal space, or leaves its uploader without it."""
-    if target.members - seeing:
+    document to more people than those seeing it `here`, or more of it (one who only reads
+    here, green documents only, edits there: `Space.widens`), hands it over into another
+    user's personal space, or leaves its uploader without it."""
+    seeing = here.members if here is not None else frozenset()
+    editing = here.editors if here is not None else frozenset()
+    if target.members - seeing or (target.editors - editing) & seeing:
         return because(ReasonCode.SPACE_SHOWS_MORE)
     if target.personal_of is not None and target.personal_of != uploader:
         return _HANDING_OVER
