@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
@@ -214,6 +214,44 @@ describe('FilterPanel', () => {
 			(within(types).getByRole('button', { name: m.filter_dialog_clear() }) as HTMLButtonElement)
 				.disabled
 		).toBe(true);
+	});
+
+	it('shows the types of a chosen group as the contacts, and clears both (WF-10)', async () => {
+		const user = userEvent.setup();
+		const onchange = panel({ ...NO_FILTERS, typeGroups: ['g2'] });
+		const types = await dialog(user, m.facet_type());
+		const groups = within(types).getByRole('group', { name: m.facet_type_groups() });
+		const list = within(types).getByRole('group', {
+			name: m.facet_types_in({ groups: 'Finanzen' })
+		});
+		expect(groups.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		expect(rows(list)).toEqual(['Rechnung 9']);
+		await user.click(within(types).getByRole('button', { name: m.filter_dialog_clear() }));
+		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, types: [], typeGroups: [] });
+	});
+
+	it('folds the types without documents, and forgets the search of the contacts (WF-10)', async () => {
+		const user = userEvent.setup();
+		panel();
+		const contacts = await dialog(user, m.facet_contact());
+		await user.type(within(contacts).getByLabelText(m.facet_search_contacts()), 'po');
+		await user.click(within(contacts).getByRole('button', { name: m.facet_done() }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+		const types = await dialog(user, m.facet_type());
+		const list = within(types).getByRole('group', { name: m.facet_types() });
+		const folded = within(list).getByRole('button', {
+			name: new RegExp(m.facet_more_types_one())
+		});
+		await user.click(folded);
+		expect(rows(list)).toEqual(['Rechnung Finanzen 9', 'Brief 0']);
+		await user.click(within(types).getByRole('button', { name: m.facet_done() }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+		const again = await dialog(user, m.facet_contact());
+		const search = within(again).getByLabelText(m.facet_search_contacts()) as HTMLInputElement;
+		expect(search.value).toBe('');
+		expect(rows(within(again).getByRole('group', { name: m.facet_contacts() }))).toHaveLength(7);
 	});
 
 	it('shows the tags as their chips in their colours, the path as tooltip', async () => {
