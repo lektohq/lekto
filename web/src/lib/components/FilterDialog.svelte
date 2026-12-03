@@ -18,7 +18,6 @@
 		title,
 		count,
 		onclear,
-		onclose,
 		children
 	}: {
 		open?: boolean;
@@ -27,16 +26,10 @@
 		count: number | null;
 		/** Lets go of this kind's values; none: nothing of it is chosen. */
 		onclear?: () => void;
-		/** Hears of the dialog closing, however. */
-		onclose?: () => void;
 		children: Snippet;
 	} = $props();
 
-	function finish() {
-		open = false;
-		onclose?.();
-	}
-	const changed = (next: boolean) => next || onclose?.();
+	const finish = () => (open = false);
 </script>
 
 {#snippet counted()}
@@ -54,7 +47,7 @@
 {/snippet}
 
 {#if phone.current}
-	<PhoneSheet bind:open {title} onOpenChange={changed}>
+	<PhoneSheet bind:open {title}>
 		{#snippet close()}
 			<Button variant="ghost" class={BAR_ACTION} onclick={finish}>{m.facet_done()}</Button>
 		{/snippet}
@@ -69,7 +62,7 @@
 		{/snippet}
 	</PhoneSheet>
 {:else}
-	<Dialog.Root bind:open onOpenChange={changed}>
+	<Dialog.Root bind:open>
 		<Dialog.Content size="lg" class="flex max-h-[85dvh] flex-col gap-4">
 			<Dialog.Header>
 				<Dialog.Title>{title}</Dialog.Title>

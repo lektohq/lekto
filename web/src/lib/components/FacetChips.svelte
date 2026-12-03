@@ -19,24 +19,19 @@
 	import LucideIcon from '#lib/components/LucideIcon.svelte';
 	import TagChip from '#lib/components/TagChip.svelte';
 	import { formatNumber } from '#lib/i18n.ts';
-	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { flipped } from '#lib/picking.ts';
-	import { Button } from '#lib/components/ui/button/index.ts';
 
 	// Values of the filters as the chips they are everywhere (web/DESIGN.md, "Chips"): a tag, a
 	// topic or a group as a `TagChip` toggle in its colour, chosen with a ring; a plain value as a
 	// `Chip` toggle, chosen in the selected look; the count in the chip. 24 px on a desktop, 32 px
-	// with a finger's 44 px of hit area on a phone (Tobi, 09.11.2026). The first `limit` show and
-	// the chosen ones; `more` (a label) shows the rest on a tap.
+	// with a finger's 44 px of hit area on a phone (Tobi, 09.11.2026).
 	let {
 		items,
 		selected,
 		onchange,
 		look = 'tag',
-		label,
-		limit = Infinity,
-		more
+		label
 	}: {
 		items: readonly ChipItem[];
 		selected: readonly string[];
@@ -44,14 +39,7 @@
 		look?: 'tag' | 'topic' | 'group' | 'plain';
 		/** The name of the group of chips, for screen readers. */
 		label: string;
-		limit?: number;
-		more?: (count: number) => string;
 	} = $props();
-
-	let open = $state(false);
-	const shown = $derived(
-		open ? items : items.filter((item, index) => index < limit || selected.includes(item.id))
-	);
 
 	const size = $derived(phone.current ? 'md' : 'sm');
 
@@ -68,7 +56,7 @@
 			role="group"
 			aria-label={label}
 		>
-			{#each shown as item (item.id)}
+			{#each items as item (item.id)}
 				{@const active = selected.includes(item.id)}
 				{#if look === 'plain'}
 					<Chip {size} pressed={active} disabled={item.disabled} onclick={() => toggle(item.id)}>
@@ -105,16 +93,5 @@
 				{/if}
 			{/each}
 		</div>
-		{#if more && items.length > limit}
-			<Button
-				variant="link"
-				size="inline"
-				class="text-sm font-normal"
-				aria-expanded={open}
-				onclick={() => (open = !open)}
-			>
-				{open ? m.facet_fewer() : more(items.length)}
-			</Button>
-		{/if}
 	</div>
 {/if}

@@ -724,7 +724,6 @@
 	"facet_contact_groups": "Contact groups",
 	"facet_type_groups": "Type groups",
 	"facet_spaces": "Spaces",
-	"facet_fewer": "Fewer",
 	"facet_months": "Months of {year}",
 	"facet_years": "Documents per year",
 	"facet_year_count": "{year}: {count}",
