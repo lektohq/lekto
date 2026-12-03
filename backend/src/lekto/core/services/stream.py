@@ -30,7 +30,7 @@ from lekto.core.domain.spaces import Space
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
-from lekto.core.services._access import load_lister
+from lekto.core.services._access import cached_space, load_lister
 from lekto.core.services._filters import check_filter
 from lekto.core.services._tags import expanded
 from lekto.core.services.expected import period_of, series_groups
@@ -96,9 +96,8 @@ class StreamService:
             spaces: dict[SpaceId, Space] = {}
             documents = []
             for document in found[:LIMIT]:
-                if document.space_id not in spaces:
-                    spaces[document.space_id] = await uow.spaces.get(document.space_id)
-                if document_access(user, document, spaces[document.space_id]) is None:
+                space = await cached_space(uow, spaces, document.space_id)
+                if document_access(user, document, space) is None:
                     log.error(
                         "the repository listed a document the user may not read",
                         extra={"document_id": str(document.id), "user_id": str(actor.id)},

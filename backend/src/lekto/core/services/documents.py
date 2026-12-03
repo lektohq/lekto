@@ -102,6 +102,7 @@ from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import (
     access_to,
     admin_only,
+    cached_space,
     check_fact_filter,
     checked_changes,
     controllable_document,
@@ -834,9 +835,8 @@ class DocumentService:
             spaces: dict[SpaceId, Space] = {}
             readable = []
             for document in documents:
-                if document.space_id not in spaces:
-                    spaces[document.space_id] = await uow.spaces.get(document.space_id)
-                access = document_access(user, document, spaces[document.space_id])
+                space = await cached_space(uow, spaces, document.space_id)
+                access = document_access(user, document, space)
                 if access is None:
                     log.error(
                         "the repository listed a document the user may not read",

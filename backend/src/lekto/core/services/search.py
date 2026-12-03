@@ -57,6 +57,7 @@ from lekto.core.ports.search_index import (
 )
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.services._access import (
+    cached_space,
     load_actor,
     load_lister,
     readable_document,
@@ -291,9 +292,7 @@ class SearchService:
                 document = await uow.documents.find(hit.id)
                 if document is None:
                     continue  # deleted since the index was written
-                if document.space_id not in by_id:
-                    by_id[document.space_id] = await uow.spaces.get(document.space_id)
-                space = by_id[document.space_id]
+                space = await cached_space(uow, by_id, document.space_id)
                 allowed = all_users or reach_access(user, document, space) is not None
                 access = document_access(user, document, space)
                 facts = (

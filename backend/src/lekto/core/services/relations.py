@@ -29,7 +29,12 @@ from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import User
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._access import controllable_document, load_actor, readable_document
+from lekto.core.services._access import (
+    cached_space,
+    controllable_document,
+    load_actor,
+    readable_document,
+)
 from lekto.core.services._first_runs import keep_verdict
 
 RELATIONS_LOCK = "relations"
@@ -185,7 +190,7 @@ async def referred_types(
     for relation in relations:
         other = ends.get(relation.other(document.id))
         if other is not None and _newer(document, other) == document.id:
-            others.append((other, await _space(uow, spaces, other.space_id)))
+            others.append((other, await cached_space(uow, spaces, other.space_id)))
     found: dict[UserId | None, tuple[DocumentTypeId | None, ...]] = {}
     for reader in readers:
         user = None if reader is None or not others else await uow.users.find(reader)
@@ -209,13 +214,6 @@ def relation_events(relations: Iterable[Relation], now: datetime) -> list[Docume
         DocumentUpdated(document_id=end, occurred_at=now, fields=(RELATIONS,), related=other)
         for end, other in pairs
     ]
-
-
-async def _space(uow: UnitOfWork, spaces: dict[SpaceId, Space], id: SpaceId) -> Space:
-    """The space `id`, read once for all the documents in it (`spaces` keeps it)."""
-    if id not in spaces:
-        spaces[id] = await uow.spaces.get(id)
-    return spaces[id]
 
 
 async def find_pair(uow: UnitOfWork, first: DocumentId, second: DocumentId) -> Relation | None:
@@ -243,7 +241,7 @@ async def visible_relations(
         other = ends.get(relation.other(document.id))
         if other is None:
             continue
-        if not can_read_document(user, other, await _space(uow, spaces, other.space_id)):
+        if not can_read_document(user, other, await cached_space(uow, spaces, other.space_id)):
             continue
         # The direction as the documents' dates are now (`find_pair`).
         newer = document if _newer(document, other) == document.id else other
