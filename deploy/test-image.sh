@@ -97,15 +97,32 @@ url() { echo "$(origin "$1")/api/v1"; }
 # header NAME URL: the value of a response header (HEAD request), without the line end.
 header() { curl -fsSI "$2" | tr -d '\r' | awk -v name="$1" 'tolower($1) == tolower(name) ":" { $1 = ""; sub(/^ /, ""); print }'; }
 
-# Uid:gid and command line of every process whose command line contains $2.
+# Uid:gid and command line of every process whose command line contains $2; fails, printing
+# nothing, when `docker exec` does (a count of 0 must not pass then).
 processes() { # processes NAME PATTERN
-  docker exec "$prefix-$1" sh -c '
+  local found
+  found=$(docker exec "$prefix-$1" sh -c '
     for p in /proc/[0-9]*; do
       cmd=$(tr "\0" " " <"$p/cmdline" 2>/dev/null) || continue
       case "$cmd" in *"$1"*) echo "$(awk "/^Uid/ {print \$2}" "$p/status"):$(awk "/^Gid/ {print \$2}" "$p/status") $cmd" ;; esac
-    done' sh "$2" | grep -aE '^[0-9]+:[0-9]+ ' | grep -av 'sh -c' || true
+    done' sh "$2") || return 1
+  grep -aE '^[0-9]+:[0-9]+ ' <<<"$found" | grep -av 'sh -c' || true
 }
-count() { processes "$@" | wc -l | tr -d ' '; }
+count() { # count NAME PATTERN: how many processes; nothing when `docker exec` fails
+  local found
+  found=$(processes "$@") || return 1
+  if [ -z "$found" ]; then echo 0; else wc -l <<<"$found" | tr -d ' '; fi
+}
+# none DESCRIPTION NAME FIND-ARGUMENTS...: `find` in the container runs and finds nothing.
+none() {
+  local description=$1 name=$prefix-$2 found
+  shift 2
+  if found=$(docker exec "$name" find "$@" 2>&1) && [ -z "$found" ]; then
+    ok "$description"
+  else
+    fail "$description: ${found:-docker exec failed}"
+  fi
+}
 
 step "image: no secret in the build"
 if docker image inspect --format '{{json .Config.Env}}' "$image" | grep -Eqi 'secret|password|token'; then
@@ -177,10 +194,10 @@ check "init-migrations migrated the schema" grep -q 'database migrated' <(logs a
 check "the API answers /health with ok" \
   bash -c "curl -fsS $(url all)/health | grep -q '\"status\":\"ok\"'"
 check "API and worker run (two processes)" test "$(count all venv/bin/lekto)" -eq 2
-check "every Lekto process runs as $uid:$gid" \
-  test "$(processes all venv/bin/lekto | grep -vc "^$uid:$gid " || true)" -eq 0
-check "no Lekto process runs as root" \
-  test "$(processes all venv/bin/lekto | grep -c '^0:' || true)" -eq 0
+# The uid:gid of the Lekto processes, each once; nothing when `docker exec` fails.
+ids=$(processes all venv/bin/lekto | cut -d ' ' -f 1 | sort -u) || ids=
+check "every Lekto process runs as $uid:$gid" test "$ids" = "$uid:$gid"
+check "no Lekto process runs as root" bash -c '[ -n "$1" ] && ! grep -q "^0:" <<<"$1"' _ "$ids"
 check "/data belongs to $uid:$gid" \
   docker exec "$prefix-all" sh -c "test \"\$(stat -c %u:%g /data /data/lekto.db /data/objects | sort -u)\" = $uid:$gid"
 check "the secret key does not show in the logs" \
@@ -266,12 +283,9 @@ sys.exit(0 if all(outcomes.get(node) == 'ok' for node in ('ocr', 'pages', 'parse
 fi
 
 step "what Lekto wrote to /data"
-check "everything in /data belongs to $uid:$gid" \
-  test "$(docker exec "$prefix-all" find /data ! -user $uid -o ! -group $gid | wc -l)" -eq 0
-check "nothing in /data is writable for others" \
-  test "$(docker exec "$prefix-all" find /data ! -type l -perm /002 | wc -l)" -eq 0
-check "the originals are files, not executable" \
-  test "$(docker exec "$prefix-all" find /data/objects -type f -perm /111 | wc -l)" -eq 0
+none "everything in /data belongs to $uid:$gid" all /data ! -user $uid -o ! -group $gid
+none "nothing in /data is writable for others" all /data ! -type l -perm /002
+none "the originals are files, not executable" all /data/objects -type f -perm /111
 
 step "docker stop in the middle of the processing, the document goes on after the start"
 id=$(curl -fsS -b "$jar" -H "X-CSRF-Token: $token" -F "file=@$scan" "$(url all)/documents" \
