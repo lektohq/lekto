@@ -3,8 +3,9 @@
 # container sets UV_PROJECT_ENVIRONMENT to the backend's (/home/vscode/.venv, outside the
 # bind-mounted workspace, see the Dockerfile), and a `uv run` in another project would install
 # its packages into the backend's. The project is the one `--project` or `--directory` names,
-# else the working directory. A UV_PROJECT_ENVIRONMENT set to anything else is kept. The real
-# binary is /usr/local/lib/uv/uv.
+# else the working directory. A UV_PROJECT_ENVIRONMENT set to anything else is kept. VIRTUAL_ENV,
+# which the container also points at the backend's, follows, else uv warns that it does not
+# match the project's environment. The real binary is /usr/local/lib/uv/uv.
 set -euo pipefail
 
 real=/usr/local/lib/uv/uv
@@ -28,4 +29,7 @@ case "$directory/" in
   /workspaces/lekto-homeassistant/*) environment=/home/vscode/.venvs/lekto-homeassistant ;;
   *) environment=$backend ;;
 esac
+if [ "${VIRTUAL_ENV:-}" = "$backend" ]; then
+  export VIRTUAL_ENV=$environment
+fi
 UV_PROJECT_ENVIRONMENT=$environment exec "$real" "$@"
