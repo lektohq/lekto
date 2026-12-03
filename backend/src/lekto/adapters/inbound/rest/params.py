@@ -172,15 +172,10 @@ def listed_filter(
         return filter
     references = {id_reference(item) for item in ids}
     if None in references:
-        raise RequestValidationError(
-            [
-                {
-                    "type": "value_error",
-                    "loc": ("query", "ids"),
-                    "msg": "an id is the whole id or its end of at least 8 hex characters",
-                    "input": next(item for item in ids if id_reference(item) is None),
-                }
-            ]
+        raise _invalid(
+            "ids",
+            "an id is the whole id or its end of at least 8 hex characters",
+            next(item for item in ids if id_reference(item) is None),
         )
     return replace(filter, ids=frozenset(item for item in references if item is not None))
 
