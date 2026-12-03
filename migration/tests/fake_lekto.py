@@ -66,6 +66,7 @@ class FakeLekto:
     scope: str = "read_write"
     role: str = "admin"
     api_version: str | None = API_VERSION  # None: a Lekto before 0.16, which names none
+    lekto_version: str = LEKTO_VERSION  # the release, which a test sets with another API
     ticks: int = 1  # polls until a document's pipeline is through
     lanes: dict[str, str] = field(default_factory=dict)  # file name -> lane (default green)
     errors: dict[str, tuple[int, int]] = field(default_factory=dict)  # file name -> (status, times)
@@ -185,7 +186,7 @@ class FakeLekto:
                 "has_password": False,
                 "totp_enabled": False,
                 "linked_accounts": [],
-                "lekto_version": LEKTO_VERSION,
+                "lekto_version": self.lekto_version,
                 "api_version": self.api_version or API_VERSION,
                 "instance_id": INSTANCE,
                 "shortcut_url": None,
