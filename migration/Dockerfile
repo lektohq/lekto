@@ -32,6 +32,12 @@ FROM python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7acca
 
 COPY --from=build /opt/lekto-migration/venv /opt/lekto-migration/venv
 
+# As in Lekto's image (Dockerfile, M13 3.4 and 3.10): no program runs with the rights of its owner
+# (setuid, setgid), the client needs none of su, passwd, mount and the like; nothing of the client
+# is writable for others (uv leaves its lock file so). CI checks both (`ci.yml`, `migration`).
+RUN find / -xdev -perm /6000 -type f -exec chmod a-s {} + \
+    && find /opt/lekto-migration ! -type l -perm /022 -exec chmod go-w {} +
+
 # The version of the release, from its tag; only as a label (the client names no version).
 ARG LEKTO_VERSION=0.0.0.dev0
 

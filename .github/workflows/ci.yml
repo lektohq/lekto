@@ -206,6 +206,14 @@ jobs:
       # The image `lekto-migration` that each release publishes (`release.yml`).
       - run: docker build -t lekto-migration:ci .
       - run: docker run --rm lekto-migration:ci --help
+      # As deploy/test-image.sh checks Lekto's image: no setuid or setgid program, nothing of the
+      # client writable for others (as root, so that find reads every folder).
+      - name: No setuid program, nothing writable for others
+        run: >-
+          docker run --rm --user 0 --entrypoint sh lekto-migration:ci -c
+          'setuid=$(find / -xdev -perm /6000 -type f)
+          && writable=$(find /opt/lekto-migration ! -type l -perm /022)
+          && printf "%s\n" "$setuid" "$writable" && test -z "$setuid$writable"'
 
   # What the release uses besides the images (pull requests only): the Compose examples in
   # docker/ with every extension (`docker compose config`, a .env with every value set), the tests
