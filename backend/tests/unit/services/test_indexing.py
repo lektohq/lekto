@@ -176,6 +176,28 @@ async def test_a_period_is_found_as_it_is_written(setup: Setup) -> None:
         assert f"{value.start.isoformat()} {value.start:%d.%m.%Y}" in text
 
 
+async def test_the_values_of_date_fields_reach_the_index(setup: Setup) -> None:
+    """A date as its day, a period as it is; other fields have no date to filter by."""
+    admin, owner = await setup.world.user(role=Role.ADMIN), await setup.world.user()
+    actor = Actor(admin.id)
+    period = await setup.master_data.create_field(actor, "Bezugszeitraum", FieldType.PERIOD)
+    due = await setup.master_data.create_field(actor, "Fällig", FieldType.DATE)
+    meter = await setup.master_data.create_field(actor, "Zähler", FieldType.TEXT)
+    document = await setup.document(owner)
+    await setup.world.documents.change_metadata(
+        Actor(owner.id),
+        document.id,
+        DocumentChanges(
+            fields={period.id: Period.quarter(2026, 3), due.id: date(2026, 10, 1), meter.id: "4711"}
+        ),
+    )
+    await setup.settle()
+    assert dict(setup.entry(document.id).field_dates) == {
+        period.id: Period.quarter(2026, 3),
+        due.id: Period.day(date(2026, 10, 1)),
+    }
+
+
 async def test_a_deleted_document_leaves_the_index(setup: Setup) -> None:
     owner = await setup.world.user()
     document = await setup.document(owner)

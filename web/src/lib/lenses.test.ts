@@ -80,6 +80,20 @@ describe('a lens in the URL', () => {
 		});
 	});
 
+	it("keeps the period of a field's value with its field", () => {
+		const lens = lensOf({
+			filter: { field_id: 'f1', field_from: '2026-07-01', field_to: '2026-09-30' }
+		});
+		const opened = lensParams(lens, TODAY);
+		expect(opened.toString()).toBe('lens=l1&field=f1&field_from=2026-07-01&field_to=2026-09-30');
+		expect(lensFilter(parseFilters(opened, TODAY))).toMatchObject({
+			field_id: 'f1',
+			field_from: '2026-07-01',
+			field_to: '2026-09-30'
+		});
+		expect(lensDiffers(lens, opened, '', TODAY)).toBe(false);
+	});
+
 	it('keeps a year chosen as such, though it is last year today (WG-03)', () => {
 		// The tile "2025" gives the days of "last year" in 2026; a lens of them must not show
 		// 2026 from the first of January on.

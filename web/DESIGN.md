@@ -1025,8 +1025,8 @@ filters' sheet.
   bars; under all "Ohne Dokumentdatum: N". On a phone two handles (`slider`, 44 px, arrows and
   Home/End) choose the years; at both ends every year counts, the undated ones too.
 - **A row for each kind** there is something of, divided by lines: Kontakt (groups and
-  contacts), Dokumenttyp (groups and types), Thema, Tags, Weitere (spaces, a field with a value,
-  facts). The name (`text-sm font-medium`, one width so that the values line up), what is chosen
+  contacts), Dokumenttyp (groups and types), Thema, Tags, Weitere (spaces, a field with a value
+  or with its value in a period, facts). The name (`text-sm font-medium`, one width so that the values line up), what is chosen
   as the chips that let it go (a tag, topic or group its `TagChip`, a contact a `selected` chip
   with its `ContactAvatar`, a type with its icon, the rest `selected`), else "Alle" (the rest:
   what it holds, "Fakten"), and at the end a "›" (`IconButton`, `ghost`) that opens every value
@@ -1038,6 +1038,10 @@ filters' sheet.
   count, and behind the row a bar (`bg-secondary`) as long as its share; most first, in two
   columns from `sm`; those without documents in the choice folded at the end (`FoldedGroup`).
   Topics and tags as `FacetChips`; the rest: spaces, field (`Select`), facts (`FactFilter`).
+  A date or period field chosen there takes under it the period its value lies in ("Wert von
+  Bezugszeitraum im Zeitraum", a `PeriodInput`: from, to or both, or as written, `2026-Q3`);
+  its chip then names the field and the period ("Bezugszeitraum: September 2026") (Tobi,
+  03.12.2026).
   Choices apply at once; "Auswahl leeren" lets go of the kind, "Fertig" closes.
 - **"Häufig in dieser Auswahl"** under the rows, while counts are known: the most frequent
   values that narrow the choice further, the four with most of two contacts and two types

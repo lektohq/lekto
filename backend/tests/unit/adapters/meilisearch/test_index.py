@@ -22,7 +22,7 @@ from lekto.adapters.outbound.meilisearch.index import (
     segments,
 )
 from lekto.core.domain.errors import SearchIndexError, SearchUnavailableError
-from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, SpaceId, TagId
+from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, FieldId, SpaceId, TagId
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.search import LAYOUT, EmbeddingStamp, Segment, Visibility
@@ -288,6 +288,8 @@ async def test_a_document_is_sent_whole() -> None:
         tag_ids=(tag,),
         tags=("Energie",),
         fields=("Betrag: 12.50 EUR",),
+        field_ids=(FieldId(uid(4)),),
+        field_dates=((FieldId(uid(4)), Period.month(2026, 3)),),
         document_date=date(2026, 3, 3),
         vectors=((0.5, 0.25), (1.0, 0.0)),
         embedding=EmbeddingStamp("bge-m3", "d1"),
@@ -300,6 +302,8 @@ async def test_a_document_is_sent_whole() -> None:
     assert (first["lane"], first["version"], first["contact_id"]) == ("processing", 5, str(uid(1)))
     assert first["tag_ids"] == [str(uid(3))]
     assert first["document_date"] == 1772496000  # 2026-03-03 00:00 UTC
+    # Under a key without hyphens: 2026-03-01 and 2026-03-31, 00:00 UTC.
+    assert first["field_dates"] == {f"f{uid(4).hex}": {"start": 1772323200, "end": 1774915200}}
     assert first["created_at"] == int(NOW.timestamp())
     assert first["_vectors"] == {"default": [[0.5, 0.25], [1.0, 0.0]]}
     assert (first["embedding_model"], first["embedding_digest"]) == ("bge-m3", "d1")
@@ -774,6 +778,17 @@ def test_the_filter_of_a_search_over_everything() -> None:
         "x", everything, filter=DocumentFilter(contacts=frozenset({ContactId(uid(3))}))
     )
     assert filter_expression(query.visibility, query.filter) == f'contact_id IN ["{uid(3)}"]'
+
+
+def test_the_filter_by_a_fields_value() -> None:
+    """The value shares a day with the period: it starts before the end and ends after the
+    start, each a day as the seconds of its midnight in UTC."""
+    everything = Visibility(frozenset(), everything=True)
+    criteria = DocumentFilter(field=FieldId(uid(4)), field_values=Period.month(2026, 9))
+    key = f"field_dates.f{uid(4).hex}"
+    assert filter_expression(everything, criteria) == (
+        f'field_ids = "{uid(4)}" AND {key}.start <= 1790726400 AND {key}.end >= 1788220800'
+    )
 
 
 def test_the_filter_for_confirmed_documents() -> None:

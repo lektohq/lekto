@@ -19,6 +19,7 @@ Common rules for every adapter:
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
@@ -201,8 +202,10 @@ class DocumentFilter:
     `labelled`: whether a person confirmed the metadata or decided the space (the classifier's
     examples; not in the search index). `dated`: contact, type and document date are set (the
     documents a series can have; not in the search index).
-    `field`: a value for it is set. `document_dates`: the document date lies in the period (a
-    document without one does not match). `facts`: the document has a fact that matches each
+    `field`: a value for it is set. `field_values`: that value, a date or a period, lies in the
+    period or shares a day with it (needs `field`; a value of another type never matches).
+    `document_dates`: the document date lies in the period (a document without one does not
+    match). `facts`: the document has a fact that matches each
     (`FactCriterion`; none a person rejected). `ids`: the document's id ends with one of them
     (`ids.id_reference`: a short id or the whole one; not in the search index). `inbox`:
     whether it stands open in an inbox (`InboxCriterion`; not in the search index)."""
@@ -219,6 +222,7 @@ class DocumentFilter:
     labelled: bool | None = None
     dated: bool = False
     field: FieldId | None = None
+    field_values: Period | None = None
     document_dates: Period | None = None
     facts: tuple[FactCriterion, ...] = ()
     ids: frozenset[str] | None = None
@@ -236,6 +240,7 @@ class DocumentFilter:
         topics: Iterable[TagId] = (),
         spaces: Iterable[SpaceId] = (),
         field: FieldId | None = None,
+        field_values: Period | None = None,
         document_dates: Period | None = None,
         facts: Iterable[FactCriterion] = (),
     ) -> DocumentFilter:
@@ -251,6 +256,7 @@ class DocumentFilter:
             topics=frozenset(topics) or None,
             spaces=frozenset(spaces) or None,
             field=field,
+            field_values=field_values,
             document_dates=document_dates,
             facts=tuple(dict.fromkeys(facts)),
         )
@@ -268,6 +274,8 @@ class DocumentFilter:
         ):
             if chosen is not None and not chosen:
                 raise ValueError(f"a set of {name} in a filter is never empty")
+        if self.field_values is not None and self.field is None:
+            raise ValueError("a period of field values in a filter names its field")
         if self.ids is not None and any(id_reference(item) != item for item in self.ids):
             raise ValueError("an id in a filter is a short id or the whole one (`id_reference`)")
 
@@ -294,6 +302,7 @@ class DocumentFilter:
                 )
             )
             and (self.field is None or self.field in view.fields)
+            and (self.field_values is None or self._value_matches(view))
             and all(criterion.token in view.facts for criterion in self.facts)
             and (self.ids is None or (view.id is not None and ends_with(view.id, self.ids)))
             and (self.inbox is None or view.in_inbox is self.inbox.open)
@@ -304,6 +313,14 @@ class DocumentFilter:
                     and self.document_dates.start <= view.document_date <= self.document_dates.end
                 )
             )
+        )
+
+    def _value_matches(self, view: FilterView) -> bool:
+        value = None if self.field is None else view.field_dates.get(self.field)
+        return (
+            value is not None
+            and self.field_values is not None
+            and value.overlaps(self.field_values)
         )
 
 
@@ -322,6 +339,8 @@ class FilterView:
     lane: Lane | None
     confirmed: bool
     fields: frozenset[FieldId]
+    # The values of its date and period fields, a date as its day (`DocumentFilter.field_values`).
+    field_dates: Mapping[FieldId, Period] = dataclass_field(default_factory=dict)
     document_date: date | None = None
     labelled: bool = False  # not in the search index
     facts: frozenset[str] = frozenset()  # `document_facts.fact_tokens`
@@ -351,12 +370,25 @@ class FilterView:
             lane=document.lane,
             confirmed=document.confirmed_at is not None,
             fields=frozenset(document.fields),
+            field_dates=field_dates(document.fields),
             document_date=document.document_date,
             labelled=document.confirmed_at is not None or document.space_confirmed_at is not None,
             facts=facts,
             id=document.id,
             in_inbox=in_inbox,
         )
+
+
+def field_dates(values: Mapping[FieldId, object]) -> dict[FieldId, Period]:
+    """The date and period values among a document's field values, each as a period (a date as
+    its day): what a filter by a field's value compares (`DocumentFilter.field_values`)."""
+    found: dict[FieldId, Period] = {}
+    for field, value in values.items():
+        if isinstance(value, Period):
+            found[field] = value
+        elif isinstance(value, date):
+            found[field] = Period.day(value)
+    return found
 
 
 class SortKey(StrEnum):

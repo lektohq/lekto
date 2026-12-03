@@ -1,5 +1,7 @@
 """A user's lenses: their own alone, checked fields, an order, and what is gone left out."""
 
+from datetime import date
+
 import pytest
 
 from lekto.core.domain.errors import ConflictError, NotFoundError, ValidationError
@@ -7,6 +9,7 @@ from lekto.core.domain.fields import FieldType
 from lekto.core.domain.ids import FieldId, new_id
 from lekto.core.domain.lenses import Grouping, LensChanges, LensFilter, LensSort
 from lekto.core.domain.master_data import TagScope
+from lekto.core.domain.periods import Period
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role
@@ -59,10 +62,18 @@ async def test_the_fields_of_a_lens_are_checked(world: World) -> None:
         LensChanges(due_field_id=total.id),  # not a date
         LensChanges(sort_field_id=note.id),  # text does not sort
         LensChanges(card_field_ids=(FieldId(new_id()),)),  # no such field
+        # A period of values needs a date or period field.
+        LensChanges(filter=LensFilter(field_id=total.id, field_from=date(2026, 1, 1))),
     ):
         with pytest.raises(ValidationError):
             await world.lenses.update(Actor(user.id), lens.id, bad)
     assert (await world.lenses.get(Actor(user.id), lens.id)).due_field_id == due.id
+    dated = LensFilter(field_id=due.id, field_from=date(2026, 7, 1), field_to=date(2026, 9, 30))
+    changed = await world.lenses.update(Actor(user.id), lens.id, LensChanges(filter=dated))
+    assert changed.filter == dated
+    assert world.lenses.documents_of(changed).field_values == Period(
+        date(2026, 7, 1), date(2026, 9, 30)
+    )
 
 
 async def test_what_is_gone_is_left_out(world: World) -> None:
@@ -76,7 +87,12 @@ async def test_what_is_gone_is_left_out(world: World) -> None:
         Actor(user.id),
         "To pay",
         LensChanges(
-            filter=LensFilter(tag_ids=(paid.id, tax.id), contact_group_ids=(group.id,)),
+            filter=LensFilter(
+                tag_ids=(paid.id, tax.id),
+                contact_group_ids=(group.id,),
+                field_id=due.id,
+                field_from=date(2026, 1, 1),
+            ),
             sort=LensSort.FIELD,
             sort_field_id=due.id,
             grouping=Grouping.DUE,
@@ -89,6 +105,8 @@ async def test_what_is_gone_is_left_out(world: World) -> None:
     shown = await world.lenses.get(Actor(user.id), lens.id)
     assert shown.filter.tag_ids == (tax.id,)
     assert shown.filter.contact_group_ids == (group.id,)
+    # The period of a field's values goes with the field.
+    assert (shown.filter.field_id, shown.filter.field_from) == (None, None)
     assert shown.card_field_ids == (total.id,)
     assert (shown.sort, shown.sort_field_id, shown.due_field_id) == (None, None, None)
     assert shown.grouping is Grouping.NONE

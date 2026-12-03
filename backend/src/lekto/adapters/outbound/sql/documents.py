@@ -697,11 +697,16 @@ def _matching(filter: DocumentFilter) -> list[ColumnElement[bool]]:
         criteria.append(in_inbox if filter.inbox.open else not_(in_inbox))
     if filter.field is not None:
         fields = t.document_fields
-        criteria.append(
-            documents.c.id.in_(
-                select(fields.c.document_id).where(fields.c.field_id == filter.field)
-            )
-        )
+        wanted = [fields.c.field_id == filter.field]
+        if filter.field_values is not None:
+            # A date is its day: its end is its start.
+            wanted += [
+                fields.c.kind.in_([ValueKind.DATE.value, ValueKind.PERIOD.value]),
+                fields.c.value_date <= filter.field_values.end,
+                func.coalesce(fields.c.value_date_end, fields.c.value_date)
+                >= filter.field_values.start,
+            ]
+        criteria.append(documents.c.id.in_(select(fields.c.document_id).where(*wanted)))
     return criteria
 
 

@@ -42,6 +42,8 @@ export function filtersOf(filter: AnyLensFilter, today: Date): Filters {
 		topics: filter.topic_ids ?? [],
 		spaces: filter.space_ids ?? [],
 		field: filter.field_id ?? null,
+		fieldFrom: filter.field_from ?? null,
+		fieldTo: filter.field_to ?? null,
 		...period,
 		facts: (filter.facts ?? []).map((fact) =>
 			factFilter(fact.kind ?? null, fact.ref ?? null, fact.role ?? null)
@@ -82,6 +84,8 @@ export function lensFilter(filters: Filters): LensFilter {
 		topic_ids: filters.topics,
 		space_ids: filters.spaces,
 		field_id: filters.field,
+		field_from: filters.field ? filters.fieldFrom : null,
+		field_to: filters.field ? filters.fieldTo : null,
 		document_date_from: relative ? null : filters.dateFrom,
 		document_date_to: relative ? null : filters.dateTo,
 		document_period: relative,

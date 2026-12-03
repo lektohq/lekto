@@ -43,6 +43,25 @@ def document_filter(
     space_id: Ids = None,
     lane: Annotated[list[LaneFilter] | None, Query(max_length=len(LaneFilter))] = None,
     field_id: UUID | None = None,
+    field_from: Annotated[
+        date | None,
+        Query(
+            description=(
+                "With `field_id` of a date or period field: its value lies on or after this day "
+                "(a period: ends on or after it). 422 without `field_id`, or for a field of "
+                "another type."
+            )
+        ),
+    ] = None,
+    field_to: Annotated[
+        date | None,
+        Query(
+            description=(
+                "With `field_id` of a date or period field: its value lies on or before this "
+                "day (a period: starts on or before it)."
+            )
+        ),
+    ] = None,
     contact_group_id: Ids = None,
     document_type_group_id: Ids = None,
     topic_id: Ids = None,
@@ -70,7 +89,8 @@ def document_filter(
     Several contacts, types, spaces, contact groups, type groups or topics: one of them (each
     kind one set). Each tag is a set of its own: all of them. The service adds the tags below
     them. `document_date_from`, `document_date_to`: the document date lies between them, both
-    days included (either end may stay open)."""
+    days included (either end may stay open). `field_from`, `field_to` likewise for the value of
+    the field `field_id`: a date lies between them, a period shares a day with them."""
 
     chosen = DocumentFilter.chosen(
         contacts=(ContactId(id) for id in contact_id or ()),
@@ -81,6 +101,7 @@ def document_filter(
         topics=(TagId(id) for id in topic_id or ()),
         spaces=(SpaceId(id) for id in space_id or ()),
         field=None if field_id is None else FieldId(field_id),
+        field_values=_field_values(field_id, field_from, field_to),
         document_dates=_dates(document_date_from, document_date_to),
         facts=(_fact(item, context.refs) for item in dict.fromkeys(fact or ())),
     )
@@ -106,20 +127,26 @@ def _fact(written: str, refs: RefCipher) -> FactCriterion:
     )
 
 
-def _dates(start: date | None, end: date | None) -> Period | None:
-    """The period of the document dates; an end before the start is a 422 at its place."""
+def _dates(start: date | None, end: date | None, *, to: str = "document_date_to") -> Period | None:
+    """The period of the document dates (or of the parameter `to` ends); an end before the
+    start is a 422 at its place."""
     if start is not None and end is not None and end < start:
-        raise RequestValidationError(
-            [
-                {
-                    "type": "value_error",
-                    "loc": ("query", "document_date_to"),
-                    "msg": "the end of the period lies before its start",
-                    "input": end.isoformat(),
-                }
-            ]
-        )
+        raise _invalid(to, "the end of the period lies before its start", end.isoformat())
     return Period.between(start, end)
+
+
+def _field_values(field: UUID | None, start: date | None, end: date | None) -> Period | None:
+    """The period of the field's values; one without the field is a 422 at `field_id`."""
+    period = _dates(start, end, to="field_to")
+    if period is not None and field is None:
+        raise _invalid("field_id", "`field_from` and `field_to` need the field", None)
+    return period
+
+
+def _invalid(parameter: str, message: str, value: str | None) -> RequestValidationError:
+    return RequestValidationError(
+        [{"type": "value_error", "loc": ("query", parameter), "msg": message, "input": value}]
+    )
 
 
 Filter = Annotated[DocumentFilter, Depends(document_filter)]

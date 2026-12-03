@@ -397,6 +397,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	fact_criterion_empty: entry(m.reason_fact_criterion_empty),
 	ref_unknown: entry(m.reason_ref_unknown),
 	fact_filter_of_person: entry(m.reason_fact_filter_of_person),
+	field_filter_not_dated: entry(m.reason_field_filter_not_dated),
 	rule_fact_of_person: entry(m.reason_rule_fact_of_person),
 	fact_not_asked: entry(m.reason_fact_not_asked),
 	holder_not_listed: entry(m.reason_holder_not_listed),

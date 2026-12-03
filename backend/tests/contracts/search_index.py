@@ -421,6 +421,36 @@ class SearchIndexContract:
             search_index, "Rechnung", visibility(owner), filter=DocumentFilter(field=field)
         ) == {with_value.id}
 
+    async def test_a_fields_value_within_a_period(self, search_index: SearchIndex) -> None:
+        """A period shares a day with the one asked for, a date (as its day) lies in it; the
+        value of another field does not count."""
+        owner, period, due = SpaceId(new_id()), FieldId(new_id()), FieldId(new_id())
+
+        def valued(*dates: tuple[FieldId, Period]) -> IndexDocument:
+            return index_document(
+                space_id=owner,
+                text="Abrechnung",
+                field_ids=tuple(field for field, _ in dates),
+                field_dates=dates,
+            )
+
+        september = valued((period, Period.month(2026, 9)), (due, Period.day(date(2026, 12, 31))))
+        summer = valued((period, Period.quarter(2026, 3)))
+        last_year = valued((period, Period.year(2025)))
+        none = index_document(space_id=owner, text="Abrechnung")
+        await search_index.upsert([september, summer, last_year, none])
+
+        async def overlapping(field: FieldId, values: Period) -> set[DocumentId]:
+            criteria = DocumentFilter(field=field, field_values=values)
+            return await found(search_index, "Abrechnung", visibility(owner), filter=criteria)
+
+        assert await overlapping(period, Period.day(date(2026, 9, 15))) == {september.id, summer.id}
+        assert await overlapping(period, Period(date(2026, 7, 1), date(2026, 8, 31))) == {summer.id}
+        assert await overlapping(period, Period(date(2026, 10, 1), date.max)) == set()
+        assert await overlapping(period, Period(date.min, date(2025, 1, 1))) == {last_year.id}
+        assert await overlapping(due, Period.quarter(2026, 4)) == {september.id}
+        assert await overlapping(due, Period(date.min, date(2026, 12, 30))) == set()
+
     async def test_by_facts_and_their_values(self, search_index: SearchIndex) -> None:
         """A fact by kind, value and role, or a part of it; its value as a word, normalised."""
         owner = SpaceId(new_id())

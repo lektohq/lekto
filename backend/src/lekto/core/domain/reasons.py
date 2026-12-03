@@ -447,6 +447,7 @@ class ReasonCode(StrEnum):
     COLOUR_INVALID = "colour_invalid"
     CARD_FIELD_UNKNOWN = "card_field_unknown"
     DUE_FIELD_NOT_DATE = "due_field_not_date"
+    FIELD_FILTER_NOT_DATED = "field_filter_not_dated"
     SORT_FIELD_INVALID = "sort_field_invalid"
     PATTERN_INVALID = "pattern_invalid"
     PATTERN_TOO_LARGE = "pattern_too_large"
@@ -1058,6 +1059,9 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.COLOUR_INVALID: "'{colour}' is no colour: one of the palette or #rrggbb",
     ReasonCode.CARD_FIELD_UNKNOWN: "card_field_ids: no field {id}",
     ReasonCode.DUE_FIELD_NOT_DATE: "due_field_id: not a date field",
+    ReasonCode.FIELD_FILTER_NOT_DATED: (
+        "field_id: not a date or period field, which field_from and field_to need"
+    ),
     ReasonCode.SORT_FIELD_INVALID: (
         "sort_field_id: not a field a list sorts by (date, period, number or amount)"
     ),

@@ -111,6 +111,7 @@ from lekto.core.services._access import (
     readable_document,
     readable_log,
 )
+from lekto.core.services._filters import check_field_values
 from lekto.core.services._first_runs import keep_verdicts
 from lekto.core.services._identifiers import as_seen, member_spaces
 from lekto.core.services._moves import move_by_person, move_target
@@ -817,6 +818,7 @@ class DocumentService:
         async with self._uow() as uow:
             user = await load_lister(uow, actor, all_users, Action.LIST_ALL_DOCUMENTS)
             check_fact_filter(user, filter)
+            await check_field_values(uow, filter)
             await _check_sortable(uow, order)
             position = await _position(uow, user, order, after, everyone=all_users)
             filter = await expanded(
@@ -867,6 +869,7 @@ class DocumentService:
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             check_fact_filter(user, filter)
+            await check_field_values(uow, filter)
             if amount is not None:
                 definition = (await field_definitions(uow)).get(amount)
                 if definition is None or definition.data_type is not FieldType.AMOUNT:
@@ -1036,6 +1039,7 @@ class DocumentService:
                 ),
                 filter,
             )
+            await check_field_values(uow, filter)
             tree = await tag_tree(uow)
             filter = inbox_filter(filter, actor.id, in_inbox, all_users=all_users)
             return await uow.documents.count(expand(filter, tree), None if all_users else actor.id)
@@ -1062,6 +1066,7 @@ class DocumentService:
                 ),
                 filter,
             )
+            await check_field_values(uow, filter)
             user = None if all_users else actor.id
             tree = await tag_tree(uow)
             documents = uow.documents

@@ -37,6 +37,7 @@ from lekto.core.domain.ids import (
     ContactId,
     DocumentId,
     DocumentTypeId,
+    FieldId,
     SpaceId,
     TagId,
     UserId,
@@ -2141,6 +2142,51 @@ class UnitOfWorkContract:
         assert sorted(await paged(NEWEST_FIRST, since_christmas)) == ["arzt", "bank", "Ärztebrief"]
         before = DocumentFilter(document_dates=Period(date.min, date(2025, 12, 23)))
         assert await paged(NEWEST_FIRST, before) == []
+
+    async def test_query_filters_by_a_fields_value_within_a_period(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """A period shares a day with the one asked for, a date lies in it, both days included;
+        a value of another type, or of another field, never matches."""
+        owner, space = await owner_with_space(uow_factory)
+        period = FieldDefinition.create(name="Period", data_type=FieldType.PERIOD, now=NOW)
+        due = FieldDefinition.create(name="Due", data_type=FieldType.DATE, now=NOW)
+        note = FieldDefinition.create(name="Note", data_type=FieldType.TEXT, now=NOW)
+        definitions = {field.id: field for field in (period, due, note)}
+        rows: dict[str, dict[FieldId, object]] = {
+            "september": {period.id: Period.month(2026, 9), due.id: date(2026, 12, 31)},
+            "summer": {period.id: Period.quarter(2026, 3)},
+            "last year": {period.id: Period.year(2025), note.id: "2026-09"},
+            "none": {},
+        }
+        titles = {}
+        async with uow_factory() as uow:
+            for field in definitions.values():
+                await uow.fields.add(field)
+            for title, values in rows.items():
+                document = builders.processed(owner, space)
+                document.apply_changes(
+                    DocumentChanges(title=title, fields=values), definitions, NOW
+                )
+                await uow.documents.add(document)
+                titles[document.id] = title
+            await uow.commit()
+
+        async def within(field: FieldDefinition, values: Period) -> set[str]:
+            filter = DocumentFilter(field=field.id, field_values=values)
+            found = await all_pages(uow_factory, owner.id, NEWEST_FIRST, filter)
+            async with uow_factory() as uow:
+                assert await uow.documents.count(filter, owner.id) == len(found)
+            return {titles[document.id] for document in found}
+
+        assert await within(period, Period.day(date(2026, 9, 15))) == {"september", "summer"}
+        assert await within(period, Period(date(2026, 7, 1), date(2026, 8, 31))) == {"summer"}
+        assert await within(period, Period(date(2026, 9, 30), date.max)) == {"september", "summer"}
+        assert await within(period, Period(date(2026, 10, 1), date.max)) == set()
+        assert await within(period, Period(date.min, date(2025, 1, 1))) == {"last year"}
+        assert await within(due, Period.quarter(2026, 4)) == {"september"}
+        assert await within(due, Period(date.min, date(2026, 12, 30))) == set()
+        assert await within(note, Period.year(2026)) == set()
 
     async def test_query_finds_documents_by_their_facts(
         self, uow_factory: UnitOfWorkFactory
