@@ -49,7 +49,7 @@ SUBSCRIBER = "api.sse"
 QUEUE_SIZE = 100
 MAX_STREAMS = 10
 """Open streams of one user, over all their sessions and tokens: the web UI holds one per visible
-tab (`.knowledge/closed/stream-limit.md`, Tobi 03.12.2026)."""
+tab (`.knowledge/closed/m13-hardening.md`, Tobi 03.12.2026)."""
 
 _CLOSED = object()
 

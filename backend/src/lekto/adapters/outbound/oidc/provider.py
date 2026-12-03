@@ -2,8 +2,9 @@
 
 - Endpoints and keys come from the provider's discovery document
   (`<issuer>/.well-known/openid-configuration`), fetched once; its `issuer` must equal the
-  configured one exactly. The keys (JWKS) are fetched again once when a token names an unknown
-  key, so the provider can rotate them.
+  configured one exactly, and its endpoints (`ENDPOINTS`) must be https URLs, on any host
+  (`.knowledge/closed/m13-hardening.md`, Tobi 03.12.2026). The keys (JWKS) are fetched again
+  once when a token names an unknown key, so the provider can rotate them.
 - The ID token is checked here, completely: signature with an asymmetric algorithm the provider
   announces (never `none` or HMAC), `iss`, `aud` (contains the client id; with several
   audiences `azp` must be the client id), `exp` and `iat` with one minute of leeway, and the
@@ -37,6 +38,8 @@ SIGNATURE_ALGORITHMS = frozenset(
 )
 LEEWAY = 60  # seconds
 TIMEOUT = 10.0  # seconds per request to the provider
+ENDPOINTS = ("authorization_endpoint", "token_endpoint", "jwks_uri")
+"""The endpoints Lekto takes from the discovery document."""
 
 
 class AuthlibOidcProvider(OidcProvider):
@@ -183,9 +186,16 @@ class AuthlibOidcProvider(OidcProvider):
                 if metadata.get("issuer") != self._issuer:
                     log.error("discovery names another issuer")
                     raise IdentityProviderError("the identity provider names another issuer")
-                for field in ("authorization_endpoint", "token_endpoint", "jwks_uri"):
+                for field in ENDPOINTS:
                     if not isinstance(metadata.get(field), str):
                         raise IdentityProviderError(f"the discovery document has no {field}")
+                    if not metadata[field].startswith("https://"):
+                        # A provider behind a proxy that does not pass the scheme on names http:
+                        # the code, the client secret and the keys would go in plain text.
+                        log.error(
+                            "discovery names an endpoint without https", extra={"field": field}
+                        )
+                        raise IdentityProviderError(f"the {field} of the provider is no https URL")
                 self._metadata = metadata
             return self._metadata
 
