@@ -100,7 +100,8 @@
 	let openCustom = $state(true);
 	let allCustom = $state(false);
 
-	// Switching the channels or the period again before the answer came: the newest wins.
+	// Switching the channels, the period or the decisions again before the answer came: the
+	// newest wins.
 	const begin = latest();
 	async function load() {
 		const current = begin();

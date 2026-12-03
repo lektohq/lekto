@@ -201,14 +201,12 @@
 	let view = $state('grid');
 	let contact = $state('c1');
 	let folded = $state(false);
-	// The identifiers at contacts, grouped by contact (web/DESIGN.md, "Lists").
 	// A contact's row and a type's in a master data list, built alike (`columns`).
 	const SAMPLE_ROWS = [
 		{ name: 'Stadtwerke Musterstadt', icon: null, count: 12, contact: true },
 		{ name: 'Kontoauszug', icon: 'receipt', count: 48, contact: false },
 		{ name: 'Garantieschein', icon: null, count: 3, contact: false }
 	];
-	// The values of a filter's dialog: most first, the one without documents folded.
 	// What the signals propose for an open field: a value that exists, one the language model
 	// read that does not exist yet.
 	const source = (signal: Candidate['sources'][number]['signal'], names: boolean) => ({
@@ -232,6 +230,7 @@
 		}
 	];
 
+	// The values of a filter's dialog: most first, the one without documents folded.
 	const FILTER_VALUES = [
 		{
 			id: 'f1',
@@ -269,6 +268,7 @@
 	let searchFilters = $state<Filters>(NO_FILTERS);
 	let filterWords = $state('Muster');
 	let filterDialog = $state(false);
+	// The identifiers at contacts, grouped by contact (web/DESIGN.md, "Lists").
 	const SAMPLE_CONTACTS = [
 		{ id: 'c1', name: 'Stadtwerke Musterstadt', topic_ids: [] },
 		{ id: 'c2', name: 'Muster Versicherung', topic_ids: [] }
