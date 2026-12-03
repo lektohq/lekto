@@ -102,6 +102,12 @@ def test_a_filter_takes_each_value_once_and_one_kind_of_period() -> None:
     with pytest.raises(ValidationError):
         LensFilter(date_from=date(2026, 2, 1), date_to=date(2026, 1, 1))
     assert LensFilter(date_from=date(2026, 1, 1)).date_to is None
+    field = FieldId(new_id())
+    with pytest.raises(ValidationError, match="need field_id"):
+        LensFilter(field_from=date(2026, 1, 1))
+    with pytest.raises(ValidationError, match="after field_to"):
+        LensFilter(field_id=field, field_from=date(2026, 2, 1), field_to=date(2026, 1, 1))
+    assert LensFilter(field_id=field, field_to=date(2026, 1, 1)).field_from is None
 
 
 @pytest.mark.parametrize(

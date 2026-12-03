@@ -223,6 +223,11 @@ async def test_listing_sorts_by_date_title_and_field_and_filters_by_field(api: A
     assert await listed(**year) == [ids[0]]
     assert await listed(document_date_to="2025-01-01") == [ids[1]]
     assert await listed(document_date_from="2025-01-01", sort="document_date") == ids[1::-1]
+    # The value of a date field within a period, both days included; either end may stay open.
+    dues = {"field_id": due["id"], "sort": "title"}
+    assert await listed(**dues, field_from="2026-11-15") == [ids[0]]
+    assert await listed(**dues, field_to="2026-11-30") == [ids[1]]
+    assert await listed(**dues, field_from="2026-11-01", field_to="2026-12-01") == ids[1::-1]
     for bad_params in (
         {"sort": "size"},
         {"sort": "field"},
@@ -231,10 +236,23 @@ async def test_listing_sorts_by_date_title_and_field_and_filters_by_field(api: A
         {"sort": "field", "sort_field_id": str(new_id())},
         {"document_date_from": "2026-02-01", "document_date_to": "2026-01-01"},
         {"document_date_from": "2026-02-30"},
+        {"field_from": "2026-01-01"},  # without its field
+        {"field_id": note["id"], "field_from": "2026-01-01"},  # no date in a text
+        {"field_id": str(new_id()), "field_to": "2026-01-01"},
+        {"field_id": due["id"], "field_from": "2026-02-01", "field_to": "2026-01-01"},
     ):
         bad = await api.client.get(f"{PREFIX}/documents", params=bad_params, headers=auth(owner))
         assert bad.status_code == 422, bad_params
-    # The search index holds no field values.
+    # The search takes the same filter: a field without dates is a 422 there too.
+    not_dated = await api.client.post(
+        f"{PREFIX}/documents/search",
+        json={"q": "Zahnarzt"},
+        params={"field_id": note["id"], "field_to": "2026-10-31"},
+        headers=auth(owner),
+    )
+    assert not_dated.status_code == 422
+    assert not_dated.json()["reason"]["code"] == "field_filter_not_dated"
+    # The search sorts by no field's value.
     search = {"sort": "field", "sort_field_id": due["id"]}
     bad = await api.client.post(
         f"{PREFIX}/documents/search", json={"q": "arzt"}, params=search, headers=auth(owner)

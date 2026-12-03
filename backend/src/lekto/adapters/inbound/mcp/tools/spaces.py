@@ -54,6 +54,8 @@ class LensOut(BaseModel):
     topics: list[str]
     spaces: list[str]
     field: str | None
+    field_from: str | None  # with `field`: its date, or a day of its period, from then
+    field_to: str | None
     facts: list[LensFactOut]
     document_period: str | None
     document_date_from: str | None
@@ -130,6 +132,8 @@ def _lens(lens: Lens, names: Names) -> LensOut:
         topics=named(chosen.topic_ids, names.topics),
         spaces=named(chosen.space_ids, names.spaces),
         field=None if field is None else field.name,
+        field_from=None if chosen.field_from is None else chosen.field_from.isoformat(),
+        field_to=None if chosen.field_to is None else chosen.field_to.isoformat(),
         facts=[
             LensFactOut(
                 kind=None if fact.kind is None else fact.kind.value,

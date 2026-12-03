@@ -16,7 +16,7 @@ from lekto.core.domain.changes import UNSET
 from lekto.core.domain.errors import ConflictError, NotFoundError, ValidationError
 from lekto.core.domain.fields import SORTABLE_TYPES, FieldDefinition, FieldType
 from lekto.core.domain.ids import FieldId, LensId
-from lekto.core.domain.lenses import Grouping, Lens, LensChanges
+from lekto.core.domain.lenses import Grouping, Lens, LensChanges, LensFilter
 from lekto.core.domain.periods import Period
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
@@ -30,6 +30,7 @@ from lekto.core.services._access import (
     load_actor,
     of_a_person,
 )
+from lekto.core.services._filters import DATED_TYPES
 
 MAX_LENSES = 100
 """Lenses a user has at most."""
@@ -64,6 +65,7 @@ class LensService:
             topics=chosen.topic_ids,
             spaces=chosen.space_ids,
             field=chosen.field_id,
+            field_values=Period.between(chosen.field_from, chosen.field_to),
             document_dates=period,
             facts=chosen.facts,
         )
@@ -153,6 +155,18 @@ def _check_fields(lens: Lens, definitions: dict[FieldId, FieldDefinition]) -> No
         sorted_by is None or sorted_by.data_type not in SORTABLE_TYPES
     ):
         raise ValidationError(because(ReasonCode.SORT_FIELD_INVALID))
+    if _ranged(lens.filter) and not _dated(lens.filter, definitions):
+        raise ValidationError(because(ReasonCode.FIELD_FILTER_NOT_DATED))
+
+
+def _ranged(filter: LensFilter) -> bool:
+    return filter.field_from is not None or filter.field_to is not None
+
+
+def _dated(filter: LensFilter, definitions: dict[FieldId, FieldDefinition]) -> bool:
+    """Whether the lens's field is there and holds dates or periods."""
+    field = None if filter.field_id is None else definitions.get(filter.field_id)
+    return field is not None and field.data_type in DATED_TYPES
 
 
 @dataclass(frozen=True)
@@ -183,6 +197,9 @@ class _Existing:
             tag_ids=tuple(id for id in filter.tag_ids if id in self.tags),
             space_ids=tuple(id for id in filter.space_ids if id in self.spaces),
             field_id=filter.field_id if filter.field_id in self.fields else None,
+            # The period of the values only while the field is there and holds dates.
+            field_from=filter.field_from if _dated(filter, self.fields) else None,
+            field_to=filter.field_to if _dated(filter, self.fields) else None,
             facts=tuple(item for item in filter.facts if self.admin or not of_a_person(item)),
         )
         due = self.fields.get(lens.due_field_id) if lens.due_field_id else None

@@ -94,6 +94,8 @@ def _filter_json(filter: LensFilter) -> dict[str, Any]:
     return {
         **{name: [str(id) for id in getattr(filter, name)] for name in ID_LISTS},
         "field_id": None if filter.field_id is None else str(filter.field_id),
+        "field_from": None if filter.field_from is None else filter.field_from.isoformat(),
+        "field_to": None if filter.field_to is None else filter.field_to.isoformat(),
         "date_from": None if filter.date_from is None else filter.date_from.isoformat(),
         "date_to": None if filter.date_to is None else filter.date_to.isoformat(),
         "relative_period": None if filter.relative_period is None else filter.relative_period.value,
@@ -127,6 +129,8 @@ def _filter(data: dict[str, Any]) -> LensFilter:
         tag_ids=tuple(TagId(id) for id in ids("tag_ids")),
         space_ids=tuple(SpaceId(id) for id in ids("space_ids")),
         field_id=None if field is None else FieldId(UUID(field)),
+        field_from=day("field_from"),
+        field_to=day("field_to"),
         date_from=day("date_from"),
         date_to=day("date_to"),
         relative_period=None if relative is None else RelativePeriod(relative),

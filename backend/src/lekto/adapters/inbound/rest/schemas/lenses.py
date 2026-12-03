@@ -82,6 +82,14 @@ class LensFilterBody(BaseModel):
     tag_ids: list[UUID] = _ids()
     space_ids: list[UUID] = _ids()
     field_id: UUID | None = None
+    field_from: date | None = Field(
+        default=None,
+        description="With `field_id` of a date or period field, as `field_from` of the list.",
+    )
+    field_to: date | None = Field(
+        default=None,
+        description="With `field_id` of a date or period field, as `field_to` of the list.",
+    )
     document_date_from: date | None = None
     document_date_to: date | None = None
     document_period: RelativePeriod | None = Field(
@@ -107,6 +115,8 @@ class LensFilterBody(BaseModel):
             tag_ids=tuple(TagId(id) for id in self.tag_ids),
             space_ids=tuple(SpaceId(id) for id in self.space_ids),
             field_id=None if self.field_id is None else FieldId(self.field_id),
+            field_from=self.field_from,
+            field_to=self.field_to,
             date_from=self.document_date_from,
             date_to=self.document_date_to,
             relative_period=self.document_period,
@@ -125,6 +135,8 @@ class LensFilterOut(BaseModel):
     tag_ids: list[UUID]
     space_ids: list[UUID]
     field_id: UUID | None
+    field_from: date | None
+    field_to: date | None
     document_date_from: date | None
     document_date_to: date | None
     document_period: RelativePeriod | None
@@ -141,6 +153,8 @@ class LensFilterOut(BaseModel):
             tag_ids=list(filter.tag_ids),
             space_ids=list(filter.space_ids),
             field_id=filter.field_id,
+            field_from=filter.field_from,
+            field_to=filter.field_to,
             document_date_from=filter.date_from,
             document_date_to=filter.date_to,
             document_period=filter.relative_period,

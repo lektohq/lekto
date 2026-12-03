@@ -122,8 +122,9 @@ ID_LISTS = (
 @dataclass(frozen=True, kw_only=True)
 class LensFilter:
     """The filters of a lens, as the documents list takes them: one of the contacts, types,
-    groups, topics and spaces each, all of the tags, a value for `field_id`, the document
-    date either between `date_from` and `date_to` (both included, either open) or in
+    groups, topics and spaces each, all of the tags, a value for `field_id` (with `field_from`
+    or `field_to`: a date between them, a period sharing a day with them), the document date
+    either between `date_from` and `date_to` (both included, either open) or in
     `relative_period`, and each of the `facts`."""
 
     contact_ids: tuple[ContactId, ...] = ()
@@ -134,6 +135,8 @@ class LensFilter:
     tag_ids: tuple[TagId, ...] = ()
     space_ids: tuple[SpaceId, ...] = ()
     field_id: FieldId | None = None
+    field_from: date | None = None
+    field_to: date | None = None
     date_from: date | None = None
     date_to: date | None = None
     relative_period: RelativePeriod | None = None
@@ -157,6 +160,14 @@ class LensFilter:
             and self.date_from > self.date_to
         ):
             raise ValidationError("document_date_from: after document_date_to")
+        if (self.field_from is not None or self.field_to is not None) and self.field_id is None:
+            raise ValidationError("field_from, field_to: need field_id")
+        if (
+            self.field_from is not None
+            and self.field_to is not None
+            and self.field_from > self.field_to
+        ):
+            raise ValidationError("field_from: after field_to")
 
     def check_values(self) -> None:
         """ValidationError if it names more than `MAX_FILTER_VALUES` of a kind: checked when a
