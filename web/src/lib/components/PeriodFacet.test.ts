@@ -34,6 +34,34 @@ describe('PeriodFacet', () => {
 	});
 });
 
+describe('the axis of the years (WF-04)', () => {
+	const now = new Date().getFullYear();
+	const years = (count: number) =>
+		Array.from({ length: count }, (_, index) => ({ year: now - index, count: 1, months: [] }));
+	const bars = () =>
+		screen
+			.getByRole('group', { name: m.facet_years() })
+			.querySelectorAll<HTMLButtonElement>('button[data-year]');
+
+	it('spans the whole archive, whatever the choice holds', async () => {
+		const props = {
+			archive: years(30).map((year) => year.year),
+			undated: 0,
+			period: { dateFrom: null, dateTo: null, period: null },
+			showCounts: true,
+			onchange: vi.fn()
+		};
+		const { rerender } = render(PeriodFacet, { ...props, years: years(30) });
+		expect(bars()).toHaveLength(30);
+		// Another filter leaves documents of two years: the bars stay where they stand, the
+		// years without documents in the choice a line.
+		await rerender({ years: years(2) });
+		expect(bars()).toHaveLength(30);
+		expect(bars()[0].dataset.year).toBe(String(now - 29));
+		expect(bars()[0].querySelector('span')?.getAttribute('style')).toContain('height: 2px');
+	});
+});
+
 describe('the handles of a phone (WF-03)', () => {
 	const now = new Date().getFullYear();
 	/** Five years, from four years ago to this one. */

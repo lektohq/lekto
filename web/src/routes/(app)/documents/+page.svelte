@@ -332,6 +332,25 @@
 		}
 	}
 
+	// The years of the whole archive (as far as the scope reaches), whatever else is chosen: the
+	// axis of the period spans them (web/DESIGN.md, "Filter bar"), while the facets name only the
+	// years of the choice. The facets without a filter, asked again when the documents change.
+	let archiveYears = $state<number[]>([]);
+	const beginArchive = latest();
+	async function loadArchive() {
+		const current = beginArchive();
+		try {
+			const found = await unwrap(
+				api.GET('/api/v1/documents/facets', {
+					params: { query: { all_users: scope.allUsers || undefined } }
+				})
+			);
+			if (current()) archiveYears = found.years.map((year) => year.year);
+		} catch {
+			// The axis then spans the years of the choice.
+		}
+	}
+
 	// An answer overtaken by a later request (the filters changed meanwhile) is dropped.
 	const beginFacets = latest();
 	async function loadFacets() {
@@ -537,6 +556,7 @@
 		void list.refresh();
 		void loadFacets();
 		void loadLensCounts();
+		void loadArchive();
 	}
 
 	// The action on the choice, followed by the page until it ends, whichever bar shows it.
@@ -545,6 +565,7 @@
 		void list.refresh();
 		void loadFacets();
 		void loadLensCounts();
+		void loadArchive();
 	});
 	onDestroy(() => bulk.stop());
 	// The bar shows from the start of the mode, and while an action runs; not in the stream.
@@ -612,6 +633,7 @@
 		() => {
 			void pageLookup.load();
 			void loadLensCounts();
+			void loadArchive();
 		}
 	);
 
@@ -628,6 +650,7 @@
 		}
 		void pageLookup.load();
 		void loadLenses();
+		void loadArchive();
 		void meaningSearch().then((value) => (meaning = value));
 		// The magnifier of a narrow header shows the page's own field (`page-search.ts`); opened
 		// from it on another page, the field takes the focus at once.
@@ -644,6 +667,7 @@
 			numbers = false;
 			void loadFacets();
 			void loadLensCounts();
+			void loadArchive();
 			streamVersion += 1;
 		}, 400);
 		const stop = events.subscribe((event) => {
@@ -950,6 +974,7 @@ is its own. -->
 			onchange={change}
 			shown={shownCount}
 			total={lensCounts.all ?? null}
+			archive={archiveYears}
 			footer={beside}
 		/>
 	{/if}

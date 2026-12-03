@@ -1023,8 +1023,10 @@ filters' sheet.
   "Kein Filter passt zu „…“." where nothing matches.
 - **Period** then: its name, and what is chosen as a removable chip, else "Alle Jahre"; under
   it the choice of the period (`PeriodFacet`): the quick picks as toggle chips in one row of
-  three, then a bar for every year from the oldest with documents to this one, as high as its
-  share (`bg-primary/40`, the chosen ones `bg-primary`, a year without documents a line). A tap
+  three, then a bar for every year from the oldest with documents in the archive to this one,
+  whatever else is chosen, so that the bars stay where they stand (the page asks the facets
+  without a filter for it), each as high as its share of the choice (`bg-primary/40`, the
+  chosen ones `bg-primary`, a year without documents in the choice a line). A tap
   chooses the year, a tap on a second year the years from the one to the other ("2017 bis
   2026"), a tap on the chosen year lets it go; the keyboard reaches one bar and steps with the
   arrows. Below the axis its first, middle and last year. A chosen year shows its months as

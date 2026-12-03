@@ -29,12 +29,17 @@
 	// the same days today.
 	let {
 		years,
+		archive = [],
 		undated,
 		period,
 		showCounts,
 		onchange
 	}: {
+		/** The years of the choice, each with its documents and months. */
 		years: readonly Year[];
+		/** The years of the whole archive with documents: the axis spans them whatever else is
+		 * chosen, so that its bars stay where they stand (Tobi, 01.12.2026). */
+		archive?: readonly number[];
 		undated: number;
 		period: Period;
 		showCounts: boolean;
@@ -65,9 +70,9 @@
 
 	const thisYear = new Date().getFullYear();
 	const counts = $derived(new Map(years.map((year) => [year.year, year.count])));
-	// Every year from the oldest with documents (or chosen) to this one.
+	// Every year from the oldest with documents in the archive (or chosen) to this one.
 	const axis = $derived.by(() => {
-		const known = [...years.map((year) => year.year), ...(range ?? [])];
+		const known = [...archive, ...years.map((year) => year.year), ...(range ?? [])];
 		if (known.length === 0) return [];
 		const first = Math.min(...known);
 		const last = Math.max(thisYear, ...known);

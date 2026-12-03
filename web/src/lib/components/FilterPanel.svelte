@@ -43,6 +43,7 @@
 		onchange,
 		shown = null,
 		total = null,
+		archive = [],
 		footer = true
 	}: {
 		filters: Filters;
@@ -54,6 +55,8 @@
 		shown?: number | null;
 		/** How many documents there are; null while unknown. */
 		total?: number | null;
+		/** The years of the whole archive with documents, which the axis of the period spans. */
+		archive?: readonly number[];
 		/** The count and the reset at the foot; a phone's sheet has its own. */
 		footer?: boolean;
 	} = $props();
@@ -366,6 +369,7 @@
 			</div>
 			<PeriodFacet
 				years={facets?.years ?? []}
+				{archive}
 				undated={facets?.undated ?? 0}
 				period={filters}
 				showCounts={counting}
