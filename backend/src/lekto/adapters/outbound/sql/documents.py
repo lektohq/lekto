@@ -78,6 +78,14 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
     kind = "document"
     table = t.documents
 
+    async def find_many(self, ids: Collection[DocumentId]) -> dict[DocumentId, Document]:
+        keys = list(dict.fromkeys(ids))
+        found: dict[DocumentId, Document] = {}
+        for start in range(0, len(keys), KEYS_PER_QUERY):
+            chunk = keys[start : start + KEYS_PER_QUERY]
+            found |= {item.id: item for item in await self._load(self.table.c.id.in_(chunk))}
+        return found
+
     async def find_by_sha256(self, sha256: Sha256) -> Document | None:
         found = await self._load(t.documents.c.sha256 == sha256.hex)
         return found[0] if found else None

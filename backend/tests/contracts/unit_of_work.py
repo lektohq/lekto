@@ -1154,6 +1154,21 @@ class UnitOfWorkContract:
         async with uow_factory() as uow:
             assert (await uow.documents.get(document.id)).pull_events() == []
 
+    async def test_many_documents_are_read_at_once(self, uow_factory: UnitOfWorkFactory) -> None:
+        """The other ends of a document's relations, without a query each."""
+        alice, space = await owner_with_space(uow_factory)
+        documents = [builders.document(alice, space, content=f"many {n}") for n in range(3)]
+        async with uow_factory() as uow:
+            for document in documents:
+                await uow.documents.add(document)
+            await uow.commit()
+        first, _, third = documents
+        missing = DocumentId(new_id())
+        async with uow_factory() as uow:
+            found = await uow.documents.find_many([first.id, third.id, missing, first.id])
+            assert found == {first.id: first, third.id: third}
+            assert await uow.documents.find_many([]) == {}
+
     async def test_original_is_unique(self, uow_factory: UnitOfWorkFactory) -> None:
         """Every file exists once per installation, whatever space it lies in."""
         alice, alice_space = await owner_with_space(uow_factory)
