@@ -185,7 +185,7 @@ class ProposeContext(Sent):
     answer without `facts` and `holders` is taken too: the document then keeps no facts of the
     model."""
 
-    contract: Literal["propose-ext-2"] = PROPOSE_CONTRACT  # type: ignore[assignment]
+    contract: Literal["propose-ext-1"] = PROPOSE_CONTRACT  # type: ignore[assignment]
     task: ModelCallTask
     document: ModelCallDocument
     contacts: list[ListedContact] = Field(description="The 20 contacts the text names most.")

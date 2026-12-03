@@ -14,7 +14,7 @@ a template to start from and a way to try model calls, not for production.
 
 ## How it works
 
-1. Lekto posts the context (`contract` `propose-ext-2` or `extract-ext-1`) with the headers
+1. Lekto posts the context (`contract` `propose-ext-1` or `extract-ext-1`) with the headers
    `lekto-task-id`, `lekto-callback`, `lekto-task-token` and `lekto-deadline`. The consumer
    takes it at once (202) and queues it.
 2. It builds its own prompt from the context and asks Ollama (`/api/chat`) with the context's

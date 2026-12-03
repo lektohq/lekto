@@ -159,7 +159,7 @@ def document_part(context: dict[str, Any]) -> str:
     )
 
 
-MESSAGES = {"propose-ext-2": propose_message, "extract-ext-1": extract_message}
+MESSAGES = {"propose-ext-1": propose_message, "extract-ext-1": extract_message}
 
 
 # --- the work -----------------------------------------------------------------------------------

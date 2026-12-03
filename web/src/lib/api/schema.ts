@@ -9475,10 +9475,10 @@ export interface components {
 		ProposeContext: {
 			/**
 			 * Contract
-			 * @default propose-ext-2
+			 * @default propose-ext-1
 			 * @constant
 			 */
-			contract: 'propose-ext-2';
+			contract: 'propose-ext-1';
 			task: components['schemas']['ModelCallTask'];
 			document: components['schemas']['ModelCallDocument'];
 			/**

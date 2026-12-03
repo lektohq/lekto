@@ -39714,9 +39714,9 @@
         "properties": {
           "contract": {
             "type": "string",
-            "const": "propose-ext-2",
+            "const": "propose-ext-1",
             "title": "Contract",
-            "default": "propose-ext-2"
+            "default": "propose-ext-1"
           },
           "task": {
             "$ref": "#/components/schemas/ModelCallTask"

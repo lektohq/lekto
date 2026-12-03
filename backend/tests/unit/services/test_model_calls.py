@@ -201,7 +201,7 @@ async def test_a_webhook_proposes_and_extracts_and_the_lanes_come_as_with_the_mo
     (request,) = f.sent()
     context = body(request)
     ProposeContext.model_validate(context)  # as the contract describes it
-    assert context["contract"] == "propose-ext-2"
+    assert context["contract"] == "propose-ext-1"
     task = context["task"]
     assert (task["kind"], task["document_id"], task["run"]) == (
         "external.propose",
@@ -238,7 +238,7 @@ async def test_a_webhook_proposes_and_extracts_and_the_lanes_come_as_with_the_mo
     assert await f.answer(request, ok(answer)) is None
     llm = await f.node(document, Node.SIGNAL_LLM)
     assert (llm.outcome, llm.model_version) == (Outcome.OK, "agent 1")
-    assert llm.input["contract"] == "propose-ext-2" and llm.input["webhook"] == "Agent propose"
+    assert llm.input["contract"] == "propose-ext-1" and llm.input["webhook"] == "Agent propose"
     output: Any = llm.output
     assert output["proposal"]["document_type"] == "Vertrag"
     document = await f.stored(document)
@@ -267,7 +267,7 @@ async def test_a_webhook_proposes_and_extracts_and_the_lanes_come_as_with_the_mo
     kept = json.loads(await world.object_store.get(exchanges_key(document.id, Node.SIGNAL_LLM)))
     (run,) = exchanges_from_json(kept)
     (call,) = run.calls
-    assert json.loads(call.user)["contract"] == "propose-ext-2"
+    assert json.loads(call.user)["contract"] == "propose-ext-1"
     assert "task" not in json.loads(call.user) and call.model == "agent 1"
     assert json.loads(call.answer) == answer
 

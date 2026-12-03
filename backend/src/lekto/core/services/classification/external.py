@@ -16,7 +16,8 @@ text and the budget for the text are the consumer's.
 `propose` also asks for the facts the facts call of the language model reads (`facts-3`): the
 kinds, roles and holders with what they mean, and the IBANs the patterns read in the text
 (`numbers`). The schema asks for `facts` and `holders` like every other part; an answer
-without them is taken too and keeps no facts of the model
+without them is taken too and keeps no facts of the model. The contract stays
+`propose-ext-1`: the facts only add to it, and a consumer that goes by its name keeps working
 (`.knowledge/closed/facts-task-kind.md`, Tobi 03.12.2026).
 """
 
@@ -83,7 +84,7 @@ from lekto.core.services.tasks.files import STRUCTURE, page_file
 from lekto.core.services.tasks.settling import Delegation, end_task
 from lekto.core.services.webhooks.management import serving_model_call
 
-PROPOSE_CONTRACT = "propose-ext-2"
+PROPOSE_CONTRACT = "propose-ext-1"
 EXTRACT_CONTRACT = "extract-ext-1"
 """The versions of the contexts a model call sends; the processing log names them where it
 names the prompt of the language model."""
