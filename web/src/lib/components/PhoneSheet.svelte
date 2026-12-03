@@ -26,7 +26,7 @@
 		open?: boolean;
 		/** The sheet's heading: "Kontakt wählen". */
 		title: string;
-		/** As high as its content needs (the filters), not always 85 %. */
+		/** As high as its content needs (the maintenance), not always 85 %. */
 		fit?: boolean;
 		/** Hears of the sheet closing by itself (Escape, a tap outside, a pull). */
 		onOpenChange?: (open: boolean) => void;

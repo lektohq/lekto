@@ -28,7 +28,7 @@ export interface Filters {
 	dateTo: string | null;
 	/** A quick pick of the period, which moves with the day ("last year"); `dateFrom` and
 	 * `dateTo` then hold its days as of today. Null: the days are meant as they stand, also
-	 * when they are the days of a quick pick today (the tile of a year). */
+	 * when they are the days of a quick pick today (the bar of a year). */
 	period: RelativePeriod | null;
 	/** Facts the document has, each as `kind:value:role` (any part empty for any); all. */
 	facts: string[];

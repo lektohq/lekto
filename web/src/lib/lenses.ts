@@ -3,7 +3,7 @@
  * the URL of the documents (with `lens=<id>`), a fact's value by its reference; a relative
  * period by its name (`period=last_year`). Its words go into the history entry, never into the
  * URL (`lib/words.ts`). Saving takes them from there again: a period chosen as a quick pick
- * stays relative, days chosen as such (the tile of a year) stay those days, also when they are
+ * stays relative, days chosen as such (the bar of a year) stay those days, also when they are
  * the days of a quick pick today.
  */
 
