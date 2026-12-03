@@ -64,7 +64,7 @@
 			toggle
 				? on
 					? 'border border-primary/45 bg-panel text-brand'
-					: 'border bg-card hover:bg-secondary disabled:cursor-default disabled:opacity-45 disabled:hover:bg-card'
+					: 'border bg-card hover:bg-secondary disabled:cursor-default disabled:opacity-50 disabled:hover:bg-card'
 				: {
 						neutral: 'bg-secondary text-foreground',
 						outline: 'border bg-card',

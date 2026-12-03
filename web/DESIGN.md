@@ -247,6 +247,10 @@ The primitives live in `src/lib/components/ui` (shadcn-svelte on bits-ui, adapte
 tokens). The app's own components live in `src/lib/components`. Use them as listed here. Before
 building something, look here and in `/dev/components`.
 
+What cannot be used now (`disabled`, also as `data-disabled`, `has-disabled` and the like) is
+greyed with one strength everywhere, half (`opacity-50`): a button, a field, a segment, a chip, a
+day of the calendar, a bar of a period (provisional, 03.12.2026).
+
 ### Buttons
 
 `Button` (`ui/button`). Buttons are rectangles with rounded corners (`rounded-xl`), like inputs.
@@ -1944,8 +1948,8 @@ LayerChart stand here without one: no rule reaches into a shadow root or `app.cs
     below the header at its offsets ("Sticky heads"); every page frame
     `flex flex-col gap-6`, the document page `gap-4` ("Spacing and layout");
     a pair of arrows back and forth only as `Stepper`, `Pagination` or in `DateInput`
-    ("Stepper"); the jobs first on the page "System", the maintenance a dialog of theirs for
-    admins, no tab ("System page");
+    ("Stepper"); what is disabled greyed only at `opacity-50` ("Components"); the jobs first on
+    the page "System", the maintenance a dialog of theirs for admins, no tab ("System page");
   - `src/lib/tips.test.ts`: one box of help at a time, the next without delay; a tooltip opens on
     a focus Tab brought, not on one handed back;
   - `src/lib/via-token.test.ts`: every file that has a person's API token (`via_token`, a

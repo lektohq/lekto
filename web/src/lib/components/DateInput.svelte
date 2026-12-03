@@ -210,7 +210,7 @@
 										{#each week as date (date.toString())}
 											<DatePicker.Cell {date} month={month.value} class="p-0">
 												<DatePicker.Day
-													class="grid size-9 place-items-center rounded-lg text-sm tabular-nums hover:bg-secondary data-disabled:pointer-events-none data-disabled:opacity-40 data-outside-month:text-muted-foreground/60 data-selected:bg-primary data-selected:font-medium data-selected:text-primary-foreground data-today:ring-1 data-today:ring-primary/40 max-sm:size-11"
+													class="grid size-9 place-items-center rounded-lg text-sm tabular-nums hover:bg-secondary data-disabled:pointer-events-none data-disabled:opacity-50 data-outside-month:text-muted-foreground/60 data-selected:bg-primary data-selected:font-medium data-selected:text-primary-foreground data-today:ring-1 data-today:ring-primary/40 max-sm:size-11"
 												/>
 											</DatePicker.Cell>
 										{/each}

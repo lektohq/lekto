@@ -1200,6 +1200,19 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
+	it('greys what is disabled at one strength, half (WR-14)', () => {
+		// DESIGN.md, "Components": `disabled:`, `data-disabled:`, `has-disabled:` and the like
+		// dim to `opacity-50` only, in the primitives as in the app's components.
+		const greyed = /disabled[^\s'"`:]*:opacity-([^\s'"`]+)/g;
+		expect(
+			[...Object.entries(sources), ...Object.entries(scripts)].flatMap(([path, source]) =>
+				[...source.matchAll(greyed)]
+					.filter(([, strength]) => strength !== '50')
+					.map(([found]) => `${path}: ${found}`)
+			)
+		).toEqual([]);
+	});
+
 	it('draws the bar of an editor on a phone once', () => {
 		// "Abbrechen", the title, the submit (DESIGN.md, "Dialogs, sheets, editors").
 		expect(
