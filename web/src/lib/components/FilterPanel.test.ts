@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
@@ -822,6 +822,33 @@ describe('ActiveFilters', () => {
 		expect(screen.getByText(/September 2026/)).toBeTruthy();
 		await user.click(screen.getByRole('button', { name: m.filter_reset() }));
 		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
+	});
+
+	it('draws a contact with its initials and a type with its icon, as the bar does (WF-12)', () => {
+		const filters = { ...NO_FILTERS, contacts: ['nord'], types: ['k1'] };
+		const icons = {
+			...lookup,
+			documentTypes: lookup.documentTypes.map((type) => ({ ...type, icon: 'receipt' }))
+		};
+		render(ActiveFilters, { filters, lookup: icons, onchange: vi.fn() });
+		const contact = screen.getByRole('button', { name: m.filter_remove({ name: 'Nord' }) });
+		const type = screen.getByRole('button', { name: m.filter_remove({ name: 'Rechnung' }) });
+		const above = [contact, type].map((remove) => remove.parentElement as HTMLElement);
+		expect(above[0].querySelector('[data-initials]')?.textContent?.trim()).toBe('N');
+		expect(above[1].querySelector('svg')).not.toBeNull();
+		cleanup();
+
+		// The same chips in the rows of the filter bar, as large on a phone.
+		phone.override(true);
+		try {
+			panel(filters, true, { facets });
+			const nord = within(row(m.facet_contact())).getByRole('button', {
+				name: m.filter_remove({ name: 'Nord' })
+			}).parentElement as HTMLElement;
+			expect(nord.outerHTML).toBe(above[0].outerHTML);
+		} finally {
+			phone.override(null);
+		}
 	});
 
 	it('names the field and the period of its value, and lets both go', async () => {

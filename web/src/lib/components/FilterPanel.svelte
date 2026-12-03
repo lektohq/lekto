@@ -2,6 +2,7 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import type { components } from '#lib/api/schema.ts';
 	import Chip from '#lib/components/Chip.svelte';
+	import ChosenFilterChip from '#lib/components/ChosenFilterChip.svelte';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
 	import FacetChips, { type ChipItem } from '#lib/components/FacetChips.svelte';
 	import FactFilter from '#lib/components/FactFilter.svelte';
@@ -16,7 +17,7 @@
 	import TypeIcon from '#lib/components/TypeIcon.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
-	import { filterChips, type FilterChip } from '#lib/filter-chips.ts';
+	import { filterChips } from '#lib/filter-chips.ts';
 	import { valuesByKind, type KindValue } from '#lib/filter-values.ts';
 	import { suggestionsOf } from '#lib/suggestions.ts';
 	import {
@@ -311,30 +312,6 @@
 	/>
 {/snippet}
 
-{#snippet chip(value: FilterChip)}
-	{#if value.tag}
-		<TagChip
-			tag={value.tag}
-			group={value.shape === 'outline'}
-			topic={value.shape === 'square'}
-			{size}
-			onremove={() => set(value.without)}
-			removeLabel={value.label}
-		/>
-	{:else}
-		<Chip variant="selected" {size} onremove={() => set(value.without)} removeLabel={value.label}>
-			{#snippet icon()}
-				{#if value.contact}
-					<ContactAvatar contact={value.contact} size="xs" class="-ml-1" />
-				{:else if value.icon !== undefined}
-					<TypeIcon icon={value.icon} class="size-3.5 shrink-0" />
-				{/if}
-			{/snippet}
-			{value.name}
-		</Chip>
-	{/if}
-{/snippet}
-
 <Card.Root size="flush" class="overflow-hidden">
 	<div class="px-3 pt-3 pb-1">
 		<FilterSearch bind:this={search} {filters} values={byKind} {onchange} bind:query />
@@ -348,7 +325,7 @@
 			<div class="flex min-h-6 items-center gap-2">
 				<span id="{id}-period" class="flex-1 text-sm font-medium">{m.facet_period()}</span>
 				{#if period}
-					{@render chip(period)}
+					<ChosenFilterChip chip={period} {size} onremove={() => set(period.without)} />
 				{:else}
 					<span class="text-sm text-muted-foreground">{m.facet_all_years()}</span>
 				{/if}
@@ -372,7 +349,7 @@
 				<span id="{id}-{row.kind}" class="w-24 shrink-0 text-sm font-medium">{row.title}</span>
 				<div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 py-0.5 max-sm:gap-y-3">
 					{#each row.chips as value (value.key)}
-						{@render chip(value)}
+						<ChosenFilterChip chip={value} {size} onremove={() => set(value.without)} />
 					{:else}
 						<span class="truncate text-sm text-muted-foreground">
 							{row.kind === 'more' ? furtherHint : m.facet_all()}

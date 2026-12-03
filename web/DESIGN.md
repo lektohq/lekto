@@ -407,7 +407,8 @@ a card on a phone (Tobi, 02.12.2026). A count that is no state (the facts
 of a document) is a text link, not a pill in a lane's tone. All chips
 are pills, topics included. The field a chip stands in names its kind. `TagChips`, `GroupChips`,
 `FacetChips` and `ChipInput` render `Chip` or `TagChip`; a chip of a contact carries its
-`ContactAvatar` (`xs`) in the place of the icon (the filter bar). A filter's value (`FacetChips`) is a toggle (`pressed`):
+`ContactAvatar` (`xs`) in the place of the icon (the filter bar). A chosen value of the filters is
+one `ChosenFilterChip`, in the rows of the filter bar and above the list alike. A filter's value (`FacetChips`) is a toggle (`pressed`):
 a plain one a `Chip`, a tag, topic or group a `TagChip` in its colour, chosen with a 2 px ring of
 `primary` around it (its colour stays readable) and a bolder name; 24 px (`sm`) on a desktop,
 32 px (`md`) with a finger's 44 px on a phone, the rows `gap-y-3` apart (Tobi, 09.11.2026). One
@@ -1064,7 +1065,8 @@ filters' sheet.
   "Zurücksetzen" (`ghost`, disabled while nothing is chosen).
   The sheet of a phone has its own foot instead.
 - The chips above the list show what is chosen only where the bar does not stand beside it
-  (collapsed, below the desktop); a selection's chip always.
+  (collapsed, below the desktop), each as in its row (`ChosenFilterChip`: a contact with its
+  `ContactAvatar`, a type with its icon); a selection's chip always.
 
 ### Lenses
 

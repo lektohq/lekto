@@ -64,6 +64,8 @@
 	import CandidateList from '#lib/components/document/CandidateList.svelte';
 	import type { Candidate } from '#lib/candidates.ts';
 	import FilterSearch from '#lib/components/FilterSearch.svelte';
+	import ChosenFilterChip from '#lib/components/ChosenFilterChip.svelte';
+	import { filterChips } from '#lib/filter-chips.ts';
 	import { valuesByKind } from '#lib/filter-values.ts';
 	import { NO_FILTERS, type Filters } from '#lib/filters.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
@@ -268,6 +270,13 @@
 		users: []
 	} as unknown as Lookup;
 	let searchFilters = $state<Filters>(NO_FILTERS);
+	// Chosen values as their chips: a contact, a type, a tag.
+	let chosenFilters = $state<Filters>({
+		...NO_FILTERS,
+		contacts: ['s1'],
+		types: ['s3'],
+		tags: ['tag-0']
+	});
 	let filterWords = $state('Muster');
 	let filterDialog = $state(false);
 	// The identifiers at contacts, grouped by contact (web/DESIGN.md, "Lists").
@@ -691,6 +700,14 @@
 				bind:query={filterWords}
 			/>
 		</Card.Root>
+		<div class="flex flex-wrap gap-2">
+			{#each filterChips(chosenFilters, { ...SEARCH_LOOKUP, tags: TAGS }) as chip (chip.key)}
+				<ChosenFilterChip
+					{chip}
+					onremove={() => (chosenFilters = { ...chosenFilters, ...chip.without })}
+				/>
+			{/each}
+		</div>
 		<Card.Root size="sm" class="flex max-w-2xl flex-col gap-3">
 			{@render filterValuesSample()}
 			<Button variant="outline" class="w-fit" onclick={() => (filterDialog = true)}>
