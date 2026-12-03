@@ -5,12 +5,13 @@ import json
 import shutil
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 import pytest_asyncio
 
-from lekto.adapters.inbound.evaluation import EvaluationSetError, Run, evaluate, load_set
+from lekto.adapters.inbound.evaluation import EvaluationSetError, Run, evaluate, load_set, runner
 from lekto.adapters.inbound.evaluation.cases import Case, FakeAnswer, _proposal_keys
 from lekto.adapters.inbound.evaluation.report import label_outcomes
 from lekto.adapters.outbound.memory import FakeLanguageModel
@@ -30,6 +31,8 @@ from lekto.core.domain.identifiers import IdentifierKind, IdentifierSource
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.labels import LabelOutcome
 from lekto.core.domain.pipeline import Lane
+from lekto.core.domain.relations import Relation, RelationOrigin, RelationState
+from lekto.core.domain.rights import Actor
 from lekto.core.domain.text import Shortened
 from lekto.core.ports.llm import StructuredRequest
 from lekto.core.services.classification.prompts import (
@@ -39,7 +42,14 @@ from lekto.core.services.classification.prompts import (
     extract_task,
     propose_task,
 )
+from lekto.core.services.relations import Direction, DocumentRelations, Related
+from tests import builders
 from tests.builders import NOW
+
+if TYPE_CHECKING:
+    from lekto.adapters.inbound.evaluation.runner import CaseResult, Environment
+    from lekto.core.domain.documents import Document
+    from lekto.core.domain.ids import DocumentId
 
 SET = Path(__file__).parents[2] / "evaluation"
 
@@ -376,3 +386,33 @@ async def test_the_model_s_client_is_closed_however_the_run_ends(
     with pytest.raises(RuntimeError):
         await run_evaluation(settings, cases=SET, output=tmp_path / "r.md")
     assert client.closed
+
+
+async def test_each_document_of_the_corpus_is_named_in_the_relations() -> None:
+    """Two documents of the corpus a case is related with stay two: `corpus:<name>` each."""
+    owner = builders.user()
+    space = builders.space(owner)
+    case, first, second = (builders.processed(owner, space) for _ in range(3))
+
+    def related(other: Document, state: RelationState) -> Related:
+        relation = Relation(
+            newer=case.id, older=other.id, origin=RelationOrigin.LEKTO, state=state, created_at=NOW
+        )
+        return Related(relation, other, Direction.REFERS_TO, changeable=True)
+
+    class Relations:
+        async def relations(self, actor: Actor, id: DocumentId) -> DocumentRelations:
+            return DocumentRelations(
+                refers_to=(related(first, RelationState.SET),),
+                referred_by=(),
+                suggested=(related(second, RelationState.SUGGESTED),),
+                editable=True,
+            )
+
+    environment = cast("Environment", SimpleNamespace(relations=Relations()))
+    result = cast("CaseResult", SimpleNamespace(document_id=case.id))
+    names = {first.id: "corpus:strom-2025", second.id: "corpus:strom-2026"}
+    assert await runner._relations(environment, owner, result, names) == {
+        ("corpus:strom-2025", "set"),
+        ("corpus:strom-2026", "suggested"),
+    }
