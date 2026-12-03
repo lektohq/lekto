@@ -931,6 +931,35 @@ class UnitOfWorkContract:
             await uow.contacts.add(Contact.create(name="New", now=NOW, identifiers=[iban, domain]))
             await uow.commit()
 
+    async def test_a_contact_is_found_by_an_identifier(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """By kind and value, in any source; another kind or value finds none."""
+        number = Identifier(IdentifierKind.CUSTOMER_NUMBER, "12345")
+        learned = Identifier(
+            IdentifierKind.EMAIL_DOMAIN, "muster.example", IdentifierSource.LEARNED
+        )
+        rejected = Identifier(IdentifierKind.CONTRACT_NUMBER, "12345", IdentifierSource.REJECTED)
+        contact = Contact.create(name="Muster Werke", now=NOW, identifiers=[number])
+        contact.set_learned([learned])
+        contact.set_identifiers([number], rejected=[rejected])
+        other = Contact.create(name="Muster Bäckerei", now=NOW)
+        async with uow_factory() as uow:
+            await uow.contacts.add(contact)
+            await uow.contacts.add(other)
+            await uow.commit()
+        async with uow_factory() as uow:
+            for item in (number, learned, rejected):
+                assert await uow.contacts.find_by_identifier(*item.key) == contact
+            assert await uow.contacts.find_by_identifier(IdentifierKind.VAT_ID, "12345") is None
+            assert await uow.contacts.find_by_identifier(number.kind, "54321") is None
+            stored = await uow.contacts.get(contact.id)
+            stored.set_identifiers([])
+            await uow.contacts.update(stored)
+            await uow.commit()
+        async with uow_factory() as uow:
+            assert await uow.contacts.find_by_identifier(*number.key) is None
+
     async def test_numbers_of_users(self, uow_factory: UnitOfWorkFactory) -> None:
         """A learned identifier keeps the user it belongs to and the spaces it was learned in;
         the numbers that name a user go with them (issue #82: nobody else's to see then)."""

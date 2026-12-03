@@ -5,6 +5,7 @@ import json
 import pytest
 
 from lekto.adapters.inbound.rest import PREFIX
+from lekto.adapters.outbound.memory.unit_of_work import MemoryContactRepository
 from lekto.core.domain.document_facts import DocumentFact, FactOrigin, role_of
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
 from lekto.core.domain.labels import grid_layout
@@ -206,6 +207,34 @@ async def test_a_reference_opens_only_for_a_value_found_elsewhere(api: Api) -> N
             refused = await api.client.get(url, headers=auth(other))
             assert (refused.status_code, refused.json()["reason"]["code"]) == (422, "ref_unknown")
             assert value not in refused.text
+
+
+async def test_a_reference_is_checked_once_without_reading_every_contact(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The value is looked up at the contact that carries it, not in every contact, and a
+    person's kind is refused before the reference is opened, in one check (BS-11)."""
+    user = await api.user()
+    number = Identifier(IdentifierKind.CUSTOMER_NUMBER, "12345")
+    async with api.container.unit_of_work() as uow:
+        await uow.contacts.add(
+            Contact.create(name="Muster Werke", now=builders.NOW, identifiers=[number])
+        )
+        await uow.commit()
+
+    async def every_contact(self: object) -> list[Contact]:
+        raise AssertionError("read every contact")
+
+    monkeypatch.setattr(MemoryContactRepository, "list_all", every_contact)
+    refs = f"{PREFIX}/identifiers/refs"
+    known = api.container.refs.seal("12345", context="customer_number")
+    read = await api.client.get(f"{refs}/customer_number/{known}", headers=auth(user))
+    assert read.json()["value"] == "12345", read.text
+    unknown = api.container.refs.seal("54321", context="customer_number")
+    refused = await api.client.get(f"{refs}/customer_number/{unknown}", headers=auth(user))
+    assert (refused.status_code, refused.json()["reason"]["code"]) == (422, "ref_unknown")
+    broken = await api.client.get(f"{refs}/tax_id/{known}", headers=auth(user))
+    assert (broken.status_code, broken.json()["reason"]["code"]) == (403, "fact_filter_of_person")
 
 
 async def test_only_admins_turn_a_persons_number_into_its_reference_and_back(api: Api) -> None:

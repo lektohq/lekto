@@ -5,7 +5,7 @@ import json
 import logging
 import tempfile
 from collections import Counter
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import StrEnum
@@ -722,17 +722,23 @@ class DocumentService:
             user = await load_actor(uow, actor)
         check_fact_filter(user, DocumentFilter(facts=(FactCriterion(kind=kind),)))
 
-    async def check_known(self, actor: Actor, kind: IdentifierKind, value: str) -> None:
-        """Whether the caller may learn `value` (normalised) of `kind` from its reference
-        (`GET /identifiers/refs`): admins always, anyone else only a value they find elsewhere
-        (`knows`). ValidationError otherwise, as for a reference that names nothing: a
-        reference from someone else's address tells them nothing (WX-02). A person's kinds only
-        admins (PermissionDeniedError, `check_referable`)."""
+    async def check_known(
+        self, actor: Actor, kind: IdentifierKind, opened: Callable[[], str]
+    ) -> str:
+        """The value (normalised) of `kind` that `opened` gives from its reference, if the
+        caller may learn it (`GET /identifiers/refs`): admins always, anyone else only a value
+        they find elsewhere (`knows`). ValidationError otherwise, as for a reference that names
+        nothing (and as `opened` raises for one): a reference from someone else's address tells
+        them nothing (WX-02). A person's kinds only admins (PermissionDeniedError, as
+        `check_referable`), before the reference is opened, so that the refusal does not tell
+        whether it names a value. One unit of work for all of it (BS-11)."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             check_fact_filter(user, DocumentFilter(facts=(FactCriterion(kind=kind),)))
+            value = opened()
             if not await knows(uow, user, kind, value):
                 raise ValidationError(because(ReasonCode.REF_UNKNOWN))
+        return value
 
     async def identifier_place(
         self, actor: Actor, id: DocumentId, kind: IdentifierKind, value: str

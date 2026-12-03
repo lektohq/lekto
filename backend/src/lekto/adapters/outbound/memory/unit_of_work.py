@@ -516,7 +516,12 @@ class MemoryNamedRepository[K: UUID, E: MasterData](MemoryRepository[K, E]):
 
 
 class MemoryContactRepository(MemoryNamedRepository[ContactId, Contact], ContactRepository):
-    pass
+    async def find_by_identifier(self, kind: IdentifierKind, value: str) -> Contact | None:
+        key = (kind, value)
+        return next(
+            (_copy(row) for row in self._all() if any(item.key == key for item in row.identifiers)),
+            None,
+        )
 
 
 class MemoryDocumentTypeRepository(

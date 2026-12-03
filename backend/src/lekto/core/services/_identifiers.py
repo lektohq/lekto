@@ -53,11 +53,11 @@ async def knows(uow: UnitOfWork, user: User, kind: IdentifierKind, value: str) -
     profile = await uow.profiles.find(user.id)
     if profile is not None and key in {item.key for item in profile.evidence()}:
         return True
-    spaces = await member_spaces(uow, user)
-    return any(
-        any(item.key == key for item in as_seen(contact, user, spaces).identifiers)
-        for contact in await uow.contacts.list_all()
-    )
+    contact = await uow.contacts.find_by_identifier(kind, value)  # not every contact (BS-11)
+    if contact is None:
+        return False
+    seen = as_seen(contact, user, await member_spaces(uow, user))
+    return any(item.key == key for item in seen.identifiers)
 
 
 def as_seen(contact: Contact, user: User, spaces: frozenset[SpaceId]) -> Contact:
