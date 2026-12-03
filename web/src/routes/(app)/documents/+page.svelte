@@ -61,6 +61,7 @@
 		type Filters
 	} from '#lib/filters.ts';
 	import { searchPlaces } from '#lib/header-search.ts';
+	import { isShortcut } from '#lib/key-shortcut.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { cardLines } from '#lib/card-fields.ts';
 	import { groupDocuments } from '#lib/grouping.ts';
@@ -185,14 +186,10 @@
 		rememberFiltersCollapsed(collapsed);
 	}
 	// The key F (web/DESIGN.md, "Filter bar"): with the filters collapsed on a desktop it opens
-	// them and goes into their search; beside the list the search takes it itself.
+	// them and goes into their search, where it would do nothing else (`isShortcut`); beside the
+	// list the search takes it itself.
 	async function filterKey(event: KeyboardEvent) {
-		if (event.key.toLowerCase() !== 'f' || event.ctrlKey || event.metaKey || event.altKey) return;
-		const target = event.target as HTMLElement | null;
-		const typing =
-			target !== null &&
-			(target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
-		if (typing || !desktop.current || !collapsed) return;
+		if (!desktop.current || !collapsed || !isShortcut(event, 'f')) return;
 		event.preventDefault();
 		toggleFilters();
 		await tick();

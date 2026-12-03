@@ -514,6 +514,31 @@ describe('FilterSearch', () => {
 		await user.keyboard('f');
 		expect((field() as HTMLInputElement).value).toBe('f');
 	});
+
+	it('leaves the key F to an open dialog and its lists (WF-02)', async () => {
+		const user = userEvent.setup();
+		panel();
+		const more = await dialog(user, m.facet_further());
+		const done = within(more).getByRole('button', { name: m.facet_done() });
+		done.focus();
+		await user.keyboard('f');
+		// Not into the search behind the dialog.
+		expect(document.activeElement).toBe(done);
+	});
+
+	it('takes no keydown without a key for its own (WF-02)', () => {
+		panel();
+		const errors: unknown[] = [];
+		const hear = (event: ErrorEvent) => {
+			errors.push(event.error);
+			event.preventDefault();
+		};
+		window.addEventListener('error', hear);
+		// A browser's autofill sends one.
+		window.dispatchEvent(new Event('keydown'));
+		window.removeEventListener('error', hear);
+		expect(errors).toEqual([]);
+	});
 });
 
 describe('PeriodFacet', () => {

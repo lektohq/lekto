@@ -12,6 +12,7 @@
 	import TypeAvatar from '#lib/components/TypeAvatar.svelte';
 	import { periodOf, withField, yearPeriod, type Filters } from '#lib/filters.ts';
 	import { formatNumber } from '#lib/i18n.ts';
+	import { isShortcut } from '#lib/key-shortcut.ts';
 	import {
 		spaceLabel,
 		type Contact,
@@ -254,14 +255,9 @@
 		}
 	}
 
-	// F, not while typing: into the field.
+	// F, where it would do nothing else (`isShortcut`): into the field.
 	function shortcut(event: KeyboardEvent) {
-		if (event.key.toLowerCase() !== 'f' || event.ctrlKey || event.metaKey || event.altKey) return;
-		const target = event.target as HTMLElement | null;
-		const typing =
-			target !== null &&
-			(target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
-		if (typing || !input || !shown(input)) return;
+		if (!input || !isShortcut(event, 'f', input) || !shown(input)) return;
 		event.preventDefault();
 		input.focus();
 	}
