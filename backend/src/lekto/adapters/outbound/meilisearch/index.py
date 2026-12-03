@@ -38,7 +38,7 @@ import httpx2
 from lekto.adapters.outbound.http_client import excerpt
 from lekto.adapters.outbound.languages import stop_words, synonyms, words
 from lekto.core.domain.errors import SearchIndexError, SearchUnavailableError
-from lekto.core.domain.ids import DocumentId
+from lekto.core.domain.ids import DocumentId, FieldId
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.search import (
     FIRST_LAYOUT,
@@ -100,6 +100,7 @@ FILTERABLE = [
     "document_type_group_ids",
     "confirmed",
     "field_ids",
+    "field_dates",  # filterable down to `field_dates.<key>.start` and `.end` (`_date_key`)
     "facts",
     "document_date",
     "id",  # the matches of a single document
@@ -581,6 +582,10 @@ class MeilisearchIndex(SearchIndex):
             "topics": list(document.topics),
             "fields": list(document.fields),
             "field_ids": [str(field) for field in document.field_ids],
+            "field_dates": {
+                _date_key(field): {"start": _day(value.start), "end": _day(value.end)}
+                for field, value in document.field_dates
+            },
             "facts": list(document.facts),
             "fact_values": list(document.fact_values),
             "document_date": None
@@ -674,6 +679,12 @@ def _day(day: date) -> int:
     return int(datetime.combine(day, time(), UTC).timestamp())
 
 
+def _date_key(field: FieldId) -> str:
+    """The key of a field's value under `field_dates`: its id as hex behind a letter, so that
+    the dotted name in a filter holds no hyphen and starts with no digit."""
+    return f"f{field.hex}"
+
+
 def filter_expression(visibility: Visibility, criteria: DocumentFilter) -> str | None:
     """The Meilisearch filter for the rights of the user and the criteria of a query; None if
     nothing is filtered (an admin's search over everything without criteria). Only ids and lane
@@ -709,6 +720,11 @@ def filter_expression(visibility: Visibility, criteria: DocumentFilter) -> str |
         parts.append("confirmed = true" if criteria.confirmed else "NOT confirmed = true")
     if criteria.field is not None:
         parts.append(f"field_ids = {_quote(criteria.field)}")
+        if criteria.field_values is not None:
+            # Shares a day with the period: starts before its end, ends after its start.
+            key = f"field_dates.{_date_key(criteria.field)}"
+            parts.append(f"{key}.start <= {_day(criteria.field_values.end)}")
+            parts.append(f"{key}.end >= {_day(criteria.field_values.start)}")
     for criterion in criteria.facts:
         parts.append(f"facts = {_quote(criterion.token)}")
     return " AND ".join(parts) or None

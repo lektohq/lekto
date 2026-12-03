@@ -62,6 +62,7 @@ from lekto.core.services._access import (
     load_lister,
     readable_document,
 )
+from lekto.core.services._filters import check_field_values
 from lekto.core.services._tags import expanded, group_lookup, matches
 from lekto.core.services.inbox import in_inbox
 from lekto.core.services.objects import load_layout, load_text
@@ -256,6 +257,7 @@ class SearchService:
         async with self._uow() as uow:
             user = await load_lister(uow, actor, all_users, Action.SEARCH_ALL_DOCUMENTS)
             check_fact_filter(user, filter)
+            await check_field_values(uow, filter)
             spaces = await uow.spaces.list_accessible(actor.id)
             filter = await expanded(uow, filter)
         if offset >= MAX_HITS:

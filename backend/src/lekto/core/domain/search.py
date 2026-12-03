@@ -18,17 +18,19 @@ from lekto.core.domain.ids import (
     SpaceId,
     TagId,
 )
+from lekto.core.domain.periods import Period
 from lekto.core.domain.permissions import Reach, within_reach
 from lekto.core.domain.pipeline import Lane
 
 PROCESSING = "processing"
 """The lane value of a document that has none yet."""
-LAYOUT = 7
+LAYOUT = 8
 """The shape of what the index holds of a document. An entry of an older layout is written
 anew by the reconciliation (2: the ids of the fields with a value, and the title's sort key;
 3: `space_id` instead of `drawer_id`; 4: tags with their ancestors, and the groups of the
 contact and the type; 5: the topic with its ancestors; 6: no owner, rights by space only;
-7: the facts, by their tokens and their values)."""
+7: the facts, by their tokens and their values; 8: the values of the date and period fields, for
+the filter by a field's value)."""
 FIRST_LAYOUT = 1
 """The layout of an entry that names none: written before layouts were counted."""
 
@@ -96,6 +98,9 @@ class IndexDocument:
     topics: tuple[str, ...] = ()
     fields: tuple[str, ...] = ()
     field_ids: tuple[FieldId, ...] = ()  # the fields with a value, for the filter
+    # The values of its date and period fields, a date as its day, for the filter by a field's
+    # value (`DocumentFilter.field_values`).
+    field_dates: tuple[tuple[FieldId, Period], ...] = ()
     # The facts (none rejected): their tokens for the filter (`document_facts.fact_tokens`),
     # their values, normalised, for the words ("R20260815" for "R-2026-0815").
     facts: tuple[str, ...] = ()

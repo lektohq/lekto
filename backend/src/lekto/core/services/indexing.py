@@ -82,7 +82,7 @@ from lekto.core.domain.vocabulary import MONTH_NAMES, WEEK_ABBREVIATION
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.embeddings import Embeddings
 from lekto.core.ports.object_store import ObjectStore
-from lekto.core.ports.repository import DocumentFilter
+from lekto.core.ports.repository import DocumentFilter, field_dates
 from lekto.core.ports.search_index import IndexStats, SearchIndex
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import load_actor, require_admin
@@ -537,6 +537,7 @@ class IndexingService:
             topics=tuple(name for _, name in snapshot.topics),
             fields=_field_texts(document),
             field_ids=tuple(document.fields),
+            field_dates=tuple(field_dates(document.fields).items()),
             facts=tuple(sorted(fact_tokens(snapshot.facts))),
             # A person's numbers are no words of the search: only admins find them (by the
             # filter), and the text holds what it shows anyway.

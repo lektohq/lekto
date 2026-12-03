@@ -310,6 +310,7 @@ def _matches_filter(document: IndexDocument, criteria: DocumentFilter) -> bool:
             lane=document.lane,
             confirmed=document.confirmed,
             fields=frozenset(document.field_ids),
+            field_dates=dict(document.field_dates),
             document_date=document.document_date,
             facts=frozenset(document.facts),
         )
