@@ -132,4 +132,10 @@ describe('resolveNew', () => {
 			[null, 'Muster Versicherung']
 		]);
 	});
+
+	it('finds a name the API holds the same, also with a sharp s written as ss (WR-05)', () => {
+		const made = [{ value: 'c-3', label: 'Muster Straßenbau' }];
+		expect(namedAs(made, 'MUSTER STRASSENBAU')).toBe(made[0]);
+		expect(resolveNew([candidate(null, 'MUSTER STRASSENBAU')], made)[0].value).toBe('c-3');
+	});
 });
