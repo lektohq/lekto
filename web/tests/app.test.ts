@@ -13,11 +13,13 @@ import {
 	fittingFiles,
 	groupShares,
 	isShareId,
+	leftOut,
 	pageFiles,
 	pageKey,
 	SHARED_FOR_MS,
 	SHARED_MAX_BYTES,
 	SHARED_MAX_FILES,
+	shareAddress,
 	sharedKey,
 	shareOf,
 	sharePath,
@@ -396,7 +398,21 @@ describe('sharing with the installed app', () => {
 		const many = Array.from({ length: SHARED_MAX_FILES + 5 }, () => ({ size: 1 }));
 		expect(fittingFiles(many)).toHaveLength(SHARED_MAX_FILES);
 		const big = [{ size: SHARED_MAX_BYTES - 10 }, { size: 20 }, { size: 5 }];
-		expect(fittingFiles(big)).toEqual([big[0]]);
+		// One too large for what is left is skipped; a smaller one after it still fits (WR-04).
+		expect(fittingFiles(big)).toEqual([big[0], big[2]]);
+		const first = [{ size: SHARED_MAX_BYTES + 1 }, { size: 1 }, { size: 2 }];
+		expect(fittingFiles(first)).toEqual([first[1], first[2]]);
+	});
+
+	it('names in the address of a share how many of its files were left out (WR-04)', () => {
+		const id = '0b6f1c1e-6a8a-4a3e-9d0a-3b8c2a1f4e55';
+		expect(shareAddress(BASE, id, 0)).toBe(`${sharePath(BASE)}?id=${id}`);
+		expect(shareAddress(BASE, id, 3)).toBe(`${sharePath(BASE)}?id=${id}&left=3`);
+		const left = (query: string) => leftOut(new URLSearchParams(query));
+		expect(left(`id=${id}&left=3`)).toBe(3);
+		for (const none of [`id=${id}`, 'left=0', 'left=-2', 'left=x', 'left=1e3', 'left=']) {
+			expect(left(none), none).toBe(0);
+		}
 	});
 
 	it('lets the shares past their hour go, then the oldest beyond the limits, never the newest', () => {

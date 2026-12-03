@@ -1,5 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SHARED_MAX_BYTES, SHARED_MAX_FILES } from '#lib/app-cache.ts';
+import { formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import { uploads } from '#lib/upload.svelte.ts';
@@ -140,6 +142,42 @@ describe('the page of a share', () => {
 		expect(screen.getByText(m.share_missing())).toBeTruthy();
 		expect(screen.queryByRole('button', { name: m.upload_title() })).toBeNull();
 		expect(goto).toHaveBeenCalledWith('/ui/share', { replace: true });
+	});
+
+	it('names how many shared files the limits of the device left out (WR-04)', async () => {
+		goTo(`/ui/share?id=${ID}&left=3`);
+		render(Page);
+		await pass();
+
+		const alert = screen.getByRole('alert');
+		expect(alert.textContent?.trim()).toBe(
+			m.share_left_out({
+				count: formatNumber(3),
+				most: formatNumber(SHARED_MAX_FILES),
+				size: formatNumber(SHARED_MAX_BYTES / 1024 / 1024)
+			})
+		);
+		expect(screen.getAllByText('Rechnung.pdf')).toHaveLength(2);
+	});
+
+	it('says no file fitted where none did, rather than asking to share them again', async () => {
+		goTo(`/ui/share?id=${ID}&left=1`);
+		shared.readShared.mockResolvedValue([]);
+		render(Page);
+		await pass();
+
+		const size = formatNumber(SHARED_MAX_BYTES / 1024 / 1024);
+		expect(document.body.textContent).toContain(m.share_too_large_one({ size }));
+		expect(screen.queryByText(m.share_missing())).toBeNull();
+	});
+
+	it('says nothing of left-out files where the address names none', async () => {
+		goTo(`/ui/share?id=${ID}&left=x`);
+		render(Page);
+		await pass();
+
+		expect(screen.getAllByText('Rechnung.pdf')).toHaveLength(2);
+		expect(screen.queryByRole('alert')).toBeNull();
 	});
 
 	it('reads nothing for an id that is none', async () => {

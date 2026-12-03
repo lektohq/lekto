@@ -2,15 +2,17 @@
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { isShareId } from '#lib/app-cache.ts';
+	import { isShareId, leftOut, SHARED_MAX_BYTES, SHARED_MAX_FILES } from '#lib/app-cache.ts';
 	import { BASE } from '#lib/base.ts';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
+	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import Loading from '#lib/components/Loading.svelte';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { reportError } from '#lib/errors.ts';
 	import { fileSize } from '#lib/file-passport.ts';
+	import { formatNumber } from '#lib/i18n.ts';
 	import { intakeOf } from '#lib/intake.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { forgetShared, forgetSharedFile, readShared } from '#lib/shared-files.ts';
@@ -21,7 +23,8 @@
 	// itself: the page shows the files, and only "Hochladen" hands them to the upload (into the
 	// personal space; the inbox shows what came of them). The share's id stands in the address
 	// until the person has decided. A file stays on the device until its upload has a result;
-	// one that failed stays, and the inbox's list leads back here to try again.
+	// one that failed stays, and the inbox's list leads back here to try again. What the limits
+	// of the device left out of the share, the page names (`left` of its address).
 
 	/** How long the page must have been in front before "Hochladen" counts: a website that asks
 	 * for a double click and brings this page up between the two must not get the second one. */
@@ -30,6 +33,12 @@
 	let id: string | null = null;
 	let files = $state<File[] | null>(null);
 	let missing = $state(false);
+	/** How many files of the share the limits left out. */
+	let left = $state(0);
+	const limits = {
+		most: formatNumber(SHARED_MAX_FILES),
+		size: formatNumber(SHARED_MAX_BYTES / 1024 / 1024)
+	};
 	let held = $state(true);
 	let decided = false;
 
@@ -58,6 +67,7 @@
 
 	async function show() {
 		const given = page.url.searchParams.get('id');
+		left = leftOut(page.url.searchParams);
 		let found: File[] = [];
 		try {
 			found = isShareId(given) ? await readShared(given) : [];
@@ -115,7 +125,13 @@
 	<PageHeader title={m.share_title()} />
 	{#if missing}
 		<EmptyNote>
-			{m.share_missing()}
+			{#if left === 0}
+				{m.share_missing()}
+			{:else if left === 1}
+				{m.share_too_large_one(limits)}
+			{:else}
+				{m.share_too_large({ ...limits, count: formatNumber(left) })}
+			{/if}
 			{#snippet action()}
 				<Button variant="outline" href={`${BASE}/inbox`}>{m.share_to_inbox()}</Button>
 			{/snippet}
@@ -123,6 +139,15 @@
 	{:else if files}
 		<Card.Root as="section" class="flex flex-col gap-4" aria-label={m.share_files()}>
 			<p class="text-sm text-muted-foreground">{m.share_hint()}</p>
+			{#if left > 0}
+				<Alert.Root variant="warning">
+					<Alert.Description>
+						{left === 1
+							? m.share_left_out_one(limits)
+							: m.share_left_out({ ...limits, count: formatNumber(left) })}
+					</Alert.Description>
+				</Alert.Root>
+			{/if}
 			<ul class="flex flex-col divide-y">
 				{#each files as file, index (index)}
 					<li class="flex items-baseline gap-3 py-2">

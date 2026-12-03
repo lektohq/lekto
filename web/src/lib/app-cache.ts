@@ -107,16 +107,31 @@ export const SHARED_FOR_MS = 60 * 60 * 1000;
 export const SHARED_MAX_FILES = 50;
 export const SHARED_MAX_BYTES = 500 * 1024 * 1024;
 
-/** The files of a new share that are kept: in their order, as many as fit the limits. */
+/** The files of a new share that are kept: in their order, as many as fit the limits. One too
+ * large for the bytes left is skipped, and a smaller one after it still taken. */
 export function fittingFiles<T extends { size: number }>(files: readonly T[]): T[] {
 	const kept: T[] = [];
 	let bytes = 0;
 	for (const file of files) {
-		if (kept.length === SHARED_MAX_FILES || bytes + file.size > SHARED_MAX_BYTES) break;
+		if (kept.length === SHARED_MAX_FILES) break;
+		if (bytes + file.size > SHARED_MAX_BYTES) continue;
 		kept.push(file);
 		bytes += file.size;
 	}
 	return kept;
+}
+
+/** The page a new share goes to: its id and, where the limits left files of it out, how many
+ * (`left`, a count that names no file), so that the page says so (web/DESIGN.md, "App"). */
+export function shareAddress(base: string, id: string, left: number): string {
+	const address = `${sharePath(base)}?id=${id}`;
+	return left > 0 ? `${address}&left=${left}` : address;
+}
+
+/** How many files of a share the limits left out, as its address says; 0 where it says none. */
+export function leftOut(params: { get(name: string): string | null }): number {
+	const left = params.get('left') ?? '';
+	return /^[1-9]\d{0,5}$/.test(left) ? Number(left) : 0;
 }
 
 /** A share as the worker keeps it: when it came, its files and their bytes. */

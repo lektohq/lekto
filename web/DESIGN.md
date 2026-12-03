@@ -1613,7 +1613,13 @@ worker, and Lekto works as a website.
   PDF, images, mails, what "Hochladen" takes). The worker keeps the shared files under a random
   id, at most an hour, and at most 50 files and 500 MB of all shares on the device: a new share
   takes what fits and pushes out the oldest (any website can post to the share target, also
-  again and again). The page `/share` uploads nothing by itself, since any website can post
+  again and again). What does not fit is never left out in silence (provisional, 03.12.2026): a
+  file too large for what is left is skipped and a smaller one after it still taken; the worker
+  names how many it left out in the address of the page (`left=n`, a count that names no file),
+  and `/share` says so above the files in an `Alert` `warning`, with the limits and that they can
+  be shared again once these are uploaded ("3 geteilte Dateien wurden ausgelassen: …"). Where
+  none fitted, its empty note says that each is too large, not to share them again. The page
+  `/share` uploads nothing by itself, since any website can post
   files to the share target: it lists the files (name, size) in a card and asks, "Verwerfen"
   (`ghost`) then "Hochladen" (`default`). "Hochladen" hands them to the upload (into the personal
   space, as "Hochladen" does) and goes on to the inbox, which shows what came of them;

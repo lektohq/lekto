@@ -16,7 +16,7 @@ import {
 	SHARED_CACHE,
 	sharedKey,
 	sharesToForget,
-	sharePath,
+	shareAddress,
 	shellPaths,
 	strategy,
 	unreachable
@@ -135,12 +135,12 @@ async function page(request: Request): Promise<Response> {
 
 /** Files another app shared (Android's share sheet, the manifest's `share_target`): kept under a
  * random id until the page `<base>/share` uploads them, at most an hour, and as many as fit the
- * limits of the device (`SHARED_MAX_FILES`, `SHARED_MAX_BYTES`; the oldest shares go first). */
+ * limits of the device (`SHARED_MAX_FILES`, `SHARED_MAX_BYTES`; the oldest shares go first);
+ * the page names how many did not. */
 async function share(request: Request): Promise<Response> {
 	const form = await request.formData();
-	const files = fittingFiles(
-		form.getAll('files').filter((item): item is File => item instanceof File)
-	);
+	const given = form.getAll('files').filter((item): item is File => item instanceof File);
+	const files = fittingFiles(given);
 	const id = crypto.randomUUID();
 	const cache = await caches.open(SHARED_CACHE);
 	const now = String(Date.now());
@@ -160,7 +160,8 @@ async function share(request: Request): Promise<Response> {
 		)
 	);
 	await forgetShares(id);
-	return Response.redirect(`${sharePath(base)}?id=${id}`, 303);
+	// The page says how many went beyond the limits: they are not left out in silence.
+	return Response.redirect(shareAddress(base, id, given.length - files.length), 303);
 }
 
 /** Remove the shares past their hour, then the oldest beyond the limits; `newest` (the share
