@@ -113,6 +113,7 @@ from lekto.core.ports.llm import LanguageModel, StructuredAnswer, StructuredRequ
 from lekto.core.ports.locator import TextLocator
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
+from lekto.core.services._rejudge import rejudged
 from lekto.core.services._spaces import SpaceCandidates, space_candidates
 from lekto.core.services.classification.answers import (
     AnswerError,
@@ -920,11 +921,13 @@ class FieldsNode(_ModelStep):
     title.
 
     The language model's signal gave the values of the global fields and of the fields of the
-    type it chose; if the judge decided on that type, they are taken over, else (or for a
-    document from before the signals) the fields it did not give are asked for. A required
-    field the document does not show is uncertain, an optional one stays empty; a value given
-    must pass its check either way. Without a model nothing reads the missing ones: the same
-    holds, the required ones say why. A field set by hand is never asked for and keeps its
+    type it chose; if the judge decided on that type, they are taken over (of a type it
+    proposed as new, made or renamed since, those it gave), else (or for a document from
+    before the signals) the fields it did not give are asked for. A required field the
+    document does not show is uncertain, an optional one stays empty; a value given must pass
+    its check either way. Without a model nothing reads the missing ones: the same holds, the
+    required ones say why. Judging again (`services._rejudge`) has neither the model nor a
+    webhook read them: the same holds. A field set by hand is never asked for and keeps its
     value (the rules node checks that a required one has one).
 
     The title is the model's proposal, as long as the document's title is still the file name
@@ -972,6 +975,9 @@ class FieldsNode(_ModelStep):
         proposal = model_proposal(entries)
         given = _taken_over(proposal, definitions, document_type)
         missing = [item for item in definitions if item.is_read and item.id not in given]
+        # Judging again calls no model (`services._rejudge`): what the model's answer did not
+        # give stays unread.
+        again = rejudged(log, document.processing.run)
         answers: list[StructuredAnswer] = []
         text = (
             await _document_text(self._store, document.id)
@@ -983,7 +989,7 @@ class FieldsNode(_ModelStep):
         unread: set[FieldId] = set()
         outside = (
             await model_call_state(self._uow, self._desk, document, TaskKind.EXTRACT)
-            if missing
+            if missing and not again
             else None
         )
         external: str | None = None  # what answered, if a webhook did
@@ -1007,8 +1013,11 @@ class FieldsNode(_ModelStep):
             given |= {
                 item.id: read.get(item.id, Proposal(value=None, evidence=None)) for item in missing
             }
-        elif missing and self._model is None:
+        elif missing and again:
             # Nothing read them: an optional field stays empty, a required one is open.
+            given |= {item.id: Proposal(value=None, evidence=None) for item in missing}
+        elif missing and self._model is None:
+            # Nothing read them either; the required ones say that no model does.
             unread = {item.id for item in missing}
             given |= {item.id: Proposal(value=None, evidence=None) for item in missing}
         elif missing:
@@ -1139,16 +1148,24 @@ def _taken_over(
     document_type: DocumentType | None,
 ) -> dict[FieldId, Proposal]:
     """The values of the language model's proposal for the fields it was asked for: every
-    global field, and the type's own when it proposed the type the document has."""
+    global field, and the type's own when it proposed the type the document has. Of a type it
+    proposed as new (`new_document_type`) that the document has, made or renamed since
+    (`services._rejudge`), the values it gave: it was asked for no others of it."""
     given: dict[FieldId, Proposal] = {}
     if proposal is None:
         return given
-    same_type = document_type is not None and _same_name(proposal.document_type, document_type.name)
+    name = None if document_type is None else document_type.name
+    same_type = name is not None and _same_name(proposal.document_type, name)
+    named_new = name is not None and _same_name(proposal.new_document_type, name)
     for definition in definitions:
-        if definition.is_read and (definition.is_global or same_type):
+        if not definition.is_read:
+            continue
+        if definition.is_global or same_type:
             given[definition.id] = proposal.fields.get(
                 definition.id, Proposal(value=None, evidence=None)
             )
+        elif named_new and definition.id in proposal.fields:
+            given[definition.id] = proposal.fields[definition.id]
     return given
 
 

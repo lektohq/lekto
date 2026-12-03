@@ -5,7 +5,7 @@ import json
 import threading
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -17,6 +17,7 @@ from lekto.adapters.outbound.memory.processing import FAKE_PDF
 from lekto.adapters.outbound.ocrmypdf.hocr import hocr_words
 from lekto.core.domain.classification import (
     CHECKS,
+    DOCUMENT_TYPE,
     TITLE,
     FieldCheck,
     checks_to_json,
@@ -56,7 +57,9 @@ from lekto.core.domain.reasons import ReasonCode, because, written
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role
 from lekto.core.domain.verdict import FactsView, judge_contact
+from lekto.core.domain.webhooks import ModelCallKind, ModelCallRole
 from lekto.core.ports.llm import StructuredRequest
+from lekto.core.services._rejudge import RejudgeJob, rejudge_entry
 from lekto.core.services.classification import nodes
 from lekto.core.services.classification.nodes import (
     MOST_MODEL_CALLS,
@@ -81,7 +84,7 @@ from lekto.core.services.objects import (
     reading_key,
     text_key,
 )
-from lekto.core.services.pipeline import MetadataResult, NodeExecutor
+from lekto.core.services.pipeline import MetadataResult, NodeExecutor, PipelineService
 from tests import builders
 from tests.builders import NOW, SAMPLES, PlaceholderNode, incoming
 from tests.scans import BAD_TABLE, PAYSLIP, PAYSLIP_TEXT, ScanLine, hocr, scan
@@ -1627,6 +1630,65 @@ async def test_after_a_type_correction_the_fields_are_asked_for(world: World) ->
     assert kept.calls[0].system == SYSTEM
 
 
+async def test_the_values_given_for_a_type_proposed_as_new_are_taken_over(world: World) -> None:
+    """The model proposed a new type that the document has now (made or renamed since): the
+    values it gave are taken over, the type's other fields asked for."""
+    seeded = await seed(world)
+    answer = proposal(document_type=None, new_document_type="rechnung", fields=FIELDS[:2])
+    document, _ = await signalled(world, answer, seeded.types["Rechnung"])
+    number: JsonObject = {"value": "R-2026-0815", "evidence": "Rechnung Nr. R-2026-0815"}
+    fake = model({"fields": {"a1": number}})
+    outcome = await fields_step(world, fake).run(document)
+
+    assert isinstance(outcome, MetadataResult)
+    (request,) = fake.requests
+    assert '- a1: "Rechnungsnummer"' in request.task
+    assert "Rechnungsbetrag" not in request.task
+    assert outcome.result.input["taken_over"] == 3
+    assert outcome.result.outcome is Outcome.OK
+    assert outcome.changes.fields[seeded.fields["Rechnungsbetrag"].id] == Money(
+        Decimal("84.20"), "EUR"
+    )
+
+
+@pytest.mark.parametrize("webhook", [False, True], ids=["model", "webhook"])
+async def test_judging_again_asks_for_no_field(world: World, webhook: bool) -> None:
+    """A run of judging again (`services._rejudge`) asks neither the model nor a webhook for
+    the fields the model's answer did not give: an optional one stays empty, a required one is
+    open."""
+    seeded = await seed(world)
+    paid = {"key": "a1", "value": "ja", "evidence": "Zahlbar bis 15.04.2026."}
+    document, _ = await signalled(world, proposal(document_type="Vertrag", fields=[paid]), None)
+    invoice = seeded.types["Rechnung"]
+    document.document_type_id = invoice.id
+    again = RejudgeJob(DOCUMENT_TYPE, invoice.id, (invoice.name,))
+    await record(world, document, Node.JUDGE, rejudge_entry(again))
+    if webhook:
+        admin = await world.user(role=Role.ADMIN)
+        await world.webhooks.create(
+            Actor(admin.id),
+            name="Agent",
+            url="http://agent.lan:8080/lekto",
+            event_types=[],
+            model_call=ModelCallRole(ModelCallKind.EXTRACT, timedelta(minutes=10)),
+        )
+    fake = model(extraction())
+    step = FieldsNode(
+        world.uow, world.object_store, fake, world.clock, policy_with(), desk=world.desk()
+    )
+    outcome = await step.run(document)
+
+    assert isinstance(outcome, MetadataResult)
+    assert fake.requests == []
+    async with world.uow() as uow:
+        assert await uow.tasks.list_for_run(document.id, Node.FIELDS, 1) == []
+    assert outcome.result.outcome is Outcome.UNCERTAIN
+    assert field_check(seeded, outcome, "Rechnungsnummer").reason == (
+        "'Rechnungsnummer' was not found"
+    )
+    assert outcome.changes.fields == {seeded.fields["Bezahlt"].id: True}
+
+
 async def test_an_optional_field_the_model_misreads_is_uncertain(world: World) -> None:
     seeded = await seed(world)
     junk = {"key": "a1", "value": "vielleicht", "evidence": None}
@@ -1709,8 +1771,8 @@ async def test_a_new_version_keeps_the_machine_s_title_a_person_confirmed(world:
 # --- through the pipeline ---------------------------------------------------------------------
 
 
-async def run(world: World, fake: FakeLanguageModel, text: str = INVOICE) -> tuple[Any, Document]:
-    owner = await world.user()
+def pipeline_of(world: World, fake: FakeLanguageModel) -> PipelineService:
+    """The pipeline with the signals, the judge, the fields node and the rules."""
     executors: dict[Node, NodeExecutor] = {
         Node.SIGNAL_LLM: LlmSignal(world.uow, world.object_store, fake, world.clock, policy_with()),
         Node.SIGNAL_FACTS: FactsSignal(world.uow, world.object_store),
@@ -1727,7 +1789,12 @@ async def run(world: World, fake: FakeLanguageModel, text: str = INVOICE) -> tup
         ),
         Node.FIELDS: fields_step(world, fake),
     }
-    pipeline = world.pipeline(executors | {Node.APPLY_RULES: rules_step(world)})
+    return world.pipeline(executors | {Node.APPLY_RULES: rules_step(world)})
+
+
+async def run(world: World, fake: FakeLanguageModel, text: str = INVOICE) -> tuple[Any, Document]:
+    owner = await world.user()
+    pipeline = pipeline_of(world, fake)
     document = await pipeline.receive(
         Actor(owner.id), incoming(b"%PDF-1.7\n%%EOF\n"), filename="a.pdf"
     )
@@ -1762,6 +1829,32 @@ async def test_a_verified_document_is_filed_green(world: World) -> None:
         "signal_facts": "facts",
         "signal_llm": "fake-llm 1",
         "signal_neighbours": "abstained",
+    }
+
+
+async def test_judging_again_takes_the_fields_over_and_calls_no_model(world: World) -> None:
+    """The model proposed a new type; once a type is renamed to it, the document is judged
+    again (`services._rejudge`): the values the model gave for it are taken over, the one it
+    did not give stays open, and no model is asked."""
+    seeded = await seed(world)
+    admin = await world.user(role=Role.ADMIN)
+    answer = proposal(document_type=None, new_document_type="Beleg", fields=FIELDS[:2])
+    fake = FakeLanguageModel(responder(answer, extraction()))
+    owner, document = await run(world, fake)
+    assert document.lane is Lane.YELLOW and document.document_type_id is None
+    asked = len(fake.requests)
+    invoice = seeded.types["Rechnung"]
+    await world.master_data.change_document_type(Actor(admin.id), invoice.id, name="Beleg")
+    await world.drain(pipeline_of(world, fake))
+
+    assert fake.requests[asked:] == []
+    document = await world.documents.get(Actor(owner.id), document.id)
+    assert document.processing.run == 2 and document.lane is Lane.YELLOW
+    assert document.document_type_id == invoice.id
+    fields = seeded.fields
+    assert document.fields == {
+        fields["Fällig am"].id: date(2026, 4, 15),
+        fields["Rechnungsbetrag"].id: Money(Decimal("84.20"), "EUR"),
     }
 
 

@@ -11,8 +11,9 @@ a document's facts, or learned by training) queue a job (`queue_rejudge`) that t
 (`PipelineService`): every document waiting for a person whose open check proposed a name the
 contact or type carries now, or whose open check of the contact stands beside a fact the
 contact's new identifier is (`identifiers.matches`), is processed again from the judge. The
-signals that ask no language model run again, the model's answer stays, and what is green then
-is applied (a document all green is filed). The run begins with a `judge` entry
+signals that ask no language model run again, the model's answer stays (the fields node takes
+the fields over from it and asks for none it lacks), and what is green then is applied (a
+document all green is filed). The run begins with a `judge` entry
 (`pipeline.REJUDGE`, `rejudged`) and carries on the run before it as a confirmation does: the
 steps of the rules keep the answers their tasks brought, so whoever operates a webhook answers
 each question once (provisional, 03.12.2026, as `.knowledge/closed/rule-asks-twice.md`). Left
