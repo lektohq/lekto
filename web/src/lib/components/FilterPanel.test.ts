@@ -321,6 +321,13 @@ describe('FilterPanel', () => {
 		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
 	});
 
+	it('says no count at its foot while searching by words, as its dialog (WF-11)', () => {
+		panel({ ...NO_FILTERS, topics: ['p1'] }, false, { shown: 12, total: 30 });
+		expect(screen.queryByText(m.filters_shown_of({ shown: '12', total: '30' }))).toBeNull();
+		expect(screen.queryByText(m.documents_total({ count: '12' }))).toBeNull();
+		expect(screen.getByRole('button', { name: m.filters_reset() })).toBeTruthy();
+	});
+
 	it('cannot reset what is not filtered, and leaves its foot to the sheet on a phone', () => {
 		const { unmount } = render(FilterPanel, {
 			filters: NO_FILTERS,

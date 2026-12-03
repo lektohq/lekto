@@ -327,9 +327,10 @@
 	}
 	const kindChosen = $derived(chosen.some((chip) => chip.kind === kind));
 
-	// "123 von 12.345 Dokumenten" while something is filtered, else how many there are.
+	// "123 von 12.345 Dokumenten" while something is filtered, else how many there are; none
+	// while searching by words, as in the dialog (the count of a search is an estimate).
 	const countLine = $derived(
-		shown === null
+		!showCounts || shown === null
 			? null
 			: total === null || !isFiltered(filters)
 				? m.documents_total({ count: formatNumber(shown) })

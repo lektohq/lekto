@@ -1060,7 +1060,8 @@ filters' sheet.
   off; a tap chooses the value, which then stands in its row. A contact's chip carries its
   `ContactAvatar` (`xs`) in the place of the icon, a type's its icon.
 - **The foot:** how many documents the filters leave of all ("123 von 12.345 Dokumenten";
-  unfiltered "Dokumente: 12.345") and "Zurücksetzen" (`ghost`, disabled while nothing is chosen).
+  unfiltered "Dokumente: 12.345"; none while searching by words, as in the dialog) and
+  "Zurücksetzen" (`ghost`, disabled while nothing is chosen).
   The sheet of a phone has its own foot instead.
 - The chips above the list show what is chosen only where the bar does not stand beside it
   (collapsed, below the desktop); a selection's chip always.
