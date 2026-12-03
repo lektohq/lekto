@@ -102,6 +102,64 @@ export const SHARED_CACHE = 'lekto-shared';
 /** How long shared files wait for the page that uploads them. */
 export const SHARED_FOR_MS = 60 * 60 * 1000;
 
+/** How much shared files may wait on the device, all shares together: any website can post files
+ * to the share target, also from a hidden frame and again and again (WX-01). */
+export const SHARED_MAX_FILES = 50;
+export const SHARED_MAX_BYTES = 500 * 1024 * 1024;
+
+/** The files of a new share that are kept: in their order, as many as fit the limits. */
+export function fittingFiles<T extends { size: number }>(files: readonly T[]): T[] {
+	const kept: T[] = [];
+	let bytes = 0;
+	for (const file of files) {
+		if (kept.length === SHARED_MAX_FILES || bytes + file.size > SHARED_MAX_BYTES) break;
+		kept.push(file);
+		bytes += file.size;
+	}
+	return kept;
+}
+
+/** A share as the worker keeps it: when it came, its files and their bytes. */
+export interface KeptShare {
+	id: string;
+	kept: number;
+	files: number;
+	bytes: number;
+}
+
+/** The shares that go: those past their hour, then the oldest while all together hold more
+ * than the limits. `newest`, the share that just came, stays: its page is about to ask. */
+export function sharesToForget(
+	shares: readonly KeptShare[],
+	newest: string | null,
+	now: number
+): string[] {
+	const gone = new Set(
+		shares
+			.filter((share) => share.id !== newest && now - share.kept > SHARED_FOR_MS)
+			.map((s) => s.id)
+	);
+	const left = shares.filter((share) => !gone.has(share.id));
+	let files = left.reduce((sum, share) => sum + share.files, 0);
+	let bytes = left.reduce((sum, share) => sum + share.bytes, 0);
+	for (const share of left.toSorted((a, b) => a.kept - b.kept)) {
+		if (files <= SHARED_MAX_FILES && bytes <= SHARED_MAX_BYTES) break;
+		if (share.id === newest) continue;
+		gone.add(share.id);
+		files -= share.files;
+		bytes -= share.bytes;
+	}
+	return [...gone];
+}
+
+/** The id of the share a kept address belongs to; null for another address. */
+export function shareOf(path: string, base: string): string | null {
+	const prefix = `${sharePath(base)}/`;
+	if (!path.startsWith(prefix)) return null;
+	const match = /^([0-9a-f-]{36})\/\d+$/.exec(path.slice(prefix.length));
+	return match ? match[1] : null;
+}
+
 /** The share target's address, and the page that takes the files over. */
 export function sharePath(base: string): string {
 	return `${base}/share`;
