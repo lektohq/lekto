@@ -3,11 +3,12 @@
 	import { page } from '$app/state';
 	import { m } from '#lib/paraglide/messages.js';
 	import { BASE } from '#lib/base.ts';
-	import { isShortcut } from '#lib/key-shortcut.ts';
+	import { isShortcut, isShown } from '#lib/key-shortcut.ts';
 	import { openLens } from '#lib/open-lens.svelte.ts';
 	import { showPageSearch } from '#lib/page-search.ts';
 	import { warmSearch } from '#lib/meaning-search.ts';
 	import { gotoSearching, stateWords } from '#lib/words.ts';
+	import KeyHint from '#lib/components/KeyHint.svelte';
 	import SearchField from '#lib/components/SearchField.svelte';
 
 	// The search field of the header: Enter searches the documents with the words (and, in the
@@ -40,16 +41,8 @@
 	function keydown(event: KeyboardEvent) {
 		if (!isShortcut(event, '/', input)) return;
 		event.preventDefault();
-		if (shown(input)) input?.focus();
+		if (isShown(input)) input?.focus();
 		else if (!showPageSearch()) void goto(`${DOCUMENTS}#search`);
-	}
-
-	/** Whether the element is drawn: neither it nor what it stands in is taken out. */
-	function shown(element: Element | null): boolean {
-		for (let at = element; at; at = at.parentElement) {
-			if (getComputedStyle(at).display === 'none') return false;
-		}
-		return element !== null;
 	}
 </script>
 
@@ -67,12 +60,7 @@
 		oninput={() => warmSearch()}
 	>
 		{#snippet end()}
-			<kbd
-				class="rounded-md border bg-card px-1.5 font-mono text-micro leading-5 text-muted-foreground"
-				aria-hidden="true"
-			>
-				/
-			</kbd>
+			<KeyHint key="/" />
 		{/snippet}
 	</SearchField>
 </form>

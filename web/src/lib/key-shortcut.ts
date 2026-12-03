@@ -45,3 +45,12 @@ function opens(target: Element): boolean {
 	const popup = target.getAttribute('aria-haspopup');
 	return target.getAttribute('role') === 'combobox' || (popup !== null && popup !== 'false');
 }
+
+/** Whether the field a shortcut leads to is drawn: neither it nor what it stands in is taken out
+ * (a search the layout hides at this width, the filters' search in a closed sheet). */
+export function isShown(element: Element | null): boolean {
+	for (let at = element; at; at = at.parentElement) {
+		if (getComputedStyle(at).display === 'none') return false;
+	}
+	return element !== null;
+}

@@ -193,8 +193,10 @@
 		event.preventDefault();
 		toggleFilters();
 		await tick();
-		document.getElementById(asideId)?.querySelector<HTMLElement>('[role="combobox"]')?.focus();
+		asidePanel?.focusSearch();
 	}
+	// The filter bar beside the list, once it stands there.
+	let asidePanel = $state<FilterPanel | null>(null);
 	const today = new Date();
 	// The editor of a lens: a new one (null) from the page as it stands, or the open one.
 	let editorOpen = $state(false);
@@ -930,9 +932,17 @@ row of filters, on a desktop narrow by the title. -->
 	/>
 {/snippet}
 
-{#snippet filterPanel(footer: boolean)}
+<!-- The filter bar beside the list, with its foot, or in the sheet below the desktop, whose foot
+is its own. -->
+{#snippet filterPanel(beside: boolean)}
 	{#if lookup}
 		<FilterPanel
+			bind:this={
+				() => (beside ? asidePanel : null),
+				(panel) => {
+					if (beside) asidePanel = panel;
+				}
+			}
 			{filters}
 			{lookup}
 			{facets}
@@ -940,7 +950,7 @@ row of filters, on a desktop narrow by the title. -->
 			onchange={change}
 			shown={shownCount}
 			total={lensCounts.all ?? null}
-			{footer}
+			footer={beside}
 		/>
 	{/if}
 {/snippet}

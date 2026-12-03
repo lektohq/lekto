@@ -6,13 +6,14 @@
 	import type { components } from '#lib/api/schema.ts';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
+	import KeyHint from '#lib/components/KeyHint.svelte';
 	import SearchField from '#lib/components/SearchField.svelte';
 	import LucideIcon from '#lib/components/LucideIcon.svelte';
 	import TagChip, { chipLook } from '#lib/components/TagChip.svelte';
 	import TypeAvatar from '#lib/components/TypeAvatar.svelte';
 	import { periodOf, withField, yearPeriod, type Filters } from '#lib/filters.ts';
 	import { formatNumber } from '#lib/i18n.ts';
-	import { isShortcut } from '#lib/key-shortcut.ts';
+	import { isShortcut, isShown } from '#lib/key-shortcut.ts';
 	import {
 		spaceLabel,
 		type Contact,
@@ -255,19 +256,16 @@
 		}
 	}
 
-	// F, where it would do nothing else (`isShortcut`): into the field.
-	function shortcut(event: KeyboardEvent) {
-		if (!input || !isShortcut(event, 'f', input) || !shown(input)) return;
-		event.preventDefault();
-		input.focus();
+	/** The focus into the field: the key F, and the documents page once it opened the bar. */
+	export function focus() {
+		input?.focus();
 	}
 
-	/** Whether the element is drawn: neither it nor what it stands in is taken out. */
-	function shown(element: Element): boolean {
-		for (let at: Element | null = element; at; at = at.parentElement) {
-			if (getComputedStyle(at).display === 'none') return false;
-		}
-		return true;
+	// F, where it would do nothing else (`isShortcut`): into the field.
+	function shortcut(event: KeyboardEvent) {
+		if (!isShortcut(event, 'f', input) || !isShown(input)) return;
+		event.preventDefault();
+		focus();
 	}
 </script>
 
@@ -288,12 +286,7 @@
 	>
 		{#snippet end()}
 			{#if !phone.current}
-				<kbd
-					class="rounded-md border bg-card px-1.5 font-mono text-micro leading-5 text-muted-foreground"
-					aria-hidden="true"
-				>
-					{m.filter_search_key()}
-				</kbd>
+				<KeyHint key={m.filter_search_key()} />
 			{/if}
 		{/snippet}
 	</SearchField>

@@ -15,6 +15,7 @@ import {
 	rememberLayout,
 	rememberedFilters
 } from '#lib/listing.ts';
+import { desktop } from '#lib/desktop.svelte.ts';
 import { NO_FILTERS } from '#lib/filters.ts';
 import { formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -1002,6 +1003,28 @@ describe('the archive page', () => {
 				Boolean(search.compareDocumentPosition(tool) & Node.DOCUMENT_POSITION_FOLLOWING)
 			)
 		).toBe(true);
+	});
+
+	it('opens the collapsed filters with the key F, into their search (WF-14)', async () => {
+		rememberFiltersCollapsed(true);
+		desktop.override(true);
+		try {
+			vi.stubGlobal('fetch', archiveApi());
+			const user = userEvent.setup();
+			render(Page);
+			await screen.findByRole('heading', { level: 1 });
+			(document.activeElement as HTMLElement | null)?.blur();
+			await user.keyboard('f');
+			const aside = await screen.findByRole('complementary', { name: m.filters_title() });
+			await waitFor(() =>
+				expect(document.activeElement).toBe(
+					within(aside).getByRole('combobox', { name: m.filter_search() })
+				)
+			);
+			expect(filtersCollapsed()).toBe(false);
+		} finally {
+			desktop.override(null);
+		}
 	});
 
 	it('opens with the filters collapsed as remembered', async () => {

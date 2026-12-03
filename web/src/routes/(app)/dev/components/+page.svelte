@@ -54,6 +54,7 @@
 	import { MASTER_LIMITS } from '#lib/masterdata-api.ts';
 	import MultiPicker from '#lib/components/MultiPicker.svelte';
 	import SearchField from '#lib/components/SearchField.svelte';
+	import KeyHint from '#lib/components/KeyHint.svelte';
 	import SecretDialog from '#lib/components/SecretDialog.svelte';
 	import DateInput from '#lib/components/DateInput.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
@@ -508,7 +509,11 @@
 			<Field.Label for="sample-text">{m.dev_sample_input()}</Field.Label>
 			<Textarea id="sample-text" />
 		</Field.Field>
-		<SearchField bind:value={words} label={m.dev_sample_search_select()} />
+		<SearchField bind:value={words} label={m.dev_sample_search_select()}>
+			{#snippet end()}
+				<KeyHint key="/" />
+			{/snippet}
+		</SearchField>
 		<SearchField bind:value={words} label={m.dev_sample_search_select()} size="sm" />
 		<Field.Field>
 			<Field.Label id="sample-chips">{m.dev_sample_input()}</Field.Label>

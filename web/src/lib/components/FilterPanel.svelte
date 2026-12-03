@@ -61,6 +61,12 @@
 	const id = $props.id();
 	// The words of the search over every value; while they stand, its matches replace the rows.
 	let query = $state('');
+	let search = $state<FilterSearch | null>(null);
+
+	/** The focus into the search over every value (the key F, once the page opened the bar). */
+	export function focusSearch() {
+		search?.focus();
+	}
 	// Counts only where they are known: not while searching, not without facets.
 	const counting = $derived(showCounts && facets !== null);
 	const size = $derived(phone.current ? 'md' : 'sm');
@@ -342,7 +348,7 @@
 
 <Card.Root size="flush" class="overflow-hidden">
 	<div class="px-3 pt-3 pb-1">
-		<FilterSearch {filters} {lookup} {facets} {counting} {onchange} bind:query />
+		<FilterSearch bind:this={search} {filters} {lookup} {facets} {counting} {onchange} bind:query />
 	</div>
 	{#if !query.trim()}
 		<div

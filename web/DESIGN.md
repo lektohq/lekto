@@ -330,9 +330,10 @@ divider.
   (Tobi, 28.10.2026). Admins can create from the search (`CreateOffer`).
 - **`SearchField`**: every search input, in pickers, lists and pages alike; no other `type="search"`.
   The header search and the document search are `SearchField`s inside a form, with their end (the
-  key `/`, the × that clears) in the snippet `end`. As high as every field (`FIELD_HEIGHT`, also in
-  the header, which stays 64 px); `size="sm"` (36 px) only in the narrow filter panel (Tobi,
-  09.11.2026). The buttons beside it keep their 40 px and stand centred, as beside every field.
+  key `/` as a `KeyHint`, the × that clears) in the snippet `end`. As high as every field
+  (`FIELD_HEIGHT`, also in the header, which stays 64 px); `size="sm"` (36 px) only in the narrow
+  filter panel (Tobi, 09.11.2026). The buttons beside it keep their 40 px and stand centred, as
+  beside every field.
 - **Dates:** `DateInput` (the bits-ui date picker: day, month and year to type, a calendar
   beside them), in the UI language; its value is the API's day (`2026-10-26`). With
   `granularity="minute"` hour and minute follow, in the UI language too, and its value is the
@@ -1010,7 +1011,7 @@ beside the list, under the lenses, one card (`FilterPanel`); below the desktop t
 filters' sheet.
 
 - **A search over every value** first (`FilterSearch`, a `SearchField`, `sm` beside the list, the
-  key hint "F" at its end): years, contact groups, contacts, type groups, types, topics, tags,
+  `KeyHint` "F" at its end): years, contact groups, contacts, type groups, types, topics, tags,
   spaces, fields. While words stand, its matches stand in place of the rest, under the name of
   their kind, each in its form (a group, topic or tag its chip, a contact with its
   `ContactAvatar` and first group, a type with its `TypeAvatar`, a year, space or field with its
