@@ -13,6 +13,7 @@ from lekto.adapters.outbound.pikepdf import PikepdfPageComposer
 from lekto.core.domain import media_types
 from lekto.core.domain.editing import PagePick
 from lekto.core.domain.errors import UnprocessableDocumentError
+from lekto.core.domain.reasons import ReasonCode
 from lekto.core.ports.composer import PageSource
 from tests.builders import SAMPLES
 from tests.contracts.processing import PageComposerContract
@@ -196,6 +197,20 @@ async def test_an_image_over_the_limit_is_refused_before_it_is_decoded(
     ):
         with pytest.raises(UnprocessableDocumentError, match="megapixels"):
             await page_composer.compose([source], [PagePick(0, 1)], tmp_path / "x.pdf")
+
+
+async def test_an_image_beyond_pillows_limit_is_too_large_as_well(
+    page_composer: PikepdfPageComposer, tmp_path: Path
+) -> None:
+    # Pillow refuses it on opening, before `check_pixels` (XB-03): counting and composing.
+    source = PageSource(stated_png(tmp_path / "huge.png", 20_000, 10_000), media_types.PNG)
+    with pytest.raises(UnprocessableDocumentError) as counted:
+        await page_composer.count_pages(source)
+    with pytest.raises(UnprocessableDocumentError) as composed:
+        await page_composer.compose([source], [PagePick(0, 1)], tmp_path / "x.pdf")
+    for raised in (counted, composed):
+        assert raised.value.reason.code is ReasonCode.IMAGE_TOO_LARGE
+        assert raised.value.reason.params == {"pixels": 200, "max": 120}
 
 
 async def test_a_pdf_damaged_beyond_opening_is_unprocessable(
