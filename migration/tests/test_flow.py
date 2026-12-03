@@ -11,7 +11,8 @@ from uuid import uuid4
 
 import httpx2
 import pytest
-from pylekto import LEKTO_VERSION
+from pylekto import LEKTO_VERSION, LektoUnsupportedError
+from pylekto.resources.documents import DocumentsResource
 
 from lekto_migration import plan as plans
 from lekto_migration.basis import Basis
@@ -609,6 +610,31 @@ async def test_an_upload_in_progress_is_waited_for_after_the_restart(setup: Setu
     assert await setup.run("run") == 0
     assert len(setup.lekto.uploads) == 8  # waiting again, not uploading again
     assert setup.report("run")["document_results"] == {"done": 8, "skipped": 2}
+
+
+async def test_a_request_lekto_does_not_take_yet_stops_the_run(
+    setup: Setup, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """pylekto refuses it before sending: no refusal of one document, so the run stops with it
+    (exit 2) instead of trying every document and marking each failed (OP-02)."""
+    assert await setup.run("plan") == 0 and await setup.run("prepare") == 0
+    message = "POST /documents with ?channel needs Lekto 0.99.0 or newer; this is Lekto 0.19.1"
+    tried: list[object] = []
+
+    async def refused(*args: object, **kwargs: object) -> None:
+        tried.append(args)
+        raise LektoUnsupportedError(message)
+
+    monkeypatch.setattr(DocumentsResource, "upload", refused)
+    assert await setup.run("run", concurrency=1) == 2
+    assert f"error: {message}: update Lekto" in capsys.readouterr().err
+    assert len(tried) == 1  # no other document is tried
+    rows = (
+        sqlite3.connect(setup.directory / "state.sqlite")
+        .execute("SELECT status FROM documents")
+        .fetchall()
+    )
+    assert ("failed",) not in rows and setup.lekto.documents == {}
 
 
 async def test_a_server_error_is_repeated_and_a_refusal_is_reported(setup: Setup) -> None:

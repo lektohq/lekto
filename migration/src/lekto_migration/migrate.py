@@ -20,7 +20,7 @@ from lekto_migration.align import KEPT, Alignment
 from lekto_migration.basis import Basis
 from lekto_migration.config import Config
 from lekto_migration.expect import Expected
-from lekto_migration.lekto import ApiError, Lekto
+from lekto_migration.lekto import ApiError, Lekto, TooOldError
 from lekto_migration.paperless import Paperless, PaperlessError
 from lekto_migration.plan import norm
 from lekto_migration.resolve import Resolved, resolve
@@ -157,19 +157,26 @@ class Run:
     # --- documents ---------------------------------------------------------------------------
 
     async def _documents(self) -> None:
+        """Every selected document, a few at a time. A request this Lekto does not take yet
+        (`TooOldError`) is no matter of one document: no further document starts, those under
+        way end, and then it stops the command."""
         items = list(self._loaded.expected.values())
         self.totals.documents = len(items)
         done = 0
         gate = asyncio.Semaphore(self._config.concurrency)
+        too_old: list[TooOldError] = []
 
         async def one(item: Expected) -> None:
             nonlocal done
             async with gate:
-                if self._stop.is_set():
+                if self._stop.is_set() or too_old:
                     self.totals.stopped += 1
                     return
                 try:
                     await self._document(item)
+                except TooOldError as error:
+                    too_old.append(error)
+                    return
                 except Exception as error:  # one document never stops the others
                     self.totals.failed += 1
                     row = self._state.document(item.id)
@@ -187,6 +194,8 @@ class Run:
                     self._progress(f"{done}/{len(items)} documents handled")
 
         await asyncio.gather(*(one(item) for item in items))
+        if too_old:
+            raise too_old[0]
 
     def _detail(self, item: Expected) -> dict[str, Any]:
         return {
