@@ -47,6 +47,9 @@ log = logging.getLogger(__name__)
 
 SUBSCRIBER = "api.sse"
 QUEUE_SIZE = 100
+MAX_STREAMS = 10
+"""Open streams of one user, over all their sessions and tokens: the web UI holds one per visible
+tab (`.knowledge/closed/m13-hardening.md`, Tobi 03.12.2026)."""
 
 _CLOSED = object()
 
@@ -171,6 +174,10 @@ class EventHub:
         for listener in list(self._listeners):
             if listener.document is None and listener.actor.may(right):
                 listener.offer(event)
+
+    def open_streams(self, user: UserId) -> int:
+        """How many streams `user` holds open."""
+        return sum(1 for listener in self._listeners if listener.user == user)
 
     @asynccontextmanager
     async def listen(

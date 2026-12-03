@@ -12,7 +12,12 @@ import PIL
 import pypdfium2
 from PIL import ExifTags, Image, ImageSequence
 
-from lekto.adapters.outbound.imaging import DOCUMENT_FORMATS, check_pixels, flatten_on_white
+from lekto.adapters.outbound.imaging import (
+    DOCUMENT_FORMATS,
+    check_pixels,
+    flatten_on_white,
+    image_unreadable,
+)
 from lekto.adapters.outbound.pdfium.child import DEFAULT_TIMEOUT, run_child
 from lekto.adapters.outbound.pdfium.library import LOCK, MODULE
 from lekto.core.domain import media_types
@@ -180,9 +185,7 @@ def _image_pages(source: Path, width: int) -> Iterator[Iterator[Image.Image]]:
     try:
         opened = Image.open(source, formats=DOCUMENT_FORMATS)
     except (OSError, Image.DecompressionBombError) as error:
-        raise UnprocessableDocumentError(
-            because(ReasonCode.IMAGE_UNREADABLE_DETAIL, detail=str(error))
-        ) from None
+        raise image_unreadable(error) from None
 
     def frames() -> Iterator[Image.Image]:
         try:
@@ -198,9 +201,7 @@ def _image_pages(source: Path, width: int) -> Iterator[Iterator[Image.Image]]:
                 yield flatten_on_white(small).convert("RGB")
         # A later frame over Pillow's limit is found only when it is loaded.
         except (OSError, Image.DecompressionBombError) as error:
-            raise UnprocessableDocumentError(
-                because(ReasonCode.IMAGE_UNREADABLE_DETAIL, detail=str(error))
-            ) from None
+            raise image_unreadable(error) from None
 
     try:
         yield frames()

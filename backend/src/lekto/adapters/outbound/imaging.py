@@ -2,6 +2,8 @@
 (PDFium's page images, OCRmyPDF's input), and the size of the page an image makes (OCRmyPDF's
 input, the PDF pages of an edit)."""
 
+import re
+
 from PIL import Image
 
 from lekto.core.domain.errors import UnprocessableDocumentError
@@ -15,18 +17,42 @@ PLAUSIBLE_PAGE = (3.0, 17.0)  # long edge in inches: from a receipt to A3
 _ALPHA = ("RGBA", "LA", "PA", "RGBa", "La")
 
 
+# How Pillow names the size of an image beyond its own limit: "Image size (200000000 pixels)
+# exceeds limit of 178956970 pixels, could be decompression bomb DOS attack."
+_BEYOND_PILLOW = re.compile(r"Image size \((\d+) pixels\) exceeds limit")
+
+
 def check_pixels(image: Image.Image) -> None:
     """UnprocessableDocumentError unless `image` (a frame of it) has at most
     `MAX_DOCUMENT_PIXELS`: on what Pillow read of its header, before anything is decoded."""
     width, height = image.size
     if width * height > MAX_DOCUMENT_PIXELS:
-        raise UnprocessableDocumentError(
-            because(
-                ReasonCode.IMAGE_TOO_LARGE,
-                pixels=-(-width * height // 1_000_000),  # rounded up: never "120 of 120"
-                max=MAX_DOCUMENT_PIXELS // 1_000_000,
-            )
+        raise _too_large(width * height)
+
+
+def image_unreadable(error: Exception) -> UnprocessableDocumentError:
+    """Why Lekto cannot read a document's image, from what opening or loading it raised. One
+    beyond Pillow's own limit (twice `Image.MAX_IMAGE_PIXELS`, about 179 megapixels), which
+    Pillow refuses before `check_pixels` sees it, is too large like one beyond
+    `MAX_DOCUMENT_PIXELS`, with the pixels Pillow names (XB-03,
+    `.knowledge/closed/image-too-large.md`); any other cannot be read."""
+    if isinstance(error, Image.DecompressionBombError):
+        named = _BEYOND_PILLOW.search(str(error))
+        if named is not None:
+            return _too_large(int(named.group(1)))
+    return UnprocessableDocumentError(
+        because(ReasonCode.IMAGE_UNREADABLE_DETAIL, detail=str(error))
+    )
+
+
+def _too_large(pixels: int) -> UnprocessableDocumentError:
+    return UnprocessableDocumentError(
+        because(
+            ReasonCode.IMAGE_TOO_LARGE,
+            pixels=-(-pixels // 1_000_000),  # rounded up: never "120 of 120"
+            max=MAX_DOCUMENT_PIXELS // 1_000_000,
         )
+    )
 
 
 DOCUMENT_FORMATS = ("JPEG", "PNG", "TIFF")

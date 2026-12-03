@@ -63,6 +63,23 @@ def test_external_language_models_are_reported(
     assert "outside the local network" in warnings[0]["event"]
 
 
+def test_a_search_index_without_a_key_is_reported(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("LEKTO_MEILISEARCH_URL", "http://meilisearch:7700")
+
+    assert main() == 0
+
+    events = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    [warning] = [e for e in events if e["level"] == "warning"]
+    assert warning["variable"] == "LEKTO_MEILISEARCH_API_KEY"
+    assert "without a key" in warning["event"]
+
+    monkeypatch.setenv("LEKTO_MEILISEARCH_API_KEY", "a-key")
+    assert main() == 0
+    assert '"warning"' not in capsys.readouterr().err
+
+
 def test_check_gives_the_image_the_settings_as_lekto_reads_them(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

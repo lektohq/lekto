@@ -50,6 +50,8 @@ class SimulatedIdp:
     claim_overrides: dict[str, Any] = field(default_factory=dict)
     header_overrides: dict[str, Any] = field(default_factory=dict)
     unreachable: bool = False
+    # What the discovery document names in place of an endpoint's URL.
+    announced_endpoints: dict[str, str] = field(default_factory=dict)
     # What the token endpoint answers instead of a token (an unusable answer).
     token_answer: httpx2.Response | None = None
     grants: dict[str, Grant] = field(default_factory=dict)
@@ -98,6 +100,7 @@ class SimulatedIdp:
             "authorization_endpoint": f"{self.issuer}/authorize",
             "token_endpoint": f"{self.issuer}/token",
             "jwks_uri": f"{self.issuer}/jwks",
+            **self.announced_endpoints,
             "response_types_supported": ["code"],
             "subject_types_supported": ["public"],
             "id_token_signing_alg_values_supported": self.algorithms,

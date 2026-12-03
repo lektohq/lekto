@@ -192,6 +192,14 @@ class TotpBegin(RequestBody):
     )
 
 
+class OidcLinkBegin(RequestBody):
+    model_config = ConfigDict(json_schema_extra={"examples": [{"password": "********"}]})
+
+    password: Password = Field(
+        description="The caller's password: a session alone links no account of the provider."
+    )
+
+
 class PasswordChange(RequestBody):
     model_config = ConfigDict(
         json_schema_extra={

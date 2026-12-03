@@ -381,6 +381,7 @@ class ReasonCode(StrEnum):
     DISPLAY_NAME_IS_ALIAS = "display_name_is_alias"
     TOO_MANY_GROUPS = "too_many_groups"
     TOO_MANY_TOPICS = "too_many_topics"
+    TOO_MANY_STREAMS = "too_many_streams"
     IDENTIFIER_TOPIC_NOT_ENABLED = "identifier_topic_not_enabled"
     ALIAS_IS_NAME = "alias_is_name"
     CONTACT_TOO_MANY_ALIASES = "contact_too_many_aliases"
@@ -959,6 +960,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.DISPLAY_NAME_IS_ALIAS: "'{name}' is the display name and an alias",
     ReasonCode.TOO_MANY_GROUPS: "at most {max:number} groups",
     ReasonCode.TOO_MANY_TOPICS: "a contact enables at most {max:number} topics",
+    ReasonCode.TOO_MANY_STREAMS: "at most {max:number} open event streams per user",
     ReasonCode.IDENTIFIER_TOPIC_NOT_ENABLED: (
         "the topic of the identifier '{value}' is none the contact enables"
     ),

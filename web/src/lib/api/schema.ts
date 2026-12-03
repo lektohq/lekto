@@ -323,7 +323,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Link the own account to the identity provider
-		 * @description Returns where to send the browser and sets a short-lived cookie; the callback links the provider's account to the caller, who must still be signed in there. Needs a session; API tokens are refused (403).
+		 * @description Returns where to send the browser and sets a short-lived cookie; the callback links the provider's account to the caller, who must still be signed in there. Needs the caller's password (403 `wrong_password`, counted as a failed sign-in): a session alone would let whoever holds it link an account of their own; 409 `oidc_password_first` for an account without one, which signs in through the provider and is linked already. Needs a session; API tokens are refused (403).
 		 */
 		post: operations['oidc_link_api_v1_auth_oidc_link_post'];
 		/**
@@ -2250,7 +2250,7 @@ export interface paths {
 		};
 		/**
 		 * Progress of documents (server-sent events)
-		 * @description A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; an active admin gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended. A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks regularly that its session or token is still valid and ends otherwise.
+		 * @description A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; an active admin gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended. A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks regularly that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).
 		 */
 		get: operations['events_api_v1_events_get'];
 		put?: never;
@@ -7506,6 +7506,19 @@ export interface components {
 			 */
 			description?: string | null;
 		};
+		/** ListedNumber */
+		ListedNumber: {
+			/**
+			 * Kind
+			 * @description One of `holder_kinds`' numbers: `iban`.
+			 */
+			kind: string;
+			/**
+			 * Value
+			 * @description As Lekto read it, without spaces.
+			 */
+			value: string;
+		};
 		/** ListedSpace */
 		ListedSpace: {
 			/**
@@ -8906,6 +8919,20 @@ export interface components {
 			display_name: string | null;
 		};
 		/**
+		 * OidcLinkBegin
+		 * @example {
+		 *       "password": "********"
+		 *     }
+		 */
+		OidcLinkBegin: {
+			/**
+			 * Password
+			 * Format: password
+			 * @description The caller's password: a session alone links no account of the provider.
+			 */
+			password: string;
+		};
+		/**
 		 * OpenAction
 		 * @enum {string}
 		 */
@@ -9438,9 +9465,12 @@ export interface components {
 		/**
 		 * ProposeContext
 		 * @description `signal_llm`'s request (`external.propose`): the context to propose the document's
-		 *     metadata from. No prompt: the consumer makes its own. Lekto checks the answer as a
-		 *     language model's: its structure at once (422), its values against the text and the other
-		 *     signals; a contact turns green only with a second signal or hard evidence.
+		 *     metadata from, and to read its facts (the numbers and references it shows, with their
+		 *     roles) and whose its IBANs are. No prompt: the consumer makes its own. Lekto checks the
+		 *     answer as a language model's: its structure at once (422), its values against the text and
+		 *     the other signals; a contact turns green only with a second signal or hard evidence. An
+		 *     answer without `facts` and `holders` is taken too: the document then keeps no facts of the
+		 *     model.
 		 */
 		ProposeContext: {
 			/**
@@ -9477,6 +9507,32 @@ export interface components {
 			 * @description Empty with fewer than two spaces to choose.
 			 */
 			spaces: components['schemas']['ListedSpace'][];
+			/**
+			 * Fact Kinds
+			 * @description The kinds of `facts`, with what they mean.
+			 */
+			fact_kinds: {
+				[key: string]: string;
+			};
+			/**
+			 * Fact Roles
+			 * @description The roles of `facts`, with what they mean.
+			 */
+			fact_roles: {
+				[key: string]: string;
+			};
+			/**
+			 * Numbers
+			 * @description The numbers `holders` tells the holder of: the IBANs Lekto read in the text.
+			 */
+			numbers: components['schemas']['ListedNumber'][];
+			/**
+			 * Holder Kinds
+			 * @description The holders `holders` names, with what they mean.
+			 */
+			holder_kinds: {
+				[key: string]: string;
+			};
 			/**
 			 * Answer Schema
 			 * @description The JSON Schema of `answer` (strict: every property required, nothing else allowed, null for what the document does not show), built from the master data of the moment; the rules for each value are its `description`. Usable as structured output.
@@ -10002,6 +10058,7 @@ export interface components {
 			| 'display_name_is_alias'
 			| 'too_many_groups'
 			| 'too_many_topics'
+			| 'too_many_streams'
 			| 'identifier_topic_not_enabled'
 			| 'alias_is_name'
 			| 'contact_too_many_aliases'
@@ -14536,7 +14593,11 @@ export interface operations {
 			path?: never;
 			cookie?: never;
 		};
-		requestBody?: never;
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['OidcLinkBegin'];
+			};
+		};
 		responses: {
 			/** @description Successful Response */
 			200: {
@@ -14598,6 +14659,40 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
 			/** @description Unprocessable Content */
 			422: {
 				headers: {
@@ -14610,6 +14705,23 @@ export interface operations {
 					 *       "title": "Unprocessable Content",
 					 *       "status": 422,
 					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Too Many Requests */
+			429: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Too Many Requests",
+					 *       "status": 429,
+					 *       "detail": "too many failed attempts; try again later"
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];
@@ -28390,6 +28502,23 @@ export interface operations {
 					 *       "title": "Unprocessable Content",
 					 *       "status": 422,
 					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Too Many Requests */
+			429: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Too Many Requests",
+					 *       "status": 429,
+					 *       "detail": "too many failed attempts; try again later"
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];

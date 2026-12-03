@@ -74,6 +74,7 @@ from lekto.adapters.outbound.imaging import (
     check_pixels,
     flatten_on_white,
     image_dpi,
+    image_unreadable,
     in_plain_mode,
 )
 from lekto.adapters.outbound.ocrmypdf.hocr import read_hocr
@@ -425,9 +426,7 @@ def prepare_image(source: Path, prepared: Path) -> tuple[Path, int]:
                     _ocr_ready(frame).save(tiff, "TIFF", dpi=(dpi, dpi), compression="tiff_lzw")
                     tiff.newFrame()
     except (OSError, ValueError, Image.DecompressionBombError) as error:
-        raise UnprocessableDocumentError(
-            because(ReasonCode.IMAGE_UNREADABLE_DETAIL, detail=str(error))
-        ) from None
+        raise image_unreadable(error) from None
     return prepared, dpi
 
 

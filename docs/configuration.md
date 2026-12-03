@@ -207,7 +207,7 @@ search; the API searches, the worker indexes.
 | Variable | Role | Default | Values | Meaning |
 | --- | --- | --- | --- | --- |
 | `LEKTO_MEILISEARCH_URL` | both | – | URL | Meilisearch, e.g. `http://meilisearch:7700` |
-| `LEKTO_MEILISEARCH_API_KEY` | both | – | text, *secret* | The master key or a key with access to the index |
+| `LEKTO_MEILISEARCH_API_KEY` | both | – | text, *secret* | The master key or a key with access to the index; without it Lekto warns at start: a Meilisearch without a master key hands every document's text to anyone who reaches it |
 | `LEKTO_MEILISEARCH_INDEX` | both | `lekto-documents` | text | The active index (letters, digits, `-`, `_`); a rebuild fills `<name>-rebuild` and swaps it in |
 | `LEKTO_MEILISEARCH_TIMEOUT` | both | `30` | duration | Time per request |
 | `LEKTO_MEILISEARCH_TASK_TIMEOUT` | Worker | `120` | duration | How long a write waits for its task |

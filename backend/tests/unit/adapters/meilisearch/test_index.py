@@ -25,7 +25,7 @@ from lekto.core.domain.errors import SearchIndexError, SearchUnavailableError
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, SpaceId, TagId
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Lane
-from lekto.core.domain.search import EmbeddingStamp, Segment, Visibility
+from lekto.core.domain.search import LAYOUT, EmbeddingStamp, Segment, Visibility
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.search_index import SearchQuery, TextMatch
 from tests.builders import DEFAULT_SETTINGS, NOW, index_document, search_query
@@ -50,6 +50,7 @@ class SimulatedMeilisearch:
         self.deleting_a_missing_index = False  # the task of a DELETE /indexes/... fails
         self.settings: dict[str, Any] | None = None  # None: the index has what is wanted
         self.search_answer: dict[str, Any] = {"hits": [], "estimatedTotalHits": 0}
+        self.entries: list[dict[str, Any]] = []  # what `documents/fetch` lists
         self.fail: Callable[[httpx2.Request], httpx2.Response | None] = lambda _: None
 
     def handle(self, request: httpx2.Request) -> httpx2.Response:
@@ -94,7 +95,7 @@ class SimulatedMeilisearch:
         if path == "/version":
             return httpx2.Response(200, json={"pkgVersion": "1.54.3"})
         if path.endswith("/documents/fetch"):
-            return httpx2.Response(200, json={"results": [], "total": 0})
+            return httpx2.Response(200, json={"results": self.entries, "total": len(self.entries)})
         return httpx2.Response(202, json={"taskUid": 1, "status": "enqueued"})
 
     def index(self, **arguments: Any) -> MeilisearchIndex:
@@ -414,6 +415,30 @@ async def test_state_of_a_missing_document() -> None:
         else None
     )
     assert await sim.index().state(DocumentId(uid(1))) is None
+
+
+async def test_entries_lekto_did_not_write_do_not_stop_the_states(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # Someone wrote into Lekto's index: an entry without a version is stale (the reconciliation
+    # writes it anew or removes it), one without a document id is left out (M13 2-01).
+    sim = SimulatedMeilisearch()
+    sim.settings = wanted_settings(sim)
+    sim.entries = [
+        {"id": str(uid(1)), "version": 3, "layout": LAYOUT},
+        {"id": str(uid(2)), "title": "by hand"},
+        {"id": str(uid(3)), "version": "three"},
+        {"id": "not-a-document", "version": 1},
+        {"title": "no id"},
+    ]
+    states = [state async for state in sim.index().states()]
+    assert [(state.id, state.version) for state in states] == [
+        (uid(1), 3),
+        (uid(2), index_module.UNREADABLE_VERSION),
+        (uid(3), index_module.UNREADABLE_VERSION),
+    ]
+    [record] = [r for r in caplog.records if "without a document id" in r.getMessage()]
+    assert record.__dict__["entries"] == 2
 
 
 async def test_a_search_that_finds_nothing_by_the_rarest_words_asks_again_by_the_first() -> None:

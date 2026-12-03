@@ -37,6 +37,7 @@ from lekto.adapters.inbound.rest.schemas.account import (
     LoginRequest,
     Me,
     OidcInfo,
+    OidcLinkBegin,
     PasswordChange,
     RecoveryCodes,
     Removed,
@@ -494,20 +495,24 @@ def _oidc_failure(path: str, code: str, context: ApiContext) -> RedirectResponse
     summary="Link the own account to the identity provider",
     description=(
         "Returns where to send the browser and sets a short-lived cookie; the callback links "
-        "the provider's account to the caller, who must still be signed in there."
+        "the provider's account to the caller, who must still be signed in there. Needs the "
+        "caller's password (403 `wrong_password`, counted as a failed sign-in): a session alone "
+        "would let whoever holds it link an account of their own; 409 `oidc_password_first` for "
+        "an account without one, which signs in through the provider and is linked already."
         + SESSION_ONLY_NOTE
     ),
     response_model=AuthorizationUrl,
-    responses=problem_responses(401, 403, 404, 422, 502),
+    responses=problem_responses(401, 403, 404, 409, 422, 429, 502),
 )
 async def oidc_link(
+    body: OidcLinkBegin,
     principal: SessionPrincipal,
     response: Response,
     context: Context,
     oidc: Oidc,
     next: Next = None,
 ) -> AuthorizationUrl:
-    start = await oidc.begin_link(principal.actor, next)
+    start = await oidc.begin_link(principal.actor, body.password.get_secret_value(), next)
     set_flow_cookie(response, context, start.flow)
     return AuthorizationUrl(authorization_url=start.url)
 

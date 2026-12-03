@@ -1,8 +1,9 @@
 from typing import Any
 
 import pytest
+from pydantic import SecretStr
 
-from lekto.composition.endpoints import external_endpoints, is_local_host
+from lekto.composition.endpoints import external_endpoints, is_local_host, unguarded_search
 from lekto.composition.settings import Settings
 
 
@@ -63,3 +64,10 @@ def test_page_images_for_the_vision_model_leave_the_network() -> None:
     assert external_endpoints(Settings(**external)) == {"LEKTO_VLM_BASE_URL": "chat.example.com"}
     local: dict[str, Any] = {"vlm_base_url": "http://ollama:11434/v1", "vlm_model": "v"}
     assert external_endpoints(Settings(**local)) == {}
+
+
+def test_a_search_index_without_a_key() -> None:
+    url: dict[str, Any] = {"meilisearch_url": "http://meilisearch:7700"}
+    assert unguarded_search(Settings(**url))
+    assert not unguarded_search(Settings(**url, meilisearch_api_key=SecretStr("a-key")))
+    assert not unguarded_search(Settings())  # no search index at all

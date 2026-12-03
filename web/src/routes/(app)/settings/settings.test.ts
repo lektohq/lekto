@@ -1,5 +1,5 @@
 // The settings: the account and its tabs; what the page loads first.
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
@@ -113,5 +113,45 @@ describe('the settings', () => {
 		expect(
 			screen.getByRole('button', { name: m.hint_about({ name: m.profile_title() }) })
 		).toBeTruthy();
+	});
+	it('links an account at the provider only with the password (M13 1-02)', async () => {
+		const assign = vi.fn();
+		vi.stubGlobal('location', { ...window.location, assign });
+		const sent: unknown[] = [];
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/auth/me': () => ME,
+				'GET /api/v1/auth/me/profile': () => PROFILE,
+				'GET /api/v1/auth/oidc': () => ({ enabled: true, display_name: 'Muster ID' }),
+				'POST /api/v1/auth/oidc/link': async (request) => {
+					const body = (await request.json()) as { password: string };
+					sent.push(body);
+					return body.password === 'right'
+						? { authorization_url: 'https://idp.example/authorize?state=s' }
+						: problem(403, { detail: 'wrong password', code: 'wrong_password' });
+				}
+			})
+		);
+		goTo('/ui/settings?tab=sign-in');
+		const user = userEvent.setup();
+		render(Page);
+		await user.click(await screen.findByRole('button', { name: m.oidc_link() }));
+		const dialog = await screen.findByRole('dialog');
+		const submit = within(dialog).getByRole('button', { name: m.oidc_link() });
+		expect((submit as HTMLButtonElement).disabled).toBe(true);
+		await user.type(within(dialog).getByLabelText(m.password_current()), 'wrong');
+		await user.click(submit);
+		await vi.waitFor(() => expect(dialog.textContent).toContain(m.reason_wrong_password()));
+		expect(assign).not.toHaveBeenCalled();
+		const password = within(dialog).getByLabelText(m.password_current());
+		await user.clear(password);
+		await user.type(password, 'right');
+		await user.click(submit);
+		await waitFor(() =>
+			expect(assign).toHaveBeenCalledWith('https://idp.example/authorize?state=s')
+		);
+		expect(sent).toEqual([{ password: 'wrong' }, { password: 'right' }]);
 	});
 });

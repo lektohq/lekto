@@ -1,6 +1,7 @@
 """A person moving a document into another space: what every such move does, whoever starts
 it (`DocumentService.move`, deleting a user who leaves documents behind)."""
 
+import copy
 from datetime import datetime
 
 from lekto.core.domain.documents import Document
@@ -13,6 +14,7 @@ from lekto.core.domain.users import User
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services._access import field_definitions
 from lekto.core.services.inbox import arrived
+from lekto.core.services.relating import queue_relate, relates_between
 from lekto.core.services.rules.changes import ChangeRules
 from lekto.core.services.rules.running import Prepared
 
@@ -36,6 +38,7 @@ async def move_by_person(
     (`ChangeRules.after_arrival`, with the patterns `prepared` outside the transaction from
     `ChangeRules.arrival_rules`). `via`: the API token `by` acts through. Saves the document
     and its events."""
+    before = copy.deepcopy(document)
     document.move_to(
         target.id, now, by_person=True, handed_over=target.personal_of not in (None, by.id)
     )
@@ -53,6 +56,8 @@ async def move_by_person(
             applier=by,
             via=via,
         )
+        if relates_between(before, document):  # the rules of `target` changed it
+            await queue_relate(uow, document.id, now)
     await uow.documents.update(document)
     await uow.outbox.add(document.pull_events())
 

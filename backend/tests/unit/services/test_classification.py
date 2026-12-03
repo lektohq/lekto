@@ -46,6 +46,7 @@ from lekto.core.domain.pipeline import (
     Lane,
     Node,
     NodeResult,
+    NodeUnavailableError,
     Outcome,
     ProcessingHistory,
     ProcessingStatus,
@@ -62,6 +63,7 @@ from lekto.core.services.classification.nodes import (
     FieldsNode,
     JudgeNode,
     LlmSignal,
+    ModelFactsResult,
 )
 from lekto.core.services.classification.prompts import FACTS_SCHEMA, SYSTEM
 from lekto.core.services.classification.signals import (
@@ -1915,6 +1917,25 @@ async def test_facts_the_model_cannot_read_leave_its_proposal(world: World) -> N
     assert output(result)["facts_error"].startswith("the answer is not JSON")
     assert output(result)["proposal"]["title"] == "Stromrechnung März 2026"
     assert len(fake.requests) == 3  # the facts once more after the first unfit answer
+
+
+async def test_a_model_unreachable_for_the_facts_runs_the_node_again(world: World) -> None:
+    # As for the proposal: the attempt counts as failed; after the last one the proposal stands
+    # without the facts (`.knowledge/closed/facts-task-kind.md`).
+    await seed(world)
+
+    def respond(request: StructuredRequest) -> JsonObject:
+        if request.schema_name == FACTS_SCHEMA:
+            raise LanguageModelError("cannot reach ollama:11434")
+        return proposal()
+
+    with pytest.raises(NodeUnavailableError) as unavailable:
+        await signal_step(world, FakeLanguageModel(respond)).run(await document_with(world))
+    fallback = unavailable.value.fallback
+    assert isinstance(fallback, ModelFactsResult) and fallback.read is None
+    assert fallback.result.outcome is Outcome.OK
+    assert fallback.result.output["facts_error"] == "cannot reach ollama:11434"
+    assert output(fallback.result)["proposal"]["title"] == "Stromrechnung März 2026"
 
 
 REMINDER = INVOICE.replace(

@@ -81,7 +81,8 @@ def test_a_page_over_the_limit_after_the_first_is_unprocessable(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     source = bomb_on_page_two(tmp_path / "bomb.tiff", monkeypatch)
-    with pytest.raises(UnprocessableDocumentError, match="cannot be read"):
+    # Beyond Pillow's limit (lowered here): too large, as beyond Lekto's (XB-03).
+    with pytest.raises(UnprocessableDocumentError, match="megapixels"):
         prepare_image(source, tmp_path / "prepared.tiff")
 
 

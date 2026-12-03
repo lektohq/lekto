@@ -8,6 +8,7 @@ import httpx2
 import pytest
 
 from lekto.adapters.outbound.oidc import AuthlibOidcProvider
+from lekto.adapters.outbound.oidc.provider import ENDPOINTS
 from lekto.core.domain.errors import AuthenticationError, IdentityProviderError
 from tests.builders import DEFAULT_SETTINGS
 from tests.contracts.identity import Consent, OidcProviderContract
@@ -156,6 +157,27 @@ async def test_discovery_must_name_the_configured_issuer(idp: SimulatedIdp) -> N
     idp.announced_issuer = "https://evil.example"
     with pytest.raises(IdentityProviderError):
         await provider_for(idp).authorization_url(state="s", nonce="n", code_verifier=VERIFIER)
+
+
+@pytest.mark.parametrize("field", ENDPOINTS)
+async def test_discovery_names_https_endpoints_only(
+    idp: SimulatedIdp, field: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    # Behind a proxy that does not pass the scheme on, a provider names http: the code and the
+    # client secret would go in plain text (M13 2-02).
+    idp.announced_endpoints = {field: "http://idp.example/elsewhere"}
+    with pytest.raises(IdentityProviderError, match=field):
+        await provider_for(idp).authorization_url(state="s", nonce="n", code_verifier=VERIFIER)
+    [record] = [r for r in caplog.records if "without https" in r.getMessage()]
+    assert record.__dict__["field"] == field
+    assert "idp.example" not in caplog.text
+
+
+async def test_endpoints_on_another_host(idp: SimulatedIdp) -> None:
+    # Large providers keep their keys on another host than the issuer.
+    idp.announced_endpoints = {"jwks_uri": "https://keys.example/jwks"}
+    url = await provider_for(idp).authorization_url(state="s", nonce="n", code_verifier=VERIFIER)
+    assert url.startswith(f"{ISSUER}/authorize?")
 
 
 async def test_an_unreachable_provider(idp: SimulatedIdp) -> None:

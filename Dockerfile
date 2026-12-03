@@ -203,6 +203,14 @@ COPY --from=web /web/build /opt/lekto/ui
 # The s6 services and scripts.
 COPY deploy/image/rootfs/ /
 
+# No program runs with the rights of its owner (setuid, setgid): the Lekto processes leave root
+# through s6-applyuidgid, and none needs su, passwd, mount and the like (M13 3.4). Only
+# s6-overlay-suexec keeps its bit: s6-overlay needs it in a container started with --user, and
+# it runs as PID 1 only. Nothing of Lekto is writable for others (uv leaves its lock file so,
+# M13 3.10). deploy/test-image.sh checks both.
+RUN find / -xdev -perm /6000 -type f ! -name s6-overlay-suexec -exec chmod a-s {} + \
+    && find /opt/lekto ! -type l -perm /022 -exec chmod go-w {} +
+
 # The version of the release, from its tag (`.github/workflows/release.yml`); `lekto.__version__`
 # reads it. Late in the file, so that another version only changes the last layers.
 ARG LEKTO_VERSION=0.0.0.dev0

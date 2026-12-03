@@ -133,10 +133,15 @@ class SecondFactorRequiredError(AuthenticationError):
 
 
 class TooManyAttemptsError(DomainError):
-    """Too many failed sign-ins; further attempts are refused for `retry_after`."""
+    """Too many attempts (failed sign-ins, test deliveries, open event streams); further ones
+    are refused for `retry_after`."""
 
-    def __init__(self, retry_after: timedelta) -> None:
-        super().__init__("too many failed attempts; try again later")
+    def __init__(
+        self,
+        retry_after: timedelta,
+        reason: Reason | str = "too many failed attempts; try again later",
+    ) -> None:
+        super().__init__(reason)
         self.retry_after = retry_after
 
 

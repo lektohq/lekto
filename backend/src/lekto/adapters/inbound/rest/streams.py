@@ -12,9 +12,11 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from lekto.adapters.inbound.context import STREAM_KEEP_ALIVE
 from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area, still_authenticated
 from lekto.adapters.inbound.rest.context import Context
-from lekto.adapters.inbound.rest.events import EventHub, message
+from lekto.adapters.inbound.rest.events import MAX_STREAMS, EventHub, message
 from lekto.adapters.inbound.rest.problems import problem_responses
+from lekto.core.domain.errors import TooManyAttemptsError
 from lekto.core.domain.ids import DocumentId
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import TokenRight
 
 DOCUMENTS_AREA = area(TokenRight.DOCUMENTS_READ, TokenRight.DOCUMENTS_WRITE)
@@ -25,6 +27,8 @@ router = APIRouter(route_class=DOCUMENTS_AREA, tags=["events"], dependencies=PRO
 READY = "ready"
 # The comment a stream sends after `STREAM_KEEP_ALIVE` without an event.
 PING = "ping"
+# When a user who holds `MAX_STREAMS` open may try again (`Retry-After`).
+STREAMS_RETRY_AFTER = timedelta(seconds=30)
 
 
 def _seconds(span: timedelta) -> int:
@@ -34,6 +38,14 @@ def _seconds(span: timedelta) -> int:
 def _hub(request: Request) -> EventHub:
     hub: EventHub = request.app.state.hub
     return hub
+
+
+def _room(user: CurrentUser, hub: Annotated[EventHub, Depends(_hub)]) -> None:
+    """Checked before the stream starts: 429 while the caller holds `MAX_STREAMS` open."""
+    if hub.open_streams(user.id) >= MAX_STREAMS:
+        raise TooManyAttemptsError(
+            STREAMS_RETRY_AFTER, because(ReasonCode.TOO_MANY_STREAMS, max=MAX_STREAMS)
+        )
 
 
 async def _visible_document(
@@ -71,7 +83,8 @@ async def _visible_document(
         f"events it sends the comment `: {PING}` every {_seconds(STREAM_KEEP_ALIVE)} seconds: a "
         f"client may take {_seconds(2 * STREAM_KEEP_ALIVE)} seconds of silence as a broken "
         "connection. It checks regularly that its session or token is still valid and ends "
-        "otherwise."
+        f"otherwise. A user holds at most {MAX_STREAMS} streams open, over all their sessions "
+        "and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`)."
     ),
     response_class=EventSourceResponse,
     responses={
@@ -91,8 +104,9 @@ async def _visible_document(
                 }
             },
         },
-        **problem_responses(401, 404, 422),
+        **problem_responses(401, 404, 422, 429),
     },
+    dependencies=[Depends(_room)],
 )
 async def events(
     request: Request,

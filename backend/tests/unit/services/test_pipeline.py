@@ -1,6 +1,7 @@
 import asyncio
 import dataclasses
-from datetime import timedelta
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from uuid import UUID
 
 import pytest
@@ -24,7 +25,7 @@ from lekto.core.domain.events import (
     NodeDeferred,
     NodeStarted,
 )
-from lekto.core.domain.ids import ContactId, TagId
+from lekto.core.domain.ids import ContactId, DocumentId, TagId
 from lekto.core.domain.jobs import JobStatus
 from lekto.core.domain.master_data import Tag
 from lekto.core.domain.pipeline import (
@@ -43,6 +44,7 @@ from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
+from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services._jobs import NODE_JOB
 from lekto.core.services.objects import original_key
 from lekto.core.services.pipeline import (
@@ -321,6 +323,34 @@ async def test_a_signal_whose_service_stays_away_abstains_after_the_last_attempt
         if job.payload.get("node") == Node.SIGNAL_NEIGHBOURS.value
     ]
     assert job.status is JobStatus.DONE
+
+
+@dataclass
+class Completed:
+    """A result the pipeline completes when it stores it (`DeferredResult`)."""
+
+    applied: list[DocumentId] = field(default_factory=list)
+
+    async def apply(self, uow: UnitOfWork, document: Document, now: datetime) -> NodeResult:
+        self.applied.append(document.id)
+        return Unavailable.FALLBACK
+
+
+async def test_a_fallback_the_pipeline_completes_after_the_last_attempt(world: World) -> None:
+    # The language model's proposal without its facts (`LlmSignal`): stored as any result.
+    completed = Completed()
+
+    class AlwaysAway:
+        async def run(self, document: Document) -> NodeResult:
+            raise NodeUnavailableError(completed)
+
+    pipeline = world.pipeline({Node.SIGNAL_NEIGHBOURS: AlwaysAway()})
+    owner, document = await receive(world, pipeline)
+    await drain_with_waits(world, pipeline)
+    assert completed.applied == [document.id]
+    log = await world.documents.processing_log(Actor(owner.id), document.id)
+    (entry,) = [item for item in log if item.node is Node.SIGNAL_NEIGHBOURS]
+    assert entry.result == Unavailable.FALLBACK
 
 
 async def test_skipped_pages_are_caught_up_on_without_a_new_run(world: World) -> None:

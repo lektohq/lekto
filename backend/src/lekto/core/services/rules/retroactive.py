@@ -77,6 +77,7 @@ from lekto.core.services._access import (
 from lekto.core.services._jobs import CONFLICT_ATTEMPTS, LEASE, JobRunner, reason_of
 from lekto.core.services._tags import tag_tree
 from lekto.core.services.objects import load_layout, load_text
+from lekto.core.services.relating import queue_relate, relates_between
 from lekto.core.services.rules.changes import ArrivalStep, ChangeRules
 from lekto.core.services.rules.management import visible_rule
 from lekto.core.services.rules.prefilter import prefilter
@@ -559,6 +560,7 @@ class RuleApplicationService:
         if document is None or not await _candidate(uow, user, rule, document):
             application.record_skipped(id, because(ReasonCode.SKIP_NOT_AVAILABLE))
             return
+        before = copy.deepcopy(document)
         played = await self._play(
             uow,
             user,
@@ -575,6 +577,8 @@ class RuleApplicationService:
         if played.problem is not None:
             application.record_skipped(id, played.problem)
             return
+        if relates_between(before, document):  # the rule, or a space it filed into, changed it
+            await queue_relate(uow, document.id, self._clock.now())
         await uow.documents.update(document)
         await uow.outbox.add(document.pull_events())
         application.record_applied()

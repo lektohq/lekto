@@ -12,7 +12,7 @@ from lekto.core.domain.errors import AuthenticationError
 from lekto.core.domain.identity import ExternalIdentity
 from lekto.core.domain.ids import UserId
 from tests.api import auth
-from tests.builders import NOW
+from tests.builders import NOW, PASSWORD
 from tests.unit.adapters.rest.support import Api, api_with
 
 OIDC = f"{PREFIX}/auth/oidc"
@@ -159,7 +159,9 @@ async def test_linking_through_the_api(oidc_api: tuple[Api, FakeOidcProvider]) -
     api, provider = oidc_api
     user = await api.user("alice")
     async with api.sign_in(user) as session:
-        started = await session.client.post(f"{OIDC}/link", headers=session.headers)
+        started = await session.client.post(
+            f"{OIDC}/link", json={"password": PASSWORD}, headers=session.headers
+        )
         assert started.status_code == 200
         url = started.json()["authorization_url"]
         code = provider.consent(url, "sub-alice")
@@ -173,12 +175,28 @@ async def test_linking_through_the_api(oidc_api: tuple[Api, FakeOidcProvider]) -
         assert removed.json() == {"removed": 1}
 
 
+async def test_linking_needs_the_password(oidc_api: tuple[Api, FakeOidcProvider]) -> None:
+    api, _ = oidc_api
+    user = await api.user("alice")
+    async with api.sign_in(user) as session:
+        wrong = await session.client.post(
+            f"{OIDC}/link", json={"password": "not the password"}, headers=session.headers
+        )
+        assert wrong.status_code == 403
+        assert wrong.json()["reason"]["code"] == "wrong_password"
+        assert "lekto_oidc" not in wrong.headers.get("set-cookie", "")  # no flow begun
+        missing = await session.client.post(f"{OIDC}/link", json={}, headers=session.headers)
+        assert missing.status_code == 422
+
+
 async def test_without_a_provider(api: Api) -> None:
     assert (await api.client.get(OIDC)).json() == {"enabled": False, "display_name": None}
     assert (await api.client.get(f"{OIDC}/login")).status_code == 404
     user = await api.user()
     async with api.sign_in(user) as session:
-        response = await session.client.post(f"{OIDC}/link", headers=session.headers)
+        response = await session.client.post(
+            f"{OIDC}/link", json={"password": PASSWORD}, headers=session.headers
+        )
         assert response.status_code == 404
     assert (await api.client.get(f"{PREFIX}/auth/me", headers=auth(user))).status_code == 200
 
@@ -212,7 +230,9 @@ async def test_a_failed_link_returns_to_the_settings(
     alice, bob = await api.user("alice"), await api.user("bob")
     await link(api, "sub-bob", bob.id)
     async with api.sign_in(alice) as session:
-        started = await session.client.post(f"{OIDC}/link", headers=session.headers)
+        started = await session.client.post(
+            f"{OIDC}/link", json={"password": PASSWORD}, headers=session.headers
+        )
         url = started.json()["authorization_url"]
         code = provider.consent(url, "sub-bob")
         back = await session.client.get(

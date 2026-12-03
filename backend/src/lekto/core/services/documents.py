@@ -134,7 +134,7 @@ from lekto.core.services.objects import (
 )
 from lekto.core.services.places import PLACES, Place, place_of
 from lekto.core.services.profiles import matching_persons
-from lekto.core.services.relating import queue_relate, relates_by
+from lekto.core.services.relating import queue_relate, relates_between
 from lekto.core.services.rules.changes import ChangeRules
 from lekto.core.services.rules.running import Prepared, RuleRun
 from lekto.core.services.tasks.settling import cancel_tasks
@@ -1282,7 +1282,8 @@ class DocumentService:
             access = document_access(user, document, space)
             if not dry_run:
                 await _save(uow, document)
-                if relates_by(changed):  # what its relations rest on changed
+                # What its relations rest on changed, by the person or by the rules.
+                if relates_between(before, document):
                     await queue_relate(uow, document.id, now)
                 await uow.commit()
         report = access is not None and access.can_edit

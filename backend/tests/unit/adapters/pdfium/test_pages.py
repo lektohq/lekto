@@ -82,7 +82,8 @@ async def test_a_later_frame_over_the_limit_is_unprocessable(
     monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 20_000)  # page two is over it
     target = tmp_path / "pages"
     target.mkdir()
-    with pytest.raises(UnprocessableDocumentError, match="cannot be read"):
+    # Beyond Pillow's limit (lowered here): too large, as beyond Lekto's (XB-03).
+    with pytest.raises(UnprocessableDocumentError, match="megapixels"):
         await PdfiumPageRenderer().render_pages(source, media_type=media_types.TIFF, target=target)
 
 
