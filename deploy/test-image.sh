@@ -9,8 +9,10 @@
 # Lekto processes (PUID/PGID, never root), the web UI below
 # /ui (files, page fallback, cache headers, the API's paths untouched), LEKTO_ROLE, a PDF
 # through OCR and parsing up to its lane (no language model: classification is uncertain, so
-# the lane is yellow), a mail set as PDF (WeasyPrint) and parsed, invalid configuration and a
-# clean `docker stop`. The containers start side by side at the beginning, so that their waits
+# the lane is yellow), a mail set as PDF (WeasyPrint) and parsed, the secrets nowhere in the
+# container's configuration, the modes of what Lekto writes to /data, a `docker stop` in the
+# middle of the processing (the document goes on after the start), health `degraded` without the
+# search, invalid configuration and a clean `docker stop`. The containers start side by side at the beginning, so that their waits
 # (migration, health) overlap; the checks follow one after another. Needs docker, curl and
 # python3 on the host; takes one to two minutes. No language model, no other service.
 set -euo pipefail
@@ -18,6 +20,7 @@ set -euo pipefail
 image=${1:?usage: test-image.sh IMAGE}
 here=$(cd "$(dirname "$0")" && pwd)
 sample=$here/../backend/tests/samples/text.pdf
+scan=$here/../backend/tests/samples/scan.pdf
 mail=$here/../backend/tests/samples/mail.eml
 prefix=lekto-test-$$
 work=$(mktemp -d)
@@ -132,6 +135,8 @@ start all
 start api "LEKTO_ROLE= API " "LEKTO_API_PORT= 8000"
 start waiter LEKTO_ROLE=worker
 VOLUME=$prefix-shared start worker LEKTO_ROLE=worker
+# A search index nobody answers for: the API works without it, its health says `degraded`.
+start degraded LEKTO_ROLE=api LEKTO_MEILISEARCH_URL=http://127.0.0.1:9 LEKTO_MEILISEARCH_TIMEOUT=2
 # invalid NAME DOCKER-RUN-ARGUMENTS...: a container whose configuration is refused.
 invalid() {
   local name=$prefix-$1
@@ -181,6 +186,18 @@ check "the secret key does not show in the logs" \
   test "$(logs all | grep -cF -f "$work/secret_key")" -eq 0
 check "the admin password does not show in the logs" \
   test "$(logs all | grep -cF -f "$work/admin_password")" -eq 0
+# A secret from a file stays in the file: not in what Docker keeps of the container, nor in the
+# environment s6-overlay hands its services (init-lekto resolves the settings, it must not
+# write them there).
+inspected=$(docker inspect "$prefix-all")
+environment=$(docker exec "$prefix-all" sh -c 'cat /run/s6/container_environment/*')
+check "both name the secret's file" \
+  bash -c "grep -q LEKTO_SECRET_KEY_FILE <<<\"\$1\" && grep -q /run/secrets/secret_key <<<\"\$2\"" _ "$inspected" "$environment"
+for name in secret_key admin_password; do
+  check "the $name is not in \`docker inspect\`" bash -c "! grep -qF -f $work/$name <<<\"\$1\"" _ "$inspected"
+  check "the $name is not in /run/s6/container_environment" \
+    bash -c "! grep -qF -f $work/$name <<<\"\$1\"" _ "$environment"
+done
 check "\`lekto-run lekto\` runs the commands of the composition root as the same user" \
   docker exec "$prefix-all" lekto-run lekto check-schema
 # As root (`docker exec` without `lekto-run`), what lekto wrote would belong to root.
@@ -247,6 +264,31 @@ outcomes = json.loads(sys.argv[1])
 sys.exit(0 if all(outcomes.get(node) == 'ok' for node in ('ocr', 'pages', 'parse')) else 1)" "$outcomes"
 fi
 
+step "what Lekto wrote to /data"
+check "everything in /data belongs to $uid:$gid" \
+  test "$(docker exec "$prefix-all" find /data ! -user $uid -o ! -group $gid | wc -l)" -eq 0
+check "nothing in /data is writable for others" \
+  test "$(docker exec "$prefix-all" find /data ! -type l -perm /002 | wc -l)" -eq 0
+check "the originals are files, not executable" \
+  test "$(docker exec "$prefix-all" find /data/objects -type f -perm /111 | wc -l)" -eq 0
+
+step "docker stop in the middle of the processing, the document goes on after the start"
+id=$(curl -fsS -b "$jar" -H "X-CSRF-Token: $token" -F "file=@$scan" "$(url all)/documents" \
+  | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
+running() { document | python3 -c 'import json, sys; sys.exit(0 if any(n["outcome"] or n.get("started_at") for n in json.load(sys.stdin)["processing"]["nodes"]) else 1)'; }
+wait_for 60 "the processing starts" running || true
+check "stopped before the document had its lane" test -z "$(lane)"
+started=$SECONDS
+docker stop "$prefix-all" >/dev/null
+elapsed=$((SECONDS - started))
+check "exit code 0 (not 137)" test "$(docker inspect --format '{{.State.ExitCode}}' "$prefix-all")" -eq 0
+check "stopped in ${elapsed}s (under 30 s while processing)" test "$elapsed" -lt 30
+docker start "$prefix-all" >/dev/null
+wait_for 180 "healthy again" healthy all || logs all
+if wait_for 300 "the interrupted document reaches a lane" has_lane; then
+  check "the interrupted document has a lane: $(lane)" has_lane
+fi
+
 step "docker stop: orderly, no kill"
 started=$SECONDS
 docker stop "$prefix-all" >/dev/null
@@ -264,6 +306,11 @@ check "svc-worker stays down" bash -c "docker exec $prefix-api s6-svstat /run/se
 check "svc-worker is left out of the bundle, never started" \
   bash -c "docker logs $prefix-api 2>&1 | grep -q 'svc-worker is not started with LEKTO_ROLE=api' && ! docker logs $prefix-api 2>&1 | grep -q 'svc-worker: not started'"
 check "no s6-ftrigrd error in the log" bash -c "! docker logs $prefix-api 2>&1 | grep -q 's6-ftrigrd'"
+
+step "without the search: health degraded, the container healthy"
+wait_for 180 "healthy" healthy degraded || logs degraded
+check "/health answers 200 with status degraded" \
+  bash -c "curl -fsS $(url degraded)/health | grep -q '\"status\":\"degraded\"'"
 
 step "role worker: the API container has migrated, the worker starts"
 wait_for 180 "the worker container becomes healthy" healthy worker || logs worker
