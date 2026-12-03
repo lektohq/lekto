@@ -36,6 +36,8 @@
 	type Relations = components['schemas']['RelationsOut'];
 	type Related = components['schemas']['RelatedOut'];
 	const IDENTIFIER_OR_NUMBER: readonly string[] = [...IDENTIFIER_KINDS, ...NUMBER_KINDS];
+	/** The sources of Lekto's relations that rest on a number both documents show. */
+	const NUMBERED: readonly string[] = ['fact', 'target', 'thread'];
 
 	// The relations of the document (#145): the older documents it refers to, the newer ones
 	// that refer to it, and Lekto's suggestions, each with what Lekto had as evidence. Who edits
@@ -151,7 +153,7 @@
 		const ids = older === false ? [other, documentId] : [documentId, other];
 		const found = item.evidence as Record<string, unknown>;
 		const kind = found.fact_kind;
-		const shared = (found.kind === 'fact' || found.kind === 'target') && typeof kind === 'string';
+		const shared = NUMBERED.includes(String(found.kind)) && typeof kind === 'string';
 		let source: BeamSource | undefined;
 		if (shared && IDENTIFIER_OR_NUMBER.includes(kind) && found.value) {
 			try {
@@ -171,7 +173,8 @@
 	function evidence(item: Related): string {
 		if (item.origin === 'person') return m.relations_by_person();
 		const found = item.evidence as Record<string, unknown>;
-		if (found.kind === 'fact' && typeof found.fact_kind === 'string') {
+		// A number one refers to, or that both carry as one matter's (`thread`).
+		if ((found.kind === 'fact' || found.kind === 'thread') && typeof found.fact_kind === 'string') {
 			return m.relations_evidence_fact({
 				kind: labelOfKind(found.fact_kind),
 				value: String(found.value ?? '')

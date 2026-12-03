@@ -32,6 +32,7 @@ class EvidenceKind(StrEnum):
     TARGET = "target"  # both are about the same contract, policy, meter or account
     PERIOD = "period"  # both cover the same period of a field
     LETTER_DATE = "letter_date"  # one answers the other's letter of that day
+    THREAD = "thread"  # both carry the file reference, claim or ticket number of one matter
 
 
 class RelationOrigin(StrEnum):
@@ -77,16 +78,19 @@ class Relation:
         return self.older if document == self.newer else self.newer
 
 
+def age(item: tuple[DocumentId, date | None, datetime]) -> tuple[date, datetime, str]:
+    """Where a document (its id, document date and when it came in) stands in time: by the
+    document date, else the day it came in; then when it came in and its id, so that no two
+    stand at the same place."""
+    id, dated, came = item
+    return (dated or came.date(), came, str(id))
+
+
 def ordered(
     first: tuple[DocumentId, date | None, datetime],
     second: tuple[DocumentId, date | None, datetime],
 ) -> tuple[DocumentId, DocumentId]:
     """Which of two documents (each with its document date and when it came in) is the newer
-    and which the older: by the document date, else when they came in; the newer first."""
-
-    def when(item: tuple[DocumentId, date | None, datetime]) -> tuple[date, datetime, str]:
-        _, dated, came = item
-        return (dated or came.date(), came, str(item[0]))
-
-    newer, older = sorted((first, second), key=when, reverse=True)
+    and which the older (`age`); the newer first."""
+    newer, older = sorted((first, second), key=age, reverse=True)
     return newer[0], older[0]

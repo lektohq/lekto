@@ -11,10 +11,14 @@ and the newer ones already there that refer to it, from what both show.
   correction of the original.
 - The day of a letter it answers (`Ihr Schreiben vom 18.06.2026`, `letter_date`) as the document
   date of a document of the same contact, and the other way round.
+- A file reference, claim or ticket number (role `thread`) the same contact's documents share:
+  each relates to the oldest of them, which starts the matter (`_threads`).
 
 A source that finds exactly one document of the same contact sets the relation; several, or a
-document without a contact, give suggestions; a document of another contact is none. A relation
-never makes a document yellow. A pair a person decided, or Lekto related before, stays as it is:
+document without a contact, give suggestions; a document of another contact is none, but for
+a number it refers to that only one document anywhere carries as its own (a debt collector's
+reminder of another contact's invoice): a suggestion. A relation never makes a document
+yellow. A pair a person decided, or Lekto related before, stays as it is:
 only a suggestion of Lekto's becomes set when a source is sure now. Relations go from the newer
 to the older document, whichever of the two came in first."""
 
@@ -46,6 +50,7 @@ from lekto.core.domain.relations import (
     Relation,
     RelationOrigin,
     RelationState,
+    age,
     ordered,
 )
 from lekto.core.ports.repository import DocumentFilter
@@ -82,6 +87,14 @@ OWN_KINDS: frozenset[IdentifierKind] = frozenset(
 )
 """The numbers that mark a document itself: invoice, credit note, order number."""
 
+THREAD_DIGITS = 4
+"""The fewest digits a file reference, claim or ticket number needs to join a matter: a
+clerk's initials as "our reference" (`SD-H/kr`) join every letter they sign."""
+
+ACROSS_LENGTH = 6
+"""The fewest characters a number another contact's document carries as its own needs to be
+suggested across contacts: `1001` is many senders' first invoice, `RE-2026-04711` one."""
+
 
 @dataclass(frozen=True)
 class Found:
@@ -104,6 +117,7 @@ async def recognise(uow: UnitOfWork, document: Document) -> list[Found]:
         *await _targets(uow, document, kept, targets),
         *await _periods(uow, document, kept),
         *await _letters(uow, document, kept),
+        *await _threads(uow, document, kept),
         *await _mail(uow, document),
     ]:
         known = found.get(item.other.id)
@@ -146,11 +160,19 @@ async def _mail(uow: UnitOfWork, document: Document) -> list[Found]:
 
 @dataclass(frozen=True)
 class Relating:
-    """What `relate` changed: the relations made or made sure, and those of Lekto's no person
-    decided that no source finds any more (a contact corrected since, a fact rejected)."""
+    """What `relate` changed: the relations made or made sure, those of Lekto's no person
+    decided that no source finds any more (a contact corrected since, a fact rejected), and
+    such relations between two other documents of a matter the document now starts
+    (`_restarted`)."""
 
     made: tuple[Relation, ...]
     dropped: tuple[Relation, ...]
+    restarted: tuple[Relation, ...] = ()
+
+    @property
+    def changed(self) -> list[Relation]:
+        """Every relation made, made sure or gone: each tells both its documents."""
+        return [*self.made, *self.dropped, *self.restarted]
 
 
 async def relate(uow: UnitOfWork, document: Document, now: datetime) -> Relating:
@@ -175,6 +197,10 @@ async def relate(uow: UnitOfWork, document: Document, now: datetime) -> Relating
         ):
             await uow.document_relations.remove(relation.newer, relation.older)
             dropped.append(relation)
+            if relation.evidence.get("kind") == EvidenceKind.THREAD:
+                # The document no longer starts the matter (its date, contact or number
+                # corrected): the other relates to the one that does now.
+                await queue_relate(uow, other, now)
     made: list[Relation] = []
     for item in found:
         known = await find_pair(uow, document.id, item.other.id)
@@ -202,7 +228,32 @@ async def relate(uow: UnitOfWork, document: Document, now: datetime) -> Relating
         )
         await uow.document_relations.put(relation)
         made.append(relation)
-    return Relating(tuple(made), tuple(dropped))
+    restarted = await _restarted(uow, document)
+    return Relating(tuple(made), tuple(dropped), tuple(restarted))
+
+
+async def _restarted(uow: UnitOfWork, document: Document) -> list[Relation]:
+    """Drop what `document` makes stale when it starts a matter that had begun later: the
+    relations of the matter's other documents to the one that was the oldest before, unless a
+    source of either end still finds them."""
+    dropped: list[Relation] = []
+    for item in await _threads(uow, document, await _kept(uow, document)):
+        if _older(item.other, document):
+            continue
+        for relation in await uow.document_relations.of_document(item.other.id):
+            other = relation.other(item.other.id)
+            if (
+                other != document.id
+                and relation.origin is RelationOrigin.LEKTO
+                and relation.decided_at is None
+                and relation.state is not RelationState.REJECTED
+                and relation.evidence.get("kind") == EvidenceKind.THREAD
+                and not await _finds(uow, item.other.id, other)
+                and not await _finds(uow, other, item.other.id)
+            ):
+                await uow.document_relations.remove(relation.newer, relation.older)
+                dropped.append(relation)
+    return dropped
 
 
 def relates_between(before: Document, after: Document) -> bool:
@@ -239,7 +290,7 @@ class RelateResult:
     async def apply(self, uow: UnitOfWork, document: Document, now: datetime) -> NodeResult:
         await uow.lock(RELATIONS_LOCK)
         related = await relate(uow, document, now)
-        await uow.outbox.add(relation_events([*related.made, *related.dropped], now))
+        await uow.outbox.add(relation_events(related.changed, now))
         output: JsonObject = {RELATED: [relation_json(item, document.id) for item in related.made]}
         if related.dropped:
             output[RELATED_DROPPED] = [relation_json(item, document.id) for item in related.dropped]
@@ -342,6 +393,11 @@ async def _numbers(
             ]
             alone = len(_of_contact(owners, document)) == 1
             found += [Found(item, _sure(_fits(document, item), alone), evidence) for item in owners]
+            found += [
+                Found(item, RelationState.SUGGESTED, evidence)
+                for item in await _only_owner(uow, document, fact)
+                if _fits(document, item) is False
+            ]
         elif fact.role is FactRole.OWN:
             owners = await _with_fact(uow, document, fact.kind, fact.value, FactRole.OWN)
             alone = len(_of_contact(owners, document)) == 1
@@ -349,7 +405,33 @@ async def _numbers(
                 fit = _fits(document, item)
                 if item.id != document.id and fit is not False:
                     found.append(Found(item, _sure(fit, alone), evidence))
+            if [item.id for item in await _only_owner(uow, document, fact)] == [document.id]:
+                found += [
+                    Found(item, RelationState.SUGGESTED, evidence)
+                    for item in await _anywhere(uow, fact.kind, fact.value, FactRole.REFERS, LIMIT)
+                    if _fits(document, item) is False
+                ]
     return found
+
+
+async def _anywhere(
+    uow: UnitOfWork, kind: IdentifierKind, value: str, role: FactRole, limit: int
+) -> list[Document]:
+    """The documents of any contact with the fact in `role`."""
+    return await uow.documents.query(
+        DocumentFilter(facts=(FactCriterion(kind=kind, value=value, role=role),)), limit=limit
+    )
+
+
+async def _only_owner(uow: UnitOfWork, document: Document, fact: DocumentFact) -> list[Document]:
+    """The one document anywhere that carries the number of `fact` as its own, if only one
+    does and the number is long enough to tell (`ACROSS_LENGTH`), and only for a document with a
+    contact: a debt collector's reminder and the invoice of another contact it is about, the
+    one way and the other. Without a contact, `document` looks at every contact anyway."""
+    if document.contact_id is None or len(fact.value) < ACROSS_LENGTH:
+        return []
+    owners = await _anywhere(uow, fact.kind, fact.value, FactRole.OWN, 2)
+    return owners if len(owners) == 1 else []
 
 
 async def _targets(
@@ -465,6 +547,46 @@ async def _periods(
         state = RelationState.SET if len(same) == 1 else RelationState.SUGGESTED
         found += [Found(item, state, evidence) for item in same]
     return found
+
+
+async def _threads(
+    uow: UnitOfWork, document: Document, kept: Sequence[DocumentFact]
+) -> list[Found]:
+    """A file reference, claim or ticket number (role `thread`) the same contact's documents
+    share: each relates to the oldest of them, which starts the matter (a star, not each with
+    each: ten letters of one claim are nine relations). The oldest finds the others; one older
+    still starts it anew (`_restarted`)."""
+    found: list[Found] = []
+    for fact in kept:
+        if fact.role is not FactRole.THREAD or sum(c.isdigit() for c in fact.value) < THREAD_DIGITS:
+            continue
+        evidence: JsonObject = {
+            "kind": EvidenceKind.THREAD.value,
+            "fact_kind": fact.kind.value,
+            "value": fact.shown,
+        }
+        shared = await _with_fact(uow, document, fact.kind, fact.value, FactRole.THREAD)
+        others = [
+            item for item in shared if item.id != document.id and _fits(document, item) is not False
+        ]
+        # As many as the limit: no matter (and the oldest beyond it unknown).
+        if not others or len(shared) >= LIMIT:
+            continue
+        first = min(others, key=_age)
+        if _older(document, first):
+            found += [Found(item, _sure(_fits(document, item), True), evidence) for item in others]
+        else:
+            found.append(Found(first, _sure(_fits(document, first), True), evidence))
+    return found
+
+
+def _age(document: Document) -> tuple[date, datetime, str]:
+    return age((document.id, document.document_date, document.created_at))
+
+
+def _older(document: Document, other: Document) -> bool:
+    """Whether `document` stands before `other` in time, as relations point (`age`)."""
+    return _age(document) < _age(other)
 
 
 async def _letters(
