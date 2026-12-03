@@ -64,6 +64,9 @@ test('a webhook is created, tested, changed and deleted', async ({ page }) => {
 	const value = page.getByLabel('Header value');
 	await expect(value).toHaveAttribute('aria-invalid', 'true');
 	await create.click();
+	// Only this click moves the focus from the header's name to the value it misses (the first
+	// marked field); the message and the address below were so before it already.
+	await expect(value).toBeFocused();
 	await expect(page.getByText('Please check the marked fields.')).toBeVisible();
 	await expect(page).toHaveURL(/\/ui\/webhooks\/new$/);
 	await value.fill('Bearer t0ken');
