@@ -777,6 +777,9 @@ SENDS_REFUSED = "sends_refused"
 CHANGES_UNFIT = "changes_unfit"
 """Key of why the change of the rules of a space did not apply (it does not fit), in the log
 entry's output of the node `apply_rules`."""
+BACK_AND_FORTH = "back_and_forth"
+"""Key of why the chain of moves stopped (`back_and_forth`), in the log entry's output of the
+node `apply_rules`: only reported, after a person decided."""
 
 
 async def deliverable(

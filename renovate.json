@@ -226,6 +226,16 @@
       "matchStrings": [
         "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\s*[A-Za-z_-]+: \"(?<currentValue>[^\"]+)\""
       ]
+    },
+    {
+      "description": "Tools the audit fetches with uvx (`.devcontainer/audit.sh`): the value after a `# renovate:` comment line",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/(^|/)\\.devcontainer/audit\\.sh$/"
+      ],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n[A-Z_]+=(?<currentValue>\\S+)"
+      ]
     }
   ]
 }

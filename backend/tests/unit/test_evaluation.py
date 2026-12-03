@@ -78,12 +78,13 @@ def test_the_fixed_answers_give_the_expected_lanes(fake_run: tuple[Evaluation, s
     assert "Holders (trained): 11 of 11 numbers with the holder expected." in text
 
 
-def test_the_labels_are_recorded_and_counted_but_enforce_nothing(
+def test_the_labels_are_recorded_counted_and_enforced(
     fake_run: tuple[Evaluation, str],
 ) -> None:
     """The cases of issue #55: the wrong line of a pay slip and a total far below a monthly
     label are apart from their labels, the values of an invoice's columns beside them. The
-    wrong values pass every other check (the cases are yellow for a missing field alone)."""
+    wrong values pass every other check; apart from their labels they are only suggested
+    (step 2)."""
     evaluation, text = fake_run
     cold = {result.case.name: result for result in evaluation.results if result.run is Run.COLD}
     assert label_outcomes(cold["43-lohnabrechnung-falsche-zeile"])["Bruttolohn"] is (
@@ -99,7 +100,9 @@ def test_the_labels_are_recorded_and_counted_but_enforce_nothing(
         ("43-lohnabrechnung-falsche-zeile", "Bruttolohn"),
         ("45-versicherung-jahresbeitrag", "Beitrag"),
     ):
-        assert cold[name].checks[field].ok, name  # step 1 records, step 2 enforces
+        check = cold[name].checks[field]
+        assert not check.ok, name
+        assert [reason.code.value for reason in check.reasons] == ["label_apart"], name
         assert cold[name].lane is Lane.YELLOW
     assert cold["44-rechnung-spalten"].lane is Lane.GREEN
     assert "## Labels (cold)" in text and "## Labels (trained)" in text

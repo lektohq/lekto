@@ -628,6 +628,10 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
             if row.version.document_id == id:
                 self._uow._write(DOCUMENT_VERSIONS, row.id, _REMOVED)
 
+    async def find_many(self, ids: Collection[DocumentId]) -> dict[DocumentId, Document]:
+        wanted = set(ids)
+        return {row.id: _copy(row) for row in self._all() if row.id in wanted}
+
     async def find_by_sha256(self, sha256: Sha256) -> Document | None:
         return next((_copy(row) for row in self._all() if row.sha256 == sha256), None)
 

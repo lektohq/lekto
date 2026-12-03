@@ -87,6 +87,7 @@ class ReasonCode(StrEnum):
     LINK_NOT_IN_TEXT = "link_not_in_text"
     TEXT_NOT_IN_TEXT = "text_not_in_text"
     VALUE_READ_UNSURE = "value_read_unsure"
+    LABEL_APART = "label_apart"
     PAGE_POORLY_READ = "page_poorly_read"
     PAGE_POORLY_READ_CONTENT = "page_poorly_read_content"
     SURROUNDINGS_POORLY_READ = "surroundings_poorly_read"
@@ -513,7 +514,9 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.SPACE_STAYS_FOR_NAMED: (
         "stays: the space the signals name leaves out someone it names"
     ),
-    ReasonCode.SPACE_SHOWS_MORE: "suggests another space, which shows it to more people",
+    ReasonCode.SPACE_SHOWS_MORE: (
+        "suggests another space, which shows it to more people or more of it"
+    ),
     ReasonCode.SPACE_HAND_OVER: "suggests handing it over into another user's personal space",
     ReasonCode.SPACE_UPLOADER_UNSEEN: "suggests a space its uploader does not see",
     ReasonCode.SPACE_OTHER: "suggests another space",
@@ -546,6 +549,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.LINK_NOT_IN_TEXT: "the link does not appear in the text",
     ReasonCode.TEXT_NOT_IN_TEXT: "the text does not appear in the text",
     ReasonCode.VALUE_READ_UNSURE: "the value was read unsure ({unsure:number}%)",
+    ReasonCode.LABEL_APART: "the value does not stand by its label '{label}'",
     ReasonCode.PAGE_POORLY_READ: (
         "page {page:number} was poorly read ({share:percent} of its words unsure)"
     ),
@@ -588,12 +592,12 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.SPACE_NO_RIGHT_ANY_MORE: "no right to file into space '{space}' (any more)",
     ReasonCode.SPACE_NO_RIGHT: "you have no right to file into space '{space}'",
     ReasonCode.SPACE_WIDENS_UNCONFIRMED: (
-        "files into the space '{space}', which more people see, with an unconfirmed "
-        "{fields:fields}; not accepted"
+        "files into the space '{space}', where more people see it or more of it, with an "
+        "unconfirmed {fields:fields}; not accepted"
     ),
     ReasonCode.SPACE_WIDENS_NEEDS_CONFIRMED: (
-        "files into the space '{space}', which more people see, only with a confirmed "
-        "{fields:fields}"
+        "files into the space '{space}', where more people see it or more of it, only with a "
+        "confirmed {fields:fields}"
     ),
     ReasonCode.REVIEW_ON_ARRIVAL_ONLY: "reviews are forced on arrival only",
     ReasonCode.REVIEW_CONFIRMED: "a person confirmed the review",

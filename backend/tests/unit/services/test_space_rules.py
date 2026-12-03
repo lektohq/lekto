@@ -1,8 +1,10 @@
 """The rules of the spaces a document enters: on arrival in the pipeline, after a person's
 move, after a rule applied to existing documents; each space at most once in a chain."""
 
+from typing import Any
+
 from lekto.core.domain.documents import DocumentChanges
-from lekto.core.domain.pipeline import RULES, RULES_CHANGE, Lane, Node
+from lekto.core.domain.pipeline import RULES, RULES_CHANGE, Lane, Node, Outcome
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import (
     Condition,
@@ -182,7 +184,9 @@ async def test_a_chain_keeps_values_set_on_unconfirmed_values_unconfirmed(world:
 
 async def test_the_loop_guard_remembers_the_chain_across_a_click(world: World) -> None:
     """Personal → Archiv by itself, Archiv → Haushalt waits for a click (an unconfirmed
-    contact), Haushalt → Personal: after the click the chain still stops at going back."""
+    contact), Haushalt → Personal: after the click the chain still stops at going back, and,
+    the person having decided, that is only reported: the document stays and turns green
+    (as SC-11; Tobi 03.12.2026)."""
     rules = await rule_world(world)
     john, _, shared = await household(rules)
     archive = await world.spaces.create(Actor(john.id), "Archiv")
@@ -208,9 +212,30 @@ async def test_the_loop_guard_remembers_the_chain_across_a_click(world: World) -
     assert after.space_id == shared.id  # not back home: it was there in this chain
     entries = await rules.rule_entries(document, RULES)
     assert entries[-1].result.input["chain"] == [str(home.id)]  # before the archive
-    assert "rules move it back and forth: john → Archiv → Haushalt → john" in (
-        entries[-1].result.reason or ""
-    )
+    assert entries[-1].result.outcome is Outcome.OK
+    loops: Any = entries[-1].result.output["back_and_forth"]
+    assert [loop["code"] for loop in loops] == ["rules_back_and_forth"]
+    assert after.lane is Lane.GREEN
+
+
+async def test_a_chain_back_and_forth_ends_when_the_person_confirms(world: World) -> None:
+    # Before, every confirming ran the rules again and left it yellow again (audit, SC).
+    rules = await rule_world(world)
+    john, _, shared = await household(rules)
+    home = await world.personal_space(john)
+    await rules.personal_rule(john, files_into(shared))
+    await rules.space_rule(john, shared.id, files_into(home, "Back"))
+    document = await rules.arrive(john)
+    assert (document.space_id, document.lane) == (shared.id, Lane.YELLOW)
+
+    pipeline = rules.pipeline()
+    await pipeline.confirm(Actor(john.id), document.id, DocumentChanges())
+    await world.drain(pipeline)
+    after = await rules.stored(document)
+    assert (after.space_id, after.lane) == (shared.id, Lane.GREEN)  # the space John saw
+    entry = (await rules.rule_entries(document, RULES))[-1]
+    loops: Any = entry.result.output["back_and_forth"]
+    assert [loop["code"] for loop in loops] == ["rules_back_and_forth"]
 
 
 async def test_change_rules_that_file_it_run_the_target_s_rules(world: World) -> None:

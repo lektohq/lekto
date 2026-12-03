@@ -49,8 +49,11 @@ from tests.unit.services.rules_support import FakeMatcher, files_into
 from tests.unit.services.support import World
 
 
-async def household(world: World, *, erika_reads_john: bool = False) -> tuple[User, User, Space]:
-    """John and Erika edit "Haushalt"; Erika described her personal space (only for her)."""
+async def household(
+    world: World, *, erika_in_john: SpaceRole | None = None
+) -> tuple[User, User, Space]:
+    """John and Erika edit "Haushalt"; Erika described her personal space (only for her) and
+    has the role `erika_in_john` in John's."""
     john, erika = await world.user("john"), await world.user("erika")
     shared = builders.space(john, "Haushalt", editors=[erika])
     shared.describe("Wohnung, Nebenkosten, Versorger")
@@ -59,9 +62,9 @@ async def household(world: World, *, erika_reads_john: bool = False) -> tuple[Us
         erikas = await uow.spaces.get_personal(erika.id)
         erikas.describe("Erikas Arbeit")
         await uow.spaces.update(erikas)
-        if erika_reads_john:
+        if erika_in_john is not None:
             home = await uow.spaces.get_personal(john.id)
-            home.set_member(erika.id, SpaceRole.READ)
+            home.set_member(erika.id, erika_in_john)
             await uow.spaces.update(home)
         await uow.commit()
     return john, erika, shared
@@ -170,16 +173,16 @@ async def test_a_wider_space_is_suggested_and_the_document_stays(world: World) -
     check = space_check(result)
     assert check.outcome is Outcome.UNCERTAIN
     assert check.suggestion == str(shared.id)
-    assert check.reason == "suggests another space, which shows it to more people"
+    assert check.reason == "suggests another space, which shows it to more people or more of it"
     named_by_kind(check)
     assert result.space is None
     assert result.result.outcome is Outcome.UNCERTAIN
 
 
 async def test_a_space_that_shows_it_to_no_one_new_is_moved_to(world: World) -> None:
-    """Erika reads John's personal space already: Haushalt shows it to no one new."""
+    """Erika edits John's personal space already: Haushalt shows it to no one new."""
     await seed(world)
-    john, _, shared = await household(world, erika_reads_john=True)
+    john, _, shared = await household(world, erika_in_john=SpaceRole.EDIT)
     document = await johns_invoice(world, john)
     result = await judge(world, document, model(proposal(space="s2")))
     assert isinstance(result, MetadataResult)
@@ -190,6 +193,20 @@ async def test_a_space_that_shows_it_to_no_one_new_is_moved_to(world: World) -> 
         await result.apply(uow, stored, builders.NOW)
     assert stored.space_id == shared.id
     assert stored.space_confirmed_at is None  # the pipeline placed it
+
+
+async def test_a_space_where_a_reader_would_edit_is_only_suggested(world: World) -> None:
+    """Erika only reads John's personal space, the green documents; in Haushalt she would see
+    this one before it is confirmed (Tobi, 03.12.2026)."""
+    await seed(world)
+    john, _, shared = await household(world, erika_in_john=SpaceRole.READ)
+    document = await johns_invoice(world, john)
+    result = await judge(world, document, model(proposal(space="s2")))
+    assert isinstance(result, MetadataResult)
+    check = space_check(result)
+    assert (check.outcome, check.suggestion) == (Outcome.UNCERTAIN, str(shared.id))
+    assert [reason.code.value for reason in check.reasons] == ["space_shows_more"]
+    assert result.space is None
 
 
 async def test_a_space_a_person_decided_is_left(world: World) -> None:

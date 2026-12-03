@@ -112,8 +112,14 @@ class Space:
 
     def widens(self, target: Space) -> bool:
         """Whether moving a document from this space into `target` shows it to someone who
-        cannot read it here: `target` has a member this space lacks."""
-        return any(user not in self.members for user in target.members)
+        cannot read it here, or more of it: `target` has a member this space lacks, or one who
+        only reads here (green documents) and edits there (every document, in every lane; Tobi
+        03.12.2026, `.knowledge/open/spaces-persons-limits.md`)."""
+        for user, role in target.members.items():
+            here = self.members.get(user)
+            if here is None or (role.can_edit and not here.can_edit):
+                return True
+        return False
 
     def _check_members(self, members: Mapping[UserId, SpaceRole]) -> None:
         if self.personal_of is not None:

@@ -116,7 +116,7 @@ describe('a reason in the user language', () => {
 			fields: ['contact', 'document_type']
 		});
 		expect(reasonText(widens, { field: (name) => ({ contact: 'Kontakt' })[name] ?? name })).toBe(
-			'legt nur mit bestätigtem Kontakt und document_type in den Space „Familie“ ab, den mehr Personen sehen'
+			'legt nur mit bestätigtem Kontakt und document_type in den Space „Familie“ ab, in dem es mehr Personen oder mehr davon sehen'
 		);
 		expect(reasonText(reason('amount_not_in_text', {}, { subject: 'Betrag', rule: 'Strom' }))).toBe(
 			'Regel „Strom“: „Betrag“: der Betrag steht nicht im Text'

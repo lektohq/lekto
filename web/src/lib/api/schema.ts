@@ -9770,6 +9770,7 @@ export interface components {
 			| 'link_not_in_text'
 			| 'text_not_in_text'
 			| 'value_read_unsure'
+			| 'label_apart'
 			| 'page_poorly_read'
 			| 'page_poorly_read_content'
 			| 'surroundings_poorly_read'

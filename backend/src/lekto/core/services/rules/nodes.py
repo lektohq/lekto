@@ -33,6 +33,7 @@ from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import field_definitions
 from lekto.core.services.inbox import MODEL_NODES, latest_entries
 from lekto.core.services.rules.running import (
+    BACK_AND_FORTH,
     CHANGES_UNFIT,
     SENDS,
     SENDS_REFUSED,
@@ -62,7 +63,7 @@ class ApplyRulesNode:
     If they file the document into another space, that space's rules run next on it, and so
     on: each space a document enters runs its rules, each at most once in the chain; rules
     that would file it back into a space it was in stop the chain, uncertain ("rules move it
-    back and forth").
+    back and forth"); after a person decided that is only reported.
 
     The text is loaded and the patterns of every rule the chain may meet run here, outside any
     transaction; the rules are evaluated and applied when the result is stored, on the state
@@ -234,7 +235,15 @@ class RulesResult:
             reasons += run.reviews
             target = run.plan.space
             if target is not None and target != document.space_id and target in visited:
-                reasons.append(await looped(uow, visited, target))
+                loop = await looped(uow, visited, target)
+                # Confirming runs the rules again, and they move it back and forth again: after
+                # a person decided it is only reported and the document stays where the chain
+                # stopped, the space the person saw; else it never leaves the inbox (as SC-11;
+                # Tobi 03.12.2026, `.knowledge/open/audit-leftovers.md`, question 3).
+                if document.processing.decided:
+                    output[BACK_AND_FORTH] = reasons_to_json([loop])
+                else:
+                    reasons.append(loop)
                 problem = await apply_plan(
                     uow, document, replace(run.plan, space=None), definitions, now, arrive=not probe
                 )

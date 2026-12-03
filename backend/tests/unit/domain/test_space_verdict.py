@@ -44,7 +44,7 @@ def test_two_signals_that_name_a_wider_space_suggest_it_without_naming_anyone() 
     assert check.suggestion == str(HOUSEHOLD)
     # Who reads the check may not see the space or its members: the web names them. That the
     # candidates name no one, the service shows (`test_space_suggestion.named_by_kind`).
-    assert check.reason == "suggests another space, which shows it to more people"
+    assert check.reason == "suggests another space, which shows it to more people or more of it"
     assert check.confidence < 0.9
 
 
@@ -148,7 +148,7 @@ def test_handing_over_is_a_wider_space_too() -> None:
     check = judge_space(signals, choice())
     assert check.outcome is Outcome.UNCERTAIN
     assert check.suggestion == str(ERIKAS)
-    assert check.reason == "suggests another space, which shows it to more people"
+    assert check.reason == "suggests another space, which shows it to more people or more of it"
 
 
 def test_a_hand_over_that_narrows_is_still_only_suggested() -> None:

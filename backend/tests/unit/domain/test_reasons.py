@@ -68,7 +68,8 @@ def test_the_english_text_writes_each_kind() -> None:
     assert because(
         ReasonCode.SPACE_WIDENS_NEEDS_CONFIRMED, space="Family", fields=["contact"]
     ).text == (
-        "files into the space 'Family', which more people see, only with a confirmed contact"
+        "files into the space 'Family', where more people see it or more of it, only with a "
+        "confirmed contact"
     )
 
 

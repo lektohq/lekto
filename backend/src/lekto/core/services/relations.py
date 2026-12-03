@@ -20,7 +20,7 @@ from lekto.core.domain.errors import ConflictError, NotFoundError
 from lekto.core.domain.events import DocumentUpdated
 from lekto.core.domain.first_runs import RELATIONS, Verdict
 from lekto.core.domain.identity import ViaToken
-from lekto.core.domain.ids import DocumentId, DocumentTypeId, UserId
+from lekto.core.domain.ids import DocumentId, DocumentTypeId, SpaceId, UserId
 from lekto.core.domain.permissions import can_edit_document, can_read_document
 from lekto.core.domain.reasons import Action, ReasonCode, because
 from lekto.core.domain.relations import Relation, RelationOrigin, RelationState, ordered
@@ -174,13 +174,18 @@ async def referred_types(
     refers to by a set relation (the direction as the dates are now; a suggestion does not
     count) that they may read: what the rules' condition `relation` sees. A rule tells
     nothing of a document its author may not read (one whose account is gone reads none)."""
+    relations = [
+        relation
+        for relation in await uow.document_relations.of_document(document.id)
+        if relation.state is RelationState.SET
+    ]
+    ends = await uow.documents.find_many([item.other(document.id) for item in relations])
+    spaces: dict[SpaceId, Space] = {}
     others: list[tuple[Document, Space]] = []
-    for relation in await uow.document_relations.of_document(document.id):
-        if relation.state is not RelationState.SET:
-            continue
-        other = await uow.documents.find(relation.other(document.id))
+    for relation in relations:
+        other = ends.get(relation.other(document.id))
         if other is not None and _newer(document, other) == document.id:
-            others.append((other, await uow.spaces.get(other.space_id)))
+            others.append((other, await _space(uow, spaces, other.space_id)))
     found: dict[UserId | None, tuple[DocumentTypeId | None, ...]] = {}
     for reader in readers:
         user = None if reader is None or not others else await uow.users.find(reader)
@@ -206,6 +211,13 @@ def relation_events(relations: Iterable[Relation], now: datetime) -> list[Docume
     ]
 
 
+async def _space(uow: UnitOfWork, spaces: dict[SpaceId, Space], id: SpaceId) -> Space:
+    """The space `id`, read once for all the documents in it (`spaces` keeps it)."""
+    if id not in spaces:
+        spaces[id] = await uow.spaces.get(id)
+    return spaces[id]
+
+
 async def find_pair(uow: UnitOfWork, first: DocumentId, second: DocumentId) -> Relation | None:
     """The relation between the two documents, stored in either order: it keeps the order of
     when it was made, and a document date set or changed since may have turned it."""
@@ -220,15 +232,18 @@ async def visible_relations(
     aside, the newest first."""
     found: list[Related] = []
     spaces = {space.id: space}
-    for relation in await uow.document_relations.of_document(document.id):
-        if relation.state is RelationState.REJECTED:
-            continue
-        other = await uow.documents.find(relation.other(document.id))
+    relations = [
+        relation
+        for relation in await uow.document_relations.of_document(document.id)
+        if relation.state is not RelationState.REJECTED
+    ]
+    # The other ends at once, not one query each: a contract may have a hundred invoices.
+    ends = await uow.documents.find_many([item.other(document.id) for item in relations])
+    for relation in relations:
+        other = ends.get(relation.other(document.id))
         if other is None:
             continue
-        if other.space_id not in spaces:
-            spaces[other.space_id] = await uow.spaces.get(other.space_id)
-        if not can_read_document(user, other, spaces[other.space_id]):
+        if not can_read_document(user, other, await _space(uow, spaces, other.space_id)):
             continue
         # The direction as the documents' dates are now (`find_pair`).
         newer = document if _newer(document, other) == document.id else other

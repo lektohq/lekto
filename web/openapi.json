@@ -40178,6 +40178,7 @@
           "link_not_in_text",
           "text_not_in_text",
           "value_read_unsure",
+          "label_apart",
           "page_poorly_read",
           "page_poorly_read_content",
           "surroundings_poorly_read",
@@ -46259,6 +46260,9 @@
     "text_not_in_text": {},
     "value_read_unsure": {
       "unsure": "number"
+    },
+    "label_apart": {
+      "label": "text"
     },
     "page_poorly_read": {
       "page": "number",

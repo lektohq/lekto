@@ -443,6 +443,11 @@ class DocumentPosition:
 
 
 class DocumentRepository(Repository[DocumentId, Document], Protocol):
+    async def find_many(self, ids: Collection[DocumentId]) -> dict[DocumentId, Document]:
+        """The documents of `ids` that exist, by id, read in few queries however many there
+        are (the other ends of a document's relations)."""
+        ...
+
     async def find_by_sha256(self, sha256: Sha256) -> Document | None:
         """The document with that original: every file exists once per installation."""
         ...

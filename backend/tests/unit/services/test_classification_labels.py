@@ -1,5 +1,6 @@
-"""The label beside a field's value (issue #55, step 1): checked against the words of the
-parsed text and recorded with the field's check, without changing any outcome."""
+"""The label beside a field's value (issue #55): checked against the words of the parsed text
+and recorded with the field's check; a value apart from its label is only suggested (step 2),
+the other outcomes change nothing."""
 
 import json
 from dataclasses import replace
@@ -92,11 +93,26 @@ async def test_each_value_s_label_is_checked_by_its_type(world: World) -> None:
     assert result.result.outcome is Outcome.OK
 
 
-async def test_the_label_check_changes_no_outcome(world: World) -> None:
+async def test_a_value_apart_from_its_label_is_only_suggested(world: World) -> None:
+    # The quote of the wrong line passes every other check (step 2, Tobi 03.12.2026).
+    seeded, result = await read(world, labelled(a3="Arbeitspreis"))  # the line above
+    assert result.result.outcome is Outcome.UNCERTAIN
+    checks = {check.field: check for check in checks_from_json(result.result.output["fields"])}
+    amount = checks[field_key(seeded.fields["Rechnungsbetrag"].id)]
+    assert amount.label == LabelCheck("Arbeitspreis", LabelOutcome.APART)
+    assert (amount.outcome, amount.value, amount.confidence) == (Outcome.UNCERTAIN, None, 0)
+    assert amount.suggestion == {"amount": "84.20", "currency": "EUR"}
+    assert [reason.code.value for reason in amount.reasons] == ["label_apart"]
+    assert amount.reasons[0].params["label"] == "Arbeitspreis"
+    assert seeded.fields["Rechnungsbetrag"].id not in result.changes.fields
+    others = [check for key, check in checks.items() if check is not amount]
+    assert all(check.ok for check in others)
+
+
+async def test_a_missing_label_changes_no_outcome(world: World) -> None:
     paid = {"value": True, "evidence": "Zahlbar bis 15.04.2026."}
     seeded, plain = await read(world, extraction(a1=paid))
     for given, expected in [
-        ("Arbeitspreis", LabelOutcome.APART),  # the line above, another column
         ("Endbetrag", LabelOutcome.LABEL_MISSING),
         (None, LabelOutcome.NO_LABEL),
     ]:
