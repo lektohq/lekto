@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# uv in the devcontainer, with a virtual environment of its own for each uv project here: the
+# container sets UV_PROJECT_ENVIRONMENT to the backend's (/home/vscode/.venv, outside the
+# bind-mounted workspace, see the Dockerfile), and a `uv run` in another project would install
+# its packages into the backend's. The project is the one `--project` or `--directory` names,
+# else the working directory. A UV_PROJECT_ENVIRONMENT set to anything else is kept. The real
+# binary is /usr/local/lib/uv/uv.
+set -euo pipefail
+
+real=/usr/local/lib/uv/uv
+backend=/home/vscode/.venv
+if [ "${UV_PROJECT_ENVIRONMENT:-$backend}" != "$backend" ]; then
+  exec "$real" "$@"
+fi
+
+where=.
+previous=
+for argument in "$@"; do
+  case "$previous" in --project | --directory) where=$argument ;; esac
+  case "$argument" in --project=* | --directory=*) where=${argument#*=} ;; esac
+  previous=$argument
+done
+directory=$(cd "$where" 2>/dev/null && pwd -P) || directory=$PWD
+
+case "$directory/" in
+  /workspaces/lekto/migration/*) environment=/home/vscode/.venvs/lekto-migration ;;
+  /workspaces/pylekto/*) environment=/home/vscode/.venvs/pylekto ;;
+  /workspaces/lekto-homeassistant/*) environment=/home/vscode/.venvs/lekto-homeassistant ;;
+  *) environment=$backend ;;
+esac
+UV_PROJECT_ENVIRONMENT=$environment exec "$real" "$@"

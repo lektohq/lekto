@@ -20,5 +20,7 @@ web/openapi.json
 web/playwright.config.ts
 web/test-results/
 web/playwright-report/
+# The uv of the devcontainer (stage `dev`).
+!.devcontainer/uv
 # Bytecode caches of the host.
 **/__pycache__/
