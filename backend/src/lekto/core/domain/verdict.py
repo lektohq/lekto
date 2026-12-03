@@ -82,6 +82,7 @@ from lekto.core.domain.names import best_match, match_key, mentions, related
 from lekto.core.domain.pipeline import Node, Outcome
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.sorting import sort_key
+from lekto.core.domain.spaces import shows_more
 from lekto.core.domain.tag_tree import TagTree
 from lekto.core.domain.validation import name_key
 
@@ -1051,11 +1052,14 @@ def _moving_why(
 ) -> Reason | None:
     """Why a move into `target` needs a person (None: the judge may make it): it shows the
     document to more people than those seeing it `here`, or more of it (one who only reads
-    here, green documents only, edits there: `Space.widens`), hands it over into another
+    here, green documents only, edits there: `spaces.shows_more`), hands it over into another
     user's personal space, or leaves its uploader without it."""
-    seeing = here.members if here is not None else frozenset()
-    editing = here.editors if here is not None else frozenset()
-    if target.members - seeing or (target.editors - editing) & seeing:
+    if shows_more(
+        seeing=here.members if here is not None else frozenset(),
+        editing=here.editors if here is not None else frozenset(),
+        seeing_there=target.members,
+        editing_there=target.editors,
+    ):
         return because(ReasonCode.SPACE_SHOWS_MORE)
     if target.personal_of is not None and target.personal_of != uploader:
         return _HANDING_OVER

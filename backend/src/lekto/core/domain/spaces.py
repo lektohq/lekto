@@ -1,7 +1,7 @@
 """Spaces: where documents lie, and the unit of permissions. Rights hang on spaces, never on
 documents: the members of a space read (`read`) or edit (`edit`) what lies in it."""
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Set
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
@@ -115,11 +115,12 @@ class Space:
         cannot read it here, or more of it: `target` has a member this space lacks, or one who
         only reads here (green documents) and edits there (every document, in every lane; Tobi
         03.12.2026, `.knowledge/open/spaces-persons-limits.md`)."""
-        for user, role in target.members.items():
-            here = self.members.get(user)
-            if here is None or (role.can_edit and not here.can_edit):
-                return True
-        return False
+        return shows_more(
+            seeing=frozenset(self.members),
+            editing=self.editors,
+            seeing_there=frozenset(target.members),
+            editing_there=target.editors,
+        )
 
     def _check_members(self, members: Mapping[UserId, SpaceRole]) -> None:
         if self.personal_of is not None:
@@ -127,6 +128,20 @@ class Space:
                 raise ValidationError(because(ReasonCode.PERSONAL_SPACE_EDITOR))
         elif not any(role.can_edit for role in members.values()):
             raise ValidationError(because(ReasonCode.SPACE_NEEDS_EDITOR))
+
+
+def shows_more(
+    *,
+    seeing: Set[UserId],
+    editing: Set[UserId],
+    seeing_there: Set[UserId],
+    editing_there: Set[UserId],
+) -> bool:
+    """Whether moving a document from where `seeing` read it (`editing` of them edit it) to
+    where `seeing_there` read it (`editing_there` edit it) shows it to someone who cannot read
+    it here, or more of it: one who only reads here (green documents) and edits there. The one
+    rule of `Space.widens` and of the judge (`verdict._moving_why`)."""
+    return bool(seeing_there - seeing or (editing_there - editing) & seeing)
 
 
 def space_label(space: Space, people: Mapping[UserId, str]) -> str:
