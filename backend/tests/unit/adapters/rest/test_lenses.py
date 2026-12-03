@@ -112,6 +112,40 @@ async def test_lenses_that_do_not_fit_are_refused(api: Api) -> None:
         assert f"{name}: must not be null" in changed.json()["detail"]
 
 
+async def test_a_lens_keeps_the_dates_of_a_field(api: Api) -> None:
+    """`field_from` and `field_to` with a date field are kept and read back, on creating and
+    changing (BT-08); with a text field they are refused."""
+    admin, user = await api.admin(), await api.user()
+    due = await post(
+        api, "/fields", {"name": "Due", "data_type": "date", "document_type_ids": None}, auth(admin)
+    )
+    note = await post(
+        api,
+        "/fields",
+        {"name": "Note", "data_type": "text", "document_type_ids": None},
+        auth(admin),
+    )
+    dated = {"field_id": due["id"], "field_from": "2026-01-01", "field_to": "2026-03-31"}
+    created = await post(api, "/lenses", {"name": "Due soon", "filter": dated}, auth(user))
+    assert {key: created["filter"][key] for key in dated} == dated
+    url = f"{PREFIX}/lenses/{created['id']}"
+    read = (await api.client.get(url, headers=auth(user))).json()
+    assert {key: read["filter"][key] for key in dated} == dated
+    later = {**dated, "field_from": "2026-04-01", "field_to": None}
+    changed = await api.client.patch(url, json={"filter": later}, headers=auth(user))
+    assert changed.status_code == 200, changed.text
+    assert {key: changed.json()["filter"][key] for key in dated} == later
+
+    text = {**dated, "field_id": note["id"]}
+    refused = await api.client.post(
+        f"{PREFIX}/lenses", json={"name": "Notes", "filter": text}, headers=auth(user)
+    )
+    assert (refused.status_code, refused.json()["reason"]["code"]) == (
+        422,
+        "field_filter_not_dated",
+    )
+
+
 async def test_a_lens_takes_only_a_value_its_owner_finds_elsewhere(api: Api) -> None:
     """A reference from another user's address tells nothing, as `GET /identifiers/refs`
     (BA-01): a lens refuses one whose value the caller finds nowhere, as a reference that names
