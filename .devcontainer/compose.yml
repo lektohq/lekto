@@ -112,6 +112,9 @@ services:
       MEILI_ENV: development
       MEILI_MASTER_KEY: dev-meilisearch-master-key
       MEILI_NO_ANALYTICS: "true"
+      # Migrate the database in the volume on start when Renovate raises the version; without
+      # it a newer Meilisearch refuses to open the data of the older one.
+      MEILI_UPGRADE_DB: "true"
     volumes:
       - meilisearch-data:/meili_data
     healthcheck:
