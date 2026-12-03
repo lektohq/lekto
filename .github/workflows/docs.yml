@@ -7,7 +7,6 @@ name: Docs
 # or main. A run started from another branch than main is refused, as is any other ref to build:
 # it would run with the Cloudflare token. Secrets CLOUDFLARE_API_TOKEN (template "Edit
 # Cloudflare Workers") and CLOUDFLARE_ACCOUNT_ID.
-# yamllint disable-line rule:truthy
 on:
   release:
     types: [published]
