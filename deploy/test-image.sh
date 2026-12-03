@@ -4,8 +4,9 @@
 #   docker build --target runtime -t lekto:local .
 #   deploy/test-image.sh lekto:local
 #
-# Starts the image with SQLite and the filesystem and checks: configuration from secret files,
-# migration, health, the user of the Lekto processes (PUID/PGID, never root), the web UI below
+# Starts the image with SQLite and the filesystem and checks: no setuid program and nothing of
+# Lekto writable for others, configuration from secret files, migration, health, the user of the
+# Lekto processes (PUID/PGID, never root), the web UI below
 # /ui (files, page fallback, cache headers, the API's paths untouched), LEKTO_ROLE, a PDF
 # through OCR and parsing up to its lane (no language model: classification is uncertain, so
 # the lane is yellow), a mail set as PDF (WeasyPrint) and parsed, invalid configuration and a
@@ -110,6 +111,12 @@ else
 fi
 check "the image runs s6-overlay as PID 1" \
   test "$(docker image inspect --format '{{json .Config.Entrypoint}}' "$image")" = '["/init"]'
+# What the image holds, without starting it; `end` tells an empty finding from a failed run.
+inside() { docker run --rm --entrypoint sh "$image" -c "$1; echo end"; }
+check "no setuid or setgid program but s6-overlay-suexec" \
+  test "$(inside 'find / -xdev -perm /6000 -type f ! -name s6-overlay-suexec')" = end
+check "nothing of Lekto is writable for others" \
+  test "$(inside 'find /opt/lekto ! -type l -perm /022')" = end
 
 # Every container whose checks follow starts now; each one migrates or fails on its own.
 start all
