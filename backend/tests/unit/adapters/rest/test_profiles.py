@@ -99,7 +99,7 @@ async def test_only_the_user_and_admins_see_a_profile(api: Api) -> None:
     assert (await read_profile(api, admin, f"/users/{UUID(int=1)}/profile")).status_code == 404
 
 
-async def test_a_profile_needs_a_session_and_an_admin_token_fills_name_and_email(
+async def test_a_profile_needs_a_session_and_an_admin_token_fills_name_email_and_aliases(
     api: Api,
 ) -> None:
     erika, admin = await api.user("erika"), await api.admin()
@@ -110,15 +110,20 @@ async def test_a_profile_needs_a_session_and_an_admin_token_fills_name_and_email
     assert (await patch(api, OWN_PROFILE, {"display_name": "A"}, auth(erika))).status_code == 403
     path = f"/users/{erika.id}/profile"
     assert (await get(api, path, auth(erika))).status_code == 403
-    # An admin's token (a migration) sees and sets the display name and e-mail alone.
+    # An admin's token (a migration, a script) sees and sets the display name, e-mail and
+    # aliases alone (Tobi, 02.12.2026).
     seen = (await get(api, path, auth(admin))).json()
-    assert seen["email"] == "a@x.example"
-    assert seen["aliases"] == [] and seen["birth_date"] is None and seen["identifiers"] == []
-    filled = await patch(api, path, {"display_name": "Erika Mustermann"}, auth(admin))
+    assert seen["email"] == "a@x.example" and seen["aliases"] == ["E. Mustermann"]
+    assert seen["birth_date"] is None and seen["identifiers"] == []
+    filled = await patch(
+        api, path, {"display_name": "Erika Mustermann", "aliases": ["E. M."]}, auth(admin)
+    )
     assert filled.status_code == 200, filled.text
-    refused = await patch(api, path, {"aliases": []}, auth(admin))
+    refused = await patch(api, path, {"birth_date": None}, auth(admin))
     assert refused.status_code == 403
-    assert (await read_profile(api, erika)).json()["aliases"] == ["E. Mustermann"]
+    assert refused.json()["reason"]["code"] == "session_needed_profile"
+    after = (await read_profile(api, erika)).json()
+    assert after["aliases"] == ["E. M."] and after["birth_date"] == "1980-06-15"
     _, read_only = await api.services.auth.create_api_token(Actor(admin.id), "r", TokenScope.READ)
     assert (await patch(api, path, {"email": None}, bearer(read_only))).status_code == 403
 

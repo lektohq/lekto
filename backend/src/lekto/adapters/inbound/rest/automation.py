@@ -21,6 +21,7 @@ from lekto.core.domain.documents import Channel
 from lekto.core.domain.holder_evaluation import HolderOutcome
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.rights import TokenRight
+from lekto.core.ports.repository import DecidedVia
 from lekto.core.services.automation import ALL_MONTHS, DEFAULT_CHANNELS, MAX_CASES, Period
 
 MAX_ZONE = 64
@@ -61,6 +62,16 @@ Zone = Annotated[
 ]
 
 
+Via = Annotated[
+    DecidedVia | None,
+    Query(
+        description="Only the decisions made in Lekto itself (`session`) or over an API token "
+        "(`token`: an agent through MCP, a script); left out: all. Counts the verdicts, the hits "
+        "and the documents decided; the lanes count every decision."
+    ),
+]
+
+
 def channels_of(channel: list[Channel] | None) -> frozenset[Channel]:
     return frozenset(channel) if channel else DEFAULT_CHANNELS
 
@@ -81,10 +92,11 @@ async def automation(
     context: Context,
     channel: Channels = None,
     period: Period = Period.MONTHS_12,
+    via: Via = None,
     tz: Zone = "UTC",
 ) -> AutomationOut:
     report = await context.automation.report(
-        user, channels=channels_of(channel), period=period, zone=ZoneInfo(tz)
+        user, channels=channels_of(channel), period=period, via=via, zone=ZoneInfo(tz)
     )
     return AutomationOut.of(report)
 
@@ -105,10 +117,11 @@ async def signals(
     context: Context,
     channel: Channels = None,
     period: Period = Period.MONTHS_12,
+    via: Via = None,
     tz: Zone = "UTC",
 ) -> SignalsOut:
     report = await context.automation.signals(
-        user, channels=channels_of(channel), period=period, zone=ZoneInfo(tz)
+        user, channels=channels_of(channel), period=period, via=via, zone=ZoneInfo(tz)
     )
     return SignalsOut.of(report)
 

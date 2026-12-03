@@ -27,7 +27,7 @@ from lekto.core.domain.reasons import Action
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.statistics import percentiles
 from lekto.core.ports.clock import Clock
-from lekto.core.ports.repository import MICROSECOND, FactsScope, LaneCount
+from lekto.core.ports.repository import MICROSECOND, DecidedVia, FactsScope, LaneCount
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.services._access import load_actor, require_admin
 from lekto.core.services._kept import Kept
@@ -111,6 +111,7 @@ class AutomationReport:
     channels: frozenset[Channel]
     period: Period
     since: datetime | None
+    via: DecidedVia | None
     lanes: Mapping[Lane, int]
     flow: tuple[Flow, ...]
     decided: int
@@ -136,11 +137,13 @@ class SignalHits:
 
 @dataclass(frozen=True)
 class SignalReport:
-    """The hit rates of the signals per field, by when the decisions were made."""
+    """The hit rates of the signals per field, by when the decisions were made, and how
+    (`via`)."""
 
     channels: frozenset[Channel]
     period: Period
     since: datetime | None
+    via: DecidedVia | None
     signals: tuple[SignalHits, ...]
 
 
@@ -156,9 +159,12 @@ class AutomationService:
         *,
         channels: Collection[Channel] = DEFAULT_CHANNELS,
         period: Period = Period.MONTHS_12,
+        via: DecidedVia | None = None,
         zone: tzinfo,
     ) -> AutomationReport:
-        """The numbers of the tab "Automation"; months in the time zone `zone`."""
+        """The numbers of the tab "Automation"; months in the time zone `zone`. `via`: the
+        verdicts, and the documents counted as decided, made a session or a token (None:
+        either); the lanes, and the green documents nobody touched, count every decision."""
         chosen = frozenset(channels)
         await self._actor(actor)
 
@@ -166,22 +172,25 @@ class AutomationService:
             now = self._clock.now()
             since = _since(period, now, zone)
             scope = FactsScope(channels=chosen, since=since)
+            made = FactsScope(channels=chosen, since=since, via=via)
             starts = _month_starts(now, zone, ALL_MONTHS if period is Period.ALL else None)
             async with self._uow() as uow:
                 lanes = await uow.processing_facts.lane_counts(scope)
                 history = await uow.processing_facts.lanes_by_period(
                     FactsScope(channels=chosen, since=None), [_utc(start, zone) for start in starts]
                 )
+                by = lanes if via is None else await uow.processing_facts.lane_counts(made)
                 times = await uow.processing_facts.run_times(scope)
-                verdicts = await uow.processing_facts.verdict_counts(scope)
+                verdicts = await uow.processing_facts.verdict_counts(made)
                 names = {item.id: item.name for item in await uow.fields.list_all()}
             return AutomationReport(
                 channels=chosen,
                 period=period,
                 since=since,
+                via=via,
                 lanes=_by_first_lane(lanes),
                 flow=_flow(lanes),
-                decided=sum(item.count for item in lanes if item.decided),
+                decided=sum(item.count for item in by if item.decided),
                 untouched=sum(
                     item.count
                     for item in lanes
@@ -194,7 +203,7 @@ class AutomationService:
                 fields=_fields(verdicts, names),
             )
 
-        return await self._kept.get(("report", chosen, period, str(zone)), count)
+        return await self._kept.get(("report", chosen, period, via, str(zone)), count)
 
     async def signals(
         self,
@@ -202,17 +211,19 @@ class AutomationService:
         *,
         channels: Collection[Channel] = DEFAULT_CHANNELS,
         period: Period = Period.MONTHS_12,
+        via: DecidedVia | None = None,
         zone: tzinfo,
     ) -> SignalReport:
         """The hit rates of the signals per field. The date has no candidates of the signals;
         the language model alone reads it, so its verdicts are the model's hits: taken over or
-        accepted a hit, corrected a miss, added (the model had none) neither."""
+        accepted a hit, corrected a miss, added (the model had none) neither. `via`: the
+        decisions made in a session or over a token (None: either)."""
         chosen = frozenset(channels)
         await self._actor(actor)
 
         async def count() -> SignalReport:
             since = _since(period, self._clock.now(), zone)
-            scope = FactsScope(channels=chosen, since=since)
+            scope = FactsScope(channels=chosen, since=since, via=via)
             async with self._uow() as uow:
                 counts = await uow.processing_facts.signal_counts(scope)
                 verdicts = await uow.processing_facts.verdict_counts(scope)
@@ -235,9 +246,9 @@ class AutomationService:
                     )
                 )
             hits.sort(key=lambda item: (_field_order(item.field), NODES.index(item.signal)))
-            return SignalReport(chosen, period, since, tuple(hits))
+            return SignalReport(chosen, period, since, via, tuple(hits))
 
-        return await self._kept.get(("signals", chosen, period, str(zone)), count)
+        return await self._kept.get(("signals", chosen, period, via, str(zone)), count)
 
     async def holders(self, actor: Actor) -> HolderEvaluation:
         """The holders and the open list's recommendations against the decisions at the

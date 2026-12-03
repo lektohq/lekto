@@ -286,6 +286,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	display_name_taken: entry(m.reason_display_name_taken),
 	username_of_other: entry(m.reason_username_of_other),
 	lenses_limit: entry(m.reason_lenses_limit, { max: 'number' }),
+	rules_limit: entry(m.reason_rules_limit, { max: 'number' }),
 	webhooks_limit: entry(m.reason_webhooks_limit, { max: 'number' }),
 	model_call_taken: entry(m.reason_model_call_taken),
 	model_call_admins: entry(m.reason_model_call_admins),

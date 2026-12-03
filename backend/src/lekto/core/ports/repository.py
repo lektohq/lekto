@@ -784,14 +784,25 @@ class ProcessingLog(Protocol):
         ...
 
 
+class DecidedVia(StrEnum):
+    """How the verdicts statistics count were made: in Lekto itself, with a session, or over an
+    API token (an agent through MCP, a script), to tell the automation against a person from it
+    against an agent (Tobi, 02.12.2026, `.knowledge/closed/mcp-token-filter.md`)."""
+
+    SESSION = "session"
+    TOKEN = "token"
+
+
 @dataclass(frozen=True)
 class FactsScope:
     """The documents statistics count: those that came in through `channels` (None: through
     any), and since `since` (None: ever): whose first run stopped then or later, or, for the
-    verdicts, whose field a person decided then or later."""
+    verdicts, whose field a person decided then or later; the verdicts made `via` a session or
+    a token (None: either), also for whether a document counts as decided (`LaneCount`)."""
 
     channels: frozenset[Channel] | None = None
     since: datetime | None = None
+    via: DecidedVia | None = None
 
 
 @dataclass(frozen=True)

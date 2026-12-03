@@ -397,7 +397,7 @@ export interface paths {
 		};
 		/**
 		 * A user's profile
-		 * @description Admins and the user themself (`GET /auth/me/profile`), with a session. An admin's API token reads the display name and e-mail address alone (the rest comes empty); a user's own token is refused (403). Only the user and admins see the profile; others see the display name. Of the profile nothing goes to the language model or the search index (the display name does: it labels the user's personal space in the prompt); the processing log keeps only which users a document names and the kinds of evidence, never the values, and shows them to admins and to the user named.
+		 * @description Admins and the user themself (`GET /auth/me/profile`), with a session. An admin's API token reads the display name, e-mail address and aliases alone (the rest comes empty); a user's own token is refused (403, `session_needed`). Only the user and admins see the profile; others see the display name. Of the profile nothing goes to the language model or the search index (the display name does: it labels the user's personal space in the prompt); the processing log keeps only which users a document names and the kinds of evidence, never the values, and shows them to admins and to the user named.
 		 */
 		get: operations['get_profile_api_v1_users__id__profile_get'];
 		put?: never;
@@ -407,7 +407,7 @@ export interface paths {
 		head?: never;
 		/**
 		 * Change a user's profile
-		 * @description Admins and the user themself (`PATCH /auth/me/profile`), with a session. What is given changes. An admin's API token (a migration) sets only the display name and the e-mail address (403 for the rest); a user's own token is refused. Only the user and admins see the profile; others see the display name. Of the profile nothing goes to the language model or the search index (the display name does: it labels the user's personal space in the prompt); the processing log keeps only which users a document names and the kinds of evidence, never the values, and shows them to admins and to the user named.
+		 * @description Admins and the user themself (`PATCH /auth/me/profile`), with a session. What is given changes. An admin's API token (a migration, a script) sets only the display name, the e-mail address and the aliases (403 `session_needed_profile` for the rest: a token stays in scripts for long); a user's own token is refused (403, `session_needed`). Only the user and admins see the profile; others see the display name. Of the profile nothing goes to the language model or the search index (the display name does: it labels the user's personal space in the prompt); the processing log keeps only which users a document names and the kinds of evidence, never the values, and shows them to admins and to the user named.
 		 */
 		patch: operations['change_profile_api_v1_users__id__profile_patch'];
 		trace?: never;
@@ -887,7 +887,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Confirm or reject open identifiers
-		 * @description Admins only. Each decision is a change of its contact on its own: confirming enters the identifier there by hand (a learned one keeps its topic and user), rejecting takes a learned one out or notes a suggested one rejected, so training does not learn it and Lekto does not suggest it again. One that cannot be done (no longer open, the contact unclear, another contact has it entered) says why in its outcome; the others are done all the same. In the order given.
+		 * @description Admins only. Each decision is a change of its contact on its own: confirming enters the identifier there by hand (a learned one keeps its topic and user), rejecting takes a learned one out or notes a suggested one rejected, so training does not learn it and Lekto does not suggest it again. One that cannot be done (no longer open, the contact unclear, another contact has it entered) says why in its outcome; the others are done all the same. A decision about a suggestion for a person's profile needs a session: with an API token its outcome is `session_needed_profile`. In the order given.
 		 */
 		post: operations['decide_open_api_v1_identifiers_open_decisions_post'];
 		delete?: never;
@@ -1064,7 +1064,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Create a rule
-		 * @description Global rules: admins only (403). A space rule needs edit rights on its space (403; 404 for a space the caller is no member of). The content is checked: operators fit the field and the field's data type, patterns compile (422, the message names the place, such as `conditions.all[1].any[0]` or `actions[2]`); contacts, types, tags, fields and spaces exist (404); a rule files only into spaces the caller may file into (403), or hands documents over into another user's personal space.
+		 * @description Global rules: admins only (403). A space rule needs edit rights on its space (403; 404 for a space the caller is no member of). A space holds at most 200 rules: one more is refused (409, `rules_limit`); global rules have no bound. The content is checked: operators fit the field and the field's data type, patterns compile (422, the message names the place, such as `conditions.all[1].any[0]` or `actions[2]`); contacts, types, tags, fields and spaces exist (404); a rule files only into spaces the caller may file into (403), or hands documents over into another user's personal space.
 		 */
 		post: operations['create_rule_api_v1_rules_post'];
 		delete?: never;
@@ -1087,7 +1087,7 @@ export interface paths {
 		get: operations['get_rule_api_v1_rules__id__get'];
 		/**
 		 * Change a rule
-		 * @description Makes a new version; earlier ones stay readable. With `scope` the rule moves into another space or between a space and global: the caller changes it where it is and edits where it goes (global: admins); the version names the space. A space rule: the editors of its space and admins (its references are checked for the caller, who saves it). A global rule: admins. The content is checked: operators fit the field and the field's data type, patterns compile (422, the message names the place, such as `conditions.all[1].any[0]` or `actions[2]`); contacts, types, tags, fields and spaces exist (404); a rule files only into spaces the caller may file into (403), or hands documents over into another user's personal space.
+		 * @description Makes a new version; earlier ones stay readable. With `scope` the rule moves into another space or between a space and global: the caller changes it where it is and edits where it goes (global: admins); the version names the space. A space rule: the editors of its space and admins (its references are checked for the caller, who saves it). A global rule: admins. A space holds at most 200 rules: one more is refused (409, `rules_limit`); global rules have no bound. The content is checked: operators fit the field and the field's data type, patterns compile (422, the message names the place, such as `conditions.all[1].any[0]` or `actions[2]`); contacts, types, tags, fields and spaces exist (404); a rule files only into spaces the caller may file into (403), or hands documents over into another user's personal space.
 		 */
 		put: operations['change_rule_api_v1_rules__id__put'];
 		post?: never;
@@ -3625,6 +3625,8 @@ export interface components {
 			 * @description From when the period counts; null: all time.
 			 */
 			since: string | null;
+			/** @description The decisions counted: those made in Lekto itself (`session`), over an API token (`token`), or null: all. */
+			via: components['schemas']['DecidedVia'] | null;
 			/** @description The documents by the lane their first run stopped in. */
 			lanes: components['schemas']['LanesOut'];
 			/**
@@ -3634,7 +3636,7 @@ export interface components {
 			flow: components['schemas']['FlowOut'][];
 			/**
 			 * Decided
-			 * @description Of them, those a person decided a field of.
+			 * @description Of them, those a person decided a field of (as `via` counts decisions).
 			 */
 			decided: number;
 			/**
@@ -4488,6 +4490,14 @@ export interface components {
 			 */
 			version?: number | null;
 		};
+		/**
+		 * DecidedVia
+		 * @description How the verdicts statistics count were made: in Lekto itself, with a session, or over an
+		 *     API token (an agent through MCP, a script), to tell the automation against a person from it
+		 *     against an agent (Tobi, 02.12.2026, `.knowledge/closed/mcp-token-filter.md`).
+		 * @enum {string}
+		 */
+		DecidedVia: 'session' | 'token';
 		/**
 		 * Decider
 		 * @description Who would decide a mail now.
@@ -9859,6 +9869,7 @@ export interface components {
 			| 'display_name_taken'
 			| 'username_of_other'
 			| 'lenses_limit'
+			| 'rules_limit'
 			| 'webhooks_limit'
 			| 'model_call_taken'
 			| 'model_call_admins'
@@ -11271,6 +11282,8 @@ export interface components {
 			period: components['schemas']['Period'];
 			/** Since */
 			since: string | null;
+			/** @description The decisions counted: those made in Lekto itself (`session`), over an API token (`token`), or null: all. */
+			via: components['schemas']['DecidedVia'] | null;
 			/**
 			 * Signals
 			 * @description Per field and signal that named a value for it. The date has no candidates of the signals: the language model's are its verdicts (taken over or accepted a hit, corrected a miss).
@@ -21108,6 +21121,23 @@ export interface operations {
 					 *       "title": "Not Found",
 					 *       "status": 404,
 					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];
@@ -33582,6 +33612,8 @@ export interface operations {
 				/** @description Repeat for several. */
 				channel?: components['schemas']['Channel'][] | null;
 				period?: components['schemas']['Period'];
+				/** @description Only the decisions made in Lekto itself (`session`) or over an API token (`token`: an agent through MCP, a script); left out: all. Counts the verdicts, the hits and the documents decided; the lanes count every decision. */
+				via?: components['schemas']['DecidedVia'] | null;
 				/** @description The IANA time zone the months begin in. */
 				tz?: string;
 			};
@@ -33659,6 +33691,8 @@ export interface operations {
 				/** @description Repeat for several. */
 				channel?: components['schemas']['Channel'][] | null;
 				period?: components['schemas']['Period'];
+				/** @description Only the decisions made in Lekto itself (`session`) or over an API token (`token`: an agent through MCP, a script); left out: all. Counts the verdicts, the hits and the documents decided; the lanes count every decision. */
+				via?: components['schemas']['DecidedVia'] | null;
 				/** @description The IANA time zone the months begin in. */
 				tz?: string;
 			};

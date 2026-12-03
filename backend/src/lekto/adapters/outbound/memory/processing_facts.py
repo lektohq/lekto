@@ -15,6 +15,7 @@ from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.pipeline import Lane, Node
 from lekto.core.ports.repository import (
     MICROSECOND,
+    DecidedVia,
     FactsScope,
     LaneCount,
     ProcessingFacts,
@@ -58,7 +59,7 @@ class MemoryProcessingFacts(ProcessingFacts):
         ]
 
     async def lane_counts(self, scope: FactsScope) -> list[LaneCount]:
-        decided = {id for id, _ in self._verdicts()}
+        decided = {id for (id, _), verdict in self._verdicts().items() if _made(verdict, scope)}
         counts = Counter(
             (first, document.lane, document.id in decided)
             for document, first, _ in self._first_runs(scope)
@@ -124,6 +125,8 @@ class MemoryProcessingFacts(ProcessingFacts):
                 continue
             if scope.since is not None and verdict.decided_at < scope.since:
                 continue
+            if not _made(verdict, scope):
+                continue
             yield verdict
 
     def _refer(self, document: DocumentId) -> None:
@@ -147,6 +150,13 @@ class MemoryProcessingFacts(ProcessingFacts):
 
 def _in(document: Document, scope: FactsScope) -> bool:
     return scope.channels is None or document.channel in scope.channels
+
+
+def _made(verdict: FieldVerdict, scope: FactsScope) -> bool:
+    """Whether `verdict` was made `scope.via` a session or a token (any without it)."""
+    if scope.via is None:
+        return True
+    return (verdict.via is None) == (scope.via is DecidedVia.SESSION)
 
 
 def _period(at: datetime, starts: Sequence[datetime]) -> int | None:

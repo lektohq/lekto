@@ -84,6 +84,12 @@ from lekto.core.services._tags import tag_tree
 from lekto.core.services._templates import document_values, event_values, webhook_values
 from lekto.core.services.objects import load_codes
 
+MAX_SPACE_RULES = 200
+"""Rules a space (personal or shared) holds at most: each active one is checked on every
+document of the space, by the one worker of all (Tobi, 02.12.2026,
+`.knowledge/closed/rules-per-user-limit.md`). Global rules have no bound: only admins make them,
+and the title rules of the document types are among them."""
+
 
 @dataclass(frozen=True)
 class TemplatePreview:
@@ -186,10 +192,12 @@ class RuleService:
     ) -> Rule:
         """A global rule needs an admin; a space rule belongs to `space`, which the caller
         edits (None: the caller's personal space). `enabled=False`: saved switched off, in the
-        same transaction (to try it first; it never runs before it is switched on)."""
+        same transaction (to try it first; it never runs before it is switched on).
+        ConflictError for a space that holds `MAX_SPACE_RULES` already."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             space = await _place(uow, user, scope, space)
+            await _room_in(uow, space)
             rule = Rule.create(
                 scope=scope,
                 space_id=space,
@@ -331,6 +339,8 @@ class RuleService:
                 rule.change(definition, user.id, self._clock.now())
             else:
                 place = await _place(uow, user, scope, space)
+                if place != rule.space_id:
+                    await _room_in(uow, place)
                 rule.change(definition, user.id, self._clock.now(), scope=scope, space_id=place)
             await check_references(uow, definition, author=user, writing=self._templates.writing)
             check_rule_facts(user, definition)
@@ -565,6 +575,16 @@ async def _place(
         return (await uow.spaces.get_personal(user.id)).id
     await _edited_space(uow, user, space)
     return space
+
+
+async def _room_in(uow: UnitOfWork, space: SpaceId | None) -> None:
+    """ConflictError if the space `space` holds `MAX_SPACE_RULES` already (None: global, no
+    bound)."""
+    if space is None:
+        return
+    held = await uow.rules.list_for(spaces=[space], include_global=False)
+    if len(held) >= MAX_SPACE_RULES:
+        raise ConflictError(because(ReasonCode.RULES_LIMIT, max=MAX_SPACE_RULES))
 
 
 async def _edits(uow: UnitOfWork, user: User, space: SpaceId) -> bool:

@@ -27,6 +27,8 @@
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Separator } from '#lib/components/ui/separator/index.ts';
 	import Loading from '#lib/components/Loading.svelte';
+	import Segmented from '#lib/components/Segmented.svelte';
+	import { DECIDED_VIA, type DecidedVia, viaQuery } from '#lib/decided-via.ts';
 
 	// The tab "Classifier" of the page "System" (Tobi, 24.10.2026): what the latest model
 	// learned and how well, how far the next training is, how the models got better, and how
@@ -48,6 +50,8 @@
 	let status = $state<Status | null>(null);
 	let models = $state<Model[]>([]);
 	let signals = $state<Signals | null>(null);
+	// Which decisions the hit rates count: all, in Lekto itself or over an API token.
+	let via = $state<DecidedVia>('all');
 	let unavailable = $state(false);
 	let problem = $state<string | null>(null);
 	let busy = $state(false);
@@ -60,7 +64,7 @@
 			const found = await Promise.all([
 				unwrap(api.GET('/api/v1/classifier')),
 				unwrap(api.GET('/api/v1/classifier/models')),
-				unwrap(api.GET('/api/v1/automation/signals', { params: { query: { tz: zone } } }))
+				signalsOf(via)
 			]);
 			if (!current()) return;
 			[status, models, signals] = found;
@@ -71,6 +75,27 @@
 			else problem = describeError(failure);
 		}
 	}
+	function signalsOf(chosen: DecidedVia) {
+		return unwrap(
+			api.GET('/api/v1/automation/signals', {
+				params: { query: { via: viaQuery(chosen), tz: zone } }
+			})
+		);
+	}
+
+	// Another choice of decisions: the hit rates alone again, the newest answer wins.
+	const beginSignals = latest();
+	async function choose(next: DecidedVia) {
+		via = next;
+		const current = beginSignals();
+		try {
+			const found = await signalsOf(next);
+			if (current()) signals = found;
+		} catch (failure) {
+			if (current()) toast.error(describeError(failure));
+		}
+	}
+
 	// Again after a break of the stream: the end of a training may have been missed.
 	$effect(() => {
 		void events.generation;
@@ -412,6 +437,15 @@
 					{m.classifier_signals_title()}
 				</SectionTitle>
 				<span class="text-meta text-muted-foreground">{m.classifier_signals_hint()}</span>
+			</div>
+			<div class="mt-3 flex items-center gap-2">
+				<span id="classifier-via" class="text-meta text-muted-foreground">{m.decided_by()}</span>
+				<Segmented
+					size="sm"
+					labelledby="classifier-via"
+					bind:value={() => via, (next) => void choose(next as DecidedVia)}
+					options={DECIDED_VIA.map((item) => ({ value: item.value, label: item.label() }))}
+				/>
 			</div>
 			{#if !anySignal}
 				<EmptyNote size="line">{m.classifier_signals_none()}</EmptyNote>

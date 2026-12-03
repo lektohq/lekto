@@ -18,6 +18,7 @@ from lekto.core.domain.pipeline import Lane, Node
 from lekto.core.domain.validation import require_utc
 from lekto.core.ports.repository import (
     MICROSECOND,
+    DecidedVia,
     FactsScope,
     LaneCount,
     ProcessingFacts,
@@ -102,7 +103,7 @@ class SqlProcessingFacts(ProcessingFacts):
         ]
 
     async def lane_counts(self, scope: FactsScope) -> list[LaneCount]:
-        decided = select(_verdicts.c.document_id).distinct().subquery()
+        decided = _made(select(_verdicts.c.document_id), scope).distinct().subquery()
         documents = (
             _runs_of(scope)
             .outerjoin(decided, decided.c.document_id == _documents.c.id)
@@ -226,6 +227,15 @@ def _verdicts_of(scope: FactsScope) -> Select[Any]:
         query = query.where(_documents.c.channel.in_([channel.value for channel in scope.channels]))
     if scope.since is not None:
         query = query.where(_verdicts.c.decided_at >= require_utc(scope.since, "since"))
+    return _made(query, scope)
+
+
+def _made(query: Select[Any], scope: FactsScope) -> Select[Any]:
+    """`query` on the verdicts, those made `scope.via` a session or a token."""
+    if scope.via is DecidedVia.SESSION:
+        return query.where(_verdicts.c.via_token_id.is_(None))
+    if scope.via is DecidedVia.TOKEN:
+        return query.where(_verdicts.c.via_token_id.is_not(None))
     return query
 
 

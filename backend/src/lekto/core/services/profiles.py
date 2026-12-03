@@ -1,14 +1,14 @@
 """Profiles: a user's display name (public) and what is private about them as a person.
 
 A user changes their own profile, signed in with a session; admins change anyone's, with a
-session, and with an API token only the display name and e-mail address (a migration fills
-them: a leaked token must not read or rewrite what is private). Others see only the display
-name (`UserService`). A display name is unique across users regardless of case and never
-another user's username (`USER_NAMES_LOCK`); aliases are private and need not be unique. An
-identifier of a person is never a contact's (`of_person`, also a customer number that stands in
-a social security number): one a contact entered by hand is a conflict, a learned one gives way
-(a person's own number was learned by mistake, as an employer's from the pay slips that all
-carry it).
+session, and with an API token only the display name, e-mail address and aliases (a migration
+or a script fills them: a leaked token must not read or rewrite what is private). Others see
+only the display name (`UserService`). A display name is unique across users regardless of
+case and never another user's username (`USER_NAMES_LOCK`); aliases are private and need not be
+unique. An identifier of a person is never a contact's (`of_person`, also a customer number
+that stands in a social security number): one a contact entered by hand is a conflict, a
+learned one gives way (a person's own number was learned by mistake, as an employer's from the
+pay slips that all carry it).
 
 A user's numbers at contacts (a customer, contract or personnel number that names them, issue
 #82) are private like the profile and kept with it (`UserProfile.numbers`): the user enters
@@ -89,10 +89,11 @@ class ProfileChanges:
 
     @property
     def private(self) -> bool:
-        """Whether it changes more than the display name and the e-mail address."""
+        """Whether it changes more than the display name, the e-mail address and the aliases:
+        what an admin's API token may not (Tobi, 02.12.2026,
+        `.knowledge/closed/profile-with-token.md`)."""
         return not (
-            isinstance(self.aliases, Unset)
-            and isinstance(self.birth_date, Unset)
+            isinstance(self.birth_date, Unset)
             and isinstance(self.identifiers, Unset)
             and isinstance(self.numbers, Unset)
             and isinstance(self.declined_numbers, Unset)
@@ -106,15 +107,21 @@ class ProfileService:
 
     async def get(self, actor: Actor, id: UserId, *, session: bool = True) -> UserProfile:
         """The user themself or an active admin (PermissionDeniedError otherwise), with a
-        session; an admin with an API token gets the display name and e-mail address alone
-        (the rest stays empty), a user with one nothing."""
+        session; an admin with an API token gets the display name, e-mail address and aliases
+        alone (the rest stays empty), a user with one nothing."""
         async with self._uow() as uow:
             _, token_admin = await _allowed(uow, actor, id, session)
             user = await uow.users.get(id)
             profile = await uow.profiles.find(id) or Profile.empty(id)
             if token_admin:
                 return UserProfile(
-                    user, Profile(id=id, email=profile.email, version=profile.version)
+                    user,
+                    Profile(
+                        id=id,
+                        aliases=list(profile.aliases),
+                        email=profile.email,
+                        version=profile.version,
+                    ),
                 )
             numbers = numbers_of(await uow.contacts.list_all(), id)
         return UserProfile(user, profile, numbers)
@@ -123,7 +130,7 @@ class ProfileService:
         self, actor: Actor, id: UserId, changes: ProfileChanges, *, session: bool = True
     ) -> UserProfile:
         """Change the profile (`ProfileChanges`); the user themself or an active admin, with a
-        session; an admin with an API token only the display name and e-mail address
+        session; an admin with an API token only the display name, e-mail address and aliases
         (PermissionDeniedError for the rest). ConflictError if the display name is another
         user's name or an identifier a contact's entered by hand (naming the contact only to
         whoever sees its identifier there); ValidationError for a birth date in the future;

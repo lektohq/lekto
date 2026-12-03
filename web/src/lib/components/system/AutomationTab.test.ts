@@ -94,6 +94,19 @@ describe('the automation tab', () => {
 		]);
 	});
 
+	it('asks for the decisions made in Lekto or over a token, all by default', async () => {
+		const api = serve();
+		render(AutomationTab);
+		await screen.findByText(m.automation_first_green({ count: '70' }));
+		expect(calls(api)[0]).not.toContain('via=');
+		await userEvent.click(screen.getByRole('button', { name: m.decided_by_token() }));
+		await waitFor(() => expect(calls(api)).toHaveLength(2));
+		expect(calls(api)[1]).toContain('via=token');
+		await userEvent.click(screen.getByRole('button', { name: m.decided_by_session() }));
+		await waitFor(() => expect(calls(api)).toHaveLength(3));
+		expect(calls(api)[2]).toContain('via=session');
+	});
+
 	it('asks again for the channels and the period chosen, keeping one channel', async () => {
 		const api = serve();
 		render(AutomationTab);

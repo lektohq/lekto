@@ -28,11 +28,33 @@ from lekto.core.domain.rules import (
     SetTitle,
 )
 from lekto.core.domain.spaces import SpaceRole
-from lekto.core.services.rules import RuleService
+from lekto.core.services.rules import RuleService, management
 from tests import builders
 from tests.builders import TEMPLATES
 from tests.unit.services.rules_support import channel_api, definition, rule_world, text_matches
 from tests.unit.services.support import World
+
+
+async def test_a_space_holds_a_bounded_number_of_rules(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(management, "MAX_SPACE_RULES", 2)
+    r = await rule_world(world)
+    owner = await world.user()
+    title = definition("Title", channel_api(), SetTitle("Scan"))
+    first = await r.personal_rule(owner, title)
+    await r.personal_rule(owner, title)
+    with pytest.raises(ConflictError) as full:
+        await r.personal_rule(owner, title)
+    assert full.value.reason == because(ReasonCode.RULES_LIMIT, max=2)
+    # A full space keeps its rules changeable; none moves in; global rules have no bound.
+    await r.rules.change(Actor(owner.id), first.id, title)
+    shared = await world.spaces.create(Actor(owner.id), "Shared")
+    elsewhere = await r.space_rule(owner, shared.id, title)
+    with pytest.raises(ConflictError):
+        await r.rules.change(Actor(owner.id), elsewhere.id, title, scope=RuleScope.SPACE)
+    for _ in range(3):
+        await r.global_rule(title)
 
 
 async def test_space_rules_are_their_spaces_and_global_rules_the_admins(world: World) -> None:
