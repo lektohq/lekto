@@ -2,12 +2,12 @@ from datetime import timedelta
 
 import pytest
 
-from lekto.core.domain.errors import AuthenticationError, ConflictError
+from lekto.core.domain.errors import AuthenticationError, ConflictError, PermissionDeniedError
 from lekto.core.domain.identity import ExternalIdentity, LoginMethod
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role, User
 from lekto.core.services.oidc import OidcOutcome, OidcService, OidcStart
-from tests.builders import NOW
+from tests.builders import NOW, PASSWORD
 from tests.unit.services.support import World
 
 
@@ -145,14 +145,14 @@ async def test_linking_an_account(world: World) -> None:
     alice, bob = await world.account("alice"), await world.account("bob")
     service = world.oidc()
 
-    start = await service.begin_link(Actor(alice.id), "/settings")
+    start = await service.begin_link(Actor(alice.id), PASSWORD, "/settings")
     with pytest.raises(AuthenticationError):  # signed in as someone else at the callback
         await round_trip(service, world, start, "sub-alice", caller=bob)
-    start = await service.begin_link(Actor(alice.id), "/settings")
+    start = await service.begin_link(Actor(alice.id), PASSWORD, "/settings")
     with pytest.raises(AuthenticationError):  # not signed in at the callback
         await round_trip(service, world, start, "sub-alice")
 
-    start = await service.begin_link(Actor(alice.id), "/settings")
+    start = await service.begin_link(Actor(alice.id), PASSWORD, "/settings")
     outcome = await round_trip(service, world, start, "sub-alice", caller=alice)
     assert outcome == OidcOutcome(signed_in=None, redirect_to="/settings")
     assert [link.subject for link in await service.links(Actor(alice.id))] == ["sub-alice"]
@@ -160,9 +160,22 @@ async def test_linking_an_account(world: World) -> None:
     signed_in = await round_trip(service, world, await service.begin(), "sub-alice")
     assert signed_in.signed_in is not None and signed_in.signed_in.user.id == alice.id
 
-    start = await service.begin_link(Actor(bob.id))
+    start = await service.begin_link(Actor(bob.id), PASSWORD)
     with pytest.raises(ConflictError):
         await round_trip(service, world, start, "sub-alice", caller=bob)
+
+
+async def test_linking_needs_the_password(world: World) -> None:
+    # Who only holds a session (a browser left open) links no account of their own (M13 1-02).
+    alice, nopass = await world.account("alice"), await world.user("nopass")
+    service = world.oidc()
+    with pytest.raises(PermissionDeniedError) as wrong:
+        await service.begin_link(Actor(alice.id), "not the password")
+    assert wrong.value.reason.code.value == "wrong_password"
+    with pytest.raises(ConflictError) as without:
+        await service.begin_link(Actor(nopass.id), PASSWORD)
+    assert without.value.reason.code.value == "oidc_password_first"
+    assert await service.links(Actor(alice.id)) == []
 
 
 async def test_unlinking_needs_a_password(world: World) -> None:

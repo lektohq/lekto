@@ -96,10 +96,18 @@ class OidcService:
         """Start signing in; afterwards the browser goes to `redirect_to` (a path here)."""
         return await self._begin(_new_flow(safe_redirect(redirect_to), None, self._clock.now()))
 
-    async def begin_link(self, actor: Actor, redirect_to: str | None = None) -> OidcStart:
-        """Start linking the caller's account to an account at the provider."""
-        async with self._uow() as uow:
-            await load_actor(uow, actor)
+    async def begin_link(
+        self, actor: Actor, password: str, redirect_to: str | None = None
+    ) -> OidcStart:
+        """Start linking the caller's account to an account at the provider, with the caller's
+        `password`: who only holds a session (a browser left open, a stolen cookie) would link
+        an account of their own and sign in through it from then on, past any password change
+        (M13 1-02, `.knowledge/closed/m13-hardening.md`). A wrong one counts as a failed
+        sign-in, PermissionDeniedError; ConflictError for an account without a password (it
+        signs in through the provider, so it is linked already)."""
+        await self._auth.confirm_password(
+            actor, password, without=because(ReasonCode.OIDC_PASSWORD_FIRST)
+        )
         return await self._begin(_new_flow(safe_redirect(redirect_to), actor.id, self._clock.now()))
 
     async def complete(

@@ -70,7 +70,7 @@ from lekto.core.domain.identity import (
     source_key,
 )
 from lekto.core.domain.ids import ApiTokenId, SessionId, UserId
-from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight, holds
 from lekto.core.domain.users import User
 from lekto.core.ports.clock import Clock
@@ -427,21 +427,12 @@ class AuthService:
         (XA-K03); a wrong one counts as a failed sign-in, PermissionDeniedError. ConflictError
         if TOTP is on already, and for an account without a password: TOTP guards the sign-in
         with the password, and a provider's (OIDC) asks for no code of Lekto's."""
-        now = self._clock.now()
+        user = await self.confirm_password(
+            actor, password, without=because(ReasonCode.TOTP_NEEDS_PASSWORD)
+        )
         async with self._uow() as uow:
-            user = await load_actor(uow, actor)
-            stored = await uow.credentials.find(actor.id)
-        if stored is None or stored.password_hash is None:
-            raise ConflictError(because(ReasonCode.TOTP_NEEDS_PASSWORD))
-        reserved, _ = await self._reserve(_throttles(user.username, None), now)
-        if not await self._hasher.verify(stored.password_hash, normalize_password(password)):
-            _log_failure(actor.id, None)
-            raise PermissionDeniedError(because(ReasonCode.WRONG_PASSWORD))
-        async with self._uow() as uow:
-            await _release(uow, reserved)
             credential = await _credential(uow, actor.id)
             if credential.totp_enabled:
-                await uow.commit()
                 raise ConflictError(because(ReasonCode.TOTP_ALREADY_ON))
             secret = self._totp.new_secret()
             credential.totp = TotpSetting(secret=self._encrypt(actor.id, secret))
@@ -449,6 +440,26 @@ class AuthService:
             await uow.commit()
         uri = self._totp.provisioning_uri(secret, account=user.username, issuer=TOTP_ISSUER)
         return TotpSetup(secret=secret, uri=uri)
+
+    async def confirm_password(self, actor: Actor, password: str, *, without: Reason) -> User:
+        """The caller proves with their `password` that they hold more than a session (a
+        browser left open), before a change that would let someone else in (a factor, a link to
+        an identity provider). A wrong one counts as a failed sign-in, PermissionDeniedError;
+        ConflictError with `without` for an account without a password."""
+        now = self._clock.now()
+        async with self._uow() as uow:
+            user = await load_actor(uow, actor)
+            stored = await uow.credentials.find(actor.id)
+        if stored is None or stored.password_hash is None:
+            raise ConflictError(without)
+        reserved, _ = await self._reserve(_throttles(user.username, None), now)
+        if not await self._hasher.verify(stored.password_hash, normalize_password(password)):
+            _log_failure(actor.id, None)
+            raise PermissionDeniedError(because(ReasonCode.WRONG_PASSWORD))
+        async with self._uow() as uow:
+            await _release(uow, reserved)
+            await uow.commit()
+        return user
 
     async def confirm_totp(self, actor: Actor, code: str) -> list[str]:
         """Turn TOTP on with a code from the authenticator; returns new recovery codes, shown

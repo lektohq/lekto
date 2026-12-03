@@ -323,7 +323,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Link the own account to the identity provider
-		 * @description Returns where to send the browser and sets a short-lived cookie; the callback links the provider's account to the caller, who must still be signed in there. Needs a session; API tokens are refused (403).
+		 * @description Returns where to send the browser and sets a short-lived cookie; the callback links the provider's account to the caller, who must still be signed in there. Needs the caller's password (403 `wrong_password`, counted as a failed sign-in): a session alone would let whoever holds it link an account of their own; 409 `oidc_password_first` for an account without one, which signs in through the provider and is linked already. Needs a session; API tokens are refused (403).
 		 */
 		post: operations['oidc_link_api_v1_auth_oidc_link_post'];
 		/**
@@ -8906,6 +8906,20 @@ export interface components {
 			display_name: string | null;
 		};
 		/**
+		 * OidcLinkBegin
+		 * @example {
+		 *       "password": "********"
+		 *     }
+		 */
+		OidcLinkBegin: {
+			/**
+			 * Password
+			 * Format: password
+			 * @description The caller's password: a session alone links no account of the provider.
+			 */
+			password: string;
+		};
+		/**
 		 * OpenAction
 		 * @enum {string}
 		 */
@@ -14537,7 +14551,11 @@ export interface operations {
 			path?: never;
 			cookie?: never;
 		};
-		requestBody?: never;
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['OidcLinkBegin'];
+			};
+		};
 		responses: {
 			/** @description Successful Response */
 			200: {
@@ -14599,6 +14617,40 @@ export interface operations {
 					'application/problem+json': components['schemas']['Problem'];
 				};
 			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
 			/** @description Unprocessable Content */
 			422: {
 				headers: {
@@ -14611,6 +14663,23 @@ export interface operations {
 					 *       "title": "Unprocessable Content",
 					 *       "status": 422,
 					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Too Many Requests */
+			429: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Too Many Requests",
+					 *       "status": 429,
+					 *       "detail": "too many failed attempts; try again later"
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];

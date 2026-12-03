@@ -1438,6 +1438,7 @@
 	"oidc_not_linked": "Dein Konto ist nicht verknüpft.",
 	"oidc_link": "Konto verknüpfen",
 	"oidc_link_bad_url": "Der Identitätsanbieter hat mit einer Adresse geantwortet, die keine Webadresse ist.",
+	"oidc_link_password_hint": "Erst Dein Passwort: Wer nur Deine Sitzung hat, verknüpft kein eigenes Konto.",
 	"oidc_unlink": "Verknüpfung entfernen",
 	"oidc_unlink_confirm": "Danach meldest Du Dich nur noch mit dem Passwort an.",
 	"oidc_unlink_needs_password": "Ohne Passwort kann die Verknüpfung nicht entfernt werden.",
