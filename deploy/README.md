@@ -436,6 +436,12 @@ migrates the database before it starts. To stay on a version, use its tag instea
 update the API container first: a worker that starts waits for the schema, and a database that a
 newer image migrated is refused by an older one.
 
+A newer Meilisearch refuses the data an older one wrote, and does not start. The Compose examples
+set `MEILI_UPGRADE_DB=true`, so that it upgrades its data in place when its version changes. If
+that ever fails, or with a Meilisearch without the setting: stop it, remove its volume
+(`meilisearch-data`) and start it again; Lekto sets the index up anew, and `lekto reindex` fills
+it from the database (the index holds nothing that Lekto does not have).
+
 An update that changes what the search index holds says so in its release notes; run
 `lekto reindex` after it (the update that renamed attributes to fields is one). The update
 that made the pipeline a graph (0.2.0) added the page images: run `lekto render-pages` after
