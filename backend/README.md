@@ -755,7 +755,10 @@ sources. For a contact the classifier and the neighbours contradict only when a 
 contact stands in the text (its name, an alias or an identifier): similar pay slips from the
 uploader's employer do not stand against the new employer whose personnel number and name the
 text shows. The model always contradicts. The web UI marks a candidate as contradicted only if
-a signal names it. The judge's rule:
+a signal names it. `lekto calibrate` measures on the confirmed documents from which classifier
+threshold and from which least similarity of the neighbours at least 98 % of what they name is
+right (a fifth held out, the classifier trained on the rest in memory; a report of numbers
+only). The judge's rule:
 
 | Field | Green (no contradiction) | Otherwise |
 | --- | --- | --- |

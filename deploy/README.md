@@ -192,6 +192,10 @@ The caches of the libraries go to a `HOME` that disappears with the container.
   (as `PUID`:`PGID`, like the services): `docker compose exec lekto lekto-run lekto reindex`,
   `… lekto-run lekto check-schema`; `… lekto --help` lists the commands. `lekto` as root warns
   and stops, because what it wrote would belong to root; with `PUID=0`, root is meant.
+- `lekto calibrate` only reads, but takes as long as a training and embeds the start of every
+  fifth confirmed document: `docker compose exec lekto lekto-run lekto calibrate --output
+  /tmp/calibration.md`, then `docker compose cp lekto:/tmp/calibration.md .`. The report holds
+  numbers only.
 
 ## Health and logs
 

@@ -1,7 +1,7 @@
 """Training the classifier from confirmed documents, its jobs, its status and its prediction."""
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import timedelta
 from typing import Any
@@ -21,7 +21,12 @@ from lekto.core.domain.document_facts import (
     HolderSource,
 )
 from lekto.core.domain.documents import Document, DocumentChanges
-from lekto.core.domain.errors import ConflictError, NotFoundError, PermissionDeniedError
+from lekto.core.domain.errors import (
+    ClassifierError,
+    ConflictError,
+    NotFoundError,
+    PermissionDeniedError,
+)
 from lekto.core.domain.events import ClassifierTrained
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource, Key
 from lekto.core.domain.ids import ContactId
@@ -29,6 +34,7 @@ from lekto.core.domain.master_data import Assignment, Contact, Tag, TagScope
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import Role, User
+from lekto.core.ports.classifier import TrainedModel, TrainingExample
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services.classifier import (
@@ -110,6 +116,32 @@ async def test_training_learns_from_the_confirmed_documents(world: World) -> Non
     predicted = await classifier.predict("Stadtwerke Zählerstand Stromrechnung")
     assert predicted is not None
     assert predicted[1].contacts[0][0] == utility.id
+
+
+async def test_from_fifty_examples_a_fifth_held_out_measures_the_model(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Every fifth by id is held out; a model of the others names its contact (the same split
+    `lekto calibrate` holds out). A model that cannot be measured is stored all the same."""
+    owner, utility, bank = await corpus(world)
+    for number in range(56):
+        contact = utility if number % 2 else bank
+        await confirmed(world, owner, contact, f"{contact.name} Schreiben {number}")
+    model = await service(world).train()
+    assert model.examples == 60
+    assert model.summary["accuracy"] == {"tested": 12, "contact": 1.0, "document_type": None}
+
+    class Unmeasurable(FakeClassifier):
+        async def train(self, examples: Sequence[TrainingExample]) -> TrainedModel:
+            if len(examples) < 60:
+                raise ClassifierError("too few")
+            return await super().train(examples)
+
+    measured = ClassifierService(
+        world.uow, world.object_store, world.clock, Unmeasurable(), builders.CLASSIFIER
+    )
+    assert (await measured.train()).summary["accuracy"] is None
+    assert "the classifier could not be measured" in caplog.text
 
 
 async def keep_fact(world: World, document: Document, key: Key, holder: Holder) -> None:

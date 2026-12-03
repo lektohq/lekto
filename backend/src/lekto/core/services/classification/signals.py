@@ -621,7 +621,7 @@ def signals_of(entries: Mapping[Node, NodeRun]) -> Signals:
     return Signals(
         model=_model_view(model_proposal(entries)),
         classifier=_classifier_view(output(Node.SIGNAL_CLASSIFIER)),
-        neighbours=_neighbours_view(neighbours),
+        neighbours=neighbours_view(neighbours),
         facts=_facts_view(output(Node.SIGNAL_FACTS)),
         neighbours_know=_known_view(neighbours),
     )
@@ -760,7 +760,8 @@ def _neighbour_to_json(neighbour: Neighbour) -> JsonObject:
     }
 
 
-def _neighbours_view(output: JsonObject | None) -> tuple[Neighbour, ...] | None:
+def neighbours_view(output: JsonObject | None) -> tuple[Neighbour, ...] | None:
+    """The similar documents an output of `NeighboursSignal` names; None without an output."""
     if output is None:
         return None
     return tuple(
