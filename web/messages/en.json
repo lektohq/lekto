@@ -2762,6 +2762,7 @@
 	"reason_link_not_in_text": "the link does not appear in the text",
 	"reason_text_not_in_text": "the text does not appear in the document",
 	"reason_value_read_unsure": "the value was read unsure ({unsure}%)",
+	"reason_label_apart": "the value does not stand by its label “{label}”",
 	"reason_page_poorly_read": "page {page} was poorly read ({share} of its words unsure)",
 	"reason_page_poorly_read_content": "page {page} was poorly read ({share} of its content words unsure)",
 	"reason_surroundings_poorly_read": "the text around the value was poorly read ({unsure} of {words} content words unsure)",

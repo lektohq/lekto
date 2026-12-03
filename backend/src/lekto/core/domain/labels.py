@@ -1,5 +1,5 @@
-"""Whether a field's value stands by its label (issue #55, step 1: measured and recorded, not
-enforced).
+"""Whether a field's value stands by its label (issue #55: step 1 measured and recorded it;
+step 2, Tobi 03.12.2026, makes a value apart from its label only a suggestion).
 
 The model gives, beside a value and its quote, the label of the value as it stands in the
 document (`Gesamtbrutto`), or none. The label is looked for among the words of the parsed text

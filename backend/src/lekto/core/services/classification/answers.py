@@ -440,7 +440,7 @@ def _parse_proposal(
     if text:
         value = _text_or_null(value, f"{where}.value")
     evidence = _text_or_null(data["evidence"], f"{where}.evidence")
-    # Recorded only (the label check changes no outcome): one that is no text counts as none.
+    # One that is no text counts as none: the label check needs a label to look for.
     given = data.get(_LABEL)
     label = given.strip() or None if isinstance(given, str) else None
     return Proposal(

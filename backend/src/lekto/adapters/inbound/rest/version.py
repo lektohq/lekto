@@ -13,4 +13,4 @@ pull request with the label `breaking-change`), MINOR with one that only adds. T
 """
 
 API_VERSION = "0.16"
-FINGERPRINT = "c52f93f388e7a2b46199afae028325ea40e3cf3d923252c2659a1e73d9b8bc1c"
+FINGERPRINT = "e11837246a58a1b9c203194016877c51dcdfdce060157bb3382ad2e6ea321888"

@@ -1587,10 +1587,13 @@ async def _labelled(
     definitions: Sequence[FieldDefinition],
     given: Mapping[FieldId, Proposal],
 ) -> list[FieldCheck]:
-    """Each check of a field the model gave a value for, with its label check (`check_label`):
-    recorded only, it changes no outcome (issue #55, step 1). The value is the checked one, or
-    else the suggestion; a type other than `_LABELLED` is not checked (unknown). The words of
-    the parsed text are loaded only where a field of such a type has a label."""
+    """Each check of a field the model gave a value for, with its label check (`check_label`).
+    A value that does not stand by its label (`apart`) is only suggested, uncertain: the quote
+    of the wrong line passes every other check (issue #55, step 2; Tobi 03.12.2026,
+    `.knowledge/open/label-enforcement.md`); the other outcomes are recorded only. The value is
+    the checked one, or else the suggestion; a type other than `_LABELLED` is not checked
+    (unknown). The words of the parsed text are loaded only where a field of such a type has a
+    label."""
     read = [
         definition.id in given and given[definition.id].value is not None
         for definition in definitions
@@ -1611,15 +1614,30 @@ async def _labelled(
         shows = None if value is None else _field_shown(definition, value)
         return check_label(text, pages, check.locations, shows)
 
+    def labelled(check: FieldCheck, definition: FieldDefinition) -> FieldCheck:
+        found = label(check, definition)
+        check = replace(check, label=found)
+        if found.outcome is not LabelOutcome.APART or not check.ok or check.value is None:
+            return check
+        apart = because(ReasonCode.LABEL_APART, label=found.text or "")
+        return replace(
+            check,
+            outcome=Outcome.UNCERTAIN,
+            confidence=0,
+            reasons=(apart.about(definition.name),),
+            suggestion=check.value,
+            value=None,
+        )
+
     def all_labelled() -> list[FieldCheck]:
         return [
-            replace(check, label=label(check, definition)) if asked else check
+            labelled(check, definition) if asked else check
             for check, definition, asked in zip(checks, definitions, read, strict=True)
         ]
 
     try:
         return await asyncio.to_thread(all_labelled)
-    except Exception:  # recorded only: a failure of the check must not fail the node
+    except Exception:  # a failure of the check must not fail the node
         log.warning(
             "the labels were not checked", exc_info=True, extra={"document_id": str(document.id)}
         )

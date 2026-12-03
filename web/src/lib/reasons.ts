@@ -116,6 +116,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	link_not_in_text: entry(m.reason_link_not_in_text),
 	text_not_in_text: entry(m.reason_text_not_in_text),
 	value_read_unsure: entry(m.reason_value_read_unsure, { unsure: 'number' }),
+	label_apart: entry(m.reason_label_apart),
 	page_poorly_read: entry(m.reason_page_poorly_read, { page: 'number', share: 'percent' }),
 	page_poorly_read_content: entry(m.reason_page_poorly_read_content, {
 		page: 'number',

@@ -242,8 +242,9 @@ class FieldCheck:
     - `candidates`: the values the signals proposed, best first, with their sources (the
       judge's checks; none in others, and in entries from before the signals).
     - `label`: the label the model gave for the value and whether the value stands by it
-      (`labels.check_label`); recorded for fields the model read a value for, it changes no
-      outcome (issue #55, step 1). None for other checks and entries from before it.
+      (`labels.check_label`); for fields the model read a value for. A value apart from its
+      label is only suggested (issue #55, step 2); the other outcomes change nothing. None for
+      other checks and entries from before it.
     - `unseen_by`: for the space, the users the document names (with medium or hard evidence)
       who would not see it where the check leads (ids only; the web names whom its viewer may
       see); none for other checks.

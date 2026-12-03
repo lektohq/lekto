@@ -87,6 +87,7 @@ class ReasonCode(StrEnum):
     LINK_NOT_IN_TEXT = "link_not_in_text"
     TEXT_NOT_IN_TEXT = "text_not_in_text"
     VALUE_READ_UNSURE = "value_read_unsure"
+    LABEL_APART = "label_apart"
     PAGE_POORLY_READ = "page_poorly_read"
     PAGE_POORLY_READ_CONTENT = "page_poorly_read_content"
     SURROUNDINGS_POORLY_READ = "surroundings_poorly_read"
@@ -546,6 +547,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.LINK_NOT_IN_TEXT: "the link does not appear in the text",
     ReasonCode.TEXT_NOT_IN_TEXT: "the text does not appear in the text",
     ReasonCode.VALUE_READ_UNSURE: "the value was read unsure ({unsure:number}%)",
+    ReasonCode.LABEL_APART: "the value does not stand by its label '{label}'",
     ReasonCode.PAGE_POORLY_READ: (
         "page {page:number} was poorly read ({share:percent} of its words unsure)"
     ),
