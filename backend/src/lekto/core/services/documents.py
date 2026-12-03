@@ -114,7 +114,7 @@ from lekto.core.services._access import (
 )
 from lekto.core.services._filters import check_filter
 from lekto.core.services._first_runs import keep_verdicts
-from lekto.core.services._identifiers import as_seen, member_spaces
+from lekto.core.services._identifiers import as_seen, knows, member_spaces
 from lekto.core.services._moves import move_by_person, move_target
 from lekto.core.services._tags import expand, expanded, tag_counts, tag_tree
 from lekto.core.services.fact_decisions import FactDecision, decide_fact
@@ -724,43 +724,33 @@ class DocumentService:
 
     async def check_known(self, actor: Actor, kind: IdentifierKind, value: str) -> None:
         """Whether the caller may learn `value` (normalised) of `kind` from its reference
-        (`GET /identifiers/refs`): admins always; anyone else only a value they find elsewhere,
-        a fact of a document within their reach (as the `fact` filter finds it: none a person
-        rejected), an identifier of a contact as they see it (`as_seen`) or one of their
-        profile. ValidationError otherwise, as for a reference that names nothing: a reference
-        from someone else's address tells them nothing (WX-02). A person's kinds only admins
-        (PermissionDeniedError, `check_referable`)."""
+        (`GET /identifiers/refs`): admins always, anyone else only a value they find elsewhere
+        (`knows`). ValidationError otherwise, as for a reference that names nothing: a
+        reference from someone else's address tells them nothing (WX-02). A person's kinds only
+        admins (PermissionDeniedError, `check_referable`)."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             check_fact_filter(user, DocumentFilter(facts=(FactCriterion(kind=kind),)))
-            if user.may(TokenRight.ADMIN_MANAGE):
-                return
-            found = DocumentFilter(facts=(FactCriterion(kind, value),))
-            if await uow.documents.count(found, user.id) > 0:
-                return
-            key = (kind, value)
-            profile = await uow.profiles.find(user.id)
-            if profile is not None and key in {item.key for item in profile.evidence()}:
-                return
-            spaces = await member_spaces(uow, user)
-            for contact in await uow.contacts.list_all():
-                if any(item.key == key for item in as_seen(contact, user, spaces).identifiers):
-                    return
-        raise ValidationError(because(ReasonCode.REF_UNKNOWN))
+            if not await knows(uow, user, kind, value):
+                raise ValidationError(because(ReasonCode.REF_UNKNOWN))
 
     async def identifier_place(
         self, actor: Actor, id: DocumentId, kind: IdentifierKind, value: str
     ) -> Place:
-        """Where the identifier of `kind` and `value` (normalised) stands in the document, as
-        its fact (none a person rejected): the text around it and each place its pages show it.
-        NotFoundError if the caller may not read the document or it has no such fact; a
-        person's kinds only for admins (PermissionDeniedError, as the `fact` filter)."""
+        """Where the identifier of `kind` and `value` (normalised, from a reference) stands in
+        the document, as its fact (none a person rejected): the text around it and each place
+        its pages show it. NotFoundError if the caller may not read the document or it has no
+        such fact; that one names the value only to a caller who finds it elsewhere
+        (`check_known`), anyone else gets ValidationError as for a reference that names
+        nothing. A person's kinds only for admins (PermissionDeniedError, as the `fact`
+        filter)."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             check_fact_filter(user, DocumentFilter(facts=(FactCriterion(kind, value),)))
             document, _ = await readable_document(uow, user, id)
-            kept = await uow.document_facts.of_document(id)
-        fact = _kept_fact(kept, kind, value)
+            fact = _kept_fact(await uow.document_facts.of_document(id), kind, value)
+            if fact is None and not await knows(uow, user, kind, value):
+                raise ValidationError(because(ReasonCode.REF_UNKNOWN))
         if fact is None:
             raise NotFoundError(
                 "fact", value, because(ReasonCode.FACT_NOT_FOUND, kind=kind.value, value=value)

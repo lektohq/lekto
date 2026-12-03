@@ -2,10 +2,10 @@
 
 A lens belongs to its owner alone; nobody else, admins included, learns that it exists
 (NotFoundError). The fields it names are checked when it is saved: the card fields must exist,
-the deadline must be a date field, the sort field one a list sorts by. What it names may be
-deleted after; when a lens is handed out, what is gone is dropped (a sort or a grouping that
-needed it falls back to the default), so a lens never fails for it. Lenses are settings: no
-events.
+the deadline must be a date field, the sort field one a list sorts by; a fact's value only one
+the caller finds elsewhere (`_check_facts`). What it names may be deleted after; when a lens is
+handed out, what is gone is dropped (a sort or a grouping that needed it falls back to the
+default), so a lens never fails for it. Lenses are settings: no events.
 """
 
 from collections.abc import Sequence
@@ -30,6 +30,7 @@ from lekto.core.services._access import (
     load_actor,
     of_a_person,
 )
+from lekto.core.services._identifiers import knows
 
 MAX_LENSES = 100
 """Lenses a user has at most."""
@@ -89,7 +90,7 @@ class LensService:
             lens = Lens.create(owner_id=user.id, name=name, position=position, now=now)
             lens.change(changes, now=now)
             _check_fields(lens, await field_definitions(uow))
-            check_fact_filter(user, DocumentFilter(facts=lens.filter.facts))
+            await _check_facts(uow, user, lens.filter)
             await uow.lenses.add(lens)
             await uow.commit()
             return lens
@@ -100,9 +101,10 @@ class LensService:
             user = await load_actor(uow, actor)
             existing = await _existing(uow, user)
             lens = existing.prune(await _own(uow, user, id))
+            kept = lens.filter
             lens.change(changes, now=self._clock.now())
             _check_fields(lens, existing.fields)
-            check_fact_filter(user, DocumentFilter(facts=lens.filter.facts))
+            await _check_facts(uow, user, lens.filter, kept)
             await uow.lenses.update(lens)
             await uow.commit()
             return lens
@@ -156,6 +158,23 @@ def _check_fields(lens: Lens, definitions: dict[FieldId, FieldDefinition]) -> No
         raise ValidationError(because(ReasonCode.SORT_FIELD_INVALID))
     if _ranged(lens.filter) and not _dated(lens.filter, definitions):
         raise ValidationError(because(ReasonCode.FIELD_FILTER_NOT_DATED))
+
+
+async def _check_facts(
+    uow: UnitOfWork, user: User, filter: LensFilter, kept: LensFilter | None = None
+) -> None:
+    """A person's facts only in an admin's lens (PermissionDeniedError, as the `fact` filter).
+    A value comes by its reference, which an address may have handed on: the lens takes one
+    only from a caller who finds it elsewhere (`knows`, as `GET /identifiers/refs`), or that
+    the lens has already (`kept`, its owner reads it there); ValidationError otherwise, as for
+    a reference that names nothing (`.knowledge/closed/identifier-refs-open-to-all.md`)."""
+    check_fact_filter(user, DocumentFilter(facts=filter.facts))
+    had = set() if kept is None else {(item.kind, item.value) for item in kept.facts}
+    for item in filter.facts:
+        if item.kind is None or item.value is None or (item.kind, item.value) in had:
+            continue
+        if not await knows(uow, user, item.kind, item.value):
+            raise ValidationError(because(ReasonCode.REF_UNKNOWN))
 
 
 def _ranged(filter: LensFilter) -> bool:

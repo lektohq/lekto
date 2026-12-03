@@ -329,11 +329,34 @@ async def test_where_an_identifier_stands_in_one_document(api: Api) -> None:
     assert found.status_code == 200, found.text
     assert found.json()["excerpt"]["match"] == "12345678"
     assert [item["own"] for item in found.json()["occurrences"]] == [True]
-    # A value the document does not have; a document the caller does not read.
-    other = api.container.refs.seal("99999999", context="customer_number")
-    missing = await api.client.get(
-        f"{PREFIX}/documents/{first.id}/places/customer_number/{other}", headers=auth(owner)
-    )
-    assert missing.status_code == 404
+    # A document the caller does not read.
     stranger = await api.user()
     assert (await api.client.get(url, headers=auth(stranger))).status_code == 404
+
+
+async def test_a_value_a_document_lacks_is_named_only_to_who_finds_it_elsewhere(
+    api: Api,
+) -> None:
+    """A reference from another user's address tells nothing, as `GET /identifiers/refs`
+    (BA-01): the place of a value the own document lacks is refused as a reference that names
+    nothing, unless the caller finds the value elsewhere (here: a contact's number entered by
+    hand); then the document has no such fact."""
+    owner = await api.user()
+    await seeded(api, owner)
+    async with api.container.unit_of_work() as uow:
+        (first, *_) = await uow.documents.query_visible(owner.id, DocumentFilter(), limit=5)
+    value = "12345"
+    other = api.container.refs.seal(value, context="customer_number")
+    url = f"{PREFIX}/documents/{first.id}/places/customer_number/{other}"
+    refused = await api.client.get(url, headers=auth(owner))
+    assert (refused.status_code, refused.json()["reason"]["code"]) == (422, "ref_unknown")
+    assert value not in refused.text
+    number = Identifier(IdentifierKind.CUSTOMER_NUMBER, value)
+    async with api.container.unit_of_work() as uow:
+        await uow.contacts.add(
+            Contact.create(name="Muster Werke", now=builders.NOW, identifiers=[number])
+        )
+        await uow.commit()
+    missing = await api.client.get(url, headers=auth(owner))
+    assert (missing.status_code, missing.json()["reason"]["code"]) == (404, "fact_not_found")
+    assert missing.json()["reason"]["params"]["value"] == value
