@@ -9,7 +9,12 @@ import re
 from collections.abc import Iterator
 
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.identifiers.base import Candidate, IdentifierKind, IdentifierType
+from lekto.core.domain.identifiers.base import (
+    WRITTEN_SEPARATORS,
+    Candidate,
+    IdentifierKind,
+    IdentifierType,
+)
 from lekto.core.domain.reasons import ReasonCode, because
 
 _FORM = re.compile(r"[A-Z]{2}\d{2}[A-Z0-9]+")
@@ -67,3 +72,12 @@ class Iban(IdentifierType):
                 if not iban_valid(iban.upper()):
                     continue
             yield Candidate(self.kind, iban)
+
+    def written(self, value: str) -> str:
+        """Each zero after the country also as the letter O, as `find` takes it: the place of
+        an IBAN read with an O is where it stands (BA-03)."""
+        chars = (
+            "[0O]" if char == "0" and index >= 2 else re.escape(char)
+            for index, char in enumerate(value)
+        )
+        return rf"(?<![A-Za-z0-9]){WRITTEN_SEPARATORS.join(chars)}(?![A-Za-z0-9])"
