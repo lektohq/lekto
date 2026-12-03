@@ -249,7 +249,7 @@ class _Ranking[K]:
     ) -> _Ranking[K]:
         """`answer`: the value the model's answer matches, as a source (the model names it if
         the source says so); `classified`: the classifier's probabilities, best first;
-        `carried`: the value a similar document carries; `undivided`: as for `_majority`."""
+        `carried`: the value a similar document carries; `undivided`: as for `majority`."""
         # A model trained before a value was deleted (two merged) still knows it: leave it out.
         ranking = [(id, p) for id, p in classified if id in names]
         neighbours = signals.neighbours or ()
@@ -260,7 +260,7 @@ class _Ranking[K]:
         for signal, named in (
             (LLM, next((id for id, source in answer.items() if source.names), None)),
             (CLASSIFIER, _top(ranking, thresholds.classifier)),
-            (NEIGHBOURS, _majority(votes, len(neighbours), undivided=undivided)),
+            (NEIGHBOURS, majority(votes, len(neighbours), undivided=undivided)),
         ):
             if named is not None:
                 namers[named] = (*namers.get(named, ()), signal)
@@ -1164,9 +1164,9 @@ def _most(count: int, found: int) -> bool:
     return count >= 2 and count > found / 2
 
 
-def _majority[K](votes: Counter[K], found: int, *, undivided: bool = False) -> K | None:
+def majority[K](votes: Counter[K], found: int, *, undivided: bool = False) -> K | None:
     """The value a majority of the `found` carry (`_most`); `undivided`: and no other value two
-    of them carry."""
+    of them carry (the neighbours naming a contact). `lekto calibrate` counts by it too."""
     if not votes:
         return None
     (value, count), *others = votes.most_common()
