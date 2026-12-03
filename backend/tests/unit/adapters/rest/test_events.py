@@ -3,6 +3,7 @@ documents they may read."""
 
 import asyncio
 from collections.abc import Sequence
+from contextlib import AsyncExitStack
 from datetime import timedelta
 from typing import Any
 from uuid import UUID
@@ -11,7 +12,7 @@ import httpx2
 
 from lekto.adapters.inbound.context import STREAM_KEEP_ALIVE
 from lekto.adapters.inbound.rest import PREFIX, close_event_streams
-from lekto.adapters.inbound.rest.events import EventHub, Listener, message
+from lekto.adapters.inbound.rest.events import MAX_STREAMS, EventHub, Listener, message
 from lekto.adapters.outbound.memory import FakeEmbeddings
 from lekto.composition.openapi import openapi_document
 from lekto.composition.settings import Settings
@@ -148,6 +149,24 @@ async def test_a_stream_for_one_document(api: Api) -> None:
         assert {event["document_id"] for event in stream.events} == {first["id"]}
         close_event_streams(api.app)
         await asyncio.wait_for(task, timeout=5)
+
+
+async def test_a_user_holds_a_bounded_number_of_streams(api: Api) -> None:
+    user, other = await api.user(), await api.user()
+    hub: EventHub = api.app.state.hub
+    async with AsyncExitStack() as held:
+        for _ in range(MAX_STREAMS):
+            await held.enter_async_context(hub.listen(Actor(user.id)))
+        async with serving(api.app) as url, httpx2.AsyncClient(base_url=url, timeout=10) as client:
+            refused = await client.get(EVENTS, headers=auth(user))
+            assert refused.status_code == 429
+            assert refused.json()["reason"]["code"] == "too_many_streams"
+            assert refused.json()["reason"]["params"] == {"max": MAX_STREAMS}
+            assert int(refused.headers["Retry-After"]) > 0
+            _, (task,) = await listening(client, (other,))  # each user counts on their own
+            close_event_streams(api.app)
+            await asyncio.wait_for(task, timeout=5)
+    assert hub.open_streams(user.id) == 0
 
 
 async def test_a_stream_ends_when_its_token_is_revoked() -> None:

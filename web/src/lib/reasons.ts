@@ -426,6 +426,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	display_name_is_alias: entry(m.reason_display_name_is_alias),
 	too_many_groups: entry(m.reason_too_many_groups, { max: 'number' }),
 	too_many_topics: entry(m.reason_too_many_topics, { max: 'number' }),
+	too_many_streams: entry(m.reason_too_many_streams, { max: 'number' }),
 	identifier_topic_not_enabled: entry(m.reason_identifier_topic_not_enabled),
 	alias_is_name: entry(m.reason_alias_is_name),
 	contact_too_many_aliases: entry(m.reason_contact_too_many_aliases, { max: 'number' }),

@@ -3030,6 +3030,7 @@
 	"reason_display_name_is_alias": "„{name}“ ist der Anzeigename und zugleich einer der weiteren Namen.",
 	"reason_too_many_groups": "Höchstens {max} Gruppen.",
 	"reason_too_many_topics": "Ein Kontakt aktiviert höchstens {max} Themen.",
+	"reason_too_many_streams": "Höchstens {max} offene Ereignisströme je Nutzer.",
 	"reason_identifier_topic_not_enabled": "Das Thema der Kennung „{value}“ ist keins, das der Kontakt aktiviert.",
 	"reason_alias_is_name": "Die Schreibweise „{alias}“ ist der Name des Kontakts.",
 	"reason_contact_too_many_aliases": "Ein Kontakt hat höchstens {max} Schreibweisen.",
