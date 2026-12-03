@@ -1606,7 +1606,7 @@ async def _labelled(
     """Each check of a field the model gave a value for, with its label check (`check_label`).
     A value that does not stand by its label (`apart`) is only suggested, uncertain: the quote
     of the wrong line passes every other check (issue #55, step 2; Tobi 03.12.2026,
-    `.knowledge/open/label-enforcement.md`); the other outcomes are recorded only. The value is
+    `.knowledge/closed/label-enforcement.md`); the other outcomes are recorded only. The value is
     the checked one, or else the suggestion; a type other than `_LABELLED` is not checked
     (unknown). The words of the parsed text are loaded only where a field of such a type has a
     label."""
