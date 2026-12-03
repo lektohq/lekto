@@ -4,8 +4,9 @@ name: Docs
 # docs.lekto.dev: the documentation of the latest release (docs/), built with Zensical
 # (zensical.toml) and served by Cloudflare as the Worker `lekto-docs` (docs-site/README.md).
 # A published release deploys it; a manual run deploys the latest release again, or the given tag
-# or main (no other branch: it would run with the Cloudflare token). Secrets CLOUDFLARE_API_TOKEN
-# (template "Edit Cloudflare Workers") and CLOUDFLARE_ACCOUNT_ID.
+# or main. A run started from another branch than main is refused, as is any other ref to build:
+# it would run with the Cloudflare token. Secrets CLOUDFLARE_API_TOKEN (template "Edit
+# Cloudflare Workers") and CLOUDFLARE_ACCOUNT_ID.
 # yamllint disable-line rule:truthy
 on:
   release:
@@ -33,16 +34,28 @@ jobs:
     permissions:
       contents: read
     steps:
-      # The latest release, as lekto.dev shows it: a prerelease does not replace it.
+      # The latest release, as lekto.dev shows it: a prerelease does not replace it. The run
+      # itself comes from main or a tag (a published release's); the ref to build is checked out
+      # by its full name: a bare name would take a branch of that name before the tag.
       - name: 🔖 Pick the ref
         id: ref
         env:
           GH_TOKEN: ${{ github.token }}
           INPUT: ${{ inputs.ref }}
         run: |
+          case "$GITHUB_REF" in
+            refs/heads/main | refs/tags/*) ;;
+            *)
+              echo "::error::started from $GITHUB_REF: only main or a tag may deploy"
+              exit 1
+              ;;
+          esac
           ref="${INPUT:-$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)}"
-          tag="repos/$GITHUB_REPOSITORY/git/ref/tags/$ref"
-          if [ "$ref" != main ] && ! gh api "$tag" --silent; then
+          if [ "$ref" = main ]; then
+            ref=refs/heads/main
+          elif gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$ref" --silent; then
+            ref=refs/tags/$ref
+          else
             echo "::error::$ref is neither main nor a tag"
             exit 1
           fi
