@@ -6,6 +6,9 @@
 #   .env: DOMAIN (its DNS entry points to this machine; ports 80 and 443 open), ACME_EMAIL
 #   docker compose -f compose.yml -f compose.traefik.yml up -d
 #
+# Lekto's public URL is https://DOMAIN; with compose.postgres.yml the worker needs it in .env, too
+# (LEKTO_PUBLIC_URL).
+#
 # Traefik streams the events and drops the X-Forwarded-For a client sends, so Lekto may trust
 # every address in front of it. Needs Docker Compose 2.24 or newer (!reset).
 services:
@@ -14,6 +17,7 @@ services:
     environment:
       LEKTO_COOKIE_SECURE: "true"
       LEKTO_FORWARDED_ALLOW_IPS: "*"
+      LEKTO_PUBLIC_URL: https://${DOMAIN:?set DOMAIN in .env}
     labels:
       traefik.enable: "true"
       traefik.http.routers.lekto.rule: Host(`${DOMAIN:?set DOMAIN in .env}`)

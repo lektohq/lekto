@@ -5,6 +5,9 @@
 #   .env: DOMAIN, TLS_DIR
 #   docker compose -f compose.yml -f compose.nginx.yml up -d
 #
+# Lekto's public URL is https://DOMAIN; with compose.postgres.yml the worker needs it in .env, too
+# (LEKTO_PUBLIC_URL).
+#
 # nginx sets X-Forwarded-For to the client's address, so Lekto may trust every address in front
 # of it; the events and MCP go unbuffered. Needs Docker Compose 2.24 or newer (configs with
 # content, !reset).
@@ -14,6 +17,7 @@ services:
     environment:
       LEKTO_COOKIE_SECURE: "true"
       LEKTO_FORWARDED_ALLOW_IPS: "*"
+      LEKTO_PUBLIC_URL: https://${DOMAIN:?set DOMAIN in .env}
 
   nginx:
     image: nginx:1.31.7-alpine

@@ -30,6 +30,9 @@ x-environment: &environment
   LEKTO_ADMIN_PASSWORD: ${LEKTO_ADMIN_PASSWORD:?set LEKTO_ADMIN_PASSWORD in .env}
   # Plain HTTP on this machine; a proxy example sets it to true.
   LEKTO_COOKIE_SECURE: "false"
+  # Where browsers and webhook consumers reach Lekto (see .env); a proxy example sets it for the
+  # API, the worker takes it from .env.
+  LEKTO_PUBLIC_URL: ${LEKTO_PUBLIC_URL:-}
   LEKTO_DB_TYPE: postgres
   LEKTO_DB_HOST: postgres
   LEKTO_DB_NAME: lekto
