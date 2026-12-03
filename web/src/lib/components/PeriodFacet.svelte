@@ -153,25 +153,39 @@
 		const share = (clientX - box.left) / box.width;
 		return axis[0] + Math.min(axis.length - 1, Math.max(0, Math.floor(share * axis.length)));
 	}
+	/** A handle follows the finger along the bars; let go, it sets the years. A tap without a move
+	 * changes nothing (a quick pick or a month stands with the handles at the ends). With both
+	 * handles on one year, the one on top may be either: the first move says which, a move to
+	 * the left the start, to the right the end. */
 	function drag(which: 'from' | 'to', event: PointerEvent) {
 		const handle = event.currentTarget as HTMLElement;
 		handle.setPointerCapture(event.pointerId);
+		const start = { ...handles };
+		let moving: 'from' | 'to' | null = start.from === start.to ? null : which;
 		const move = (moved: PointerEvent) => {
 			const year = yearAt(moved.clientX);
-			const now = dragging ?? handles;
+			if (moving === null) {
+				if (year === start.from) return;
+				moving = year < start.from ? 'from' : 'to';
+			}
 			dragging =
-				which === 'from'
-					? { from: Math.min(year, now.to), to: now.to }
-					: { from: now.from, to: Math.max(year, now.from) };
+				moving === 'from'
+					? { from: Math.min(year, start.to), to: start.to }
+					: { from: start.from, to: Math.max(year, start.from) };
 		};
-		const up = () => {
+		const end = () => {
 			handle.removeEventListener('pointermove', move);
-			const now = dragging ?? handles;
-			settle(now.from, now.to);
+			handle.removeEventListener('pointerup', end);
+			handle.removeEventListener('pointercancel', end);
+			const now = dragging;
+			dragging = null;
+			if (now !== null && (now.from !== start.from || now.to !== start.to)) {
+				settle(now.from, now.to);
+			}
 		};
 		handle.addEventListener('pointermove', move);
-		handle.addEventListener('pointerup', up, { once: true });
-		handle.addEventListener('pointercancel', up, { once: true });
+		handle.addEventListener('pointerup', end);
+		handle.addEventListener('pointercancel', end);
 	}
 	function nudge(which: 'from' | 'to', event: KeyboardEvent) {
 		const by = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[event.key];
