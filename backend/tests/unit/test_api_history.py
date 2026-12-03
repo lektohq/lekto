@@ -3,6 +3,7 @@ from the newest released API to the current one is listed in `breaks.json` for t
 version (`.knowledge/decisions/2026-12-03-client-compatibility.md`). During the beta a break is
 allowed at any time; the list tells pylekto, which carries a variant for it."""
 
+import itertools
 import json
 import re
 from copy import deepcopy
@@ -39,18 +40,44 @@ def test_every_released_api_is_named_by_its_version_and_release() -> None:
         assert document["info"]["version"] == version
 
 
+def follows(earlier: str, later: str) -> bool:
+    """Whether `later` is the version raised right after `earlier`: the next MINOR, or the next
+    MAJOR from 0 on."""
+    (major, minor), (next_major, next_minor) = version_key(earlier), version_key(later)
+    return (next_major, next_minor) in ((major, minor + 1), (major + 1, 0))
+
+
+def test_the_history_reaches_the_api_being_worked_on() -> None:
+    """The history holds every released API from 0.16 on without a gap, the newest one being
+    the current `API_VERSION` (nothing changed since its release) or the one right before it
+    (the current one is being worked on). So raising `API_VERSION` without keeping the released
+    API first fails, and so does a change of a released API without raising it."""
+    versions = released()
+    assert versions, "web/api-history holds the released APIs from 0.16 on"
+    assert versions[0] == "0.16", versions
+    for earlier, later in itertools.pairwise(versions):
+        assert follows(earlier, later), f"web/api-history misses the API after {earlier}"
+    newest = versions[-1]
+    assert newest == API_VERSION or follows(newest, API_VERSION), (
+        f"API_VERSION {API_VERSION} was raised without keeping the released API before it in "
+        f"web/api-history (the newest there is {newest}): web/api-history/README.md"
+    )
+    if newest == API_VERSION:
+        kept = json.loads((HISTORY / f"{newest}.json").read_text())
+        current = json.loads(json.dumps(openapi_document()))
+        assert current == kept, (
+            f"The API changed since its release as {newest} (web/api-history/{newest}.json): "
+            "raise API_VERSION in adapters/inbound/rest/version.py"
+        )
+
+
 def test_the_current_api_lists_its_breaks() -> None:
     listed: dict[str, dict[str, str]] = json.loads(BREAKS.read_text())
     assert all(version in released() or version == API_VERSION for version in listed)
-    versions = released()
-    if not versions:
-        assert API_VERSION not in listed
+    newest = released()[-1]
+    if newest == API_VERSION:
+        assert API_VERSION not in listed, "a released API lists no breaks of its own"
         return
-    newest = versions[-1]
-    assert version_key(newest) < version_key(API_VERSION), (
-        f"web/api-history/{newest}.json is the API being worked on: the history holds released "
-        "APIs only"
-    )
     found = set(breaks(json.loads((HISTORY / f"{newest}.json").read_text()), openapi_document()))
     named = set(listed.get(API_VERSION, {}))
     assert found <= named, (

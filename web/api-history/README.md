@@ -4,18 +4,22 @@ The OpenAPI document of every released version of the REST API from 0.16 on, as 
 served it: `<API version>.json` (for example `0.16.json`). pylekto speaks every one of them, with
 a variant of a model where a version changed it; this directory is where it reads them.
 
-- `releases.json`: the Lekto release that first served each API version (`{"0.16": "0.20.0"}`).
+- `releases.json`: the Lekto release that first served each API version (`{"0.16": "0.19.1"}`).
 - `breaks.json`: for each API version, the changes that break a client of the version before it,
   each with why (`{"0.17": {"field removed: Document.title": "…"}}`). During the beta a break is
   allowed at any time; the list makes sure it is a known one.
 
 When the first change of the API after a release raises `API_VERSION`
-(`backend/src/lekto/adapters/inbound/rest/version.py`), the API of that release goes here first:
+(`backend/src/lekto/adapters/inbound/rest/version.py`), the API of that release goes here first,
+named by the version it served (`info.version` of its `openapi.json`) and the release's tag; API
+0.17, first served by a release 0.20.0, for example:
 
 ```sh
-git show v0.20.0:web/openapi.json > web/api-history/0.16.json   # the tag of the release
+git show v0.20.0:web/openapi.json > web/api-history/0.17.json   # the tag of the release
 ```
 
-and `releases.json` gets `"0.16": "0.20.0"`. The test `tests/unit/test_api_history.py` compares
-the API being worked on with the newest file here and fails until `breaks.json` names each break
-under the new `API_VERSION`.
+and `releases.json` gets `"0.17": "0.20.0"`. The tests in `tests/unit/test_api_history.py` fail
+while the history has a gap, while `API_VERSION` was raised past the newest file here without
+keeping it, while a released API changed without raising `API_VERSION`, and until `breaks.json`
+names each break of the API being worked on against the newest file here, under the new
+`API_VERSION`.
