@@ -248,9 +248,10 @@ four side by side. Claude Code may work in them (`.claude/settings.json`). The l
 links: on Windows, run the container from WSL.
 
 Each uv project gets an environment of its own: the container's `uv` (`.devcontainer/uv`, the real
-binary in `/usr/local/lib/uv`) picks it by the project, the backend's `/home/vscode/.venv`, the
-migration client's and the siblings' in `/home/vscode/.venvs/<name>`; without it, `uv run` in
-another project installed that project's packages into the backend's environment.
+binary in `/usr/local/lib/uv`) picks it by the project, the backend's `/home/vscode/.venv`, that
+of every other uv project below `/workspaces` in `/home/vscode/.venvs/<its path, - for />`
+(`lekto-migration`, `pylekto`, `lekto-homeassistant`); without it, `uv run` in another project
+installed that project's packages into the backend's environment.
 `post-create.sh` sets them all up when the container is created; the siblings use their own
 Python (`.python-version`), which uv fetches.
 
