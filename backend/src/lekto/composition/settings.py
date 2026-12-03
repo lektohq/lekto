@@ -30,7 +30,7 @@ from pydantic_settings import (
 )
 
 from lekto.adapters.outbound.crypto import decode_key
-from lekto.adapters.outbound.liquid import parse_locale
+from lekto.adapters.outbound.liquid import language_name
 from lekto.adapters.outbound.webpush.sender import private_key_of as vapid_key_of
 from lekto.composition.errors import ConfigurationError
 from lekto.core.services.documents import TEXT_MAX
@@ -87,7 +87,7 @@ Seconds = Annotated[timedelta, BeforeValidator(_seconds), Field(gt=timedelta(0))
 
 
 def _locale(value: str) -> str:
-    parse_locale(value)
+    language_name(value)  # a locale whose language a prompt can name (BA-04)
     return value
 
 

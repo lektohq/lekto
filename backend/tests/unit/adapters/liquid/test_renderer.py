@@ -90,6 +90,14 @@ def test_a_locale_s_language_is_named_in_english(locale: str, name: str) -> None
     assert language_name(locale) == name
 
 
+def test_a_language_without_an_english_name_is_refused() -> None:
+    """Babel knows the locale, but not its language's English name: the prompt would name the
+    language "None" (BA-04)."""
+    assert parse_locale("skr") == "skr"
+    with pytest.raises(ValueError, match="no English name for the language of 'skr'"):
+        language_name("skr")
+
+
 @pytest.mark.parametrize("text", ["xx_YY", "de DE", ""])
 def test_an_unknown_locale_is_refused(text: str) -> None:
     """With one message, whether Babel does not know the locale or cannot read the name."""

@@ -194,6 +194,14 @@ def test_an_unknown_template_locale_is_refused(monkeypatch: pytest.MonkeyPatch, 
     assert "LEKTO_TEMPLATE_LOCALE:" in message and f"unknown locale {value!r}" in message
 
 
+def test_a_template_locale_whose_language_has_no_name_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The prompts name the language of the template locale (BA-04)."""
+    message = error_message(monkeypatch, {"LEKTO_TEMPLATE_LOCALE": "skr"})
+    assert "LEKTO_TEMPLATE_LOCALE:" in message and "no English name" in message
+
+
 def test_postgres_requires_connection_parameters(monkeypatch: pytest.MonkeyPatch) -> None:
     message = error_message(monkeypatch, {"LEKTO_DB_TYPE": "postgres"})
     for name in ("HOST", "NAME", "USER", "PASSWORD"):
