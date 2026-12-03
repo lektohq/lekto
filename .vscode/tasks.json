@@ -141,6 +141,14 @@
 			"command": "set -a && . .devcontainer/dev.local.env && set +a && cd migration && uv run lekto-migration --help; exec zsh -l",
 			"problemMatcher": [],
 			"presentation": { "panel": "new", "reveal": "always", "focus": true, "clear": true }
+		},
+		{
+			"label": "Lekto: Audit",
+			"detail": "Workflows (zizmor), known vulnerabilities in the dependencies (pip-audit, pnpm audit); by hand, not in CI",
+			"type": "shell",
+			"command": ".devcontainer/audit.sh",
+			"problemMatcher": [],
+			"presentation": { "panel": "new", "reveal": "always", "clear": true }
 		}
 	],
 	"inputs": [

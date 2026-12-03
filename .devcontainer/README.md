@@ -245,3 +245,12 @@ uv run lekto --env-file ../.devcontainer/dev.local.env reindex
 ```
 
 Without `--env-file`, `lekto` works on the tests' database, bucket and index.
+
+## Audit
+
+`.devcontainer/audit.sh` (the task "Lekto: Audit") checks what CI does not: the security of the
+GitHub workflows (zizmor, offline) and known vulnerabilities in the locked runtime dependencies
+of the backend and the migration client (pip-audit) and in those of the web UI (pnpm audit). It
+needs the network and fetches the tools with `uvx` at the versions it names, which Renovate
+raises; nothing of it enters a project. Run it by hand, for example before a release; it exits
+with 1 if a tool found something.
