@@ -111,7 +111,7 @@ from lekto.core.services._access import (
     readable_document,
     readable_log,
 )
-from lekto.core.services._filters import check_field_values
+from lekto.core.services._filters import check_filter
 from lekto.core.services._first_runs import keep_verdicts
 from lekto.core.services._identifiers import as_seen, member_spaces
 from lekto.core.services._moves import move_by_person, move_target
@@ -817,8 +817,7 @@ class DocumentService:
         limit = max(1, min(limit, PAGE_LIMIT))
         async with self._uow() as uow:
             user = await load_lister(uow, actor, all_users, Action.LIST_ALL_DOCUMENTS)
-            check_fact_filter(user, filter)
-            await check_field_values(uow, filter)
+            await check_filter(uow, user, filter)
             await _check_sortable(uow, order)
             position = await _position(uow, user, order, after, everyone=all_users)
             filter = await expanded(
@@ -868,8 +867,7 @@ class DocumentService:
         amount field, and for more than `AGGREGATE_MAX` documents."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            check_fact_filter(user, filter)
-            await check_field_values(uow, filter)
+            await check_filter(uow, user, filter)
             if amount is not None:
                 definition = (await field_definitions(uow)).get(amount)
                 if definition is None or definition.data_type is not FieldType.AMOUNT:
@@ -1033,13 +1031,10 @@ class DocumentService:
         document) match `filter` and `in_inbox` (`inbox_filter`), counted as `facets` counts
         its total (a lens in the sidebar)."""
         async with self._uow() as uow:
-            check_fact_filter(
-                await load_lister(
-                    uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_COUNT_ALL
-                ),
-                filter,
+            lister = await load_lister(
+                uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_COUNT_ALL
             )
-            await check_field_values(uow, filter)
+            await check_filter(uow, lister, filter)
             tree = await tag_tree(uow)
             filter = inbox_filter(filter, actor.id, in_inbox, all_users=all_users)
             return await uow.documents.count(expand(filter, tree), None if all_users else actor.id)
@@ -1060,13 +1055,10 @@ class DocumentService:
         the whole filter. A tag, topic or group counts the documents with it or one below it,
         each once, as its filter finds them."""
         async with self._uow() as uow:
-            check_fact_filter(
-                await load_lister(
-                    uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_COUNT_ALL
-                ),
-                filter,
+            lister = await load_lister(
+                uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_COUNT_ALL
             )
-            await check_field_values(uow, filter)
+            await check_filter(uow, lister, filter)
             user = None if all_users else actor.id
             tree = await tag_tree(uow)
             documents = uow.documents

@@ -30,8 +30,8 @@ from lekto.core.domain.spaces import Space
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
-from lekto.core.services._access import check_fact_filter, load_lister
-from lekto.core.services._filters import check_field_values
+from lekto.core.services._access import load_lister
+from lekto.core.services._filters import check_filter
 from lekto.core.services._tags import expanded
 from lekto.core.services.expected import period_of, series_groups
 
@@ -86,8 +86,7 @@ class StreamService:
         `all_users`, an admin's, every user's); documents in processing included."""
         async with self._uow() as uow:
             user = await load_lister(uow, actor, all_users, Action.LIST_ALL_DOCUMENTS)
-            check_fact_filter(user, filter)
-            await check_field_values(uow, filter)
+            await check_filter(uow, user, filter)
             filter = await expanded(uow, filter)
             if all_users:
                 found = await uow.documents.query(filter, limit=LIMIT + 1)

@@ -57,12 +57,11 @@ from lekto.core.ports.search_index import (
 )
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.services._access import (
-    check_fact_filter,
     load_actor,
     load_lister,
     readable_document,
 )
-from lekto.core.services._filters import check_field_values
+from lekto.core.services._filters import check_filter
 from lekto.core.services._tags import expanded, group_lookup, matches
 from lekto.core.services.inbox import in_inbox
 from lekto.core.services.objects import load_layout, load_text
@@ -256,8 +255,7 @@ class SearchService:
             raise ValidationError("sort: the search cannot sort by a field")
         async with self._uow() as uow:
             user = await load_lister(uow, actor, all_users, Action.SEARCH_ALL_DOCUMENTS)
-            check_fact_filter(user, filter)
-            await check_field_values(uow, filter)
+            await check_filter(uow, user, filter)
             spaces = await uow.spaces.list_accessible(actor.id)
             filter = await expanded(uow, filter)
         if offset >= MAX_HITS:
