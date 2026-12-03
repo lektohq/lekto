@@ -1,10 +1,11 @@
 {
-	// Lekto with its client and its Home Assistant integration, three repositories side by side
-	// (.devcontainer/siblings.sh clones them, compose.yml mounts them): File › Open Workspace from
-	// File inside the devcontainer shows all three in the Source Control view.
+	// Lekto, its client, its Home Assistant integration and the knowledge vault, four repositories
+	// side by side (.devcontainer/siblings.sh clones them, compose.yml mounts them): File › Open
+	// Workspace from File inside the devcontainer shows all four in the Source Control view.
 	"folders": [
 		{ "path": ".", "name": "lekto" },
 		{ "path": "../pylekto", "name": "pylekto" },
-		{ "path": "../lekto-homeassistant", "name": "lekto-homeassistant" }
+		{ "path": "../lekto-homeassistant", "name": "lekto-homeassistant" },
+		{ "path": "../lekto-knowledge", "name": "lekto-knowledge" }
 	]
 }

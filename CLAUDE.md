@@ -15,10 +15,10 @@ Python backend, hexagonal (ports and adapters); the REST API is the only way in.
 | `deploy/` | Runtime image files (s6-overlay services, `image/rootfs`), `test-image.sh`, `README.md` (operation, backup) |
 | `examples/` | `model-calls/`: an example consumer of model calls through a webhook (Python, standard library only, Ollama) and a Compose extension to try it; `documents/`: 321 synthetic documents of one household in every quality stage, `manifest.json` with what Lekto should find, search queries for `evaluate-search` (`search/`), their generator (`generate.py`, see its `README.md`); `mcp-eval/`: questions about those documents asked through Claude Code with Lekto's MCP server, hits and tokens (`seed.py`, `tasks.py`, `run.py`, see its `README.md`) |
 | `docker/` | Compose examples with the published images (`ghcr.io/lektohq/lekto:latest`): SQLite, Postgres, extensions (workers, S3, Ollama, Caddy, Traefik, nginx), migration; settings in `.env` (`.env.example`) |
-| `.devcontainer/` | Devcontainer: Compose services (Postgres, Garage, Meilisearch, GreenMail), the fixed credentials for tests and CI (in `compose.yml`), the development instance (`README.md`, `dev.local.env.example`, `dev-setup.sh`); pylekto and lekto-homeassistant beside it at `/workspaces/pylekto` and `/workspaces/lekto-homeassistant` (`siblings.sh`, own repositories, own pull requests), `uv` with an environment of its own per project |
+| `.devcontainer/` | Devcontainer: Compose services (Postgres, Garage, Meilisearch, GreenMail), the fixed credentials for tests and CI (in `compose.yml`), the development instance (`README.md`, `dev.local.env.example`, `dev-setup.sh`); pylekto, lekto-homeassistant and the vault beside it at `/workspaces/pylekto`, `/workspaces/lekto-homeassistant` and `/workspaces/lekto-knowledge` (`siblings.sh` clones them and links `.knowledge` in each project; own repositories, own pull requests), `uv` with an environment of its own per project |
 | `.vscode/tasks.json` | VS Code tasks that run the development instance from the devcontainer (start, stop, migrate, UI, reindex, render-pages, read-facts, relate, migration) and the audit (`.devcontainer/audit.sh`: zizmor, pip-audit, pnpm audit; by hand, not in CI) |
 | `Dockerfile` | Stages `base`, `deps`, `app`, `s6`, `web` (UI build), `dev` (devcontainer) and `runtime` (production image); `migration/Dockerfile` builds `lekto-migration` |
-| `.knowledge/` | The knowledge in German as small notes with frontmatter: `architecture/` (binding), `decisions/`, `open/` (what is open), `closed/` (answered), `process/`, `ops/`, `history/` and more; read `INDEX.md` first, `INDEX-archive.md` holds what is done and the history, `README.md` the rules. A checkout of the private repository `lektohq/lekto-knowledge`, ignored by this one (see "Working style") |
+| `.knowledge/` | The knowledge in German as small notes with frontmatter: `architecture/` (binding), `decisions/`, `open/` (what is open), `closed/` (answered), `process/`, `ops/`, `history/` and more; read `INDEX.md` first, `INDEX-archive.md` holds what is done and the history, `README.md` the rules. A link to the private repository `lektohq/lekto-knowledge`, checked out next to this one at `../lekto-knowledge` (`/workspaces/lekto-knowledge`), shared with pylekto and lekto-homeassistant; ignored by this one (see "Working style") |
 
 ## Commands
 
@@ -209,8 +209,8 @@ Before every push, read the diff, the commit message and the pull request text f
   (`INDEX-archive.md` holds what is done and the history), then the notes the task needs and the
   `process/` notes it touches, named with each rule here; propose a plan, wait for approval.
 - Decisions, plans, open points, working rules and history live only in the private repository
-  `lektohq/lekto-knowledge`, checked out at `.knowledge/` (after a fresh clone:
-  `git clone https://github.com/lektohq/lekto-knowledge.git .knowledge`), as one note per piece of
+  `lektohq/lekto-knowledge`, checked out next to this repository and linked as `.knowledge/` (the
+  devcontainer's `siblings.sh` clones and links it before every start), as one note per piece of
   knowledge with YAML frontmatter (`.knowledge/README.md`, `.knowledge/process/knowledge-notes.md`;
   `uv run tools/index.py` lints it with yamllint, checks the notes and writes the indexes). What
   is open is the list of `.knowledge/open/`; an answered note moves to `closed/` once what it found

@@ -23,8 +23,9 @@ node_modules/
 # Local data
 data/
 
-# The knowledge: the private repository lektohq/lekto-knowledge, checked out in .knowledge
-.knowledge/
+# The knowledge: a link to the private repository lektohq/lekto-knowledge, checked out next to
+# this one (.devcontainer/siblings.sh); no slash, so that the link is ignored too.
+.knowledge
 # JetBrains IDEs
 .idea/
 # VS Code: only the tasks
