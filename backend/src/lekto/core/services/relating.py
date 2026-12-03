@@ -23,11 +23,6 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 
 from lekto.core.domain.classification import (
-    CHANGE_FIELDS,
-    CONTACT,
-    CUSTOM_FIELDS,
-    DOCUMENT_DATE,
-    DOCUMENT_TYPE,
     RELATED,
     RELATED_DOCUMENT,
     RELATED_DROPPED,
@@ -210,11 +205,17 @@ async def relate(uow: UnitOfWork, document: Document, now: datetime) -> Relating
     return Relating(tuple(made), tuple(dropped))
 
 
-def relates_by(changed: Iterable[str]) -> bool:
-    """Whether a change of these attributes (`Document.apply_changes`) may change what the
-    sources find: the contact, the type, the date or the fields."""
-    relevant = {CHANGE_FIELDS[CONTACT], CHANGE_FIELDS[DOCUMENT_TYPE], CHANGE_FIELDS[DOCUMENT_DATE]}
-    return any(name in relevant or name == CUSTOM_FIELDS for name in changed)
+def relates_between(before: Document, after: Document) -> bool:
+    """Whether what the sources find may differ between two states of a completed document:
+    its contact, type, date or fields changed, by a person, by rules (change rules, the rules
+    of a space it entered, a rule applied to existing documents) or by both
+    (`.knowledge/closed/relate-after-rules.md`)."""
+    return (
+        before.contact_id != after.contact_id
+        or before.document_type_id != after.document_type_id
+        or before.document_date != after.document_date
+        or before.fields != after.fields
+    )
 
 
 async def queue_relate(uow: UnitOfWork, document: DocumentId, now: datetime) -> None:
