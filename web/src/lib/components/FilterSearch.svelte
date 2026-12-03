@@ -24,6 +24,7 @@
 	import type { Contact, DocumentType, Tag } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
+	import { coarsePointer } from '#lib/touch.svelte.ts';
 	import {
 		flipped,
 		markedWords,
@@ -211,7 +212,9 @@
 		}
 		onchange(next);
 		query = '';
-		input?.focus();
+		// Back into the field for the next words; not under a finger, where the keyboard of the
+		// screen would come up again over what the match changed.
+		if (!coarsePointer.current) input?.focus();
 	}
 
 	function keydown(event: KeyboardEvent) {
@@ -267,27 +270,33 @@
 		{/snippet}
 	</SearchField>
 	{#if words}
-		<div
-			id="{id}-list"
-			role="listbox"
-			aria-label={m.filter_search_results()}
-			class="flex flex-col gap-1"
-		>
-			{#each groups as group (group.kind)}
-				<div role="group" aria-labelledby="{id}-{group.kind}" class="flex flex-col">
-					<Eyebrow as="span" id="{id}-{group.kind}" class="px-2 pt-1.5 pb-0.5">
-						{group.title}
-					</Eyebrow>
-					{#each group.found as found (found.key)}
-						{@const index = all.indexOf(found)}
-						{@render option(found, index)}
-					{/each}
-				</div>
-			{:else}
-				<EmptyNote size="line" class="px-2">
-					{m.filter_search_none({ words: query.trim() })}
-				</EmptyNote>
-			{/each}
+		<div>
+			<div
+				id="{id}-list"
+				role="listbox"
+				aria-label={m.filter_search_results()}
+				class="flex flex-col gap-1"
+			>
+				{#each groups as group (group.kind)}
+					<div role="group" aria-labelledby="{id}-{group.kind}" class="flex flex-col">
+						<Eyebrow as="span" id="{id}-{group.kind}" class="px-2 pt-1.5 pb-0.5">
+							{group.title}
+						</Eyebrow>
+						{#each group.found as found (found.key)}
+							{@const index = all.indexOf(found)}
+							{@render option(found, index)}
+						{/each}
+					</div>
+				{/each}
+			</div>
+			<!-- Outside the list, which holds options only; said when it comes. -->
+			<div role="status">
+				{#if groups.length === 0}
+					<EmptyNote size="line" class="px-2">
+						{m.filter_search_none({ words: query.trim() })}
+					</EmptyNote>
+				{/if}
+			</div>
 		</div>
 	{/if}
 </div>
@@ -355,7 +364,8 @@
 			{/if}
 		{/if}
 		{#if found.chosen}
-			<Check class="size-4 shrink-0 text-brand" aria-label={m.filter_search_chosen()} />
+			<Check class="size-4 shrink-0 text-brand" aria-hidden="true" />
+			<span class="sr-only">{m.filter_search_chosen()}</span>
 		{:else if found.count !== null}
 			<span class="shrink-0 text-xs text-muted-foreground tabular-nums">
 				{formatNumber(found.count)}

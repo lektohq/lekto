@@ -1019,9 +1019,11 @@ filters' sheet.
   icon on `bg-panel`), its count or a check where it is chosen. The matched letters are marked
   with their text colour as ground (`bg-current/18`) and `font-semibold`, so that they show on
   every chip (Tobi, 01.12.2026). A combobox: the arrows move the mark, Enter takes the marked
-  match (the first at first), a match taken toggles its value and empties the field, Escape
-  empties it. The key F (not while one types) goes into it, and opens the collapsed bar first;
-  "Kein Filter passt zu „…“." where nothing matches.
+  match (the first at first), a match taken toggles its value and empties the field, the focus
+  back in it (not under a finger, `pointer: coarse`: the keyboard of the screen would cover what
+  the tap changed), Escape empties it. The key F (not while one types) goes into it, and opens
+  the collapsed bar first; "Kein Filter passt zu „…“." where nothing matches, as a status below
+  the list (`role="status"`); the check of a chosen match is read as a word.
 - **Period** then: its name, and what is chosen as a removable chip, else "Alle Jahre"; under
   it the choice of the period (`PeriodFacet`): the quick picks as toggle chips in one row of
   three, then a bar for every year from the oldest with documents in the archive to this one,

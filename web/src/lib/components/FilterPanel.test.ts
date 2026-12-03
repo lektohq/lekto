@@ -11,6 +11,7 @@ import FilterPanel from './FilterPanel.svelte';
 import PeriodFacet from './PeriodFacet.svelte';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { phone } from '#lib/phone.svelte.ts';
+import { coarsePointer } from '#lib/touch.svelte.ts';
 
 type Facets = components['schemas']['DocumentFacetsOut'];
 
@@ -552,12 +553,10 @@ describe('FilterSearch', () => {
 			period: null
 		});
 		await user.type(field(), 'nord');
-		expect(
-			screen
-				.getByRole('option', { name: /Nord/ })
-				.querySelector('svg[aria-label]')
-				?.getAttribute('aria-label')
-		).toBe(m.filter_search_chosen());
+		// Chosen: a check mark to see, a word to hear (no label on an svg without a role; WF-19).
+		const nord = screen.getByRole('option', { name: new RegExp(m.filter_search_chosen()) });
+		expect(nord.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+		expect(nord.querySelector('svg[aria-label]')).toBeNull();
 		await user.keyboard('{Enter}');
 		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
 	});
@@ -613,11 +612,31 @@ describe('FilterSearch', () => {
 		expect(marks(screen.getByRole('option'))).toEqual(['stanbul']);
 	});
 
+	it('keeps the focus in its field after a match, but not under a finger (WF-19)', async () => {
+		const user = userEvent.setup();
+		panel();
+		await user.type(field(), 'nord');
+		await user.click(screen.getByRole('option', { name: /Nord/ }));
+		expect(document.activeElement).toBe(field());
+		coarsePointer.override(true);
+		try {
+			await user.type(field(), 'süd');
+			await user.click(screen.getByRole('option', { name: /Süd/ }));
+			// The keyboard of the screen stays down over what the tap changed.
+			expect(document.activeElement).not.toBe(field());
+		} finally {
+			coarsePointer.override(null);
+		}
+	});
+
 	it('says when nothing matches, and Escape lets the words go', async () => {
 		const user = userEvent.setup();
 		panel();
 		await user.type(field(), 'xyz');
-		expect(screen.getByText(m.filter_search_none({ words: 'xyz' }))).toBeTruthy();
+		// Said as it comes, outside the list of options (WF-19).
+		const none = screen.getByText(m.filter_search_none({ words: 'xyz' }));
+		expect(none.closest('[role="status"]')).not.toBeNull();
+		expect(none.closest('[role="listbox"]')).toBeNull();
 		await user.keyboard('{Escape}');
 		expect((field() as HTMLInputElement).value).toBe('');
 		expect(screen.getByRole('group', { name: m.facet_contact() })).toBeTruthy();
