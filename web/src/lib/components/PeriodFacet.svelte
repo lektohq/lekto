@@ -58,15 +58,17 @@
 			dateTo: yearPeriod(Math.max(from, to)).dateTo
 		});
 
-	// The years chosen as whole years: one, or from one to another; null for anything else.
-	const range = $derived.by((): [number, number] | null => {
-		if (chosen?.kind === 'year') return [chosen.year, chosen.year];
-		if (chosen?.kind !== 'span' || !chosen.from || !chosen.to) return null;
-		const from = Number(chosen.from.slice(0, 4));
-		const to = Number(chosen.to.slice(0, 4));
-		const whole = yearPeriod(from).dateFrom === chosen.from && yearPeriod(to).dateTo === chosen.to;
-		return whole ? [from, to] : null;
-	});
+	// The years chosen as whole years (`periodOf`): one, or from one to another; null for
+	// anything else.
+	const range = $derived<[number, number] | null>(
+		chosen?.kind === 'year'
+			? [chosen.year, chosen.year]
+			: chosen?.kind === 'years'
+				? [chosen.from, chosen.to]
+				: null
+	);
+
+	const chosenYear = (year: number) => range !== null && range[0] <= year && year <= range[1];
 
 	const thisYear = new Date().getFullYear();
 	const counts = $derived(new Map(years.map((year) => [year.year, year.count])));
@@ -214,6 +216,24 @@
 	);
 </script>
 
+<!-- The bar of a year: as high as its share of the choice (alike without counts), a line
+     without documents; `inside` the chosen years. -->
+{#snippet bar(year: number, inside: boolean)}
+	{@const count = counts.get(year) ?? 0}
+	<span
+		aria-hidden="true"
+		class={[
+			'min-h-0.5 w-full max-w-6 rounded-sm',
+			inside ? 'bg-primary' : count > 0 ? 'bg-primary/40' : 'bg-border'
+		]}
+		style:height={showCounts && count > 0
+			? `${Math.max(8, Math.round((count / most) * 100))}%`
+			: count > 0
+				? '40%'
+				: '2px'}
+	></span>
+{/snippet}
+
 <div class="flex flex-col gap-2.5">
 	<div class="grid grid-cols-3 gap-1">
 		{#each RELATIVE_PERIODS as quick (quick)}
@@ -232,24 +252,15 @@
 		<div class="flex flex-col gap-1">
 			{#if phone.current}
 				<div
-					class="grid h-14 items-end gap-0.5"
+					class="grid h-14 items-end justify-items-center gap-0.5"
 					style:grid-template-columns={`repeat(${axis.length}, minmax(0, 1fr))`}
 					aria-hidden="true"
 				>
 					{#each axis as year (year)}
-						{@const count = counts.get(year) ?? 0}
-						{@const inside = handles.from <= year && year <= handles.to && (dragging || range)}
-						<span
-							class={[
-								'min-h-0.5 w-full max-w-6 justify-self-center rounded-sm',
-								inside ? 'bg-primary' : count > 0 ? 'bg-primary/40' : 'bg-border'
-							]}
-							style:height={showCounts && count > 0
-								? `${Math.max(8, Math.round((count / most) * 100))}%`
-								: count > 0
-									? '40%'
-									: '2px'}
-						></span>
+						{@render bar(
+							year,
+							handles.from <= year && year <= handles.to && (dragging !== null || range !== null)
+						)}
 					{/each}
 				</div>
 				<div bind:this={track} class="relative h-11" role="group" aria-label={m.facet_years()}>
@@ -291,7 +302,6 @@
 				>
 					{#each axis as year (year)}
 						{@const count = counts.get(year) ?? 0}
-						{@const inside = range !== null && range[0] <= year && year <= range[1]}
 						{@const label = showCounts
 							? m.facet_year_count({ year: String(year), count: formatNumber(count) })
 							: String(year)}
@@ -299,7 +309,7 @@
 							type="button"
 							data-year={year}
 							data-small-target
-							aria-pressed={inside}
+							aria-pressed={chosenYear(year)}
 							aria-label={label}
 							title={label}
 							tabindex={year === tabbable ? 0 : -1}
@@ -308,18 +318,7 @@
 							onkeydown={(event) => step(event, year)}
 							onfocus={() => (focused = year)}
 						>
-							<span
-								aria-hidden="true"
-								class={[
-									'w-full max-w-6 rounded-sm',
-									inside ? 'bg-primary' : count > 0 ? 'bg-primary/40' : 'bg-border'
-								]}
-								style:height={showCounts && count > 0
-									? `${Math.max(8, Math.round((count / most) * 100))}%`
-									: count > 0
-										? '40%'
-										: '2px'}
-							></span>
+							{@render bar(year, chosenYear(year))}
 						</button>
 					{/each}
 				</div>

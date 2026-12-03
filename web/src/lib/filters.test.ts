@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { filterChips } from '#lib/filter-chips.ts';
 import { filtersOf, lensFilter } from '#lib/lenses.ts';
 import { NO_LOOKUP } from '#lib/masterdata.svelte.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { periodLabel } from '#lib/period-label.ts';
 import {
 	apiQuery,
 	cleared,
@@ -267,5 +269,16 @@ describe('the period of the document date', () => {
 			to: null
 		});
 		expect(periodOf({ dateFrom: null, dateTo: null })).toBeNull();
+	});
+
+	it('recognises whole years from one to a later one, for the bar and the chip alike (WF-13)', () => {
+		const years = { dateFrom: '2017-01-01', dateTo: '2026-12-31' };
+		expect(periodOf(years)).toEqual({ kind: 'years', from: 2017, to: 2026 });
+		expect(periodLabel(years)).toBe(m.period_span({ from: '2017', to: '2026' }));
+		// A day short of the whole years, or the years the wrong way round: days.
+		expect(periodOf({ ...years, dateFrom: '2017-01-02' })).toMatchObject({ kind: 'span' });
+		expect(periodOf({ dateFrom: '2026-01-01', dateTo: '2017-12-31' })).toMatchObject({
+			kind: 'span'
+		});
 	});
 });

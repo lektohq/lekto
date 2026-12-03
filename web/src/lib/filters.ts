@@ -255,9 +255,11 @@ export function quickPick(
 	return { ...relativePeriod(period, today), period };
 }
 
-/** What the period of the filters is: a whole year, a whole month, another span, or none. */
+/** What the period of the filters is: a whole year, whole years from one to a later one, a whole
+ * month, another span, or none. The one place that recognises them. */
 export type PeriodChoice =
 	| { kind: 'year'; year: number }
+	| { kind: 'years'; from: number; to: number }
 	| { kind: 'month'; month: string }
 	| { kind: 'span'; from: string | null; to: string | null }
 	| null;
@@ -266,9 +268,13 @@ export function periodOf(filters: Pick<Filters, 'dateFrom' | 'dateTo'>): PeriodC
 	const { dateFrom: from, dateTo: to } = filters;
 	if (!from && !to) return null;
 	if (from && to) {
-		const year = Number(from.slice(0, 4));
-		const whole = yearPeriod(year);
-		if (whole.dateFrom === from && whole.dateTo === to) return { kind: 'year', year };
+		const first = Number(from.slice(0, 4));
+		const last = Number(to.slice(0, 4));
+		if (first <= last && yearPeriod(first).dateFrom === from && yearPeriod(last).dateTo === to) {
+			return first === last
+				? { kind: 'year', year: first }
+				: { kind: 'years', from: first, to: last };
+		}
 		const month = monthPeriod(from.slice(0, 7));
 		if (month.dateFrom === from && month.dateTo === to) {
 			return { kind: 'month', month: from.slice(0, 7) };
