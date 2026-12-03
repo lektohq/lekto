@@ -1,12 +1,3 @@
-<script lang="ts" module>
-	/** The reasons that call the name the signals proposed new (`core/domain/verdict.py`). */
-	const NEW_NAME_REASONS: ReadonlySet<string> = new Set([
-		'contact_new_proposed',
-		'sender_not_a_contact',
-		'type_new_proposed'
-	]);
-</script>
-
 <script lang="ts">
 	import Lightbulb from '@lucide/svelte/icons/lightbulb';
 	import SearchX from '@lucide/svelte/icons/search-x';
@@ -25,7 +16,7 @@
 	import { fieldText } from '#lib/card-fields.ts';
 	import { nameKey } from '#lib/name-key.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { reasonsText } from '#lib/reasons.ts';
+	import { NEW_NAME_REASONS, reasonsText } from '#lib/reasons.ts';
 	import { readAnew } from '#lib/review.ts';
 	import TypeIcon from '#lib/components/TypeIcon.svelte';
 	import { cn } from '#lib/utils.ts';
