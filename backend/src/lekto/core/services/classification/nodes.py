@@ -473,8 +473,7 @@ class LlmSignal(_ModelStep):
                 input=called.input,
                 output=output,
             )
-            if proposed.facts is None:
-                return answered
+            # Without facts (None) the model's facts of an earlier answer go.
             return ModelFactsResult(
                 answered, await TextFacts.read(text), proposed.facts, proposed.holders
             )
