@@ -16,6 +16,10 @@
   searches never see a half-built index.
 - `stats` reads `GET /indexes/<index>/stats`: documents, those with vectors
   (`numberOfEmbeddedDocuments`), the vectors and the size; versions that lack a number count 0.
+- `states` takes entries Lekto did not write as it writes (someone wrote into its index): one
+  with a document id but without a usable state is stale (`UNREADABLE_VERSION`), so the next
+  reconciliation writes it anew or removes it; one without a document id is left out and
+  counted in the log (M13 2-01, `.knowledge/closed/m13-hardening.md`).
 """
 
 import asyncio
@@ -68,6 +72,9 @@ HIGHLIGHT_START = "\ue000"  # private-use characters: they cannot occur in a doc
 HIGHLIGHT_END = "\ue001"
 CROP_WORDS = 30
 FETCH_PAGE = 1000
+UNREADABLE_VERSION = 0
+"""The version of an entry with a document id but without a usable state: never a document's
+(they start at 1)."""
 
 SEARCHABLE = [
     "title",
@@ -209,7 +216,7 @@ class MeilisearchIndex(SearchIndex):
 
     async def states(self) -> AsyncIterator[IndexState]:
         await self._ensure_ready()
-        offset = 0
+        offset, foreign = 0, 0
         while True:
             page = await self._request(
                 "POST",
@@ -218,10 +225,20 @@ class MeilisearchIndex(SearchIndex):
             )
             results = page.get("results", [])
             for item in results:
-                yield _state_of(item)
+                try:
+                    state = _state_of(item)
+                except SearchIndexError:
+                    foreign += 1
+                    continue
+                yield state
             offset += len(results)
             if len(results) < FETCH_PAGE or offset >= int(page.get("total", offset)):
-                return
+                break
+        if foreign:
+            log.warning(
+                "entries of the search index without a document id are left out",
+                extra={"entries": foreign},
+            )
 
     async def search(self, query: SearchQuery) -> SearchResult:
         await self._ensure_ready()
@@ -831,10 +848,16 @@ def _message(response: httpx2.Response) -> str:
 
 
 def _state_of(item: Mapping[str, Any]) -> IndexState:
+    """The state of an entry; stale (`UNREADABLE_VERSION`) if only its id is usable;
+    SearchIndexError without a document id."""
+    try:
+        id = DocumentId(_uuid(item["id"]))
+    except KeyError, TypeError, ValueError:
+        raise SearchIndexError("Meilisearch sent a document without a document id") from None
     try:
         model, digest = item.get("embedding_model"), item.get("embedding_digest")
         return IndexState(
-            id=DocumentId(_uuid(item["id"])),
+            id=id,
             version=int(item["version"]),
             embedding=(
                 EmbeddingStamp(
@@ -848,7 +871,7 @@ def _state_of(item: Mapping[str, Any]) -> IndexState:
             layout=int(item.get("layout") or FIRST_LAYOUT),
         )
     except KeyError, TypeError, ValueError:
-        raise SearchIndexError("Meilisearch sent an unusable document") from None
+        return IndexState(id=id, version=UNREADABLE_VERSION, embedding=None, layout=FIRST_LAYOUT)
 
 
 def _vectors_of(item: Mapping[str, Any]) -> tuple[tuple[float, ...], ...]:

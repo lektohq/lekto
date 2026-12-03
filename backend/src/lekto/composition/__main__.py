@@ -77,7 +77,7 @@ from lekto.adapters.outbound.webpush.sender import new_private_key, private_key_
 from lekto.composition.api import run_api
 from lekto.composition.container import Services, build_container, build_services
 from lekto.composition.database import check_schema, migrate_database
-from lekto.composition.endpoints import external_endpoints
+from lekto.composition.endpoints import external_endpoints, unguarded_search
 from lekto.composition.env_file import apply_env_file
 from lekto.composition.errors import ConfigurationError
 from lekto.composition.evaluation import run_evaluation
@@ -136,6 +136,12 @@ def main(argv: Sequence[str] = ()) -> int:
             f"document content is sent to {host}, outside the local network",
             variable=variable,
             host=host,
+        )
+    if unguarded_search(settings):
+        log.warning(
+            "the search index is used without a key: if Meilisearch has no master key, anyone "
+            "who reaches it reads every document",
+            variable="LEKTO_MEILISEARCH_API_KEY",
         )
 
     if command in SERVICES and settings.role not in SERVICES[command]:
