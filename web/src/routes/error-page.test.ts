@@ -58,4 +58,20 @@ describe('the error page', () => {
 		expect(reload).not.toHaveBeenCalled();
 		expect(screen.queryByText(m.error_retrying())).toBeNull();
 	});
+
+	it('carries the marker the layout e2e finds it by, whatever its title (WR-12)', () => {
+		// tests/e2e/layout.spec.ts counts a page that fell to this one by the marker, not by
+		// titles copied from en.json that would no longer match once a text changes.
+		for (const [status, title] of [
+			[500, m.error_title()],
+			[404, m.error_not_found()]
+		] as const) {
+			state.status = status;
+			state.error = { status, message: 'Muster' };
+			const { unmount } = render(Page);
+			const marked = screen.getByTestId('error-page');
+			expect(marked.querySelector('h1')?.textContent?.trim()).toBe(title);
+			unmount();
+		}
+	});
 });

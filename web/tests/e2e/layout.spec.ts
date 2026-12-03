@@ -47,9 +47,9 @@ const PATHS = [
 	'/ui/settings'
 ];
 
-/** The headings of the error page (`src/routes/+error.svelte`): a fault, a missing page, no
- * connection. */
-const ERROR_PAGE = /^(Something went wrong|This page does not exist\.|No connection)$/;
+/** The marker of the error page (`src/routes/+error.svelte`), whichever title it shows: a fault,
+ * a missing page, no connection. */
+const ERROR_PAGE = 'error-page';
 
 let api: APIRequestContext;
 let csrf = '';
@@ -328,7 +328,7 @@ for (const size of WIDTHS) {
 			await page.goto(path);
 			await page.waitForLoadState('networkidle');
 			// The error page holds the layout rules too: measured in place of the page, it passed.
-			const fallen = await page.getByRole('heading', { level: 1, name: ERROR_PAGE }).count();
+			const fallen = await page.getByTestId(ERROR_PAGE).count();
 			if (fallen > 0) findings.push(`${path}: the error page`);
 			const { overflow, small } = await measure(page.locator('html'), size.target);
 			if (overflow > 1) findings.push(`${path}: ${overflow} px wider than the window`);
