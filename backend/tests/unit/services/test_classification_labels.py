@@ -216,3 +216,30 @@ async def test_the_labels_of_the_model_s_proposal_are_taken_over(world: World) -
         "Gesamtbetrag", LabelOutcome.BESIDE
     )
     assert label(seeded, result, "Bezahlt") is None
+
+
+async def test_a_value_only_suggested_keeps_its_suggestion_and_reasons_apart_from_its_label(
+    world: World,
+) -> None:
+    """Only a value that passed every other check is turned into a suggestion by its label: one
+    already only suggested keeps what it suggests and why, its label apart or beside."""
+    seeded = await seed(world)
+    found: dict[str, FieldCheck] = {}
+    for given in ("Gesamtbetrag", "Arbeitspreis"):  # beside, the line above
+        answer: Any = labelled()
+        answer["fields"]["a3"] = {
+            "value": {"amount": "84.20", "currency": "EUR"},
+            "evidence": "Summe 84,20 €",
+            "label": given,
+        }
+        _, result = await read(world, answer, seeded=seeded)
+        checks = checks_from_json(result.result.output["fields"])
+        key = field_key(seeded.fields["Rechnungsbetrag"].id)
+        found[given] = next(check for check in checks if check.field == key)
+    beside, apart = found["Gesamtbetrag"], found["Arbeitspreis"]
+    assert apart.label == LabelCheck("Arbeitspreis", LabelOutcome.APART)
+    assert (apart.ok, apart.value) == (False, None)
+    assert apart.suggestion == beside.suggestion == {"amount": "84.20", "currency": "EUR"}
+    assert apart.reasons == beside.reasons
+    assert "label_apart" not in [reason.code.value for reason in apart.reasons]
+    assert replace(apart, label=None) == replace(beside, label=None)
