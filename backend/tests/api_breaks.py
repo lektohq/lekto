@@ -5,15 +5,18 @@ title"`) that `web/api-history/breaks.json` must list for the API version that b
 
 A break, for a client that speaks the older API:
 
-- an operation, a parameter or a component it used is gone;
-- a field is gone, or its type changed (texts, examples, defaults, enumerations and bounds aside);
+- an operation, a parameter, a media type of a request body or a component it used is gone;
+- a field is gone, or the type of a field, a parameter, a request body or a component changed
+  (texts, examples, defaults, enumerations and bounds aside);
 - what it sends needs more: a new required parameter, a field of a request that became required,
-  a value of an enumeration in a request that is gone;
+  a value of an enumeration in a request that is gone (wherever it stands: in a list, a union, a
+  nested field);
 - what it reads gives less: a field of a response that is no longer always there;
 - an operation answers its success in another shape.
 
-Additions are no breaks: new operations, parameters, fields, values. Bounds (lengths, numbers)
-are not compared. What Lekto sends to a webhook counts as a response (its consumer reads it).
+Additions are no breaks: new operations, parameters, media types, fields, values. Bounds
+(lengths, numbers) are not compared. What Lekto sends to a webhook counts as a response (its
+consumer reads it).
 """
 
 from collections.abc import Iterator
@@ -66,13 +69,27 @@ def _operations(old: dict[str, Any], new: dict[str, Any]) -> Iterator[str]:
             continue
         was = {_param(item): item for item in operation.get("parameters", [])}
         is_ = {_param(item): item for item in now.get("parameters", [])}
-        for key in was.keys() - is_.keys():
-            yield f"parameter removed: {name} {key}"
+        for key, item in was.items():
+            if key not in is_:
+                yield f"parameter removed: {name} {key}"
+                continue
+            schema, schema_now = item.get("schema", {}), is_[key].get("schema", {})
+            yield from _compare(
+                "parameter", f"{name} {key}", schema, schema_now, sent=True, read=False
+            )
         for key, item in is_.items():
             if item.get("required") and not was.get(key, {}).get("required"):
                 yield f"parameter required: {name} {key}"
         if _body_required(now) and not _body_required(operation):
             yield f"body required: {name}"
+        taken = _bodies(now)
+        for media, schema in _bodies(operation).items():
+            if media not in taken:
+                yield f"body removed: {name} {media}"
+                continue
+            yield from _compare(
+                "body", f"{name} {media}", schema, taken[media], sent=True, read=False
+            )
         answers = _success(now)
         for status, shape in _success(operation).items():
             if answers.get(status) != shape:
@@ -85,6 +102,12 @@ def _param(item: dict[str, Any]) -> str:
 
 def _body_required(operation: dict[str, Any]) -> bool:
     return bool(operation.get("requestBody", {}).get("required"))
+
+
+def _bodies(operation: dict[str, Any]) -> dict[str, Any]:
+    """The schema of the request body by media type."""
+    content = operation.get("requestBody", {}).get("content", {})
+    return {media: body.get("schema", {}) for media, body in content.items()}
 
 
 def _success(operation: dict[str, Any]) -> dict[str, Any]:
@@ -112,24 +135,37 @@ def _schemas(old: dict[str, Any], new: dict[str, Any]) -> Iterator[str]:
         if now is None:
             yield f"schema removed: {name}"
             continue
-        if name in sent:
-            yield from (f"value removed: {name}={value}" for value in _lost_values(schema, now))
-        fields, fields_now = schema.get("properties", {}), now.get("properties", {})
-        required, required_now = set(schema.get("required", [])), set(now.get("required", []))
-        for field, item in fields.items():
-            if field not in fields_now:
-                yield f"field removed: {name}.{field}"
-                continue
-            if _outline(item) != _outline(fields_now[field]):
-                yield f"field changed: {name}.{field}"
-            if name in sent:
-                for value in _lost_values(item, fields_now[field]):
-                    yield f"value removed: {name}.{field}={value}"
-            if name in read and field in required and field not in required_now:
-                yield f"field optional: {name}.{field}"
-        if name in sent:
-            for field in required_now - required:
-                yield f"field required: {name}.{field}"
+        yield from _compare("schema", name, schema, now, sent=name in sent, read=name in read)
+
+
+def _compare(kind: str, name: str, old: Any, new: Any, *, sent: bool, read: bool) -> Iterator[str]:
+    """The breaks from `old` to `new`, the schemas of a component, a parameter or a request body
+    (`kind`) called `name`: its own type (an object's apart from its fields), its fields, and
+    what a client sends (`sent`: values of enumerations, required fields) or reads (`read`:
+    fields no longer always there)."""
+    if _outline(_bare(old)) != _outline(_bare(new)):
+        yield f"{kind} changed: {name}"
+    if sent:
+        yield from (f"value removed: {name}{lost}" for lost in _lost_values(old, new))
+    fields, fields_now = old.get("properties", {}), new.get("properties", {})
+    required, required_now = set(old.get("required", [])), set(new.get("required", []))
+    for field, item in fields.items():
+        if field not in fields_now:
+            yield f"field removed: {name}.{field}"
+            continue
+        if _outline(item) != _outline(fields_now[field]):
+            yield f"field changed: {name}.{field}"
+        if read and field in required and field not in required_now:
+            yield f"field optional: {name}.{field}"
+    if sent:
+        for field in required_now - required:
+            yield f"field required: {name}.{field}"
+
+
+def _bare(schema: dict[str, Any]) -> dict[str, Any]:
+    """`schema` without its fields: what is left of an object, all of anything else (a list, an
+    enumeration, a union, a reference)."""
+    return {key: item for key, item in schema.items() if key not in ("properties", "required")}
 
 
 def _uses(document: dict[str, Any]) -> tuple[set[str], set[str]]:
@@ -189,8 +225,32 @@ def _outline(value: Any, *, names: bool = False) -> Any:
 
 
 def _lost_values(old: Any, new: Any) -> list[str]:
-    """The values of an enumeration in `old` that `new` no longer has (none without one)."""
-    if not isinstance(old, dict) or not isinstance(new, dict) or "enum" not in old:
-        return []
-    kept = set(map(str, new.get("enum", [])))
-    return sorted(str(value) for value in old["enum"] if str(value) not in kept)
+    """The values of the enumerations in `old` that `new` no longer has at the same place, as
+    `place=value`: the place is the path of fields to the enumeration (`.kind`, empty for `old`
+    itself). A place where `new` has no enumeration lost nothing (it takes any value, or its type
+    changed, which is a break of its own)."""
+    kept: dict[str, set[str]] = {}
+    for place, value in _enums(new):
+        kept.setdefault(place, set()).add(value)
+    return sorted(
+        f"{place}={value}"
+        for place, value in set(_enums(old))
+        if place in kept and value not in kept[place]
+    )
+
+
+def _enums(value: Any, place: str = "") -> Iterator[tuple[str, str]]:
+    """The values of the enumerations in a schema with their places: also in lists, unions and
+    nested fields, not behind a reference (each component counts on its own)."""
+    if isinstance(value, list):
+        for item in value:
+            yield from _enums(item, place)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            if key == "enum":
+                yield from ((place, str(each)) for each in item)
+            elif key == "properties":
+                for field, schema in item.items():
+                    yield from _enums(schema, f"{place}.{field}")
+            elif key not in _ASIDE:
+                yield from _enums(item, place)

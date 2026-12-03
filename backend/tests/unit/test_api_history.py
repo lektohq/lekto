@@ -92,12 +92,26 @@ def test_the_current_api_lists_its_breaks() -> None:
 
 
 def document(**schemas: Any) -> dict[str, Any]:
-    """An OpenAPI document with `GET /items` answering `Item`, `POST /items` taking `ItemIn`."""
+    """An OpenAPI document with `GET /items` answering `Item`, `POST /items` taking `ItemIn` or a
+    form with a file."""
     return {
         "paths": {
             "/items": {
                 "get": {
-                    "parameters": [{"in": "query", "name": "limit", "required": False}],
+                    "parameters": [
+                        {
+                            "in": "query",
+                            "name": "limit",
+                            "required": False,
+                            "schema": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+                        },
+                        {
+                            "in": "query",
+                            "name": "order",
+                            "required": False,
+                            "schema": {"type": "array", "items": {"enum": ["id", "-id"]}},
+                        },
+                    ],
                     "responses": {
                         "200": {
                             "content": {
@@ -112,7 +126,14 @@ def document(**schemas: Any) -> dict[str, Any]:
                     "requestBody": {
                         "required": True,
                         "content": {
-                            "application/json": {"schema": {"$ref": "#/components/schemas/ItemIn"}}
+                            "application/json": {"schema": {"$ref": "#/components/schemas/ItemIn"}},
+                            "multipart/form-data": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {"file": {"type": "string", "format": "binary"}},
+                                    "required": ["file"],
+                                }
+                            },
                         },
                     },
                     "responses": {"204": {"description": "done"}},
@@ -134,11 +155,22 @@ ITEM = {
 }
 ITEM_IN = {
     "type": "object",
-    "properties": {"name": {"type": "string", "maxLength": 100}, "kind": {"enum": ["a", "b"]}},
+    "properties": {
+        "name": {"type": "string", "maxLength": 100},
+        "kind": {"enum": ["a", "b"]},
+        "tags": {"$ref": "#/components/schemas/Tags"},
+        "place": {
+            "anyOf": [
+                {"type": "object", "properties": {"room": {"enum": ["hall", "attic"]}}},
+                {"type": "null"},
+            ]
+        },
+    },
     "required": ["name"],
 }
 LANE = {"type": "string", "enum": ["red", "yellow", "green"]}
-BASE = document(Item=ITEM, ItemIn=ITEM_IN, Lane=LANE)
+TAGS = {"type": "array", "items": {"enum": ["x", "y"]}, "maxItems": 5}
+BASE = document(Item=ITEM, ItemIn=ITEM_IN, Lane=LANE, Tags=TAGS)
 
 
 def changed(edit: Any) -> list[str]:
@@ -157,7 +189,15 @@ def test_additions_break_nothing() -> None:
         schemas["ItemIn"]["properties"]["name"]["maxLength"] = 200
         schemas["ItemIn"]["properties"]["name"]["description"] = "the name"
         schemas["Lane"]["enum"].append("blue")  # a value Lekto may send
+        schemas["Tags"]["items"]["enum"].append("z")
+        schemas["Tags"]["maxItems"] = 10
+        room = schemas["ItemIn"]["properties"]["place"]["anyOf"][0]["properties"]["room"]
+        del room["enum"]  # takes any value
         new["paths"]["/items"]["get"]["parameters"].append({"in": "query", "name": "q"})
+        new["paths"]["/items"]["get"]["parameters"][1]["schema"]["items"]["enum"].append("name")
+        body = new["paths"]["/items"]["post"]["requestBody"]["content"]
+        body["multipart/form-data"]["schema"]["properties"]["note"] = {"type": "string"}
+        body["application/x-www-form-urlencoded"] = {"schema": {"type": "object"}}  # one more
         new["paths"]["/other"] = {"get": {"responses": {}}}
 
     assert changed(add) == []
@@ -174,6 +214,7 @@ def test_what_a_client_used_is_gone() -> None:
         "field removed: Item.note",
         "operation removed: POST /items",
         "parameter removed: GET /items query:limit",
+        "parameter removed: GET /items query:order",
     ]
 
 
@@ -182,6 +223,40 @@ def test_a_type_that_changed_breaks() -> None:
         new["components"]["schemas"]["Item"]["properties"]["id"] = {"type": "integer"}
 
     assert changed(retype) == ["field changed: Item.id"]
+
+
+def test_a_parameter_that_changed_its_type_breaks() -> None:
+    def retype(new: dict[str, Any]) -> None:
+        new["paths"]["/items"]["get"]["parameters"][0]["schema"] = {"type": "string"}
+
+    assert changed(retype) == ["parameter changed: GET /items query:limit"]
+
+
+def test_a_request_body_of_another_schema_or_media_type_breaks() -> None:
+    def reshape(new: dict[str, Any]) -> None:
+        body = new["paths"]["/items"]["post"]["requestBody"]["content"]
+        body["application/json"]["schema"] = {"$ref": "#/components/schemas/Item"}
+        del body["multipart/form-data"]
+
+    def require(new: dict[str, Any]) -> None:
+        form = new["paths"]["/items"]["post"]["requestBody"]["content"]["multipart/form-data"]
+        form["schema"]["properties"]["space"] = {"type": "string"}
+        form["schema"]["required"].append("space")
+
+    assert changed(reshape) == [
+        "body changed: POST /items application/json",
+        "body removed: POST /items multipart/form-data",
+    ]
+    assert changed(require) == ["field required: POST /items multipart/form-data.space"]
+
+
+def test_a_component_that_is_no_object_changed_its_type() -> None:
+    def retype(new: dict[str, Any]) -> None:
+        schemas = new["components"]["schemas"]
+        schemas["Tags"]["items"] = {"type": "integer"}
+        schemas["Lane"] = {"type": "integer", "enum": [1, 2, 3]}
+
+    assert changed(retype) == ["schema changed: Lane", "schema changed: Tags"]
 
 
 def test_what_a_client_sends_needs_more() -> None:
@@ -195,6 +270,21 @@ def test_what_a_client_sends_needs_more() -> None:
         "field required: ItemIn.kind",
         "parameter required: GET /items query:limit",
         "value removed: ItemIn.kind=b",
+    ]
+
+
+def test_a_value_gone_below_the_top_of_a_request_breaks() -> None:
+    def narrow(new: dict[str, Any]) -> None:
+        schemas = new["components"]["schemas"]
+        schemas["Tags"]["items"]["enum"] = ["x"]  # in a list
+        room = schemas["ItemIn"]["properties"]["place"]["anyOf"][0]["properties"]["room"]
+        room["enum"] = ["hall"]  # in a field of an object in a union
+        new["paths"]["/items"]["get"]["parameters"][1]["schema"]["items"]["enum"] = ["id"]
+
+    assert changed(narrow) == [
+        "value removed: GET /items query:order=-id",
+        "value removed: ItemIn.place.room=attic",
+        "value removed: Tags=y",
     ]
 
 
