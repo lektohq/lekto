@@ -90,6 +90,15 @@ wait_for() { # wait_for SECONDS DESCRIPTION COMMAND...
 }
 
 healthy() { [ "$(status "$1")" = healthy ]; }
+# orderly_stop NAME SECONDS STATE: `docker stop` ends the container within SECONDS (in STATE,
+# such as "while processing") with exit code 0, not 137: nothing had to be killed.
+orderly_stop() {
+  local name=$prefix-$1 started=$SECONDS elapsed
+  docker stop "$name" >/dev/null
+  elapsed=$((SECONDS - started))
+  check "exit code 0 (not 137)" test "$(docker inspect --format '{{.State.ExitCode}}' "$name")" -eq 0
+  check "stopped in ${elapsed}s (under $2 s $3)" test "$elapsed" -lt "$2"
+}
 exited() { [ "$(docker inspect --format '{{.State.Status}}' "$prefix-$1")" = exited ]; }
 logs() { docker logs "$prefix-$1" 2>&1; }
 origin() { echo "http://$(docker port "$prefix-$1" 8000/tcp | head -1)"; }
@@ -176,10 +185,7 @@ invalid role -e LEKTO_ROLE=proxy "${secret[@]}"
 
 step "role worker: waits for the schema, starts when the API container has migrated"
 wait_for 60 "a worker waits for the schema" bash -c "docker logs $prefix-waiter 2>&1 | grep -q 'waiting for the database schema'"
-started=$SECONDS
-docker stop "$prefix-waiter" >/dev/null
-check "a waiting worker stops at once, exit code 0 (took $((SECONDS - started)) s)" \
-  bash -c "[ $((SECONDS - started)) -lt 20 ] && [ \"\$(docker inspect --format '{{.State.ExitCode}}' $prefix-waiter)\" = 0 ]"
+orderly_stop waiter 20 "while it waits for the schema"
 wait_for 60 "the worker waits for the schema" bash -c "docker logs $prefix-worker 2>&1 | grep -q 'waiting for the database schema'"
 check "no migration by the worker" test "$(logs worker | grep -c 'database migrated')" -eq 0
 check "not healthy yet" bash -c "[ \"\$(docker inspect --format '{{.State.Health.Status}}' $prefix-worker)\" != healthy ]"
@@ -257,31 +263,30 @@ jar=$work/cookies
 token=$(curl -fsS -c "$jar" -H 'Content-Type: application/json' \
   -d "{\"username\": \"admin\", \"password\": \"$(cat "$work/admin_password")\"}" \
   "$(url all)/auth/login" | python3 -c 'import json, sys; print(json.load(sys.stdin)["csrf_token"])')
-id=$(curl -fsS -b "$jar" -H "X-CSRF-Token: $token" -F "file=@$sample" "$(url all)/documents" \
-  | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
+# upload FILE: the id of the document FILE becomes; `document` and what follows read that one ($id).
+upload() {
+  curl -fsS -b "$jar" -H "X-CSRF-Token: $token" -F "file=@$1" "$(url all)/documents" \
+    | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])'
+}
 document() { curl -fsS -b "$jar" "$(url all)/documents/$id"; }
 lane() { document | python3 -c 'import json, sys; print(json.load(sys.stdin).get("lane") or "")'; }
 has_lane() { [ -n "$(lane)" ]; }
+# outcomes: the outcome of every node that has one, as JSON ({"ocr": "ok", …}).
+outcomes() { document | python3 -c 'import json, sys; nodes = json.load(sys.stdin)["processing"]["nodes"]; print(json.dumps({n["node"]: n["outcome"] for n in nodes if n["outcome"]}))'; }
+# succeeded NODE...: each NODE has the outcome `ok`.
+succeeded() { outcomes | python3 -c 'import json, sys; outcomes = json.load(sys.stdin); sys.exit(0 if all(outcomes.get(node) == "ok" for node in sys.argv[1:]) else 1)' "$@"; }
+id=$(upload "$sample")
 if wait_for 300 "the document reaches a lane" has_lane; then
-  outcomes=$(document | python3 -c 'import json, sys; nodes = json.load(sys.stdin)["processing"]["nodes"]; print(json.dumps({n["node"]: n["outcome"] for n in nodes if n["outcome"]}))')
-  echo "   lane: $(lane), outcomes: $outcomes"
+  echo "   lane: $(lane), outcomes: $(outcomes)"
   check "lane yellow (no language model: classification is uncertain)" test "$(lane)" = yellow
-  check "OCR and parsing succeeded" python3 -c "
-import json, sys
-outcomes = json.loads(sys.argv[1])
-sys.exit(0 if outcomes.get('ocr') == 'ok' and outcomes.get('parse') == 'ok' else 1)" "$outcomes"
+  check "OCR and parsing succeeded" succeeded ocr parse
 fi
 
 step "a mail set as PDF and parsed up to its lane"
-id=$(curl -fsS -b "$jar" -H "X-CSRF-Token: $token" -F "file=@$mail" "$(url all)/documents" \
-  | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
+id=$(upload "$mail")
 if wait_for 300 "the mail reaches a lane" has_lane; then
-  outcomes=$(document | python3 -c 'import json, sys; nodes = json.load(sys.stdin)["processing"]["nodes"]; print(json.dumps({n["node"]: n["outcome"] for n in nodes if n["outcome"]}))')
-  echo "   lane: $(lane), outcomes: $outcomes"
-  check "set, its pages drawn and parsed" python3 -c "
-import json, sys
-outcomes = json.loads(sys.argv[1])
-sys.exit(0 if all(outcomes.get(node) == 'ok' for node in ('ocr', 'pages', 'parse')) else 1)" "$outcomes"
+  echo "   lane: $(lane), outcomes: $(outcomes)"
+  check "set, its pages drawn and parsed" succeeded ocr pages parse
 fi
 
 step "what Lekto wrote to /data"
@@ -290,8 +295,7 @@ none "nothing in /data is writable for others" all /data ! -type l -perm /002
 none "the originals are files, not executable" all /data/objects -type f -perm /111
 
 step "docker stop in the middle of the processing, the document goes on after the start"
-id=$(curl -fsS -b "$jar" -H "X-CSRF-Token: $token" -F "file=@$scan" "$(url all)/documents" \
-  | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
+id=$(upload "$scan")
 running() { document | python3 -c 'import json, sys; sys.exit(0 if any(n["outcome"] or n.get("started_at") for n in json.load(sys.stdin)["processing"]["nodes"]) else 1)'; }
 # finished_after MOMENT: a node of the document finished after MOMENT (as `docker inspect` writes
 # it, in nanoseconds; Python reads microseconds).
@@ -308,35 +312,23 @@ nodes = json.load(sys.stdin)["processing"]["nodes"]
 sys.exit(0 if any(n["finished_at"] and moment(n["finished_at"]) > stop for n in nodes) else 1)' "$1"
 }
 wait_for 60 "the processing starts" running || true
-started=$SECONDS
-docker stop "$prefix-all" >/dev/null
-elapsed=$((SECONDS - started))
-check "exit code 0 (not 137)" test "$(docker inspect --format '{{.State.ExitCode}}' "$prefix-all")" -eq 0
-check "stopped in ${elapsed}s (under 30 s while processing)" test "$elapsed" -lt 30
+orderly_stop all 30 "while processing"
 docker start "$prefix-all" >/dev/null
 # When the container started again: what happens to the document from then on, and what it logs.
 restarted=$(docker inspect --format '{{.State.StartedAt}}' "$prefix-all")
 wait_for 180 "healthy again" healthy all || logs all
 if wait_for 300 "the interrupted document reaches a lane" has_lane; then
-  outcomes=$(document | python3 -c 'import json, sys; nodes = json.load(sys.stdin)["processing"]["nodes"]; print(json.dumps({n["node"]: n["outcome"] for n in nodes if n["outcome"]}))')
-  echo "   lane: $(lane), outcomes: $outcomes"
+  echo "   lane: $(lane), outcomes: $(outcomes)"
   # A node that finished after the start proves the processing was not through at the stop.
   check "stopped in the middle of the processing: a node finished after the start" \
     finished_after "$restarted"
   check "lane yellow after the start (no language model: classification is uncertain)" \
     test "$(lane)" = yellow
-  check "OCR and parsing of the interrupted document succeeded" python3 -c "
-import json, sys
-outcomes = json.loads(sys.argv[1])
-sys.exit(0 if outcomes.get('ocr') == 'ok' and outcomes.get('parse') == 'ok' else 1)" "$outcomes"
+  check "OCR and parsing of the interrupted document succeeded" succeeded ocr parse
 fi
 
 step "docker stop: orderly, no kill"
-started=$SECONDS
-docker stop "$prefix-all" >/dev/null
-elapsed=$((SECONDS - started))
-check "exit code 0 (not 137)" test "$(docker inspect --format '{{.State.ExitCode}}' "$prefix-all")" -eq 0
-check "stopped in ${elapsed}s (under 20 s when idle)" test "$elapsed" -lt 20
+orderly_stop all 20 "when idle"
 # Only what the container logged since its start: the first stop logged the same lines.
 check "the worker and Uvicorn logged their shutdown" \
   bash -c "docker logs --since $restarted $prefix-all 2>&1 | grep -q 'worker stopped' && docker logs --since $restarted $prefix-all 2>&1 | grep -q 'Finished server process'"
