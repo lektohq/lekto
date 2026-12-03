@@ -64,6 +64,7 @@
 	import CandidateList from '#lib/components/document/CandidateList.svelte';
 	import type { Candidate } from '#lib/candidates.ts';
 	import FilterSearch from '#lib/components/FilterSearch.svelte';
+	import { valuesByKind } from '#lib/filter-values.ts';
 	import { NO_FILTERS, type Filters } from '#lib/filters.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import FormDialog from '#lib/components/FormDialog.svelte';
@@ -679,9 +680,13 @@
 		<Card.Root size="sm" class="flex max-w-xs flex-col gap-3">
 			<FilterSearch
 				filters={searchFilters}
-				lookup={{ ...SEARCH_LOOKUP, tags: TAGS }}
-				facets={null}
-				counting={false}
+				values={valuesByKind(
+					{ ...SEARCH_LOOKUP, tags: TAGS },
+					null,
+					false,
+					searchFilters,
+					undefined
+				)}
 				onchange={(next) => (searchFilters = next)}
 				bind:query={filterWords}
 			/>

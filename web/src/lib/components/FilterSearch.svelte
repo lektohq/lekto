@@ -3,7 +3,6 @@
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 	import CalendarDays from '@lucide/svelte/icons/calendar-days';
 	import Layers from '@lucide/svelte/icons/layers';
-	import type { components } from '#lib/api/schema.ts';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import KeyHint from '#lib/components/KeyHint.svelte';
@@ -14,13 +13,8 @@
 	import { periodOf, withField, yearPeriod, type Filters } from '#lib/filters.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { isShortcut, isShown } from '#lib/key-shortcut.ts';
-	import {
-		spaceLabel,
-		type Contact,
-		type DocumentType,
-		type Lookup,
-		type Tag
-	} from '#lib/masterdata.svelte.ts';
+	import type { KindValue, ValuesByKind } from '#lib/filter-values.ts';
+	import type { Contact, DocumentType, Tag } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
 	import {
@@ -30,13 +24,9 @@
 		searchWords,
 		type MarkedPart
 	} from '#lib/picking.ts';
-	import { session } from '#lib/session.svelte.ts';
-	import { ofScope, pathLabel } from '#lib/tags.ts';
+	import { pathLabel } from '#lib/tags.ts';
 	import { chipStyle } from '#lib/colors.ts';
 	import { cn } from '#lib/utils.ts';
-
-	type Facets = components['schemas']['DocumentFacetsOut'];
-	type ValueCount = components['schemas']['ValueCount'];
 
 	// One search over every value the filters know (web/DESIGN.md, "Filter bar"; Tobi,
 	// 01.12.2026): years, contact groups, contacts, type groups, types, topics, tags, spaces and
@@ -49,16 +39,13 @@
 	// search of the documents (not while one types).
 	let {
 		filters,
-		lookup,
-		facets,
-		counting,
+		values,
 		onchange,
 		query = $bindable('')
 	}: {
 		filters: Filters;
-		lookup: Lookup;
-		facets: Facets | null;
-		counting: boolean;
+		/** The values of each kind, counted from the facets of the choice (`valuesByKind`). */
+		values: ValuesByKind;
 		onchange: (filters: Filters) => void;
 		query?: string;
 	} = $props();
@@ -87,10 +74,6 @@
 	// The words of the search, each somewhere in a name, in any order, as every search of the
 	// browser takes them (`picking.ts`).
 	const words = $derived(searchWords(query));
-	const tagById = $derived(new Map(lookup.tags.map((tag) => [tag.id, tag])));
-	function counts(list: readonly ValueCount[] | undefined): Map<string, number> {
-		return new Map((list ?? []).flatMap((entry) => (entry.id ? [[entry.id, entry.count]] : [])));
-	}
 
 	/** `label` with the words marked, or null where not every word stands in it. */
 	function parts(label: string): MarkedPart[] | null {
@@ -103,6 +86,7 @@
 			const period = filters.period ? null : periodOf(filters);
 			return period?.kind === 'year' ? period.year : null;
 		})();
+		// The values come most first (`valuesByKind`); the matches keep their order.
 		const make = (
 			kind: string,
 			title: string,
@@ -113,99 +97,87 @@
 				const split = parts(entry.label);
 				return split ? [{ ...entry, parts: split }] : [];
 			});
-			found.sort((a, b) => (b.count ?? -1) - (a.count ?? -1) || a.label.localeCompare(b.label));
 			return { kind, title, found: found.slice(0, limit) as Found[] };
 		};
 		const tagged = (
 			kind: 'contactGroups' | 'typeGroups' | 'topics' | 'tags',
-			scope: Tag['scope'],
-			counted: Map<string, number>
+			list: readonly KindValue<Tag>[]
 		) =>
-			ofScope(lookup.tags, scope)
-				.filter((tag) => !tag.closed || filters[kind].includes(tag.id))
-				.map((tag) => ({
-					key: `${kind}:${tag.id}`,
-					label: tag.name,
-					count: counting ? (counted.get(tag.id) ?? 0) : null,
-					chosen: filters[kind].includes(tag.id),
-					match: { kind, tag } as Match
-				}));
-		const yearCounts = new Map((facets?.years ?? []).map((year) => [year.year, year.count]));
+			list.map((value) => ({
+				key: `${kind}:${value.id}`,
+				label: value.label,
+				count: value.count,
+				chosen: filters[kind].includes(value.id),
+				match: { kind, tag: value.value } as Match
+			}));
 		return [
 			make(
 				'year',
 				m.facet_period(),
 				3,
-				[...yearCounts.keys()].map((year) => ({
-					key: `year:${year}`,
-					label: String(year),
-					count: counting ? (yearCounts.get(year) ?? 0) : null,
-					chosen: chosenYear === year,
-					match: { kind: 'year', year }
+				values.years.map((value) => ({
+					key: `year:${value.id}`,
+					label: value.label,
+					count: value.count,
+					chosen: chosenYear === value.value,
+					match: { kind: 'year', year: value.value }
 				}))
 			),
 			make(
 				'contactGroups',
 				m.facet_contact_groups(),
 				3,
-				tagged('contactGroups', 'contact', counts(facets?.contact_groups))
+				tagged('contactGroups', values.contactGroups)
 			),
 			make(
 				'contacts',
 				m.facet_contacts(),
 				5,
-				lookup.contacts.map((contact) => ({
-					key: `contacts:${contact.id}`,
-					label: contact.name,
-					count: counting ? (counts(facets?.contacts).get(contact.id) ?? 0) : null,
-					chosen: filters.contacts.includes(contact.id),
-					match: { kind: 'contacts', contact }
+				values.contacts.map((value) => ({
+					key: `contacts:${value.id}`,
+					label: value.label,
+					count: value.count,
+					chosen: filters.contacts.includes(value.id),
+					match: { kind: 'contacts', contact: value.value }
 				}))
 			),
-			make(
-				'typeGroups',
-				m.facet_type_groups(),
-				3,
-				tagged('typeGroups', 'document_type', counts(facets?.document_type_groups))
-			),
+			make('typeGroups', m.facet_type_groups(), 3, tagged('typeGroups', values.typeGroups)),
 			make(
 				'types',
 				m.facet_types(),
 				3,
-				lookup.documentTypes.map((type) => ({
-					key: `types:${type.id}`,
-					label: type.name,
-					count: counting ? (counts(facets?.document_types).get(type.id) ?? 0) : null,
-					chosen: filters.types.includes(type.id),
-					match: { kind: 'types', type }
+				values.types.map((value) => ({
+					key: `types:${value.id}`,
+					label: value.label,
+					count: value.count,
+					chosen: filters.types.includes(value.id),
+					match: { kind: 'types', type: value.value }
 				}))
 			),
-			make('topics', m.facet_topics(), 3, tagged('topics', 'topic', counts(facets?.topics))),
-			make('tags', m.facet_tags(), 3, tagged('tags', 'document', counts(facets?.tags))),
+			make('topics', m.facet_topics(), 3, tagged('topics', values.topics)),
+			make('tags', m.facet_tags(), 3, tagged('tags', values.tags)),
 			make(
 				'spaces',
 				m.facet_spaces(),
 				3,
-				lookup.spaces.length > 1
-					? lookup.spaces.map((space) => ({
-							key: `spaces:${space.id}`,
-							label: spaceLabel(space, lookup.users, session.user?.id),
-							count: null,
-							chosen: filters.spaces.includes(space.id),
-							match: { kind: 'spaces', id: space.id }
-						}))
-					: []
+				values.spaces.map((value) => ({
+					key: `spaces:${value.id}`,
+					label: value.label,
+					count: null,
+					chosen: filters.spaces.includes(value.id),
+					match: { kind: 'spaces', id: value.id }
+				}))
 			),
 			make(
 				'field',
 				m.facet_fields(),
 				3,
-				lookup.fields.map((field) => ({
-					key: `field:${field.id}`,
-					label: field.name,
+				values.fields.map((value) => ({
+					key: `field:${value.id}`,
+					label: value.label,
 					count: null,
-					chosen: filters.field === field.id,
-					match: { kind: 'field', id: field.id }
+					chosen: filters.field === value.id,
+					match: { kind: 'field', id: value.id }
 				}))
 			)
 		].filter((group) => group.found.length > 0);
@@ -388,7 +360,7 @@
 			{/if}
 			<span class="min-w-0 flex-1 truncate">{@render marked(found)}</span>
 			{#if match.kind === 'contacts' && match.contact.group_ids.length > 0}
-				{@const group = tagById.get(match.contact.group_ids[0])}
+				{@const group = values.tagById.get(match.contact.group_ids[0])}
 				{#if group}
 					<TagChip tag={group} group size="sm" />
 				{/if}

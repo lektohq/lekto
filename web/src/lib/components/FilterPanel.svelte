@@ -17,16 +17,16 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { filterChips, type FilterChip, type FilterKind } from '#lib/filter-chips.ts';
+	import { valuesByKind, type KindValue } from '#lib/filter-values.ts';
 	import { fieldValues, isFiltered, NO_FILTERS, withField, type Filters } from '#lib/filters.ts';
 	import { formatNumber } from '#lib/i18n.ts';
-	import { spaceLabel, type Lookup, type TagScope } from '#lib/masterdata.svelte.ts';
+	import type { Lookup, Tag } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
-	import { below, ofScope, pathLabel } from '#lib/tags.ts';
+	import { below, pathLabel } from '#lib/tags.ts';
 
 	type Facets = components['schemas']['DocumentFacetsOut'];
-	type ValueCount = components['schemas']['ValueCount'];
 	type Kind = Exclude<FilterKind, 'period'>;
 
 	// The filters of the documents (web/DESIGN.md, "Filter bar"), beside the list (or in a sheet
@@ -78,45 +78,31 @@
 		onchange({ ...filters, ...patch });
 	}
 
-	function counts(list: readonly ValueCount[] | undefined): Map<string, number> {
-		return new Map((list ?? []).flatMap((entry) => (entry.id ? [[entry.id, entry.count]] : [])));
-	}
-	const byCount = <T extends { count: number | null; label: string }>(a: T, b: T) =>
-		(b.count ?? 0) - (a.count ?? 0) || a.label.localeCompare(b.label);
-
-	const tagById = $derived(new Map(lookup.tags.map((tag) => [tag.id, tag])));
+	// The values of each kind, counted from the facets of the choice, most first: for the rows,
+	// the dialogs and the search.
+	const byKind = $derived(valuesByKind(lookup, facets, counting, filters, session.user?.id));
+	const tagById = $derived(byKind.tagById);
 	const groupNames = (ids: readonly string[]) =>
 		ids.map((tagId) => tagById.get(tagId)?.name ?? tagId).join(', ');
 
-	/** The tags of `scope` as their chips (colour, icon), most first: every one but a closed tag
-	 * (one chosen stays to take off), so that nothing moves; one without documents in the
-	 * choice greyed (web/DESIGN.md, "Steady layout"). */
-	function chips(
-		scope: TagScope,
-		counted: Map<string, number>,
-		chosen: readonly string[]
-	): ChipItem[] {
-		return ofScope(lookup.tags, scope)
-			.filter((tag) => !tag.closed || chosen.includes(tag.id))
-			.map((tag) => {
-				const count = counting ? (counted.get(tag.id) ?? 0) : null;
-				return {
-					id: tag.id,
-					label: tag.name,
-					title: pathLabel(tag),
-					count,
-					color: tag.color,
-					icon: tag.icon,
-					disabled: count === 0 && !chosen.includes(tag.id)
-				};
-			})
-			.toSorted((a, b) => (counting ? byCount(a, b) : 0));
+	/** Tags as their chips (colour, icon): every one but a closed tag (one chosen stays to take
+	 * off), so that nothing moves; one without documents in the choice greyed (web/DESIGN.md,
+	 * "Steady layout"). */
+	function chips(list: readonly KindValue<Tag>[], chosen: readonly string[]): ChipItem[] {
+		return list.map(({ id, label, count, value: tag }) => ({
+			id,
+			label,
+			title: pathLabel(tag),
+			count,
+			color: tag.color,
+			icon: tag.icon,
+			disabled: count === 0 && !chosen.includes(id)
+		}));
 	}
 
 	/** The contacts or types of the chosen groups (and those below them), or all of them. */
-	function values<T extends { id: string; name: string; group_ids: string[] }>(
-		entries: readonly T[],
-		counted: Map<string, number>,
+	function values<T extends { group_ids: string[] }>(
+		list: readonly KindValue<T>[],
 		groups: readonly string[],
 		avatar: (entry: T) => FilterValue['avatar']
 	): FilterValue[] {
@@ -124,45 +110,31 @@
 			groups.length > 0
 				? new Set(groups.flatMap((tagId) => [tagId, ...below(lookup.tags, tagId)]))
 				: null;
-		return entries
-			.filter((entry) => within === null || entry.group_ids.some((tagId) => within.has(tagId)))
-			.map((entry) => ({
-				id: entry.id,
-				label: entry.name,
-				count: counting ? (counted.get(entry.id) ?? 0) : null,
-				avatar: avatar(entry),
-				hint: within === null ? groupNames(entry.group_ids) : undefined
+		return list
+			.filter(({ value }) => within === null || value.group_ids.some((tagId) => within.has(tagId)))
+			.map(({ id, label, count, value }) => ({
+				id,
+				label,
+				count,
+				avatar: avatar(value),
+				hint: within === null ? groupNames(value.group_ids) : undefined
 			}));
 	}
 
-	const contactGroups = $derived(
-		chips('contact', counts(facets?.contact_groups), filters.contactGroups)
-	);
-	const typeGroups = $derived(
-		chips('document_type', counts(facets?.document_type_groups), filters.typeGroups)
-	);
-	const topics = $derived(chips('topic', counts(facets?.topics), filters.topics));
-	const tags = $derived(chips('document', counts(facets?.tags), filters.tags));
+	const contactGroups = $derived(chips(byKind.contactGroups, filters.contactGroups));
+	const typeGroups = $derived(chips(byKind.typeGroups, filters.typeGroups));
+	const topics = $derived(chips(byKind.topics, filters.topics));
+	const tags = $derived(chips(byKind.tags, filters.tags));
 	const contacts = $derived(
-		values(lookup.contacts, counts(facets?.contacts), filters.contactGroups, (contact) => ({
-			contact
-		}))
+		values(byKind.contacts, filters.contactGroups, (contact) => ({ contact }))
 	);
 	const types = $derived(
-		values(lookup.documentTypes, counts(facets?.document_types), filters.typeGroups, (type) => ({
-			icon: type.icon ?? null
-		}))
+		values(byKind.types, filters.typeGroups, (type) => ({ icon: type.icon ?? null }))
 	);
-	const spaces = $derived(
-		lookup.spaces.map((space) => ({
-			id: space.id,
-			label: spaceLabel(space, lookup.users, session.user?.id),
-			count: null
-		}))
-	);
+	const spaces = $derived(byKind.spaces.map(({ id, label }) => ({ id, label, count: null })));
 	const fields = $derived([
 		{ value: '', label: m.filter_field() },
-		...lookup.fields.map((field) => ({ value: field.id, label: field.name }))
+		...byKind.fields.map((field) => ({ value: field.id, label: field.label }))
 	]);
 
 	// A date or period field: the filter takes a period its value lies in (`field_from`,
@@ -364,7 +336,7 @@
 
 <Card.Root size="flush" class="overflow-hidden">
 	<div class="px-3 pt-3 pb-1">
-		<FilterSearch bind:this={search} {filters} {lookup} {facets} {counting} {onchange} bind:query />
+		<FilterSearch bind:this={search} {filters} values={byKind} {onchange} bind:query />
 	</div>
 	{#if !query.trim()}
 		<div
