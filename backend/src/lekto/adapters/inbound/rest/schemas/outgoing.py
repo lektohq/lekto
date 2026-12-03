@@ -171,13 +171,21 @@ ANSWER_SCHEMA = (
 )
 
 
+class ListedNumber(Sent):
+    kind: str = Field(description="One of `holder_kinds`' numbers: `iban`.")
+    value: str = Field(description="As Lekto read it, without spaces.")
+
+
 class ProposeContext(Sent):
     """`signal_llm`'s request (`external.propose`): the context to propose the document's
-    metadata from. No prompt: the consumer makes its own. Lekto checks the answer as a
-    language model's: its structure at once (422), its values against the text and the other
-    signals; a contact turns green only with a second signal or hard evidence."""
+    metadata from, and to read its facts (the numbers and references it shows, with their
+    roles) and whose its IBANs are. No prompt: the consumer makes its own. Lekto checks the
+    answer as a language model's: its structure at once (422), its values against the text and
+    the other signals; a contact turns green only with a second signal or hard evidence. An
+    answer without `facts` and `holders` is taken too: the document then keeps no facts of the
+    model."""
 
-    contract: Literal["propose-ext-1"] = PROPOSE_CONTRACT  # type: ignore[assignment]
+    contract: Literal["propose-ext-2"] = PROPOSE_CONTRACT  # type: ignore[assignment]
     task: ModelCallTask
     document: ModelCallDocument
     contacts: list[ListedContact] = Field(description="The 20 contacts the text names most.")
@@ -186,6 +194,14 @@ class ProposeContext(Sent):
     general_fields: list[str] = Field(description="The keys of the fields of every document.")
     tags: list[str]
     spaces: list[ListedSpace] = Field(description="Empty with fewer than two spaces to choose.")
+    fact_kinds: dict[str, str] = Field(description="The kinds of `facts`, with what they mean.")
+    fact_roles: dict[str, str] = Field(description="The roles of `facts`, with what they mean.")
+    numbers: list[ListedNumber] = Field(
+        description="The numbers `holders` tells the holder of: the IBANs Lekto read in the text."
+    )
+    holder_kinds: dict[str, str] = Field(
+        description="The holders `holders` names, with what they mean."
+    )
     answer_schema: dict[str, Any] = Field(description=ANSWER_SCHEMA)
 
 

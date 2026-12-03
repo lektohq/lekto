@@ -7506,6 +7506,19 @@ export interface components {
 			 */
 			description?: string | null;
 		};
+		/** ListedNumber */
+		ListedNumber: {
+			/**
+			 * Kind
+			 * @description One of `holder_kinds`' numbers: `iban`.
+			 */
+			kind: string;
+			/**
+			 * Value
+			 * @description As Lekto read it, without spaces.
+			 */
+			value: string;
+		};
 		/** ListedSpace */
 		ListedSpace: {
 			/**
@@ -9452,17 +9465,20 @@ export interface components {
 		/**
 		 * ProposeContext
 		 * @description `signal_llm`'s request (`external.propose`): the context to propose the document's
-		 *     metadata from. No prompt: the consumer makes its own. Lekto checks the answer as a
-		 *     language model's: its structure at once (422), its values against the text and the other
-		 *     signals; a contact turns green only with a second signal or hard evidence.
+		 *     metadata from, and to read its facts (the numbers and references it shows, with their
+		 *     roles) and whose its IBANs are. No prompt: the consumer makes its own. Lekto checks the
+		 *     answer as a language model's: its structure at once (422), its values against the text and
+		 *     the other signals; a contact turns green only with a second signal or hard evidence. An
+		 *     answer without `facts` and `holders` is taken too: the document then keeps no facts of the
+		 *     model.
 		 */
 		ProposeContext: {
 			/**
 			 * Contract
-			 * @default propose-ext-1
+			 * @default propose-ext-2
 			 * @constant
 			 */
-			contract: 'propose-ext-1';
+			contract: 'propose-ext-2';
 			task: components['schemas']['ModelCallTask'];
 			document: components['schemas']['ModelCallDocument'];
 			/**
@@ -9491,6 +9507,32 @@ export interface components {
 			 * @description Empty with fewer than two spaces to choose.
 			 */
 			spaces: components['schemas']['ListedSpace'][];
+			/**
+			 * Fact Kinds
+			 * @description The kinds of `facts`, with what they mean.
+			 */
+			fact_kinds: {
+				[key: string]: string;
+			};
+			/**
+			 * Fact Roles
+			 * @description The roles of `facts`, with what they mean.
+			 */
+			fact_roles: {
+				[key: string]: string;
+			};
+			/**
+			 * Numbers
+			 * @description The numbers `holders` tells the holder of: the IBANs Lekto read in the text.
+			 */
+			numbers: components['schemas']['ListedNumber'][];
+			/**
+			 * Holder Kinds
+			 * @description The holders `holders` names, with what they mean.
+			 */
+			holder_kinds: {
+				[key: string]: string;
+			};
 			/**
 			 * Answer Schema
 			 * @description The JSON Schema of `answer` (strict: every property required, nothing else allowed, null for what the document does not show), built from the master data of the moment; the rules for each value are its `description`. Usable as structured output.

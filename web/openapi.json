@@ -35615,6 +35615,27 @@
         ],
         "title": "ListedField"
       },
+      "ListedNumber": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "title": "Kind",
+            "description": "One of `holder_kinds`' numbers: `iban`."
+          },
+          "value": {
+            "type": "string",
+            "title": "Value",
+            "description": "As Lekto read it, without spaces."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind",
+          "value"
+        ],
+        "title": "ListedNumber"
+      },
       "ListedSpace": {
         "properties": {
           "key": {
@@ -39693,9 +39714,9 @@
         "properties": {
           "contract": {
             "type": "string",
-            "const": "propose-ext-1",
+            "const": "propose-ext-2",
             "title": "Contract",
-            "default": "propose-ext-1"
+            "default": "propose-ext-2"
           },
           "task": {
             "$ref": "#/components/schemas/ModelCallTask"
@@ -39749,6 +39770,38 @@
             "title": "Spaces",
             "description": "Empty with fewer than two spaces to choose."
           },
+          "fact_kinds": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Fact Kinds",
+            "description": "The kinds of `facts`, with what they mean."
+          },
+          "fact_roles": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Fact Roles",
+            "description": "The roles of `facts`, with what they mean."
+          },
+          "numbers": {
+            "items": {
+              "$ref": "#/components/schemas/ListedNumber"
+            },
+            "type": "array",
+            "title": "Numbers",
+            "description": "The numbers `holders` tells the holder of: the IBANs Lekto read in the text."
+          },
+          "holder_kinds": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Holder Kinds",
+            "description": "The holders `holders` names, with what they mean."
+          },
           "answer_schema": {
             "additionalProperties": true,
             "type": "object",
@@ -39767,10 +39820,14 @@
           "general_fields",
           "tags",
           "spaces",
+          "fact_kinds",
+          "fact_roles",
+          "numbers",
+          "holder_kinds",
           "answer_schema"
         ],
         "title": "ProposeContext",
-        "description": "`signal_llm`'s request (`external.propose`): the context to propose the document's\nmetadata from. No prompt: the consumer makes its own. Lekto checks the answer as a\nlanguage model's: its structure at once (422), its values against the text and the other\nsignals; a contact turns green only with a second signal or hard evidence."
+        "description": "`signal_llm`'s request (`external.propose`): the context to propose the document's\nmetadata from, and to read its facts (the numbers and references it shows, with their\nroles) and whose its IBANs are. No prompt: the consumer makes its own. Lekto checks the\nanswer as a language model's: its structure at once (422), its values against the text and\nthe other signals; a contact turns green only with a second signal or hard evidence. An\nanswer without `facts` and `holders` is taken too: the document then keeps no facts of the\nmodel."
       },
       "PushDeviceIn": {
         "properties": {

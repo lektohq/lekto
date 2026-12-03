@@ -12,6 +12,12 @@ What goes out: the text in full, the structure (`content.json`) and the page ima
 links (`tasks.files`), the master data the prompt would list, and the answer's JSON Schema
 with the rules of the system prompt as descriptions. Lekto's guard against instructions in the
 text and the budget for the text are the consumer's.
+
+`propose` also asks for the facts the facts call of the language model reads (`facts-3`): the
+kinds, roles and holders with what they mean, and the IBANs the patterns read in the text
+(`numbers`). The schema asks for `facts` and `holders` like every other part; an answer
+without them is taken too and keeps no facts of the model
+(`.knowledge/closed/facts-task-kind.md`, Tobi 03.12.2026).
 """
 
 import asyncio
@@ -21,9 +27,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
+from lekto.core.domain.document_facts import ReadFact
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import FieldDefinition, FieldType
+from lekto.core.domain.holders import ReadHolder
+from lekto.core.domain.identifiers import Key
 from lekto.core.domain.ids import FieldId
 from lekto.core.domain.json_value import JsonObject, JsonValue, as_object
 from lekto.core.domain.pipeline import (
@@ -46,12 +55,20 @@ from lekto.core.services.classification.answers import (
     ProposeAnswer,
     described,
     extract_schema,
+    facts_schema,
     parse_extract,
+    parse_facts,
+    parse_holders,
     parse_propose,
 )
 from lekto.core.services.classification.prompts import (
     EVIDENCE_RULE,
     EXTRACT_RULE,
+    FACT_KINDS,
+    FACT_ROLES,
+    FACTS_RULE,
+    HOLDERS,
+    HOLDERS_RULE,
     LABEL_RULE,
     NO_INVENTION,
     VALUE_FORMS,
@@ -66,7 +83,7 @@ from lekto.core.services.tasks.files import STRUCTURE, page_file
 from lekto.core.services.tasks.settling import Delegation, end_task
 from lekto.core.services.webhooks.management import serving_model_call
 
-PROPOSE_CONTRACT = "propose-ext-1"
+PROPOSE_CONTRACT = "propose-ext-2"
 EXTRACT_CONTRACT = "extract-ext-1"
 """The versions of the contexts a model call sends; the processing log names them where it
 names the prompt of the language model."""
@@ -81,6 +98,7 @@ _ROLES: Mapping[TaskKind, ModelCallKind] = {
     TaskKind.EXTRACT: ModelCallKind.EXTRACT,
 }
 _FIELDS, _SPACES = "fields", "spaces"
+_FACTS, _HOLDERS = "facts", "holders"
 
 
 # --- the context --------------------------------------------------------------------------------
@@ -163,7 +181,22 @@ def _propose_descriptions(language: str) -> Mapping[str, str]:
         "fields.value": "the value as written in the document (an amount with its currency)",
         "fields.evidence": EVIDENCE_RULE,
         "fields.label": LABEL_RULE,
+        _FACTS: f"{FACTS_RULE} The kinds and roles are `fact_kinds` and `fact_roles`.",
+        "facts.evidence": EVIDENCE_RULE,
+        "facts.label": LABEL_RULE,
+        _HOLDERS: (f"{HOLDERS_RULE} The listed numbers are `numbers`, the holders `holder_kinds`."),
     }
+
+
+def with_facts(schema: JsonObject) -> JsonObject:
+    """The schema of `propose` with the parts of the facts call (`facts`, `holders`), required
+    like every other part (strict, usable as structured output)."""
+    parts = facts_schema([kind.value for kind in FACT_KINDS], [r.value for r in FACT_ROLES])
+    properties = {
+        **(as_object(schema.get("properties")) or {}),
+        **(as_object(parts["properties"]) or {}),
+    }
+    return {**schema, "properties": properties, "required": list(properties)}
 
 
 def propose_context(
@@ -177,10 +210,12 @@ def propose_context(
     spaces: Mapping[str, ListedSpace],
     schema: JsonObject,
     language: str,
+    numbers: Sequence[Key] = (),
 ) -> ModelCallContext:
     """The context of `propose` (`PROPOSE_CONTRACT`): what the task of the prompt lists
-    (`prompts.propose_task`), as JSON, with the schema of the answer (described by the rules of
-    the prompt; `language`: that of a new name, `prompts.propose_rules`)."""
+    (`prompts.propose_task`) and that of the facts call (`prompts.facts_task`; `numbers`: the
+    IBANs the patterns read in the text), as JSON, with the schema of the answer (described by
+    the rules of the prompts; `language`: that of a new name, `prompts.propose_rules`)."""
     fields: dict[str, FieldDefinition] = {}
     for _, typed in document_types:
         fields.update(typed)
@@ -205,7 +240,11 @@ def propose_context(
             {"key": key, "label": space.label, "description": space.description}
             for key, space in spaces.items()
         ],
-        "answer_schema": described(schema, _propose_descriptions(language)),
+        "fact_kinds": {kind.value: text for kind, text in FACT_KINDS.items()},
+        "fact_roles": {role.value: text for role, text in FACT_ROLES.items()},
+        "numbers": [{"kind": kind.value, "value": value} for kind, value in numbers],
+        "holder_kinds": {holder.value: text for holder, text in HOLDERS.items()},
+        "answer_schema": described(with_facts(schema), _propose_descriptions(language)),
     }
     keys: JsonObject = {
         CONTRACT: PROPOSE_CONTRACT,
@@ -259,19 +298,35 @@ def check_answer(task: Task, answer: JsonValue) -> None:
     try:
         if task.kind is TaskKind.PROPOSE:
             _proposal(task.context, answer)
+            _facts(answer)
         elif task.kind is TaskKind.EXTRACT:
             _values(task.context, answer)
     except AnswerError as error:
         raise ValidationError(str(error)) from None
 
 
-def proposal_of(task: Task) -> tuple[ProposeAnswer, dict[str, FieldId], dict[str, UUID]]:
-    """The answered proposal, and the ids of the fields and spaces by the keys sent.
-    AnswerError if it does not fit (it was checked when it came)."""
-    return (
+@dataclass(frozen=True)
+class Proposed:
+    """What a webhook answered for `propose`: the proposal, the ids of the fields and spaces by
+    the keys sent, and the facts and holders it read (None: the answer has none)."""
+
+    answer: ProposeAnswer
+    fields: dict[str, FieldId]
+    spaces: dict[str, UUID]
+    facts: list[ReadFact] | None
+    holders: list[ReadHolder] | None
+
+
+def proposal_of(task: Task) -> Proposed:
+    """The answered proposal with its facts. AnswerError if it does not fit (it was checked
+    when it came)."""
+    read = _facts(task.answer)
+    return Proposed(
         _proposal(task.context, task.answer),
         {key: FieldId(UUID(id)) for key, id in _ids(task.context, _FIELDS).items()},
         {key: UUID(id) for key, id in _ids(task.context, _SPACES).items()},
+        None if read is None else read[0],
+        None if read is None else read[1],
     )
 
 
@@ -284,9 +339,24 @@ def values_of(task: Task) -> dict[FieldId, Proposal]:
 
 
 def _proposal(context: JsonObject, answer: JsonValue) -> ProposeAnswer:
+    """The proposal, without the facts and holders (`_facts`); the contract of before had
+    none."""
+    proposal = as_object(answer)
+    if proposal is not None:
+        answer = {key: value for key, value in proposal.items() if key not in (_FACTS, _HOLDERS)}
     return parse_propose(
         json.dumps(answer), list(_ids(context, _FIELDS)), list(_ids(context, _SPACES))
     )
+
+
+def _facts(answer: JsonValue) -> tuple[list[ReadFact], list[ReadHolder]] | None:
+    """The facts and holders of an answer to `propose`, read as the facts call's are; None
+    without `facts` (a consumer may leave them out). AnswerError if they do not fit."""
+    proposal = as_object(answer)
+    if proposal is None or _FACTS not in proposal:
+        return None
+    parts = json.dumps({key: proposal[key] for key in (_FACTS, _HOLDERS) if key in proposal})
+    return parse_facts(parts), parse_holders(parts)
 
 
 def _values(context: JsonObject, answer: JsonValue) -> dict[str, Proposal]:

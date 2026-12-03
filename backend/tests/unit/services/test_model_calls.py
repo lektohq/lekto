@@ -14,10 +14,12 @@ import pytest
 
 from lekto.adapters.inbound.rest.schemas.outgoing import ExtractContext, ProposeContext
 from lekto.core.domain import media_types
+from lekto.core.domain.document_facts import FactOrigin, FactRole, HolderKind
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import AuthenticationError, ConflictError, NotFoundError
 from lekto.core.domain.exchanges import exchanges_from_json
 from lekto.core.domain.fields import Money
+from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import DocumentTypeId, TaskId
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.pipeline import (
@@ -49,7 +51,14 @@ from lekto.core.services.tasks.files import file_link
 from lekto.core.services.tasks.settling import Delegation
 from tests import builders
 from tests.builders import OK
-from tests.unit.services.classification_support import FIELDS, INVOICE, Seeded, proposal, seed
+from tests.unit.services.classification_support import (
+    FIELDS,
+    IBAN,
+    INVOICE,
+    Seeded,
+    proposal,
+    seed,
+)
 from tests.unit.services.flows import answer_task, arrive, run_due, sent_to, stored
 from tests.unit.services.rules_support import incoming_pdf
 from tests.unit.services.support import World
@@ -60,13 +69,14 @@ STRUCTURE = b'{"pages": []}'
 
 @dataclass
 class Parsed:
-    """Reads the invoice's text and its structure."""
+    """Reads the invoice's text (or `text`) and its structure."""
 
     world: World
+    text: str = INVOICE
 
     async def run(self, document: Document) -> NodeResult:
         store = self.world.object_store
-        await store.put(text_key(document.id), INVOICE.encode(), content_type=media_types.TEXT)
+        await store.put(text_key(document.id), self.text.encode(), content_type=media_types.TEXT)
         await store.put(structure_key(document.id), STRUCTURE, content_type=media_types.JSON)
         return OK
 
@@ -129,7 +139,7 @@ class Calls:
         return [entry for entry in log if entry.node is node][-1].result
 
 
-async def calls(world: World, *kinds: ModelCallKind) -> Calls:
+async def calls(world: World, *kinds: ModelCallKind, text: str = INVOICE) -> Calls:
     admin = await world.user(role=Role.ADMIN)
     seeded = await seed(world)
     webhooks = {
@@ -148,7 +158,7 @@ async def calls(world: World, *kinds: ModelCallKind) -> Calls:
     desk, store, policy = world.desk(), world.object_store, builders.CLASSIFICATION
     pipeline = world.pipeline(
         {
-            Node.PARSE: Parsed(world),
+            Node.PARSE: Parsed(world, text),
             Node.PAGES: Rendered(world),
             Node.SIGNAL_LLM: LlmSignal(world.uow, store, None, world.clock, policy, desk=desk),
             Node.JUDGE: Typed(seeded.types["Rechnung"].id),
@@ -191,7 +201,7 @@ async def test_a_webhook_proposes_and_extracts_and_the_lanes_come_as_with_the_mo
     (request,) = f.sent()
     context = body(request)
     ProposeContext.model_validate(context)  # as the contract describes it
-    assert context["contract"] == "propose-ext-1"
+    assert context["contract"] == "propose-ext-2"
     task = context["task"]
     assert (task["kind"], task["document_id"], task["run"]) == (
         "external.propose",
@@ -228,7 +238,7 @@ async def test_a_webhook_proposes_and_extracts_and_the_lanes_come_as_with_the_mo
     assert await f.answer(request, ok(answer)) is None
     llm = await f.node(document, Node.SIGNAL_LLM)
     assert (llm.outcome, llm.model_version) == (Outcome.OK, "agent 1")
-    assert llm.input["contract"] == "propose-ext-1" and llm.input["webhook"] == "Agent propose"
+    assert llm.input["contract"] == "propose-ext-2" and llm.input["webhook"] == "Agent propose"
     output: Any = llm.output
     assert output["proposal"]["document_type"] == "Vertrag"
     document = await f.stored(document)
@@ -257,9 +267,65 @@ async def test_a_webhook_proposes_and_extracts_and_the_lanes_come_as_with_the_mo
     kept = json.loads(await world.object_store.get(exchanges_key(document.id, Node.SIGNAL_LLM)))
     (run,) = exchanges_from_json(kept)
     (call,) = run.calls
-    assert json.loads(call.user)["contract"] == "propose-ext-1"
+    assert json.loads(call.user)["contract"] == "propose-ext-2"
     assert "task" not in json.loads(call.user) and call.model == "agent 1"
     assert json.loads(call.answer) == answer
+
+
+async def test_a_webhook_reads_the_facts_as_the_model_does(world: World) -> None:
+    # The facts call of the model goes along with `propose`
+    # (`.knowledge/closed/facts-task-kind.md`).
+    f = await calls(world, ModelCallKind.PROPOSE, text=f"{INVOICE}\nIBAN {IBAN}\n")
+    document = await f.arrive()
+    (request,) = f.sent()
+    context = body(request)
+    ProposeContext.model_validate(context)
+    assert context["numbers"] == [{"kind": "iban", "value": IBAN.replace(" ", "")}]
+    assert {"invoice_number", "customer_number"} <= set(context["fact_kinds"])
+    assert {"own", "refers"} <= set(context["fact_roles"])
+    assert {"sender", "recipient"} <= set(context["holder_kinds"])
+    schema = context["answer_schema"]
+    assert {"facts", "holders"} <= set(schema["required"])  # strict, as structured output
+    assert "fact_kinds" in schema["properties"]["facts"]["description"]
+
+    answer = proposal(document_type="Rechnung") | {
+        "facts": [
+            {
+                "kind": "invoice_number",
+                "value": "R-2026-0815",
+                "role": "own",
+                "evidence": "Rechnung Nr. R-2026-0815",
+                "label": "Rechnung Nr.",
+            }
+        ],
+        "holders": [
+            {
+                "kind": "iban",
+                "value": IBAN.replace(" ", ""),
+                "holder": "sender",
+                "name": None,
+                "evidence": f"IBAN {IBAN}",
+            }
+        ],
+    }
+    assert await f.answer(request, ok(answer)) is None
+    output: Any = (await f.node(document, Node.SIGNAL_LLM)).output
+    assert [fact["value"] for fact in output["facts"]] == ["R-2026-0815"]
+    async with world.uow() as uow:
+        facts = {fact.key: fact for fact in await uow.document_facts.of_document(document.id)}
+    own = facts[(IdentifierKind.INVOICE_NUMBER, "R20260815")]  # normalised
+    assert FactOrigin.MODEL in own.origins and own.role is FactRole.OWN
+    iban = facts[(IdentifierKind.IBAN, IBAN.replace(" ", ""))]
+    assert iban.holder is not None and iban.holder.kind is HolderKind.SENDER
+
+
+async def test_facts_that_do_not_fit_refuse_the_answer(world: World) -> None:
+    f = await calls(world, ModelCallKind.PROPOSE)
+    await f.arrive()
+    (request,) = f.sent()
+    answer = proposal(document_type="Rechnung") | {"facts": [{"kind": "invoice_number"}]}
+    problem = await f.answer(request, ok(answer))
+    assert problem is not None and "facts[0]" in problem
 
 
 async def test_the_links_give_the_files_until_the_deadline(world: World) -> None:

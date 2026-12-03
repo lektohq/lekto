@@ -125,8 +125,20 @@ def propose_message(context: dict[str, Any]) -> str:
                 line += f": {space['description']}"
             spaces.append(line)
         parts.append("Spaces (where the document is filed):\n" + "\n".join(spaces))
+    # The facts: the numbers and references the document shows, and whose its IBANs are.
+    numbers = [f"- {number['kind']}: {number['value']}" for number in context["numbers"]]
+    parts += [
+        "Fact kinds:\n" + meanings(context["fact_kinds"]),
+        "Fact roles:\n" + meanings(context["fact_roles"]),
+        "Numbers (for the holders):\n" + ("\n".join(numbers) or "(none)"),
+        "Holders:\n" + meanings(context["holder_kinds"]),
+    ]
     parts.append(document_part(context))
     return "\n\n".join(parts)
+
+
+def meanings(listed: dict[str, str]) -> str:
+    return "\n".join(f"- {name}: {meaning}" for name, meaning in listed.items()) or "(none)"
 
 
 def extract_message(context: dict[str, Any]) -> str:
@@ -147,7 +159,7 @@ def document_part(context: dict[str, Any]) -> str:
     )
 
 
-MESSAGES = {"propose-ext-1": propose_message, "extract-ext-1": extract_message}
+MESSAGES = {"propose-ext-2": propose_message, "extract-ext-1": extract_message}
 
 
 # --- the work -----------------------------------------------------------------------------------

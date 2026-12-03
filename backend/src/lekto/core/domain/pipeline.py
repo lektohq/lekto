@@ -163,14 +163,17 @@ class NodeResult:
         return text_of(self.reasons)
 
 
-class NodeUnavailableError(Exception):
-    """A service the node needs did not answer (the embedding model, the search index). The
-    attempt counts as failed and runs again like one that raised; after the last attempt the
-    node ends with `fallback` instead of failing (a signal abstains), so a short outage does
-    not decide the document with a signal less."""
+class NodeUnavailableError[R](Exception):
+    """A service the node needs did not answer (the embedding model, the search index, the
+    language model for the facts). The attempt counts as failed and runs again like one that
+    raised; after the last attempt the node ends with `fallback` instead of failing (a signal
+    abstains, the model's proposal stands without its facts), so a short outage does not
+    decide the document with a signal less. `fallback`: a `NodeResult`, or a result the
+    pipeline completes when it stores it (`services.pipeline.DeferredResult`)."""
 
-    def __init__(self, fallback: NodeResult) -> None:
-        super().__init__(fallback.reason or "a service is unavailable")
+    def __init__(self, fallback: R) -> None:
+        reason = fallback.reason if isinstance(fallback, NodeResult) else None
+        super().__init__(reason or "a service is unavailable")
         self.fallback = fallback
 
 

@@ -23,5 +23,5 @@ def test_the_contract_describes_every_request_lekto_sends(api: Api) -> None:
         if name in ("rule.ask", "external.propose", "external.extract"):
             assert {"lekto-task-id", "lekto-callback", "lekto-task-token"} <= headers, name
     components = schema["components"]["schemas"]
-    assert components["ProposeContext"]["properties"]["contract"]["const"] == "propose-ext-1"
+    assert components["ProposeContext"]["properties"]["contract"]["const"] == "propose-ext-2"
     assert "webhook.test" in components["EventBody"]["properties"]["type"]["enum"]

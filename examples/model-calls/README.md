@@ -1,7 +1,9 @@
 # Model calls: an example consumer
 
 An admin's webhook can take over Lekto's two requests to the language model: `propose` (the
-signal `signal_llm`: sender, type, topic, tags, date, title, space and fields) and `extract`
+signal `signal_llm`: sender, type, topic, tags, date, title, space and fields, and the facts:
+the numbers and references the document shows with their roles, and whose its IBANs are) and
+`extract`
 (the fields the proposal did not give: the judge decided another type, or there is none). Lekto then sends the context
 as a task and waits for the answer instead of calling `LEKTO_LLM_*`. The contract is in the
 OpenAPI document (`/api/v1/openapi.json`) under `webhooks`: `external.propose` and
@@ -12,7 +14,7 @@ a template to start from and a way to try model calls, not for production.
 
 ## How it works
 
-1. Lekto posts the context (`contract` `propose-ext-1` or `extract-ext-1`) with the headers
+1. Lekto posts the context (`contract` `propose-ext-2` or `extract-ext-1`) with the headers
    `lekto-task-id`, `lekto-callback`, `lekto-task-token` and `lekto-deadline`. The consumer
    takes it at once (202) and queues it.
 2. It builds its own prompt from the context and asks Ollama (`/api/chat`) with the context's
@@ -22,7 +24,8 @@ a template to start from and a way to try model calls, not for production.
    `Authorization: Bearer <token>`; if the model fails, `{"status": "error", "reason": "…"}`.
 
 Lekto checks the answer as a model's: an answer that does not fit the schema is refused (422)
-and the document is red, so is an error or no answer by the deadline. A good answer goes on to
+and the document is red, so is an error or no answer by the deadline. An answer to `propose`
+without `facts` and `holders` is taken: the document then keeps no facts of the model. A good answer goes on to
 the judge and the fields node, which check its values against the text.
 
 The context also links `content.json` (words with boxes) and the page images

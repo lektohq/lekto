@@ -13,7 +13,7 @@ the inbox).
 import asyncio
 import json
 import logging
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -62,7 +62,7 @@ from lekto.core.domain.fields import (
     field_to_json,
 )
 from lekto.core.domain.holders import ReadHolder
-from lekto.core.domain.identifiers import identifiers_in
+from lekto.core.domain.identifiers import Key, identifiers_in
 from lekto.core.domain.ids import ContactId, DocumentId, FieldId, SpaceId, UserId
 from lekto.core.domain.json_value import JsonObject, JsonValue, as_list
 from lekto.core.domain.labels import LabelCheck, LabelOutcome, check_label
@@ -78,6 +78,7 @@ from lekto.core.domain.pipeline import (
     Node,
     NodeResult,
     NodeRun,
+    NodeUnavailableError,
     Outcome,
     ProcessingHistory,
 )
@@ -432,6 +433,8 @@ class LlmSignal(_ModelStep):
 
             async def context() -> ModelCallContext:
                 offer = await self._offer(document, text)
+                # Every kind's patterns over the text: not in the loop (SA-03).
+                found = await asyncio.to_thread(identifiers_in, text)
                 return propose_context(
                     document,
                     text,
@@ -442,6 +445,7 @@ class LlmSignal(_ModelStep):
                     spaces=offer.spaces,
                     schema=offer.schema,
                     language=self._policy.naming_language,
+                    numbers=_holder_numbers(found),
                 )
 
             called = await by_webhook(
@@ -449,16 +453,29 @@ class LlmSignal(_ModelStep):
             )
             if not isinstance(called, Answered):
                 return called
-            answer, fields, spaces = called.read
-            return NodeResult(
+            proposed = called.read
+            output: JsonObject = {
+                "attempts": 1,
+                "answer": proposed.answer.raw,
+                PROPOSAL: StoredProposal.of(
+                    proposed.answer, proposed.fields, proposed.spaces
+                ).to_json(),
+            }
+            if proposed.facts is not None:  # a consumer may leave the facts out
+                output[MODEL_FACTS] = [read_fact_to_json(fact) for fact in proposed.facts]
+                output[MODEL_HOLDERS] = [
+                    read_holder_to_json(holder) for holder in proposed.holders or ()
+                ]
+            answered = NodeResult(
                 outcome=Outcome.OK,
                 model_version=outside.model_version,
                 input=called.input,
-                output={
-                    "attempts": 1,
-                    "answer": answer.raw,
-                    PROPOSAL: StoredProposal.of(answer, fields, spaces).to_json(),
-                },
+                output=output,
+            )
+            if proposed.facts is None:
+                return answered
+            return ModelFactsResult(
+                answered, await TextFacts.read(text), proposed.facts, proposed.holders
             )
         offer = await self._offer(document, text)
         sent = shorten(text, self._policy.input_budget)
@@ -495,11 +512,11 @@ class LlmSignal(_ModelStep):
         except _UnfitAnswerError as error:
             return self._unfit(error, input)
         chosen = {key: space.id for key, space in offer.spaces.items()}
-        read, asked, model_read, model_told = await self._facts(document, sent, calls)
-        output = _answered(answers, answer.raw) | read
+        facts = await self._facts(document, sent, calls)
+        output = _answered(answers, answer.raw) | facts.output
         output["tokens"] = [
             *tokens_of(item.usage for item in answers),
-            *tokens_of((item.usage for item in asked), request=FACTS_SCHEMA),
+            *tokens_of((item.usage for item in facts.answers), request=FACTS_SCHEMA),
         ]
         result = NodeResult(
             outcome=Outcome.OK,
@@ -508,7 +525,12 @@ class LlmSignal(_ModelStep):
             output=output
             | {PROPOSAL: StoredProposal.of(answer, key_ids(offer.keys), chosen).to_json()},
         )
-        return ModelFactsResult(result, await TextFacts.read(text), model_read, model_told)
+        made = ModelFactsResult(result, await TextFacts.read(text), facts.read, facts.told)
+        if facts.outage:
+            # Asked again like the proposal is, the node runs anew; after the last attempt
+            # the proposal stands without the facts (`.knowledge/closed/facts-task-kind.md`).
+            raise NodeUnavailableError(made)
+        return made
 
     async def _offer(self, document: Document, text: str) -> _Offer:
         """What the model may choose from for `document`: the contacts its text names, the
@@ -585,18 +607,15 @@ class LlmSignal(_ModelStep):
             schema=schema,
         )
 
-    async def _facts(
-        self, document: Document, sent: Shortened, calls: list[ModelCall]
-    ) -> tuple[JsonObject, list[StructuredAnswer], list[ReadFact] | None, list[ReadHolder] | None]:
+    async def _facts(self, document: Document, sent: Shortened, calls: list[ModelCall]) -> _Facts:
         """The facts with their role the model reads, and whose the IBANs the
         patterns read in the text sent are (`facts-3`): a second request on the beginning the
-        first shared (system prompt and document: prompt caching). The output's part, the
-        answers, the facts and the holders (None: it read none). What goes wrong is in the
-        output and never fails the signal, also an error that would pass with time (the
-        proposal stands without facts; asking the model again reads them)."""
+        first shared (system prompt and document: prompt caching). What goes wrong is in the
+        output and never fails the signal; a model that cannot be reached is an `outage`, for
+        the node to be run again (the proposal stands without facts after the last attempt)."""
         # Every kind's patterns over the text: not in the loop (SA-03).
         found = await asyncio.to_thread(identifiers_in, sent.text)
-        numbers = sorted(key for key in found if key[0] in MODEL_HOLDER_KINDS)
+        numbers = _holder_numbers(found)
         try:
             (read, told), answers = await self._ask(
                 document,
@@ -610,19 +629,36 @@ class LlmSignal(_ModelStep):
                 request=FACTS_SCHEMA,
             )
         except _UnfitAnswerError as error:
-            return {FACTS_ERROR: str(error)}, error.answers, None, None
+            return _Facts({FACTS_ERROR: str(error)}, error.answers)
         except LanguageModelError as error:
             log.warning(
                 "the language model read no facts: %s",
                 error,
                 extra={"document_id": str(document.id)},
             )
-            return {FACTS_ERROR: str(error)}, [], None, None
+            return _Facts({FACTS_ERROR: str(error)}, [], outage=True)
         output: JsonObject = {
             MODEL_FACTS: [read_fact_to_json(fact) for fact in read],
             MODEL_HOLDERS: [read_holder_to_json(holder) for holder in told],
         }
-        return output, answers, read, told
+        return _Facts(output, answers, read, told)
+
+
+@dataclass(frozen=True)
+class _Facts:
+    """What the facts call brought: the output's part, the answers, the facts and the holders
+    (None: it read none), and whether the model could not be reached (`outage`)."""
+
+    output: JsonObject
+    answers: list[StructuredAnswer]
+    read: list[ReadFact] | None = None
+    told: list[ReadHolder] | None = None
+    outage: bool = False
+
+
+def _holder_numbers(found: Iterable[Key]) -> list[Key]:
+    """The numbers among `found` the model tells the holder of (`MODEL_HOLDER_KINDS`)."""
+    return sorted(key for key in found if key[0] in MODEL_HOLDER_KINDS)
 
 
 def _listed_spaces(candidates: SpaceCandidates | None) -> dict[str, ListedSpace]:
