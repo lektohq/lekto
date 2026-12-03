@@ -111,6 +111,7 @@ from lekto.core.services._rejudge import (
     RejudgeJob,
     names_it,
     queue_rejudge,
+    rejudge_entry,
     shows,
 )
 from lekto.core.services.documents import DocumentView
@@ -1161,7 +1162,7 @@ class PipelineService:
                                 or names_it(check, names, suggest_contact=self._suggest_contact)
                             )
 
-                        if await self._judge_again(document.id, wanted):
+                        if await self._judge_again(document.id, target, wanted):
                             again += 1
         except Exception as error:
             await self._jobs.failed(
@@ -1193,11 +1194,14 @@ class PipelineService:
             facts = await uow.document_facts.of_documents([item.id for item in page])
         return {id for id, kept in facts.items() if shows(kept, held)}
 
-    async def _judge_again(self, id: DocumentId, wanted: Callable[[FieldCheck], bool]) -> bool:
+    async def _judge_again(
+        self, id: DocumentId, target: RejudgeJob, wanted: Callable[[FieldCheck], bool]
+    ) -> bool:
         """Process the document again from the judge if it still waits for a person (its
         metadata nobody's, not being processed) and an open check of the judge is `wanted`
         (one that proposed a name now known, or that an identifier now known may decide);
-        whether it was."""
+        whether it was. The run begins with an entry that names `target`: it carries on the
+        run before it (`_rejudge.rejudged`)."""
 
         async def attempt() -> bool:
             async with self._uow() as uow:
@@ -1217,10 +1221,13 @@ class PipelineService:
                     for check in item.fields
                 ):
                     return False
+                now = self._clock.now()
                 try:
-                    document.reprocess_from(Node.JUDGE, self._clock.now())
+                    document.reprocess_from(Node.JUDGE, now)
                 except InvalidTransitionError:
                     return False
+                run = document.processing.run
+                await self._log(uow, id, Node.JUDGE, run, rejudge_entry(target), now, now)
                 await self._restart(uow, document)
                 return True
 

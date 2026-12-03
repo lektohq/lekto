@@ -3,6 +3,7 @@ known (`services._rejudge`): a contact or document type made, renamed or given a
 the documents whose open check proposed that name again from the judge; a contact given an
 identifier those whose open check of the contact stands beside a fact that is it."""
 
+import json
 from collections import Counter
 from collections.abc import Mapping
 from datetime import date
@@ -19,12 +20,15 @@ from lekto.core.domain.master_data import Contact
 from lekto.core.domain.pipeline import Lane, Node, NodeResult, Outcome, ProcessingStatus
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor
+from lekto.core.domain.rules import AskWebhook, Trigger
 from lekto.core.domain.users import Role, User
 from lekto.core.services._rejudge import REJUDGE_JOB, RejudgeJob
 from lekto.core.services.master_data import replace_learned_identifiers
 from lekto.core.services.pipeline import PipelineService
 from tests.builders import NOW, incoming
 from tests.unit.domain.facts_support import fact
+from tests.unit.services.flows import answer_task, arrive, run_due, sent_to
+from tests.unit.services.rules_support import add_tags, channel_api, definition, rule_world
 from tests.unit.services.support import World
 
 
@@ -208,6 +212,46 @@ async def test_a_name_learned_on_confirming_judges_the_others_again(world: World
     async with world.uow() as uow:
         assert (await uow.contacts.get(contact.id)).aliases == ["Muster Verkehr"]
     assert judge.runs == {"confirmed.pdf": 1, "waiting.pdf": 2}
+
+
+async def test_judging_again_keeps_the_answers_of_a_rule_s_webhook(world: World) -> None:
+    # As after a confirmation, whoever operates the webhook answers each question once
+    # (provisional, 03.12.2026): also when a person confirms after judging again.
+    url = "http://node-red.lan:1880/lekto"
+    r = await rule_world(world)
+    owner = await world.user()
+    hook = await world.webhooks.create(
+        Actor(owner.id), name="Node-RED", url=url, event_types=[], signed=False
+    )
+    tag = await r.tag("bezahlt")
+    await r.personal_rule(
+        owner,
+        definition(
+            "Paid",
+            channel_api(),
+            AskWebhook("flow", hook.webhook.id),
+            add_tags(tag.id),
+            triggers=(Trigger.INGEST,),
+        ),
+    )
+    judge = Proposes({"a.pdf": {CONTACT: "Muster Verkehrsbetriebe"}})
+    pipeline = r.pipeline(classify=judge)
+    document = await arrive(world, pipeline, owner.id)
+    (request,) = sent_to(world, url)
+    answer = json.dumps({"status": "ok", "producer": "node-red", "answer": {}})
+    assert (await answer_task(world, request, answer.encode())).problem is None
+    await run_due(world, pipeline)
+    made = await world.master_data.create_contact(Actor(r.admin.id), "Muster Verkehrsbetriebe")
+    await run_due(world, pipeline)
+    assert judge.runs == {"a.pdf": 2}
+    assert len(sent_to(world, url)) == 1
+    stored = await r.stored(document)
+    assert stored.processing.status is ProcessingStatus.REVIEW and tag.id in stored.tag_ids
+    await pipeline.confirm(Actor(owner.id), document.id, DocumentChanges(contact_id=made.id))
+    await run_due(world, pipeline)
+    assert len(sent_to(world, url)) == 1
+    stored = await r.stored(document)
+    assert stored.lane is Lane.GREEN and tag.id in stored.tag_ids
 
 
 async def test_a_contact_or_type_gone_meanwhile_judges_nothing(world: World) -> None:
