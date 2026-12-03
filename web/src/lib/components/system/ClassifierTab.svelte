@@ -27,8 +27,8 @@
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Separator } from '#lib/components/ui/separator/index.ts';
 	import Loading from '#lib/components/Loading.svelte';
-	import Segmented from '#lib/components/Segmented.svelte';
-	import { DECIDED_VIA, type DecidedVia, viaQuery } from '#lib/decided-via.ts';
+	import { type DecidedVia, viaQuery } from '#lib/decided-via.ts';
+	import DecidedViaChoice from '#lib/components/system/DecidedViaChoice.svelte';
 
 	// The tab "Classifier" of the page "System" (Tobi, 24.10.2026): what the latest model
 	// learned and how well, how far the next training is, how the models got better, and how
@@ -451,15 +451,7 @@
 				</SectionTitle>
 				<span class="text-meta text-muted-foreground">{m.classifier_signals_hint()}</span>
 			</div>
-			<div class="mt-3 flex items-center gap-2">
-				<span id="classifier-via" class="text-meta text-muted-foreground">{m.decided_by()}</span>
-				<Segmented
-					size="sm"
-					labelledby="classifier-via"
-					bind:value={() => via, (next) => void choose(next as DecidedVia)}
-					options={DECIDED_VIA.map((item) => ({ value: item.value, label: item.label() }))}
-				/>
-			</div>
+			<DecidedViaChoice class="mt-3" bind:value={() => via, (next) => void choose(next)} />
 			{#if !anySignal}
 				<EmptyNote size="line">{m.classifier_signals_none()}</EmptyNote>
 			{:else}

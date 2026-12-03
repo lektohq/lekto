@@ -532,7 +532,8 @@ Two components that **look different on purpose**:
   with a fade at the cut edge. Counts and dots sit beside the label; a dot is `AlertDot` (8 px,
   red or yellow), always with its words for a screen reader.
 - **`Segmented`**: a choice of how to show something (pages, grid/list/stream, text/pages,
-  form/facts, the period of the automation, language and appearance in the phone's sheet, the grouping of a lens; the
+  form/facts, the period of the automation, which decisions the system page counts ("Entschieden"),
+  language and appearance in the phone's sheet, the grouping of a lens; the
   parts of a long dialog under its title: a contact's, an account's), which
   part of a list shows (the open identifiers by source, the identifiers at contacts by source, the tags by kind, the jobs by state, the
   deliveries by outcome; with counts), and in a form a choice among two or
@@ -1141,7 +1142,12 @@ Profil · Anmeldung · Benachrichtigungen · API-Tokens · Kennungen bei Kontakt
 linking an account came back with an error the sign-in), the last with its count.
 
 - **Profil:** display name, other names, birth date, e-mail, own identifiers.
-- **Anmeldung:** password, second factor, single sign-on, sessions.
+- **Anmeldung:** password, second factor, single sign-on, sessions. Setting up the second factor
+  ("Einrichten") and linking an account for single sign-on ("Konto verknüpfen") first ask for the
+  current password in a `PasswordDialog`: a `FormDialog` with the one field "Aktuelles Passwort",
+  why as its description (who only holds the session takes no such step), the step's name on its
+  button. The API's answer shows under the field; the password goes once the dialog closes, after
+  the step as after "Abbrechen", and the next time the field is empty.
 - **Benachrichtigungen:** this device, when, the locked screen, the devices ([App](#app)).
 - **API-Tokens:** on iPhone, iPad and Mac first the shortcut ([App](#app)), then the tokens.
   A token's row: its name opens its dialog (the row's `after:absolute` link), below it last use
@@ -1262,6 +1268,16 @@ While a newer Lekto is out (`GET /version`, `update_available`), an admin sees a
 was published and when Lekto last looked, and "Release Notes" (`outline`, `sm`, `ExternalLink`)
 that opens the release's page in a new tab. It cannot be closed: it goes once the new version
 runs. Other users see nothing of it (Tobi, 19.11.2026, after a mock).
+
+The tabs Automatisierung and Klassifikator count every decision, or only those made in Lekto
+or only those over an API token, to tell a person from an agent (Tobi, 02.12.2026): the choice
+"Entschieden" (`DecidedViaChoice`), its label in `text-meta` `muted-foreground` before a
+`Segmented` (`sm`) Alle · In Lekto · Über Token. In Automatisierung it stands in the bar above the
+numbers beside the channels and the period and counts for all of them; in Klassifikator it stands
+under the title of the hit rates per signal and counts for those alone. Each tab opens with
+"Alle"; the choice is not kept in the address. Where the numbers of a choice fail to load,
+Automatisierung says so above those it read before ("States"); Klassifikator goes back to the
+choice whose hit rates it shows, with a toast.
 
 ### Processing tab
 

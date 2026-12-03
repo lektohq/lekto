@@ -66,6 +66,9 @@
 	import { NO_FILTERS, type Filters } from '#lib/filters.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import FormDialog from '#lib/components/FormDialog.svelte';
+	import PasswordDialog from '#lib/components/PasswordDialog.svelte';
+	import DecidedViaChoice from '#lib/components/system/DecidedViaChoice.svelte';
+	import type { DecidedVia } from '#lib/decided-via.ts';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import IdentifiersEditor from '#lib/components/IdentifiersEditor.svelte';
 	import InfoTip from '#lib/components/InfoTip.svelte';
@@ -277,6 +280,8 @@
 		row('mandate_reference', 'MV12345', 'rejected', null, null, 'c2')
 	]);
 	let formOpen = $state(false);
+	let asking = $state(false);
+	let via = $state<DecidedVia>('all');
 	// The parts the pages build on, each for itself (WF-08).
 	let ruleOn = $state(true);
 	let changing = $state(false);
@@ -623,6 +628,8 @@
 					{ value: 'none', label: m.dev_sample_option(), disabled: true }
 				]}
 			/>
+			<!-- The choice "Entschieden" of the page "System". -->
+			<DecidedViaChoice bind:value={via} />
 		</div>
 	</section>
 
@@ -944,6 +951,14 @@
 			<Button variant="outline" onclick={() => (formOpen = true)}>
 				{m.dev_sample_open_form()}
 			</Button>
+			<Button variant="outline" onclick={() => (asking = true)}>{m.password_current()}</Button>
+			<PasswordDialog
+				bind:open={asking}
+				title={m.dev_sample_dialog_title()}
+				description={m.dev_sample_dialog_text()}
+				submitLabel={m.dev_sample_button()}
+				onsubmit={async () => {}}
+			/>
 			<Button variant="outline" onclick={() => toast.success(m.dev_sample_toast())}>
 				{m.dev_sample_show_toast()}
 			</Button>

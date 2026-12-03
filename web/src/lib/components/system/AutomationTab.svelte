@@ -29,7 +29,8 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Separator } from '#lib/components/ui/separator/index.ts';
 	import Loading from '#lib/components/Loading.svelte';
-	import { DECIDED_VIA, type DecidedVia, viaQuery } from '#lib/decided-via.ts';
+	import { type DecidedVia, viaQuery } from '#lib/decided-via.ts';
+	import DecidedViaChoice from '#lib/components/system/DecidedViaChoice.svelte';
 
 	// The tab "Automation" of the page "System" (Tobi, 24.10.2026): how the documents went
 	// through their first run, what became of them, how long it took, and how people judged what
@@ -288,15 +289,7 @@
 				options={PERIODS.map((item) => ({ value: item.value, label: item.label() }))}
 			/>
 		</div>
-		<div class="flex items-center gap-2">
-			<span id="automation-via" class="text-meta text-muted-foreground">{m.decided_by()}</span>
-			<Segmented
-				size="sm"
-				labelledby="automation-via"
-				bind:value={() => via, (next) => (via = next as DecidedVia)}
-				options={DECIDED_VIA.map((item) => ({ value: item.value, label: item.label() }))}
-			/>
-		</div>
+		<DecidedViaChoice bind:value={via} />
 	</div>
 
 	<!-- A failed reload: said above what was read before, which stays (web/DESIGN.md, "States"). -->
