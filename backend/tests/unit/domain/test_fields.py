@@ -14,6 +14,7 @@ from lekto.core.domain.fields import (
     field_from_input,
     field_from_json,
     field_to_json,
+    holds_dates,
     read_written,
 )
 from lekto.core.domain.ids import DocumentTypeId, new_id
@@ -77,6 +78,17 @@ def test_value_of_wrong_type_is_rejected(data_type: FieldType, value: object) ->
 def test_every_data_type_is_covered() -> None:
     assert {row[0] for row in ACCEPTED} == set(FieldType)
     assert {row[0] for row in REJECTED} == set(FieldType)
+
+
+def test_only_a_field_of_dates_or_periods_holds_dates() -> None:
+    """What a filter and a lens compare with a period: one check for both."""
+    fields = [
+        definition(data_type, ("monthly",) * (data_type is FieldType.CHOICE))
+        for data_type in FieldType
+    ]
+    dated = {field.data_type for field in fields if holds_dates(field)}
+    assert dated == {FieldType.DATE, FieldType.PERIOD}
+    assert not holds_dates(None)
 
 
 def test_a_currency_given_now_is_an_active_code_and_one_stored_still_loads() -> None:

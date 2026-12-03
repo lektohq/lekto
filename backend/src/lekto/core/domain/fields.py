@@ -81,6 +81,9 @@ type FieldValue = str | Decimal | Money | date | bool | Url | Period
 SORTABLE_TYPES = frozenset({FieldType.DATE, FieldType.PERIOD, FieldType.NUMBER, FieldType.AMOUNT})
 """The types whose values a list sorts by (`sort_value`)."""
 
+DATED_TYPES = frozenset({FieldType.DATE, FieldType.PERIOD})
+"""The types whose values a filter compares with a period (`holds_dates`)."""
+
 
 def sort_value(value: FieldValue | None) -> date | Decimal | None:
     """What a value sorts by: a date as it is, a period by its first day, a number as it is, an
@@ -301,6 +304,12 @@ class FieldDefinition(MasterData):
 def field_order(field: FieldDefinition) -> tuple[int, str]:
     """How fields are listed: by `position`, the same by name."""
     return field.position, sort_key(field.name)
+
+
+def holds_dates(field: FieldDefinition | None) -> bool:
+    """Whether `field` is there and holds dates or periods (`DATED_TYPES`): only the values of
+    such a field a document filter or a lens compares with a period."""
+    return field is not None and field.data_type in DATED_TYPES
 
 
 # --- values as JSON ----------------------------------------------------------------------

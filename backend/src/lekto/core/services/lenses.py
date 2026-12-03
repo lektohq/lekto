@@ -14,7 +14,7 @@ from uuid import UUID
 
 from lekto.core.domain.changes import UNSET
 from lekto.core.domain.errors import ConflictError, NotFoundError, ValidationError
-from lekto.core.domain.fields import SORTABLE_TYPES, FieldDefinition, FieldType
+from lekto.core.domain.fields import SORTABLE_TYPES, FieldDefinition, FieldType, holds_dates
 from lekto.core.domain.ids import FieldId, LensId
 from lekto.core.domain.lenses import Grouping, Lens, LensChanges, LensFilter
 from lekto.core.domain.periods import Period
@@ -30,7 +30,6 @@ from lekto.core.services._access import (
     load_actor,
     of_a_person,
 )
-from lekto.core.services._filters import DATED_TYPES
 
 MAX_LENSES = 100
 """Lenses a user has at most."""
@@ -165,8 +164,7 @@ def _ranged(filter: LensFilter) -> bool:
 
 def _dated(filter: LensFilter, definitions: dict[FieldId, FieldDefinition]) -> bool:
     """Whether the lens's field is there and holds dates or periods."""
-    field = None if filter.field_id is None else definitions.get(filter.field_id)
-    return field is not None and field.data_type in DATED_TYPES
+    return holds_dates(None if filter.field_id is None else definitions.get(filter.field_id))
 
 
 @dataclass(frozen=True)
