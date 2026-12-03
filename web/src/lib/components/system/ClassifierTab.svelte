@@ -64,10 +64,10 @@
 			const found = await Promise.all([
 				unwrap(api.GET('/api/v1/classifier')),
 				unwrap(api.GET('/api/v1/classifier/models')),
-				signalsOf(via)
+				readSignals(via)
 			]);
 			if (!current()) return;
-			[status, models, signals] = found;
+			[status, models] = found;
 			problem = null;
 		} catch (failure) {
 			if (!current()) return;
@@ -75,24 +75,37 @@
 			else problem = describeError(failure);
 		}
 	}
-	function signalsOf(chosen: DecidedVia) {
-		return unwrap(
-			api.GET('/api/v1/automation/signals', {
-				params: { query: { via: viaQuery(chosen), tz: zone } }
-			})
-		);
-	}
 
-	// Another choice of decisions: the hit rates alone again, the newest answer wins.
+	// The hit rates, read by a load and by a choice alike, under one guard: the newest asked
+	// wins, so a load asked before a choice cannot answer over it. `shown`: what they count.
 	const beginSignals = latest();
-	async function choose(next: DecidedVia) {
-		via = next;
+	let shown: DecidedVia = 'all';
+	/** Reads the hit rates of `chosen` into `signals`, unless a later read overtook it. Where
+	 * the newest fails, the choice goes back to the one the rates shown count. */
+	async function readSignals(chosen: DecidedVia) {
 		const current = beginSignals();
 		try {
-			const found = await signalsOf(next);
-			if (current()) signals = found;
+			const found = await unwrap(
+				api.GET('/api/v1/automation/signals', {
+					params: { query: { via: viaQuery(chosen), tz: zone } }
+				})
+			);
+			if (!current()) return;
+			[signals, shown] = [found, chosen];
 		} catch (failure) {
-			if (current()) toast.error(describeError(failure));
+			if (!current()) return;
+			via = shown;
+			throw failure;
+		}
+	}
+
+	// Another choice of decisions: the hit rates alone again.
+	async function choose(next: DecidedVia) {
+		via = next;
+		try {
+			await readSignals(next);
+		} catch (failure) {
+			toast.error(describeError(failure));
 		}
 	}
 
