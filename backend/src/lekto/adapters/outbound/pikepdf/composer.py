@@ -28,6 +28,7 @@ from lekto.adapters.outbound.imaging import (
     check_pixels,
     flatten_on_white,
     image_dpi,
+    image_unreadable,
     in_plain_mode,
 )
 from lekto.core.domain import media_types
@@ -61,7 +62,7 @@ def _count(source: PageSource) -> int:
             with Image.open(source.path, formats=DOCUMENT_FORMATS) as image:
                 return int(getattr(image, "n_frames", 1))
         except (OSError, Image.DecompressionBombError) as error:
-            raise _unreadable_image(error) from None
+            raise image_unreadable(error) from None
     raise UnprocessableDocumentError(because(ReasonCode.FILE_NOT_PDF_OR_IMAGE))
 
 
@@ -142,7 +143,7 @@ def _image_pdf(path: Path) -> pikepdf.Pdf:
         raise
     except (OSError, ValueError, Image.DecompressionBombError) as error:
         pdf.close()
-        raise _unreadable_image(error) from None
+        raise image_unreadable(error) from None
     return pdf
 
 
@@ -172,9 +173,3 @@ def _add_page(pdf: pikepdf.Pdf, frame: Image.Image, jpeg: bytes | None) -> None:
     page.Contents = pdf.make_stream(f"q {across:.4f} 0 0 {high:.4f} 0 0 cm /Im0 Do Q".encode())
     if turn:
         page.rotate(turn, relative=True)
-
-
-def _unreadable_image(error: Exception) -> UnprocessableDocumentError:
-    return UnprocessableDocumentError(
-        because(ReasonCode.IMAGE_UNREADABLE_DETAIL, detail=str(error))
-    )

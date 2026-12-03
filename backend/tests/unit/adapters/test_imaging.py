@@ -5,7 +5,12 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from lekto.adapters.outbound.imaging import check_pixels, flatten_on_white, in_plain_mode
+from lekto.adapters.outbound.imaging import (
+    check_pixels,
+    flatten_on_white,
+    image_unreadable,
+    in_plain_mode,
+)
 from lekto.core.domain.errors import UnprocessableDocumentError
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.ports.images import MAX_DOCUMENT_PIXELS
@@ -70,6 +75,24 @@ def test_an_image_over_the_limit_is_refused_from_its_header(tmp_path: Path) -> N
     assert str(raised.value) == (
         "the image has 121 megapixels; Lekto reads images of up to 120 megapixels"
     )
+
+
+def test_an_image_beyond_pillows_limit_is_too_large_as_well(tmp_path: Path) -> None:
+    # Pillow refuses it on opening, before `check_pixels` (XB-03); its message names the size,
+    # and a Pillow that names it otherwise fails here.
+    source = stated_png(tmp_path / "huge.png", 20_000, 10_000)
+    with pytest.raises(Image.DecompressionBombError) as refused:
+        Image.open(source)
+    error = image_unreadable(refused.value)
+    assert error.reason.code is ReasonCode.IMAGE_TOO_LARGE
+    assert error.reason.params == {"pixels": 200, "max": 120}
+
+
+def test_any_other_error_of_an_image_is_unreadable() -> None:
+    for raised in (OSError("broken data stream"), Image.DecompressionBombError("too big")):
+        error = image_unreadable(raised)
+        assert error.reason.code is ReasonCode.IMAGE_UNREADABLE_DETAIL
+        assert error.reason.params == {"detail": str(raised)}
 
 
 @pytest.mark.parametrize(
