@@ -1,5 +1,9 @@
 {
   "permissions": {
-    "additionalDirectories": ["/workspaces/pylekto", "/workspaces/lekto-homeassistant"]
+    "additionalDirectories": [
+      "/workspaces/pylekto",
+      "/workspaces/lekto-homeassistant",
+      "/workspaces/lekto-knowledge"
+    ]
   }
 }

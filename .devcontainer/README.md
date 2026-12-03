@@ -232,15 +232,19 @@ schema. The old volume (`lekto-dev_postgres-data` up to Postgres 17) stays as it
 remove it (`docker volume rm lekto-dev_postgres-data`). The databases of the tests
 (`lekto_test_*`) need no copy. The folder `data/` is ignored by Git.
 
-## pylekto and the Home Assistant integration
+## pylekto, the Home Assistant integration and the vault
 
-The repositories that belong to Lekto sit next to it: before the container starts,
-`siblings.sh` (the `initializeCommand`) clones `lektohq/pylekto` and `lektohq/lekto-homeassistant`
-next to this repository on the host, if they are not there; `compose.yml` mounts them at
-`/workspaces/pylekto` and `/workspaces/lekto-homeassistant`. They stay repositories of their own,
-with their own pull requests, `CLAUDE.md` and checks; File › Open Workspace from File ›
-`lekto.code-workspace` shows all three side by side. Claude Code may work in them
-(`.claude/settings.json`).
+Four repositories sit side by side, independent of each other: `lekto`, `pylekto`,
+`lekto-homeassistant` and the knowledge vault `lekto-knowledge` (private). Before every start of
+the container, `siblings.sh` (the `initializeCommand`, on the host) clones what is missing next to
+this repository (the vault with the host's Git credentials), moves a vault still checked out at
+`lekto/.knowledge` next to it once, and links `.knowledge` in each of the three projects to it
+(`../lekto-knowledge`, ignored by lekto's `.gitignore` and the siblings' `.git/info/exclude`):
+one checkout of the vault for all of them. `compose.yml` mounts them at `/workspaces/pylekto`,
+`/workspaces/lekto-homeassistant` and `/workspaces/lekto-knowledge`. They keep their own pull
+requests, `CLAUDE.md` and checks; File › Open Workspace from File › `lekto.code-workspace` shows all
+four side by side. Claude Code may work in them (`.claude/settings.json`). The links are symbolic
+links: on Windows, run the container from WSL.
 
 Each uv project gets an environment of its own: the container's `uv` (`.devcontainer/uv`, the real
 binary in `/usr/local/lib/uv`) picks it by the project, the backend's `/home/vscode/.venv`, the

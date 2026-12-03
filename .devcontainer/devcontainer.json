@@ -1,7 +1,8 @@
 {
   "name": "lekto",
   "dockerComposeFile": "compose.yml",
-  // On the host, before the start: pylekto and lekto-homeassistant next to this repository.
+  // On the host, before every start: pylekto, lekto-homeassistant and the vault next to this
+  // repository, `.knowledge` linked in each project.
   "initializeCommand": ".devcontainer/siblings.sh",
   "service": "dev",
   "workspaceFolder": "/workspaces/lekto",
