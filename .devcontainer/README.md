@@ -237,7 +237,8 @@ remove it (`docker volume rm lekto-dev_postgres-data`). The databases of the tes
 Four repositories sit side by side, independent of each other: `lekto`, `pylekto`,
 `lekto-homeassistant` and the knowledge vault `lekto-knowledge` (private). Before every start of
 the container, `siblings.sh` (the `initializeCommand`, on the host) clones what is missing next to
-this repository (the vault with the host's Git credentials), moves a vault still checked out at
+this repository (the vault with the host's Git credentials; a clone that failed is tried again at
+the next start), moves a vault still checked out at
 `lekto/.knowledge` next to it once, and links `.knowledge` in each of the three projects to it
 (`../lekto-knowledge`, ignored by lekto's `.gitignore` and the siblings' `.git/info/exclude`):
 one checkout of the vault for all of them. `compose.yml` mounts them at `/workspaces/pylekto`,

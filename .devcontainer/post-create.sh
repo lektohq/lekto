@@ -12,6 +12,6 @@ for name in pylekto lekto-homeassistant; do
   if [ -f "/workspaces/$name/pyproject.toml" ]; then
     (cd "/workspaces/$name" && uv sync) || echo "could not set up $name" >&2
   else
-    echo "$name is not mounted (siblings.sh clones it next to lekto)" >&2
+    echo "$name is not checked out (siblings.sh tries to clone it again at the next start)" >&2
   fi
 done

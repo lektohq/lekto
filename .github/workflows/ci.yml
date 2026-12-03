@@ -84,9 +84,10 @@ jobs:
           backend_tests="$code|^migration/|$read"
           web="^web/|^\.github/workflows/ci\.yml$"
           # The Compose examples, the scripts and their tests, the workflows, the Dockerfile
-          # (test_ocr_packages compares its packages with ocr-packages.sh), and the ages of a
-          # release Renovate and pnpm wait for (test_release_age).
-          release="^docker/|^\.github/(scripts|workflows)/|^Dockerfile$|^renovate\.json$|^web/pnpm-workspace\.yaml$"
+          # (test_ocr_packages compares its packages with ocr-packages.sh), the ages of a release
+          # Renovate and pnpm wait for (test_release_age), and the devcontainer's scripts the tests
+          # run (test_siblings).
+          release="^docker/|^\.github/(scripts|workflows)/|^Dockerfile$|^renovate\.json$|^web/pnpm-workspace\.yaml$|^\.devcontainer/siblings\.sh$"
           # The YAML files, yamllint's config and what tells it which files are ours.
           yaml='\.ya?ml$|^\.yamllint$|(^|/)\.gitignore$|^backend/(pyproject\.toml|uv\.lock)$'
           # The documentation site: the pages, its setup, Zensical in the backend's dev group.
