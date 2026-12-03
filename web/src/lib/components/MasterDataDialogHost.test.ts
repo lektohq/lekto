@@ -110,6 +110,12 @@ beforeEach(() => {
 	serve();
 });
 
+/** Opens `contact` as a list does, with its object; the dialog reads it afresh, as served. */
+function openContact(contact: { id: string }) {
+	serve({ [`GET /api/v1/contacts/${contact.id}`]: () => contact });
+	masterDataDialogs.open('contacts', contact as unknown as Item);
+}
+
 afterEach(() => {
 	masterDataDialogs.finishAll();
 	masterDataDialogs.close();
@@ -371,7 +377,16 @@ describe('a contact changed meanwhile', () => {
 			[5, 3]
 		]) {
 			const user = userEvent.setup();
-			serve({ 'GET /api/v1/contacts/c1': () => ({ ...CONTACT, logo: UPLOADED, version: after }) });
+			// Read at 3 when the dialog opens, at `after` once its logo is uploaded.
+			let uploaded = false;
+			serve({
+				'PUT /api/v1/contacts/c1/logo': () => {
+					uploaded = true;
+					return { ...CONTACT, logo: UPLOADED, logo_failure: null };
+				},
+				'GET /api/v1/contacts/c1': () =>
+					uploaded ? { ...CONTACT, logo: UPLOADED, version: after } : CONTACT
+			});
 			const { unmount } = render(WithDialogs);
 			masterDataDialogs.open('contacts', CONTACT as unknown as Item);
 			expect(await screen.findByDisplayValue('Nord Muster Versicherungsgruppe')).toBeTruthy();
@@ -423,7 +438,7 @@ describe('a contact’s topics', () => {
 			topic_ids: ['p1'],
 			created_at: '2026-10-17T12:00:00Z'
 		};
-		masterDataDialogs.open('contacts', contact as unknown as Item);
+		openContact(contact);
 		expect(await screen.findByDisplayValue('Nord')).toBeTruthy();
 		// The identifiers have a tab of their own.
 		const openTab = (name: string) =>
@@ -646,7 +661,7 @@ describe('looks', () => {
 			logo: null,
 			logo_failure: { domains: ['a.example', 'nord.example'], failed_at: '2026-10-17T10:00:00Z' }
 		};
-		masterDataDialogs.open('contacts', failed as unknown as Item);
+		openContact(failed);
 		expect(await screen.findByText(/a\.example, nord\.example/)).toBeTruthy();
 	});
 
@@ -657,7 +672,7 @@ describe('looks', () => {
 			logo: null,
 			identifiers: [{ ...CONTACT.identifiers[0], source: 'learned' }]
 		};
-		masterDataDialogs.open('contacts', learned as unknown as Item);
+		openContact(learned);
 		expect(await screen.findByText(m.logo_none())).toBeTruthy();
 		expect(screen.getByRole('button', { name: m.logo_upload() })).toBeTruthy();
 		expect(screen.queryByRole('button', { name: m.logo_fetch() })).toBeNull();

@@ -13,7 +13,8 @@ export type MasterDataKind = SimpleKind | 'fields' | 'any-tag';
 
 export interface MasterDataRequest {
 	kind: MasterDataKind;
-	/** The item to change, or its id (it is loaded); null adds one. */
+	/** The item to change, or its id (it is loaded; a contact always is, for its version); null
+	 * adds one. */
 	item: Item | FieldDefinition | string | null;
 	/** Opened from this rule (the rule of a type's title pattern): no link back to it. */
 	fromRule: string | null;
@@ -33,7 +34,8 @@ class MasterDataDialogs {
 	request = $state<MasterDataRequest | null>(null);
 	/** The dialogs that make something for a picker, the last on top. */
 	nested = $state.raw<CreateRequest[]>([]);
-	/** Counts saves; a list that shows master data loads again when it changes. */
+	/** Counts saves, and saves refused because the item changed meanwhile; a list that shows
+	 * master data loads again when it changes. */
 	changed = $state(0);
 
 	open(

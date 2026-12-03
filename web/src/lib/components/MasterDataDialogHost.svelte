@@ -2,6 +2,7 @@
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
+	import { ApiError } from '#lib/api/problem.ts';
 	import { BASE } from '#lib/base.ts';
 	import FieldDialog from '#lib/components/FieldDialog.svelte';
 	import MasterDataCreate from '#lib/components/MasterDataCreate.svelte';
@@ -62,10 +63,13 @@
 			const every = await unwrap(api.GET('/api/v1/tags'));
 			return { kinds: null, definition: null, entry: null, rule: null, all: null, every };
 		}
-		const entry =
-			typeof wanted.item === 'string'
-				? await KINDS[wanted.kind].get(wanted.item)
-				: (wanted.item as Item | null);
+		// A contact is read afresh, also where a list gives it: saving sends its version, and the
+		// list's may be older (a logo fetched, an alias learned meanwhile;
+		// `.knowledge/closed/contact-patch-version.md`).
+		const given = wanted.item as Item | string | null;
+		const id =
+			typeof given === 'string' ? given : wanted.kind === 'contacts' && given ? given.id : null;
+		const entry = id === null ? (given as Item | null) : await KINDS[wanted.kind].get(id);
 		// The rest side by side: they need no more than the entry's id.
 		const [rule, all, every, fetches] = await Promise.all([
 			wanted.kind === 'document-types' && entry && !wanted.fromRule
@@ -161,6 +165,9 @@
 		}
 	}
 
+	const changedMeanwhile = (failure: unknown) =>
+		failure instanceof ApiError && failure.problem?.reason?.code === 'contact_changed_meanwhile';
+
 	async function remove() {
 		if (!simple || !item) return;
 		await KINDS[simple].remove(item.id);
@@ -177,7 +184,11 @@
 		// A new document type comes with its fields (`create`); a type changed sets them after.
 		if (!id) await ops.create(values);
 		else {
-			await ops.change(id, values, version);
+			await ops.change(id, values, version).catch((failure: unknown) => {
+				// Refused as changed meanwhile: the list that opened it holds the old one too.
+				if (changedMeanwhile(failure)) masterDataDialogs.saved();
+				throw failure;
+			});
 			if (values.fields) {
 				await unwrap(
 					api.PUT('/api/v1/document-types/{id}/fields', {

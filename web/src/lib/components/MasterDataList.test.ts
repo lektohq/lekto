@@ -1,11 +1,15 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { desktop } from '#lib/desktop.svelte.ts';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
 import MasterDataList from './MasterDataList.svelte';
-import { fakeApi, masterData } from '#lib/testing/api.ts';
+import { session } from '#lib/session.svelte.ts';
+import { fakeApi, masterData, problem } from '#lib/testing/api.ts';
+import { signIn } from '#lib/testing/session.ts';
+import WithDialogs from '#lib/testing/WithDialogs.svelte';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
 import { goto } from '$app/navigation';
 
@@ -253,5 +257,90 @@ describe('MasterDataList', () => {
 		expect(within(row).queryByText('Insurer')).toBeNull();
 		expect(within(row).getByText(m.master_groups_more({ count: 1 }))).toBeTruthy();
 		expect(within(row).getByText(m.master_alias_short({ alias: 'FA' }))).toBeTruthy();
+	});
+});
+
+describe('a contact changed in the background, opened from the list', () => {
+	const NAME = 'Nord Muster Versicherungsgruppe';
+	const PIPELINE = { nodes: [], vision: null, logo_fetch: false, meaning_search: false };
+	const REFUSED = () =>
+		problem(409, { code: 'contact_changed_meanwhile', params: { contact: NAME } });
+
+	/** The contact as the API has it (`stored()`), listed as `listed()`; the versions saving
+	 * sent in `sent`. */
+	function serveContact(stored: () => number, listed = stored) {
+		const sent: (number | undefined)[] = [];
+		fetchMock = fakeApi({
+			...masterData(),
+			'GET /api/v1/contacts': () => [contact('c1', NAME, { version: listed() })],
+			'GET /api/v1/contacts/c1': () => contact('c1', NAME, { version: stored() }),
+			'GET /api/v1/pipeline': () => PIPELINE,
+			'PATCH /api/v1/contacts/c1': async (request) => {
+				const { version } = (await request.json()) as { version?: number };
+				sent.push(version);
+				return version === stored() ? contact('c1', NAME, { version: version + 1 }) : REFUSED();
+			}
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		signIn('admin', { id: 'admin', username: 'admin' });
+		render(MasterDataList, { kind: 'contacts' });
+		render(WithDialogs);
+		return sent;
+	}
+
+	async function open(user: ReturnType<typeof userEvent.setup>) {
+		await user.click(await screen.findByRole('button', { name: m.master_edit({ name: NAME }) }));
+		const dialog = await screen.findByRole('dialog');
+		await within(dialog).findByDisplayValue(NAME);
+		return dialog;
+	}
+
+	const lists = () =>
+		fetchMock.mock.calls.filter(
+			([request]) =>
+				request.method === 'GET' && new URL(request.url).pathname === '/api/v1/contacts'
+		).length;
+
+	afterEach(() => session.clear());
+
+	it('can be saved once it is opened again, as the refusal says', async () => {
+		let stored = 3;
+		const sent = serveContact(() => stored);
+		const user = userEvent.setup();
+		let dialog = await open(user);
+		stored = 4; // a logo fetched, an alias learned: it changes while the dialog is open
+		await user.click(within(dialog).getByRole('button', { name: m.save() }));
+		const said = m.reason_contact_changed_meanwhile({ contact: NAME });
+		await waitFor(() => expect(dialog.textContent).toContain(said));
+		expect(sent).toEqual([3]);
+		masterDataDialogs.close();
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		dialog = await open(user);
+		await user.click(within(dialog).getByRole('button', { name: m.save() }));
+		await waitFor(() => expect(sent).toEqual([3, 4]));
+	});
+
+	it('is read by its id when opened, not taken as the list holds it', async () => {
+		const sent = serveContact(
+			() => 4,
+			() => 3
+		);
+		const user = userEvent.setup();
+		const dialog = await open(user);
+		await user.click(within(dialog).getByRole('button', { name: m.save() }));
+		await waitFor(() => expect(sent).toEqual([4]));
+	});
+
+	it('has the list load again once saving is refused', async () => {
+		let stored = 3;
+		serveContact(() => stored);
+		const user = userEvent.setup();
+		const dialog = await open(user);
+		stored = 4;
+		const before = lists();
+		await user.click(within(dialog).getByRole('button', { name: m.save() }));
+		const said = m.reason_contact_changed_meanwhile({ contact: NAME });
+		await waitFor(() => expect(dialog.textContent).toContain(said));
+		await waitFor(() => expect(lists()).toBe(before + 1));
 	});
 });
