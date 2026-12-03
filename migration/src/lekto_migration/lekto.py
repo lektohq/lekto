@@ -6,6 +6,7 @@ server error, a dropped connection and too many requests are repeated here, a fe
 answers go on as JSON values, as Lekto wrote them; every refusal is an `ApiError`."""
 
 import asyncio
+import warnings
 from collections.abc import Awaitable, Callable
 from functools import partial
 from pathlib import Path
@@ -14,6 +15,7 @@ from typing import Any, NamedTuple, Protocol
 import httpx2
 from pylekto import (
     API_VERSION,
+    APIS,
     LEKTO_VERSION,
     LektoApiError,
     LektoClient,
@@ -23,6 +25,8 @@ from pylekto import (
     LektoRateLimitError,
     LektoResponseError,
     LektoServerError,
+    LektoUnsupportedError,
+    LektoVersionWarning,
     api_fit,
 )
 from pylekto.models import (
@@ -63,6 +67,11 @@ class UnreadableAnswerError(ApiError):
     """An answer pylekto's models do not describe: most likely Lekto speaks another API."""
 
 
+class TooOldError(Exception):
+    """A request the connected Lekto does not take yet, refused by pylekto before sending: no
+    refusal of one object, so it stops the command (its message names the Lekto it needs)."""
+
+
 class _Model(Protocol):
     """What the client reads of pylekto's models: their JSON."""
 
@@ -82,23 +91,28 @@ class Unfit(NamedTuple):
     stops: bool
 
 
-def unfit(api_version: str | None) -> Unfit | None:
+# The oldest Lekto this client works with: the release of the oldest API pylekto speaks.
+MINIMUM_LEKTO = min(APIS.values(), key=lambda version: tuple(map(int, version.split("."))))
+
+
+def unfit(api_version: str | None, lekto_version: str | None = None) -> Unfit | None:
     """Why this client may not work with a Lekto that speaks the API `api_version`; None if it
-    fits (`pylekto.api_fit`). Only an older Lekto, or one that names no version, stops it: a
-    newer one meets the client of an earlier release, and Lekto's own tests run this client
-    against it between a change of its API and the pylekto release that speaks it (released
-    before Lekto's, .knowledge/decisions/2026-11-24-pylekto-before-lekto.md)."""
-    ours = f"this client speaks the API {API_VERSION} of Lekto {LEKTO_VERSION}"
+    fits (`pylekto.api_fit`: pylekto speaks every API in `APIS`). Only an older Lekto, or one
+    that names no version, stops it: a newer one meets the client of an earlier release, and
+    Lekto's own tests run this client against it between a change of its API and the pylekto
+    release that speaks it (released before Lekto's,
+    .knowledge/decisions/2026-11-24-pylekto-before-lekto.md). The reason names Lekto versions
+    only (.knowledge/decisions/2026-12-03-client-compatibility.md)."""
+    theirs = f"Lekto {lekto_version}" if lekto_version else "this Lekto"
     match api_fit(api_version):
         case "fits":
             return None
         case "newer":
-            theirs = f"Lekto speaks the API {api_version}, {ours}"
-            return Unfit(f"{theirs}: use the client of that Lekto", stops=False)
-        case "older":
-            return Unfit(f"Lekto speaks the API {api_version}, {ours}: update Lekto", stops=True)
+            known = f"newer than this client knows (up to Lekto {LEKTO_VERSION})"
+            return Unfit(f"{theirs} is {known}: use the client of that Lekto", stops=False)
         case _:
-            return Unfit(f"Lekto names no API version, {ours}: update Lekto", stops=True)
+            needs = f"this client needs Lekto {MINIMUM_LEKTO} or newer"
+            return Unfit(f"{theirs} is too old, {needs}: update Lekto", stops=True)
 
 
 class Lekto:
@@ -140,6 +154,8 @@ class Lekto:
                 if last or hopeless:
                     raise _error(error) from None
                 await self._sleep(self._delays[attempt])
+            except LektoUnsupportedError as error:
+                raise TooOldError(f"{error}: update Lekto") from None
             except LektoError as error:
                 raise _error(error) from None
         raise AssertionError("unreachable")
@@ -153,11 +169,13 @@ class Lekto:
     # --- reading -----------------------------------------------------------------------------
 
     async def me(self) -> dict[str, Any]:
-        """Who calls. An answer pylekto cannot read may come from a Lekto of another API: then
-        why, by the version `GET /version` names (an address Lekto has from 0.16 on, when it
-        began to name the version of its API)."""
+        """Who calls, through pylekto's `connect`: from then on it reads the answers in the
+        shapes of Lekto's API and refuses a request that Lekto does not take yet. An answer
+        pylekto cannot read may come from a Lekto of another API: then why, by the version
+        `GET /version` names (an address Lekto has from 0.16 on, when it began to name the
+        version of its API)."""
         try:
-            return await self._one(self._lekto.auth.me)
+            return await self._one(self._connect)
         except UnreadableAnswerError as error:
             try:
                 version = await self._call(self._lekto.version.get)
@@ -166,10 +184,16 @@ class Lekto:
                     raise error from None
                 problem = unfit(None)
             else:
-                problem = unfit(version.api_version)
+                problem = unfit(version.api_version, version.lekto_version)
             if problem is None:
                 raise
             raise ApiError(0, problem.reason) from None
+
+    async def _connect(self) -> Any:
+        # The commands say what does not fit in their own words (`unfit`), not in pylekto's.
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", LektoVersionWarning)
+            return await self._lekto.connect()
 
     async def users(self) -> list[dict[str, Any]]:
         return await self._all(self._lekto.users.list)

@@ -7,12 +7,13 @@ so a complete migration also proves the API is complete. It is a separate uv pro
 (`lekto_migration`, Python 3.14; dependencies `pylekto`, `httpx2` and `ruamel.yaml`) and not
 part of the Lekto image.
 
-Lekto must speak at least the version of its API that pylekto speaks (`api_version` of
-`GET /auth/me`): with an older Lekto, or one that names no version, every command stops before it
-reads or writes anything and says to update Lekto. A newer Lekto gets a warning and the command
-goes on; what that Lekto refuses is reported as usual, and the client of its release is the safer
-choice. Each Lekto release brings the client of its own API: the pylekto that speaks it is
-released first.
+The client works with every Lekto from the oldest one its pylekto speaks (`pylekto.APIS`; the
+`api_version` of `GET /auth/me` tells): with an older Lekto, or one that names no version of its
+API, every command stops before it reads or writes anything and names the Lekto it needs. A
+request that the connected Lekto does not take yet stops the command too, before it is sent. A
+newer Lekto gets a warning and the command goes on; what that Lekto refuses is reported as usual,
+and the client of its release is the safer choice. Each Lekto release brings the client of its
+own API: the pylekto that speaks it is released first.
 
 A migration is an ingest: Lekto reads every original itself (OCR as always: a page's own text
 layer stays, another program's invisible one is replaced, images are read), the migration plan

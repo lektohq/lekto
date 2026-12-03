@@ -5,8 +5,9 @@ from collections.abc import Callable
 
 import httpx2
 import pytest
+from pylekto import LektoUnsupportedError
 
-from lekto_migration.lekto import ApiError, Lekto
+from lekto_migration.lekto import ApiError, Lekto, TooOldError
 from tests import fake_lekto
 from tests.fake_lekto import FakeLekto
 
@@ -85,6 +86,22 @@ async def test_a_server_error_that_will_not_pass_is_not_repeated() -> None:
     with pytest.raises(ApiError, match="HTTP 501"):
         await lekto.users()
     assert len(sent) == 1
+    await lekto.close()
+
+
+async def test_a_request_lekto_does_not_take_yet_stops(monkeypatch: pytest.MonkeyPatch) -> None:
+    """pylekto refuses it before sending: no refusal of one object, so no `ApiError`."""
+    transport, sent = answering()
+    lekto = calling(transport)
+    message = "GET /users needs Lekto 0.99.0 or newer; this is Lekto 0.19.0"
+
+    async def refused() -> None:
+        raise LektoUnsupportedError(message)
+
+    monkeypatch.setattr(lekto._lekto.users, "list", refused)
+    with pytest.raises(TooOldError, match=rf"^{message}: update Lekto$"):
+        await lekto.users()
+    assert sent == []
     await lekto.close()
 
 
