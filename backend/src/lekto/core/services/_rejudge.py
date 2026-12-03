@@ -7,10 +7,11 @@ A check of the contact or the document type can propose a name Lekto does not kn
 judged again on its own when someone makes that contact or type, or gives a contact that
 identifier. So a contact made, renamed or given an alias (by hand or learned on a confirmation),
 a type made or renamed, and a contact given an identifier that counts (entered by hand, also from
-a document's facts, or learned by training) queue a job (`queue_rejudge`) that the pipeline runs
-(`PipelineService`): every document waiting for a person whose open check proposed a name the
-contact or type carries now, or whose open check of the contact stands beside a fact the
-contact's new identifier is (`identifiers.matches`), is processed again from the judge. The
+a document's facts or as a user's number in their profile, or learned by training) queue a job
+(`queue_rejudge`) that the pipeline runs (`PipelineService`): every document waiting for a
+person whose open check proposed a name the contact or type carries now, or whose open check of
+the contact stands beside a fact the contact's new identifier is (`identifiers.matches`), is
+processed again from the judge. The
 signals that ask no language model run again, the model's answer stays (the fields node takes
 the fields over from it and asks for none it lacks), and what is green then is applied (a
 document all green is filed). The run begins with a `judge` entry

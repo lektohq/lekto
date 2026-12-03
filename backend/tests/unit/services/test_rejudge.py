@@ -25,6 +25,7 @@ from lekto.core.domain.users import Role, User
 from lekto.core.services._rejudge import REJUDGE_JOB, RejudgeJob
 from lekto.core.services.master_data import replace_learned_identifiers
 from lekto.core.services.pipeline import PipelineService
+from lekto.core.services.profiles import ContactNumber, ProfileChanges, ProfileService
 from tests.builders import NOW, incoming
 from tests.unit.domain.facts_support import fact
 from tests.unit.services.flows import answer_task, arrive, run_due, sent_to
@@ -397,6 +398,24 @@ async def test_an_identifier_learned_by_training_judges_again(world: World) -> N
     async with world.uow() as uow:
         await replace_learned_identifiers(uow, {contact.id: [learned]}, now=NOW)
         await uow.commit()
+    assert len(queued(world)) == jobs
+
+
+async def test_a_number_entered_in_a_profile_judges_again(world: World) -> None:
+    # A user's number at a contact counts for it as one entered there (provisional, 03.12.2026).
+    judge = Proposes({"number.pdf": {CONTACT: "Muster Absender"}})
+    admin, pipeline, documents = await received(world, judge)
+    await showing(world, documents, number=(NUMBER,))
+    contact = await world.master_data.create_contact(Actor(admin.id), "Muster Bank")
+    profiles = ProfileService(world.uow, world.clock)
+    numbers = ProfileChanges(numbers=[ContactNumber(contact.id, Identifier(*NUMBER))])
+    await profiles.update(Actor(admin.id), admin.id, numbers)
+    assert queued(world)[-1] == RejudgeJob(CONTACT, contact.id, (), None, (NUMBER,))
+    await world.drain(pipeline)
+    assert judge.runs == {"number.pdf": 2}
+    # Entered again it counted already: nothing is judged again.
+    jobs = len(queued(world))
+    await profiles.update(Actor(admin.id), admin.id, numbers)
     assert len(queued(world)) == jobs
 
 

@@ -13,16 +13,19 @@ pay slips that all carry it).
 A user's numbers at contacts (a customer, contract or personnel number that names them, issue
 #82) are private like the profile and kept with it (`UserProfile.numbers`): the user enters
 them, takes over or declines those training found for them (`ProfileChanges.numbers`,
-`declined_numbers`); they are stored at their contacts (`Contact.set_numbers_of`).
+`declined_numbers`); they are stored at their contacts (`Contact.set_numbers_of`). One that
+counts for its contact now judges again what waits and shows it (`_rejudge`, as one entered at
+the contact; provisional, 03.12.2026).
 """
 
 import logging
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 
 from lekto.core.domain.changes import UNSET, Unset
+from lekto.core.domain.classification import CONTACT
 from lekto.core.domain.errors import (
     ConflictError,
     NotFoundError,
@@ -47,6 +50,7 @@ from lekto.core.ports.clock import Clock
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import load_actor
 from lekto.core.services._identifiers import claim_identifiers, member_spaces
+from lekto.core.services._rejudge import new_identifiers, queue_rejudge
 
 log = logging.getLogger(__name__)
 
@@ -171,7 +175,7 @@ class ProfileService:
             if not (
                 isinstance(changes.numbers, Unset) and isinstance(changes.declined_numbers, Unset)
             ):
-                contacts = await _set_numbers(uow, viewer, id, contacts, changes)
+                contacts = await _set_numbers(uow, viewer, id, contacts, changes, self._clock.now())
             await uow.commit()
         log.info("profile changed", extra={"user_id": str(id), "by": str(actor.id)})
         return UserProfile(user, profile, numbers_of(contacts, id))
@@ -197,10 +201,12 @@ async def _set_numbers(
     user: UserId,
     contacts: Sequence[Contact],
     changes: ProfileChanges,
+    now: datetime,
 ) -> list[Contact]:
     """Store the user's numbers at contacts as `changes` give them (`Contact.set_numbers_of`),
     in `uow`; all contacts as they are afterwards. A value moving from one contact to another
-    is given up first: kind and value are unique across contacts."""
+    is given up first: kind and value are unique across contacts. A contact for which a number
+    counts now queues judging again (`_rejudge.queue_rejudge`)."""
     known = {contact.id for contact in contacts}
     entered: dict[ContactId, list[Identifier]] = defaultdict(list)
     declined: dict[ContactId, list[tuple[IdentifierKind, str]]] = defaultdict(list)
@@ -237,6 +243,14 @@ async def _set_numbers(
     for contact in changed:
         contact.identifiers = after[contact.id]
         await uow.contacts.update(contact)
+        await queue_rejudge(
+            uow,
+            CONTACT,
+            contact.id,
+            (),
+            now,
+            identifiers=new_identifiers(before[contact.id], contact.identifiers),
+        )
     return await uow.contacts.list_all()
 
 
