@@ -1,7 +1,7 @@
 """`GET /events`: server-sent events for the caller's documents (and for admins, the end of a
 training)."""
 
-from collections.abc import AsyncIterable
+from collections.abc import AsyncIterable, AsyncIterator
 from datetime import timedelta
 from typing import Annotated
 from uuid import UUID
@@ -12,7 +12,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from lekto.adapters.inbound.context import STREAM_KEEP_ALIVE
 from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area, still_authenticated
 from lekto.adapters.inbound.rest.context import Context
-from lekto.adapters.inbound.rest.events import MAX_STREAMS, EventHub, message
+from lekto.adapters.inbound.rest.events import MAX_STREAMS, EventHub, Place, message
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.core.domain.errors import TooManyAttemptsError
 from lekto.core.domain.ids import DocumentId
@@ -40,12 +40,20 @@ def _hub(request: Request) -> EventHub:
     return hub
 
 
-def _room(user: CurrentUser, hub: Annotated[EventHub, Depends(_hub)]) -> None:
-    """Checked before the stream starts: 429 while the caller holds `MAX_STREAMS` open."""
-    if hub.open_streams(user.id) >= MAX_STREAMS:
+async def _room(user: CurrentUser, hub: Annotated[EventHub, Depends(_hub)]) -> AsyncIterator[Place]:
+    """The stream's place, taken before the stream starts (on the event loop, counted and taken
+    at once: BA-02): 429 while the caller holds `MAX_STREAMS`. The stream frees it when it ends;
+    the end of the request (after the response, a dependency with `yield`) when a check before
+    the stream failed."""
+    place = hub.place(user.id)
+    if place is None:
         raise TooManyAttemptsError(
             STREAMS_RETRY_AFTER, because(ReasonCode.TOO_MANY_STREAMS, max=MAX_STREAMS)
         )
+    try:
+        yield place
+    finally:
+        place.free()
 
 
 async def _visible_document(
@@ -106,19 +114,19 @@ async def _visible_document(
         },
         **problem_responses(401, 404, 422, 429),
     },
-    dependencies=[Depends(_room)],
 )
 async def events(
     request: Request,
     user: CurrentUser,
     context: Context,
     hub: Annotated[EventHub, Depends(_hub)],
+    place: Annotated[Place, Depends(_room)],
     document: Annotated[DocumentId | None, Depends(_visible_document)],
 ) -> AsyncIterable[ServerSentEvent]:
     async def still_allowed() -> bool:
         return await still_authenticated(request, context, user.id)
 
-    async with hub.listen(user, document) as listener:
+    async with hub.listen(user, document, place) as listener:
         yield ServerSentEvent(comment=READY)
         async for event in listener.events(
             still_allowed, context.stream_recheck_interval, context.stream_keep_alive

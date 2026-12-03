@@ -22,6 +22,7 @@ admins. The ids are not sent on.
 import asyncio
 import dataclasses
 import logging
+from collections import Counter
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -115,10 +116,26 @@ class Listener:
         self.queue.put_nowait(_CLOSED)
 
 
+@dataclasses.dataclass(eq=False)
+class Place:
+    """One of the places of a user's streams (`EventHub.place`), held from before the stream
+    starts until it ends; freeing it twice frees it once."""
+
+    user: UserId
+    _free: Callable[[UserId], None]
+    _held: bool = True
+
+    def free(self) -> None:
+        if self._held:
+            self._held = False
+            self._free(self.user)
+
+
 class EventHub:
     def __init__(self, documents: DocumentService) -> None:
         self._documents = documents
         self._listeners: set[Listener] = set()
+        self._places: Counter[UserId] = Counter()
         self._closed = False
 
     def attach(self, bus: EventBus) -> None:
@@ -176,13 +193,34 @@ class EventHub:
                 listener.offer(event)
 
     def open_streams(self, user: UserId) -> int:
-        """How many streams `user` holds open."""
-        return sum(1 for listener in self._listeners if listener.user == user)
+        """How many streams `user` holds open, or is about to (the places they hold)."""
+        return self._places[user]
+
+    def place(self, user: UserId) -> Place | None:
+        """One more of `user`'s places, None while they hold `MAX_STREAMS`. Counted and taken in
+        one step, with no await between, on the event loop: simultaneous requests cannot take
+        more than the bound between counting and listening (BA-02)."""
+        if self._places[user] >= MAX_STREAMS:
+            return None
+        return self._take(user)
+
+    def _take(self, user: UserId) -> Place:
+        self._places[user] += 1
+        return Place(user, self._free)
+
+    def _free(self, user: UserId) -> None:
+        self._places[user] -= 1
+        if self._places[user] <= 0:
+            del self._places[user]
 
     @asynccontextmanager
     async def listen(
-        self, actor: Actor, document: DocumentId | None = None
+        self, actor: Actor, document: DocumentId | None = None, place: Place | None = None
     ) -> AsyncIterator[Listener]:
+        """A listener for `actor` until the block ends, in a place the caller took (`place`);
+        without one it takes a place of its own, beyond the bound. The place is freed with
+        it."""
+        held = place or self._take(actor.id)
         listener = Listener(actor, document)
         if self._closed:
             listener.offer(_CLOSED)
@@ -191,6 +229,7 @@ class EventHub:
             yield listener
         finally:
             self._listeners.discard(listener)
+            held.free()
 
     def close(self) -> None:
         """End all streams, e.g. when the server shuts down."""

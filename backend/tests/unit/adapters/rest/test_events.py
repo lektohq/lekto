@@ -171,6 +171,34 @@ async def test_a_user_holds_a_bounded_number_of_streams(api: Api) -> None:
     assert hub.open_streams(user.id) == 0
 
 
+async def test_simultaneous_streams_keep_to_the_bound(api: Api) -> None:
+    """The place is taken when the request is checked, not once the stream listens (BA-02):
+    forty requests at once open ten streams; a check that fails before the stream frees its
+    place."""
+    user = await api.user()
+    hub: EventHub = api.app.state.hub
+    limits = httpx2.Limits(max_connections=100)
+    async with (
+        serving(api.app) as url,
+        httpx2.AsyncClient(base_url=url, timeout=10, limits=limits) as client,
+    ):
+        hidden = {"document_id": str(new_id())}
+        for _ in range(MAX_STREAMS + 1):
+            missing = await client.get(EVENTS, params=hidden, headers=auth(user))
+            assert missing.status_code == 404
+        assert hub.open_streams(user.id) == 0
+        streams = [Stream() for _ in range(4 * MAX_STREAMS)]
+        tasks = [asyncio.create_task(listen(client, user, stream)) for stream in streams]
+        for stream in streams:
+            await asyncio.wait_for(stream.ready.wait(), timeout=10)
+        statuses = [stream.status for stream in streams]
+        assert (statuses.count(200), statuses.count(429)) == (MAX_STREAMS, 3 * MAX_STREAMS)
+        assert hub.open_streams(user.id) == MAX_STREAMS
+        close_event_streams(api.app)
+        await asyncio.wait_for(asyncio.gather(*tasks), timeout=10)
+    assert hub.open_streams(user.id) == 0
+
+
 async def test_a_stream_ends_when_its_token_is_revoked() -> None:
     async with api_with(recheck=timedelta(milliseconds=200)) as api:
         user = await api.admin()
