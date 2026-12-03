@@ -9,9 +9,9 @@ const close = createRawSnippet(() => ({
 }));
 const children = createRawSnippet(() => ({ render: () => '<p>Was es anbietet</p>' }));
 
-function sheet() {
+function sheet(fit = false) {
 	const onOpenChange = vi.fn();
-	render(PhoneSheet, { open: true, title: 'Kontakt wählen', onOpenChange, close, children });
+	render(PhoneSheet, { open: true, title: 'Kontakt wählen', fit, onOpenChange, close, children });
 	const dialog = screen.getByRole('dialog', { name: 'Kontakt wählen' });
 	// The handle and the title row: what a finger pulls.
 	const head = dialog.querySelector('[role="presentation"]') as HTMLElement;
@@ -35,13 +35,20 @@ beforeEach(() => vi.useFakeTimers({ toFake: ['Date', 'performance'] }));
 afterEach(() => vi.useRealTimers());
 
 describe('PhoneSheet', () => {
-	it('stands 85 % high whatever it shows, unless it fits its content', () => {
+	it('stands 85 % high whatever it shows', () => {
 		// The sheet's own `data-[side=bottom]:h-auto` beat a plain `h-[85dvh]`: the filters'
 		// sheet shrank and grew with every letter of their search (Tobi, 01.12.2026).
 		const { dialog } = sheet();
 		const classes = dialog.className.split(' ');
 		expect(classes).toContain('data-[side=bottom]:h-[85dvh]');
 		expect(classes).not.toContain('data-[side=bottom]:h-auto');
+	});
+
+	it('stands only as high as its content needs, up to 85 %, where it fits (WF-07)', () => {
+		const { dialog } = sheet(true);
+		const classes = dialog.className.split(' ');
+		expect(classes).toContain('max-h-[85dvh]');
+		expect(classes).not.toContain('data-[side=bottom]:h-[85dvh]');
 	});
 
 	it('takes the focus itself when it opens: no field, and not left behind it (WZ-02)', async () => {
