@@ -128,8 +128,8 @@ The scale is defined in `@theme`. Use these steps only:
 | The checkbox, swatches of a legend                       | `rounded-xs`                | `--radius-xs`                 |
 
 `rounded-lg` is the radius of what is small and stands in a row or a grid of its kind (Tobi,
-21.11.2026): a small button (`sm`), a row of a menu, a picker or a list, a small tile (a year
-of the period, a colour, a file, a page of the stream), a day of the calendar; and the surface
+21.11.2026): a small button (`sm`), a row of a menu, a picker or a list, a small tile (a colour,
+a file, a page of the stream), a day of the calendar; and the surface
 such rows stand on: a menu, a popover, a tooltip, the list of a `Select`.
 
 All radii come from `--radius`. `rounded-3xl`, `rounded-4xl` and arbitrary radii are not used, nor
@@ -1030,9 +1030,11 @@ filters' sheet.
   chosen ones `bg-primary`, a year without documents in the choice a line). A tap
   chooses the year, a tap on a second year the years from the one to the other ("2017 bis
   2026"), a tap on the chosen year lets it go; the keyboard reaches one bar and steps with the
-  arrows. Below the axis its first, middle and last year. A chosen year shows its months as
-  bars; under all "Ohne Dokumentdatum: N". On a phone two handles (`slider`, 44 px, arrows and
-  Home/End) choose the years; at both ends every year counts, the undated ones too.
+  arrows. Below the axis its first and last year, from nine years on also the middle one (on a
+  shorter axis the ends let one count); a year's name and count as its tooltip. A chosen year
+  shows its months as bars; under all "Ohne Dokumentdatum: N". On a phone two handles
+  (`slider`, 44 px, arrows and Home/End) choose the years; at both ends every year counts, the
+  undated ones too.
 - **A row for each kind** there is something of, divided by lines: Kontakt (groups and
   contacts), Dokumenttyp (groups and types), Thema, Tags, Weitere (spaces, a field with a value
   or with its value in a period, facts). The name (`text-sm font-medium`, one width so that the values line up), what is chosen

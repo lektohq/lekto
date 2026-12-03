@@ -957,8 +957,18 @@ describe('the design system (web/DESIGN.md)', () => {
 				.filter(([path, source]) => path !== '/src/lib/i18n.ts' && own.test(source))
 				.map(([path]) => path)
 		).toEqual([]);
-		// The texts of the filing name people: no list of them joined by hand.
-		expect(scripts['/src/lib/filing.ts']).not.toMatch(/\.join\(', '\)/);
+		// The texts of the filing name people, those of the filters values and groups: no list of
+		// them joined by hand.
+		const listing =
+			/\/(?:filing|filters|filter-[\w-]+|suggestions|period-label)\.ts$|\/(?:Filter\w+|ActiveFilters|ChosenFilterChip|PeriodFacet)\.svelte$/;
+		const named = [...Object.entries(sources), ...Object.entries(scripts)].filter(([path]) =>
+			listing.test(path)
+		);
+		expect(named.map(([path]) => path)).toContain('/src/lib/components/FilterPanel.svelte');
+		expect(named.map(([path]) => path)).toContain('/src/lib/filing.ts');
+		expect(
+			named.filter(([, source]) => /\.join\(', '\)/.test(source)).map(([path]) => path)
+		).toEqual([]);
 	});
 
 	it('shows in the living style guide every component DESIGN.md names', () => {

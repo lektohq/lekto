@@ -13,6 +13,8 @@
 	import { phone } from '#lib/phone.svelte.ts';
 	import Chip from '#lib/components/Chip.svelte';
 	import { QUICK_PICKS } from '#lib/period-label.ts';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
+	import { mergeProps } from 'bits-ui';
 
 	type Period = Pick<Filters, 'dateFrom' | 'dateTo' | 'period'>;
 	type Year = components['schemas']['YearCount'];
@@ -205,8 +207,9 @@
 			which === 'to' ? Math.max(Math.min(year, axis[axis.length - 1]), handles.from) : handles.to;
 		if (from !== handles.from || to !== handles.to) settle(from, to);
 	}
-	// The years the axis names: its ends, and one between where it is long; a single year once,
-	// under its bar.
+	// The years the axis names: its ends, from nine years on also the one in the middle (on a
+	// shorter axis the ends let one count, and the middle of an even number of bars stands
+	// between two of them); a single year once, under its bar.
 	const marks = $derived(
 		axis.length <= 1
 			? axis
@@ -305,21 +308,31 @@
 						{@const label = showCounts
 							? m.facet_year_count({ year: String(year), count: formatNumber(count) })
 							: String(year)}
-						<button
-							type="button"
-							data-year={year}
-							data-small-target
-							aria-pressed={chosenYear(year)}
-							aria-label={label}
-							title={label}
-							tabindex={year === tabbable ? 0 : -1}
-							class="flex h-full items-end justify-center rounded-sm hover:bg-secondary focus-visible:bg-secondary"
-							onclick={() => pick(year)}
-							onkeydown={(event) => step(event, year)}
-							onfocus={() => (focused = year)}
-						>
-							{@render bar(year, chosenYear(year))}
-						</button>
+						<!-- The year and its count as a tooltip ("Help and tooltips": no title on a
+						     button). -->
+						<Tooltip.Root>
+							<Tooltip.Trigger>
+								{#snippet child({ props })}
+									<button
+										{...mergeProps(props, {
+											onclick: () => pick(year),
+											onkeydown: (event: KeyboardEvent) => step(event, year),
+											onfocus: () => (focused = year)
+										})}
+										type="button"
+										data-year={year}
+										data-small-target
+										aria-pressed={chosenYear(year)}
+										aria-label={label}
+										tabindex={year === tabbable ? 0 : -1}
+										class="flex h-full items-end justify-center rounded-sm hover:bg-secondary focus-visible:bg-secondary"
+									>
+										{@render bar(year, chosenYear(year))}
+									</button>
+								{/snippet}
+							</Tooltip.Trigger>
+							<Tooltip.Content>{label}</Tooltip.Content>
+						</Tooltip.Root>
 					{/each}
 				</div>
 			{/if}

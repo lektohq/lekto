@@ -3,7 +3,7 @@ import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { monthPeriod, NO_FILTERS, yearPeriod, type Filters } from '#lib/filters.ts';
-import { formatDate } from '#lib/i18n.ts';
+import { formatDate, formatList } from '#lib/i18n.ts';
 import type { Tag } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import ActiveFilters from './ActiveFilters.svelte';
@@ -214,6 +214,16 @@ describe('FilterPanel', () => {
 			(within(types).getByRole('button', { name: m.filter_dialog_clear() }) as HTMLButtonElement)
 				.disabled
 		).toBe(true);
+	});
+
+	it('names the chosen groups as a list of which one must match (WF-16)', async () => {
+		const user = userEvent.setup();
+		panel({ ...NO_FILTERS, contactGroups: ['g1', 'g1a'] });
+		const contacts = await dialog(user, m.facet_contact());
+		const groups = formatList(['Versorger', 'Wasser'], 'disjunction');
+		expect(
+			within(contacts).getByRole('group', { name: m.facet_contacts_in({ groups }) })
+		).toBeTruthy();
 	});
 
 	it('shows the types of a chosen group as the contacts, and clears both (WF-10)', async () => {

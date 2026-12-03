@@ -1,6 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
+import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { yearPeriod } from '#lib/filters.ts';
+import { formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { QUICK_PICKS } from '#lib/period-label.ts';
 import { phone } from '#lib/phone.svelte.ts';
@@ -31,6 +33,31 @@ describe('PeriodFacet', () => {
 			dateTo: '2026-12-31',
 			period: 'last_year'
 		});
+	});
+});
+
+describe('the name of a year (WF-16)', () => {
+	it('shows the year and its count as a tooltip, never as a title of its button', async () => {
+		const user = userEvent.setup();
+		const now = new Date().getFullYear();
+		render(PeriodFacet, {
+			years: [{ year: now, count: 12345, months: [] }],
+			undated: 0,
+			period: { dateFrom: null, dateTo: null, period: null },
+			showCounts: true,
+			onchange: vi.fn()
+		});
+		const label = m.facet_year_count({ year: String(now), count: formatNumber(12345) });
+		const bar = screen.getByRole('button', { name: label });
+		expect(bar.hasAttribute('title')).toBe(false);
+		expect(bar.hasAttribute('data-tooltip-trigger')).toBe(true);
+		await user.hover(bar);
+		await waitFor(() =>
+			expect(
+				document.querySelector('[data-slot="tooltip-content"]:not([data-state="closed"])')
+					?.textContent
+			).toContain(label)
+		);
 	});
 });
 

@@ -30,7 +30,7 @@
 		type FilterKind,
 		type Filters
 	} from '#lib/filters.ts';
-	import { formatNumber } from '#lib/i18n.ts';
+	import { formatList, formatNumber } from '#lib/i18n.ts';
 	import type { Lookup, Tag } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
@@ -93,8 +93,13 @@
 	// the dialogs and the search.
 	const byKind = $derived(valuesByKind(lookup, facets, counting, filters, session.user?.id));
 	const tagById = $derived(byKind.tagById);
-	const groupNames = (ids: readonly string[]) =>
-		ids.map((tagId) => tagById.get(tagId)?.name ?? tagId).join(', ');
+	/** The names of groups as a list: those a value is in, or those of which one must match
+	 * (`disjunction`: "Versorger oder Wasser"). */
+	const groupNames = (ids: readonly string[], type?: Intl.ListFormatType) =>
+		formatList(
+			ids.map((tagId) => tagById.get(tagId)?.name ?? tagId),
+			type
+		);
 
 	/** Tags as their chips (colour, icon): every one but a closed tag (one chosen stays to take
 	 * off), so that nothing moves; one without documents in the choice greyed (web/DESIGN.md,
@@ -191,13 +196,13 @@
 	);
 	// What the rest holds, while nothing of it is chosen.
 	const furtherHint = $derived(
-		[
-			spaces.length > 1 ? m.facet_spaces() : null,
-			lookup.fields.length > 0 ? m.facet_hint_field() : null,
-			m.facet_facts()
-		]
-			.filter((hint) => hint !== null)
-			.join(', ')
+		formatList(
+			[
+				spaces.length > 1 ? m.facet_spaces() : null,
+				lookup.fields.length > 0 ? m.facet_hint_field() : null,
+				m.facet_facts()
+			].filter((hint) => hint !== null)
+		)
 	);
 
 	// "Häufig in dieser Auswahl", while counts are known (`suggestionsOf`).
@@ -252,7 +257,7 @@
 			valueKey: 'contacts',
 			label:
 				filters.contactGroups.length > 0
-					? m.facet_contacts_in({ groups: groupNames(filters.contactGroups) })
+					? m.facet_contacts_in({ groups: groupNames(filters.contactGroups, 'disjunction') })
 					: m.facet_contacts(),
 			searchLabel: m.facet_search_contacts(),
 			folded: (count) =>
@@ -268,7 +273,7 @@
 			valueKey: 'types',
 			label:
 				filters.typeGroups.length > 0
-					? m.facet_types_in({ groups: groupNames(filters.typeGroups) })
+					? m.facet_types_in({ groups: groupNames(filters.typeGroups, 'disjunction') })
 					: m.facet_types(),
 			searchLabel: m.facet_search_types(),
 			folded: (count) =>
