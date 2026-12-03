@@ -127,6 +127,43 @@ export interface KeptShare {
 	bytes: number;
 }
 
+/** A kept address of the shared files, with the headers the cache answered for it (when its
+ * share came, `x-lekto-kept`, and its size, `x-lekto-size`), or null where it had no answer. */
+export interface KeptEntry<R> {
+	request: R;
+	path: string;
+	headers: { get(name: string): string | null } | null;
+}
+
+/**
+ * The shares among the kept addresses, by their id, each with the requests of its files. An
+ * address without an answer is skipped: the page removes a file once its upload has a result,
+ * also between the worker listing the cache and reading it, and counted with no time it would
+ * make its share look past its hour, so that the share's other files went too (WR-03). An
+ * address of no share (only `share` writes to this cache, so none should be there) counts as a
+ * share of its own, without a time it came, and goes.
+ */
+export function groupShares<R>(
+	entries: readonly KeptEntry<R>[],
+	base: string
+): Map<string, { share: KeptShare; requests: R[] }> {
+	const shares = new Map<string, { share: KeptShare; requests: R[] }>();
+	for (const { request, path, headers } of entries) {
+		if (headers === null) continue;
+		const id = shareOf(path, base) ?? path;
+		const found = shares.get(id) ?? {
+			share: { id, kept: Infinity, files: 0, bytes: 0 },
+			requests: []
+		};
+		found.share.kept = Math.min(found.share.kept, Number(headers.get('x-lekto-kept') ?? 0));
+		found.share.files += 1;
+		found.share.bytes += Number(headers.get('x-lekto-size') ?? 0);
+		found.requests.push(request);
+		shares.set(id, found);
+	}
+	return shares;
+}
+
 /** The shares that go: those past their hour, then the oldest while all together hold more
  * than the limits. `newest`, the share that just came, stays: its page is about to ask. */
 export function sharesToForget(

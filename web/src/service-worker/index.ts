@@ -11,9 +11,9 @@ import {
 	pageFiles,
 	pageKey,
 	fittingFiles,
-	type KeptShare,
+	groupShares,
+	type KeptEntry,
 	SHARED_CACHE,
-	shareOf,
 	sharedKey,
 	sharesToForget,
 	sharePath,
@@ -167,21 +167,15 @@ async function share(request: Request): Promise<Response> {
  * that just came, none when the worker starts) stays. */
 async function forgetShares(newest: string | null): Promise<void> {
 	const cache = await caches.open(SHARED_CACHE);
-	const requests = new Map<string, Request[]>();
-	const shares = new Map<string, KeptShare>();
+	const entries: KeptEntry<Request>[] = [];
 	for (const request of await cache.keys()) {
-		// An address of no share (an older version's) counts as a share of its own.
-		const id = shareOf(new URL(request.url).pathname, base) ?? request.url;
-		const headers = (await cache.match(request))?.headers;
-		const share = shares.get(id) ?? { id, kept: Infinity, files: 0, bytes: 0 };
-		share.kept = Math.min(share.kept, Number(headers?.get('x-lekto-kept') ?? 0));
-		share.files += 1;
-		share.bytes += Number(headers?.get('x-lekto-size') ?? 0);
-		shares.set(id, share);
-		requests.set(id, [...(requests.get(id) ?? []), request]);
+		const headers = (await cache.match(request))?.headers ?? null;
+		entries.push({ request, path: new URL(request.url).pathname, headers });
 	}
-	for (const id of sharesToForget([...shares.values()], newest, Date.now())) {
-		await Promise.all((requests.get(id) ?? []).map((request) => cache.delete(request)));
+	const shares = groupShares(entries, base);
+	const kept = [...shares.values()].map(({ share }) => share);
+	for (const id of sharesToForget(kept, newest, Date.now())) {
+		await Promise.all((shares.get(id)?.requests ?? []).map((request) => cache.delete(request)));
 	}
 }
 

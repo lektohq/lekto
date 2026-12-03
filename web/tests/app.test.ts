@@ -11,6 +11,7 @@ import {
 	appFiles,
 	belongsTo,
 	fittingFiles,
+	groupShares,
 	isShareId,
 	pageFiles,
 	pageKey,
@@ -415,6 +416,54 @@ describe('sharing with the installed app', () => {
 		// The newest stays even past the limits on its own; it took only what fits.
 		const alone = [share('new', 0, SHARED_MAX_FILES + 1)];
 		expect(sharesToForget(alone, 'new', now)).toEqual([]);
+	});
+
+	it('groups the kept files into shares, skipping one removed while it looked (WR-03)', () => {
+		const now = 10 * SHARED_FOR_MS;
+		const [older, newer] = [
+			'5a0b6c1e-2d3f-4a5b-8c7d-9e0f1a2b3c4d',
+			'6a0b6c1e-2d3f-4a5b-8c7d-9e0f1a2b3c4d'
+		];
+		const entry = (path: string, kept: number | null, size = 10) => ({
+			request: path,
+			path,
+			headers:
+				kept === null
+					? null
+					: new Headers({ 'x-lekto-kept': String(kept), 'x-lekto-size': String(size) })
+		});
+		const entries = [
+			entry(sharedKey(BASE, older, 0), now - 5),
+			// Uploaded, and so removed, between listing the cache and reading this file.
+			entry(sharedKey(BASE, older, 1), null),
+			entry(sharedKey(BASE, older, 2), now - 5, 30),
+			entry(sharedKey(BASE, newer, 0), now),
+			entry(`${BASE}/elsewhere`, now)
+		];
+		const shares = groupShares(entries, BASE);
+		expect(shares.get(older)).toEqual({
+			share: { id: older, kept: now - 5, files: 2, bytes: 40 },
+			requests: [sharedKey(BASE, older, 0), sharedKey(BASE, older, 2)]
+		});
+		expect(shares.get(newer)?.requests).toEqual([sharedKey(BASE, newer, 0)]);
+		// The older share keeps its other files; an address of no share is one of its own.
+		const forgotten = sharesToForget(
+			[...shares.values()].map(({ share }) => share),
+			newer,
+			now
+		);
+		expect(forgotten).toEqual([]);
+		const stray = groupShares(
+			[{ ...entry(`${BASE}/elsewhere`, null), headers: new Headers() }],
+			BASE
+		);
+		expect(
+			sharesToForget(
+				[...stray.values()].map(({ share }) => share),
+				null,
+				now
+			)
+		).toEqual([`${BASE}/elsewhere`]);
 	});
 
 	it('posts files to the share target, of the kinds an upload takes', () => {
