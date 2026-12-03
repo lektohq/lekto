@@ -1611,7 +1611,9 @@ worker, and Lekto works as a website.
   from the network; without one the kept page starts the app.
 - **Sharing to Lekto (Android):** the installed app stands in the share sheet (`share_target`:
   PDF, images, mails, what "Hochladen" takes). The worker keeps the shared files under a random
-  id, at most an hour. The page `/share` uploads nothing by itself, since any website can post
+  id, at most an hour, and at most 50 files and 500 MB of all shares on the device: a new share
+  takes what fits and pushes out the oldest (any website can post to the share target, also
+  again and again). The page `/share` uploads nothing by itself, since any website can post
   files to the share target: it lists the files (name, size) in a card and asks, "Verwerfen"
   (`ghost`) then "Hochladen" (`default`). "Hochladen" hands them to the upload (into the personal
   space, as "Hochladen" does) and goes on to the inbox, which shows what came of them;

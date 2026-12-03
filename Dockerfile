@@ -20,18 +20,18 @@
 # processes run as PUID:PGID (default 1000:1000), never as root. No secret is part of the
 # image or of its build arguments: configuration is read from the environment at run time.
 
-FROM node:26.13.1-trixie-slim AS node
-FROM ghcr.io/astral-sh/uv:0.11.33 AS uv
+FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS node
+FROM ghcr.io/astral-sh/uv:0.11.33@sha256:77280f2f771df71f90786c314fe1bbc1e023feac652969bbf139c280babf2eb7 AS uv
 
 # The pnpm web/package.json names (`packageManager`, Renovate raises it there), for the stages
 # that install it. Only this line is copied on: a change of the dependencies alone keeps their
 # layers.
-FROM --platform=$BUILDPLATFORM node:26.13.1-trixie-slim AS pnpm
+FROM --platform=$BUILDPLATFORM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS pnpm
 COPY web/package.json /tmp/package.json
 RUN node -p "require('/tmp/package.json').packageManager" > /pnpm-version
 
 # --- base: Python and the system packages OCRmyPDF and WeasyPrint need ----------------------------
-FROM python:3.15.2-slim-trixie AS base
+FROM python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS base
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
@@ -115,7 +115,7 @@ RUN mkdir /s6 && for archive in /archives/*.tar.xz; do tar -C /s6 -Jxpf "$archiv
 # --- web: the web UI, built on the build machine's platform -----------------------------------
 # The result is static files, the same for every target platform: no emulation for arm64.
 # Dependencies first, so that a change of the code alone keeps the install layer.
-FROM --platform=$BUILDPLATFORM node:26.13.1-trixie-slim AS web
+FROM --platform=$BUILDPLATFORM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS web
 COPY --from=pnpm /pnpm-version /tmp/pnpm-version
 RUN npm install --global "$(cat /tmp/pnpm-version)"
 WORKDIR /web

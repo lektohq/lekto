@@ -10,11 +10,17 @@ import manifestText from '../static/manifest.webmanifest?raw';
 import {
 	appFiles,
 	belongsTo,
+	fittingFiles,
 	isShareId,
 	pageFiles,
 	pageKey,
+	SHARED_FOR_MS,
+	SHARED_MAX_BYTES,
+	SHARED_MAX_FILES,
 	sharedKey,
+	shareOf,
 	sharePath,
+	sharesToForget,
 	shellPaths,
 	strategy,
 	unreachable
@@ -379,6 +385,36 @@ describe('sharing with the installed app', () => {
 		expect(isShareId(null)).toBe(false);
 		expect(belongsTo(sharedKey(BASE, id, 2), BASE, id)).toBe(true);
 		expect(belongsTo(sharedKey(BASE, id, 2), BASE, id.replace('0b', '1b'))).toBe(false);
+		expect(shareOf(sharedKey(BASE, id, 2), BASE)).toBe(id);
+		expect(shareOf(`${sharePath(BASE)}/${id}`, BASE)).toBeNull();
+		expect(shareOf(`${BASE}/documents/${id}/2`, BASE)).toBeNull();
+	});
+
+	// Any website can post to the share target, also from a hidden frame, again and again (WX-01).
+	it('keeps of a share only the files that fit the limits of the device', () => {
+		const many = Array.from({ length: SHARED_MAX_FILES + 5 }, () => ({ size: 1 }));
+		expect(fittingFiles(many)).toHaveLength(SHARED_MAX_FILES);
+		const big = [{ size: SHARED_MAX_BYTES - 10 }, { size: 20 }, { size: 5 }];
+		expect(fittingFiles(big)).toEqual([big[0]]);
+	});
+
+	it('lets the shares past their hour go, then the oldest beyond the limits, never the newest', () => {
+		const now = 10 * SHARED_FOR_MS;
+		const share = (id: string, age: number, files: number, bytes = files) => ({
+			id,
+			kept: now - age,
+			files,
+			bytes
+		});
+		const within = [share('old', SHARED_FOR_MS + 1, 1), share('a', 3, 10), share('new', 0, 10)];
+		expect(sharesToForget(within, 'new', now)).toEqual(['old']);
+		const full = [share('a', 30, 20), share('b', 20, 20), share('c', 10, 10), share('new', 0, 10)];
+		expect(sharesToForget(full, 'new', now)).toEqual(['a']);
+		const heavy = [share('a', 20, 1, SHARED_MAX_BYTES), share('new', 0, 1, 10)];
+		expect(sharesToForget(heavy, 'new', now)).toEqual(['a']);
+		// The newest stays even past the limits on its own; it took only what fits.
+		const alone = [share('new', 0, SHARED_MAX_FILES + 1)];
+		expect(sharesToForget(alone, 'new', now)).toEqual([]);
 	});
 
 	it('posts files to the share target, of the kinds an upload takes', () => {
