@@ -23,7 +23,13 @@
 	} from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
-	import { flipped } from '#lib/picking.ts';
+	import {
+		flipped,
+		markedWords,
+		matchesWords,
+		searchWords,
+		type MarkedPart
+	} from '#lib/picking.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { ofScope, pathLabel } from '#lib/tags.ts';
 	import { chipStyle } from '#lib/colors.ts';
@@ -70,25 +76,25 @@
 		count: number | null;
 		chosen: boolean;
 		match: Match;
-		/** The marked letters: before, the match, after. */
-		parts: [string, string, string];
+		/** The name in parts, the words of the search marked. */
+		parts: MarkedPart[];
 	}
 
 	const id = $props.id();
 	let input = $state<HTMLInputElement | null>(null);
 	let active = $state(0);
 
-	const words = $derived(query.trim().toLocaleLowerCase());
+	// The words of the search, each somewhere in a name, in any order, as every search of the
+	// browser takes them (`picking.ts`).
+	const words = $derived(searchWords(query));
 	const tagById = $derived(new Map(lookup.tags.map((tag) => [tag.id, tag])));
 	function counts(list: readonly ValueCount[] | undefined): Map<string, number> {
 		return new Map((list ?? []).flatMap((entry) => (entry.id ? [[entry.id, entry.count]] : [])));
 	}
 
-	/** Where the words stand in `label`, or null where they do not. */
-	function parts(label: string): [string, string, string] | null {
-		const at = label.toLocaleLowerCase().indexOf(words);
-		if (at < 0) return null;
-		return [label.slice(0, at), label.slice(at, at + words.length), label.slice(at + words.length)];
+	/** `label` with the words marked, or null where not every word stands in it. */
+	function parts(label: string): MarkedPart[] | null {
+		return matchesWords(label, words) ? markedWords(label, words) : null;
 	}
 
 	const groups = $derived.by(() => {
@@ -320,9 +326,11 @@
 </div>
 
 {#snippet marked(found: Found)}
-	{found.parts[0]}<mark class="rounded-xs bg-current/18 font-semibold text-inherit">
-		{found.parts[1]}
-	</mark>{found.parts[2]}
+	{#each found.parts as part, index (index)}{#if part.marked}<mark
+				class="rounded-xs bg-current/18 font-semibold text-inherit"
+			>
+				{part.text}
+			</mark>{:else}{part.text}{/if}{/each}
 {/snippet}
 
 {#snippet option(found: Found, index: number)}

@@ -532,6 +532,32 @@ describe('FilterSearch', () => {
 		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
 	});
 
+	it('finds every word in any order, and marks each as it is written (WF-06)', async () => {
+		const user = userEvent.setup();
+		render(FilterPanel, {
+			filters: NO_FILTERS,
+			lookup: lookupOf({
+				contacts: [
+					{ id: 'c1', name: 'Muster Bäckerei', group_ids: [] },
+					{ id: 'c2', name: 'İstanbul Muster', group_ids: [] }
+				]
+			}),
+			facets,
+			showCounts: true,
+			onchange: vi.fn()
+		});
+		// As every other search of the browser, the dialog of the same bar too.
+		await user.type(field(), 'bäckerei muster');
+		const options = screen.getAllByRole('option');
+		expect(options).toHaveLength(1);
+		const marks = (option: HTMLElement) =>
+			[...option.querySelectorAll('mark')].map((mark) => mark.textContent?.trim());
+		expect(marks(options[0])).toEqual(['Muster', 'Bäckerei']);
+		await user.clear(field());
+		await user.type(field(), 'stanbul');
+		expect(marks(screen.getByRole('option'))).toEqual(['stanbul']);
+	});
+
 	it('says when nothing matches, and Escape lets the words go', async () => {
 		const user = userEvent.setup();
 		panel();

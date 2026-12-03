@@ -40,6 +40,46 @@ export function matchesWords(text: string, words: string): boolean {
 	return words.split(/\s+/).every((word) => held.includes(word));
 }
 
+/** A part of a text, marked where a word of a search stands. */
+export interface MarkedPart {
+	text: string;
+	marked: boolean;
+}
+
+/** `text` in parts, marked where each word of `words` (from `searchWords`) first stands,
+ * regardless of case. Each word is sought in `text` as it stands, not in its lower case: a
+ * letter whose lower case is longer ("İ") moves no mark. */
+export function markedWords(text: string, words: string): MarkedPart[] {
+	const marked = Array.from(text, () => false);
+	const units = [...text];
+	for (const word of words.split(/\s+/).filter(Boolean)) {
+		for (let start = 0; start < units.length; start++) {
+			const end = endOf(units, start, word);
+			if (end === null) continue;
+			marked.fill(true, start, end);
+			break;
+		}
+	}
+	const parts: MarkedPart[] = [];
+	units.forEach((unit, index) => {
+		const last = parts.at(-1);
+		if (last && last.marked === marked[index]) last.text += unit;
+		else parts.push({ text: unit, marked: marked[index] });
+	});
+	return parts;
+}
+
+/** Where `word` ends if it starts at `start` of `units` (regardless of case), else null. */
+function endOf(units: readonly string[], start: number, word: string): number | null {
+	let held = '';
+	for (let end = start; end < units.length; end++) {
+		held += units[end].toLocaleLowerCase();
+		if (held === word) return end + 1;
+		if (held.length >= word.length || !word.startsWith(held)) return null;
+	}
+	return null;
+}
+
 /** Whether every word of `query` stands in one of `texts`, regardless of case. */
 export function matchesAllWords(
 	query: string,
