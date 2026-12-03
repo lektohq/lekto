@@ -26,6 +26,7 @@ from lekto.composition.settings import Settings
 from lekto.core.domain.documents import Document, Sha256
 from lekto.core.domain.identity import Credential, ViaToken, check_new_password
 from lekto.core.domain.ids import ApiTokenId, DocumentId, SpaceId, UserId, new_id
+from lekto.core.domain.jobs import Job, JobState
 from lekto.core.domain.pipeline import Lane, Node, NodeResult, Outcome
 from lekto.core.domain.reasons import written
 from lekto.core.domain.search import IndexDocument, Visibility
@@ -321,3 +322,12 @@ async def drain(runner: RunsJobs) -> int:
     while await runner.run_next_job():
         count += 1
     return count
+
+
+async def queued_jobs(uow: UnitOfWorkFactory, kind: str, *, now: datetime) -> list[Job]:
+    """The jobs of `kind` that wait to run at `now`, due or planned, as the queue lists them
+    (`JobQueue.find`, by when they are due): read, none claimed."""
+    async with uow() as unit:
+        return await unit.jobs.find(
+            now=now, states=(JobState.DUE, JobState.PLANNED), kind=kind, limit=1000
+        )

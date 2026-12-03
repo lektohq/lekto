@@ -28,7 +28,7 @@ from lekto.core.services._rejudge import REJUDGE_JOB, RejudgeJob
 from lekto.core.services.master_data import replace_learned_identifiers
 from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.profiles import ContactNumber, ProfileChanges, ProfileService
-from tests.builders import NOW, incoming
+from tests.builders import NOW, incoming, queued_jobs
 from tests.unit.domain.facts_support import fact
 from tests.unit.services.flows import answer_task, arrive, run_due, sent_to
 from tests.unit.services.rules_support import add_tags, channel_api, definition, rule_world
@@ -109,12 +109,10 @@ async def received(
     return admin, pipeline, documents
 
 
-def queued(world: World) -> list[RejudgeJob]:
-    return [
-        RejudgeJob.from_json(job.payload)
-        for job in world.database.jobs.values()
-        if job.kind == REJUDGE_JOB
-    ]
+async def queued(world: World) -> list[RejudgeJob]:
+    """The jobs that wait to judge again, as they read their payloads."""
+    jobs = await queued_jobs(world.uow, REJUDGE_JOB, now=world.clock.now())
+    return [RejudgeJob.from_json(job.payload) for job in jobs]
 
 
 async def test_making_a_contact_judges_again_the_documents_that_proposed_its_name(
@@ -140,7 +138,7 @@ async def test_making_a_contact_judges_again_the_documents_that_proposed_its_nam
     made = await world.master_data.create_contact(
         Actor(admin.id), "Muster Verkehrsbetriebe", spared=documents["made-from.pdf"].id
     )
-    assert queued(world) == [
+    assert await queued(world) == [
         RejudgeJob(CONTACT, made.id, ("Muster Verkehrsbetriebe",), documents["made-from.pdf"].id)
     ]
     await world.drain(pipeline)
@@ -173,7 +171,7 @@ async def test_a_new_name_or_alias_of_a_contact_judges_again(world: World) -> No
         await uow.commit()
     # Only another spelling: nothing new to know, no job.
     await world.master_data.change_contact(Actor(admin.id), contact.id, name="muster werke")
-    assert queued(world) == []
+    assert await queued(world) == []
     await world.master_data.change_contact(Actor(admin.id), contact.id, aliases=["Muster Verkehr"])
     await world.drain(pipeline)
     assert judge.runs == {"alias.pdf": 2, "renamed.pdf": 1}
@@ -190,8 +188,7 @@ async def test_making_or_renaming_a_type_judges_again(world: World) -> None:
     assert judge.runs == {"ticket.pdf": 1, "contact.pdf": 1}
     # Only another spelling: nothing new to know.
     await world.master_data.change_document_type(Actor(admin.id), ticket.id, name="ticket")
-    await world.drain(pipeline)
-    assert len(queued(world)) == 1
+    assert await queued(world) == []
     await world.master_data.change_document_type(Actor(admin.id), ticket.id, name="fahrkarte ")
     await world.drain(pipeline)
     assert judge.runs == {"ticket.pdf": 2, "contact.pdf": 1}
@@ -224,7 +221,7 @@ async def test_a_name_learned_on_confirming_judges_the_others_again(
     await pipeline.confirm(
         Actor(admin.id), documents["confirmed.pdf"].id, DocumentChanges(contact_id=contact.id)
     )
-    assert [job.names for job in queued(world)] == [("Muster Verkehr",)]
+    assert [job.names for job in await queued(world)] == [("Muster Verkehr",)]
     await world.drain(pipeline)
     async with world.uow() as uow:
         assert (await uow.contacts.get(contact.id)).aliases == ["Muster Verkehr"]
@@ -293,7 +290,7 @@ async def test_a_name_taken_away_meanwhile_judges_nothing(world: World) -> None:
     # The alias is queued and taken away before the job runs: no name of the contact now.
     await world.master_data.change_contact(Actor(admin.id), contact.id, aliases=["Muster Verkehr"])
     await world.master_data.change_contact(Actor(admin.id), contact.id, aliases=[])
-    assert queued(world)[-1].names == ("Muster Verkehr",)
+    assert [job.names for job in await queued(world)] == [("Muster Verkehr",)]
     await world.drain(pipeline)
     assert judge.runs == {"alias.pdf": 1}
     results = [job.result for job in world.database.jobs.values() if job.kind == REJUDGE_JOB]
@@ -437,7 +434,7 @@ async def test_an_identifier_given_to_a_contact_judges_again_what_shows_it(
     await world.master_data.add_identifier(
         Actor(admin.id), contact.id, Identifier(*NUMBER), spared=spared
     )
-    assert queued(world)[-1] == RejudgeJob(CONTACT, contact.id, (), spared, (NUMBER,))
+    assert await queued(world) == [RejudgeJob(CONTACT, contact.id, (), spared, (NUMBER,))]
     await world.drain(pipeline)
     # Spared: the one it was attached from, one whose fact a person rejected, one that shows
     # another number, one whose contact is not open, and one a person saved.
@@ -453,9 +450,8 @@ async def test_an_identifier_given_to_a_contact_judges_again_what_shows_it(
     results = [job.result for job in world.database.jobs.values() if job.kind == REJUDGE_JOB]
     assert results[-1] == {"judged_again": 2}
     # Attached again it counted already: nothing is judged again.
-    jobs = len(queued(world))
     await world.master_data.add_identifier(Actor(admin.id), contact.id, Identifier(*NUMBER))
-    assert len(queued(world)) == jobs
+    assert await queued(world) == []
 
 
 async def test_identifiers_of_a_contact_made_or_changed_judge_again(world: World) -> None:
@@ -476,14 +472,16 @@ async def test_identifiers_of_a_contact_made_or_changed_judge_again(world: World
     contact = await world.master_data.create_contact(
         Actor(admin.id), "Muster Bank", identifiers=[Identifier(*NUMBER)], spared=spared
     )
-    assert queued(world) == [RejudgeJob(CONTACT, contact.id, ("Muster Bank",), spared, (NUMBER,))]
+    assert await queued(world) == [
+        RejudgeJob(CONTACT, contact.id, ("Muster Bank",), spared, (NUMBER,))
+    ]
     await world.drain(pipeline)
     assert judge.runs == {"made-from.pdf": 1, "number.pdf": 2, "domain.pdf": 1}
     # A domain entered stands for its subdomains; the number it had counted already.
     await world.master_data.change_contact(
         Actor(admin.id), contact.id, identifiers=[Identifier(*NUMBER), Identifier(*DOMAIN)]
     )
-    assert queued(world)[-1] == RejudgeJob(CONTACT, contact.id, (), None, (DOMAIN,))
+    assert await queued(world) == [RejudgeJob(CONTACT, contact.id, (), None, (DOMAIN,))]
     await world.drain(pipeline)
     assert judge.runs == {"made-from.pdf": 1, "number.pdf": 2, "domain.pdf": 2}
 
@@ -497,15 +495,14 @@ async def test_an_identifier_learned_by_training_judges_again(world: World) -> N
     async with world.uow() as uow:
         await replace_learned_identifiers(uow, {contact.id: [learned]}, now=NOW)
         await uow.commit()
-    assert queued(world)[-1] == RejudgeJob(CONTACT, contact.id, (), None, (NUMBER,))
+    assert RejudgeJob(CONTACT, contact.id, (), None, (NUMBER,)) in await queued(world)
     await world.drain(pipeline)
     assert judge.runs == {"number.pdf": 2}
     # Learned again by the next training: it counted already.
-    jobs = len(queued(world))
     async with world.uow() as uow:
         await replace_learned_identifiers(uow, {contact.id: [learned]}, now=NOW)
         await uow.commit()
-    assert len(queued(world)) == jobs
+    assert await queued(world) == []
 
 
 async def test_a_number_entered_in_a_profile_judges_again(world: World) -> None:
@@ -517,13 +514,12 @@ async def test_a_number_entered_in_a_profile_judges_again(world: World) -> None:
     profiles = ProfileService(world.uow, world.clock)
     numbers = ProfileChanges(numbers=[ContactNumber(contact.id, Identifier(*NUMBER))])
     await profiles.update(Actor(admin.id), admin.id, numbers)
-    assert queued(world)[-1] == RejudgeJob(CONTACT, contact.id, (), None, (NUMBER,))
+    assert RejudgeJob(CONTACT, contact.id, (), None, (NUMBER,)) in await queued(world)
     await world.drain(pipeline)
     assert judge.runs == {"number.pdf": 2}
     # Entered again it counted already: nothing is judged again.
-    jobs = len(queued(world))
     await profiles.update(Actor(admin.id), admin.id, numbers)
-    assert len(queued(world)) == jobs
+    assert await queued(world) == []
 
 
 async def test_an_identifier_rejected_meanwhile_judges_nothing(world: World) -> None:
