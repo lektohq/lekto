@@ -11,8 +11,9 @@
 # through OCR and parsing up to its lane (no language model: classification is uncertain, so
 # the lane is yellow), a mail set as PDF (WeasyPrint) and parsed, the secrets nowhere in the
 # container's configuration, the modes of what Lekto writes to /data, a `docker stop` in the
-# middle of the processing (the document goes on after the start), health `degraded` without the
-# search, invalid configuration and a clean `docker stop`. The containers start side by side at the beginning, so that their waits
+# middle of the processing (the document goes on after the start and ends as if never stopped),
+# health `degraded` without the search, invalid configuration and a clean `docker stop`. The
+# containers start side by side at the beginning, so that their waits
 # (migration, health) overlap; the checks follow one after another. Needs docker, curl and
 # python3 on the host; takes one to two minutes. No language model, no other service.
 set -euo pipefail
@@ -276,17 +277,42 @@ step "docker stop in the middle of the processing, the document goes on after th
 id=$(curl -fsS -b "$jar" -H "X-CSRF-Token: $token" -F "file=@$scan" "$(url all)/documents" \
   | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
 running() { document | python3 -c 'import json, sys; sys.exit(0 if any(n["outcome"] or n.get("started_at") for n in json.load(sys.stdin)["processing"]["nodes"]) else 1)'; }
+# finished_after MOMENT: a node of the document finished after MOMENT (as `docker inspect` writes
+# it, in nanoseconds; Python reads microseconds).
+finished_after() {
+  document | python3 -c '
+import json, re, sys
+from datetime import datetime, timezone
+def moment(text):
+    text = re.sub(r"\.([0-9]+)", lambda m: "." + (m[1] + "00000")[:6], text.replace("Z", "+00:00"))
+    found = datetime.fromisoformat(text)
+    return found if found.tzinfo else found.replace(tzinfo=timezone.utc)
+stop = moment(sys.argv[1])
+nodes = json.load(sys.stdin)["processing"]["nodes"]
+sys.exit(0 if any(n["finished_at"] and moment(n["finished_at"]) > stop for n in nodes) else 1)' "$1"
+}
 wait_for 60 "the processing starts" running || true
-check "stopped before the document had its lane" test -z "$(lane)"
 started=$SECONDS
 docker stop "$prefix-all" >/dev/null
 elapsed=$((SECONDS - started))
 check "exit code 0 (not 137)" test "$(docker inspect --format '{{.State.ExitCode}}' "$prefix-all")" -eq 0
 check "stopped in ${elapsed}s (under 30 s while processing)" test "$elapsed" -lt 30
 docker start "$prefix-all" >/dev/null
+# When the container started again: what happens to the document from then on, and what it logs.
+restarted=$(docker inspect --format '{{.State.StartedAt}}' "$prefix-all")
 wait_for 180 "healthy again" healthy all || logs all
 if wait_for 300 "the interrupted document reaches a lane" has_lane; then
-  check "the interrupted document has a lane: $(lane)" has_lane
+  outcomes=$(document | python3 -c 'import json, sys; nodes = json.load(sys.stdin)["processing"]["nodes"]; print(json.dumps({n["node"]: n["outcome"] for n in nodes if n["outcome"]}))')
+  echo "   lane: $(lane), outcomes: $outcomes"
+  # A node that finished after the start proves the processing was not through at the stop.
+  check "stopped in the middle of the processing: a node finished after the start" \
+    finished_after "$restarted"
+  check "lane yellow after the start (no language model: classification is uncertain)" \
+    test "$(lane)" = yellow
+  check "OCR and parsing of the interrupted document succeeded" python3 -c "
+import json, sys
+outcomes = json.loads(sys.argv[1])
+sys.exit(0 if outcomes.get('ocr') == 'ok' and outcomes.get('parse') == 'ok' else 1)" "$outcomes"
 fi
 
 step "docker stop: orderly, no kill"
@@ -295,8 +321,9 @@ docker stop "$prefix-all" >/dev/null
 elapsed=$((SECONDS - started))
 check "exit code 0 (not 137)" test "$(docker inspect --format '{{.State.ExitCode}}' "$prefix-all")" -eq 0
 check "stopped in ${elapsed}s (under 20 s when idle)" test "$elapsed" -lt 20
+# Only what the container logged since its start: the first stop logged the same lines.
 check "the worker and Uvicorn logged their shutdown" \
-  bash -c "docker logs $prefix-all 2>&1 | grep -q 'worker stopped' && docker logs $prefix-all 2>&1 | grep -q 'Finished server process'"
+  bash -c "docker logs --since $restarted $prefix-all 2>&1 | grep -q 'worker stopped' && docker logs --since $restarted $prefix-all 2>&1 | grep -q 'Finished server process'"
 
 step "role api (written ' API '): no worker"
 wait_for 180 "healthy" healthy api || logs api
