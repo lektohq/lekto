@@ -99,6 +99,8 @@ the pylekto of `migration/uv.lock` speaks another API (`.github/scripts/pylekto_
 Every action in a workflow is pinned to its commit with the version in a comment
 (`uses: actions/checkout@<sha> # v6.1.0`, which Renovate updates); a test in `.github/scripts`
 fails on a tag.
+The base images of both Dockerfiles stand with tag and digest (`python:3.15.2-slim-trixie@sha256:…`;
+Renovate updates both); a test there fails on a tag alone.
 
 Migration client, in `migration/` (`migration/README.md`):
 
