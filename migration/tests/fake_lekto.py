@@ -303,7 +303,7 @@ class FakeLekto:
             empty: dict[str, Any] = dict.fromkeys(("logo", "logo_failure"))
             for key in ("aliases", "identifiers", "group_ids", "topic_ids"):
                 empty[key] = []
-            return _fit(ContactOut, made | empty | item)
+            return _fit(ContactOut, made | empty | {"version": 1} | item)
         if path == "/document-types":
             nothing = dict.fromkeys(("description", "title_pattern", "icon"))
             return _fit(

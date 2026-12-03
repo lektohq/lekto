@@ -37,6 +37,7 @@ from pylekto.models import (
     DocumentTypePatch,
     FieldCreate,
     FieldPatch,
+    ImportedMetadataIn,
     MemberIn,
     ProfilePatch,
     SpaceCreate,
@@ -313,6 +314,7 @@ class Lekto:
     ) -> dict[str, Any]:
         """Upload a file of the migration (`channel=migration`) with its uploader, space and
         metadata (`ImportedMetadataIn`); each attempt reads the file anew."""
+        imported = _body(ImportedMetadataIn, metadata)
 
         async def send() -> _Model:
             with path.open("rb") as handle:
@@ -322,7 +324,7 @@ class Lekto:
                     space_id=space_id,
                     channel="migration",
                     uploaded_by=uploaded_by,
-                    metadata=metadata,
+                    metadata=imported,
                 )
 
         return await self._one(send)
