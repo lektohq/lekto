@@ -78,6 +78,7 @@
 		onclick,
 		title,
 		end,
+		name,
 		change
 	}: {
 		tag: Pick<Tag, 'id' | 'name' | 'path'> & Partial<Pick<Tag, 'icon' | 'color' | 'closed'>>;
@@ -98,6 +99,8 @@
 		onclick?: () => void;
 		title?: string;
 		end?: Snippet;
+		/** The name drawn by the caller, where it marks letters in it (the filters' search). */
+		name?: Snippet;
 		change?: 'added' | 'removed';
 	} = $props();
 
@@ -188,7 +191,9 @@
 				</Popover.Content>
 			</Popover.Root>
 		{:else}
-			<span class={cn('min-w-0 truncate', change === 'removed' && 'line-through')}>{tag.name}</span>
+			<span class={cn('min-w-0 truncate', change === 'removed' && 'line-through')}>
+				{#if name}{@render name()}{:else}{tag.name}{/if}
+			</span>
 		{/if}
 		{#if onremove}
 			<button

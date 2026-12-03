@@ -7,8 +7,8 @@
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import KeyHint from '#lib/components/KeyHint.svelte';
 	import SearchField from '#lib/components/SearchField.svelte';
-	import LucideIcon from '#lib/components/LucideIcon.svelte';
-	import TagChip, { chipLook } from '#lib/components/TagChip.svelte';
+	import TagChip from '#lib/components/TagChip.svelte';
+	import Eyebrow from '#lib/components/page/Eyebrow.svelte';
 	import TypeAvatar from '#lib/components/TypeAvatar.svelte';
 	import {
 		cleared,
@@ -31,9 +31,6 @@
 		searchWords,
 		type MarkedPart
 	} from '#lib/picking.ts';
-	import { pathLabel } from '#lib/tags.ts';
-	import { chipStyle } from '#lib/colors.ts';
-	import { cn } from '#lib/utils.ts';
 
 	// One search over every value the filters know (web/DESIGN.md, "Filter bar"; Tobi,
 	// 01.12.2026): years, contact groups, contacts, type groups, types, topics, tags, spaces and
@@ -278,12 +275,9 @@
 		>
 			{#each groups as group (group.kind)}
 				<div role="group" aria-labelledby="{id}-{group.kind}" class="flex flex-col">
-					<span
-						id="{id}-{group.kind}"
-						class="px-2 pt-1.5 pb-0.5 text-xs font-medium tracking-wide text-muted-foreground uppercase"
-					>
+					<Eyebrow as="span" id="{id}-{group.kind}" class="px-2 pt-1.5 pb-0.5">
 						{group.title}
-					</span>
+					</Eyebrow>
 					{#each group.found as found (found.key)}
 						{@const index = all.indexOf(found)}
 						{@render option(found, index)}
@@ -323,22 +317,15 @@
 		onpointermove={() => (active = index)}
 	>
 		{#if match.kind === 'contactGroups' || match.kind === 'typeGroups' || match.kind === 'topics' || match.kind === 'tags'}
-			{@const look =
-				match.kind === 'contactGroups' || match.kind === 'typeGroups'
-					? 'group'
-					: match.kind === 'topics'
-						? 'topic'
-						: 'tag'}
 			<span class="flex min-w-0 flex-1">
-				<!-- The tag's chip, drawn here so that the marked letters stand in it. -->
-				<span
-					class={cn(chipLook(look, match.tag.color), 'h-6 px-2 text-xs')}
-					style={chipStyle(match.tag.color)}
-					title={pathLabel(match.tag)}
+				<TagChip
+					tag={match.tag}
+					group={match.kind === 'contactGroups' || match.kind === 'typeGroups'}
+					topic={match.kind === 'topics'}
+					size="sm"
 				>
-					{#if match.tag.icon}<LucideIcon name={match.tag.icon} class="size-3" />{/if}
-					<span class="truncate">{@render marked(found)}</span>
-				</span>
+					{#snippet name()}{@render marked(found)}{/snippet}
+				</TagChip>
 			</span>
 		{:else}
 			{#if match.kind === 'contacts'}

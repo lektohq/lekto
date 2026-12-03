@@ -41,7 +41,6 @@ const EXCEPTIONS = {
 	// and a value from data that a class reads as a custom property (`--depth`, `--steps`).
 	inlineStyle: new Set([
 		'/src/lib/components/ColorPicker.svelte',
-		'/src/lib/components/FilterSearch.svelte',
 		'/src/lib/components/FilterValues.svelte',
 		'/src/lib/components/PageViewer.svelte',
 		'/src/lib/components/PeriodFacet.svelte',
@@ -1218,6 +1217,24 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(
 			offenders((source, path) =>
 				path.endsWith('/PhoneEditorBar.svelte') ? null : line(source, /grid-cols-\[1fr_auto_1fr\]/)
+			)
+		).toEqual([]);
+	});
+
+	it('draws a chip of a tag and an eyebrow only through their components', () => {
+		// "Chips": a tag, topic or group is a `TagChip`, which alone reads `chipLook()` (a search
+		// marks its letters in the name through the chip's `name`); "Typography": the small label
+		// in capitals above a group is an `Eyebrow`.
+		expect(
+			offenders((source, path) =>
+				path.endsWith('/TagChip.svelte') ? null : line(source, /\bchipLook\(/)
+			)
+		).toEqual([]);
+		expect(
+			offenders((source, path) =>
+				path.endsWith('/Eyebrow.svelte')
+					? null
+					: line(source, /\btracking-wide\b.*\buppercase\b|\buppercase\b.*\btracking-wide\b/)
 			)
 		).toEqual([]);
 	});
