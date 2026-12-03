@@ -6,6 +6,8 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
+import pytest
+
 from lekto.adapters.inbound.problems import MAX_INPUT_ERRORS
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.adapters.inbound.rest.account import LOGIN_MAX_BODY
@@ -259,6 +261,34 @@ async def test_listing_sorts_by_date_title_and_field_and_filters_by_field(api: A
     )
     assert bad.status_code == 422
     assert "sort" in bad.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("GET", "/documents"),
+        ("GET", "/documents/count"),
+        ("GET", "/documents/facets"),
+        ("POST", "/documents/search"),
+        ("GET", "/documents/stream"),
+    ],
+)
+async def test_a_period_of_a_field_without_dates_is_refused_everywhere(
+    api: Api, method: str, path: str
+) -> None:
+    """Each list, count, search and stream takes the filter of `GET /documents`: a period of
+    the values of a field that holds no dates is a 422 there."""
+    admin, owner = await api.admin(), await api.user()
+    note = await post(api, "/fields", {"name": "Note", "data_type": "text"}, auth(admin))
+    response = await api.client.request(
+        method,
+        f"{PREFIX}{path}",
+        params={"field_id": note["id"], "field_from": "2026-01-01"},
+        json={"q": "Muster"} if method == "POST" else None,
+        headers=auth(owner),
+    )
+    assert response.status_code == 422, response.text
+    assert response.json()["reason"]["code"] == "field_filter_not_dated"
 
 
 async def test_counts_for_the_filters_of_the_documents(api: Api) -> None:
