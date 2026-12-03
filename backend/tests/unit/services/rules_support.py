@@ -12,7 +12,7 @@ from lekto.core.domain.documents import Channel, Document, DocumentChanges
 from lekto.core.domain.errors import PatternTimeoutError, ValidationError
 from lekto.core.domain.ids import ContactId, DocumentTypeId, SpaceId, TagId
 from lekto.core.domain.json_value import JsonObject, JsonValue
-from lekto.core.domain.master_data import Contact, Tag
+from lekto.core.domain.master_data import Contact, DocumentType, Tag
 from lekto.core.domain.pipeline import Node, NodeResult, NodeRun, Outcome
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import (
@@ -291,6 +291,9 @@ class RuleWorld:
 
     async def tag(self, name: str) -> Tag:
         return await self.world.master_data.create_tag(Actor(self.admin.id), name)
+
+    async def document_type(self, name: str) -> DocumentType:
+        return await self.world.master_data.create_document_type(Actor(self.admin.id), name)
 
     async def personal_rule(self, owner: User, rule: RuleDefinition) -> Rule:
         """A rule of `owner`'s personal space, where their uploads land."""
