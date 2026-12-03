@@ -6,6 +6,7 @@ import type { components } from '#lib/api/schema.ts';
 import { BASE } from '#lib/base.ts';
 import { formatNumber, formatPercent } from '#lib/i18n.ts';
 import { labelOfKind } from '#lib/identifiers.ts';
+import { nameKey } from '#lib/name-key.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 export type Candidate = components['schemas']['CandidateOut'];
@@ -105,10 +106,7 @@ export interface Known {
 	label: string;
 }
 
-/** A name as the API compares names of master data: regardless of case and surrounding spaces. */
-const nameKey = (name: string) => name.trim().toLocaleLowerCase();
-
-/** What of `known` is named `name`, if anything is. */
+/** What of `known` is named `name` (`nameKey`), if anything is. */
 export function namedAs<T extends Known>(known: readonly T[], name: string): T | undefined {
 	const key = nameKey(name);
 	return known.find((entry) => nameKey(entry.label) === key);

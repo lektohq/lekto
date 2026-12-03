@@ -17,6 +17,7 @@
 	import PickerShell from '#lib/components/PickerShell.svelte';
 	import * as Command from '#lib/components/ui/command/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { nameKey } from '#lib/name-key.ts';
 	import { matchesWords, searchWords } from '#lib/picking.ts';
 	import { cn } from '#lib/utils.ts';
 	import { FIELD, FIELD_HEIGHT } from '#lib/components/ui/field-look.ts';
@@ -87,7 +88,7 @@
 	const offered = $derived(
 		create !== undefined &&
 			words !== '' &&
-			!all.some((option) => option.label.trim().toLocaleLowerCase() === words)
+			!all.some((option) => nameKey(option.label) === nameKey(query))
 	);
 
 	function pick(next: string) {
