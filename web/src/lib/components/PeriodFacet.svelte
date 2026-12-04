@@ -500,30 +500,40 @@
 			>
 				{#each months as month (month.month)}
 					{@const active = chosen?.kind === 'month' && chosen.month === month.month}
-					<button
-						type="button"
-						aria-pressed={active}
-						aria-label={m.facet_month_count({
-							month: month.name,
-							count: formatNumber(month.count)
-						})}
-						title={m.facet_month_count({ month: month.name, count: formatNumber(month.count) })}
-						data-small-target
-						disabled={month.count === 0 && !active}
-						class="flex h-full flex-col items-center justify-end gap-0.5 text-nano text-muted-foreground disabled:opacity-50"
-						onclick={() =>
-							onchange(fixed(active ? yearPeriod(focus ?? 0) : monthPeriod(month.month)))}
-					>
-						<span
-							aria-hidden="true"
-							class={[
-								'min-h-0.5 w-full max-w-2.5 rounded-sm',
-								active ? 'bg-brand' : month.count > 0 ? 'bg-primary/70' : 'bg-border'
-							]}
-							style:height={`${Math.round((month.count / monthMost) * 32)}px`}
-						></span>
-						<span class={active ? 'font-semibold text-brand' : ''}>{month.letter}</span>
-					</button>
+					{@const label = m.facet_month_count({
+						month: month.name,
+						count: formatNumber(month.count)
+					})}
+					<!-- Its name and count as a tooltip, as a year's ("Help and tooltips"). -->
+					<Tooltip.Root>
+						<Tooltip.Trigger>
+							{#snippet child({ props })}
+								<button
+									{...mergeProps(props, {
+										onclick: () =>
+											onchange(fixed(active ? yearPeriod(focus ?? 0) : monthPeriod(month.month)))
+									})}
+									type="button"
+									aria-pressed={active}
+									aria-label={label}
+									data-small-target
+									disabled={month.count === 0 && !active}
+									class="flex h-full flex-col items-center justify-end gap-0.5 text-nano text-muted-foreground disabled:opacity-50"
+								>
+									<span
+										aria-hidden="true"
+										class={[
+											'min-h-0.5 w-full max-w-2.5 rounded-sm',
+											active ? 'bg-brand' : month.count > 0 ? 'bg-primary/70' : 'bg-border'
+										]}
+										style:height={`${Math.round((month.count / monthMost) * 32)}px`}
+									></span>
+									<span class={active ? 'font-semibold text-brand' : ''}>{month.letter}</span>
+								</button>
+							{/snippet}
+						</Tooltip.Trigger>
+						<Tooltip.Content>{label}</Tooltip.Content>
+					</Tooltip.Root>
 				{/each}
 			</div>
 		{/if}

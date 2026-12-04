@@ -459,6 +459,29 @@ describe('PeriodFacet in the filter bar', () => {
 		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, ...monthPeriod('2026-09') });
 	});
 
+	it('names a month and its count as a tooltip, never as a title of its button', async () => {
+		const user = userEvent.setup();
+		panel({ ...NO_FILTERS, ...yearPeriod(2026) });
+		const months = within(section(m.facet_period())).getByRole('group', {
+			name: m.facet_months({ year: '2026' })
+		});
+		for (const month of within(months).getAllByRole('button')) {
+			expect(month.hasAttribute('title')).toBe(false);
+		}
+		const september = within(months).getByRole('button', { name: monthName(8) });
+		expect(september.hasAttribute('data-tooltip-trigger')).toBe(true);
+		// The pointer moves away from where the clicks of other tests rest (one resting there
+		// opens no tooltip), then onto the month.
+		await user.pointer({ target: document.body, coords: { x: 200, y: 200 } });
+		await user.pointer({ target: september, coords: { x: 50, y: 50 } });
+		await waitFor(() =>
+			expect(
+				document.querySelector('[data-slot="tooltip-content"]:not([data-state="closed"])')
+					?.textContent
+			).toContain(september.getAttribute('aria-label'))
+		);
+	});
+
 	it('goes back to the year from a chosen month', async () => {
 		const user = userEvent.setup();
 		const onchange = panel({ ...NO_FILTERS, ...monthPeriod('2026-09') });

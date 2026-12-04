@@ -958,11 +958,11 @@ picker (the dialog a field opens for a name not there yet) stands in it.
   about 200 characters; `messages.test.ts` refuses one above 220 (a key ending in `_info` or
   `_hint`). Longer explanations belong in the documentation.
 - **Tooltip** (`ui/tooltip`): the name of an icon button (through `IconButton`), the names of the
-  options of `Segmented`, the inbox mark of a card. A native `title=` attribute is used only for
-  text that is cut off (a truncated name, "+3" for the rest of the tags, a type's title pattern
-  behind the word "Titelmuster" in its row) and for the names of
-  options in pickers (swatches, icons, months, the path of a tag on a filter's chip), never on
-  buttons; a document's title in the Beam's link (`BeamTitle`) shows itself and has none.
+  options of `Segmented`, the inbox mark of a card, the name and count of a bar of the period
+  axis (a year, "Früher", a month; Tobi, 04.12.2026). A native `title=` attribute is used only
+  for text that is cut off (a truncated name, "+3" for the rest of the tags, a type's title
+  pattern behind the word "Titelmuster" in its row) and for the names of options in pickers
+  (swatches, icons, the path of a tag on a filter's chip), never on buttons; a document's title in the Beam's link (`BeamTitle`) shows itself and has none.
 - Information is never available only through hover. On the phone a tooltip's content must also be
   reachable another way (label, sheet, detail).
 - **One box at a time** (Tobi, 31.10.2026): a tooltip or an info tip that opens closes the one
