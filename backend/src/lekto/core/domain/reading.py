@@ -532,6 +532,12 @@ class VisionRead(StrEnum):
     FALLBACK = "fallback"  # where Tesseract read a page poorly or recognised no text
     PRIMARY = "primary"  # wherever OCR reads, Tesseract only to check it
 
+    def unasked(self, *, model: bool, run: bool) -> bool:
+        """Whether the model may read pages in a run nobody asked it for: there is a `model`,
+        the `run` may (`Processing.vision_by_setting`), and the mode is not `request`. Which
+        pages it reads then, Tesseract's reading of them tells (`OcrNode`)."""
+        return model and run and self is not VisionRead.REQUEST
+
 
 class VisionAdvice(StrEnum):
     """Why a person is advised to have the document read by the vision language model: the

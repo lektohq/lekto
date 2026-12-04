@@ -166,18 +166,15 @@ class OcrNode:
             )
             return None
 
-    def _by_setting(self, document: Document) -> bool:
-        return (
-            self._read is not VisionRead.REQUEST
-            and document.processing.vision_by_setting
-            and self._ocr.vision is not None
-        )
-
     def _why(self, document: Document, first: OcrResult | None) -> ReasonCode | None:
         """Why the model reads after Tesseract (`first`); None if it does not."""
-        if document.processing.vision:
+        processing = document.processing
+        if processing.vision:
             return ReasonCode.VISION_READ
-        if first is None or not self._by_setting(document):
+        may = self._read.unasked(
+            model=self._ocr.vision is not None, run=processing.vision_by_setting
+        )
+        if first is None or not may:
             return None
         if not first.readings:
             return None  # every page has text of its own

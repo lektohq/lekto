@@ -223,7 +223,9 @@ async def test_the_model_s_words_are_checked_off_the_event_loop(
     assert len(threads) == 1 and threading.current_thread() not in threads
 
 
-async def test_the_ocr_the_model_may_read_holds_its_job_longer(world: World) -> None:
+def watched(world: World, read: VisionRead) -> tuple[PipelineService, list[timedelta]]:
+    """A pipeline whose vision model reads as `read` says, and how long the worker holds the
+    job of each OCR it runs, where the lease of one the model may read is 42 minutes."""
     held: list[timedelta] = []
 
     class Watched(OcrNode):
@@ -235,14 +237,37 @@ async def test_the_ocr_the_model_may_read_holds_its_job_longer(world: World) -> 
             )
             return await super().run(document)
 
-    for read, sample in ((VisionRead.FALLBACK, "scan.pdf"), (VisionRead.REQUEST, "photo.jpg")):
-        ocr = FakeOcr(vision=FAKE_VISION, words=(WELL,))
-        service = pipeline(world, ocr, read, lease=timedelta(minutes=42))
-        node = Watched(world.object_store, ocr, read=read, poor_reading=0.08)
-        service.replace_executor(Node.OCR, node)
-        await ingest(world, service, sample)
+    ocr = FakeOcr(vision=FAKE_VISION, words=(WELL,))
+    service = pipeline(world, ocr, read, lease=timedelta(minutes=42))
+    node = Watched(world.object_store, ocr, read=read, poor_reading=0.08)
+    service.replace_executor(Node.OCR, node)
+    return service, held
+
+
+async def test_the_ocr_the_model_may_read_holds_its_job_longer(world: World) -> None:
+    fallback, may = watched(world, VisionRead.FALLBACK)
+    await ingest(world, fallback, "scan.pdf")
+    request, asked_only = watched(world, VisionRead.REQUEST)
+    await ingest(world, request, "photo.jpg")
     # Fallback: the model may read, whatever Tesseract does; on request only when a person asks.
-    assert held == [timedelta(minutes=42), timedelta(minutes=10)]
+    assert (may, asked_only) == ([timedelta(minutes=42)], [timedelta(minutes=10)])
+
+
+async def test_the_ocr_of_a_migration_holds_its_job_no_longer(world: World) -> None:
+    """The model never reads in the run that migrates a document, so its OCR waits for none;
+    in a later reprocessing it may."""
+    service, held = watched(world, VisionRead.PRIMARY)
+    admin = await world.user(role=Role.ADMIN)
+    migrated = await service.receive(
+        Actor(admin.id),
+        incoming((SAMPLES / "scan.pdf").read_bytes()),
+        filename="scan.pdf",
+        channel=Channel.MIGRATION,
+    )
+    await world.drain(service)
+    await service.reprocess_from(Actor(admin.id), migrated.id, Node.OCR)
+    await world.drain(service)
+    assert held == [timedelta(minutes=10), timedelta(minutes=42)]
 
 
 def test_fallback_needs_the_threshold_of_a_poor_reading(world: World) -> None:

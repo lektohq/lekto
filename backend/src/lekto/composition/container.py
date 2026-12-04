@@ -811,6 +811,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
     """
     settings = settings or Settings.model_construct()
     uow, clock, store = container.unit_of_work, container.clock, container.object_store
+    vision_read = VisionRead(settings.vlm_read)
     classifier = (
         None
         if container.classifier is None
@@ -841,7 +842,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             store,
             container.ocr,
             container.mail_renderer,
-            read=VisionRead(settings.vlm_read),
+            read=vision_read,
             poor_reading=settings.poor_reading_threshold,
         ),
         Node.PAGES: PagesNode(store, container.pages, container.mail_renderer),
@@ -914,7 +915,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         # The OCR node that reads a document with the vision model extends its claim.
         lease=node_lease(settings),
         vision=container.ocr.vision,
-        vision_read=VisionRead(settings.vlm_read),
+        vision_read=vision_read,
         vision_lease=vision_lease(settings),
         poor_reading=settings.poor_reading_threshold,
         facts=facts,

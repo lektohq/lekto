@@ -1341,10 +1341,8 @@ class PipelineService:
     def _vision_may_read(self, document: Document) -> bool:
         """Whether the vision model may read pages in the OCR of the document's run."""
         processing = document.processing
-        return processing.vision or (
-            self._vision is not None
-            and self._vision_read is not VisionRead.REQUEST
-            and processing.vision_by_setting
+        return processing.vision or self._vision_read.unasked(
+            model=self._vision is not None, run=processing.vision_by_setting
         )
 
     async def _record(
