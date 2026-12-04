@@ -9,9 +9,11 @@
 	import { unwrap } from '#lib/api/call.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
 	import { documentHref } from '#lib/candidates.ts';
+	import CutText from '#lib/components/CutText.svelte';
 	import DocumentLink from '#lib/components/DocumentLink.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { describeError } from '#lib/errors.ts';
 	import type { apiQuery } from '#lib/filters.ts';
@@ -149,7 +151,6 @@
 {#snippet chip(lane: StreamLane, document: StreamDocument, target = false)}
 	<DocumentLink
 		href={documentHref(document.id)}
-		title={document.title}
 		class={[
 			'flex min-w-0 flex-col rounded-lg border bg-card px-2 py-1 text-xs hover:bg-accent',
 			target && 'border-brand'
@@ -158,7 +159,7 @@
 			.join(' ')}
 		onview={() => view(lane, document.id)}
 	>
-		<span class="truncate font-medium">{document.title}</span>
+		<CutText text={document.title} class="truncate font-medium" />
 		<span class="text-muted-foreground">
 			{target ? `${m.stream_target()} · ` : ''}{short(document)}{document.lane === null
 				? ` · ${m.inbox_processing()}`
@@ -264,14 +265,18 @@
 						</div>
 						{#each axis as column (column.kind === 'gap' ? column.from : column.month)}
 							{#if column.kind === 'gap'}
-								<div
-									role="columnheader"
-									class="border-b border-l bg-muted/40 px-2 py-2 text-center text-xs font-semibold text-muted-foreground"
-									aria-label={gapLabel(column.months)}
-									title={gapLabel(column.months)}
-								>
-									…
-								</div>
+								<Tip text={gapLabel(column.months)}>
+									{#snippet children(props)}
+										<div
+											{...props}
+											role="columnheader"
+											class="border-b border-l bg-muted/40 px-2 py-2 text-center text-xs font-semibold text-muted-foreground"
+											aria-label={gapLabel(column.months)}
+										>
+											…
+										</div>
+									{/snippet}
+								</Tip>
 							{:else}
 								<div
 									role="columnheader"
@@ -300,7 +305,6 @@
 								<div
 									role="rowheader"
 									class="sticky left-0 z-10 flex flex-col justify-center border-r border-b bg-card px-3 py-2"
-									title={laneTitle(lane, lookup)}
 								>
 									<span
 										class={[
@@ -314,7 +318,7 @@
 												aria-hidden="true"
 											/>
 										{/if}
-										<span class="line-clamp-2">{laneTitle(lane, lookup)}</span>
+										<CutText text={laneTitle(lane, lookup)} class="line-clamp-2" />
 									</span>
 									<!-- What a branch refers to stands there, as on a phone: not only on hover. -->
 									{#if joined(lane)}

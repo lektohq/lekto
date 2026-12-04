@@ -132,7 +132,6 @@ describe('StreamView', () => {
 			.getAllByRole('rowheader')
 			.find((head) => head.textContent?.includes(m.stream_joins({ title: 'Abschlag d' })));
 		expect(branch).toBeTruthy();
-		expect(branch?.getAttribute('title')).not.toContain(m.stream_joins({ title: 'Abschlag d' }));
 		expect(within(table).getByRole('button', { name: m.stream_fewer() })).toBeTruthy();
 	});
 

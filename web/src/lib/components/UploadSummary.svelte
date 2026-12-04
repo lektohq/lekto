@@ -6,6 +6,7 @@
 	import { formatNumber } from '#lib/i18n.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
 	import BeamTitle from '#lib/components/BeamTitle.svelte';
+	import CutText from '#lib/components/CutText.svelte';
 	import { Progress } from '#lib/components/ui/progress/index.ts';
 	import type { SkipReason } from '#lib/intake.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -74,7 +75,7 @@
 			<ul class="mt-3 flex max-h-48 flex-col gap-1.5 overflow-auto border-t pt-3 text-sm">
 				{#each notable as item (item.key)}
 					<li class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-						<span class="min-w-0 truncate font-medium" title={item.name}>{item.name}</span>
+						<CutText text={item.name} class="min-w-0 truncate font-medium" />
 						{#if item.state === 'duplicate'}
 							<span class="flex items-center gap-1 text-muted-foreground">
 								<Copy class="size-3.5 shrink-0" aria-hidden="true" />

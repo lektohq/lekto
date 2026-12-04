@@ -1,10 +1,12 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { userEvent } from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
 import StepDetails, { type DetailContext } from './StepDetails.svelte';
 import { calls, fakeApi } from '#lib/testing/api.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
+import { tooltipOf } from '#lib/testing/tooltip.ts';
 
 type LogEntry = components['schemas']['LogEntry'];
 
@@ -72,7 +74,7 @@ beforeEach(() => {
 });
 
 describe('StepDetails', () => {
-	it('shows the text recognition: the files, its notes and how well each page was read', () => {
+	it('shows the text recognition: the files, its notes and how well each page was read', async () => {
 		const { container } = render(StepDetails, {
 			props: {
 				entry: entry('ocr', 2, {
@@ -94,7 +96,12 @@ describe('StepDetails', () => {
 		expect(screen.getByText(m.details_reading())).toBeTruthy();
 		// The poorly read page says so, for the eye and for a screen reader.
 		expect(container.textContent).toContain(m.details_poor());
-		expect(container.querySelectorAll('li[title]')).toHaveLength(2);
+		const bars = container.querySelectorAll('li[data-tooltip-trigger]');
+		expect(bars).toHaveLength(2);
+		expect(container.querySelector('[title]')).toBeNull();
+		// What a bar says on hover, a screen reader reads in it, with the poor reading.
+		const tip = await tooltipOf(userEvent.setup(), bars[1]);
+		expect(bars[1].querySelector('.sr-only')?.textContent).toBe(`${tip} (${m.details_poor()})`);
 	});
 
 	it('leaves the files out for a reading of an earlier run', () => {
@@ -128,7 +135,12 @@ describe('StepDetails', () => {
 		});
 		expect(screen.getByText(/18/)).toBeTruthy();
 		expect(await screen.findByText(m.details_characters())).toBeTruthy();
-		expect(screen.getByTitle(m.details_page_characters({ page: '2', count: '11' }))).toBeTruthy();
+		const second = screen
+			.getByText(m.details_page_characters({ page: '2', count: '11' }))
+			.closest('li') as HTMLElement;
+		expect(await tooltipOf(userEvent.setup(), second)).toBe(
+			m.details_page_characters({ page: '2', count: '11' })
+		);
 		expect(screen.getByRole('link', { name: m.details_text_open() }).getAttribute('href')).toBe(
 			context.textHref
 		);

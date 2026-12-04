@@ -41,7 +41,10 @@
 
 <script lang="ts">
 	import X from '@lucide/svelte/icons/x';
+	import { mergeProps } from 'bits-ui';
 	import LucideIcon from '#lib/components/LucideIcon.svelte';
+	import Tip from '#lib/components/Tip.svelte';
+	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import * as Popover from '#lib/components/ui/popover/index.ts';
 	import type { Tag } from '#lib/masterdata.svelte.ts';
 	import { pathLabel } from '#lib/tags.ts';
@@ -59,7 +62,7 @@
 	// With `pressed` it is a toggle, a filter's value (`FacetChips`): chosen, a ring of the
 	// primary colour around it keeps its own colour readable, and its name turns bolder at the
 	// width it has unchosen (web/DESIGN.md, "Chips", "Steady layout"); `end` follows the name (a
-	// count), `title` names it beyond its name (a tag's path). With `change` it shows a change
+	// count), `tooltip` names it beyond its name (a tag's path). With `change` it shows a change
 	// of the tags (web/DESIGN.md, "Change preview"): an added tag green, a removed one red and
 	// struck through, each in the lane's tone instead of its own colour.
 	let {
@@ -76,7 +79,7 @@
 		pressed,
 		disabled = false,
 		onclick,
-		title,
+		tooltip,
 		end,
 		name,
 		change
@@ -97,7 +100,8 @@
 		/** A toggle that holds nothing now: greyed, not to choose. */
 		disabled?: boolean;
 		onclick?: () => void;
-		title?: string;
+		/** The app's tooltip of a toggle (else the path; web/DESIGN.md, "Help and tooltips"). */
+		tooltip?: string;
 		end?: Snippet;
 		/** The name drawn by the caller, where it marks letters in it (the filters' search). */
 		name?: Snippet;
@@ -113,97 +117,111 @@
 </script>
 
 {#if pressed !== undefined}
-	<button
-		type="button"
-		aria-pressed={pressed}
-		{disabled}
-		title={title ?? path}
-		{style}
-		class={cn(
-			// The chosen chip's own ring takes the place of the faint one.
-			chipLook(topic ? 'topic' : group ? 'group' : 'tag', tag.color, !pressed),
-			size === 'sm' ? 'h-6 px-2 text-xs' : 'h-8 px-3 text-sm',
-			'relative transition-shadow max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-1.5',
-			pressed && 'ring-2 ring-primary ring-offset-2 ring-offset-card',
-			'disabled:cursor-default disabled:opacity-50'
-		)}
-		{onclick}
-	>
-		{#if tag.icon}
-			<LucideIcon name={tag.icon} class={size === 'sm' ? 'size-3' : 'size-3.5'} />
-		{/if}
-		<span
-			class={cn(
-				'steady-weight min-w-0 [--steady-weight:var(--font-weight-semibold)]',
-				pressed && 'font-semibold'
-			)}
-			{@attach steadyText}
-		>
-			<span class="truncate">{tag.name}</span>
-		</span>
-		{@render end?.()}
-	</button>
-{:else}
-	<span
-		class={cn(
-			change
-				? cn(chipLook('tag', null), 'font-medium', TONE_FILL[change === 'added' ? 'green' : 'red'])
-				: chipLook(closed ? 'closed' : topic ? 'topic' : group ? 'group' : 'tag', tag.color),
-			size === 'sm' ? 'h-6 px-2 text-xs' : 'h-8 pl-3 text-sm',
-			size === 'md' && (onremove ? 'pr-1' : 'pr-3')
-		)}
-		{style}
-		title={tip}
-		data-color={tag.color ?? undefined}
-		data-closed={closed || undefined}
-	>
-		{#if tag.icon}
-			<LucideIcon name={tag.icon} class={size === 'sm' ? 'size-3' : 'size-3.5'} />
-		{/if}
-		{#if onpick}
-			<button
-				type="button"
-				class={cn(
-					'min-w-0 truncate rounded-full hover:underline',
-					size === 'sm' ? 'max-sm:-my-3.5 max-sm:py-3.5' : 'max-sm:-my-3 max-sm:py-3'
-				)}
-				aria-label={pickLabel}
-				aria-haspopup="dialog"
-				aria-expanded={expanded}
-				onclick={onpick}
-			>
-				{tag.name}
-			</button>
-		{:else if interactive && nested}
-			<Popover.Root>
-				<Popover.Trigger
+	<Tooltip.Root>
+		<Tooltip.Trigger>
+			{#snippet child({ props })}
+				<button
+					{...mergeProps(props, { onclick })}
+					type="button"
+					aria-pressed={pressed}
+					{disabled}
+					{style}
 					class={cn(
-						'min-w-0 truncate hover:underline',
-						'rounded-full',
-						size === 'sm' ? 'max-sm:-my-3.5 max-sm:py-3.5' : 'max-sm:-my-3 max-sm:py-3'
+						// The chosen chip's own ring takes the place of the faint one.
+						chipLook(topic ? 'topic' : group ? 'group' : 'tag', tag.color, !pressed),
+						size === 'sm' ? 'h-6 px-2 text-xs' : 'h-8 px-3 text-sm',
+						'relative transition-shadow max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-1.5',
+						pressed && 'ring-2 ring-primary ring-offset-2 ring-offset-card',
+						'disabled:cursor-default disabled:opacity-50'
 					)}
-					aria-label={path}
 				>
-					{tag.name}
-				</Popover.Trigger>
-				<Popover.Content class="w-auto max-w-72 px-3 py-2 text-sm" side="top">
-					{path}
-				</Popover.Content>
-			</Popover.Root>
-		{:else}
-			<span class={cn('min-w-0 truncate', change === 'removed' && 'line-through')}>
-				{#if name}{@render name()}{:else}{tag.name}{/if}
-			</span>
-		{/if}
-		{#if onremove}
-			<button
-				type="button"
-				class={onpick || (interactive && nested) ? CHIP_REMOVE : CHIP_REMOVE_BESIDE_TEXT}
-				aria-label={removeLabel}
-				onclick={onremove}
+					{#if tag.icon}
+						<LucideIcon name={tag.icon} class={size === 'sm' ? 'size-3' : 'size-3.5'} />
+					{/if}
+					<span
+						class={cn(
+							'steady-weight min-w-0 [--steady-weight:var(--font-weight-semibold)]',
+							pressed && 'font-semibold'
+						)}
+						{@attach steadyText}
+					>
+						<span class="truncate">{tag.name}</span>
+					</span>
+					{@render end?.()}
+				</button>
+			{/snippet}
+		</Tooltip.Trigger>
+		<Tooltip.Content>{tooltip ?? path}</Tooltip.Content>
+	</Tooltip.Root>
+{:else}
+	<Tip text={tip}>
+		{#snippet children(props)}
+			<span
+				{...props}
+				class={cn(
+					change
+						? cn(
+								chipLook('tag', null),
+								'font-medium',
+								TONE_FILL[change === 'added' ? 'green' : 'red']
+							)
+						: chipLook(closed ? 'closed' : topic ? 'topic' : group ? 'group' : 'tag', tag.color),
+					size === 'sm' ? 'h-6 px-2 text-xs' : 'h-8 pl-3 text-sm',
+					size === 'md' && (onremove ? 'pr-1' : 'pr-3')
+				)}
+				{style}
+				data-color={tag.color ?? undefined}
+				data-closed={closed || undefined}
 			>
-				<X class="size-3.5" aria-hidden="true" />
-			</button>
-		{/if}
-	</span>
+				{#if tag.icon}
+					<LucideIcon name={tag.icon} class={size === 'sm' ? 'size-3' : 'size-3.5'} />
+				{/if}
+				{#if onpick}
+					<button
+						type="button"
+						class={cn(
+							'min-w-0 truncate rounded-full hover:underline',
+							size === 'sm' ? 'max-sm:-my-3.5 max-sm:py-3.5' : 'max-sm:-my-3 max-sm:py-3'
+						)}
+						aria-label={pickLabel}
+						aria-haspopup="dialog"
+						aria-expanded={expanded}
+						onclick={onpick}
+					>
+						{tag.name}
+					</button>
+				{:else if interactive && nested}
+					<Popover.Root>
+						<Popover.Trigger
+							class={cn(
+								'min-w-0 truncate hover:underline',
+								'rounded-full',
+								size === 'sm' ? 'max-sm:-my-3.5 max-sm:py-3.5' : 'max-sm:-my-3 max-sm:py-3'
+							)}
+							aria-label={path}
+						>
+							{tag.name}
+						</Popover.Trigger>
+						<Popover.Content class="w-auto max-w-72 px-3 py-2 text-sm" side="top">
+							{path}
+						</Popover.Content>
+					</Popover.Root>
+				{:else}
+					<span class={cn('min-w-0 truncate', change === 'removed' && 'line-through')}>
+						{#if name}{@render name()}{:else}{tag.name}{/if}
+					</span>
+				{/if}
+				{#if onremove}
+					<button
+						type="button"
+						class={onpick || (interactive && nested) ? CHIP_REMOVE : CHIP_REMOVE_BESIDE_TEXT}
+						aria-label={removeLabel}
+						onclick={onremove}
+					>
+						<X class="size-3.5" aria-hidden="true" />
+					</button>
+				{/if}
+			</span>
+		{/snippet}
+	</Tip>
 {/if}

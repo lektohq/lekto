@@ -9,6 +9,7 @@ import MasterDataList from './MasterDataList.svelte';
 import { session } from '#lib/session.svelte.ts';
 import { fakeApi, masterData, problem } from '#lib/testing/api.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { tooltipOf } from '#lib/testing/tooltip.ts';
 import WithDialogs from '#lib/testing/WithDialogs.svelte';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
 import { goto } from '$app/navigation';
@@ -237,9 +238,8 @@ describe('MasterDataList', () => {
 			required: m.master_required_count({ count: 1 })
 		});
 		expect(within(row).getByText(fieldsText)).toBeTruthy();
-		expect(within(row).getByText(m.master_title_pattern()).getAttribute('title')).toBe(
-			'Rechnung {{ contact.name }}'
-		);
+		const pattern = within(row).getByText(m.master_title_pattern());
+		expect(await tooltipOf(userEvent.setup(), pattern)).toBe('Rechnung {{ contact.name }}');
 		expect(within(row).getByText(m.master_relation_target())).toBeTruthy();
 		// Round as a contact's avatar, the shapes of every type where it has no icon.
 		expect(row.querySelector('[data-type-avatar]')?.className).toContain('rounded-full');

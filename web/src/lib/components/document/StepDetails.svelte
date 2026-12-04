@@ -23,6 +23,8 @@
 <script lang="ts">
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import BeamTitle from '#lib/components/BeamTitle.svelte';
+	import CutText from '#lib/components/CutText.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 	import SeparationDetails from '#lib/components/document/SeparationDetails.svelte';
 	import { separationOf } from '#lib/separation.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
@@ -177,25 +179,37 @@
 				<ol class="flex items-end gap-2 overflow-x-auto pb-1">
 					{#each bars as page (page.page)}
 						{@const weak = poor.includes(page.page)}
-						<li class="flex w-14 shrink-0 flex-col items-center gap-1" title={page.text}>
-							<span
-								class="flex h-14 w-full items-end overflow-hidden rounded-md bg-muted"
-								aria-hidden="true"
-							>
-								<span
-									class={cn('w-full', weak ? LANE_MARK.yellow : 'bg-primary')}
-									style:height={unsureHeight(page.unsure)}
-								></span>
-							</span>
-							<span class="text-xs font-medium tabular-nums" aria-hidden="true">{page.label}</span>
-							<span class="text-micro whitespace-nowrap text-muted-foreground" aria-hidden="true">
-								{m.details_page_short({ page: String(page.page) })}
-							</span>
-							<span class="text-micro whitespace-nowrap text-muted-foreground" aria-hidden="true">
-								{m.details_page_words({ words: formatNumber(page.words) })}
-							</span>
-							<span class="sr-only">{page.text}{weak ? ` (${m.details_poor()})` : ''}</span>
-						</li>
+						<Tip text={page.text}>
+							{#snippet children(props)}
+								<li {...props} class="flex w-14 shrink-0 flex-col items-center gap-1">
+									<span
+										class="flex h-14 w-full items-end overflow-hidden rounded-md bg-muted"
+										aria-hidden="true"
+									>
+										<span
+											class={cn('w-full', weak ? LANE_MARK.yellow : 'bg-primary')}
+											style:height={unsureHeight(page.unsure)}
+										></span>
+									</span>
+									<span class="text-xs font-medium tabular-nums" aria-hidden="true">
+										{page.label}
+									</span>
+									<span
+										class="text-micro whitespace-nowrap text-muted-foreground"
+										aria-hidden="true"
+									>
+										{m.details_page_short({ page: String(page.page) })}
+									</span>
+									<span
+										class="text-micro whitespace-nowrap text-muted-foreground"
+										aria-hidden="true"
+									>
+										{m.details_page_words({ words: formatNumber(page.words) })}
+									</span>
+									<span class="sr-only">{page.text}{weak ? ` (${m.details_poor()})` : ''}</span>
+								</li>
+							{/snippet}
+						</Tip>
 					{/each}
 				</ol>
 				{#if poor.length > 0}
@@ -256,22 +270,31 @@
 							page: String(index + 1),
 							count: formatNumber(amount)
 						})}
-						<li class="flex w-14 shrink-0 flex-col items-center gap-1" title={label}>
-							<span
-								class="flex h-12 w-full items-end overflow-hidden rounded-md bg-muted"
-								aria-hidden="true"
-							>
-								<span class="w-full bg-primary" style:height="{Math.max(4, (amount / most) * 100)}%"
-								></span>
-							</span>
-							<span class="text-xs font-medium tabular-nums" aria-hidden="true">
-								{formatNumber(amount)}
-							</span>
-							<span class="text-micro whitespace-nowrap text-muted-foreground" aria-hidden="true">
-								{m.details_page_short({ page: String(index + 1) })}
-							</span>
-							<span class="sr-only">{label}</span>
-						</li>
+						<Tip text={label}>
+							{#snippet children(props)}
+								<li {...props} class="flex w-14 shrink-0 flex-col items-center gap-1">
+									<span
+										class="flex h-12 w-full items-end overflow-hidden rounded-md bg-muted"
+										aria-hidden="true"
+									>
+										<span
+											class="w-full bg-primary"
+											style:height="{Math.max(4, (amount / most) * 100)}%"
+										></span>
+									</span>
+									<span class="text-xs font-medium tabular-nums" aria-hidden="true">
+										{formatNumber(amount)}
+									</span>
+									<span
+										class="text-micro whitespace-nowrap text-muted-foreground"
+										aria-hidden="true"
+									>
+										{m.details_page_short({ page: String(index + 1) })}
+									</span>
+									<span class="sr-only">{label}</span>
+								</li>
+							{/snippet}
+						</Tip>
 					{/each}
 				</ol>
 			</figure>
@@ -299,7 +322,7 @@
 						<ol class="flex flex-col gap-1.5">
 							{#each group.ranks as rank, index (index)}
 								<li class="grid grid-cols-[minmax(0,1fr)_5.5rem_3rem] items-center gap-2.5 text-sm">
-									<span class="truncate" title={rank.name}>{rank.name}</span>
+									<CutText text={rank.name} class="truncate" />
 									{@render bar(rank.share, group.threshold, index > 0)}
 									<span class="text-right text-xs tabular-nums">{rank.label}</span>
 								</li>
@@ -337,9 +360,7 @@
 						{:else}
 							<span class="whitespace-nowrap">{neighbour.title}</span>
 						{/if}
-						<span class="truncate text-muted-foreground" title={neighbour.about}>
-							{neighbour.about}
-						</span>
+						<CutText text={neighbour.about} class="truncate text-muted-foreground" />
 						{#if neighbour.similarity !== null && neighbour.label !== null}
 							<span class="max-@lg:hidden contents">
 								{@render bar(neighbour.similarity, null, false)}

@@ -1,17 +1,20 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { tooltipOf } from '#lib/testing/tooltip.ts';
 import TagChip from './TagChip.svelte';
 
 const tag = { id: 't1', name: 'Steuer', path: ['Finanzen', 'Steuer'], color: 'green' };
 
 describe('TagChip as a toggle', () => {
-	it('is a pressed button in its colour, ringed when chosen, its path as the title', async () => {
+	it('is a pressed button in its colour, ringed when chosen, its path as its tooltip', async () => {
 		const onclick = vi.fn();
+		const user = userEvent.setup();
 		const { rerender } = render(TagChip, { tag, pressed: false, size: 'sm', onclick });
 		const chip = screen.getByRole('button', { name: 'Steuer' });
 		expect(chip.getAttribute('aria-pressed')).toBe('false');
-		expect(chip.getAttribute('title')).toBe('Finanzen › Steuer');
+		expect(chip.hasAttribute('title')).toBe(false);
+		expect(await tooltipOf(user, chip)).toBe('Finanzen › Steuer');
 		expect(chip.className).toContain('h-6');
 		await userEvent.click(chip);
 		expect(onclick).toHaveBeenCalledOnce();
@@ -40,12 +43,23 @@ describe('TagChip that is removed (WB-09)', () => {
 	});
 });
 
+describe('TagChip as text', () => {
+	it('says its path as its tooltip, a closed one that it is closed, never as a title', async () => {
+		const user = userEvent.setup();
+		render(TagChip, { tag });
+		const chip = screen.getByText('Steuer').closest('.rounded-full') as HTMLElement;
+		expect(chip.hasAttribute('title')).toBe(false);
+		expect(chip.hasAttribute('tabindex')).toBe(false);
+		expect(await tooltipOf(user, chip)).toBe('Finanzen › Steuer');
+	});
+});
+
 describe('TagChip in its colours', () => {
 	it('draws a tag in its colour with its icon', async () => {
 		const { container } = render(TagChip, {
 			tag: { id: 'x', name: 'Health', path: ['Health'], icon: 'heart-pulse', color: 'pink' }
 		});
-		const chip = container.querySelector('[title="Health"]') as HTMLElement;
+		const chip = container.querySelector('[data-color="pink"]') as HTMLElement;
 		expect(chip.getAttribute('style')).toContain(
 			'--chip-bg: var(--tag-pink); --chip-fg: var(--tag-pink-foreground)'
 		);
@@ -76,11 +90,11 @@ describe('TagChip in its colours', () => {
 	});
 
 	it('mixes an own colour so that the writing stays readable in each theme', () => {
-		const { container } = render(TagChip, {
+		render(TagChip, {
 			tag: { id: 'x', name: 'Weiß', path: ['Weiß'], color: '#FFFFFF' },
 			topic: true
 		});
-		const chip = container.querySelector('[title="Weiß"]') as HTMLElement;
+		const chip = screen.getByText('Weiß').closest('.rounded-full') as HTMLElement;
 		expect(chip.className).toContain('chip-own');
 		expect(chip.className).toContain('rounded-full');
 		const style = chip.getAttribute('style') ?? '';
@@ -90,8 +104,8 @@ describe('TagChip in its colours', () => {
 	});
 
 	it('keeps an uncoloured tag as it was', () => {
-		const { container } = render(TagChip, { tag: { id: 'x', name: 'Plain', path: ['Plain'] } });
-		const chip = container.querySelector('[title="Plain"]') as HTMLElement;
+		render(TagChip, { tag: { id: 'x', name: 'Plain', path: ['Plain'] } });
+		const chip = screen.getByText('Plain').closest('.rounded-full') as HTMLElement;
 		expect(chip.getAttribute('style')).toBeNull();
 		expect(chip.className).toContain('bg-secondary');
 	});
