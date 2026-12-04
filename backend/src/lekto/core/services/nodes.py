@@ -60,8 +60,8 @@ class OcrNode:
     The words read, with their confidence and box, are kept beside the archive (`reading_key`,
     gone when no page was recognised), for the same nodes.
 
-    Tesseract reads first. The vision language model then reads in its place (`read_by_model`,
-    Tobi, 04.12.2026, `.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`):
+    Tesseract reads first. The vision language model then reads in its place (`_why`, Tobi,
+    04.12.2026, `.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`):
 
     - every page, text of its own or not, in a run a person asked for it
       (`Processing.vision`); without a model configured the node fails, and so it does when
@@ -303,10 +303,10 @@ def _mail_renderer(renderer: MailRenderer | None) -> MailRenderer:
 
 def read_by(
     vision: VisionReading,
-    why: ReasonCode = ReasonCode.VISION_READ,
-    first: OcrResult | None = None,
-    readings: Sequence[PageReading] = (),
-    poor_reading: float | None = None,
+    why: ReasonCode,
+    first: OcrResult | None,
+    readings: Sequence[PageReading],
+    poor_reading: float | None,
 ) -> Reason:
     """Which model read the pages, and why (`why`, `OcrNode._why`): `first` and `poor_reading`
     tell the pages Tesseract read poorly, `readings` those the model read."""
