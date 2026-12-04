@@ -114,6 +114,12 @@ Run all five checks before every commit; with changes in `web/` also the web UI'
 changes in `migration/` its checks, with changes to YAML files yamllint, with changes in `docs/`,
 `docs-site/` or `zensical.toml` the strict build of the documentation site.
 
+A change that touches no code needs no tests, type check or build (Tobi, 04.12.2026: no code
+changed, no code tested): Markdown alone (a README, `web/DESIGN.md`, this file) needs no check,
+docstrings and comments alone only the linter and the formatter of their project
+(`uv run ruff check . && uv run ruff format --check .`, `pnpm lint && pnpm format:check`). The
+strict build of the documentation site stays for what it publishes.
+
 ## Architecture rules
 
 - `core` is plain Python: no framework imports (no FastAPI, SQLAlchemy, Pydantic settings, structlog,
