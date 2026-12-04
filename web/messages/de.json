@@ -729,6 +729,7 @@
 	"facet_year_count": "{year}: {count}",
 	"facet_earlier": "Früher, {from} bis {to}",
 	"facet_earlier_count": "Früher, {from} bis {to}: {count}",
+	"facet_earlier_mark": "Früher",
 	"facet_period_from": "Von",
 	"facet_period_to": "Bis",
 	"facet_undated": "Ohne Dokumentdatum: {count}",

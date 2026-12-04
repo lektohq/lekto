@@ -222,6 +222,9 @@
 	// The gap after "Früher" on the track: its own column and one more gap between columns
 	// (`gap-0.5`).
 	const lead = $derived(earlier ? APART + 2 : 0);
+	// Where the axis begins, from the left edge: the column of "Früher", its gap and the gaps
+	// between the columns (`gap-0.5`).
+	const reach = $derived(`calc((100% - ${APART}px) / ${places.length} + ${lead}px)`);
 	// A handle stands under the middle of its place's bar.
 	function at(place: number) {
 		const index = place - places[0];
@@ -296,9 +299,8 @@
 				: handles.to;
 		if (from !== handles.from || to !== handles.to) settle(from, to);
 	}
-	// The years the axis names: its ends, from nine years on also the one in the middle (on a
-	// shorter axis the ends let one count, and the middle of an even number of bars stands
-	// between two of them); a single year once, under its bar.
+	// The years the axis names: its ends, from nine years on also the one in the middle, under
+	// its bar (on a shorter axis the ends let one count); a single year once, under its bar.
 	const marks = $derived(
 		axis.length <= 1
 			? axis
@@ -440,18 +442,38 @@
 					{/each}
 				</div>
 			{/if}
-			<!-- The marks name years of the axis, not under "Früher". -->
+			<!-- The marks: the word "Früher" under its bar (a phone shows no tooltip), then the
+			     first year at the start of the axis, moved on where the word is wider than that bar
+			     and the gap after it, so that the two never touch; the middle year under its bar,
+			     the last at the end; a single year under its bar. -->
 			<div
 				class="grid gap-0.5 text-xs text-muted-foreground tabular-nums"
 				style:grid-template-columns={columns}
 				aria-hidden="true"
 			>
-				<div
-					class={['flex', marks.length > 1 ? 'justify-between' : 'justify-center']}
-					style:grid-column={`${earlier ? 3 : 1} / -1`}
-				>
-					{#each marks as mark (mark)}<span>{mark}</span>{/each}
-				</div>
+				{#if earlier || marks.length > 1}
+					<div class="col-span-full row-start-1 flex">
+						{#if earlier}
+							<span class="shrink-0 pr-1.5 whitespace-nowrap" style:min-width={reach}>
+								{m.facet_earlier_mark()}
+							</span>
+						{/if}
+						{#if marks.length > 1}<span>{marks[0]}</span>{/if}
+					</div>
+				{/if}
+				{#each marks.length > 1 ? marks.slice(1) : marks as mark (mark)}
+					<span
+						class={[
+							'row-start-1',
+							marks.length > 1 && mark === axis[axis.length - 1]
+								? 'justify-self-end'
+								: 'justify-self-center'
+						]}
+						style:grid-column={String(axis.indexOf(mark) + (earlier ? 3 : 1))}
+					>
+						{mark}
+					</span>
+				{/each}
 			</div>
 		</div>
 		{#if months.length > 0}

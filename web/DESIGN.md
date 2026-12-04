@@ -1042,11 +1042,14 @@ filters' sheet.
   "Früher" stands chosen while the chosen years reach into its years (an old address too), and
   a tap on a year then chooses that year alone. The keyboard reaches one bar and steps with the
   arrows, "Früher" first. Below the axis its first and last year, from nine years on also the
-  middle one (on a shorter axis the ends let one count), none under "Früher"; a year's name and
-  count as its tooltip. A chosen year shows its months as bars; under all "Ohne Dokumentdatum:
-  N". On a phone two handles (`slider`, 44 px, arrows and Home/End) choose the years, "Früher"
-  among them (a start on it from the oldest year, an end on it up to the year before the axis);
-  at both ends every year counts, the undated ones too.
+  middle one under its bar (on a shorter axis the ends let one count); under the bar "Früher"
+  the word "Früher", on a desktop and on a phone, before the first year, which moves on where
+  the word is wider than that bar and the gap after it, so that the two never touch (Tobi,
+  04.12.2026: a phone shows no tooltip, and the small bar stood there without a name); a year's
+  name and count as its tooltip. A chosen year shows its months as bars; under all "Ohne
+  Dokumentdatum: N". On a phone two handles (`slider`, 44 px, arrows and Home/End) choose the
+  years, "Früher" among them (a start on it from the oldest year, an end on it up to the year
+  before the axis); at both ends every year counts, the undated ones too.
 - **A row for each kind** there is something of, divided by lines: Kontakt (groups and
   contacts), Dokumenttyp (groups and types), Thema, Tags, Weitere (spaces, a field with a value
   or with its value in a period, facts). The name (`text-sm font-medium`, one width so that the values line up), what is chosen

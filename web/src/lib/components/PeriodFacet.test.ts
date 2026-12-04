@@ -167,6 +167,24 @@ describe('the bar "Früher" before a long gap (WF-04)', () => {
 		expect(bar()).toContain('height: 2px');
 	});
 
+	it('stands named under its bar, before the first year, on a desktop and on a phone', () => {
+		for (const onPhone of [false, true]) {
+			phone.override(onPhone);
+			const view = facet(ARCHIVE);
+			const word = screen.getByText(m.facet_earlier_mark());
+			// The first year of the axis follows the word in its row, so that a word wider than
+			// its bar and the gap after it moves the year on instead of standing over it.
+			expect(word.nextElementSibling?.textContent).toBe(String(now - 20));
+			expect(word.getAttribute('style')).toContain('min-width');
+			view.unmount();
+			// Without the bar no word, and the first year at the start.
+			const none = facet(upToNow(now - 9));
+			expect(screen.queryByText(m.facet_earlier_mark())).toBeNull();
+			expect(screen.getByText(String(now - 9))).toBeTruthy();
+			none.unmount();
+		}
+	});
+
 	it('chooses its years with a tap, lets them go with a second, a year alone after it', async () => {
 		const user = userEvent.setup();
 		const first = facet(ARCHIVE);
