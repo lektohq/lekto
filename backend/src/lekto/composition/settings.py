@@ -278,6 +278,8 @@ class Settings(BaseSettings):
     llm_input_budget: Annotated[int, Field(ge=1000, le=1_000_000)] = 12_000
     # Tags listed in a prompt; with more, those named in the text come first.
     llm_max_tags: Annotated[int, Field(ge=1, le=10_000)] = 200
+    # Images of the document's first pages that go with its text to the model; 0: none.
+    llm_page_images: Annotated[int, Field(ge=0, le=10)] = 0
     embedding_base_url: AnyHttpUrl | None = None
     embedding_model: str | None = None
     embedding_api_key: SecretStr | None = None

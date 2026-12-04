@@ -26,6 +26,9 @@ from lekto.core.domain.validation import one_line
 EXTRACT_PROMPT = "extract-6"
 PROPOSE_PROMPT = "propose-7"
 FACTS_PROMPT = "facts-3"
+IMAGES_PROMPT = "images-1"
+"""The version of the rule on page images (`IMAGES_RULE`), apart from the prompts it goes with:
+without images the requests stay as they were."""
 PROPOSE_SCHEMA = "proposal"
 EXTRACT_SCHEMA = "fields"
 FACTS_SCHEMA: Final = "facts"  # a literal for the API's `ModelCallOut.request`
@@ -120,6 +123,23 @@ Rules:
 {_COMMON_RULES}"""
 """The system prompt of every call: the same for all, so that they share their beginning; what a
 call wants stands in its task, after the document."""
+
+IMAGES_RULE = """\
+Images of the document's first pages follow its text. Use them for what the text does not \
+show, such as a sender only its logo names or a box that is ticked. Evidence and labels are \
+copied from the text alone: a value only an image shows has evidence null."""
+"""What the system prompt says of page images (`LEKTO_LLM_PAGE_IMAGES`; Tobi, 04.12.2026,
+`.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`): a value only an image shows
+helps, but has no quote, so it makes nothing green alone."""
+
+SYSTEM_WITH_IMAGES = f"{SYSTEM}\n- {IMAGES_RULE}"
+"""The system prompt of every call where page images go with the document (`IMAGES_PROMPT`)."""
+
+
+def system_prompt(*, images: bool) -> str:
+    """The system prompt of a call, with the rule on page images where they go with it."""
+    return SYSTEM_WITH_IMAGES if images else SYSTEM
+
 
 PARTS_HEADING = "What each part of the answer is:"
 """Opens the rules of the answer's parts at the end of a task."""

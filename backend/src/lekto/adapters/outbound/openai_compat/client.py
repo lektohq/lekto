@@ -8,7 +8,15 @@ base URL includes the version path; `/chat/completions` and `/embeddings` are ap
 - `timeout` limits a whole request, from sending to the last byte of the answer.
 - Messages in a fixed form (the port): `messages[0]` the system prompt, `messages[1]` the
   document, `messages[2]` the task, as the person's (`user`); after an answer that did not fit,
-  the note to answer again last. No cache marks: a proxy sets them (LiteLLM's
+  the note to answer again last. Page images go in the document's message after its text, as
+  parts of it (`image_url` with a data URL); without them the message is its text alone, as
+  before.
+- An endpoint whose model takes no images answers a request with them with an error that names
+  them, each provider in its own words (`_REFUSES_IMAGES`): OpenAI "image_url is only supported
+  by certain models", Groq "messages.1.content … must be a string", vLLM "is not a multimodal
+  model", llama.cpp "image input is not supported" (load an `mmproj`), Ollama "does not support
+  images" or "missing data required for image input". It raises ImagesRefusedError, so that
+  the core asks again without them. No cache marks: a proxy sets them (LiteLLM's
   `cache_control_injection_points` by role or index), Ollama and Groq cache a shared beginning
   themselves.
 - Structured output: `response_format` `json_schema` (strict) by default; `json_object` for
@@ -22,8 +30,10 @@ base URL includes the version path; `/chat/completions` and `/embeddings` are ap
 """
 
 import asyncio
+import base64
 import json
 import logging
+import re
 from collections.abc import Sequence
 from typing import Any, Literal
 
@@ -38,9 +48,9 @@ from lekto.adapters.outbound.http_client.openai import (
     embeddings_url,
     response_object,
 )
-from lekto.core.domain.errors import EmbeddingsError, LanguageModelError
+from lekto.core.domain.errors import EmbeddingsError, ImagesRefusedError, LanguageModelError
 from lekto.core.ports.embeddings import EmbeddingResult, Embeddings
-from lekto.core.ports.llm import LanguageModel, StructuredAnswer, StructuredRequest
+from lekto.core.ports.llm import LanguageModel, PageImage, StructuredAnswer, StructuredRequest
 
 log = logging.getLogger(__name__)
 
@@ -48,6 +58,12 @@ type ResponseFormat = Literal["json_schema", "json_object"]
 
 SCHEMA_MESSAGE = "The answer is one JSON object with this JSON Schema:\n"
 """Before the schema, in a message of its own, where the endpoint only promises JSON."""
+
+_REFUSES_IMAGES = re.compile(
+    r"^HTTP [45]\d\d: .*(image|vision|multimodal|multi-modal|mmproj|must be a string)",
+    re.IGNORECASE | re.DOTALL,
+)
+"""An error answer to a request with images that names them (module docstring)."""
 
 
 class OpenAiCompatLanguageModel(LanguageModel):
@@ -95,7 +111,12 @@ class OpenAiCompatLanguageModel(LanguageModel):
             body["temperature"] = self._temperature
         if self._seed is not None:
             body["seed"] = self._seed
-        data = await self._client.post(body)
+        try:
+            data = await self._client.post(body)
+        except LanguageModelError as error:
+            if request.images and _REFUSES_IMAGES.match(str(error)):
+                raise ImagesRefusedError(str(error)) from None
+            raise
         try:
             content = answer_content(data)
         except ProtocolError:
@@ -109,10 +130,19 @@ class OpenAiCompatLanguageModel(LanguageModel):
             usage=usage,
         )
 
-    def _messages(self, request: StructuredRequest) -> list[dict[str, str]]:
-        messages = [
+    def _messages(self, request: StructuredRequest) -> list[dict[str, Any]]:
+        document: str | list[dict[str, Any]] = request.document
+        if request.images:
+            document = [
+                {"type": "text", "text": request.document},
+                *(
+                    {"type": "image_url", "image_url": {"url": _data_url(image)}}
+                    for image in request.images
+                ),
+            ]
+        messages: list[dict[str, Any]] = [
             {"role": "system", "content": request.system},
-            {"role": "user", "content": request.document},
+            {"role": "user", "content": document},
             {"role": "user", "content": request.task},
         ]
         if self._format == "json_object":
@@ -207,6 +237,10 @@ class _Client:
             return response_object(response)
         except ProtocolError as problem:
             raise self._error(str(problem)) from None
+
+
+def _data_url(image: PageImage) -> str:
+    return f"data:{image.media_type};base64,{base64.b64encode(image.data).decode('ascii')}"
 
 
 def _optional_text(value: object) -> str | None:

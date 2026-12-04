@@ -15,6 +15,7 @@ from lekto.core.domain.json_value import (
     JsonObject,
     JsonValue,
     as_int,
+    as_list,
     as_object,
     loads,
     objects_in,
@@ -59,6 +60,27 @@ def answer_json(content: str) -> AnswerJson | None:
 
 
 @dataclass(frozen=True, kw_only=True)
+class SentImage:
+    """A page image that went with a call (`LEKTO_LLM_PAGE_IMAGES`): its page and its size in
+    pixels, not its content."""
+
+    page: int
+    width: int
+    height: int
+
+    def to_json(self) -> JsonObject:
+        return {"page": self.page, "width": self.width, "height": self.height}
+
+    @classmethod
+    def from_json(cls, data: JsonValue) -> SentImage:
+        found = as_object(data) or {}
+        page, width, height = (as_int(found.get(key)) for key in ("page", "width", "height"))
+        if page is None or width is None or height is None:
+            raise ValidationError(f"invalid image {data!r}")
+        return cls(page=page, width=width, height=height)
+
+
+@dataclass(frozen=True, kw_only=True)
 class ModelCall:
     """One request and its answer: `answer` is the model's text as it came, `usage` the
     endpoint's usage report (empty if it sent none). A call of the signal or the fields node
@@ -66,7 +88,8 @@ class ModelCall:
     once more after an unfit answer, the note to answer again (`retry`); a call of one message
     has it as `user`: a page the VLM read, the context a webhook got for a model call, a call
     before `propose-6`. `request`: a node's further request about the document (`facts`), so
-    a reader tells it from another attempt of the first; empty for the first."""
+    a reader tells it from another attempt of the first; empty for the first. `images`: the page
+    images that went in the document's message after its text."""
 
     system: str
     answer: str
@@ -77,6 +100,7 @@ class ModelCall:
     task: str = ""
     retry: str | None = None
     request: str = ""
+    images: tuple[SentImage, ...] = ()
 
     def read_part(self) -> tuple[int, int] | None:
         """Where the part of the answer Lekto read stands, if it read a part (`answer_json`,
@@ -99,6 +123,8 @@ class ModelCall:
             )
             if value
         }
+        if self.images:
+            sent["images"] = [image.to_json() for image in self.images]
         return {
             "system": self.system,
             **sent,
@@ -112,6 +138,7 @@ class ModelCall:
         if not isinstance(data, dict):
             raise ValidationError(f"invalid model call {data!r}")
         retry = data.get("retry")
+        images = data.get("images")
         return cls(
             system=str(data.get("system", "")),
             user=str(data.get("user", "")),
@@ -119,6 +146,7 @@ class ModelCall:
             task=str(data.get("task", "")),
             retry=retry if isinstance(retry, str) and retry else None,
             request=str(data.get("request", "")),
+            images=tuple(SentImage.from_json(image) for image in as_list(images)),
             answer=str(data.get("answer", "")),
             model=str(data.get("model", "")),
             usage=as_object(data.get("usage")) or {},

@@ -37,6 +37,7 @@ from lekto.core.domain.classification import (
 from lekto.core.domain.document_facts import MODEL_HOLDER_KINDS, ReadFact
 from lekto.core.domain.documents import UNSET, Document, DocumentChanges, Unset
 from lekto.core.domain.errors import (
+    ImagesRefusedError,
     LanguageModelError,
     NotFoundError,
     UnprocessableDocumentError,
@@ -50,7 +51,7 @@ from lekto.core.domain.evidence import (
     read_period,
     truth_value,
 )
-from lekto.core.domain.exchanges import ModelCall, tokens_of
+from lekto.core.domain.exchanges import ModelCall, SentImage, tokens_of
 from lekto.core.domain.facts import Strength
 from lekto.core.domain.fields import (
     FieldDefinition,
@@ -109,9 +110,16 @@ from lekto.core.domain.verdict import (
     recipient_persons,
 )
 from lekto.core.ports.clock import Clock
-from lekto.core.ports.llm import LanguageModel, StructuredAnswer, StructuredRequest
+from lekto.core.ports.llm import (
+    MODEL_IMAGE_PIXELS,
+    LanguageModel,
+    PageImage,
+    StructuredAnswer,
+    StructuredRequest,
+)
 from lekto.core.ports.locator import TextLocator
 from lekto.core.ports.object_store import ObjectStore
+from lekto.core.ports.pages import PageRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._rejudge import rejudged
 from lekto.core.services._spaces import SpaceCandidates, space_candidates
@@ -151,9 +159,9 @@ from lekto.core.services.classification.prompts import (
     FACT_ROLES,
     FACTS_PROMPT,
     FACTS_SCHEMA,
+    IMAGES_PROMPT,
     PROPOSE_PROMPT,
     PROPOSE_SCHEMA,
-    SYSTEM,
     Listed,
     document_marker,
     document_message,
@@ -161,6 +169,7 @@ from lekto.core.services.classification.prompts import (
     facts_task,
     propose_task,
     retry_note,
+    system_prompt,
 )
 from lekto.core.services.classification.signals import (
     ABSTAINED,
@@ -181,6 +190,7 @@ from lekto.core.services.objects import (
     archive_key,
     load_layout,
     load_text,
+    page_key,
     reading_key,
     text_key,
 )
@@ -223,9 +233,10 @@ class ClassificationPolicy:
     the share of unsure (content) words from which a value's place counts as poorly read
     (`Surroundings.poor`, `PageReading.poor`). `naming_language`: the English name of the
     language a new document type is named in when none is listed (`prompts.propose_rules`),
-    that of `LEKTO_TEMPLATE_LOCALE`. All but `max_contacts` are configuration: the
-    composition sets them from the settings, whose defaults are the one source. How well a
-    name must match is the judge's (`verdict.Thresholds`)."""
+    that of `LEKTO_TEMPLATE_LOCALE`. `page_images`: of how many of the document's first pages
+    the images go with its text (`LEKTO_LLM_PAGE_IMAGES`). All but `max_contacts` are
+    configuration: the composition sets them from the settings, whose defaults are the one
+    source. How well a name must match is the judge's (`verdict.Thresholds`)."""
 
     input_budget: int
     max_tags: int
@@ -233,6 +244,44 @@ class ClassificationPolicy:
     default_currency: str
     poor_reading: float
     naming_language: str
+    page_images: int = 0
+
+
+IMAGES = "images"
+"""The input key of the page images a node's requests carry: the version of their rule and each
+image's page and size."""
+IMAGES_REFUSED = "images_refused"
+"""The output key of why the endpoint refused the page images; the requests went without."""
+
+
+@dataclass
+class _Images:
+    """The page images a node's requests carry, the same in each (they share their beginning);
+    once the endpoint refused them (`refused`, its error), none in the node's further ones."""
+
+    images: tuple[PageImage, ...] = ()
+    refused: str | None = None
+
+    def logged(self) -> JsonObject:
+        """What the input of the node says of them; nothing without images."""
+        if not self.images:
+            return {}
+        pages: list[JsonValue] = [_sent(image).to_json() for image in self.images]
+        return {IMAGES: {"prompt": IMAGES_PROMPT, "pages": pages}}
+
+    def told(self, result: NodeResult) -> NodeResult:
+        """`result` with why the requests went without images, if the endpoint refused them."""
+        if self.refused is None:
+            return result
+        return replace(
+            result,
+            reasons=(*result.reasons, because(ReasonCode.PAGE_IMAGES_REFUSED, detail=self.refused)),
+            output=result.output | {IMAGES_REFUSED: self.refused},
+        )
+
+
+def _sent(image: PageImage) -> SentImage:
+    return SentImage(page=image.page, width=image.width, height=image.height)
 
 
 class _UnfitAnswerError(Exception):
@@ -278,7 +327,8 @@ async def _locate_quotes(
 
 class _ModelStep:
     """A node that asks the language model (`_ask`); without one (None) the node decides what
-    it does."""
+    it does. `pages` makes the images of the document's first pages that go with its text
+    (`ClassificationPolicy.page_images`); without it none go."""
 
     def __init__(
         self,
@@ -287,12 +337,55 @@ class _ModelStep:
         model: LanguageModel | None,
         clock: Clock,
         policy: ClassificationPolicy,
+        pages: PageRenderer | None = None,
     ) -> None:
         self._uow = uow
         self._store = store
         self._model = model
         self._clock = clock
         self._policy = policy
+        self._pages = pages
+
+    async def _page_images(self, document: Document) -> _Images:
+        """The images of the document's first pages as they go to the model; none before the
+        pages node rendered them. A page image that cannot be had ends them with a warning:
+        the requests go with those before it."""
+        count = min(self._policy.page_images, document.page_count or 0)
+        images: list[PageImage] = []
+        for number in range(1, count + 1 if self._pages is not None else 1):
+            assert self._pages is not None
+            try:
+                image = await self._store.get(page_key(document.id, number))
+                images.append(
+                    await self._pages.model_image(image, page=number, max_pixels=MODEL_IMAGE_PIXELS)
+                )
+            except (NotFoundError, UnprocessableDocumentError) as error:
+                log.warning(
+                    "the image of page %d does not go to the model: %s",
+                    number,
+                    error,
+                    extra={"document_id": str(document.id)},
+                )
+                break
+        return _Images(tuple(images))
+
+    async def _complete(
+        self, request: StructuredRequest, images: _Images
+    ) -> tuple[StructuredRequest, StructuredAnswer]:
+        """The request as sent, with the page images and their rule, and the model's answer;
+        where the endpoint refuses the images, the same request without them (once for the
+        node: `images` forgets them)."""
+        assert self._model is not None
+        sent = replace(
+            request, system=system_prompt(images=bool(images.images)), images=images.images
+        )
+        try:
+            return sent, await self._model.complete(sent)
+        except ImagesRefusedError as error:
+            log.warning("the endpoint refused the page images: %s", error)
+            images.images, images.refused = (), str(error)
+        sent = replace(request, system=system_prompt(images=False), images=())
+        return sent, await self._model.complete(sent)
 
     async def _ask[T](
         self,
@@ -306,13 +399,16 @@ class _ModelStep:
         *,
         calls: list[ModelCall] | None = None,
         request: str = "",
+        images: _Images | None = None,
     ) -> tuple[T, list[StructuredAnswer]]:
         """The parsed answer and all answers; once more after an unfit one, with the note what
         was wrong after the task (the call begins as the first did). What was sent and received
         is kept beside the document (`exchanges_key`), also when the node fails; `calls`: those
         of the node's run before, kept with these, and `request` names this further request
-        about the document (`ModelCall.request`)."""
+        about the document (`ModelCall.request`). `images`: the page images that go with the
+        document's text (`_page_images`)."""
         assert self._model is not None
+        pictures = images if images is not None else _Images()
         answers: list[StructuredAnswer] = []
         kept: list[ModelCall] = calls if calls is not None else []
         errors: list[str] = []
@@ -320,24 +416,26 @@ class _ModelStep:
         retry: str | None = None
         try:
             for _ in range(ATTEMPTS):
-                answer = await self._model.complete(
+                asked, answer = await self._complete(
                     StructuredRequest(
-                        system=SYSTEM,
+                        system="",
                         document=text,
                         task=task,
                         schema=schema,
                         schema_name=name,
                         retry=retry,
-                    )
+                    ),
+                    pictures,
                 )
                 answers.append(answer)
                 kept.append(
                     ModelCall(
-                        system=SYSTEM,
+                        system=asked.system,
                         document=text,
                         task=task,
                         retry=retry,
                         request=request,
+                        images=tuple(_sent(image) for image in asked.images),
                         answer=answer.content,
                         model=answer.model,
                         usage=answer.usage,
@@ -419,10 +517,11 @@ class LlmSignal(_ModelStep):
         policy: ClassificationPolicy,
         *,
         desk: TaskDesk | None = None,
+        pages: PageRenderer | None = None,
     ) -> None:
         """`desk`: places the tasks of a model call a webhook takes over; without it, none
-        does (the evaluation)."""
-        super().__init__(uow, store, model, clock, policy)
+        does (the evaluation). `pages`: the page images go with the text (`_ModelStep`)."""
+        super().__init__(uow, store, model, clock, policy, pages)
         self._desk = desk
 
     async def run(self, document: Document) -> NodeResult | ExternalCall | ModelFactsResult:
@@ -479,16 +578,21 @@ class LlmSignal(_ModelStep):
             )
         offer = await self._offer(document, text)
         sent = shorten(text, self._policy.input_budget)
-        input = self._input(document, text, sent, PROPOSE_PROMPT) | {
-            "contacts": offer.contacts,
-            "contacts_listed": offer.candidates,
-            "document_types": offer.types,
-            "tags": offer.tags,
-            "tags_listed": offer.listed_tags,
-            "topics_listed": len(offer.topic_names),
-            "fields": {key: str(definition.id) for key, definition in offer.keys.items()},
-            "spaces": {key: str(space.id) for key, space in offer.spaces.items()},
-        }
+        images = await self._page_images(document)
+        input = (
+            self._input(document, text, sent, PROPOSE_PROMPT)
+            | images.logged()
+            | {
+                "contacts": offer.contacts,
+                "contacts_listed": offer.candidates,
+                "document_types": offer.types,
+                "tags": offer.tags,
+                "tags_listed": offer.listed_tags,
+                "topics_listed": len(offer.topic_names),
+                "fields": {key: str(definition.id) for key, definition in offer.keys.items()},
+                "spaces": {key: str(space.id) for key, space in offer.spaces.items()},
+            }
+        )
         try:
             calls: list[ModelCall] = []
             answer, answers = await self._ask(
@@ -508,22 +612,25 @@ class LlmSignal(_ModelStep):
                 PROPOSE_SCHEMA,
                 lambda content: parse_propose(content, list(offer.keys), list(offer.spaces)),
                 calls=calls,
+                images=images,
             )
         except _UnfitAnswerError as error:
-            return self._unfit(error, input)
+            return images.told(self._unfit(error, input))
         chosen = {key: space.id for key, space in offer.spaces.items()}
-        facts = await self._facts(document, sent, calls)
+        facts = await self._facts(document, sent, calls, images)
         output = _answered(answers, answer.raw) | facts.output
         output["tokens"] = [
             *tokens_of(item.usage for item in answers),
             *tokens_of((item.usage for item in facts.answers), request=FACTS_SCHEMA),
         ]
-        result = NodeResult(
-            outcome=Outcome.OK,
-            model_version=_model_version(answers[-1]),
-            input=input | {FACTS_INPUT: FACTS_PROMPT},
-            output=output
-            | {PROPOSAL: StoredProposal.of(answer, key_ids(offer.keys), chosen).to_json()},
+        result = images.told(
+            NodeResult(
+                outcome=Outcome.OK,
+                model_version=_model_version(answers[-1]),
+                input=input | {FACTS_INPUT: FACTS_PROMPT},
+                output=output
+                | {PROPOSAL: StoredProposal.of(answer, key_ids(offer.keys), chosen).to_json()},
+            )
         )
         made = ModelFactsResult(result, await TextFacts.read(text), facts.read, facts.told)
         if facts.outage:
@@ -607,7 +714,9 @@ class LlmSignal(_ModelStep):
             schema=schema,
         )
 
-    async def _facts(self, document: Document, sent: Shortened, calls: list[ModelCall]) -> _Facts:
+    async def _facts(
+        self, document: Document, sent: Shortened, calls: list[ModelCall], images: _Images
+    ) -> _Facts:
         """The facts with their role the model reads, and whose the IBANs the
         patterns read in the text sent are (`facts-3`): a second request on the beginning the
         first shared (system prompt and document: prompt caching). What goes wrong is in the
@@ -627,6 +736,7 @@ class LlmSignal(_ModelStep):
                 lambda content: (parse_facts(content), parse_holders(content)),
                 calls=calls,
                 request=FACTS_SCHEMA,
+                images=images,
             )
         except _UnfitAnswerError as error:
             return _Facts({FACTS_ERROR: str(error)}, error.answers)
@@ -947,10 +1057,12 @@ class FieldsNode(_ModelStep):
         *,
         locator: TextLocator | None = None,
         desk: TaskDesk | None = None,
+        pages: PageRenderer | None = None,
     ) -> None:
         """`locator`: find each quote on the pages of the archive PDF (`FieldCheck.locations`);
-        `desk`: places the tasks of a model call a webhook takes over (none without it)."""
-        super().__init__(uow, store, model, clock, policy)
+        `desk`: places the tasks of a model call a webhook takes over (none without it);
+        `pages`: the page images go with the text (`_ModelStep`)."""
+        super().__init__(uow, store, model, clock, policy, pages)
         self._locator = locator
         self._desk = desk
 
@@ -992,6 +1104,7 @@ class FieldsNode(_ModelStep):
             else None
         )
         external: str | None = None  # what answered, if a webhook did
+        images = _Images()
         if outside is not None:
 
             async def context() -> ModelCallContext:
@@ -1022,9 +1135,9 @@ class FieldsNode(_ModelStep):
         elif missing:
             keys = field_keys(missing)
             sent = shorten(text, self._policy.input_budget)
-            input |= self._input(document, text, sent, EXTRACT_PROMPT) | {
-                "fields": {key: str(definition.id) for key, definition in keys.items()},
-            }
+            images = await self._page_images(document)
+            input |= self._input(document, text, sent, EXTRACT_PROMPT) | images.logged()
+            input |= {"fields": {key: str(definition.id) for key, definition in keys.items()}}
             try:
                 proposals, answers = await self._ask(
                     document,
@@ -1038,9 +1151,10 @@ class FieldsNode(_ModelStep):
                     extract_schema(keys),
                     EXTRACT_SCHEMA,
                     lambda content: parse_extract(content, list(keys)),
+                    images=images,
                 )
             except _UnfitAnswerError as error:
-                return self._unfit(error, input)
+                return images.told(self._unfit(error, input))
             given |= {keys[key].id: value for key, value in proposals.items()}
         checks = await self._checked(document, log, definitions, given, unread, text, proposal)
         # A new version of the original keeps what a person confirmed (`_kept`); a field set by
@@ -1073,15 +1187,17 @@ class FieldsNode(_ModelStep):
             or (entries[Node.SIGNAL_LLM].result.model_version if taken_over else None)
         )
         uncertain = [check for check in all_checks if not check.ok]
-        result = NodeResult(
-            outcome=Outcome.UNCERTAIN if uncertain else Outcome.OK,
-            reasons=node_reasons(uncertain),
-            confidence=min((check.confidence for check in checks), default=1.0),
-            model_version=model_version,
-            input=input,
-            output=_answered(answers, {"fields": raw})
-            | ({"attempts": 1} if external else {})
-            | {CHECKS: checks_to_json(all_checks)},
+        result = images.told(
+            NodeResult(
+                outcome=Outcome.UNCERTAIN if uncertain else Outcome.OK,
+                reasons=node_reasons(uncertain),
+                confidence=min((check.confidence for check in checks), default=1.0),
+                model_version=model_version,
+                input=input,
+                output=_answered(answers, {"fields": raw})
+                | ({"attempts": 1} if external else {})
+                | {CHECKS: checks_to_json(all_checks)},
+            )
         )
         return MetadataResult(result, changes)
 

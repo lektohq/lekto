@@ -142,6 +142,7 @@ const exchange = {
 		{
 			system: 'You read one document.',
 			user: 'Contacts: …',
+			images: [],
 			answer: '{"contact": null}',
 			model: 'qwen3:8b',
 			usage: { prompt_tokens: 2318, completion_tokens: 184 }

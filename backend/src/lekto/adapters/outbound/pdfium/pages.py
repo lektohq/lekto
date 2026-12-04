@@ -2,6 +2,8 @@
 child (`child`), those of an image in a thread."""
 
 import asyncio
+import io
+import math
 import shutil
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -24,11 +26,14 @@ from lekto.core.domain import media_types
 from lekto.core.domain.errors import UnprocessableDocumentError
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.ports.llm import PageImage
 from lekto.core.ports.pages import PREVIEW_FILE, PageRenderer, RenderedPages
 
 DEFAULT_WIDTH = 1200
 DEFAULT_PREVIEW_WIDTH = 400
 _QUALITY = 80
+_MODEL_QUALITY = 85
+"""Of a page image as JPEG for a language model: small print stays legible."""
 PIXELS_PER_POINT = 2
 """How fine a page is rendered at most: enough for the page width of an A4 page."""
 MAX_EDGE = 10_000
@@ -80,6 +85,36 @@ class PdfiumPageRenderer(PageRenderer):
         ):
             raise RuntimeError("pages gave no usable answer")
         return RenderedPages(pages=pages, renderer=renderer)
+
+    async def model_image(self, image: bytes, *, page: int, max_pixels: int) -> PageImage:
+        return await asyncio.to_thread(model_image, image, page, max_pixels)
+
+
+def model_image(data: bytes, page: int, max_pixels: int) -> PageImage:
+    """A page image (WebP, as `render` wrote it) as a JPEG of at most `max_pixels`, in this
+    process (blocking)."""
+    try:
+        with Image.open(io.BytesIO(data), formats=["WEBP"]) as opened:
+            check_pixels(opened)
+            picture = opened.convert("RGB")
+    except (OSError, Image.DecompressionBombError) as error:
+        raise image_unreadable(error) from None
+    factor = math.sqrt(max_pixels / (picture.width * picture.height))
+    if factor < 1:
+        size = (
+            max(1, math.floor(picture.width * factor)),
+            max(1, math.floor(picture.height * factor)),
+        )
+        picture = picture.resize(size, Image.Resampling.LANCZOS)
+    buffer = io.BytesIO()
+    picture.save(buffer, "JPEG", quality=_MODEL_QUALITY)
+    return PageImage(
+        page=page,
+        data=buffer.getvalue(),
+        media_type=media_types.JPEG,
+        width=picture.width,
+        height=picture.height,
+    )
 
 
 def render_task(args: Sequence[str], _: JsonValue) -> JsonValue:

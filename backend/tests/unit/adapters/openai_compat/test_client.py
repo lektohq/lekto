@@ -2,6 +2,7 @@
 sends and how it handles errors. No network."""
 
 import asyncio
+import base64
 import hashlib
 import json
 from collections.abc import Callable
@@ -17,7 +18,8 @@ from lekto.adapters.outbound.openai_compat import (
     OpenAiCompatLanguageModel,
 )
 from lekto.adapters.outbound.openai_compat.client import SCHEMA_MESSAGE
-from lekto.core.domain.errors import EmbeddingsError, LanguageModelError
+from lekto.core.domain.errors import EmbeddingsError, ImagesRefusedError, LanguageModelError
+from lekto.core.ports.llm import PageImage
 from tests.builders import DEFAULT_SETTINGS
 from tests.contracts.language_model import REQUEST, EmbeddingsContract, LanguageModelContract
 
@@ -194,6 +196,60 @@ async def test_a_note_to_answer_again_comes_last(endpoint: SimulatedEndpoint) ->
     assert first[:3] == second[:3]  # system, document, task
     assert first[3:] == [{"role": "user", "content": again.retry}]
     assert second[4:] == [{"role": "user", "content": again.retry}]
+
+
+PAGE = PageImage(page=1, data=b"\xff\xd8\xff page", media_type="image/jpeg", width=9, height=12)
+
+
+async def test_page_images_go_after_the_document_s_text(endpoint: SimulatedEndpoint) -> None:
+    second = replace(PAGE, page=2, data=b"\xff\xd8\xff two")
+    await language_model(endpoint.transport).complete(replace(REQUEST, images=(PAGE, second)))
+
+    system, document, task = endpoint.body()["messages"]
+    assert (system["content"], task["content"]) == (REQUEST.system, REQUEST.task)
+    url = "data:image/jpeg;base64,"
+    assert document == {
+        "role": "user",
+        "content": [
+            {"type": "text", "text": REQUEST.document},
+            {"type": "image_url", "image_url": {"url": url + base64.b64encode(PAGE.data).decode()}},
+            {"type": "image_url", "image_url": {"url": url + "/9j/IHR3bw=="}},
+        ],
+    }
+
+
+# What endpoints answer when their model takes no images, as their projects report it (the
+# words change with versions; none of these was asked here).
+REFUSALS = [
+    (400, "Invalid content type. image_url is only supported by certain models."),
+    (
+        400,
+        "'messages.1' : for 'role:user' the following must be satisfied"
+        "[('messages.1.content' : value must be a string)]",
+    ),
+    (400, "Qwen3ForCausalLM is not a multimodal model"),
+    (500, "image input is not supported - hint: you may need to provide the mmproj"),
+    (400, "model does not support images"),
+    (500, "this model is missing data required for image input"),
+]
+
+
+@pytest.mark.parametrize(("status", "message"), REFUSALS)
+async def test_an_endpoint_that_takes_no_images_refuses_them(status: int, message: str) -> None:
+    transport = failing(status, error={"message": message})
+    with pytest.raises(ImagesRefusedError, match=f"HTTP {status}"):
+        await language_model(transport).complete(replace(REQUEST, images=(PAGE,)))
+    # Without images such an error is the endpoint's like any other.
+    with pytest.raises(LanguageModelError) as raised:
+        await language_model(transport).complete(REQUEST)
+    assert not isinstance(raised.value, ImagesRefusedError)
+
+
+async def test_another_error_with_images_is_no_refusal_of_them() -> None:
+    transport = failing(503, error={"message": "overloaded"})
+    with pytest.raises(LanguageModelError) as raised:
+        await language_model(transport).complete(replace(REQUEST, images=(PAGE,)))
+    assert not isinstance(raised.value, ImagesRefusedError)
 
 
 async def test_without_a_temperature_the_endpoint_chooses(endpoint: SimulatedEndpoint) -> None:

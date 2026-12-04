@@ -277,6 +277,10 @@ async def test_a_vision_model_reads_pages_when_configured(
     assert container.vision_lease(quick) is None  # no longer than the others
     slow = settings(vlm_base_url="https://chat.example/api", vlm_model="m", vlm_timeout="2400")
     assert container.node_lease(slow) == longest + WORK_LEASE_MARGIN
+    # With page images a model node may ask once more, where the endpoint refused them.
+    images = settings(llm_page_images=2)
+    once_more = longest + timedelta(minutes=5)
+    assert container.node_lease(images) == once_more + WORK_LEASE_MARGIN
     assert container.vision_lease(slow) == timedelta(minutes=70) + WORK_LEASE_MARGIN
     made = pipeline_made(monkeypatch, slow)
     assert made["vision_lease"] == timedelta(minutes=70) + WORK_LEASE_MARGIN
@@ -566,6 +570,7 @@ def test_the_policies_take_each_setting_as_set() -> None:
         events_max_attempts=3,
         llm_input_budget=9000,
         llm_max_tags=40,
+        llm_page_images=2,
         default_currency="CHF",
         poor_reading_threshold=0.2,
         template_locale="fr_CH",
@@ -595,6 +600,7 @@ def test_the_policies_take_each_setting_as_set() -> None:
     policy = container.policy_of(values)
     assert (policy.input_budget, policy.max_tags, policy.default_currency) == (9000, 40, "CHF")
     assert (policy.poor_reading, policy.naming_language) == (0.2, "French")
+    assert policy.page_images == 2
     classifier = container.classifier_policy_of(values)
     assert (classifier.min_examples, classifier.retrain_after, classifier.threshold) == (7, 9, 0.6)
     thresholds = container.thresholds_of(values)

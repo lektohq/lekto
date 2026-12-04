@@ -169,6 +169,7 @@ class ReasonCode(StrEnum):
     NO_TEXT = "no_text"
     ONLY_SEPARATOR_SHEETS = "only_separator_sheets"
     ANSWER_UNFIT = "answer_unfit"
+    PAGE_IMAGES_REFUSED = "page_images_refused"
     NOTHING_RECOGNISED = "nothing_recognised"
     MASTER_DATA_CHANGED = "master_data_changed"
     METADATA_UNFIT = "metadata_unfit"
@@ -699,6 +700,9 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.NO_TEXT: "no text recognised: the pages are blank or hold only pictures",
     ReasonCode.ONLY_SEPARATOR_SHEETS: "every page is a separator sheet: nothing was split",
     ReasonCode.ANSWER_UNFIT: "the model's answer does not fit the schema: {detail}",
+    ReasonCode.PAGE_IMAGES_REFUSED: (
+        "the endpoint took no page images ({detail}): the model was asked without them"
+    ),
     ReasonCode.NOTHING_RECOGNISED: "nothing recognised: no contact, document type or date",
     ReasonCode.MASTER_DATA_CHANGED: (
         "the master data changed during the node; nothing was applied ({detail})"

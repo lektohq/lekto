@@ -3,6 +3,7 @@
 import json
 import tempfile
 from collections.abc import AsyncIterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -13,7 +14,7 @@ from lekto.adapters.inbound.rest.schemas.documents import UploadFields
 from lekto.composition.settings import Settings
 from lekto.core.domain.documents import Sha256
 from lekto.core.domain.errors import UnprocessableDocumentError
-from lekto.core.domain.exchanges import ModelCall, RunExchange, exchanges_to_json
+from lekto.core.domain.exchanges import ModelCall, RunExchange, SentImage, exchanges_to_json
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.rights import Actor
@@ -384,7 +385,8 @@ async def test_the_model_exchanges_are_listed_per_run(api: Api) -> None:
     assert (listed.status_code, listed.json()) == (200, [])
     id = DocumentId(UUID(url.rsplit("/", 1)[-1]))
     call = ModelCall(system="s", user="u", answer="{}", model="m", usage={"total_tokens": 9})
-    runs = [RunExchange(run=1, calls=(call,))]
+    pictured = replace(call, images=(SentImage(page=1, width=900, height=1273),))
+    runs = [RunExchange(run=1, calls=(call, pictured))]
     await api.container.object_store.put(
         exchanges_key(id, Node.SIGNAL_LLM),
         json.dumps(exchanges_to_json(runs)).encode(),
@@ -402,11 +404,13 @@ async def test_the_model_exchanges_are_listed_per_run(api: Api) -> None:
                     "task": "",
                     "retry": None,
                     "request": "",
+                    "images": images,
                     "answer": "{}",
                     "read": None,
                     "model": "m",
                     "usage": {"total_tokens": 9},
                 }
+                for images in ([], [{"page": 1, "width": 900, "height": 1273}])
             ],
         }
     ]

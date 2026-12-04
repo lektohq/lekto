@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
+import { formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import PromptDialog from './PromptDialog.svelte';
 
@@ -11,6 +12,7 @@ const call = (system: string): Call =>
 	({
 		system,
 		user: 'the text',
+		images: [],
 		answer: '{}',
 		model: 'qwen3:8b',
 		usage: { prompt_tokens: 12, completion_tokens: 3 }
@@ -94,6 +96,7 @@ describe('PromptDialog', () => {
 			document: 'D'.repeat(60),
 			task: 'T'.repeat(30),
 			retry: null,
+			images: [],
 			answer: '{}',
 			model: 'm',
 			usage: { prompt_tokens: 100, completion_tokens: 3 }
@@ -114,5 +117,34 @@ describe('PromptDialog', () => {
 		);
 		await user.click(await screen.findByRole('button', { name: m.prompt_retry() }));
 		expect(screen.getByText('not JSON')).toBeTruthy();
+	});
+
+	it('names the page images that went after the text, and splits no tokens', async () => {
+		const user = userEvent.setup();
+		const sent = {
+			system: 'S'.repeat(10),
+			user: '',
+			document: 'D'.repeat(60),
+			task: 'T'.repeat(30),
+			retry: null,
+			images: [
+				{ page: 1, width: 901, height: 1275 },
+				{ page: 2, width: 901, height: 1275 }
+			],
+			answer: '{}',
+			model: 'm',
+			usage: { prompt_tokens: 3100, completion_tokens: 3 }
+		} as unknown as Call;
+		render(PromptDialog, { open: true, title: 'Prompt', meta: 'm', calls: [sent] });
+		await user.click(await screen.findByRole('button', { name: m.prompt_document() }));
+		const page = (number: string) =>
+			m.prompt_image({ page: number, width: '901', height: '1,275' });
+		expect(
+			screen.getByText(m.prompt_images({ pages: formatList([page('1'), page('2')]) }))
+		).toBeTruthy();
+		expect(screen.getByText(m.prompt_characters({ characters: '60' }))).toBeTruthy();
+		// The images go with the document: the other parts name none.
+		await user.click(screen.getByRole('button', { name: m.prompt_task() }));
+		expect(screen.queryByText(/901/)).toBeNull();
 	});
 });

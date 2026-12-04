@@ -189,6 +189,26 @@ class PageRendererContract:
             )
         assert list(tmp_path.iterdir()) == []
 
+    async def test_a_page_image_goes_to_a_model_as_a_jpeg_within_its_pixels(
+        self, page_renderer: PageRenderer, tmp_path: Path
+    ) -> None:
+        await page_renderer.render_pages(
+            SAMPLES / "scan.pdf", media_type=media_types.PDF, target=tmp_path
+        )
+        page = (tmp_path / "1.webp").read_bytes()
+        image = await page_renderer.model_image(page, page=1, max_pixels=200_000)
+        assert (image.page, image.media_type) == (1, media_types.JPEG)
+        assert image.data[:3] == b"\xff\xd8\xff"
+        assert 0 < image.width * image.height <= 200_000
+        # Its proportions stay: a page stands upright.
+        assert 1.3 < image.height / image.width < 1.5
+
+    async def test_what_is_no_page_image_is_unprocessable(
+        self, page_renderer: PageRenderer
+    ) -> None:
+        with pytest.raises(UnprocessableDocumentError):
+            await page_renderer.model_image(b"no image", page=1, max_pixels=200_000)
+
 
 class TextLocatorContract:
     """Needs the fixture `text_locator`, which knows `text.pdf`: one page with the lines

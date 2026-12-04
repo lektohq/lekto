@@ -6,8 +6,9 @@ schemas with different reliability.
 
 A request has a fixed form, so that calls about one document begin alike and an endpoint can
 cache what they share (prompt caching; Lekto sets no cache marks, a proxy such as LiteLLM may):
-the system prompt, the same for every call; the document; the task, what this call wants; and
-after an answer that did not fit, the note to answer again.
+the system prompt, the same for every call; the document, its text and the images of its first
+pages if any (`LEKTO_LLM_PAGE_IMAGES`); the task, what this call wants; and after an answer
+that did not fit, the note to answer again.
 """
 
 from dataclasses import dataclass, field
@@ -15,13 +16,30 @@ from typing import Protocol
 
 from lekto.core.domain.json_value import JsonObject
 
+MODEL_IMAGE_PIXELS = 1_150_000
+"""Pixels of a page image that goes to the model at most: what Claude looks at, so that the
+service does not scale it once more (as the vision model's, `ocrmypdf.vision`)."""
+
+
+@dataclass(frozen=True, kw_only=True)
+class PageImage:
+    """An image of a page of the document as it goes to the model (`PageRenderer.model_image`):
+    `data` encoded as `media_type`, `width` by `height` pixels."""
+
+    page: int
+    data: bytes
+    media_type: str
+    width: int
+    height: int
+
 
 @dataclass(frozen=True, kw_only=True)
 class StructuredRequest:
     """The system prompt, the document and the task, each a message in this order, and the JSON
     Schema the answer must follow. `document` is the document's text in its markers, from the
-    person's side, never in the system prompt (it is untrusted). `retry`: after an answer that
-    did not fit, what was wrong with it; it comes last, so the calls before share the beginning."""
+    person's side, never in the system prompt (it is untrusted); `images` go in its message
+    after the text, in their order. `retry`: after an answer that did not fit, what was wrong
+    with it; it comes last, so the calls before share the beginning."""
 
     system: str
     document: str
@@ -29,6 +47,7 @@ class StructuredRequest:
     schema: JsonObject
     schema_name: str  # letters, digits, `_` and `-`; some providers require a name
     retry: str | None = None
+    images: tuple[PageImage, ...] = ()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -55,5 +74,5 @@ class LanguageModel(Protocol):
     async def complete(self, request: StructuredRequest) -> StructuredAnswer:
         """Ask the model. Deterministic as far as the endpoint allows (configured temperature,
         seed). LanguageModelError if the endpoint cannot be reached, times out or answers with
-        an error."""
+        an error; ImagesRefusedError if it refused the request's images."""
         ...
