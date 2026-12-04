@@ -11,7 +11,7 @@ from decimal import Decimal
 from PIL import Image, ImageDraw
 
 from synth import contacts as c
-from synth.classes.common import vat
+from synth.classes.common import item_rows, vat
 from synth.document import Doc, doc, money
 from synth.fonts import SANS, SANS_BOLD, Font, truetype
 from synth.household import LENA, MAX, address
@@ -91,15 +91,13 @@ def logo_invoice(
     ):
         page.text(x, y, label, SANS_BOLD, 9, align)
     page.line((LEFT, y + 2), (RIGHT, y + 2), width=0.4)
-    net = D("0")
-    for text, quantity, unit, price in items:
+    rows, net = item_rows(items)
+    for text, quantity, price, amount in rows:
         y += 7
-        line_total = (quantity * price).quantize(D("0.01"))
-        net += line_total
         page.text(LEFT, y, text, SANS, 9)
-        page.text(130, y, f"{quantity.normalize():f} {unit}", SANS, 9, "right")
-        page.text(160, y, euro(price), SANS, 9, "right")
-        page.text(RIGHT, y, euro(line_total), SANS, 9, "right")
+        page.text(130, y, quantity, SANS, 9, "right")
+        page.text(160, y, price, SANS, 9, "right")
+        page.text(RIGHT, y, amount, SANS, 9, "right")
     tax = vat(net)
     gross = net + tax
     page.line((LEFT, y + 3), (RIGHT, y + 3), width=0.4)

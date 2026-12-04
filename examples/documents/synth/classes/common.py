@@ -44,6 +44,21 @@ def vat(net: Decimal, rate: int = 19) -> Decimal:
     return (net * rate / 100).quantize(CENT, ROUND_HALF_UP)
 
 
+def item_rows(
+    items: Sequence[tuple[str, Decimal, str, Decimal]],
+) -> tuple[list[tuple[str, str, str, str]], Decimal]:
+    """Each item (text, quantity, unit, unit price) as an invoice prints it (its text, the
+    quantity with its unit, the unit price, the amount), and the sum of the amounts."""
+    rows = []
+    total = Decimal("0")
+    for text, quantity, unit, price in items:
+        amount = (quantity * price).quantize(CENT, ROUND_HALF_UP)
+        total += amount
+        q = f"{quantity:f}".rstrip("0").rstrip(".") if quantity % 1 else str(int(quantity))
+        rows.append((text, f"{q.replace('.', ',')} {unit}", euro(price), euro(amount)))
+    return rows, total
+
+
 def lines_table(
     bill: Letter,
     items: Sequence[tuple[str, Decimal, str, Decimal]],
@@ -54,13 +69,8 @@ def lines_table(
 ) -> tuple[Decimal, Decimal, Decimal]:
     """A table of items (text, quantity, unit, unit price) and its sums: net, VAT, gross.
     `gross_prices`: the prices include VAT (a shop for consumers)."""
-    rows = []
-    total = Decimal("0")
-    for number, (text, quantity, unit, price) in enumerate(items, start=1):
-        amount = (quantity * price).quantize(CENT, ROUND_HALF_UP)
-        total += amount
-        q = f"{quantity:f}".rstrip("0").rstrip(".") if quantity % 1 else str(int(quantity))
-        rows.append((str(number), text, f"{q.replace('.', ',')} {unit}", euro(price), euro(amount)))
+    printed, total = item_rows(items)
+    rows = [(str(number), *row) for number, row in enumerate(printed, start=1)]
     titles = (
         ("Pos.", "Description", "Qty", "Unit price", "Amount")
         if english
@@ -88,7 +98,7 @@ def lines_table(
     return net, tax, gross
 
 
-__all__ = ["ERIKA", "MAX", "greeting", "letter", "lines_table", "vat"]
+__all__ = ["ERIKA", "MAX", "greeting", "item_rows", "letter", "lines_table", "vat"]
 
 
 def notice(
