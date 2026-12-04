@@ -1,3 +1,15 @@
+<script lang="ts" module>
+	/** The trigger's props without what makes a control of it: a tab stop, `disabled` and the
+	 * `type` of a button. Every other stays, the one under a symbol too (a spread copies it,
+	 * `Object.entries` does not): it is the attachment by which the tooltip learns its element,
+	 * and without it the box opens but stands nowhere. */
+	export function quiet(props: Record<string, unknown>): Record<string, unknown> {
+		const rest = { ...props };
+		for (const control of ['tabindex', 'disabled', 'type']) delete rest[control];
+		return rest;
+	}
+</script>
+
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
@@ -17,13 +29,6 @@
 		disabled?: boolean;
 		children: Snippet<[Record<string, unknown>]>;
 	} = $props();
-
-	/** The trigger's props without what makes a control of it: a tab stop and `disabled`. */
-	function quiet(props: Record<string, unknown>): Record<string, unknown> {
-		return Object.fromEntries(
-			Object.entries(props).filter(([key]) => key !== 'tabindex' && key !== 'disabled')
-		);
-	}
 </script>
 
 {#if text}

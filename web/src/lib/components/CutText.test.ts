@@ -1,7 +1,7 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it } from 'vitest';
-import { shownTooltip as shown, sized } from '#lib/testing/tooltip.ts';
+import { shownTooltip as shown, sized, tooltipOf } from '#lib/testing/tooltip.ts';
 import CutText from './CutText.svelte';
 
 afterEach(cleanup);
@@ -51,12 +51,27 @@ describe('a text that may be cut off (no native title, Tobi 04.12.2026)', () => 
 		expect(text.hasAttribute('data-disabled')).toBe(true);
 	});
 
-	it('stays out of the tab order, as text', async () => {
-		render(CutText, { text: NAME });
-		const text = screen.getByText(NAME);
-		expect(text.hasAttribute('tabindex')).toBe(false);
-		expect(text.hasAttribute('disabled')).toBe(false);
+	it('goes as the pointer leaves: the tooltip knows the text it stands at', async () => {
 		const user = userEvent.setup();
+		render(CutText, { text: NAME, class: 'truncate' });
+		const text = screen.getByText(NAME);
+		sized(text, 400, 120);
+		expect(await tooltipOf(user, text)).toBe(NAME);
+		// A tooltip that never learned its element opens too, but stands nowhere and stays.
+		await user.pointer({ target: document.body, coords: { x: 300, y: 300 } });
+		await waitFor(() => expect(shown()).toBeNull());
+	});
+
+	it('stays out of the tab order, as text, also where it is cut off', async () => {
+		const user = userEvent.setup();
+		render(CutText, { text: NAME, class: 'truncate' });
+		const text = screen.getByText(NAME);
+		// Cut off, so its tooltip is on: one that is off drops the tab stop by itself.
+		sized(text, 400, 120);
+		expect(await tooltipOf(user, text)).toBe(NAME);
+		for (const control of ['tabindex', 'disabled', 'type']) {
+			expect(text.hasAttribute(control)).toBe(false);
+		}
 		await user.tab();
 		expect(document.activeElement).toBe(document.body);
 	});
