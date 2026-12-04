@@ -219,7 +219,7 @@ async def test_page_images_go_after_the_document_s_text(endpoint: SimulatedEndpo
 
 
 # What endpoints answer when their model takes no images, as their projects report it (the
-# words change with versions; none of these was asked here).
+# words change with versions). Only the last was seen: Ollama through LiteLLM (04.12.2026).
 REFUSALS = [
     (400, "Invalid content type. image_url is only supported by certain models."),
     (
@@ -231,6 +231,12 @@ REFUSALS = [
     (500, "image input is not supported - hint: you may need to provide the mmproj"),
     (400, "model does not support images"),
     (500, "this model is missing data required for image input"),
+    (
+        400,
+        'litellm.BadRequestError: OllamaException - {"error":"Multimodal data provided, but '
+        "model does not support multimodal requests.\"} LiteLLM: model group 'ollama/qwen3:8b' "
+        "failed with the error above. No fallback was attempted.",
+    ),
 ]
 
 

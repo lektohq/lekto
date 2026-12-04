@@ -15,10 +15,11 @@ base URL includes the version path; `/chat/completions` and `/embeddings` are ap
   them, each provider in its own words (`_REFUSES_IMAGES`): OpenAI "image_url is only supported
   by certain models", Groq "messages.1.content … must be a string", vLLM "is not a multimodal
   model", llama.cpp "image input is not supported" (load an `mmproj`), Ollama "does not support
-  images" or "missing data required for image input". It raises ImagesRefusedError, so that
-  the core asks again without them. No cache marks: a proxy sets them (LiteLLM's
-  `cache_control_injection_points` by role or index), Ollama and Groq cache a shared beginning
-  themselves.
+  images", "missing data required for image input" or "model does not support multimodal
+  requests" (seen through LiteLLM, which passes the provider's words on in a 400). It raises
+  ImagesRefusedError, so that the core asks again without them. No cache marks: a proxy sets
+  them (LiteLLM's `cache_control_injection_points` by role or index), Ollama and Groq cache a
+  shared beginning themselves.
 - Structured output: `response_format` `json_schema` (strict) by default; `json_object` for
   providers that only promise JSON, with the schema as a message after the task (the answer
   must have its form; some providers put a `json_schema` before the system prompt, so a schema
