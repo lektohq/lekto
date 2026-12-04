@@ -22,7 +22,18 @@ export function watch(page: Page, also: Expected[] = []): string[] {
 		const { url } = message.location();
 		const failed = /status of [45]\d\d/.test(message.text());
 		if (failed && [...EXPECTED, ...also].some((known) => known.url.test(url))) return;
-		problems.push(failed ? `${message.text()}: ${url}` : message.text());
+		const at = problems.push(failed ? `${message.text()}: ${url}` : message.text()) - 1;
+		// Firefox gives an error the app logs (`hooks.client.ts`) as "JSHandle@object": its
+		// message and stack replace that, read from the page while it still holds it.
+		const [first] = message.args();
+		if (first && /JSHandle@/.test(message.text())) {
+			void first
+				.evaluate((value) =>
+					value instanceof Error ? `${value.name}: ${value.message}\n${value.stack}` : String(value)
+				)
+				.then((text) => (problems[at] = text))
+				.catch(() => {});
+		}
 	});
 	page.on('pageerror', (error) => problems.push(error.message));
 	return problems;

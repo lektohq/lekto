@@ -112,6 +112,14 @@ describe('describeError', () => {
 			m.error_network()
 		);
 		expect(describeError(new TypeError('Load failed'))).toBe(m.error_network());
+		// A page's module that did not arrive, as Chromium, Firefox and Safari word it.
+		for (const words of [
+			'Failed to fetch dynamically imported module: https://lekto.example.org/ui/_app/nodes/12.js',
+			'error loading dynamically imported module: https://lekto.example.org/ui/_app/nodes/12.js',
+			'Importing a module script failed.'
+		]) {
+			expect(describeError(new TypeError(words))).toBe(m.error_network());
+		}
 		// A fault in the code is no unreachable server (WG-05).
 		expect(describeError(new TypeError("Cannot read properties of undefined (reading 'id')"))).toBe(
 			m.error_unexpected({ status: 0 })
