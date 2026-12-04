@@ -63,6 +63,20 @@ describe('ColorPicker', () => {
 		await waitFor(() => expect(shownTooltip()).toBe(m.color_red()));
 	});
 
+	it('names the colour its tooltip stands at, not the one the pointer rests on', async () => {
+		const user = userEvent.setup();
+		render(ColorPicker, { id: 'color', value: 'red' });
+		const teal = screen.getByRole('radio', { name: m.color_teal() });
+		expect(await tooltipOf(user, teal)).toBe(m.color_teal());
+		// Tab brings the focus, and the tooltip with it, to the chosen colour ...
+		await user.tab();
+		expect(document.activeElement).toBe(screen.getByRole('radio', { name: m.color_red() }));
+		await waitFor(() => expect(shownTooltip()).toBe(m.color_red()));
+		// ... which it keeps naming while the pointer moves on within the other one.
+		await user.pointer({ target: teal, coords: { x: 55, y: 52 } });
+		expect(shownTooltip()).toBe(m.color_red());
+	});
+
 	it('takes an own colour as #rrggbb behind "More colours"', async () => {
 		const user = userEvent.setup();
 		render(ColorPicker, { id: 'color', value: 'red' });
