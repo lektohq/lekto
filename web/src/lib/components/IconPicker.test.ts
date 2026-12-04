@@ -2,8 +2,14 @@ import { render, screen, waitFor } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CURATED, CURATED_NAMES } from '#lib/icons/curated.ts';
+import { iconLabel } from '#lib/icons/labels.ts';
 import { m } from '#lib/paraglide/messages.js';
 import IconPicker from './IconPicker.svelte';
+
+/** The tile of the icon `name`, by its name. */
+function tile(name: string): HTMLElement {
+	return screen.getByRole('button', { name: iconLabel(name) });
+}
 
 describe('IconPicker', () => {
 	afterEach(() => vi.restoreAllMocks());
@@ -16,11 +22,31 @@ describe('IconPicker', () => {
 		// The panel loads when the picker opens.
 		expect(await screen.findByRole('region', { name: m.icon_area_money() })).toBeTruthy();
 		expect(screen.getAllByRole('button', { pressed: false }).length).toBeGreaterThanOrEqual(170);
-		await user.click(screen.getByTitle('piggy-bank'));
+		await user.click(tile('piggy-bank'));
 		expect(screen.getByText('piggy-bank')).toBeTruthy();
 		// Closed again; the icon is drawn once it is loaded.
 		expect(screen.queryByRole('region', { name: m.icon_area_money() })).toBeNull();
 		await waitFor(() => expect(document.querySelector('svg.lucide-piggy-bank')).not.toBeNull());
+	});
+
+	it('names an icon by the app tooltip, one for the whole grid, never a native title', async () => {
+		const user = userEvent.setup();
+		render(IconPicker, { id: 'icon', value: null });
+		await user.click(screen.getByRole('button', { name: m.icon_choose() }));
+		await screen.findByRole('region', { name: m.icon_area_money() });
+		const piggy = tile('piggy-bank');
+		expect(piggy.hasAttribute('title')).toBe(false);
+		const open = () =>
+			document.querySelector('[data-slot="tooltip-content"]:not([data-state="closed"])')
+				?.textContent;
+		// Away from where the pointer clicked the picker open (a pointer resting there opens no
+		// tooltip), then onto the tile.
+		await user.pointer({ target: document.body, coords: { x: 200, y: 200 } });
+		await user.hover(piggy);
+		await waitFor(() => expect(open()).toBe('piggy-bank'));
+		await user.hover(tile('wallet'));
+		await waitFor(() => expect(open()).toBe('wallet'));
+		expect(document.querySelectorAll('[data-slot="tooltip-content"]')).toHaveLength(1);
 	});
 
 	it('searches every icon and removes the chosen one', async () => {
@@ -29,7 +55,7 @@ describe('IconPicker', () => {
 		await user.click(screen.getByRole('button', { name: m.icon_choose() }));
 		await user.type(await screen.findByRole('searchbox'), 'rocket');
 		expect(screen.queryByRole('region')).toBeNull();
-		expect(screen.getByTitle('rocket')).toBeTruthy();
+		expect(tile('rocket')).toBeTruthy();
 		await user.clear(screen.getByRole('searchbox'));
 		await user.type(screen.getByRole('searchbox'), 'zzzz');
 		expect(screen.getByText(m.icon_search_none())).toBeTruthy();
@@ -66,13 +92,15 @@ describe('IconPicker', () => {
 		const user = userEvent.setup();
 		render(IconPicker, { id: 'icon', value: 'files' });
 		await user.click(screen.getByRole('button', { name: m.icon_choose() }));
-		const chosen = await screen.findByTitle('files');
+		await screen.findByRole('searchbox');
+		const chosen = tile('files');
 		const tiles = [...document.querySelectorAll<HTMLElement>('[data-icon-tile]')];
 		expect(tiles.filter((tile) => tile.tabIndex === 0)).toEqual([chosen]);
 		await user.click(screen.getByRole('searchbox'));
 		await user.tab();
 		expect(document.activeElement).toBe(chosen);
-		const at = (title: string) => expect(document.activeElement?.getAttribute('title')).toBe(title);
+		const at = (name: string) =>
+			expect(document.activeElement?.getAttribute('aria-label')).toBe(iconLabel(name));
 		await user.keyboard('{ArrowRight}');
 		at(CURATED[0].icons[2]);
 		await user.keyboard('{ArrowDown}');
