@@ -13,10 +13,12 @@ from lekto.core.domain.errors import (
     InvalidTransitionError,
     LanguageModelError,
     NotFoundError,
+    UnprocessableDocumentError,
 )
 from lekto.core.domain.jobs import JobStatus
+from lekto.core.domain.locations import Box
 from lekto.core.domain.pipeline import Lane, Node, NodeResult, NodeRun, Outcome, ProcessingStatus
-from lekto.core.domain.reading import PageReading, VisionAdvice
+from lekto.core.domain.reading import PageReading, PageWords, ReadWord, VisionAdvice
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role, User
@@ -173,6 +175,63 @@ async def test_a_retry_after_the_model_failed_asks_it_again(world: World) -> Non
     assert len(ocr.vision_calls) == 1
     *_, last = await ocr_runs(world, owner, document)
     assert last.result.input["vision"] is True
+
+
+class TesseractFails(FakeOcr):
+    """Tesseract's run fails with `error`; the model reads."""
+
+    error: Exception = RuntimeError("ocrmypdf failed with exit code 15")
+
+    async def make_archive(
+        self, source: Path, target: Path, *, media_type: str, vision: VisionPages = VisionPages.NONE
+    ) -> OcrResult:
+        if vision is VisionPages.NONE:
+            raise self.error
+        return await super().make_archive(source, target, media_type=media_type, vision=vision)
+
+
+async def test_the_model_a_person_asked_reads_where_tesseract_fails(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Tesseract reads first, for the check of the model's numbers; the model a person asked
+    reads every page and needs none of it, so it reads where Tesseract's run fails too, checked
+    by the check sums alone."""
+    owner, document = await ingest(world, pipeline(world, FakeOcr(vision=FAKE_VISION)))
+    iban = ("DE89", "3704", "0044", "0532", "0130", "01")  # its check sum fails
+    words = tuple(
+        ReadWord(text, 100, Box(0.1 * index, 0.1, 0.08, 0.02), 0.02)
+        for index, text in enumerate(("Rechnung", "12345", *iban))
+    )
+    ocr = TesseractFails(vision=FAKE_VISION, vision_words=(PageWords(1, words),))
+    service = pipeline(world, ocr)
+    await service.read_with_vision(Actor(owner.id), document.id)
+    await world.drain(service)
+    document = await world.documents.get(Actor(owner.id), document.id)
+    assert document.processing.status is ProcessingStatus.COMPLETED
+    assert len(ocr.vision_calls) == 1
+    *_, read = await ocr_runs(world, owner, document)
+    assert read.result.outcome is Outcome.OK
+    assert read.result.reasons == (
+        because(ReasonCode.VISION_READ, model="fake-vlm", endpoint="vlm.example:443"),
+        because(ReasonCode.VISION_DISPUTED, numbers=len(iban)),
+    )
+    # Nothing tells how Tesseract had read the page; the worker's log says why.
+    assert "tesseract" not in read.result.output
+    (warning,) = (record for record in caplog.records if record.name == "lekto.core.services.nodes")
+    assert warning.getMessage().startswith("Tesseract's run failed")
+    assert warning.exc_info is not None and warning.exc_info[1] is ocr.error
+
+
+async def test_a_file_tesseract_cannot_read_is_not_sent_to_the_model(world: World) -> None:
+    owner, document = await ingest(world, pipeline(world, FakeOcr(vision=FAKE_VISION)))
+    ocr = TesseractFails(vision=FAKE_VISION)
+    ocr.error = UnprocessableDocumentError(because(ReasonCode.FILE_DAMAGED))
+    service = pipeline(world, ocr)
+    await service.read_with_vision(Actor(owner.id), document.id)
+    await world.drain(service)
+    document = await world.documents.get(Actor(owner.id), document.id)
+    assert document.processing.outcome(Node.OCR) is Outcome.FAILED
+    assert ocr.vision_calls == []
 
 
 async def test_without_a_model_nobody_can_ask_for_it(world: World) -> None:

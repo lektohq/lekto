@@ -7,6 +7,7 @@ reprocessing replaces them.
 
 import asyncio
 import json
+import logging
 import re
 import shutil
 import tempfile
@@ -43,6 +44,8 @@ from lekto.core.services.objects import (
     text_key,
 )
 
+log = logging.getLogger(__name__)
+
 # Markdown without any letter or digit has no text; comments are placeholders (`<!-- image -->`).
 _WORD = re.compile(r"\w")
 
@@ -62,7 +65,8 @@ class OcrNode:
 
     - every page, text of its own or not, in a run a person asked for it
       (`Processing.vision`); without a model configured the node fails, and so it does when
-      the model cannot read (the run may be repeated);
+      the model cannot read (the run may be repeated). It needs none of Tesseract's reading,
+      so it reads where Tesseract's run failed too;
     - the pages Tesseract read, as `read` (`LEKTO_VLM_READ`) says, in a run that may
       (`Processing.vision_by_setting`): `primary` whenever Tesseract read a page, `fallback`
       where it recognised no text or read a page poorly (`poor_reading`,
@@ -70,10 +74,11 @@ class OcrNode:
       is not read. Should the model fail, Tesseract's reading stays and the log says why: the
       run goes on.
 
-    Where the model read, the numbers Tesseract read confidently otherwise count as unsure
-    (`vision_check`). The log names the model, its prompt and its tokens (`vision`), why it
-    read, and how Tesseract had read those pages (`tesseract`); what was sent is kept beside
-    the document (`exchanges_key`).
+    Where the model read, the numbers Tesseract read confidently otherwise count as unsure,
+    and so does an IBAN whose check sum fails, whatever Tesseract read (`vision_check`). The
+    log names the model, its prompt and its tokens (`vision`), why it read, and how Tesseract
+    had read those pages (`tesseract`); what was sent is kept beside the document
+    (`exchanges_key`).
 
     A mail is set, not read: `mail` makes its archive from the mail's own text (no OCR, no
     vision), and its words are none."""
@@ -113,10 +118,9 @@ class OcrNode:
         async with work_directory() as work:
             original, archive = work / ORIGINAL_FILE, work / ARCHIVE_FILE
             await self._store.download(original_key(document.sha256), original)
-            first = await self._ocr.make_archive(original, archive, media_type=document.media_type)
-            result, chosen, why, failed = first, archive, None, None
-            if asked or self._by_setting(document):
-                why = self._why(first, asked=asked)
+            first = await self._tesseract(document, original, archive)
+            why = self._why(document, first)
+            result, chosen, failed = first, archive, None
             if why is not None:
                 read = work / VISION_ARCHIVE_FILE
                 try:
@@ -131,8 +135,30 @@ class OcrNode:
                     if asked:
                         raise
                     failed = because(ReasonCode.VISION_FAILED, detail=str(error) or "timeout")
+            assert result is not None  # Tesseract's reading, or the model's a person asked for
             await self._store.upload(archive_key(document.id), chosen, content_type=media_types.PDF)
         return await self._finish(document, input, first, result, why, failed)
+
+    async def _tesseract(
+        self, document: Document, original: Path, archive: Path
+    ) -> OcrResult | None:
+        """Tesseract's reading, which comes first. None where its run failed and a person asked
+        for the model: the model reads every page then and needs none of it, so the run goes
+        on, as it did before the model read by itself. A file that cannot be read fails either
+        way."""
+        try:
+            return await self._ocr.make_archive(original, archive, media_type=document.media_type)
+        except UnprocessableDocumentError:
+            raise
+        except Exception:
+            if not document.processing.vision:
+                raise
+            log.warning(
+                "Tesseract's run failed; the vision language model reads without it",
+                extra={"document_id": str(document.id)},
+                exc_info=True,
+            )
+            return None
 
     def _by_setting(self, document: Document) -> bool:
         return (
@@ -141,10 +167,12 @@ class OcrNode:
             and self._ocr.vision is not None
         )
 
-    def _why(self, first: OcrResult, *, asked: bool) -> ReasonCode | None:
+    def _why(self, document: Document, first: OcrResult | None) -> ReasonCode | None:
         """Why the model reads after Tesseract (`first`); None if it does not."""
-        if asked:
+        if document.processing.vision:
             return ReasonCode.VISION_READ
+        if first is None or not self._by_setting(document):
+            return None
         if not first.readings:
             return None  # every page has text of its own
         if self._read is VisionRead.PRIMARY:
@@ -159,15 +187,16 @@ class OcrNode:
         self,
         document: Document,
         input: JsonObject,
-        first: OcrResult,
+        first: OcrResult | None,
         result: OcrResult,
         why: ReasonCode | None,
         failed: Reason | None,
     ) -> NodeResult:
-        """Keep the words of the archive and make the node's result."""
+        """Keep the words of the archive and make the node's result. `first`: Tesseract's
+        reading before the model's, if its run made one (`_tesseract`)."""
         words, readings, disputed = result.words, result.readings, 0
         if result.vision is not None:
-            pages = checked(result.words, first.words)
+            pages = checked(result.words, () if first is None else first.words)
             words = tuple(page.words for page in pages)
             disputed = sum(page.disputed for page in pages)
             readings = tuple(PageReading.of(page.page, page.words) for page in words)
@@ -200,11 +229,12 @@ class OcrNode:
         if result.vision is not None:
             assert why is not None
             read = {page.page for page in readings}
+            before = () if first is None else first.readings
             output = replace(
                 output,
                 vision=_vision_output(result.vision, why, disputed),
                 tokens=tuple(tokens_of(call.usage for call in result.vision.calls)),
-                tesseract=tuple(page for page in first.readings if page.page in read),
+                tesseract=tuple(page for page in before if page.page in read),
             )
             reasons = [read_by(result.vision, why, first, readings, self._poor_reading)]
             if disputed:
