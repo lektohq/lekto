@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { m } from '#lib/paraglide/messages.js';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
 import TagChip from './TagChip.svelte';
 
@@ -46,11 +47,16 @@ describe('TagChip that is removed (WB-09)', () => {
 describe('TagChip as text', () => {
 	it('says its path as its tooltip, a closed one that it is closed, never as a title', async () => {
 		const user = userEvent.setup();
-		render(TagChip, { tag });
+		const { unmount } = render(TagChip, { tag });
 		const chip = screen.getByText('Steuer').closest('.rounded-full') as HTMLElement;
 		expect(chip.hasAttribute('title')).toBe(false);
 		expect(chip.hasAttribute('tabindex')).toBe(false);
 		expect(await tooltipOf(user, chip)).toBe('Finanzen › Steuer');
+		unmount();
+		render(TagChip, { tag: { ...tag, closed: true } });
+		const closed = screen.getByText('Steuer').closest('[data-closed]') as HTMLElement;
+		expect(closed.hasAttribute('title')).toBe(false);
+		expect(await tooltipOf(user, closed)).toBe(m.tag_closed_title({ path: 'Finanzen › Steuer' }));
 	});
 
 	it('brings its tooltip with the first pointer, not before: a list shows hundreds', async () => {

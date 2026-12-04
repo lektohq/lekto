@@ -139,7 +139,7 @@
 	interface Fact {
 		text: string;
 		/** Said in full as its tooltip (a title pattern). */
-		title?: string;
+		tooltip?: string;
 	}
 
 	/** What the item is, under its name: a contact's other spelling, a type's description. */
@@ -181,7 +181,7 @@
 			const fieldsText = fieldsNote(item);
 			facts.push(
 				fieldsText ? { text: fieldsText } : null,
-				item.title_pattern ? { text: m.master_title_pattern(), title: item.title_pattern } : null,
+				item.title_pattern ? { text: m.master_title_pattern(), tooltip: item.title_pattern } : null,
 				item.relation_target ? { text: m.master_relation_target() } : null
 			);
 		}
@@ -327,7 +327,7 @@
 	{#each facts as fact, index (index)}
 		{#if index > 0}<span class="sr-only">, </span><span class="px-1.5" aria-hidden="true">
 				·
-			</span>{/if}<Tip text={fact.title}>
+			</span>{/if}<Tip text={fact.tooltip}>
 			{#snippet children(props)}<span {...props}>{fact.text}</span>{/snippet}
 		</Tip>
 	{/each}
