@@ -249,7 +249,7 @@ building something, look here and in `/dev/components`.
 
 What cannot be used now (`disabled`, also as `data-disabled`, `has-disabled` and the like) is
 greyed with one strength everywhere, half (`opacity-50`): a button, a field, a segment, a chip, a
-day of the calendar, a bar of a period (provisional, 03.12.2026). It is greyed once: where a frame
+day of the calendar, a bar of a period (Tobi, 04.12.2026). It is greyed once: where a frame
 greys what it holds as a whole (a `Choice` with its text, a `ChoiceCard`), the box in it does not
 grey again (`disabled:opacity-100` takes its own greying back), never half of half.
 
@@ -1068,7 +1068,7 @@ filters' sheet.
   columns from `sm`; those without documents in the choice folded at the end (`FoldedGroup`).
   Topics and tags as `FacetChips`; the rest: spaces, field (`Select`), facts (`FactFilter`).
   The chips stand most first as the counts were when the dialog opened, and keep their places
-  while it is open: a choice changes the counts, never the order (provisional, 03.12.2026).
+  while it is open: a choice changes the counts, never the order (Tobi, 04.12.2026).
   A date or period field chosen there takes under it the period its value lies in ("Wert von
   Bezugszeitraum im Zeitraum", a `PeriodInput`: from, to or both, or as written, `2026-Q3`);
   its chip then names the field and the period ("Bezugszeitraum: September 2026") (Tobi,
@@ -1662,7 +1662,7 @@ worker, and Lekto works as a website.
   PDF, images, mails, what "Hochladen" takes). The worker keeps the shared files under a random
   id, at most an hour, and at most 50 files and 500 MB of all shares on the device: a new share
   takes what fits and pushes out the oldest (any website can post to the share target, also
-  again and again). What does not fit is never left out in silence (provisional, 03.12.2026): a
+  again and again). What does not fit is never left out in silence (Tobi, 04.12.2026): a
   file too large for what is left is skipped and a smaller one after it still taken; the worker
   names how many it left out in the address of the page (`left=n`, a count that names no file),
   and `/share` says so above the files in an `Alert` `warning`, with the limits and that they can
