@@ -21,6 +21,7 @@ import json
 import re
 import sys
 import time
+from collections.abc import Iterable
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -53,7 +54,21 @@ KEYS = (
 )
 MOST = 15
 """No more documents per run (`.knowledge/process/model-test-runs.md`)."""
-DATES = re.compile(r"(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})")
+DATES = re.compile(
+    r"(\d{4})-(\d{2})-(\d{2})"  # 2025-05-17
+    r"|(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})"  # 17.05.2025
+    r"|(\d{1,2})\.?\s+([^\W\d_]+)\.?\s+(\d{4})"  # 17. Mai 2025, 17 May 2025
+    r"|([^\W\d_]+)\.?\s+(\d{1,2}),?\s+(\d{4})"  # May 17, 2025
+)
+"""A day as the model may give it: as YYYY-MM-DD or as the documents write it (`_iso`)."""
+GERMAN_MONTHS = ("jan", "feb", "mär", "apr", "mai", "jun", "jul", "aug", "sep", "okt", "nov", "dez")
+MONTHS = {name: number for number, name in enumerate(GERMAN_MONTHS, start=1)} | {
+    "mar": 3,
+    "may": 5,
+    "oct": 10,
+    "dec": 12,
+}
+"""A month by the first three letters of its German or English name."""
 MONTH = re.compile(r"^(\d{4})-(\d{2})$")
 LEGAL_FORMS = re.compile(
     r"\b(gmbh|mbh|ag|kg|e\.?\s?v|e\.?\s?k|co|ohg|ug|haftungsbeschränkt|bkk|ltd|inc|plc)\b\.?"
@@ -90,6 +105,8 @@ def main() -> None:
     chosen = [by_key[key] for key in keys]
     target = RESULTS / f"{arguments.label}.json"
     if arguments.again:
+        if not target.exists():
+            raise SystemExit(f"{target} is missing: --again checks a run measured before")
         report = json.loads(target.read_text())
         report["documents"] = check_again(api, chosen)
     else:
@@ -103,8 +120,8 @@ def main() -> None:
 def measure(
     api: Api, manifest: list[dict[str, Any]], chosen: list[dict[str, Any]], wait: int
 ) -> dict[str, Any]:
-    master_data(api, [_without_pictured_contact(doc) for doc in manifest])
-    names = {item["id"]: item["name"] for item in api.call("GET", "/fields")}
+    _, _, fields, _ = master_data(api, [_without_pictured_contact(doc) for doc in manifest])
+    names = _field_names(fields.values())
     started = time.monotonic()
     uploaded: dict[str, dict[str, Any]] = {}
     for doc in chosen:
@@ -123,7 +140,7 @@ def measure(
 
 def check_again(api: Api, chosen: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The checks of the chosen documents the instance holds, without uploading them."""
-    names = {item["id"]: item["name"] for item in api.call("GET", "/fields")}
+    names = _field_names(api.call("GET", "/fields"))
     held = {item["original_filename"]: item for item in all_documents(api)}
     results = []
     for doc in chosen:
@@ -132,6 +149,10 @@ def check_again(api: Api, chosen: list[dict[str, Any]]) -> list[dict[str, Any]]:
         details = api.call("GET", f"/documents/{held[doc['file']]['id']}")
         results.append(_check(api, doc, details, names))
     return results
+
+
+def _field_names(fields: Iterable[dict[str, Any]]) -> dict[str, str]:
+    return {item["id"]: item["name"] for item in fields}
 
 
 def _check(
@@ -267,10 +288,12 @@ def _plain(name: str) -> str:
 
 
 def _same_contact(expected: str | None, said: Any) -> bool:
-    """The same contact, without legal forms and case; the one name within the other counts."""
-    if not expected or not isinstance(said, str) or not said.strip():
-        return False
-    want, got = _plain(expected), _plain(said)
+    """The same contact, without legal forms and case; the one name within the other counts.
+    Where the manifest names none, naming none is the hit (as `_same_text`, `_same_date`)."""
+    named = said.strip() if isinstance(said, str) else ""
+    if not expected:
+        return not named
+    want, got = _plain(expected), _plain(named)
     return bool(want and got) and (want in got or got in want)
 
 
@@ -281,15 +304,12 @@ def _same_text(expected: str | None, said: Any) -> bool:
 
 
 def _same_date(expected: str | None, said: Any) -> bool:
-    if not expected or not isinstance(said, str):
-        return False
-    if said.strip() == expected:
-        return True
-    german = re.fullmatch(r"\s*(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})\s*", said)
-    if german:
-        day, month, year = german.groups()
-        return f"{year}-{int(month):02d}-{int(day):02d}" == expected
-    return False
+    """The same day, given as YYYY-MM-DD or as the document writes it (`DATES`: the prompt
+    allows both)."""
+    if not expected:
+        return not said
+    found = DATES.fullmatch(said.strip()) if isinstance(said, str) else None
+    return found is not None and _iso(found) == expected
 
 
 def _same_field(expected: Any, got: Any) -> bool:
@@ -320,14 +340,20 @@ def _period(value: Any) -> tuple[str, str] | None:
         year, number = int(month[1]), int(month[2])
         last = calendar.monthrange(year, number)[1]
         return f"{year}-{number:02d}-01", f"{year}-{number:02d}-{last:02d}"
-    days = [_iso(found) for found in DATES.finditer(value)]
+    days = [day for found in DATES.finditer(value) if (day := _iso(found)) is not None]
     return (days[0], days[1]) if len(days) == 2 else None
 
 
-def _iso(found: re.Match[str]) -> str:
+def _iso(found: re.Match[str]) -> str | None:
+    """The day a match of `DATES` names, as YYYY-MM-DD; None where it names no month."""
     if found[1]:
         return f"{found[1]}-{found[2]}-{found[3]}"
-    return f"{found[6]}-{int(found[5]):02d}-{int(found[4]):02d}"
+    if found[4]:
+        day, month, year = found[4], int(found[5]), found[6]
+    else:
+        day, name, year = found.group(7, 8, 9) if found[7] else found.group(11, 10, 12)
+        month = MONTHS.get(name.casefold()[:3], 0)
+    return f"{year}-{month:02d}-{int(day):02d}" if 1 <= month <= 12 else None
 
 
 def _words(text: str) -> str:
