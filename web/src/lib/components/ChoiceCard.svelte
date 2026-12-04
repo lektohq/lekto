@@ -7,7 +7,9 @@
 	// switches"): the radio at the start, what the answer is and does beside it. Chosen, the card
 	// takes `border-primary` and `bg-panel`, a border, no ring. With `group` it takes part in a
 	// group bound by value; alone `checked` and `onchange` say and change it. The card is the label:
-	// a click anywhere chooses it.
+	// a click anywhere chooses it. While its radio cannot be chosen (`disabled`, or a disabled
+	// fieldset around it) the card greys whole, once and at half; the radio does not grey again
+	// (web/DESIGN.md, "Components").
 	let {
 		name,
 		value,
@@ -31,8 +33,8 @@
 
 <label
 	class={cn(
-		'flex items-start gap-3 rounded-xl border bg-card p-3 transition-colors has-[>input:checked]:border-primary has-[>input:checked]:bg-panel has-[>input:checked]:hover:bg-panel',
-		disabled ? 'cursor-not-allowed opacity-70' : 'cursor-pointer hover:bg-secondary/60',
+		'flex items-start gap-3 rounded-xl border bg-card p-3 transition-colors has-[>input:checked]:border-primary has-[>input:checked]:bg-panel has-[>input:checked]:hover:bg-panel has-[>input:disabled]:opacity-50',
+		disabled ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-secondary/60',
 		className
 	)}
 >
@@ -44,7 +46,7 @@
 		{checked}
 		{disabled}
 		{onchange}
-		class="mt-0.5"
+		class="mt-0.5 disabled:opacity-100"
 	/>
 	<span class="flex min-w-0 flex-1 flex-col gap-0.5">{@render children()}</span>
 </label>

@@ -249,7 +249,9 @@ building something, look here and in `/dev/components`.
 
 What cannot be used now (`disabled`, also as `data-disabled`, `has-disabled` and the like) is
 greyed with one strength everywhere, half (`opacity-50`): a button, a field, a segment, a chip, a
-day of the calendar, a bar of a period (provisional, 03.12.2026).
+day of the calendar, a bar of a period (provisional, 03.12.2026). It is greyed once: where a frame
+greys what it holds as a whole (a `Choice` with its text, a `ChoiceCard`), the box in it does not
+grey again (`disabled:opacity-100` takes its own greying back), never half of half.
 
 ### Buttons
 
@@ -1961,8 +1963,9 @@ LayerChart stand here without one: no rule reaches into a shadow root or `app.cs
     below the header at its offsets ("Sticky heads"); every page frame
     `flex flex-col gap-6`, the document page `gap-4` ("Spacing and layout");
     a pair of arrows back and forth only as `Stepper`, `Pagination` or in `DateInput`
-    ("Stepper"); what is disabled greyed only at `opacity-50` ("Components"); the jobs first on
-    the page "System", the maintenance a dialog of theirs for admins, no tab ("System page");
+    ("Stepper"); what is disabled greyed only at `opacity-50`, by a variant as by a condition on
+    `disabled` ("Components"); the jobs first on the page "System", the maintenance a dialog of
+    theirs for admins, no tab ("System page");
   - `src/lib/tips.test.ts`: one box of help at a time, the next without delay; a tooltip opens on
     a focus Tab brought, not on one handed back;
   - `src/lib/via-token.test.ts`: every file that has a person's API token (`via_token`, a

@@ -1209,16 +1209,32 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
-	it('greys what is disabled at one strength, half (WR-14)', () => {
+	it('greys what is disabled at one strength, half (WR-14, NB-04)', () => {
 		// DESIGN.md, "Components": `disabled:`, `data-disabled:`, `has-disabled:` and the like
-		// dim to `opacity-50` only, in the primitives as in the app's components.
+		// dim to `opacity-50` only, in the primitives as in the app's components; `opacity-100`
+		// takes a box's own greying back where its frame greys it whole (`Choice`, `ChoiceCard`).
 		const greyed = /disabled[^\s'"`:]*:opacity-([^\s'"`]+)/g;
+		// So does a class that a condition on being disabled adds, not only a variant:
+		// `disabled && '… opacity-50'`, `isDisabled ? '… opacity-50' : …`,
+		// `class:opacity-50={disabled}`. Not `!disabled`, nor a condition by another name, of
+		// which no pattern can tell whether it means disabled.
+		const condition = /(?<![!\w.$])[\w.$]*disabled\w*\s*(?:&&|\?)\s*(['"`])((?:(?!\1).)*)\1/gis;
+		const plain = /(?:^|\s)opacity-([^\s'"`]+)/g;
+		const directive = /class:opacity-([^\s=]+)=\{\s*[\w.$]*disabled\w*\s*\}/gi;
 		expect(
-			[...Object.entries(sources), ...Object.entries(scripts)].flatMap(([path, source]) =>
-				[...source.matchAll(greyed)]
+			[...Object.entries(sources), ...Object.entries(scripts)].flatMap(([path, source]) => [
+				...[...source.matchAll(greyed)]
+					.filter(([, strength]) => strength !== '50' && strength !== '100')
+					.map(([found]) => `${path}: ${found}`),
+				...[...source.matchAll(condition)].flatMap(([found, , classes]) =>
+					[...classes.matchAll(plain)]
+						.filter(([, strength]) => strength !== '50')
+						.map(() => `${path}: ${found}`)
+				),
+				...[...source.matchAll(directive)]
 					.filter(([, strength]) => strength !== '50')
 					.map(([found]) => `${path}: ${found}`)
-			)
+			])
 		).toEqual([]);
 	});
 
