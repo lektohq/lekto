@@ -251,8 +251,23 @@ async def test_an_endpoint_that_takes_no_images_refuses_them(status: int, messag
     assert not isinstance(raised.value, ImagesRefusedError)
 
 
-async def test_another_error_with_images_is_no_refusal_of_them() -> None:
-    transport = failing(503, error={"message": "overloaded"})
+# Errors that are none of the images, although their words look like it: a model with "vision"
+# or "image" in its name, a text that must be a string elsewhere in the request.
+OTHER_ERRORS = [
+    (503, "overloaded"),
+    (429, "Rate limit reached for model `llama-3.2-90b-vision-preview`. Please try again."),
+    (404, 'model "llama3.2-vision" not found, try pulling it first'),
+    (401, "Incorrect API key provided for deployment qwen-image-understanding"),
+    (503, "No deployments available: model group 'gpt-4-vision' is overloaded"),
+    (400, "Invalid schema for response_format 'answer': 'name' must be a string"),
+    (400, "'messages.3.content' : value must be a string"),
+    (400, "This model's maximum context length is 8192 tokens, images included."),
+]
+
+
+@pytest.mark.parametrize(("status", "message"), OTHER_ERRORS)
+async def test_another_error_with_images_is_no_refusal_of_them(status: int, message: str) -> None:
+    transport = failing(status, error={"message": message})
     with pytest.raises(LanguageModelError) as raised:
         await language_model(transport).complete(replace(REQUEST, images=(PAGE,)))
     assert not isinstance(raised.value, ImagesRefusedError)

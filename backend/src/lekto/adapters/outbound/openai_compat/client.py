@@ -17,9 +17,11 @@ base URL includes the version path; `/chat/completions` and `/embeddings` are ap
   model", llama.cpp "image input is not supported" (load an `mmproj`), Ollama "does not support
   images", "missing data required for image input" or "model does not support multimodal
   requests" (seen through LiteLLM, which passes the provider's words on in a 400). It raises
-  ImagesRefusedError, so that the core asks again without them. No cache marks: a proxy sets
-  them (LiteLLM's `cache_control_injection_points` by role or index), Ollama and Groq cache a
-  shared beginning themselves.
+  ImagesRefusedError, so that the core asks again without them. Only these words count: any
+  other error stays the endpoint's, also one that names a model with "vision" in its name (a
+  provider with words of its own gets them here).
+- No cache marks: a proxy sets them (LiteLLM's `cache_control_injection_points` by role or
+  index), Ollama and Groq cache a shared beginning themselves.
 - Structured output: `response_format` `json_schema` (strict) by default; `json_object` for
   providers that only promise JSON, with the schema as a message after the task (the answer
   must have its form; some providers put a `json_schema` before the system prompt, so a schema
@@ -61,10 +63,20 @@ SCHEMA_MESSAGE = "The answer is one JSON object with this JSON Schema:\n"
 """Before the schema, in a message of its own, where the endpoint only promises JSON."""
 
 _REFUSES_IMAGES = re.compile(
-    r"^HTTP [45]\d\d: .*(image|vision|multimodal|multi-modal|mmproj|must be a string)",
+    r"^HTTP [45]\d\d: .*(?:"
+    r"image_url is only supported"  # OpenAI
+    r"|messages\.1\.content\W+value must be a string"  # Groq
+    r"|is not a multimodal model"  # vLLM
+    r"|image input is not supported"  # llama.cpp
+    r"|does not support images"  # Ollama
+    r"|required for image input"  # Ollama
+    r"|does not support multimodal"  # Ollama through LiteLLM
+    r")",
     re.IGNORECASE | re.DOTALL,
 )
-"""An error answer to a request with images that names them (module docstring)."""
+"""An error answer to a request with images that refuses them, in the words of the module
+docstring. A word like "image" or "vision" alone says nothing: a rate limit or a missing model
+names the model, and that name may hold it."""
 
 
 class OpenAiCompatLanguageModel(LanguageModel):
