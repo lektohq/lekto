@@ -93,7 +93,8 @@ def test_the_current_api_lists_its_breaks() -> None:
 
 def document(**schemas: Any) -> dict[str, Any]:
     """An OpenAPI document with `GET /items` answering `Item`, `POST /items` taking `ItemIn` or a
-    form with a file."""
+    form with a file, and the webhook `item.saved`: Lekto sends `Item` with two headers, the
+    consumer answers with a verdict."""
     return {
         "paths": {
             "/items": {
@@ -138,6 +139,45 @@ def document(**schemas: Any) -> dict[str, Any]:
                     },
                     "responses": {"204": {"description": "done"}},
                 },
+            }
+        },
+        "webhooks": {
+            "item.saved": {
+                "post": {
+                    "parameters": [
+                        {
+                            "in": "header",
+                            "name": "webhook-id",
+                            "required": True,
+                            "schema": {"type": "string"},
+                        },
+                        {
+                            "in": "header",
+                            "name": "webhook-signature",
+                            "required": False,
+                            "schema": {"type": "string"},
+                        },
+                    ],
+                    "requestBody": {
+                        "required": True,
+                        "content": {
+                            "application/json": {"schema": {"$ref": "#/components/schemas/Item"}}
+                        },
+                    },
+                    "responses": {
+                        "2XX": {
+                            "description": "taken",
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "type": "object",
+                                        "properties": {"verdict": {"enum": ["keep", "drop"]}},
+                                    }
+                                }
+                            },
+                        }
+                    },
+                }
             }
         },
         "components": {"schemas": schemas},
@@ -199,6 +239,17 @@ def test_additions_break_nothing() -> None:
         body["multipart/form-data"]["schema"]["properties"]["note"] = {"type": "string"}
         body["application/x-www-form-urlencoded"] = {"schema": {"type": "object"}}  # one more
         new["paths"]["/other"] = {"get": {"responses": {}}}
+        hook = new["webhooks"]["item.saved"]["post"]
+        hook["parameters"][1]["required"] = True  # a header Lekto now always sets
+        hook["parameters"].append(
+            {"in": "header", "name": "lekto-deadline", "required": True, "schema": {}}
+        )
+        answer = hook["responses"]["2XX"]["content"]["application/json"]["schema"]
+        answer["properties"]["verdict"]["enum"].append("hold")
+        answer["properties"]["reason"] = {"type": "string"}  # optional in the answer
+        hook["responses"]["2XX"]["content"]["text/plain"] = {"schema": {"type": "string"}}
+        hook["responses"]["410"] = {"description": "unsubscribed"}
+        new["webhooks"]["item.gone"] = deepcopy(new["webhooks"]["item.saved"])
 
     assert changed(add) == []
     assert breaks(BASE, BASE) == []
@@ -305,3 +356,75 @@ def test_another_shape_of_the_answer_breaks() -> None:
         del new["components"]["schemas"]["Lane"]
 
     assert changed(reshape) == ["response changed: GET /items 200", "schema removed: Lane"]
+
+
+def test_what_lekto_sends_to_a_webhook_gives_less() -> None:
+    """The consumer of a webhook reads what Lekto sends, as a client reads a response."""
+
+    def remove(new: dict[str, Any]) -> None:
+        hook = new["webhooks"]["item.saved"]["post"]
+        del hook["parameters"][1]
+        hook["requestBody"]["content"] = {"text/plain": {"schema": {"type": "string"}}}
+
+    def loosen(new: dict[str, Any]) -> None:
+        hook = new["webhooks"]["item.saved"]["post"]
+        hook["parameters"][0]["required"] = False
+        hook["requestBody"]["required"] = False
+
+    def retype(new: dict[str, Any]) -> None:
+        hook = new["webhooks"]["item.saved"]["post"]
+        hook["parameters"][0]["schema"] = {"type": "integer"}
+        body = hook["requestBody"]["content"]["application/json"]
+        body["schema"] = {"$ref": "#/components/schemas/ItemIn"}
+
+    def drop(new: dict[str, Any]) -> None:
+        del new["webhooks"]["item.saved"]
+
+    assert changed(remove) == [
+        "webhook body removed: POST item.saved application/json",
+        "webhook parameter removed: POST item.saved header:webhook-signature",
+    ]
+    assert changed(loosen) == [
+        "webhook body optional: POST item.saved",
+        "webhook parameter optional: POST item.saved header:webhook-id",
+    ]
+    assert changed(retype) == [
+        "webhook body changed: POST item.saved application/json",
+        "webhook parameter changed: POST item.saved header:webhook-id",
+    ]
+    assert changed(drop) == ["webhook removed: POST item.saved"]
+
+
+def test_what_the_consumer_of_a_webhook_answers_needs_more() -> None:
+    """Lekto reads what the consumer of a webhook answers, as a server reads a request."""
+
+    def narrow(new: dict[str, Any]) -> None:
+        answer = new["webhooks"]["item.saved"]["post"]["responses"]["2XX"]
+        schema = answer["content"]["application/json"]["schema"]
+        schema["properties"]["verdict"]["enum"] = ["keep"]
+        schema["properties"]["reason"] = {"type": "string"}
+        schema["required"] = ["reason"]
+
+    def retype(new: dict[str, Any]) -> None:
+        answer = new["webhooks"]["item.saved"]["post"]["responses"]["2XX"]
+        answer["content"]["application/json"]["schema"] = {"type": "array", "items": {}}
+
+    def refuse(new: dict[str, Any]) -> None:
+        answers = new["webhooks"]["item.saved"]["post"]["responses"]
+        answers["2XX"]["content"] = {"text/plain": {"schema": {"type": "string"}}}
+        answers["204"] = {"description": "taken"}
+
+    def renumber(new: dict[str, Any]) -> None:
+        answers = new["webhooks"]["item.saved"]["post"]["responses"]
+        answers["200"] = answers.pop("2XX")
+
+    assert changed(narrow) == [
+        "field required: POST item.saved 2XX application/json.reason",
+        "value removed: POST item.saved 2XX application/json.verdict=drop",
+    ]
+    assert changed(retype) == [
+        "field removed: POST item.saved 2XX application/json.verdict",
+        "webhook answer changed: POST item.saved 2XX application/json",
+    ]
+    assert changed(refuse) == ["webhook answer removed: POST item.saved 2XX application/json"]
+    assert changed(renumber) == ["webhook answer removed: POST item.saved 2XX"]

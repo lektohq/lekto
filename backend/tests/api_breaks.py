@@ -14,9 +14,17 @@ A break, for a client that speaks the older API:
 - what it reads gives less: a field of a response that is no longer always there;
 - an operation answers its success in another shape.
 
-Additions are no breaks: new operations, parameters, media types, fields, values. Bounds
-(lengths, numbers) are not compared. What Lekto sends to a webhook counts as a response (its
-consumer reads it).
+A webhook turns this round: its consumer reads what Lekto sends (the headers and the body) as a
+client reads a response, and Lekto reads what it answers as a server reads a request. A break,
+for a consumer of the older API:
+
+- a webhook, a header or a media type of the body it read is gone, or its type changed;
+- what it reads gives less: a header, the body or a field of it no longer always there;
+- what it answers needs more: a status or a media type Lekto no longer takes, a field of the
+  answer that became required, a value of an enumeration in it that is gone.
+
+Additions are no breaks: new operations, webhooks, parameters, headers, media types, fields,
+values. Bounds (lengths, numbers) are not compared.
 """
 
 from collections.abc import Iterator
@@ -44,6 +52,7 @@ def breaks(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
     """The breaks from `old` to `new`, sorted."""
     found: set[str] = set()
     found |= set(_operations(old, new))
+    found |= set(_webhooks(old, new))
     found |= set(_schemas(old, new))
     return sorted(found)
 
@@ -51,10 +60,11 @@ def breaks(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
 # --- operations ---------------------------------------------------------------------------------
 
 
-def _ops(document: dict[str, Any]) -> dict[str, dict[str, Any]]:
+def _ops(document: dict[str, Any], section: str = "paths") -> dict[str, dict[str, Any]]:
+    """The operations of the `paths` (or the `webhooks`) by method and path (or name)."""
     return {
         f"{method.upper()} {path}": operation
-        for path, item in document.get("paths", {}).items()
+        for path, item in document.get(section, {}).items()
         for method, operation in item.items()
         if method in _METHODS
     }
@@ -82,8 +92,8 @@ def _operations(old: dict[str, Any], new: dict[str, Any]) -> Iterator[str]:
                 yield f"parameter required: {name} {key}"
         if _body_required(now) and not _body_required(operation):
             yield f"body required: {name}"
-        taken = _bodies(now)
-        for media, schema in _bodies(operation).items():
+        taken = _content(now.get("requestBody", {}))
+        for media, schema in _content(operation.get("requestBody", {})).items():
             if media not in taken:
                 yield f"body removed: {name} {media}"
                 continue
@@ -104,10 +114,9 @@ def _body_required(operation: dict[str, Any]) -> bool:
     return bool(operation.get("requestBody", {}).get("required"))
 
 
-def _bodies(operation: dict[str, Any]) -> dict[str, Any]:
-    """The schema of the request body by media type."""
-    content = operation.get("requestBody", {}).get("content", {})
-    return {media: body.get("schema", {}) for media, body in content.items()}
+def _content(message: dict[str, Any]) -> dict[str, Any]:
+    """The schema of a request body or an answer by media type."""
+    return {media: body.get("schema", {}) for media, body in message.get("content", {}).items()}
 
 
 def _success(operation: dict[str, Any]) -> dict[str, Any]:
@@ -121,6 +130,56 @@ def _success(operation: dict[str, Any]) -> dict[str, Any]:
         for status, answer in operation.get("responses", {}).items()
         if str(status).startswith("2")
     }
+
+
+# --- webhooks -----------------------------------------------------------------------------------
+
+
+def _webhooks(old: dict[str, Any], new: dict[str, Any]) -> Iterator[str]:
+    """The breaks of the webhooks: what Lekto sends (headers, body) compared as a response, what
+    their consumers answer as a request body."""
+    before, after = _ops(old, "webhooks"), _ops(new, "webhooks")
+    for name, hook in before.items():
+        now = after.get(name)
+        if now is None:
+            yield f"webhook removed: {name}"
+            continue
+        was = {_param(item): item for item in hook.get("parameters", [])}
+        is_ = {_param(item): item for item in now.get("parameters", [])}
+        for key, item in was.items():
+            if key not in is_:
+                yield f"webhook parameter removed: {name} {key}"
+                continue
+            if item.get("required") and not is_[key].get("required"):
+                yield f"webhook parameter optional: {name} {key}"
+            schema, schema_now = item.get("schema", {}), is_[key].get("schema", {})
+            yield from _compare(
+                "webhook parameter", f"{name} {key}", schema, schema_now, sent=False, read=True
+            )
+        if _body_required(hook) and not _body_required(now):
+            yield f"webhook body optional: {name}"
+        sends = _content(now.get("requestBody", {}))
+        for media, schema in _content(hook.get("requestBody", {})).items():
+            if media not in sends:
+                yield f"webhook body removed: {name} {media}"
+                continue
+            yield from _compare(
+                "webhook body", f"{name} {media}", schema, sends[media], sent=False, read=True
+            )
+        answers = now.get("responses", {})
+        for status, answer in hook.get("responses", {}).items():
+            if status not in answers:
+                yield f"webhook answer removed: {name} {status}"
+                continue
+            taken = _content(answers[status])
+            for media, schema in _content(answer).items():
+                where = f"{name} {status} {media}"
+                if media not in taken:
+                    yield f"webhook answer removed: {where}"
+                    continue
+                yield from _compare(
+                    "webhook answer", where, schema, taken[media], sent=True, read=False
+                )
 
 
 # --- components ---------------------------------------------------------------------------------
@@ -177,11 +236,9 @@ def _uses(document: dict[str, Any]) -> tuple[set[str], set[str]]:
     for operation in _ops(document).values():
         sent |= _refs(operation.get("requestBody", {})) | _refs(operation.get("parameters", []))
         read |= _refs(operation.get("responses", {}))
-    for item in document.get("webhooks", {}).values():
-        for method, operation in item.items():
-            if method in _METHODS:
-                read |= _refs(operation.get("requestBody", {}))
-                sent |= _refs(operation.get("responses", {}))
+    for operation in _ops(document, "webhooks").values():
+        read |= _refs(operation.get("requestBody", {}))
+        sent |= _refs(operation.get("responses", {}))
     return _closure(sent, schemas), _closure(read, schemas)
 
 
