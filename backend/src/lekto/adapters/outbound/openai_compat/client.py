@@ -27,6 +27,8 @@ base URL includes the version path; `/chat/completions` and `/embeddings` are ap
   must have its form; some providers put a `json_schema` before the system prompt, so a schema
   that differs from call to call shares no beginning). The answer is not checked here (see the
   port).
+- The body of a chat request is made in a thread: the base64 of its page images and its JSON
+  are megabytes with ten of them, and a node sends them with each of its calls.
 - No retries of its own: failures raise, and the pipeline's retry policy repeats the node.
 - Neither the API key nor document content is logged; errors carry the HTTP status and a short
   excerpt of the provider's message.
@@ -114,16 +116,7 @@ class OpenAiCompatLanguageModel(LanguageModel):
         await self._client.aclose()
 
     async def complete(self, request: StructuredRequest) -> StructuredAnswer:
-        body: dict[str, Any] = {
-            "model": self._model,
-            "messages": self._messages(request),
-            "stream": False,
-            "response_format": self._response_format(request),
-        }
-        if self._temperature is not None:
-            body["temperature"] = self._temperature
-        if self._seed is not None:
-            body["seed"] = self._seed
+        body = await asyncio.to_thread(self._body, request)
         try:
             data = await self._client.post(body)
         except LanguageModelError as error:
@@ -142,6 +135,20 @@ class OpenAiCompatLanguageModel(LanguageModel):
             fingerprint=_optional_text(data.get("system_fingerprint")),
             usage=usage,
         )
+
+    def _body(self, request: StructuredRequest) -> bytes:
+        """The body of the chat request for `request` (blocking)."""
+        body: dict[str, Any] = {
+            "model": self._model,
+            "messages": self._messages(request),
+            "stream": False,
+            "response_format": self._response_format(request),
+        }
+        if self._temperature is not None:
+            body["temperature"] = self._temperature
+        if self._seed is not None:
+            body["seed"] = self._seed
+        return _json(body)
 
     def _messages(self, request: StructuredRequest) -> list[dict[str, Any]]:
         document: str | list[dict[str, Any]] = request.document
@@ -201,8 +208,7 @@ class OpenAiCompatEmbeddings(Embeddings):
     async def embed(self, texts: Sequence[str]) -> EmbeddingResult:
         if not texts:
             return EmbeddingResult(vectors=[], model=self._model)
-        body = {"model": self._model, "input": list(texts)}
-        data = await self._client.post(body)
+        data = await self._client.post(_json({"model": self._model, "input": list(texts)}))
         try:
             items = sorted(data["data"], key=lambda item: int(item["index"]))
             vectors = [tuple(float(value) for value in item["embedding"]) for item in items]
@@ -216,8 +222,8 @@ class OpenAiCompatEmbeddings(Embeddings):
 
 
 class _Client:
-    """POSTs JSON to one URL of an endpoint and returns the JSON object of the answer; `error`
-    for anything else."""
+    """POSTs JSON (`_json`) to one URL of an endpoint and returns the JSON object of the answer;
+    `error` for anything else."""
 
     def __init__(
         self,
@@ -231,16 +237,18 @@ class _Client:
         self._timeout = timeout
         self._error = error
         self._client = httpx2.AsyncClient(
-            transport=transport, timeout=timeout, headers=auth_headers(api_key)
+            transport=transport,
+            timeout=timeout,
+            headers={"Content-Type": "application/json"} | auth_headers(api_key),
         )
 
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    async def post(self, body: dict[str, Any]) -> dict[str, Any]:
+    async def post(self, body: bytes) -> dict[str, Any]:
         try:
             async with asyncio.timeout(self._timeout):
-                response = await self._client.post(self._url, json=body)
+                response = await self._client.post(self._url, content=body)
         except TimeoutError, httpx2.TimeoutException:
             raise self._error(f"no answer within {self._timeout:g} seconds") from None
         except httpx2.HTTPError as failure:
@@ -250,6 +258,11 @@ class _Client:
             return response_object(response)
         except ProtocolError as problem:
             raise self._error(str(problem)) from None
+
+
+def _json(body: dict[str, Any]) -> bytes:
+    """`body` as the JSON of a request, in the bytes the HTTP client makes of it."""
+    return json.dumps(body, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
 
 
 def _data_url(image: PageImage) -> str:

@@ -5,6 +5,7 @@ import asyncio
 import base64
 import hashlib
 import json
+import threading
 from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
@@ -16,6 +17,7 @@ from lekto.adapters.outbound.http_client import endpoint_of
 from lekto.adapters.outbound.openai_compat import (
     OpenAiCompatEmbeddings,
     OpenAiCompatLanguageModel,
+    client,
 )
 from lekto.adapters.outbound.openai_compat.client import SCHEMA_MESSAGE
 from lekto.core.domain.errors import EmbeddingsError, ImagesRefusedError, LanguageModelError
@@ -230,6 +232,31 @@ async def test_page_images_go_after_the_document_s_text(endpoint: SimulatedEndpo
             {"type": "image_url", "image_url": {"url": url + "/9j/IHR3bw=="}},
         ],
     }
+
+
+async def test_the_body_of_a_request_is_made_outside_the_event_loop(
+    endpoint: SimulatedEndpoint, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The base64 of the images and the JSON of megabytes are no work for the loop (G-10,
+    # `.knowledge/process/review-error-classes.md`).
+    threads: list[int] = []
+
+    def recorded[**P, T](real: Callable[P, T]) -> Callable[P, T]:
+        def record(*args: P.args, **kwargs: P.kwargs) -> T:
+            threads.append(threading.get_ident())
+            return real(*args, **kwargs)
+
+        return record
+
+    monkeypatch.setattr(client, "_data_url", recorded(client._data_url))
+    monkeypatch.setattr(client, "_json", recorded(client._json))
+    await language_model(endpoint.transport).complete(replace(REQUEST, images=(PAGE,)))
+
+    assert len(threads) == 2 and threading.get_ident() not in threads
+    # The body is the JSON the HTTP client made of it before, and says so.
+    (request,) = endpoint.requests
+    assert request.headers["Content-Type"] == "application/json"
+    assert request.content == httpx2.Request("POST", BASE_URL, json=endpoint.body()).content
 
 
 # What endpoints answer when their model takes no images, as their projects report it (the
