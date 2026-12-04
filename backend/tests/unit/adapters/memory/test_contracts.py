@@ -213,6 +213,13 @@ def vision_ocr() -> FakeOcr:
 
 
 @pytest.fixture
+def failing_vision_ocr() -> FakeOcr:
+    ocr = FakeOcr(vision=FAKE_VISION)
+    ocr.vision_error = LanguageModelError("HTTP 503: the model is down")
+    return ocr
+
+
+@pytest.fixture
 def code_reader() -> FakeCodeReader:
     return FakeCodeReader([FAKE_GIRO_CODE])
 

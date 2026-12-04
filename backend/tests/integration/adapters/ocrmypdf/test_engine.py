@@ -64,6 +64,12 @@ def vision_ocr(stub: VisionStub) -> OcrmypdfEngine:
     return engine(vision=stub)
 
 
+@pytest.fixture
+def failing_vision_ocr(stub: VisionStub) -> OcrmypdfEngine:
+    stub.status = 503
+    return engine(vision=stub)
+
+
 class TestOcrmypdfEngine(OcrContract):
     pass
 

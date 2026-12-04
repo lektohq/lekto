@@ -103,6 +103,22 @@ async def test_the_model_reads_only_when_a_person_asks(world: World) -> None:
     assert (call.model, call.usage["prompt_tokens"]) == ("fake-vlm", 1500)
 
 
+async def test_the_model_a_person_asked_reads_pages_with_text_of_their_own(world: World) -> None:
+    """Every page (`VisionPages.EVERY`), where by itself it reads only what OCR reads."""
+    ocr = FakeOcr(vision=FAKE_VISION)
+    service = pipeline(world, ocr)
+    owner, document = await ingest(world, service, "text.pdf")
+    await service.read_with_vision(Actor(owner.id), document.id)
+    await world.drain(service)
+    assert len(ocr.vision_calls) == 1
+    *_, read = await ocr_runs(world, owner, document)
+    assert read.result.reasons == (
+        because(ReasonCode.VISION_READ, model="fake-vlm", endpoint="vlm.example:443"),
+    )
+    # Tesseract had read none of its pages.
+    assert "tesseract" not in read.result.output
+
+
 async def test_the_ocr_the_model_reads_holds_its_job_longer(world: World) -> None:
     ocr = FakeOcr(vision=FAKE_VISION)
     held: list[timedelta] = []

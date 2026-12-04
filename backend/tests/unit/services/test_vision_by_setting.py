@@ -93,6 +93,19 @@ async def test_fallback_reads_where_tesseract_read_a_page_poorly(world: World) -
     assert len(ocr.vision_calls) == 1
 
 
+async def test_the_log_keeps_tesseract_s_reading_of_the_pages_the_model_read(world: World) -> None:
+    """Beside the model's reading of a page stands how Tesseract had read that page; a page
+    Tesseract read and the model did not is in the readings of neither."""
+    first, second = PageReading(page=1, words=40, unsure=1), PageReading(page=2, words=40, unsure=9)
+    model = PageWords(2, WELL.words)
+    ocr = FakeOcr(vision=FAKE_VISION, readings=(first, second), vision_words=(model,))
+    service = pipeline(world, ocr, VisionRead.PRIMARY)
+    owner, document = await ingest(world, service)
+    logged = OcrOutput.from_json((await last_ocr(world, owner, document)).result.output)
+    assert [page.page for page in logged.readings] == [2]
+    assert logged.tesseract == (second,)
+
+
 async def test_fallback_reads_where_tesseract_found_no_text(world: World) -> None:
     ocr = FakeOcr(vision=FAKE_VISION, readings=(PageReading(page=1, words=0, unsure=0),))
     service = pipeline(world, ocr, VisionRead.FALLBACK)

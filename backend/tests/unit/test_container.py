@@ -290,6 +290,20 @@ async def test_a_vision_model_reads_pages_when_configured(
     assert container.vision_lease(settings()) is None  # no vision model
 
 
+def test_the_ocr_node_has_the_model_read_as_set() -> None:
+    configured = settings(
+        vlm_base_url="https://chat.example/api",
+        vlm_model="m",
+        vlm_read="fallback",
+        poor_reading_threshold="0.2",
+    )
+    node = build_services(build_memory_container(), configured).pipeline.executor(Node.OCR)
+    assert isinstance(node, OcrNode)
+    assert (node._read, node._poor_reading) == (VisionRead.FALLBACK, 0.2)
+    unset = build_services(build_memory_container(), settings()).pipeline.executor(Node.OCR)
+    assert isinstance(unset, OcrNode) and unset._read is VisionRead.REQUEST
+
+
 def pipeline_made(monkeypatch: pytest.MonkeyPatch, configured: Settings) -> dict[str, Any]:
     """What `build_services` gives the pipeline of `configured`, by name."""
     made: dict[str, Any] = {}
