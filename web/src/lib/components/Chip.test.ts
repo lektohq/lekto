@@ -49,4 +49,30 @@ describe('a chip that is removed (WB-09)', () => {
 			])
 		);
 	});
+
+	it('keeps its ✕ off the edge of a small pill, its tap as wide', () => {
+		render(Chip, {
+			children: name,
+			size: 'sm',
+			variant: 'selected',
+			onremove: () => {},
+			removeLabel: 'Filter entfernen'
+		});
+		// 16 px in the 24 px pill, 3 px clear of its edge all round (DESIGN.md, "Chips").
+		const remove = screen.getByRole('button', { name: 'Filter entfernen' });
+		expect(remove.parentElement?.className.split(' ')).toEqual(
+			expect.arrayContaining(['h-6', 'pr-0.75'])
+		);
+		const classes = remove.className.split(' ');
+		expect(classes).toEqual(
+			expect.arrayContaining([
+				'size-4',
+				'after:-inset-y-3.5',
+				'after:-right-3.5',
+				'max-sm:after:-left-3.5'
+			])
+		);
+		expect(classes).not.toContain('size-6');
+		expect(remove.querySelector('svg')?.getAttribute('class')?.split(' ')).toContain('size-3');
+	});
 });
