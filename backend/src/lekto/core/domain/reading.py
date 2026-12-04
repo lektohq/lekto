@@ -11,8 +11,9 @@ Tesseract also tells how sure it was of each word (`ReadWord`): a value whose ow
 read unsure is only suggested on a well read page too (`value_words`). Where the value's words
 are found, not the whole page but the content around them decides whether its place was read
 poorly (`surroundings`): a well read header above a badly read table keeps a date there. The
-words of a document are kept beside its archive (`reading_to_json`); the vision language model
-gives no confidences, so its readings have no words and no content counts.
+words of a document are kept beside its archive (`reading_to_json`). The vision language model
+gives no confidences: its words are sure but those it could not read and those Tesseract read
+otherwise (`vision_check`).
 """
 
 import math
@@ -93,7 +94,7 @@ before reasons had codes)."""
 
 @dataclass(frozen=True)
 class ReadWord:
-    """A word as Tesseract read it: its `text`, how sure it was (`confidence`, 0 to 100), its
+    """A word as OCR read it: its `text`, how sure it was (`confidence`, 0 to 100), its
     `box` on the page as it is shown (as the places of quotes; None where the reading gave no
     page size), and the height of its line (`size`, hOCR `x_size`, a share of the page's
     height; None where not given)."""
@@ -228,7 +229,7 @@ class PageReading:
     """`page` from 1; `unsure` of its `words` the engine was unsure of; of them, the words that
     are content (`content`) and the unsure ones among them (`content_unsure`). The content
     counts are None for a page read before they were counted, and for one the vision language
-    model read (it gives no confidences)."""
+    model read before its words were kept."""
 
     page: int
     words: int
@@ -279,7 +280,7 @@ class PageReading:
     def poor(self, threshold: float) -> bool:
         """Whether the page counts as poorly read: at least `threshold` of its content words
         unsure (`LEKTO_POOR_READING_THRESHOLD`), with enough of them to tell; of all its words
-        where content was not counted (read before, or by the vision language model)."""
+        where content was not counted (read before it was)."""
         return self.counted[0] >= MIN_WORDS and self.share >= threshold
 
     def describe(self) -> Reason:
@@ -327,7 +328,7 @@ def readings_from_json(data: object) -> tuple[PageReading, ...]:
 
 @dataclass(frozen=True)
 class PageWords:
-    """The words Tesseract read on page `page` (from 1), in its reading order."""
+    """The words read on page `page` (from 1), in reading order."""
 
     page: int
     words: tuple[ReadWord, ...]
@@ -338,8 +339,8 @@ class PageWords:
 
 
 def reading_to_json(pages: Sequence[PageWords]) -> JsonObject:
-    """The content of `reading.json`: the words of the pages Tesseract read, those with a box
-    (the others cannot be found by a quote)."""
+    """The content of `reading.json`: the words of the pages OCR read, those with a box (the
+    others cannot be found by a quote)."""
     return {
         "version": READING_VERSION,
         "pages": [
@@ -519,6 +520,19 @@ def surroundings(
     return Surroundings(tuple(others[i][0] for _, i in sorted(distances)[:count]))
 
 
+class VisionRead(StrEnum):
+    """When the vision language model reads a document's pages without being asked
+    (`LEKTO_VLM_READ`; Tobi, 04.12.2026,
+    `.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`). It reads only where OCR
+    reads (a scan, a photo, a layer read again), never the text of a digital PDF or a mail, and
+    never in a migration (`Processing.vision_by_setting`). A person can have every page read in
+    any case (`Document.read_with_vision`). The names say the model's part beside Tesseract."""
+
+    REQUEST = "request"  # only when a person asks
+    FALLBACK = "fallback"  # where Tesseract read a page poorly or recognised no text
+    PRIMARY = "primary"  # wherever OCR reads, Tesseract only to check it
+
+
 class VisionAdvice(StrEnum):
     """Why a person is advised to have the document read by the vision language model: the
     text recognition made it red or yellow."""
@@ -567,7 +581,8 @@ class OcrOutput:
     """What the OCR node logs: the archive and its pages, whether it is PDF/A and its colours
     were converted to RGB for that (`rgb`), the engine's note, how each recognised page was read,
     whether another OCR's text layer was replaced, and a vision model's run (`vision`: model,
-    endpoint, prompt, calls; `tokens` per call)."""
+    endpoint, prompt, calls, why it read and how many numbers Tesseract disputed; `tokens` per
+    call; `tesseract`: how Tesseract had read the pages it read)."""
 
     archive: str
     pages: int
@@ -578,6 +593,7 @@ class OcrOutput:
     vision: JsonObject | None = None
     tokens: tuple[JsonValue, ...] = ()
     rgb: bool = False
+    tesseract: tuple[PageReading, ...] = ()
 
     def to_json(self) -> JsonObject:
         output: JsonObject = {"archive": self.archive, "pages": self.pages, "pdfa": self.pdfa}
@@ -592,6 +608,8 @@ class OcrOutput:
         if self.vision is not None:
             output["vision"] = self.vision
             output["tokens"] = list(self.tokens)
+        if self.tesseract:
+            output["tesseract"] = readings_to_json(self.tesseract)
         return output
 
     @classmethod
@@ -607,4 +625,5 @@ class OcrOutput:
             vision=as_object(data.get("vision")),
             tokens=tuple(as_list(data.get("tokens"))),
             rgb=as_bool(data.get("rgb")) is True,
+            tesseract=readings_from_json(data.get("tesseract")),
         )

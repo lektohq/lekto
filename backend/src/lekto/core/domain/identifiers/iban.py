@@ -37,6 +37,12 @@ _LENGTHS = {
 }  # fmt: skip
 
 
+def iban_length(country: str) -> int | None:
+    """The length of an IBAN of `country` (two letters, any case); None for a country without
+    IBANs."""
+    return _LENGTHS.get(country.upper())
+
+
 def iban_valid(iban: str) -> bool:
     """A compact IBAN in upper case: its country's length and the ISO 13616 check sum (mod 97)."""
     if len(iban) != _LENGTHS.get(iban[:2]):

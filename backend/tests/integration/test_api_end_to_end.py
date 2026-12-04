@@ -17,7 +17,7 @@ from lekto.adapters.outbound.sql import Database
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import User
 from lekto.core.ports.object_store import ObjectStore
-from lekto.core.ports.ocr import OcrResult, VisionModel
+from lekto.core.ports.ocr import OcrResult, VisionModel, VisionPages
 from lekto.core.services.objects import archive_key, preview_key, structure_key, text_key
 from tests import builders, probes
 from tests.api import Stream, auth, listen, until
@@ -39,7 +39,7 @@ class Interruptible:
         return self.engine.vision
 
     async def make_archive(
-        self, source: Path, target: Path, *, media_type: str, vision: bool = False
+        self, source: Path, target: Path, *, media_type: str, vision: VisionPages = VisionPages.NONE
     ) -> OcrResult:
         if self.broken:
             raise TimeoutError("ocrmypdf did not finish within 0.001 s")

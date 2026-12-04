@@ -8,8 +8,9 @@ thousandths of the image drifted on a dense statement and on a photo, pixel boxe
 line (measured on the synthetic documents of issue #53).
 
 The model answers in JSON (`SCHEMA`); an answer that does not fit is asked for once more. Each
-page leaves a record in the folder the configuration names (`page-<n>.json`): its words, those
-the model could not read (`UNREADABLE`) and what was sent and received. A page the model cannot
+page leaves a record in the folder the configuration names (`page-<n>.json`): its words, each
+with its share of its line's box (`line_words`), sure except those the model could not read
+(`UNREADABLE`), and what was sent and received. A page the model cannot
 read leaves the reason there (`error.json`, `write_error`). The configuration comes
 in the environment (`CONFIG_ENV`), since the plugin runs in OCRmyPDF's process and its workers.
 The key does not: the environment goes on to Ghostscript, Tesseract and the other programs
@@ -44,6 +45,8 @@ from lekto.adapters.outbound.http_client.openai import (
 )
 from lekto.core.domain.exchanges import ModelCall
 from lekto.core.domain.json_value import loads
+from lekto.core.domain.locations import Box
+from lekto.core.domain.reading import ReadWord
 
 PROMPT = "read-1"
 """The version of `SYSTEM` and `SCHEMA`, for the processing log."""
@@ -54,6 +57,8 @@ MAX_PIXELS = 1_150_000  # what Claude looks at; larger images are scaled down by
 MAX_EDGE = 1568
 MAX_TOKENS = 16_000  # a dense page with its boxes takes about 2,500
 UNREADABLE = "[unreadable]"
+SURE = 100
+"""The confidence of a word the model read: it gives none; one it could not read has 0."""
 _ATTEMPTS = 2
 _ERROR_FILE = "error.json"
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$")
@@ -121,19 +126,17 @@ class Line:
 
 @dataclass(frozen=True)
 class PageRecord:
-    """What the plugin leaves of a page: its `words`, how many the model could not read, and
-    the requests with their answers (two after an answer that did not fit)."""
+    """What the plugin leaves of a page: its `words` (`read_words`) and the requests with their
+    answers (two after an answer that did not fit)."""
 
     page: int
-    words: int
-    unsure: int
+    words: tuple[ReadWord, ...]
     calls: tuple[ModelCall, ...]
 
     def to_json(self) -> dict[str, Any]:
         return {
             "page": self.page,
-            "words": self.words,
-            "unsure": self.unsure,
+            "words": [word.to_json() for word in self.words],
             "calls": [call.to_json() for call in self.calls],
         }
 
@@ -141,10 +144,39 @@ class PageRecord:
     def from_json(cls, data: Any) -> PageRecord:
         return cls(
             page=int(data["page"]),
-            words=int(data["words"]),
-            unsure=int(data["unsure"]),
+            words=tuple(ReadWord.from_json(word) for word in data["words"]),
             calls=tuple(ModelCall.from_json(call) for call in data["calls"]),
         )
+
+
+def line_words(line: Line) -> list[tuple[str, tuple[float, float, float, float]]]:
+    """The words of `line`, each with its share of the line's box by its length (the model gives
+    a box per line), in pixels."""
+    left, top, right, bottom = line.box
+    step = (right - left) / len(line.text)
+    words = []
+    start = 0
+    for word in line.text.split(" "):
+        end = start + len(word)
+        words.append((word, (left + start * step, top, left + end * step, bottom)))
+        start = end + 1
+    return words
+
+
+def read_words(lines: list[Line], size: tuple[int, int]) -> tuple[ReadWord, ...]:
+    """The words of a page's `lines` within an image of `size`, as Tesseract's are kept: their
+    boxes on the page, the height of their line; sure (`SURE`) unless unreadable."""
+    width, height = size
+    return tuple(
+        ReadWord(
+            text,
+            0 if UNREADABLE in text else SURE,
+            Box.clamped(left / width, top / height, right / width, bottom / height),
+            round((bottom - top) / height, 5),
+        )
+        for line in lines
+        for text, (left, top, right, bottom) in line_words(line)
+    )
 
 
 def environment(settings: VisionSettings, records: Path) -> dict[str, str]:
@@ -254,9 +286,7 @@ def read_page(
             continue
         factor = (size[0] / sent.width, size[1] / sent.height)
         lines = [_rescaled(line, factor, size) for line in lines]
-        words = [word for line in lines for word in line.text.split(" ")]
-        unsure = sum(UNREADABLE in word for word in words)
-        return lines, PageRecord(page=page, words=len(words), unsure=unsure, calls=tuple(calls))
+        return lines, PageRecord(page=page, words=read_words(lines, size), calls=tuple(calls))
     raise VisionError(f"page {page}: the vision language model gave no usable answer: {errors[-1]}")
 
 

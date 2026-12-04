@@ -48,10 +48,11 @@ from lekto.core.domain.events import DocumentReceived, DomainEvent, LaneChanged,
 from lekto.core.domain.ids import DocumentId, new_id
 from lekto.core.domain.jobs import WORK_LEASE_MARGIN, RetryPolicy
 from lekto.core.domain.pipeline import Lane, Node
+from lekto.core.domain.reading import VisionRead
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.templates import TemplateValue
 from lekto.core.domain.users import Role
-from lekto.core.ports.ocr import VisionModel
+from lekto.core.ports.ocr import VisionModel, VisionPages
 from lekto.core.services.classification.nodes import MOST_MODEL_CALLS
 from lekto.core.services.indexing import INDEX_ROUNDS
 from lekto.core.services.nodes import OcrNode, ParseNode
@@ -124,7 +125,7 @@ def ocr_runs(monkeypatch: pytest.MonkeyPatch) -> OcrRuns:
 
 
 async def first_run(
-    ocr: OcrmypdfEngine, runs: OcrRuns, tmp_path: Path, *, vision: bool = False
+    ocr: OcrmypdfEngine, runs: OcrRuns, tmp_path: Path, *, vision: VisionPages = VisionPages.NONE
 ) -> Run:
     """How `ocr` starts OCRmyPDF for a scan."""
     with pytest.raises(RuntimeError, match="exit code 15"):
@@ -253,7 +254,7 @@ async def test_a_vision_model_reads_pages_when_configured(
     ocr = container.OCR_ENGINES["ocrmypdf"](configured)
     assert isinstance(ocr, OcrmypdfEngine)
     assert ocr.vision == VisionModel(model="claude-sonnet", endpoint="chat.example")
-    _, timeout, environment = await first_run(ocr, ocr_runs, tmp_path, vision=True)
+    _, timeout, environment = await first_run(ocr, ocr_runs, tmp_path, vision=VisionPages.EVERY)
     assert all("vlm-key" not in value for value in environment.values())
     assert ocr_runs.keys == ["vlm-key"]  # the plugin reads it from the file the config names
     assert json.loads(environment[CONFIG_ENV])["timeout"] == 300  # seconds for one page
@@ -264,13 +265,24 @@ async def test_a_vision_model_reads_pages_when_configured(
     # and read the PDF once more (10 min).
     longest = MOST_MODEL_CALLS * timedelta(minutes=5) + timedelta(minutes=10)
     assert container.node_lease(configured) == longest + WORK_LEASE_MARGIN
-    assert container.vision_lease(configured) is None  # no longer than the others
+    # Tesseract first (10 min), then the model (10 min), each after reading the PDF (10 min).
+    assert container.vision_lease(configured) == timedelta(minutes=40) + WORK_LEASE_MARGIN
+    quick = settings(
+        vlm_base_url="https://chat.example/api",
+        vlm_model="m",
+        vlm_timeout="60",
+        ocr_timeout="60",
+        pdf_timeout="60",
+    )
+    assert container.vision_lease(quick) is None  # no longer than the others
     slow = settings(vlm_base_url="https://chat.example/api", vlm_model="m", vlm_timeout="2400")
     assert container.node_lease(slow) == longest + WORK_LEASE_MARGIN
-    assert container.vision_lease(slow) == timedelta(minutes=40) + WORK_LEASE_MARGIN
-    assert pipeline_made(monkeypatch, slow)["vision_lease"] == (
-        timedelta(minutes=40) + WORK_LEASE_MARGIN
-    )
+    assert container.vision_lease(slow) == timedelta(minutes=70) + WORK_LEASE_MARGIN
+    made = pipeline_made(monkeypatch, slow)
+    assert made["vision_lease"] == timedelta(minutes=70) + WORK_LEASE_MARGIN
+    assert made["vision_read"] is VisionRead.REQUEST
+    fallback = settings(vlm_base_url="https://chat.example/api", vlm_model="m", vlm_read="fallback")
+    assert pipeline_made(monkeypatch, fallback)["vision_read"] is VisionRead.FALLBACK
     assert container.vision_lease(settings()) is None  # no vision model
 
 

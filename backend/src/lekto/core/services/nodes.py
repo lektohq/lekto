@@ -10,7 +10,7 @@ import json
 import re
 import shutil
 import tempfile
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -18,15 +18,16 @@ from pathlib import Path
 
 from lekto.core.domain import media_types
 from lekto.core.domain.documents import Document
-from lekto.core.domain.errors import UnprocessableDocumentError
+from lekto.core.domain.errors import LanguageModelError, UnprocessableDocumentError
 from lekto.core.domain.exchanges import tokens_of
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
-from lekto.core.domain.reading import OcrOutput, reading_to_json
+from lekto.core.domain.reading import OcrOutput, PageReading, VisionRead, reading_to_json
 from lekto.core.domain.reasons import Reason, ReasonCode, because, text_of
+from lekto.core.domain.vision_check import checked
 from lekto.core.ports.mail_renderer import MailRenderer
 from lekto.core.ports.object_store import ObjectStore
-from lekto.core.ports.ocr import Ocr, VisionReading
+from lekto.core.ports.ocr import Ocr, OcrResult, VisionPages, VisionReading
 from lekto.core.ports.pages import PAGE_MEDIA_TYPE, PREVIEW_FILE, PageRenderer
 from lekto.core.ports.parser import DocumentParser
 from lekto.core.ports.unit_of_work import UnitOfWork
@@ -53,28 +54,53 @@ class OcrNode:
     asked (a signature not carried over) is OK with the engine's note as reason. How well each
     recognised page was read goes into the log (`readings`), and whether another OCR's text
     layer was replaced (`read_again`); the judge and the fields node read the readings there.
-    The words Tesseract read, with their confidence and box, are kept beside the archive
-    (`reading_key`, gone when no page was recognised by Tesseract), for the same nodes.
+    The words read, with their confidence and box, are kept beside the archive (`reading_key`,
+    gone when no page was recognised), for the same nodes.
 
-    In a run a person asked to read with the vision language model (`Processing.vision`), the
-    model reads every page: the log names it, its prompt and its tokens (`vision`), and what
-    was sent is kept beside the document (`exchanges_key`). Without a model configured, the
-    node fails.
+    Tesseract reads first. The vision language model then reads in its place (`read_by_model`,
+    Tobi, 04.12.2026, `.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`):
+
+    - every page, text of its own or not, in a run a person asked for it
+      (`Processing.vision`); without a model configured the node fails, and so it does when
+      the model cannot read (the run may be repeated);
+    - the pages Tesseract read, as `read` (`LEKTO_VLM_READ`) says, in a run that may
+      (`Processing.vision_by_setting`): `primary` whenever Tesseract read a page, `fallback`
+      where it recognised no text or read a page poorly (`poor_reading`,
+      `LEKTO_POOR_READING_THRESHOLD`). A digital PDF, whose pages all have text of their own,
+      is not read. Should the model fail, Tesseract's reading stays and the log says why: the
+      run goes on.
+
+    Where the model read, the numbers Tesseract read confidently otherwise count as unsure
+    (`vision_check`). The log names the model, its prompt and its tokens (`vision`), why it
+    read, and how Tesseract had read those pages (`tesseract`); what was sent is kept beside
+    the document (`exchanges_key`).
 
     A mail is set, not read: `mail` makes its archive from the mail's own text (no OCR, no
     vision), and its words are none."""
 
-    def __init__(self, store: ObjectStore, ocr: Ocr, mail: MailRenderer | None = None) -> None:
+    def __init__(
+        self,
+        store: ObjectStore,
+        ocr: Ocr,
+        mail: MailRenderer | None = None,
+        *,
+        read: VisionRead = VisionRead.REQUEST,
+        poor_reading: float | None = None,
+    ) -> None:
+        if read is VisionRead.FALLBACK and poor_reading is None:
+            raise ValueError("the model as a fallback needs the poor reading threshold")
         self._store = store
         self._ocr = ocr
         self._mail = mail
+        self._read = read
+        self._poor_reading = poor_reading
 
     async def run(self, document: Document) -> NodeResult:
         if document.media_type == media_types.EML:
             return await self._set_mail(document)
-        vision = document.processing.vision
+        asked = document.processing.vision
         input: JsonObject = {"original": original_key(document.sha256)}
-        if vision:
+        if asked:
             input["vision"] = True
             if self._ocr.vision is None:
                 return NodeResult(
@@ -87,19 +113,70 @@ class OcrNode:
         async with work_directory() as work:
             original, archive = work / ORIGINAL_FILE, work / ARCHIVE_FILE
             await self._store.download(original_key(document.sha256), original)
-            result = await self._ocr.make_archive(
-                original, archive, media_type=document.media_type, vision=vision
-            )
-            await self._store.upload(
-                archive_key(document.id), archive, content_type=media_types.PDF
-            )
+            first = await self._ocr.make_archive(original, archive, media_type=document.media_type)
+            result, chosen, why, failed = first, archive, None, None
+            if asked or self._by_setting(document):
+                why = self._why(first, asked=asked)
+            if why is not None:
+                read = work / VISION_ARCHIVE_FILE
+                try:
+                    result = await self._ocr.make_archive(
+                        original,
+                        read,
+                        media_type=document.media_type,
+                        vision=VisionPages.EVERY if asked else VisionPages.RECOGNISED,
+                    )
+                    chosen = read
+                except (LanguageModelError, TimeoutError) as error:
+                    if asked:
+                        raise
+                    failed = because(ReasonCode.VISION_FAILED, detail=str(error) or "timeout")
+            await self._store.upload(archive_key(document.id), chosen, content_type=media_types.PDF)
+        return await self._finish(document, input, first, result, why, failed)
+
+    def _by_setting(self, document: Document) -> bool:
+        return (
+            self._read is not VisionRead.REQUEST
+            and document.processing.vision_by_setting
+            and self._ocr.vision is not None
+        )
+
+    def _why(self, first: OcrResult, *, asked: bool) -> ReasonCode | None:
+        """Why the model reads after Tesseract (`first`); None if it does not."""
+        if asked:
+            return ReasonCode.VISION_READ
+        if not first.readings:
+            return None  # every page has text of its own
+        if self._read is VisionRead.PRIMARY:
+            return ReasonCode.VISION_READ_PRIMARY
+        if _no_text(first):
+            return ReasonCode.VISION_READ_NO_TEXT
+        if _poor_pages(first, self._poor_reading):
+            return ReasonCode.VISION_READ_POOR
+        return None
+
+    async def _finish(
+        self,
+        document: Document,
+        input: JsonObject,
+        first: OcrResult,
+        result: OcrResult,
+        why: ReasonCode | None,
+        failed: Reason | None,
+    ) -> NodeResult:
+        """Keep the words of the archive and make the node's result."""
+        words, readings, disputed = result.words, result.readings, 0
+        if result.vision is not None:
+            pages = checked(result.words, first.words)
+            words = tuple(page.words for page in pages)
+            disputed = sum(page.disputed for page in pages)
+            readings = tuple(PageReading.of(page.page, page.words) for page in words)
         # The codes were read from the archive before: the facts read the new one again.
         await self._store.delete(codes_key(document.id))
         # The words belong to the new archive. Should writing them fail, the run fails and
         # its log entry is not written: the latest one that made a text stays the one before,
         # whose words were not replaced, so entry and words still go together.
-        if result.words:
-            words = result.words
+        if words:
             data = await asyncio.to_thread(
                 lambda: json.dumps(reading_to_json(words), ensure_ascii=False).encode("utf-8")
             )
@@ -111,20 +188,28 @@ class OcrNode:
             pages=result.pages,
             pdfa=result.pdfa,
             note=text_of(result.notes),
-            readings=tuple(result.readings),
+            readings=readings,
             read_again=result.read_again,
             rgb=result.rgb,
         )
         notes = result.notes
         if not result.pdfa:
             notes = (because(ReasonCode.ARCHIVE_NOT_PDFA), *notes)
+        if failed is not None:
+            notes = (failed, *notes)
         if result.vision is not None:
+            assert why is not None
+            read = {page.page for page in readings}
             output = replace(
                 output,
-                vision=_vision_output(result.vision),
+                vision=_vision_output(result.vision, why, disputed),
                 tokens=tuple(tokens_of(call.usage for call in result.vision.calls)),
+                tesseract=tuple(page for page in first.readings if page.page in read),
             )
-            notes = (read_by(result.vision), *notes)
+            reasons = [read_by(result.vision, why, first, readings, self._poor_reading)]
+            if disputed:
+                reasons.append(because(ReasonCode.VISION_DISPUTED, numbers=disputed))
+            notes = (*reasons, *notes)
             await keep_calls(self._store, document, Node.OCR, list(result.vision.calls))
         return NodeResult(
             outcome=Outcome.OK if result.pdfa else Outcome.UNCERTAIN,
@@ -163,17 +248,57 @@ def _mail_renderer(renderer: MailRenderer | None) -> MailRenderer:
     return renderer
 
 
-def read_by(vision: VisionReading) -> Reason:
-    return because(ReasonCode.VISION_READ, model=vision.model, endpoint=vision.endpoint)
+def read_by(
+    vision: VisionReading,
+    why: ReasonCode = ReasonCode.VISION_READ,
+    first: OcrResult | None = None,
+    readings: Sequence[PageReading] = (),
+    poor_reading: float | None = None,
+) -> Reason:
+    """Which model read the pages, and why (`why`, `OcrNode._why`): `first` and `poor_reading`
+    tell the pages Tesseract read poorly, `readings` those the model read."""
+    model = {"model": vision.model, "endpoint": vision.endpoint}
+    if why is ReasonCode.VISION_READ:
+        return because(why, **model)
+    pages = _pages(page.page for page in readings)
+    if why is ReasonCode.VISION_READ_POOR:
+        assert first is not None
+        return because(why, **model, pages=pages, poor=_pages(_poor_pages(first, poor_reading)))
+    return because(why, **model, pages=pages)
 
 
-def _vision_output(vision: VisionReading) -> JsonObject:
+def _vision_output(vision: VisionReading, why: ReasonCode, disputed: int) -> JsonObject:
     return {
         "model": vision.model,
         "endpoint": vision.endpoint,
         "prompt": vision.prompt,
         "calls": len(vision.calls),
+        "why": why.value,
+        "disputed": disputed,
     }
+
+
+def _no_text(read: OcrResult) -> bool:
+    """Whether Tesseract recognised every page and found no letter or digit on any (the parse
+    node would fail the document for it, `NO_TEXT_REASON`); without its words, no word."""
+    if len({page.page for page in read.readings}) < read.pages:
+        return False  # a page has text of its own
+    texts = [word.text for page in read.words for word in page.words]
+    if not texts:
+        return all(page.words == 0 for page in read.readings)
+    return not any(_WORD.search(text) for text in texts)
+
+
+def _poor_pages(read: OcrResult, threshold: float | None) -> list[int]:
+    """The pages Tesseract read poorly."""
+    if threshold is None:
+        return []
+    return [page.page for page in read.readings if page.poor(threshold)]
+
+
+def _pages(pages: Iterable[int]) -> str:
+    """Page numbers as a reason names them: `1, 3`."""
+    return ", ".join(str(page) for page in sorted(pages))
 
 
 class PagesNode:
@@ -289,6 +414,7 @@ def has_text(text: str) -> bool:
 # The files of a node's work directory.
 ORIGINAL_FILE = "original"
 ARCHIVE_FILE = "archive.pdf"
+VISION_ARCHIVE_FILE = "vision.pdf"  # the archive the vision language model read, beside Tesseract's
 TEXT_FILE = "content.txt"
 STRUCTURE_FILE = "content.json"
 

@@ -37,19 +37,21 @@ Images are prepared before OCRmyPDF sees them (`prepare_image`):
 
 OCRmyPDF's exit codes tell permanent problems (damaged or encrypted input) from others.
 
-When a person asks for it (`vision`), the vision language model reads every page instead of
-Tesseract: `--force-ocr --deskew` with the plugin (`PLUGIN`) as OCR engine, so that every page
-is read from its image, text of its own or not, and the archive holds the pages as images under
-the model's text. The plugin runs in OCRmyPDF's process; its configuration goes there in the
-environment, and it leaves a record of each page in a folder of our own: its words, the ones the
-model could not read, and what was sent. Such a run has a time limit of its own
-(`vision_timeout`). A page the model cannot read fails the run (exit code 15) with the reason
-the plugin leaves in that folder.
+With `vision`, the vision language model reads pages instead of Tesseract, with the plugin
+(`PLUGIN`) as OCR engine: the pages OCR would read (`VisionPages.RECOGNISED`, the same options
+as above: with `--skip-text` OCRmyPDF hands it only the pages without text of their own), or
+every page (`VisionPages.EVERY`, a person asked for it): `--force-ocr --deskew`, so that every
+page is read from its image, text of its own or not, and the archive holds the pages as images
+under the model's text. The plugin runs in OCRmyPDF's process; its configuration goes there in
+the environment, and it leaves a record of each page in a folder of our own: its words with
+their boxes, and what was sent. Such a run has a time limit of its own (`vision_timeout`). A
+page the model cannot read fails the run (exit code 15) with the reason the plugin leaves in
+that folder.
 
 How well a page was read comes from Tesseract's hOCR, which OCRmyPDF keeps in its work folder
 with `--keep-temporary-files` (`hocr.read_hocr`): the words with their confidence, box and line
-size, and the counts of all, content and unsure words. The work folder is one of our own
-(`TMPDIR`), removed afterwards.
+size, and the counts of all, content and unsure words; of a page the model read, from its
+record. The work folder is one of our own (`TMPDIR`), removed afterwards.
 """
 
 import asyncio
@@ -92,7 +94,7 @@ from lekto.core.domain import media_types
 from lekto.core.domain.errors import LanguageModelError, UnprocessableDocumentError
 from lekto.core.domain.reading import PageReading, PageWords
 from lekto.core.domain.reasons import Reason, ReasonCode, because
-from lekto.core.ports.ocr import Ocr, OcrResult, VisionModel, VisionReading
+from lekto.core.ports.ocr import Ocr, OcrResult, VisionModel, VisionPages, VisionReading
 
 log = logging.getLogger(__name__)
 
@@ -174,9 +176,15 @@ class OcrmypdfEngine(Ocr):
         return VisionModel(model=self._vision.model, endpoint=endpoint_of(self._vision.base_url))
 
     async def make_archive(
-        self, source: Path, target: Path, *, media_type: str, vision: bool = False
+        self,
+        source: Path,
+        target: Path,
+        *,
+        media_type: str,
+        vision: VisionPages = VisionPages.NONE,
     ) -> OcrResult:
-        if vision and self._vision is None:
+        model = vision is not VisionPages.NONE
+        if model and self._vision is None:
             raise ValueError("no vision language model is configured")
         temporary = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp.pdf")
         prepared = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp.tiff")
@@ -190,21 +198,22 @@ class OcrmypdfEngine(Ocr):
             if media_type != media_types.PDF:
                 source, dpi = await asyncio.to_thread(prepare_image, source, prepared)
                 extra = ["--image-dpi", str(dpi)]
-            elif not vision:
+            elif vision is not VisionPages.EVERY:
                 layer = await text_layer(source, timeout=self._pdf_timeout, memory=self._memory)
                 unreadable, hidden = layer.unreadable, layer.hidden
-            if vision:
-                assert self._vision is not None
-                await asyncio.to_thread(records.mkdir)
-                mode = ["--force-ocr", "--deskew", "--plugin", PLUGIN]
-                env = await asyncio.to_thread(environment, self._vision, records)
-                timeout = self._vision_timeout
-            elif unreadable:
+            if vision is VisionPages.EVERY or unreadable:
                 mode = ["--force-ocr", "--deskew"]
             elif hidden:
                 mode = ["--redo-ocr"]
             else:
+                # With the model too: OCRmyPDF hands it the pages without text alone.
                 mode = ["--skip-text", "--deskew"]
+            if model:
+                assert self._vision is not None
+                await asyncio.to_thread(records.mkdir)
+                mode = [*mode, "--plugin", PLUGIN]
+                env = await asyncio.to_thread(environment, self._vision, records)
+                timeout = self._vision_timeout
             pdfa, rgb, notes = await self._convert(
                 source,
                 temporary,
@@ -212,23 +221,20 @@ class OcrmypdfEngine(Ocr):
                 work,
                 env=env,
                 timeout=timeout,
-                records=records if vision else None,
+                records=records if model else None,
             )
             if unreadable:
                 notes = [UNREADABLE_NOTE, *notes]
             pages = await asyncio.to_thread(count_pages, temporary)
             read: list[PageRecord] = []
-            words: tuple[PageWords, ...] = ()
-            if vision:
+            if model:
                 read = await asyncio.to_thread(read_records, records)
-                readings = tuple(
-                    PageReading(page=record.page, words=record.words, unsure=record.unsure)
-                    for record in read
-                )
+                words = tuple(PageWords(record.page, record.words) for record in read)
+                readings = tuple(PageReading.of(page.page, page.words) for page in words)
             else:
                 readings, words = await asyncio.to_thread(read_hocr, work)
             # Before the archive takes its place: on error, `target` is not created (AD-K05).
-            engine = await self._engine_name(vision=vision)
+            engine = await self._engine_name(vision=model)
             await asyncio.to_thread(temporary.replace, target)
         finally:
             for path in (temporary, prepared):
@@ -238,7 +244,7 @@ class OcrmypdfEngine(Ocr):
         if not pdfa:
             log.warning("archive is not PDF/A", extra={"source": str(source), "notes": notes})
         reading = None
-        if vision:
+        if read:
             assert self._vision is not None
             reading = VisionReading(
                 model=self._vision.model,

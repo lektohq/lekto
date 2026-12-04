@@ -27,6 +27,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { descendants, isReprocessNode, pipeline, type GraphNode } from '#lib/pipeline.ts';
+	import { readBySetting, type Vision } from '#lib/vision.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { MAX_CHOSEN, MODEL_CALLS, WARN_ABOVE, bulkDocuments, bulkResult } from '#lib/bulk.ts';
 	import {
@@ -114,6 +115,7 @@
 	let space = $state('');
 	let fromNode = $state<ReprocessNode>('ocr');
 	let graph = $state<GraphNode[]>([]);
+	let vision = $state<Vision | null>(null);
 
 	const documents = $derived(bulkDocuments(count));
 	const spaces = $derived(lookup ? spaceOptions(lookup.spaces, lookup.users, session.user) : []);
@@ -127,12 +129,17 @@
 	const asksModel = $derived(
 		fromNode === 'signal_llm' || descendants(graph, fromNode).has('signal_llm')
 	);
+	// From the text recognition on, the VLM reads by itself as set (`LEKTO_VLM_READ`): a
+	// warning says so before the person starts it, for every document chosen.
+	const visionWarning = $derived(fromNode === 'ocr' ? readBySetting(vision) : null);
 
 	async function startReprocess() {
 		dialog = 'reprocess';
 		if (graph.length === 0) {
 			try {
-				graph = (await pipeline()).nodes;
+				const found = await pipeline();
+				graph = found.nodes;
+				vision = found.vision;
 			} catch (error) {
 				reportError(error);
 			}
@@ -437,8 +444,13 @@ after a few seconds, with the only way to the details (web/DESIGN.md, "Choosing 
 			id="bulk-node"
 			{nodes}
 			bind:fromNode
-			note={fromNode === 'ocr' ? m.bulk_reprocess_vision() : null}
+			note={fromNode === 'ocr' && !visionWarning ? m.bulk_reprocess_vision() : null}
 		>
+			{#if visionWarning}
+				<Alert.Root variant="warning">
+					<Alert.Description>{visionWarning}</Alert.Description>
+				</Alert.Root>
+			{/if}
 			{#if asksModel && count > WARN_ABOVE}
 				<Alert.Root variant="warning">
 					<Alert.Description>

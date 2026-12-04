@@ -3,6 +3,7 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 from lekto.core.domain.pipeline import Node
+from lekto.core.domain.reading import VisionRead
 
 
 class GraphNodeOut(BaseModel):
@@ -20,6 +21,15 @@ class GraphNodeOut(BaseModel):
 class VisionOut(BaseModel):
     model: str
     endpoint: str = Field(description="Where the page images go: host and port.")
+    read: VisionRead = Field(
+        description=(
+            "When the model reads pages without being asked (`LEKTO_VLM_READ`): `request` "
+            "never; `fallback` where Tesseract read a page poorly or found no text; `primary` "
+            "wherever OCR reads (a scan, a photo, the pages of a PDF without text of their "
+            "own), Tesseract only to check it. Never a digital PDF's text or a mail, never in "
+            "a migration."
+        )
+    )
 
 
 class PipelineOut(BaseModel):
@@ -34,7 +44,11 @@ class PipelineOut(BaseModel):
                         {"node": "parse", "requires": ["ocr"]},
                         {"node": "file", "requires": ["apply_rules", "pages"]},
                     ],
-                    "vision": {"model": "claude-sonnet-5-5", "endpoint": "chat.example"},
+                    "vision": {
+                        "model": "claude-sonnet-5-5",
+                        "endpoint": "chat.example",
+                        "read": "fallback",
+                    },
                     "logo_fetch": False,
                     "meaning_search": True,
                 }
@@ -46,7 +60,8 @@ class PipelineOut(BaseModel):
     vision: VisionOut | None = Field(
         description=(
             "The vision language model a person can have documents read with (`POST "
-            "/documents/{id}/vision`); none if it is not configured."
+            "/documents/{id}/vision`), and when it reads by itself; none if it is not "
+            "configured."
         )
     )
     logo_fetch: bool = Field(

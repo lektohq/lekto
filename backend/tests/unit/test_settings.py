@@ -252,6 +252,25 @@ def test_endpoint_and_model_must_be_set_together(
     assert f"LEKTO_{prefix}_BASE_URL and LEKTO_{prefix}_MODEL must be set together" in message
 
 
+@pytest.mark.parametrize("read", ["fallback", "primary"])
+def test_the_vision_model_reads_by_itself_only_where_there_is_one(
+    monkeypatch: pytest.MonkeyPatch, read: str
+) -> None:
+    message = error_message(monkeypatch, {"LEKTO_VLM_READ": read})
+    assert f"LEKTO_VLM_READ={read} needs a vision language model" in message
+    set_env(
+        monkeypatch,
+        {
+            "LEKTO_VLM_READ": read.upper(),
+            "LEKTO_VLM_BASE_URL": "https://chat.example/v1",
+            "LEKTO_VLM_MODEL": "m",
+        },
+    )
+    assert load_settings().vlm_read == read
+    monkeypatch.delenv("LEKTO_VLM_READ")
+    assert load_settings().vlm_read == "request"
+
+
 def test_all_problems_are_reported_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
     message = error_message(monkeypatch, {"LEKTO_ROLE": "x", "LEKTO_DB_PORT": "0"})
     assert "LEKTO_ROLE" in message

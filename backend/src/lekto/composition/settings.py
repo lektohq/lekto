@@ -297,6 +297,10 @@ class Settings(BaseSettings):
     vlm_model: str | None = None
     vlm_api_key: SecretStr | None = None
     vlm_timeout: Seconds = timedelta(minutes=30)
+    # When the model reads without being asked (`VisionRead`): `request` never, `fallback`
+    # where Tesseract read a page poorly or found no text, `primary` wherever OCR reads; the
+    # last two need the model.
+    vlm_read: Literal["request", "fallback", "primary"] = "request"
 
     # Classification: how well a name must match (`Thresholds.accept`): the model's sender names
     # an existing contact, a recipient's name a user, from this similarity on (also the lowest
@@ -448,6 +452,11 @@ class Settings(BaseSettings):
             url, model = f"{prefix}_base_url", f"{prefix}_model"
             if (getattr(self, url) is None) != (getattr(self, model) is None):
                 problems.append(f"{_env(url)} and {_env(model)} must be set together")
+        if self.vlm_read != "request" and self.vlm_base_url is None:
+            problems.append(
+                f"{_env('vlm_read')}={self.vlm_read} needs a vision language model "
+                f"({_env('vlm_base_url')} and {_env('vlm_model')})"
+            )
         if (
             self.meilisearch_url is not None
             and self.embedding_base_url is not None

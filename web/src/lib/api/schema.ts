@@ -2150,7 +2150,7 @@ export interface paths {
 		};
 		/**
 		 * The processing graph
-		 * @description The nodes a document goes through and what each one needs, in graph order: every node after the nodes it needs. Nodes that do not need each other run side by side. The graph is fixed for a version of Lekto; `processing.nodes` of a document names the state of each node. `vision` names the vision language model documents can be read with, if one is configured; `logo_fetch` says whether Lekto fetches the logos of contacts from their websites; `meaning_search` whether the search takes the meaning into account.
+		 * @description The nodes a document goes through and what each one needs, in graph order: every node after the nodes it needs. Nodes that do not need each other run side by side. The graph is fixed for a version of Lekto; `processing.nodes` of a document names the state of each node. `vision` names the vision language model documents can be read with, if one is configured, and when it reads by itself; `logo_fetch` says whether Lekto fetches the logos of contacts from their websites; `meaning_search` whether the search takes the meaning into account.
 		 */
 		get: operations['pipeline_api_v1_pipeline_get'];
 		put?: never;
@@ -9320,7 +9320,8 @@ export interface components {
 		 *       ],
 		 *       "vision": {
 		 *         "endpoint": "chat.example",
-		 *         "model": "claude-sonnet-5-5"
+		 *         "model": "claude-sonnet-5-5",
+		 *         "read": "fallback"
 		 *       }
 		 *     }
 		 */
@@ -9330,7 +9331,7 @@ export interface components {
 			 * @description In graph order: every node after its needs.
 			 */
 			nodes: components['schemas']['GraphNodeOut'][];
-			/** @description The vision language model a person can have documents read with (`POST /documents/{id}/vision`); none if it is not configured. */
+			/** @description The vision language model a person can have documents read with (`POST /documents/{id}/vision`), and when it reads by itself; none if it is not configured. */
 			vision: components['schemas']['VisionOut'] | null;
 			/**
 			 * Logo Fetch
@@ -9854,6 +9855,11 @@ export interface components {
 			| 'not_pdfa'
 			| 'archive_not_pdfa'
 			| 'vision_read'
+			| 'vision_read_primary'
+			| 'vision_read_no_text'
+			| 'vision_read_poor'
+			| 'vision_failed'
+			| 'vision_disputed'
 			| 'vision_not_configured'
 			| 'no_text'
 			| 'only_separator_sheets'
@@ -12354,7 +12360,20 @@ export interface components {
 			 * @description Where the page images go: host and port.
 			 */
 			endpoint: string;
+			/** @description When the model reads pages without being asked (`LEKTO_VLM_READ`): `request` never; `fallback` where Tesseract read a page poorly or found no text; `primary` wherever OCR reads (a scan, a photo, the pages of a PDF without text of their own), Tesseract only to check it. Never a digital PDF's text or a mail, never in a migration. */
+			read: components['schemas']['VisionRead'];
 		};
+		/**
+		 * VisionRead
+		 * @description When the vision language model reads a document's pages without being asked
+		 *     (`LEKTO_VLM_READ`; Tobi, 04.12.2026,
+		 *     `.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`). It reads only where OCR
+		 *     reads (a scan, a photo, a layer read again), never the text of a digital PDF or a mail, and
+		 *     never in a migration (`Processing.vision_by_setting`). A person can have every page read in
+		 *     any case (`Document.read_with_vision`). The names say the model's part beside Tesseract.
+		 * @enum {string}
+		 */
+		VisionRead: 'request' | 'fallback' | 'primary';
 		/**
 		 * WebhookCreate
 		 * @example {

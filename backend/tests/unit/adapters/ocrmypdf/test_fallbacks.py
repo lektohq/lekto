@@ -25,7 +25,7 @@ from lekto.core.domain import media_types
 from lekto.core.domain.errors import LanguageModelError, UnprocessableDocumentError
 from lekto.core.domain.reading import PageReading
 from lekto.core.domain.reasons import text_of
-from lekto.core.ports.ocr import OcrResult
+from lekto.core.ports.ocr import OcrResult, VisionPages
 from tests.builders import DEFAULT_SETTINGS
 
 SIGNATURE = (
@@ -156,7 +156,10 @@ async def read_with_the_model(tmp_path: Path) -> None:
         base_url="https://vlm.example/v1", model="vlm-1", timeout=timedelta(seconds=30)
     )
     await engine(vision).make_archive(
-        tmp_path / "source.pdf", tmp_path / "archive.pdf", media_type=media_types.PDF, vision=True
+        tmp_path / "source.pdf",
+        tmp_path / "archive.pdf",
+        media_type=media_types.PDF,
+        vision=VisionPages.EVERY,
     )
 
 

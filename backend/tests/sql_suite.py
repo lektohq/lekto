@@ -4577,6 +4577,49 @@ class MigrationSuite:
         async with empty_database.reading() as connection:
             assert await connection.run_sync(_schema) == schema
 
+    async def test_revision_0089_lets_every_run_but_a_migration_s_read_by_setting_and_back(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0089: the run of every document may have the vision model read as the
+        setting says, but that of a migrated one; the downgrade drops it."""
+        await migrate(empty_database, "0088")
+        names = ("user", "space", "web", "migration")
+        ids = {name: new_id() for name in names}
+        await _insert(
+            empty_database,
+            [
+                (t.users, _user(ids["user"])),
+                (
+                    t.spaces,
+                    {"id": ids["space"], "name": "A", "name_key": "a", "personal_of": ids["user"]},
+                ),
+                *(
+                    (
+                        _before_0089(t.documents),
+                        {
+                            "id": ids[channel],
+                            "space_id": ids["space"],
+                            "sha256": str(number) * 64,
+                            "channel": channel,
+                        },
+                    )
+                    for number, channel in enumerate(("web", "migration"))
+                ),
+            ],
+        )
+        async with empty_database.reading() as connection:
+            schema = await connection.run_sync(_schema)
+        await migrate(empty_database)
+        async with empty_database.reading() as connection:
+            rows = await connection.execute(
+                select(t.documents.c.id, t.documents.c.processing_vision_by_setting)
+            )
+            by_setting = {id: value for id, value in rows.all()}
+        assert by_setting == {ids["web"]: True, ids["migration"]: False}
+        await downgrade(empty_database, "0088")
+        async with empty_database.reading() as connection:
+            assert await connection.run_sync(_schema) == schema
+
     async def test_revision_0067_turns_the_json_null_into_null(
         self, empty_database: Database
     ) -> None:
@@ -4893,12 +4936,26 @@ def _drawer(table: sa.TableClause) -> sa.TableClause:
 _INBOX_COLUMNS = frozenset({"new_at", "processing_baseline", "processing_decided"})
 
 
+def _before_0089(table: sa.Table) -> sa.TableClause:
+    """`table` as the revisions before 0089 had it: no run that may read with the vision model
+    as the setting says."""
+    added = {"documents": {"processing_vision_by_setting"}}
+    return sa.table(
+        table.name,
+        *(sa.column(c.name, c.type) for c in table.c if c.name not in added.get(table.name, ())),
+    )
+
+
 def _before_0082(table: sa.Table) -> sa.TableClause:
     """`table` as the revisions before 0082 had it: no token a webhook was created through."""
     added = {"webhooks": {"api_token_id"}}
     return sa.table(
         table.name,
-        *(sa.column(c.name, c.type) for c in table.c if c.name not in added.get(table.name, ())),
+        *(
+            sa.column(c.name, c.type)
+            for c in _before_0089(table).c
+            if c.name not in added.get(table.name, ())
+        ),
     )
 
 

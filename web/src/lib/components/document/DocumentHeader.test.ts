@@ -20,7 +20,7 @@ vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 type Document = components['schemas']['DocumentDetails'];
 
 const OWNER = 'user-1';
-const VISION = { model: 'claude-sonnet', endpoint: 'chat.example' };
+const VISION = { model: 'claude-sonnet', endpoint: 'chat.example', read: 'request' as const };
 let fetchMock: ReturnType<typeof fakeApi>;
 
 const graph: GraphNode[] = [
@@ -187,6 +187,28 @@ describe('DocumentHeader', () => {
 			const { dialog } = await openReprocess({ vision: null });
 			expect(within(dialog).queryByRole('checkbox')).toBeNull();
 			expect(within(dialog).getByText(m.reprocess_vision_lost())).toBeTruthy();
+		});
+
+		it('says what the model reads by itself as set, where the person says no', async () => {
+			const primary = { ...VISION, read: 'primary' as const };
+			const { user, dialog } = await openReprocess({ vision: primary });
+			await user.click(within(dialog).getByRole('checkbox', { name: m.reprocess_vision_again() }));
+			const setting = m.reprocess_vision_primary({
+				endpoint: 'chat.example',
+				model: 'claude-sonnet'
+			});
+			expect(within(dialog).getByText(setting)).toBeTruthy();
+			expect(within(dialog).queryByText(m.reprocess_vision_lost())).toBeNull();
+		});
+
+		it('says so for a document the model did not read too', async () => {
+			const fallback = { ...VISION, read: 'fallback' as const };
+			const { dialog } = await openReprocess({ vision: fallback, reading: NO_TEXT });
+			const setting = m.reprocess_vision_fallback({
+				endpoint: 'chat.example',
+				model: 'claude-sonnet'
+			});
+			expect(within(dialog).getByText(setting)).toBeTruthy();
 		});
 	});
 

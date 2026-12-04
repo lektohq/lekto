@@ -257,8 +257,8 @@ for search by meaning and for similar documents. Set base URL and model together
 ## Vision model
 
 An OpenAI-compatible endpoint whose model takes images and reads a document's pages when a person
-asks for it (`POST /documents/{id}/vision`); the page images go there. Set base URL and model
-together or neither; off without them.
+asks for it (`POST /documents/{id}/vision`), or by itself (`LEKTO_VLM_READ`); the page images go
+there. Set base URL and model together or neither; off without them.
 
 | Variable | Role | Default | Values | Meaning |
 | --- | --- | --- | --- | --- |
@@ -266,6 +266,7 @@ together or neither; off without them.
 | `LEKTO_VLM_MODEL` | both | – | text | A model that gives each line's box in pixels (measured with Claude Sonnet 5.5) |
 | `LEKTO_VLM_API_KEY` | Worker | – | text, *secret* | Sent as bearer token, if set |
 | `LEKTO_VLM_TIMEOUT` | Worker | `1800` | duration | Time for reading a whole document (one page at most 300 s); that job's lease grows with it |
+| `LEKTO_VLM_READ` | both | `request` | `request`, `fallback`, `primary` | When the model reads without being asked: `request` never; `fallback` where Tesseract read a page poorly (`LEKTO_POOR_READING_THRESHOLD`) or found no text; `primary` wherever OCR reads (a scan, a photo, the pages of a PDF without text of their own), Tesseract only to check it. Never a digital PDF's text or a mail, never in a migration (a later reprocessing follows the setting, of many documents too). Tesseract reads first: where the two read a number differently, it counts as unsure; if the model fails, Tesseract's text stays. `fallback` and `primary` need the model |
 
 ## Classification
 

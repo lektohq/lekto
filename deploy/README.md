@@ -120,9 +120,12 @@ prompts silently. On a CPU a document takes minutes (`LEKTO_LLM_TIMEOUT`
 is 600 in the examples). Document content is sent to these endpoints; at start, a warning names
 every endpoint outside the local network.
 
-A vision language model (`LEKTO_VLM_*`) reads a document's pages only when a person asks for it
-in the web UI ("Read with VLM"): every page goes there as an image. The model has to take images
-and give each line's box in pixels (measured with Claude Sonnet 5.5 through Open WebUI).
+A vision language model (`LEKTO_VLM_*`) reads a document's pages when a person asks for it in the
+web UI ("Read with VLM"): every page goes there as an image. By default it reads nothing else;
+with `LEKTO_VLM_READ=fallback` it also reads the scans Tesseract read poorly or found no text in,
+with `primary` every scan and photo (never a digital PDF's text, a mail or a migration); those
+pages go there too, also when a person reprocesses many documents at once. The model has to take images and give each line's
+box in pixels (measured with Claude Sonnet 5.5 through Open WebUI).
 
 ### Outgoing requests
 

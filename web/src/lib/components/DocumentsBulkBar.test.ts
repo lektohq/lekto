@@ -116,6 +116,24 @@ describe('the selection bar of the documents', () => {
 		);
 	});
 
+	it('says that the VLM reads as set, from the text recognition on', async () => {
+		const vision = { model: 'vlm', endpoint: 'vlm.example:443', read: 'primary' };
+		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/pipeline': () => ({ nodes: GRAPH, vision }) }));
+		renderBar(3);
+		await fireEvent.pointerDown(screen.getByRole('button', { name: m.bulk_more() }), {
+			button: 0,
+			pointerType: 'mouse'
+		});
+		await userEvent.click(await screen.findByRole('menuitem', { name: m.bulk_reprocess() }));
+		const dialog = await screen.findByRole('dialog');
+		const warning = m.reprocess_vision_primary({ endpoint: vision.endpoint, model: 'vlm' });
+		await vi.waitFor(() => expect(dialog.textContent).toContain(warning));
+		expect(dialog.textContent).not.toContain(m.bulk_reprocess_vision());
+		const step = within(dialog).getByRole('combobox', { name: m.reprocess_from() });
+		await choose(userEvent.setup(), step, 'judge');
+		expect(dialog.textContent).not.toContain(warning);
+	});
+
 	it('says nothing of the model for a few documents', async () => {
 		vi.stubGlobal(
 			'fetch',

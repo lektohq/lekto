@@ -37,6 +37,8 @@ from lekto.adapters.outbound.ocrmypdf.vision import (
     write_error,
 )
 from lekto.composition.container import VISION_REQUEST_TIMEOUT
+from lekto.core.domain.locations import Box
+from lekto.core.domain.reading import ReadWord
 
 SETTINGS = VisionSettings(
     base_url="https://vlm.example/v1",
@@ -142,7 +144,19 @@ def test_a_page_is_read_and_its_boxes_scaled_back(page: Path) -> None:
     assert line.text == "Betrag 123,45 EUR [unreadable]"
     assert line.box[0] == pytest.approx(90 * factor, rel=0.01)
     assert line.box[3] == pytest.approx(477 * 3508 / sent.height, rel=0.01)
-    assert (record.page, record.words, record.unsure) == (2, 4, 1)
+    assert record.page == 2
+    assert [(word.text, word.confidence) for word in record.words] == [
+        ("Betrag", 100),
+        ("123,45", 100),
+        ("EUR", 100),
+        ("[unreadable]", 0),
+    ]
+    # Each word has its share of the line's box by its length, on the page.
+    first, *_, last = record.words
+    assert first.box is not None and last.box is not None
+    assert first.box.x == pytest.approx(line.box[0] / 2480, abs=0.001)
+    assert last.box.x + last.box.width == pytest.approx(line.box[2] / 2480, abs=0.001)
+    assert first.size == pytest.approx((line.box[3] - line.box[1]) / 3508, abs=0.001)
     (call,) = record.calls
     assert call.system == SYSTEM
     assert call.user.endswith(f"[image: page 2, {sent.width} x {sent.height} pixels, PNG]")
@@ -158,7 +172,7 @@ def test_an_answer_that_does_not_fit_is_asked_for_once_more(page: Path) -> None:
     assert lines == []
     _, second = record.calls
     assert "could not be used (the answer is not JSON)" in second.user
-    assert (record.words, record.unsure) == (0, 0)
+    assert record.words == ()
 
 
 def test_two_answers_that_do_not_fit_fail(page: Path) -> None:
@@ -236,9 +250,18 @@ def test_without_a_key_there_is_no_key_file(tmp_path: Path) -> None:
 
 def test_the_records_of_the_pages_in_order(tmp_path: Path) -> None:
     for number in (2, 1):
-        record = PageRecord(page=number, words=3, unsure=number - 1, calls=())
+        words = (
+            ReadWord("Seite", 100, Box(0.1, 0.1, 0.2, 0.02), 0.02),
+            ReadWord("[unreadable]", 0),
+        )
+        record = PageRecord(page=number, words=words[:number], calls=())
         record_path(tmp_path, number).write_text(json.dumps(record.to_json()))
-    assert [(record.page, record.unsure) for record in read_records(tmp_path)] == [(1, 0), (2, 1)]
+    first, second = read_records(tmp_path)
+    assert (first.page, second.page) == (1, 2)
+    assert second.words == (
+        ReadWord("Seite", 100, Box(0.1, 0.1, 0.2, 0.02), 0.02),
+        ReadWord("[unreadable]", 0),
+    )
 
 
 def test_the_first_page_the_model_cannot_read_leaves_its_reason(tmp_path: Path) -> None:
