@@ -37,8 +37,9 @@ deletes it; `rules.spec.ts` does the same with a rule; `layout.spec.ts` measures
 every frame at four widths against the layout rules of `DESIGN.md` ("Enforcement"), with data
 of its own; a worker beside the API takes its document out of processing; `texts.spec.ts` reads
 what the libraries say on a German page (a date field with its calendar, a toast) and fails on
-their English defaults. CI runs them all for every pull request that touches `web/` or the
-backend's code (`backend/src/`, whose API and worker they drive; job `e2e`); locally:
+their English defaults. CI runs them all, in Chromium and in Firefox (there without the service
+worker, `playwright.config.ts`), for every pull request that touches `web/` or the backend's code
+(`backend/src/`, whose API and worker they drive; job `e2e`, one per browser); locally (`--project chromium` or `firefox` for one of them):
 
 ```sh
 pnpm build
@@ -47,7 +48,8 @@ LEKTO_ADMIN_USERNAME=… LEKTO_ADMIN_PASSWORD=… pnpm e2e
 ```
 
 `LEKTO_E2E_URL` (default `http://127.0.0.1:8000`) names the API, `LEKTO_E2E_CHROMIUM` a Chromium
-of another Playwright version instead of `pnpm exec playwright install chromium`.
+of another Playwright version instead of `pnpm exec playwright install chromium`; Firefox comes
+with `pnpm exec playwright install firefox`.
 Without `LEKTO_ADMIN_PASSWORD` the run stops at once: every spec signs in as that admin.
 
 For `pnpm dev`, start the API in `backend/` with `uv run lekto api` and

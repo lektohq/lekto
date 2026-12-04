@@ -365,14 +365,23 @@ jobs:
   # builder and the webhook pages, each with data it creates. The built UI behind an API and a
   # worker of its own, with SQLite and the filesystem and secrets made here; the worker takes
   # the specs' documents out of processing (without the OCR programs it fails, which is a state
-  # as any). Chromium is the one of the Playwright version the lock file pins. Only for a pull
-  # request that changes the web UI or the backend's code (`changes`): main was checked in it.
+  # as any). In Chromium and in Firefox side by side, each with an instance of its own, the
+  # browsers of the Playwright version the lock file pins; WebKit not: Playwright's build of it
+  # for Linux stops the page after the sign-in, which Safari does not
+  # (web/playwright.config.ts). Only for a pull request that changes the web UI or the backend's
+  # code (`changes`): main was checked in it.
   e2e:
     needs: changes
     if: needs.changes.outputs.e2e == 'true'
+    name: e2e (${{ matrix.browser }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox]
     env:
+      BROWSER: ${{ matrix.browser }}
       LEKTO_ADMIN_USERNAME: admin
       LEKTO_COOKIE_SECURE: "false"
       LEKTO_UI_DIR: ${{ github.workspace }}/web/build
@@ -401,7 +410,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           pnpm build
-          pnpm exec playwright install --with-deps chromium
+          pnpm exec playwright install --with-deps "$BROWSER"
       - name: Start the API and a worker
         working-directory: backend
         run: |
@@ -426,7 +435,7 @@ jobs:
           timeout 60 sh -c \
             'until curl -fsS http://127.0.0.1:8000/api/v1/health > /dev/null; do sleep 1; done'
       - working-directory: web
-        run: pnpm e2e --trace off
+        run: pnpm e2e --trace off --project "$BROWSER"
       - name: Show the logs of API and worker
         if: failure()
         run: tail -n 100 "$RUNNER_TEMP"/lekto/*.log

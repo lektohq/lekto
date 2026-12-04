@@ -81,9 +81,16 @@ export function describeLoad(error: unknown, missing: () => string): LoadFailure
 }
 
 /** Whether a call failed because no answer came at all (no connection, the server down):
- * `fetch` rejects with a TypeError then, worded by each browser its own way. */
+ * `fetch` rejects with a TypeError then, worded by each browser its own way, and so does the
+ * import of a page's module that does not arrive (a page opened while the server restarts):
+ * Chromium's words hold "fetch", Firefox's and Safari's not. */
 export function isNetworkError(error: unknown): boolean {
-	return error instanceof TypeError && /fetch|network|load failed/i.test(error.message);
+	return (
+		error instanceof TypeError &&
+		/fetch|network|load failed|loading dynamically imported module|importing a module script failed/i.test(
+			error.message
+		)
+	);
 }
 
 /** Whether the answer came from a proxy in front of a Lekto that is not there (it restarts
