@@ -124,6 +124,32 @@ describe('a reason in the user language', () => {
 		expect(reasonText(reason('text', { text: 'Bitte prüfen' }))).toBe('Bitte prüfen');
 	});
 
+	it('names the pages the vision model read, one as several', () => {
+		const model = { model: 'vlm', endpoint: 'chat.example' };
+		const read = (code: string, params: Record<string, unknown>) =>
+			reasonText({ code, params: { ...model, ...params } } as unknown as Reason);
+		expect(read('vision_read_primary', { pages: '1' })).toBe(
+			"the vision language model vlm (chat.example) read in Tesseract's place, as set for every scan (page 1)"
+		);
+		expect(read('vision_read_poor', { pages: '1, 2', poor: '2' })).toBe(
+			'Tesseract read poorly (page 2): the vision language model vlm (chat.example) read again (page 1, 2)'
+		);
+		setLocale('de', { reload: false });
+		expect(read('vision_read_primary', { pages: '1' })).toBe(
+			'das Vision-Sprachmodell vlm (chat.example) hat an Tesseracts Stelle gelesen, wie für jeden Scan eingestellt (Seite 1)'
+		);
+		expect(read('vision_read_no_text', { pages: '1, 2' })).toBe(
+			'Tesseract hat keinen Text erkannt: das Vision-Sprachmodell vlm (chat.example) hat neu gelesen (Seite 1, 2)'
+		);
+		expect(read('vision_read_poor', { pages: '1, 2', poor: '2' })).toBe(
+			'Tesseract hat schlecht gelesen (Seite 2): das Vision-Sprachmodell vlm (chat.example) hat neu gelesen (Seite 1, 2)'
+		);
+		// Words, of an IBAN whose check sum fails too: not only numbers.
+		expect(reasonText({ code: 'vision_disputed', params: { numbers: 6 } } as Reason)).toBe(
+			'Wörter des Vision-Sprachmodells gelten als unsicher, wo Tesseract eine Zahl anders gelesen hat oder die Prüfsumme einer IBAN nicht stimmt: 6'
+		);
+	});
+
 	it('writes a reason within a reason, the field a node names and a log output', () => {
 		setLocale('de', { reload: false });
 		const why = { code: 'no_language_model', params: {} };

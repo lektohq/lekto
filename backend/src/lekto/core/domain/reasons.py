@@ -676,23 +676,23 @@ TEMPLATES: Mapping[ReasonCode, str] = {
         "every page was read by the vision language model {model} ({endpoint})"
     ),
     ReasonCode.VISION_READ_PRIMARY: (
-        "the vision language model {model} ({endpoint}) read the pages {pages} in Tesseract's "
-        "place, as set for every scan"
+        "the vision language model {model} ({endpoint}) read in Tesseract's place, as set for "
+        "every scan (page {pages})"
     ),
     ReasonCode.VISION_READ_NO_TEXT: (
-        "Tesseract recognised no text: the vision language model {model} ({endpoint}) read the "
-        "pages {pages} again"
+        "Tesseract recognised no text: the vision language model {model} ({endpoint}) read "
+        "again (page {pages})"
     ),
     ReasonCode.VISION_READ_POOR: (
-        "Tesseract read the pages {poor} poorly: the vision language model {model} ({endpoint}) "
-        "read the pages {pages} again"
+        "Tesseract read poorly (page {poor}): the vision language model {model} ({endpoint}) "
+        "read again (page {pages})"
     ),
     ReasonCode.VISION_FAILED: (
         "the vision language model could not read the pages; the text is Tesseract's ({detail})"
     ),
     ReasonCode.VISION_DISPUTED: (
-        "numbers Tesseract read otherwise than the vision language model count as unsure: "
-        "{numbers:number}"
+        "words of the vision language model count as unsure, where Tesseract read a number "
+        "otherwise or the check sum of an IBAN fails: {numbers:number}"
     ),
     ReasonCode.VISION_NOT_CONFIGURED: (
         "a person asked for the vision language model, but none is configured"
