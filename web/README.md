@@ -37,9 +37,9 @@ deletes it; `rules.spec.ts` does the same with a rule; `layout.spec.ts` measures
 every frame at four widths against the layout rules of `DESIGN.md` ("Enforcement"), with data
 of its own; a worker beside the API takes its document out of processing; `texts.spec.ts` reads
 what the libraries say on a German page (a date field with its calendar, a toast) and fails on
-their English defaults. CI runs them all, in Chromium and in Firefox, for every pull request
-that touches `web/` or the backend's code (`backend/src/`, whose API and worker they drive; job
-`e2e`, one per browser); locally (`--project chromium` or `firefox` for one of them):
+their English defaults. CI runs them all, in Chromium and in Firefox (there without the service
+worker, `playwright.config.ts`), for every pull request that touches `web/` or the backend's code
+(`backend/src/`, whose API and worker they drive; job `e2e`, one per browser); locally (`--project chromium` or `firefox` for one of them):
 
 ```sh
 pnpm build

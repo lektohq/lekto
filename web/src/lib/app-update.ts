@@ -22,7 +22,10 @@ export function startAppUpdates(): void {
 		if (reloadAsked) window.location.reload();
 	});
 	container.register(`${BASE}/service-worker.js`, { scope: `${BASE}/` }).then(
-		(registration) => {
+		(registration: ServiceWorkerRegistration | undefined) => {
+			// A browser that blocks workers may answer with nothing (Firefox driven by
+			// Playwright with `serviceWorkers: 'block'`): the app works without one.
+			if (!registration) return;
 			watch(registration);
 			// What the page loaded before the worker was in control is kept, too.
 			void container.ready.then((ready) =>

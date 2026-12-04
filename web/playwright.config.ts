@@ -38,6 +38,16 @@ export default defineConfig({
 				launchOptions: { executablePath: process.env.LEKTO_E2E_CHROMIUM }
 			}
 		},
-		{ name: 'firefox', use: { ...devices['Desktop Firefox'] } }
+		{
+			name: 'firefox',
+			use: {
+				...devices['Desktop Firefox'],
+				// Without the service worker: in CI, Firefox now and then fails a script of the
+				// app the worker took up ("A ServiceWorker intercepted the request and
+				// encountered an unexpected error"), in changing specs, never locally (Tobi,
+				// 04.12.2026). Chromium runs the specs with the worker.
+				serviceWorkers: 'block'
+			}
+		}
 	]
 });
