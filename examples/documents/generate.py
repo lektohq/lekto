@@ -47,6 +47,9 @@ PAPER = {
     "photo-poor",
 }
 
+INVOICING = "Rechnungsprogramm"
+"""The creator of a file whose sender only a picture names (`Doc.pictured`)."""
+
 _ENTRIES: list[Entry] = []
 
 
@@ -121,6 +124,8 @@ def how(entry: Entry, document: Doc, when: datetime) -> Capture:
     label = document.url or document.download
     if entry.stage == "fax":
         label = document.contact
+    # A born-digital file names its sender as its creator, except one only its logo names.
+    creator = INVOICING if "contact" in document.pictured else document.contact or "Scanner"
     return Capture(
         when,
         marks=entry.marks,
@@ -131,7 +136,7 @@ def how(entry: Entry, document: Doc, when: datetime) -> Capture:
         fax_from=entry.fax_from,
         label=label,
         screen=document.layout == "screen",
-        creator=f"{document.contact or 'Scanner'}",
+        creator=creator,
         producer="Lekto example documents",
     )
 
@@ -165,9 +170,10 @@ def _left(item: Text) -> float:
 
 
 def check(documents: list[tuple[Entry, Doc]]) -> int:
-    """Each identifier found by Lekto's patterns, no text off its page; the number of findings.
-    A value the patterns read on into the next line ("R-2024-0277" and the "12347" of the
-    line below) is Lekto's to fix, not the corpus's: reported, not counted."""
+    """Each identifier found by Lekto's patterns, no text off its page, and a sender only a
+    picture names (`pictured`) neither in the text nor in what the file says of itself; the
+    number of findings. A value the patterns read on into the next line ("R-2024-0277" and the
+    "12347" of the line below) is Lekto's to fix, not the corpus's: reported, not counted."""
     from lekto.core.domain.identifiers import IdentifierKind, identifiers_in, normalise_identifier
 
     model_only = {"credit_note_number", "letter_date"}
@@ -194,6 +200,18 @@ def check(documents: list[tuple[Entry, Doc]]) -> int:
                 continue
             print(f"{entry.key}: {fact.kind} {fact.value!r} not found by the patterns")
             findings += 1
+        if isinstance(hidden := document.pictured.get("contact"), str):
+            told = how(entry, document, captured_at(entry, document))
+            places = {
+                "the text": text_of(document),
+                "the file's creator": told.creator,
+                "the file's producer": told.producer,
+                "the file's name": told.label,
+            }
+            for place, text in places.items():
+                if hidden.casefold() in text.casefold():
+                    print(f"{entry.key}: {place} names {hidden!r}, which only the logo should")
+                    findings += 1
         for number, page in enumerate(document.pages, start=1):
             for item in page.items:
                 if isinstance(item, Text):

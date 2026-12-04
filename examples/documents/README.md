@@ -137,7 +137,8 @@ uv run python ../examples/documents/generate.py           # write files/, manife
 
 The output is deterministic: the same code gives the same bytes, so only what changed shows up
 in Git. `--check` finds each identifier of the manifest in the document's text with Lekto's own
-patterns (`identifiers_in`) and reports text that runs off its page; the generator refuses to
+patterns (`identifiers_in`) and reports text that runs off its page, and a sender only a
+picture names (`pictured`) that the text or the file's metadata spell; the generator refuses to
 write while it finds anything. Classes live in `synth/classes/`, the plan of the corpus (what,
 when, which stage, which marks, which relations) in `synth/corpus.py`.
 
