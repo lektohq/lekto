@@ -372,6 +372,9 @@ divider.
   the answer is and does beside it (the kind of a new tag, the types a field applies to, where a
   document goes, the contact an identifier of the facts goes to). `rounded-xl`, `p-3`; chosen,
   `border-primary` and `bg-panel`, a border, no ring (Tobi, 09.11.2026). A lone radio (`ChoiceBox type="radio"`) stands only in it.
+  One that cannot be chosen, by its `disabled` or a disabled fieldset around it (a `FilingBox`
+  that cannot be edited), greys whole (see [Components](#components)) and shows neither a hand
+  nor a hover (Tobi, 04.12.2026).
 - **`Switch`**: a setting that stays on or off (a rule active, a webhook active, a field set by
   hand only). Outside a form it takes effect at once; in a dialog or form it takes effect with
   its save and stands as a switch row ("Fields"). A switch is never shown together with a badge

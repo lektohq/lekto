@@ -20,6 +20,46 @@ export function strength(element: Element, frame: Element): number {
 	return found;
 }
 
+/**
+ * The utility of `prefix` (`cursor`, `bg`) that `element` shows in the state the DOM is in, read
+ * from its classes as `strength` reads them: of those whose variants all apply, the one with the
+ * most variants, whose selector is the more specific (the last of equals); null where none
+ * applies. `hover: true` reads it under a resting pointer, where `hover:` applies too. So a test
+ * tells whether something that cannot be used still shows a hand or a hover.
+ */
+export function shown(
+	element: Element,
+	prefix: string,
+	{ hover = false }: { hover?: boolean } = {}
+): string | null {
+	let found: { utility: string; weight: number } | null = null;
+	for (const name of element.classList) {
+		const variants = split(name);
+		const utility = variants.pop()!;
+		if (!utility.startsWith(`${prefix}-`)) continue;
+		const all = variants.every((variant) =>
+			variant === 'hover' ? hover : applies(element, variant)
+		);
+		if (all && (found === null || variants.length >= found.weight)) {
+			found = { utility, weight: variants.length };
+		}
+	}
+	return found?.utility ?? null;
+}
+
+/** The variants of a class and its utility, split at the colons outside `[…]`. */
+function split(name: string): string[] {
+	const parts = [''];
+	let depth = 0;
+	for (const char of name) {
+		if (char === '[') depth += 1;
+		if (char === ']') depth -= 1;
+		if (char === ':' && depth === 0) parts.push('');
+		else parts[parts.length - 1] += char;
+	}
+	return parts;
+}
+
 function applies(node: Element, variant: string | undefined): boolean {
 	if (variant === undefined) return true;
 	if (variant === 'disabled') return node.matches(':disabled');
