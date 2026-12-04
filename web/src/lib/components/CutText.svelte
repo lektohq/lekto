@@ -18,12 +18,28 @@
 
 	let cut = $state(false);
 
+	/** Whether a line of `node` is cut at its end. The widths the DOM tells in whole pixels miss
+	 * a cut of less than one, which draws the ellipsis all the same: so the width of the text
+	 * itself against the room it has, both in fractions of a pixel. */
+	function cutAtEnd(node: HTMLElement, style: CSSStyleDeclaration): boolean {
+		if (node.scrollWidth > node.clientWidth) return true;
+		const text = document.createRange();
+		text.selectNodeContents(node);
+		const frame =
+			parseFloat(style.paddingLeft) +
+			parseFloat(style.paddingRight) +
+			parseFloat(style.borderLeftWidth) +
+			parseFloat(style.borderRightWidth);
+		return text.getBoundingClientRect().width > node.getBoundingClientRect().width - frame;
+	}
+
 	function measure(event: PointerEvent) {
 		const node = event.currentTarget as HTMLElement;
+		const style = getComputedStyle(node);
 		// One line (`truncate`) is cut at its end; lines that wrap (`line-clamp-2`) at their
 		// last. The height only counts for the latter: a descender may stand a pixel below one.
-		const wraps = getComputedStyle(node).whiteSpace !== 'nowrap';
-		cut = node.scrollWidth > node.clientWidth || (wraps && node.scrollHeight > node.clientHeight);
+		const wraps = style.whiteSpace !== 'nowrap';
+		cut = cutAtEnd(node, style) || (wraps && node.scrollHeight > node.clientHeight);
 	}
 </script>
 

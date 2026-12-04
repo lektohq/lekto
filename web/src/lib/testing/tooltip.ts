@@ -24,9 +24,20 @@ export async function tooltipOf(user: UserEvent, element: Element): Promise<stri
 	return text ?? '';
 }
 
-/** `node` as wide as `scroll` pixels of text in `client` pixels of room (jsdom lays out nothing):
- * a `CutText` with `scroll` above `client` is cut off. */
+/** The width of the text of each element `sized` laid out, as a range over it tells it. */
+const texts = new WeakMap<Node, number>();
+const unsized = Range.prototype.getBoundingClientRect;
+Range.prototype.getBoundingClientRect = function (this: Range): DOMRect {
+	const width = texts.get(this.commonAncestorContainer);
+	return width === undefined ? unsized.call(this) : new DOMRect(0, 0, width, 0);
+};
+
+/** `node` with `scroll` pixels of text in `client` pixels of room (jsdom lays out nothing): a
+ * `CutText` with `scroll` above `client` is cut off. As a browser tells the widths: those of the
+ * element in whole pixels, those of its box and of a range over its text in fractions. */
 export function sized(node: HTMLElement, scroll: number, client: number) {
-	Object.defineProperty(node, 'scrollWidth', { configurable: true, value: scroll });
-	Object.defineProperty(node, 'clientWidth', { configurable: true, value: client });
+	Object.defineProperty(node, 'scrollWidth', { configurable: true, value: Math.round(scroll) });
+	Object.defineProperty(node, 'clientWidth', { configurable: true, value: Math.round(client) });
+	node.getBoundingClientRect = () => new DOMRect(0, 0, client, 0);
+	texts.set(node, scroll);
 }

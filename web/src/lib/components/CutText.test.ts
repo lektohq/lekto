@@ -33,6 +33,16 @@ describe('a text that may be cut off (no native title, Tobi 04.12.2026)', () => 
 		expect(shown()).toBeNull();
 	});
 
+	it('is cut off by less than a pixel too, where the browser draws the ellipsis', async () => {
+		const user = userEvent.setup();
+		render(CutText, { text: NAME, class: 'truncate' });
+		const text = screen.getByText(NAME);
+		// In whole pixels, as `scrollWidth` and `clientWidth` tell them, both are 171.
+		sized(text, 171.2, 171.17);
+		expect(text.scrollWidth).toBe(text.clientWidth);
+		expect(await tooltipOf(user, text)).toBe(NAME);
+	});
+
 	it('counts the lines that wrap, not the height of one line', async () => {
 		const user = userEvent.setup();
 		render(CutText, { text: NAME, class: 'line-clamp-2' });
