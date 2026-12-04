@@ -243,7 +243,7 @@ class ClassificationPolicy:
     default_currency: str
     poor_reading: float
     naming_language: str
-    page_images: int = 0
+    page_images: int
 
 
 IMAGES = "images"
