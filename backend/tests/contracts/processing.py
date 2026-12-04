@@ -14,6 +14,7 @@ from lekto.core.domain.errors import UnprocessableDocumentError
 from lekto.core.domain.locations import Location
 from lekto.core.ports.codes import CodeReader
 from lekto.core.ports.composer import PageComposer, PageSource
+from lekto.core.ports.llm import MODEL_IMAGE_EDGE, MODEL_IMAGE_PIXELS
 from lekto.core.ports.locator import TextLocator
 from lekto.core.ports.metadata import MetadataReader
 from lekto.core.ports.ocr import Ocr, VisionPages
@@ -189,25 +190,27 @@ class PageRendererContract:
             )
         assert list(tmp_path.iterdir()) == []
 
-    async def test_a_page_image_goes_to_a_model_as_a_jpeg_within_its_pixels(
+    async def test_a_page_image_goes_to_a_model_as_a_jpeg_at_its_size(
         self, page_renderer: PageRenderer, tmp_path: Path
     ) -> None:
         await page_renderer.render_pages(
             SAMPLES / "scan.pdf", media_type=media_types.PDF, target=tmp_path
         )
         page = (tmp_path / "1.webp").read_bytes()
-        image = await page_renderer.model_image(page, page=1, max_pixels=200_000)
+        image = await page_renderer.model_image(page, page=1)
         assert (image.page, image.media_type) == (1, media_types.JPEG)
         assert image.data[:3] == b"\xff\xd8\xff"
-        assert 0 < image.width * image.height <= 200_000
-        # Its proportions stay: a page stands upright.
+        # An A4 page at the page width is larger than a model takes: scaled down to its
+        # pixels, no further, and upright as the page.
+        assert max(image.width, image.height) <= MODEL_IMAGE_EDGE
+        assert 0.99 * MODEL_IMAGE_PIXELS < image.width * image.height <= MODEL_IMAGE_PIXELS
         assert 1.3 < image.height / image.width < 1.5
 
     async def test_what_is_no_page_image_is_unprocessable(
         self, page_renderer: PageRenderer
     ) -> None:
         with pytest.raises(UnprocessableDocumentError):
-            await page_renderer.model_image(b"no image", page=1, max_pixels=200_000)
+            await page_renderer.model_image(b"no image", page=1)
 
 
 class TextLocatorContract:

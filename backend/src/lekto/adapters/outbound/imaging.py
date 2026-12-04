@@ -1,6 +1,7 @@
 """What the adapters that read images with Pillow share: an image as it looks on white paper
-(PDFium's page images, OCRmyPDF's input), and the size of the page an image makes (OCRmyPDF's
-input, the PDF pages of an edit)."""
+(PDFium's page images, OCRmyPDF's input), the size of the page an image makes (OCRmyPDF's
+input, the PDF pages of an edit), and an image at the size a model takes (the language model's
+page images, the vision model's)."""
 
 import re
 
@@ -9,6 +10,7 @@ from PIL import Image
 from lekto.core.domain.errors import UnprocessableDocumentError
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.ports.images import MAX_DOCUMENT_PIXELS
+from lekto.core.ports.llm import model_image_size
 
 A4_LONG_EDGE = 11.69  # inches
 PLAUSIBLE_PAGE = (3.0, 17.0)  # long edge in inches: from a receipt to A3
@@ -74,6 +76,18 @@ def flatten_on_white(image: Image.Image) -> Image.Image:
     white = Image.new("RGB", rgba.size, "white")
     white.paste(rgba, mask=rgba.getchannel("A"))
     return white
+
+
+def at_model_size(image: Image.Image) -> Image.Image:
+    """`image` at the size at which it goes to a model (`model_image_size`): itself if it is
+    within, else scaled down. A bilevel one becomes grey first, so that it is not shrunk to its
+    nearest pixels."""
+    size = model_image_size(*image.size)
+    if size == image.size:
+        return image
+    if image.mode == "1":
+        image = image.convert("L")
+    return image.resize(size, Image.Resampling.LANCZOS)
 
 
 def in_plain_mode(image: Image.Image, *, palette: bool = False) -> Image.Image:

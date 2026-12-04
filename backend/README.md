@@ -565,7 +565,8 @@ and the space, the fields node reads the fields of the decided type and the titl
     Choose a template that allows it, or a proxy that joins messages of one role.
 - **Page images** (`LEKTO_LLM_PAGE_IMAGES`, none by default): the images of the document's
   first pages go with its text in `messages[1]`, after it, in every call (the proposal, the
-  facts, the fields): the stored page images as JPEG of at most 1.15 megapixels each. The
+  facts, the fields): the stored page images as JPEG, each at most 1.15 megapixels and 1568
+  pixels on its long side, the size the vision model reads at (`llm.model_image_size`). The
   system prompt then says what they are for (`prompts.IMAGES_RULE`: what the text does not
   show; quotes and labels come from the text alone), so a value only an image shows makes
   nothing green alone. Without images a request is what it was. An endpoint whose model

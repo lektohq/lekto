@@ -2,10 +2,10 @@
 it as OCR engine (`plugin`) when a person has a document read by the model
 (`OcrmypdfEngine.make_archive`, `vision`).
 
-The image goes to the model at no more than `MAX_PIXELS`, so that the service does not scale it
-once more, and the model gives the box of each line in pixels of the image it sees: boxes in
-thousandths of the image drifted on a dense statement and on a photo, pixel boxes fit every
-line (measured on the synthetic documents of issue #53).
+The image goes to the model at the size `model_image_size` gives, so that the service does not
+scale it once more, and the model gives the box of each line in pixels of the image it sees:
+boxes in thousandths of the image drifted on a dense statement and on a photo, pixel boxes fit
+every line (measured on the synthetic documents of issue #53).
 
 The model answers in JSON (`SCHEMA`); an answer that does not fit is asked for once more. Each
 page leaves a record in the folder the configuration names (`page-<n>.json`): its words, each
@@ -25,7 +25,6 @@ import contextlib
 import functools
 import io
 import json
-import math
 import os
 import re
 from dataclasses import dataclass
@@ -43,6 +42,7 @@ from lekto.adapters.outbound.http_client.openai import (
     chat_url,
     response_object,
 )
+from lekto.adapters.outbound.imaging import at_model_size
 from lekto.core.domain.exchanges import ModelCall
 from lekto.core.domain.json_value import loads
 from lekto.core.domain.locations import Box
@@ -53,8 +53,6 @@ PROMPT = "read-1"
 CONFIG_ENV = "LEKTO_OCR_VISION"
 KEY_FILE = "key"
 """The file of the records folder that holds the key."""
-MAX_PIXELS = 1_150_000  # what Claude looks at; larger images are scaled down by the service
-MAX_EDGE = 1568
 MAX_TOKENS = 16_000  # a dense page with its boxes takes about 2,500
 UNREADABLE = "[unreadable]"
 SURE = 100
@@ -291,17 +289,11 @@ def read_page(
 
 
 def scaled(image: Image.Image) -> Image.Image:
-    """`image` at no more than `MAX_PIXELS` and `MAX_EDGE`, in a mode PNG keeps."""
-    width, height = image.size
-    factor = min(1.0, math.sqrt(MAX_PIXELS / (width * height)), MAX_EDGE / max(width, height))
+    """A copy of `image` at the size a model takes (`at_model_size`), in a mode PNG keeps."""
     if image.mode not in ("1", "L", "RGB"):
         image = image.convert("RGB")
-    if factor >= 1.0:
-        return image.copy()
-    target = (max(1, math.floor(width * factor)), max(1, math.floor(height * factor)))
-    return image.convert("L" if image.mode == "1" else image.mode).resize(
-        target, Image.Resampling.LANCZOS
-    )
+    small = at_model_size(image)
+    return image.copy() if small is image else small
 
 
 def parse_answer(content: str, size: tuple[int, int]) -> list[Line]:

@@ -20,7 +20,6 @@ from lekto.adapters.outbound.ocrmypdf.plugin import VisionOcrEngine, page_elemen
 from lekto.adapters.outbound.ocrmypdf.vision import (
     CONFIG_ENV,
     KEY_FILE,
-    MAX_PIXELS,
     SYSTEM,
     Line,
     PageRecord,
@@ -39,6 +38,7 @@ from lekto.adapters.outbound.ocrmypdf.vision import (
 from lekto.composition.container import VISION_REQUEST_TIMEOUT
 from lekto.core.domain.locations import Box
 from lekto.core.domain.reading import ReadWord
+from lekto.core.ports.llm import MODEL_IMAGE_PIXELS
 
 SETTINGS = VisionSettings(
     base_url="https://vlm.example/v1",
@@ -109,11 +109,13 @@ def test_a_box_keeps_at_least_a_pixel() -> None:
 
 def test_the_image_goes_at_about_a_megapixel() -> None:
     sent = scaled(Image.new("RGB", (2480, 3508), "white"))
-    assert sent.width * sent.height <= MAX_PIXELS
-    assert sent.width * sent.height > MAX_PIXELS * 0.99
+    assert sent.width * sent.height <= MODEL_IMAGE_PIXELS
+    assert sent.width * sent.height > MODEL_IMAGE_PIXELS * 0.99
     assert sent.size[0] / sent.size[1] == pytest.approx(2480 / 3508, abs=0.002)
+    assert scaled(Image.new("RGB", (1200, 6000))).size == (313, 1567)  # a receipt: its edge
     small = Image.new("1", (400, 300))
     assert scaled(small).size == (400, 300)
+    assert scaled(small) is not small  # a copy: the caller closes what it opened
     assert scaled(Image.new("P", (400, 300))).mode == "RGB"
 
 
@@ -138,7 +140,7 @@ def test_a_page_is_read_and_its_boxes_scaled_back(page: Path) -> None:
     assert body["messages"][0] == {"role": "system", "content": SYSTEM}
     picture = body["messages"][1]["content"][1]["image_url"]["url"]
     sent = Image.open(io.BytesIO(base64.b64decode(picture.split(",", 1)[1])))
-    assert sent.width * sent.height <= MAX_PIXELS
+    assert sent.width * sent.height <= MODEL_IMAGE_PIXELS
     (line,) = lines
     factor = 2480 / sent.width
     assert line.text == "Betrag 123,45 EUR [unreadable]"

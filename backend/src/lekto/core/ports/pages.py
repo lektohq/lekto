@@ -27,9 +27,9 @@ class PageRenderer(Protocol):
         file cannot be read; then `target` stays empty."""
         ...
 
-    async def model_image(self, image: bytes, *, page: int, max_pixels: int) -> PageImage:
-        """Page `page`'s image as written above, as it goes to a language model: scaled down
-        to at most `max_pixels` keeping its proportions (a smaller one keeps its size), as a
-        JPEG, which every endpoint takes (a model counts an image by its pixels, not by its
-        bytes). UnprocessableDocumentError if `image` cannot be read."""
+    async def model_image(self, image: bytes, *, page: int) -> PageImage:
+        """Page `page`'s image as written above, as it goes to a language model: at the size
+        `llm.model_image_size` gives (scaled down in its proportions; a smaller one keeps its
+        size), as a JPEG, which every endpoint takes (a model counts an image by its pixels,
+        not by its bytes). UnprocessableDocumentError if `image` cannot be read."""
         ...

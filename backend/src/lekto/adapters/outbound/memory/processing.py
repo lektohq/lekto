@@ -11,7 +11,6 @@ image counts as damaged.
 import asyncio
 import hashlib
 import json
-import math
 import uuid
 from collections.abc import Sequence
 from pathlib import Path
@@ -27,7 +26,7 @@ from lekto.core.domain.reading import PageReading, PageWords, ReadWord
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.ports.codes import CodeReader, CodeReading
 from lekto.core.ports.composer import PageComposer, PageSource
-from lekto.core.ports.llm import PageImage
+from lekto.core.ports.llm import PageImage, model_image_size
 from lekto.core.ports.locator import TextLocator
 from lekto.core.ports.mail_renderer import MailRenderer, RenderedMail
 from lekto.core.ports.metadata import FileMetadata, MetadataEntry, MetadataReader, MetadataSource
@@ -224,18 +223,17 @@ class FakePageRenderer(PageRenderer):
         await asyncio.to_thread((target / PREVIEW_FILE).write_bytes, FAKE_WEBP)
         return RenderedPages(pages=self.pages, renderer="fake-pages 1")
 
-    async def model_image(self, image: bytes, *, page: int, max_pixels: int) -> PageImage:
+    async def model_image(self, image: bytes, *, page: int) -> PageImage:
         if not image.startswith(FAKE_WEBP):
             raise UnprocessableDocumentError(because(ReasonCode.IMAGE_UNREADABLE))
         self.model_images.append(page)
-        width, height = FAKE_PAGE_SIZE
-        factor = min(1.0, math.sqrt(max_pixels / (width * height)))
+        width, height = model_image_size(*FAKE_PAGE_SIZE)
         return PageImage(
             page=page,
             data=FAKE_JPEG + str(page).encode(),
             media_type=media_types.JPEG,
-            width=max(1, math.floor(width * factor)),
-            height=max(1, math.floor(height * factor)),
+            width=width,
+            height=height,
         )
 
 

@@ -111,7 +111,6 @@ from lekto.core.domain.verdict import (
 )
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.llm import (
-    MODEL_IMAGE_PIXELS,
     LanguageModel,
     PageImage,
     StructuredAnswer,
@@ -356,9 +355,7 @@ class _ModelStep:
             assert self._pages is not None
             try:
                 image = await self._store.get(page_key(document.id, number))
-                images.append(
-                    await self._pages.model_image(image, page=number, max_pixels=MODEL_IMAGE_PIXELS)
-                )
+                images.append(await self._pages.model_image(image, page=number))
             except (NotFoundError, UnprocessableDocumentError) as error:
                 log.warning(
                     "the image of page %d does not go to the model: %s",

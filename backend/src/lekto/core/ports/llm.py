@@ -11,14 +11,33 @@ pages if any (`LEKTO_LLM_PAGE_IMAGES`); the task, what this call wants; and afte
 that did not fit, the note to answer again.
 """
 
+import math
 from dataclasses import dataclass, field
 from typing import Protocol
 
 from lekto.core.domain.json_value import JsonObject
 
 MODEL_IMAGE_PIXELS = 1_150_000
-"""Pixels of a page image that goes to the model at most: what Claude looks at, so that the
-service does not scale it once more (as the vision model's, `ocrmypdf.vision`)."""
+MODEL_IMAGE_EDGE = 1568
+"""Pixels, and pixels of its long edge, of a page image that goes to a model at most: what
+Claude looks at, so that the service does not scale it once more. The one source for the page
+images of the language model's requests and for those the vision model reads
+(`ocrmypdf.vision`); `model_image_size` applies them."""
+
+
+def model_image_size(width: int, height: int) -> tuple[int, int]:
+    """The size at which an image of `width` by `height` pixels goes to a model: its own within
+    `MODEL_IMAGE_PIXELS` and `MODEL_IMAGE_EDGE`, else scaled down to both in its proportions
+    (A4 at 1200 pixels across: 901 by 1275; a receipt five times as high as wide: 313 by
+    1567)."""
+    factor = min(
+        1.0,
+        math.sqrt(MODEL_IMAGE_PIXELS / (width * height)),
+        MODEL_IMAGE_EDGE / max(width, height),
+    )
+    if factor >= 1.0:
+        return width, height
+    return max(1, math.floor(width * factor)), max(1, math.floor(height * factor))
 
 
 @dataclass(frozen=True, kw_only=True)
