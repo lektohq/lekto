@@ -1829,7 +1829,10 @@ describe('the design system (web/DESIGN.md)', () => {
 			'FakeEventSource, streamEvents (lib/testing/events.ts)': /\bevents\.useFactory\(\s*\(\)/,
 			'testPage (lib/testing/app-state.ts)':
 				/vi\.mock\('\$app\/state', \(\) => \(\{\s*page: \{[^}]*\burl\b/,
-			'signIn (lib/testing/session.ts) for a user': /\bsession\.user = \{/
+			'signIn (lib/testing/session.ts) for a user': /\bsession\.user = \{/,
+			// The tooltip that shows, and the wait for it, stood in the tests of two pickers anew.
+			'shownTooltip, tooltipOf (lib/testing/tooltip.ts)':
+				/querySelector\(\s*'\[data-slot="tooltip-content"\]:not\(\[data-state="closed"\]\)'/
 		};
 		expect(
 			Object.entries(tests).flatMap(([path, source]) =>
