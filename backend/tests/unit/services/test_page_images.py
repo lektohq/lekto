@@ -5,6 +5,9 @@ node asks again without (Tobi, 04.12.2026,
 `.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`)."""
 
 import json
+import logging
+
+import pytest
 
 from lekto.adapters.outbound.memory import FakeLanguageModel, FakePageRenderer
 from lekto.adapters.outbound.memory.processing import FAKE_JPEG, FAKE_WEBP
@@ -16,6 +19,7 @@ from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.ports.llm import StructuredRequest
 from lekto.core.ports.pages import PAGE_MEDIA_TYPE
+from lekto.core.services.classification import nodes
 from lekto.core.services.classification.nodes import IMAGES, IMAGES_REFUSED, FieldsNode
 from lekto.core.services.classification.prompts import (
     FACTS_SCHEMA,
@@ -129,13 +133,19 @@ async def test_no_more_pages_than_the_document_has_nor_those_not_rendered(world:
 
 
 async def test_where_the_endpoint_refuses_the_images_the_node_asks_without(
-    world: World,
+    world: World, caplog: pytest.LogCaptureFixture
 ) -> None:
     await seed(world)
     document = await with_pages(world, await document_with(world), count=2, stored=2)
     fake = refusing(proposal())
-    result = await signal(world, fake, images=2).run(document)
+    with caplog.at_level(logging.WARNING, logger=nodes.__name__):
+        result = await signal(world, fake, images=2).run(document)
     assert result.outcome is Outcome.OK
+    # Once for the node, and with the document: an endpoint that takes no images says so for
+    # every document.
+    (warning,) = caplog.records
+    assert warning.getMessage() == f"the endpoint refused the page images: {REFUSAL}"
+    assert warning.__dict__["document_id"] == str(document.id)
     refused, propose, facts = fake.requests
     assert len(refused.images) == 2
     # The same request without them, and the facts without trying them again.

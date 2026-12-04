@@ -367,11 +367,11 @@ class _ModelStep:
         return _Images(tuple(images))
 
     async def _complete(
-        self, request: StructuredRequest, images: _Images
+        self, document: Document, request: StructuredRequest, images: _Images
     ) -> tuple[StructuredRequest, StructuredAnswer]:
-        """The request as sent, with the page images and their rule, and the model's answer;
-        where the endpoint refuses the images, the same request without them (once for the
-        node: `images` forgets them)."""
+        """The request about `document` as sent, with the page images and their rule, and the
+        model's answer; where the endpoint refuses the images, the same request without them
+        (once for the node: `images` forgets them)."""
         assert self._model is not None
         sent = replace(
             request, system=system_prompt(images=bool(images.images)), images=images.images
@@ -379,7 +379,11 @@ class _ModelStep:
         try:
             return sent, await self._model.complete(sent)
         except ImagesRefusedError as error:
-            log.warning("the endpoint refused the page images: %s", error)
+            log.warning(
+                "the endpoint refused the page images: %s",
+                error,
+                extra={"document_id": str(document.id)},
+            )
             images.images, images.refused = (), str(error)
         sent = replace(request, system=system_prompt(images=False), images=())
         return sent, await self._model.complete(sent)
@@ -414,6 +418,7 @@ class _ModelStep:
         try:
             for _ in range(ATTEMPTS):
                 asked, answer = await self._complete(
+                    document,
                     StructuredRequest(
                         system="",
                         document=text,
