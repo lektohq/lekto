@@ -7,6 +7,11 @@
 	/** On a phone it also reaches over the end of a name that is only text: 44 px wide, a
 	 * finger's (web/DESIGN.md, "Touch targets"). */
 	export const CHIP_REMOVE_BESIDE_TEXT = `${CHIP_REMOVE} max-sm:after:-left-2.5`;
+	/** In a small chip (24 px) the circle is 16 px, 3 px clear of the pill's edge all round, so
+	 * that it never lies on the edge; its tap reaches as far as the larger one's, 44 px on a
+	 * phone (web/DESIGN.md, "Chips"). */
+	const CHIP_REMOVE_SMALL =
+		'relative grid size-4 shrink-0 place-items-center rounded-full opacity-70 hover:bg-background hover:opacity-100 after:absolute after:-inset-y-3.5 after:-right-3.5 after:left-0 max-sm:after:-left-3.5';
 </script>
 
 <script lang="ts">
@@ -60,7 +65,7 @@
 		cn(
 			'inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full whitespace-nowrap transition-colors',
 			size === 'sm' ? 'h-6 px-2 text-xs' : 'h-8 px-3 text-sm',
-			onremove && (size === 'sm' ? 'pr-0.5' : 'pr-1'),
+			onremove && (size === 'sm' ? 'pr-0.75' : 'pr-1'),
 			toggle
 				? on
 					? 'border border-primary/45 bg-panel text-brand'
@@ -106,11 +111,11 @@
 		{#if onremove}
 			<button
 				type="button"
-				class={CHIP_REMOVE_BESIDE_TEXT}
+				class={size === 'sm' ? CHIP_REMOVE_SMALL : CHIP_REMOVE_BESIDE_TEXT}
 				aria-label={removeLabel}
 				onclick={onremove}
 			>
-				<X class="size-3.5" aria-hidden="true" />
+				<X class={size === 'sm' ? 'size-3' : 'size-3.5'} aria-hidden="true" />
 			</button>
 		{/if}
 	</span>

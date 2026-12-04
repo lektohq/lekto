@@ -388,7 +388,7 @@ divider.
 ### Chips
 
 `Chip` is the one chip: a pill, `md` 32 px (`h-8`) or `sm` 24 px, icon and name, optionally
-removable (`onremove`, a ✕ with a hit area of 44 px on the phone; it reaches over the end of a name that is only text, never over a name that is a target itself) or toggleable (`pressed`:
+removable (`onremove`, a ✕ with a hit area of 44 px on the phone; it reaches over the end of a name that is only text, never over a name that is a target itself; its round hover stays inside the pill, clear of its edge: 24 px in `md`, 16 px in `sm` with 3 px all round) or toggleable (`pressed`:
 `aria-pressed`; on, the selected look and a bolder name, no check, at the width it has off, so
 that the chips beside it stay: "Steady layout"; only where each toggles on its own, see "Tabs
 and switches"), or a link (`href`, Tobi 09.11.2026): in the look of a toggle, `current` the one
@@ -944,6 +944,12 @@ eingereiht") or report an error of an action. One toast waits for the person ins
 version of the app ([App](#app)). **A toast never replaces a load error on the page.** A toast
 stays within reach above a dialog or a sheet: it takes the tap (to answer it, to close it), and
 a tap on it is none on the page behind, so the layer stays open (`lib/toasts.ts`).
+Toasts stand at the top in the middle, just below the header (`position="top-center"`, 12 px
+under its 64 px and its line, 8 px on a phone, where they take the whole width): where no action
+stands, as footers, the selection bar and sheets keep theirs at the right and at the bottom, and
+the header its items at its ends (Tobi, 04.12.2026: a toast hid "Änderungen prüfen"). No toast
+where what an action made stands where the person acted: a contact, type or tag made for a
+picker (the dialog a field opens for a name not there yet) stands in it.
 
 ### Help and tooltips
 

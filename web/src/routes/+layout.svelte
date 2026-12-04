@@ -33,20 +33,23 @@
 <ModeWatcher disableHeadScriptInjection disableTransitions={false} />
 {@render children()}
 <!-- After the page: not the first stop of Tab. -->
-<!-- Above the home indicator of the installed app and beside the notch (web/DESIGN.md,
-     "App"): the library takes `mobileOffset` up to 600 px of width only, a phone held sideways
-     is wider and takes `offset`. -->
+<!-- At the top in the middle, just below the header (its 64 px and its line), where no action
+     stands: footers, a selection bar and sheets keep theirs at the right and at the bottom
+     (web/DESIGN.md, "Alerts"). Beside the notch and above the home indicator of the installed
+     app ("App"): the library takes `mobileOffset` up to 600 px of width only, a phone held
+     sideways is wider and takes `offset`. -->
 <Toaster
+	position="top-center"
 	richColors={false}
 	closeButton
 	offset={{
-		top: 'calc(24px + env(safe-area-inset-top))',
+		top: 'calc(65px + 12px + env(safe-area-inset-top))',
 		right: 'calc(24px + env(safe-area-inset-right))',
 		bottom: 'calc(24px + env(safe-area-inset-bottom))',
 		left: 'calc(24px + env(safe-area-inset-left))'
 	}}
 	mobileOffset={{
-		top: 'calc(16px + env(safe-area-inset-top))',
+		top: 'calc(65px + 8px + env(safe-area-inset-top))',
 		right: 'calc(16px + env(safe-area-inset-right))',
 		bottom: 'calc(16px + env(safe-area-inset-bottom))',
 		left: 'calc(16px + env(safe-area-inset-left))'
