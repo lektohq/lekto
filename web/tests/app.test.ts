@@ -340,6 +340,31 @@ describe('the safe areas beside the notch, a phone held sideways (WM-07)', () =>
 	});
 });
 
+describe('where the toasts stand (DESIGN.md, "Alerts")', () => {
+	const layout = sources['/src/routes/+layout.svelte'];
+
+	it('puts them at the top in the middle, where no action stands', () => {
+		expect(layout).toMatch(/<Toaster\b[^>]*\bposition="top-center"/);
+	});
+
+	it('keeps them below the header, its 64 px and its line, on a phone too', () => {
+		expect(layout).toMatch(
+			/\boffset=\{\{\s*top: 'calc\(65px \+ 12px \+ env\(safe-area-inset-top\)\)'/
+		);
+		expect(layout).toMatch(
+			/\bmobileOffset=\{\{\s*top: 'calc\(65px \+ 8px \+ env\(safe-area-inset-top\)\)'/
+		);
+		expect(sources['/src/lib/components/AppShell.svelte']).toMatch(
+			/<header class="sticky top-0 z-40 border-b bg-card">\s*(?:<!--[\s\S]*?-->\s*)?<div class="flex h-16\b/
+		);
+	});
+
+	it('leaves out the toast where what was made stands where the person acted', () => {
+		// A contact, type or tag made for a picker stands in the picker (`MasterDataCreate`).
+		expect(sources['/src/lib/components/MasterDataCreate.svelte']).not.toMatch(/toast\.success\(/);
+	});
+});
+
 describe('the number on the app’s icon (WM-05)', () => {
 	it('is the caller’s own inbox, and the stale notification goes with it', () => {
 		const layout = sources['/src/routes/(app)/+layout.svelte'];

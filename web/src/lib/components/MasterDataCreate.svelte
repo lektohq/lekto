@@ -13,7 +13,8 @@
 	// A dialog that makes a contact, document type or tag for a picker (`masterDataDialogs.create`)
 	// over the page or the dialog it is in: the name searched for filled in. It loads what its
 	// kind needs first (every tag; for a type the fields; for a contact whether logos can be
-	// fetched). Saving makes it and hands it to the picker; closing without hands back null.
+	// fetched). Saving makes it and hands it to the picker, without a toast: it stands there
+	// (web/DESIGN.md, "Alerts"); closing without hands back null.
 	let { request }: { request: CreateRequest } = $props();
 
 	let data = $state<{ tags: Tag[]; fields: FieldDefinition[] | null; fetching: boolean } | null>(
@@ -50,7 +51,6 @@
 	async function submit(values: Values) {
 		// A document type comes with its fields, in the same request.
 		const made = await KINDS[request.kind].create(values, { fromDocument: request.fromDocument });
-		toast.success(m.master_created());
 		masterDataDialogs.saved();
 		masterDataDialogs.finish(made, request);
 	}

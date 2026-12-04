@@ -944,6 +944,12 @@ eingereiht") or report an error of an action. One toast waits for the person ins
 version of the app ([App](#app)). **A toast never replaces a load error on the page.** A toast
 stays within reach above a dialog or a sheet: it takes the tap (to answer it, to close it), and
 a tap on it is none on the page behind, so the layer stays open (`lib/toasts.ts`).
+Toasts stand at the top in the middle, just below the header (`position="top-center"`, 12 px
+under its 64 px and its line, 8 px on a phone, where they take the whole width): where no action
+stands, as footers, the selection bar and sheets keep theirs at the right and at the bottom, and
+the header its items at its ends (Tobi, 04.12.2026: a toast hid "Änderungen prüfen"). No toast
+where what an action made stands where the person acted: a contact, type or tag made for a
+picker (the dialog a field opens for a name not there yet) stands in it.
 
 ### Help and tooltips
 
