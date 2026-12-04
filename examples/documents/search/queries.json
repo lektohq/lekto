@@ -551,6 +551,7 @@
    "query": "Gesundkasse",
    "kind": "field",
    "expected": [
+    "gesundkasse-familie",
     "kasse-familie",
     "kasse-mitglied",
     "kasse-zusatzbeitrag"
