@@ -13,6 +13,7 @@ from typing import Any
 from lekto.adapters.inbound.rest.version import API_VERSION
 from lekto.composition.openapi import openapi_document
 from tests.api_breaks import breaks
+from tests.api_shape import fingerprint
 
 HISTORY = Path(__file__).parents[3] / "web" / "api-history"
 BREAKS = HISTORY / "breaks.json"
@@ -63,9 +64,10 @@ def test_the_history_reaches_the_api_being_worked_on() -> None:
         f"web/api-history (the newest there is {newest}): web/api-history/README.md"
     )
     if newest == API_VERSION:
+        # Texts and examples may change without a new version, as for `FINGERPRINT`.
         kept = json.loads((HISTORY / f"{newest}.json").read_text())
         current = json.loads(json.dumps(openapi_document()))
-        assert current == kept, (
+        assert fingerprint(current) == fingerprint(kept), (
             f"The API changed since its release as {newest} (web/api-history/{newest}.json): "
             "raise API_VERSION in adapters/inbound/rest/version.py"
         )
