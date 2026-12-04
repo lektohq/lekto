@@ -22,8 +22,9 @@
 	// The period of the document date (web/DESIGN.md, "Filter bar"): the quick picks in one row,
 	// then a bar for every year from the oldest with documents to this one, as high as the
 	// documents it holds, so that the whole archive stands in view however many years it spans
-	// (Tobi, 01.12.2026); the years before the last gap of five years or more without documents
-	// stand in one bar "Früher" before the others (Tobi, 04.12.2026). A tap on a bar chooses its
+	// (Tobi, 01.12.2026); the years before the last gap of five years or more without documents,
+	// and those beyond the last twenty, stand in one bar "Früher" before the others, no higher than
+	// the highest year (Tobi, 04.12.2026). A tap on a bar chooses its
 	// year (on "Früher" its years), a tap on another one then the years from the one to the
 	// other; a chosen year (or the year of a chosen month) shows its months as bars to choose
 	// from; a second tap lets a choice go. On a phone, where a bar is narrower than a finger, two
@@ -80,17 +81,24 @@
 	 * stand in one bar "Früher" (Tobi, 04.12.2026: one document of a far year made a thin bar of
 	 * every year since). */
 	const EARLIER_GAP = 5;
-	// The bar "Früher": the years of the archive before the last such gap, from the oldest to the
-	// year before the axis, with the documents of the choice in them; null without a gap.
+	/** The most years that stand as bars of their own; older ones go to "Früher" too, gap or
+	 * none, so that a bar stays wide enough to hit: thirty years without a long gap made bars of
+	 * 7 px in the sidebar (Tobi, 04.12.2026). */
+	const MOST_YEARS = 20;
+	// The bar "Früher": the years of the archive before the last such gap or before the last
+	// `MOST_YEARS`, whichever reaches further, from the oldest to the year before the axis, with
+	// the documents of the choice in them; null where neither leaves a year of the archive.
 	const earlier = $derived.by(() => {
 		const known = [...new Set([...archive, ...years.map((year) => year.year)])].sort(
 			(one, other) => one - other
 		);
+		if (known.length === 0) return null;
 		const after = known.findLastIndex(
 			(year, index) => index > 0 && year - known[index - 1] - 1 >= EARLIER_GAP
 		);
-		if (after < 0) return null;
-		const to = known[after] - 1;
+		const last = Math.max(thisYear, ...known, ...(range ?? []));
+		const to = Math.max(after < 0 ? -Infinity : known[after] - 1, last - MOST_YEARS);
+		if (to < known[0]) return null;
 		const count = years
 			.filter((year) => year.year <= to)
 			.reduce((sum, year) => sum + year.count, 0);
@@ -110,7 +118,15 @@
 	const places = $derived(earlier ? [earlier.to, ...axis] : axis);
 	/** The place of a year: its own on the axis, "Früher" for one before it. */
 	const placeOf = (year: number) => (earlier && year <= earlier.to ? earlier.to : year);
-	const most = $derived(Math.max(1, earlier?.count ?? 0, ...years.map((year) => year.count)));
+	// The scale of the bars: the most documents of a year on the axis. "Früher" sets none and
+	// stands no higher than that, so that the years it gathers never flatten the axis (Tobi,
+	// 04.12.2026).
+	const most = $derived(
+		Math.max(
+			1,
+			...years.filter((year) => !earlier || year.year > earlier.to).map((year) => year.count)
+		)
+	);
 	// "Früher" stands chosen while the chosen years reach into its years, also those of an old
 	// address that lie before the axis; its own years exactly let go on a tap.
 	const earlierChosen = $derived(earlier !== null && range !== null && range[0] <= earlier.to);
@@ -320,7 +336,7 @@
 			inside ? 'bg-primary' : count > 0 ? 'bg-primary/40' : 'bg-border'
 		]}
 		style:height={showCounts && count > 0
-			? `${Math.max(8, Math.round((count / most) * 100))}%`
+			? `${Math.max(8, Math.round((Math.min(count, most) / most) * 100))}%`
 			: count > 0
 				? '40%'
 				: '2px'}

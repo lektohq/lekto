@@ -1045,9 +1045,13 @@ filters' sheet.
   last such gap, and every year before it stands in one bar "Früher" before the axis, a small
   gap apart so that it does not read as a year, as high as the documents of its years in the
   choice, its name and count as for a year ("Früher, 1950 bis 2009: 3"; Tobi, 04.12.2026: one
-  document of a far year made a thin bar of every year since). A tap chooses the year, a tap on
-  a second year the years from the one to the other ("2017 bis 2026"), a tap on the chosen year
-  lets it go; a tap on "Früher" chooses its years ("1950 bis 2009"), a second lets them go.
+  document of a far year made a thin bar of every year since). The axis holds twenty years at
+  most: what lies before the last twenty goes to "Früher" too, gap or none, so that a bar stays
+  wide enough to hit; "Früher" stands no higher than the highest year and sets no scale of the
+  years, so that the years it gathers never flatten the axis (Tobi, 04.12.2026). A tap chooses
+  the year, a tap on a second year the years from the one to the other ("2017 bis 2026"), a tap
+  on the chosen year lets it go; a tap on "Früher" chooses its years ("1950 bis 2009"), a second
+  lets them go.
   "Früher" stands chosen while the chosen years reach into its years (an old address too), and
   a tap on a year then chooses that year alone. The keyboard reaches one bar and steps with the
   arrows, "Früher" first. Below the axis its first and last year, from nine years on also the
