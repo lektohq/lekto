@@ -97,10 +97,13 @@ GRAPH: Mapping[Node, frozenset[Node]] = {
 one of its ancestors, so filing is the last thing that happens to a document."""
 
 WAITS: Mapping[Node, frozenset[Node]] = {Node.SIGNAL_LLM: frozenset({Node.PAGES})}
-"""Nodes a node waits for without needing their results: the page images are there when a model call
-goes to a webhook with links to them (`.knowledge/decisions/2026-10-25-webhooks-and-tasks.md`).
-Processing again from one of them leaves the node alone (the text, not the images, is what the model
-reads)."""
+"""Nodes a node waits for besides those it needs in the graph: the page images are there when a
+model call goes to a webhook with links to them
+(`.knowledge/decisions/2026-10-25-webhooks-and-tasks.md`) and when the requests to the language
+model carry them (`LEKTO_LLM_PAGE_IMAGES`,
+`.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`; `fields` runs after both).
+Processing again from one of them leaves the node alone: the pages are rendered from the same
+file again, so the model would see what it saw."""
 
 NODES: tuple[Node, ...] = tuple(Node)
 """All nodes in topological order (the order of the enum)."""
