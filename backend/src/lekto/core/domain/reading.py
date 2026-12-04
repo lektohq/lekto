@@ -551,9 +551,12 @@ class VisionAdvice(StrEnum):
 @dataclass(frozen=True, kw_only=True)
 class DocumentReading:
     """How the text of the document's archive was read (its latest OCR): by the vision
-    language model or not, each recognised page, and the advice to read it with the model."""
+    language model or not, and then whether a person had asked for that (`asked`) or the model
+    read by itself as set (`VisionRead`); each recognised page, and the advice to read it with
+    the model."""
 
     vision: bool
+    asked: bool
     pages: tuple[PageReading, ...]
     poor: tuple[int, ...]  # the pages that count as poorly read
     advice: VisionAdvice | None
@@ -587,8 +590,9 @@ class OcrOutput:
     """What the OCR node logs: the archive and its pages, whether it is PDF/A and its colours
     were converted to RGB for that (`rgb`), the engine's note, how each recognised page was read,
     whether another OCR's text layer was replaced, and a vision model's run (`vision`: model,
-    endpoint, prompt, calls, why it read and how many numbers Tesseract disputed; `tokens` per
-    call; `tesseract`: how Tesseract had read the pages it read)."""
+    endpoint, prompt, calls, why it read (`why`, a reason's code) and how many numbers
+    Tesseract disputed; `tokens` per call; `tesseract`: how Tesseract had read the pages it
+    read)."""
 
     archive: str
     pages: int
@@ -600,6 +604,15 @@ class OcrOutput:
     tokens: tuple[JsonValue, ...] = ()
     rgb: bool = False
     tesseract: tuple[PageReading, ...] = ()
+
+    @property
+    def asked(self) -> bool:
+        """Whether the model read because a person asked it to (`Document.read_with_vision`),
+        not by itself as set: why it read. An entry from before it could read by itself names
+        no reason; a person had asked."""
+        if self.vision is None:
+            return False
+        return self.vision.get("why", ReasonCode.VISION_READ.value) == ReasonCode.VISION_READ.value
 
     def to_json(self) -> JsonObject:
         output: JsonObject = {"archive": self.archive, "pages": self.pages, "pdfa": self.pdfa}

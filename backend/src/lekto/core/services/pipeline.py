@@ -657,9 +657,9 @@ class PipelineService:
 
     async def reading(self, actor: Actor, id: DocumentId) -> DocumentReading:
         """Editors and admins, as the log: how the archive's text was read (its latest OCR that
-        made one), and whether reading it with the vision language model is advised: the
-        document waits for a person because no text was found or nothing was recognised in it,
-        or with a poorly read page."""
+        made one, and whether a person had asked the model for it), and whether reading it
+        with the vision language model is advised: the document waits for a person because no
+        text was found or nothing was recognised in it, or with a poorly read page."""
         async with self._uow() as uow:
             document, _ = await controllable_document(
                 uow, await load_actor(uow, actor), id, Action.CONTROL_PROCESSING
@@ -688,6 +688,7 @@ class PipelineService:
         )
         return DocumentReading(
             vision=vision,
+            asked=read is not None and read.asked,
             pages=pages,
             poor=poor,
             advice=vision_advice(

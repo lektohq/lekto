@@ -39,7 +39,12 @@ function documentRoutes(id: string, current: () => Document): Parameters<typeof 
 	return {
 		[`GET /api/v1/documents/${id}`]: () => current(),
 		[`GET /api/v1/documents/${id}/review`]: () => ({ document: current(), open: [], nodes: [] }),
-		[`GET /api/v1/documents/${id}/reading`]: () => ({ vision: false, pages: [], advice: null }),
+		[`GET /api/v1/documents/${id}/reading`]: () => ({
+			vision: false,
+			asked: false,
+			pages: [],
+			advice: null
+		}),
 		[`GET /api/v1/documents/${id}/relations`]: () => ({
 			refers_to: [],
 			referred_by: [],

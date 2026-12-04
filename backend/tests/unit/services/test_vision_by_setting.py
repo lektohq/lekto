@@ -71,6 +71,9 @@ async def test_primary_reads_every_scan_but_never_a_digital_pdf(world: World) ->
     logged = OcrOutput.from_json(read.result.output)
     assert logged.vision is not None and logged.vision["why"] == "vision_read_primary"
     assert "vision" not in read.result.input
+    # The reading is the model's, and nobody asked for it: a reprocessing follows the setting.
+    reading = await service.reading(Actor(owner.id), document.id)
+    assert (reading.vision, reading.asked) == (True, False)
 
     await ingest(world, service, "text.pdf")
     assert len(ocr.vision_calls) == 1

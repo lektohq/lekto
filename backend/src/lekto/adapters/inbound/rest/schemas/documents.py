@@ -800,6 +800,7 @@ class ReadingOut(BaseModel):
             "examples": [
                 {
                     "vision": False,
+                    "asked": False,
                     "pages": [
                         {
                             "page": 1,
@@ -817,6 +818,13 @@ class ReadingOut(BaseModel):
     )
 
     vision: bool = Field(description="The archive's text was read by the vision language model.")
+    asked: bool = Field(
+        description=(
+            "A person asked the model for that reading (`POST /documents/{id}/vision`): it "
+            "read every page. False where the model read by itself as `LEKTO_VLM_READ` says "
+            "(`read` in `GET /pipeline`), and where it did not read."
+        )
+    )
     pages: list[PageReadingOut] = Field(
         description=(
             "Each page the reader recognised, by the archive's latest OCR; none for pages "
@@ -836,6 +844,7 @@ class ReadingOut(BaseModel):
     def of(cls, reading: DocumentReading) -> ReadingOut:
         return cls(
             vision=reading.vision,
+            asked=reading.asked,
             pages=[
                 PageReadingOut(
                     page=page.page,

@@ -290,12 +290,13 @@ async def test_no_text_advises_the_model(world: World) -> None:
     assert document.lane is Lane.RED
     reading = await service.reading(Actor(owner.id), document.id)
     assert reading.advice is VisionAdvice.NO_TEXT
-    assert (reading.vision, reading.pages, reading.poor) == (False, (FAKE_READING,), ())
+    assert (reading.vision, reading.asked) == (False, False)
+    assert (reading.pages, reading.poor) == ((FAKE_READING,), ())
     # Once the model has read it, reading again would change nothing.
     await service.read_with_vision(Actor(owner.id), document.id)
     await world.drain(service)
     after = await service.reading(Actor(owner.id), document.id)
-    assert (after.vision, after.advice) == (True, None)
+    assert (after.vision, after.asked, after.advice) == (True, True, None)
 
 
 async def test_nothing_recognised_in_the_text_advises_the_model(world: World) -> None:

@@ -142,14 +142,19 @@
 	// Sending the pages to the vision model is the person's decision, here or from the advice.
 	const readable = $derived(manageable && visionAvailable(vision, graph, document.processing));
 	const advice = $derived(adviceText(reading));
-	// The text recognition runs again on a document the model read last time: ask whether the
-	// model reads it again, chosen by default, where it can.
-	const askVision = $derived(fromNode === 'ocr' && (reading?.vision ?? false));
-	const withVision = $derived(askVision && readable && visionAgain);
 	// From the text recognition on, the model reads by itself as set (`LEKTO_VLM_READ`); else
 	// a text it read last time is lost.
 	const bySetting = $derived(fromNode === 'ocr' ? readBySetting(vision) : null);
 	const lost = $derived(bySetting ?? m.reprocess_vision_lost());
+	// The text recognition runs again on a document the model read last time: ask whether the
+	// model reads every page again, chosen by default, where it can. Not where it read by
+	// itself and still does: nobody asked for every page then, and the run follows the setting.
+	const askVision = $derived(
+		fromNode === 'ocr' &&
+			(reading?.vision ?? false) &&
+			((reading?.asked ?? false) || bySetting === null)
+	);
+	const withVision = $derived(askVision && readable && visionAgain);
 	const visionRunning = $derived(document.processing.vision && running.running.includes('ocr'));
 	// A file of pages, not a mail, while it is not processed: its pages are edited or its file
 	// replaced (a new version).

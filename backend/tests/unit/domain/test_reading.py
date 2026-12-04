@@ -8,7 +8,7 @@ import pytest
 from lekto.adapters.outbound.ocrmypdf.hocr import hocr_words
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.evidence import DocumentText
-from lekto.core.domain.json_value import JsonValue
+from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.locations import Box, Location
 from lekto.core.domain.reading import (
     READING_VERSION,
@@ -81,6 +81,18 @@ def test_the_ocr_output_round_trip_and_what_an_old_entry_lacks() -> None:
     plain = OcrOutput(archive="documents/x/archive.pdf", pages=1, pdfa=False)
     assert plain.to_json() == {"archive": "documents/x/archive.pdf", "pages": 1, "pdfa": False}
     assert OcrOutput.from_json({}) == OcrOutput(archive="", pages=0, pdfa=False)
+
+
+def test_the_ocr_output_tells_a_reading_a_person_asked_for() -> None:
+    def read(vision: JsonObject | None) -> OcrOutput:
+        return OcrOutput(archive="documents/x/archive.pdf", pages=1, pdfa=True, vision=vision)
+
+    assert read({"model": "vlm", "why": "vision_read"}).asked
+    assert not read({"model": "vlm", "why": "vision_read_primary"}).asked
+    assert not read({"model": "vlm", "why": "vision_read_poor"}).asked
+    # An entry from before the model read by itself names no reason: a person had asked.
+    assert read({"model": "vlm"}).asked
+    assert not read(None).asked
 
 
 def word(text: str, confidence: int = 93, size: float | None = 0.012) -> ReadWord:

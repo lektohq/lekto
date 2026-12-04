@@ -40366,6 +40366,11 @@
             "title": "Vision",
             "description": "The archive's text was read by the vision language model."
           },
+          "asked": {
+            "type": "boolean",
+            "title": "Asked",
+            "description": "A person asked the model for that reading (`POST /documents/{id}/vision`): it read every page. False where the model read by itself as `LEKTO_VLM_READ` says (`read` in `GET /pipeline`), and where it did not read."
+          },
           "pages": {
             "items": {
               "$ref": "#/components/schemas/PageReadingOut"
@@ -40389,6 +40394,7 @@
         "type": "object",
         "required": [
           "vision",
+          "asked",
           "pages",
           "advice"
         ],
@@ -40396,6 +40402,7 @@
         "examples": [
           {
             "advice": "poor_page",
+            "asked": false,
             "pages": [
               {
                 "content": 42,

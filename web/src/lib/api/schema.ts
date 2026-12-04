@@ -9703,6 +9703,7 @@ export interface components {
 		 * ReadingOut
 		 * @example {
 		 *       "advice": "poor_page",
+		 *       "asked": false,
 		 *       "pages": [
 		 *         {
 		 *           "content": 42,
@@ -9722,6 +9723,11 @@ export interface components {
 			 * @description The archive's text was read by the vision language model.
 			 */
 			vision: boolean;
+			/**
+			 * Asked
+			 * @description A person asked the model for that reading (`POST /documents/{id}/vision`): it read every page. False where the model read by itself as `LEKTO_VLM_READ` says (`read` in `GET /pipeline`), and where it did not read.
+			 */
+			asked: boolean;
 			/**
 			 * Pages
 			 * @description Each page the reader recognised, by the archive's latest OCR; none for pages with text of their own, and for documents read before the readings were logged.

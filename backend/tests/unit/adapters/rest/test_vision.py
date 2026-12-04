@@ -28,6 +28,7 @@ async def test_the_owner_has_the_document_read_with_the_model(vision_api: Api) -
     assert reading.status_code == 200
     assert reading.json() == {
         "vision": False,
+        "asked": False,
         "pages": [
             {
                 "page": 1,
@@ -51,7 +52,7 @@ async def test_the_owner_has_the_document_read_with_the_model(vision_api: Api) -
     await api.drain()
 
     read = (await api.client.get(f"{url}/reading", headers=auth(owner))).json()
-    assert (read["vision"], read["advice"]) == (True, None)
+    assert (read["vision"], read["asked"], read["advice"]) == (True, True, None)
     log = (await api.client.get(f"{url}/log", headers=auth(owner))).json()
     ocr = [entry for entry in log if entry["node"] == "ocr"][-1]
     assert ocr["output"]["vision"]["model"] == "fake-vlm"
