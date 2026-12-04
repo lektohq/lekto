@@ -30,8 +30,10 @@ if TYPE_CHECKING:
     from python_multipart.multipart import MultipartCallbacks
 
 FILE_FIELD = "file"
-_FIELD_LIMIT = 1024  # bytes of a text field
-_OVERHEAD = 64 * 1024  # bytes of multipart framing and small text fields beyond the files
+_FIELD_LIMIT = 1024
+"""Bytes of a text field."""
+_OVERHEAD = 64 * 1024
+"""Bytes of multipart framing and small text fields beyond the files."""
 
 
 class UploadTooLargeError(Exception):
