@@ -200,22 +200,17 @@ class OcrNode:
     ) -> NodeResult:
         """Keep the words of the archive and make the node's result. `first`: Tesseract's
         reading before the model's, if its run made one (`_tesseract`)."""
-        words, readings, disputed = result.words, result.readings, 0
-        if result.vision is not None:
-            pages = checked(result.words, () if first is None else first.words)
-            words = tuple(page.words for page in pages)
-            disputed = sum(page.disputed for page in pages)
-            readings = tuple(PageReading.of(page.page, page.words) for page in words)
+        kept = await asyncio.to_thread(_kept, result, first)
+        readings, disputed = kept.readings, kept.disputed
         # The codes were read from the archive before: the facts read the new one again.
         await self._store.delete(codes_key(document.id))
         # The words belong to the new archive. Should writing them fail, the run fails and
         # its log entry is not written: the latest one that made a text stays the one before,
         # whose words were not replaced, so entry and words still go together.
-        if words:
-            data = await asyncio.to_thread(
-                lambda: json.dumps(reading_to_json(words), ensure_ascii=False).encode("utf-8")
+        if kept.words is not None:
+            await self._store.put(
+                reading_key(document.id), kept.words, content_type=media_types.JSON
             )
-            await self._store.put(reading_key(document.id), data, content_type=media_types.JSON)
         else:
             await self._store.delete(reading_key(document.id))
         output = OcrOutput(
@@ -275,6 +270,31 @@ class OcrNode:
             input={"original": original_key(document.sha256)},
             output=output.to_json(),
         )
+
+
+@dataclass(frozen=True)
+class _Kept:
+    """What is kept of an archive's words: how well each recognised page was read, how many
+    of the model's words the check disputed, and the words as their file (`reading_key`),
+    None without a word."""
+
+    readings: tuple[PageReading, ...]
+    disputed: int
+    words: bytes | None
+
+
+def _kept(result: OcrResult, first: OcrResult | None) -> _Kept:
+    """The words of `result` as they are kept, the model's checked against Tesseract's
+    (`first`, `vision_check`) and each page counted again. Every word of every page is
+    compared, counted and written here: it runs outside the event loop."""
+    words, readings, disputed = result.words, result.readings, 0
+    if result.vision is not None:
+        pages = checked(result.words, () if first is None else first.words)
+        words = tuple(page.words for page in pages)
+        disputed = sum(page.disputed for page in pages)
+        readings = tuple(PageReading.of(page.page, page.words) for page in words)
+    data = json.dumps(reading_to_json(words), ensure_ascii=False).encode("utf-8") if words else None
+    return _Kept(readings, disputed, data)
 
 
 def _mail_renderer(renderer: MailRenderer | None) -> MailRenderer:

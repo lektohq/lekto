@@ -4,6 +4,8 @@ no text; never a digital PDF nor a migration. Tesseract's reading stays when the
 and numbers Tesseract read otherwise count as unsure."""
 
 import json
+import threading
+from collections.abc import Sequence
 from datetime import timedelta
 
 import pytest
@@ -19,6 +21,8 @@ from lekto.core.domain.reading import OcrOutput, PageReading, PageWords, ReadWor
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role, User
+from lekto.core.domain.vision_check import CheckedPage, checked
+from lekto.core.services import nodes
 from lekto.core.services.bulk import BulkService, Selection
 from lekto.core.services.nodes import OcrNode, PagesNode, ParseNode
 from lekto.core.services.objects import reading_key
@@ -198,6 +202,25 @@ async def test_numbers_tesseract_read_otherwise_count_as_unsure(world: World) ->
         ("Rechnung", 100),
         ("4741", 0),
     ]
+
+
+async def test_the_model_s_words_are_checked_off_the_event_loop(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The check compares every number of every page with Tesseract's words there: a long
+    document would hold up every other job of the worker."""
+    threads: list[threading.Thread] = []
+
+    def watched(
+        vision: Sequence[PageWords], tesseract: Sequence[PageWords]
+    ) -> tuple[CheckedPage, ...]:
+        threads.append(threading.current_thread())
+        return checked(vision, tesseract)
+
+    monkeypatch.setattr(nodes, "checked", watched)
+    ocr = FakeOcr(vision=FAKE_VISION, words=(WELL,))
+    await ingest(world, pipeline(world, ocr, VisionRead.PRIMARY))
+    assert len(threads) == 1 and threading.current_thread() not in threads
 
 
 async def test_the_ocr_the_model_may_read_holds_its_job_longer(world: World) -> None:
