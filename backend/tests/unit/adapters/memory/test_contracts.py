@@ -360,6 +360,11 @@ def failing_language_model() -> FakeLanguageModel:
     return FakeLanguageModel(fail)
 
 
+@pytest.fixture
+def imageless_language_model() -> FakeLanguageModel:
+    return FakeLanguageModel(lambda request: {"answer": "ok"}, takes_images=False)
+
+
 class TestFakeLanguageModel(LanguageModelContract):
     pass
 

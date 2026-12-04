@@ -5,10 +5,11 @@ from dataclasses import replace
 
 import pytest
 
-from lekto.core.domain.errors import EmbeddingsError, LanguageModelError
+from lekto.core.domain import media_types
+from lekto.core.domain.errors import EmbeddingsError, ImagesRefusedError, LanguageModelError
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.ports.embeddings import Embeddings
-from lekto.core.ports.llm import LanguageModel, StructuredRequest
+from lekto.core.ports.llm import LanguageModel, PageImage, StructuredRequest
 
 SCHEMA: JsonObject = {
     "type": "object",
@@ -23,11 +24,14 @@ REQUEST = StructuredRequest(
     schema=SCHEMA,
     schema_name="contract",
 )
+PAGE = PageImage(page=1, data=b"\xff\xd8\xff page", media_type=media_types.JPEG, width=9, height=12)
+WITH_IMAGES = replace(REQUEST, images=(PAGE, replace(PAGE, page=2, data=b"\xff\xd8\xff two")))
 
 
 class LanguageModelContract:
-    """Needs the fixtures `language_model`, whose endpoint answers `{"answer": "ok"}`, and
-    `failing_language_model`, whose endpoint fails."""
+    """Needs the fixtures `language_model`, whose endpoint answers `{"answer": "ok"}`,
+    `failing_language_model`, whose endpoint fails, and `imageless_language_model`, whose
+    endpoint answers alike but serves a model that takes no images."""
 
     async def test_answers_with_text_and_the_model(self, language_model: LanguageModel) -> None:
         answer = await language_model.complete(REQUEST)
@@ -53,6 +57,27 @@ class LanguageModelContract:
     async def test_a_failing_endpoint_raises(self, failing_language_model: LanguageModel) -> None:
         with pytest.raises(LanguageModelError):
             await failing_language_model.complete(REQUEST)
+
+    async def test_answers_a_request_with_page_images(self, language_model: LanguageModel) -> None:
+        answer = await language_model.complete(WITH_IMAGES)
+        assert json.loads(answer.content) == {"answer": "ok"}
+
+    async def test_a_model_that_takes_no_images_refuses_a_request_with_them(
+        self, imageless_language_model: LanguageModel
+    ) -> None:
+        with pytest.raises(ImagesRefusedError):
+            await imageless_language_model.complete(WITH_IMAGES)
+        # The same request without them is answered: so the core asks again.
+        answer = await imageless_language_model.complete(REQUEST)
+        assert json.loads(answer.content) == {"answer": "ok"}
+
+    async def test_a_failing_endpoint_refuses_no_images(
+        self, failing_language_model: LanguageModel
+    ) -> None:
+        # Asking again without them would not help: the error stays the endpoint's.
+        with pytest.raises(LanguageModelError) as raised:
+            await failing_language_model.complete(WITH_IMAGES)
+        assert not isinstance(raised.value, ImagesRefusedError)
 
 
 class EmbeddingsContract:

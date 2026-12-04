@@ -19,26 +19,38 @@ from lekto.adapters.outbound.openai_compat import (
 )
 from lekto.adapters.outbound.openai_compat.client import SCHEMA_MESSAGE
 from lekto.core.domain.errors import EmbeddingsError, ImagesRefusedError, LanguageModelError
-from lekto.core.ports.llm import PageImage
 from tests.builders import DEFAULT_SETTINGS
-from tests.contracts.language_model import REQUEST, EmbeddingsContract, LanguageModelContract
+from tests.contracts.language_model import (
+    PAGE,
+    REQUEST,
+    EmbeddingsContract,
+    LanguageModelContract,
+)
 
 BASE_URL = "http://ollama:11434/v1"
+NO_IMAGES = "Invalid content type. image_url is only supported by certain models."
+"""How OpenAI refuses an image for a model that takes none."""
 
 type Handler = Callable[[httpx2.Request], httpx2.Response]
 
 
 class SimulatedEndpoint:
     """Answers chat completions with `content` and embeddings with hash vectors; records
-    every request."""
+    every request. `images` False: its model takes none, and a chat completion with an image
+    is refused in OpenAI's words."""
 
-    def __init__(self, content: str = '{"answer": "ok"}') -> None:
+    def __init__(self, content: str = '{"answer": "ok"}', *, images: bool = True) -> None:
         self.content = content
+        self.images = images
         self.requests: list[httpx2.Request] = []
 
     def handle(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append(request)
         body = json.loads(request.content)
+        if not self.images and any(
+            isinstance(message["content"], list) for message in body.get("messages", [])
+        ):
+            return httpx2.Response(400, json={"error": {"message": NO_IMAGES}})
         if request.url.path.endswith("/chat/completions"):
             return httpx2.Response(
                 200,
@@ -115,6 +127,11 @@ def language_model_fixture(endpoint: SimulatedEndpoint) -> OpenAiCompatLanguageM
 @pytest.fixture
 def failing_language_model() -> OpenAiCompatLanguageModel:
     return language_model(failing())
+
+
+@pytest.fixture
+def imageless_language_model() -> OpenAiCompatLanguageModel:
+    return language_model(SimulatedEndpoint(images=False).transport)
 
 
 @pytest.fixture
@@ -198,9 +215,6 @@ async def test_a_note_to_answer_again_comes_last(endpoint: SimulatedEndpoint) ->
     assert second[4:] == [{"role": "user", "content": again.retry}]
 
 
-PAGE = PageImage(page=1, data=b"\xff\xd8\xff page", media_type="image/jpeg", width=9, height=12)
-
-
 async def test_page_images_go_after_the_document_s_text(endpoint: SimulatedEndpoint) -> None:
     second = replace(PAGE, page=2, data=b"\xff\xd8\xff two")
     await language_model(endpoint.transport).complete(replace(REQUEST, images=(PAGE, second)))
@@ -221,7 +235,7 @@ async def test_page_images_go_after_the_document_s_text(endpoint: SimulatedEndpo
 # What endpoints answer when their model takes no images, as their projects report it (the
 # words change with versions). Only the last was seen: Ollama through LiteLLM (04.12.2026).
 REFUSALS = [
-    (400, "Invalid content type. image_url is only supported by certain models."),
+    (400, NO_IMAGES),
     (
         400,
         "'messages.1' : for 'role:user' the following must be satisfied"

@@ -2,7 +2,8 @@
 
 `FakeLanguageModel` answers with what its responder returns; without one, with the smallest
 answer the request's schema allows (every nullable value null, every list empty), which is
-"nothing recognised". `FakeEmbeddings` derives vectors from the SHA-256 of each text.
+"nothing recognised". One that takes no images refuses a request with them, as an endpoint
+does. `FakeEmbeddings` derives vectors from the SHA-256 of each text.
 `BagOfWordsEmbeddings` derives them from the words, so that texts with words in common are
 close: enough to test a search end to end, not to judge a model.
 """
@@ -13,6 +14,7 @@ import math
 import re
 from collections.abc import Callable, Sequence
 
+from lekto.core.domain.errors import ImagesRefusedError
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.ports.embeddings import EmbeddingResult, Embeddings
 from lekto.core.ports.llm import LanguageModel, StructuredAnswer, StructuredRequest
@@ -22,10 +24,25 @@ type Responder = Callable[[StructuredRequest], str | JsonObject]
 LanguageModelError to simulate a failing endpoint."""
 
 
+NO_IMAGES = "HTTP 400: the model takes no images"
+"""What a `FakeLanguageModel` that takes no images answers a request with them."""
+
+
 class FakeLanguageModel(LanguageModel):
-    def __init__(self, responder: Responder | None = None, *, model: str = "fake-llm 1") -> None:
+    """`takes_images` False: a model that reads text alone; a request with images is refused
+    (`NO_IMAGES`), the same request without them answered. `requests`: every request that
+    came, a refused one too."""
+
+    def __init__(
+        self,
+        responder: Responder | None = None,
+        *,
+        model: str = "fake-llm 1",
+        takes_images: bool = True,
+    ) -> None:
         self._responder = responder or _nothing_recognised
         self._model = model
+        self._takes_images = takes_images
         self.requests: list[StructuredRequest] = []
 
     @property
@@ -38,6 +55,8 @@ class FakeLanguageModel(LanguageModel):
 
     async def complete(self, request: StructuredRequest) -> StructuredAnswer:
         self.requests.append(request)
+        if request.images and not self._takes_images:
+            raise ImagesRefusedError(NO_IMAGES)
         answer = self._responder(request)
         content = answer if isinstance(answer, str) else json.dumps(answer, ensure_ascii=False)
         return StructuredAnswer(content=content, model=self._model)
