@@ -67,6 +67,7 @@ from lekto.core.domain.reading import (
     NO_TEXT_REASON,
     DocumentReading,
     OcrOutput,
+    VisionRead,
     vision_advice,
 )
 from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
@@ -302,6 +303,7 @@ class PipelineService:
         poor_reading: float,
         lease: timedelta = LEASE,
         vision: VisionModel | None = None,
+        vision_read: VisionRead = VisionRead.REQUEST,
         vision_lease: timedelta | None = None,
         facts: NodeExecutor | None = None,
     ) -> None:
@@ -309,9 +311,11 @@ class PipelineService:
         learned on confirmation must be at least that related to the contact's names;
         `lease`: how long a worker holds the job of a node, longer than any node may take;
         `vision`: the vision language model the OCR can read pages with, if any;
-        `vision_lease`: how long a worker holds the OCR of a document the vision model reads
-        (`Document.read_with_vision`), if longer than `lease`: it extends the claim when the
-        node starts, so a job whose worker died runs again after `lease`, not after this;
+        `vision_read`: when it reads without being asked (`LEKTO_VLM_READ`, `OcrNode`);
+        `vision_lease`: how long a worker holds the OCR of a document the vision model may read
+        (`Document.read_with_vision`, or as `vision_read` says), if longer than `lease`: it
+        extends the claim when the node starts, so a job whose worker died runs again after
+        `lease`, not after this;
         `poor_reading`: the share of unsure (content) words from which a page counts as
         poorly read;
         `facts`: the facts signal for reading facts outside processing (`request_facts`)."""
@@ -329,6 +333,7 @@ class PipelineService:
         self._vision_lease = vision_lease
         self._jobs = JobRunner(uow, clock)
         self._vision = vision
+        self._vision_read = vision_read
         self._poor_reading = poor_reading
         self._facts = facts
 
@@ -336,6 +341,11 @@ class PipelineService:
     def vision(self) -> VisionModel | None:
         """The vision language model a person can have documents read with, if any."""
         return self._vision
+
+    @property
+    def vision_read(self) -> VisionRead:
+        """When that model reads pages without being asked (`LEKTO_VLM_READ`)."""
+        return self._vision_read
 
     # --- ingest ---------------------------------------------------------------------------------
 
@@ -560,7 +570,8 @@ class PipelineService:
 
     async def reprocess_from(self, actor: Actor, id: DocumentId, node: Node) -> DocumentView:
         """Editors and admins: discard the results of `node` and the nodes after it and process
-        them again."""
+        them again; the vision language model reads as `LEKTO_VLM_READ` says, a migrated
+        document's pages too (`Processing.vision_by_setting`)."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             document, _ = await controllable_document(uow, user, id, Action.CONTROL_PROCESSING)
@@ -1305,7 +1316,7 @@ class PipelineService:
         self, job: Job, document_id: DocumentId, node: Node, run: int, now: datetime
     ) -> Document | None:
         """Mark the node as running and return the document; None if the job is stale. The
-        OCR of a document the vision model reads holds its job for `vision_lease`. A
+        OCR of a document the vision model may read holds its job for `vision_lease`. A
         concurrent change of the document (another node of it finishing) is retried."""
 
         async def start() -> Document | None:
@@ -1316,7 +1327,7 @@ class PipelineService:
                 document.start_node(node, run, now)
                 if (
                     node is Node.OCR
-                    and document.processing.vision
+                    and self._vision_may_read(document)
                     and self._vision_lease is not None
                 ):
                     await uow.jobs.extend(job, until=now + self._vision_lease)
@@ -1326,6 +1337,15 @@ class PipelineService:
             return document
 
         return await retrying(start, attempts=STORE_ATTEMPTS, backoff=True)
+
+    def _vision_may_read(self, document: Document) -> bool:
+        """Whether the vision model may read pages in the OCR of the document's run."""
+        processing = document.processing
+        return processing.vision or (
+            self._vision is not None
+            and self._vision_read is not VisionRead.REQUEST
+            and processing.vision_by_setting
+        )
 
     async def _record(
         self,

@@ -388,6 +388,9 @@ class Processing:
     earlier run are recognised as stale. `nodes` holds the state of every node in the current
     run. `vision`: a person asked that this run read the pages with the vision language model
     (`Document.read_with_vision`); a retry keeps it, another reprocessing does not.
+    `vision_by_setting`: the run may have the model read pages as `LEKTO_VLM_READ` says
+    (`reading.VisionRead`): every run but the one that migrates a document, however many
+    documents a person reprocesses at once (Tobi, 04.12.2026); a retry keeps it.
     `new_version`: the run reads a new version of the original (`Document.new_version`), or the
     first of pages split off another document (`Document.receive`, `edited`): what a person
     confirmed stays, what reads differently is suggested, and the run ends in the inbox; a
@@ -406,6 +409,7 @@ class Processing:
     run: int
     nodes: dict[Node, NodeState]
     vision: bool = False
+    vision_by_setting: bool = True
     new_version: bool = False
     baseline: str = NOT_GREEN
     decided: bool = False

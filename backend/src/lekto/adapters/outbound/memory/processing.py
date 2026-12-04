@@ -22,14 +22,14 @@ from lekto.core.domain.errors import UnprocessableDocumentError
 from lekto.core.domain.exchanges import ModelCall
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.locations import Box, Location
-from lekto.core.domain.reading import PageReading, PageWords
+from lekto.core.domain.reading import PageReading, PageWords, ReadWord
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.ports.codes import CodeReader, CodeReading
 from lekto.core.ports.composer import PageComposer, PageSource
 from lekto.core.ports.locator import TextLocator
 from lekto.core.ports.mail_renderer import MailRenderer, RenderedMail
 from lekto.core.ports.metadata import FileMetadata, MetadataEntry, MetadataReader, MetadataSource
-from lekto.core.ports.ocr import Ocr, OcrResult, VisionModel, VisionReading
+from lekto.core.ports.ocr import Ocr, OcrResult, VisionModel, VisionPages, VisionReading
 from lekto.core.ports.pages import PREVIEW_FILE, PageRenderer, RenderedPages
 from lekto.core.ports.parser import DocumentParser, ParseResult
 
@@ -42,23 +42,39 @@ FAKE_READING = PageReading(page=1, words=20, unsure=0)
 
 FAKE_VISION = VisionModel(model="fake-vlm", endpoint="vlm.example:443")
 
+FAKE_VISION_WORDS = (
+    PageWords(
+        1,
+        tuple(
+            ReadWord(f"Wort{index}", 100, Box(0.1, 0.1 + index * 0.03, 0.2, 0.02), 0.02)
+            for index in range(20)
+        ),
+    ),
+)
+"""What the fake model reads of a page: twenty words, all sure."""
+
 
 class FakeOcr(Ocr):
     """`readings`: what it says it read of a scan or an image, instead of `FAKE_READING`, and
     `words` the words it read there (none unless given). `vision`: the vision model it reads
-    with when asked to; it reads the page well then, with one call per page (`vision_calls`
-    counts the documents it read so)."""
+    with when asked to; it reads the page as `vision_words` say then (`FAKE_VISION_WORDS`
+    unless given), with one call per page (`vision_calls` counts the documents it read so), or
+    fails with `vision_error` if set. A PDF with fonts has text of its own: the model reads it
+    only when asked to read every page."""
 
     def __init__(
         self,
         readings: Sequence[PageReading] | None = None,
         vision: VisionModel | None = None,
         words: Sequence[PageWords] = (),
+        vision_words: Sequence[PageWords] = FAKE_VISION_WORDS,
     ) -> None:
         self.calls: list[Path] = []
         self.vision_calls: list[Path] = []
         self.readings = (FAKE_READING,) if readings is None else tuple(readings)
         self.words = tuple(words)
+        self.vision_words = tuple(vision_words)
+        self.vision_error: Exception | None = None
         self._vision = vision
 
     @property
@@ -66,17 +82,25 @@ class FakeOcr(Ocr):
         return self._vision
 
     async def make_archive(
-        self, source: Path, target: Path, *, media_type: str, vision: bool = False
+        self,
+        source: Path,
+        target: Path,
+        *,
+        media_type: str,
+        vision: VisionPages = VisionPages.NONE,
     ) -> OcrResult:
-        if vision and self._vision is None:
+        if vision is not VisionPages.NONE and self._vision is None:
             raise ValueError("no vision language model is configured")
         self.calls.append(source)
         data = await asyncio.to_thread(source.read_bytes)
         _check(data)
-        await asyncio.to_thread(target.write_bytes, FAKE_PDF)
-        if vision:
+        has_text = media_type == media_types.PDF and b"/Font" in data
+        if vision is VisionPages.EVERY or (vision is VisionPages.RECOGNISED and not has_text):
             assert self._vision is not None
             self.vision_calls.append(source)
+            if self.vision_error is not None:
+                raise self.vision_error
+            await asyncio.to_thread(target.write_bytes, FAKE_PDF)
             call = ModelCall(
                 system="Transcribe the page.",
                 user="Page 1.\n[image: page 1]",
@@ -88,7 +112,8 @@ class FakeOcr(Ocr):
                 pages=1,
                 engine=f"fake-ocr 1, vision language model {self._vision.model}",
                 pdfa=True,
-                readings=(FAKE_READING,),
+                readings=tuple(PageReading.of(page.page, page.words) for page in self.vision_words),
+                words=self.vision_words,
                 vision=VisionReading(
                     model=self._vision.model,
                     endpoint=self._vision.endpoint,
@@ -96,7 +121,7 @@ class FakeOcr(Ocr):
                     calls=(call,),
                 ),
             )
-        has_text = media_type == media_types.PDF and b"/Font" in data
+        await asyncio.to_thread(target.write_bytes, FAKE_PDF)
         if has_text:
             return OcrResult(pages=1, engine="fake-ocr 1", pdfa=True)
         return OcrResult(

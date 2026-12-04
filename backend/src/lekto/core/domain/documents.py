@@ -345,6 +345,7 @@ class Document:
             updated_at=now,
         )
         document.processing.new_version = edited
+        document.processing.vision_by_setting = channel is not Channel.MIGRATION
         document._record(DocumentReceived(document_id=document.id, occurred_at=now))
         document.record_result(Node.RECEIVE, 1, result, now)
         return document
@@ -472,8 +473,9 @@ class Document:
         """Discard the results of `node` and the nodes after it and process them again.
         Signals `node` needs that were skipped (a document from before they existed) run first,
         and so do those that ask no language model (`CURRENT_SIGNALS`): the judge sees the
-        master data, the model and the index as they are now. Returns the nodes that are due
-        now."""
+        master data, the model and the index as they are now. The run may have pages read by
+        the vision language model as the setting says, a migrated document's too
+        (`Processing.vision_by_setting`). Returns the nodes that are due now."""
         processing = self.processing
         if processing.status is ProcessingStatus.PROCESSING:
             raise InvalidTransitionError(because(ReasonCode.BEING_PROCESSED, id=str(self.id)))
@@ -493,6 +495,7 @@ class Document:
             if signal in CURRENT_SIGNALS or processing.nodes[signal].status is NodeStatus.SKIPPED
         }
         processing.vision = False
+        processing.vision_by_setting = True
         processing.new_version = False
         return self._reset({node, *signals}, now)
 
@@ -517,6 +520,7 @@ class Document:
         self.sha256, self.original_filename, self.media_type = sha256, filename, kind
         self.page_count = None
         self.processing.vision = False
+        self.processing.vision_by_setting = True
         due = self._reset(Node.RECEIVE.descendants, now)
         self.processing.new_version = True
         return due

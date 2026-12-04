@@ -76,6 +76,7 @@ from lekto.composition.settings import Settings
 from lekto.core.domain.jobs import WORK_LEASE_MARGIN, RetryPolicy
 from lekto.core.domain.links import Links
 from lekto.core.domain.pipeline import Node
+from lekto.core.domain.reading import VisionRead
 from lekto.core.domain.verdict import Thresholds
 from lekto.core.domain.webhooks import PrivateTargets
 from lekto.core.ports.classifier import Classifier
@@ -625,11 +626,14 @@ def node_lease(settings: Settings) -> timedelta:
 
 
 def vision_lease(settings: Settings) -> timedelta | None:
-    """How long a worker holds the OCR of a document the vision model reads; None without a
-    vision model, or if the lease of every node is as long."""
+    """How long a worker holds the OCR of a document the vision model may read: Tesseract reads
+    first, then the model, each after reading the PDF's text layer; None without a vision
+    model, or if the lease of every node is as long."""
     if settings.vlm_base_url is None:
         return None
-    lease = settings.vlm_timeout + WORK_LEASE_MARGIN
+    lease = (
+        settings.ocr_timeout + settings.vlm_timeout + 2 * settings.pdf_timeout + WORK_LEASE_MARGIN
+    )
     return lease if lease > node_lease(settings) else None
 
 
@@ -818,7 +822,13 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             separators=separators_of(settings),
             pipeline_version=__version__,
         ),
-        Node.OCR: OcrNode(store, container.ocr, container.mail_renderer),
+        Node.OCR: OcrNode(
+            store,
+            container.ocr,
+            container.mail_renderer,
+            read=VisionRead(settings.vlm_read),
+            poor_reading=settings.poor_reading_threshold,
+        ),
         Node.PAGES: PagesNode(store, container.pages, container.mail_renderer),
         Node.PARSE: ParseNode(store, container.parser),
         **classification_nodes(
@@ -889,6 +899,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         # The OCR node that reads a document with the vision model extends its claim.
         lease=node_lease(settings),
         vision=container.ocr.vision,
+        vision_read=VisionRead(settings.vlm_read),
         vision_lease=vision_lease(settings),
         poor_reading=settings.poor_reading_threshold,
         facts=facts,

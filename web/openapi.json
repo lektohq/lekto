@@ -3,7 +3,7 @@
   "info": {
     "title": "Lekto DMS API",
     "description": "Lekto is a headless document management system; this API is the only way in.\n\nErrors are problem details (RFC 9457, `application/problem+json`).\n\nAuthentication: a session cookie from `POST /auth/login` (web UI; changing requests also send\nthe header `X-CSRF-Token`) or a personal API token as `Authorization: Bearer lekto_…`. Every\nendpoint needs one of them (401 without), except health, the sign-in endpoints (`POST\n/auth/login` and, below `/auth/oidc`, information, start and callback) and the answer to a task\n(`/external/tasks/{id}/result`, with the task's own token).\n\nAn API token carries rights: the read and write right of each area (`documents`,\n`master_data`, `rules`, `spaces`, `webhooks`, `lenses`, `push`, `system`), `documents:upload`,\n`documents:count` (the numbers alone), and for an admin's token the admin rights one by one\n(`admin:count_all`, `admin:documents_all`, `admin:mailboxes`, `admin:private_webhooks`,\n`admin:manage`), which count only while the user is an active admin. Each operation names the\nright it needs as `x-right` (`any`: every token; `session`: no token); without it a token gets\n403 (`token_lacks_right`). The presets `read`, `read_write` and `upload` give a token the rights\nit had as a scope (`POST /auth/tokens`).\n\nA session is needed, and a token gets 403, for the own account (profile, password, sessions,\nTOTP, API tokens, provider links) and, for admins, for creating a user with a password or the\nrole admin, resetting a user's sign-in and deleting a user. Documents and spaces the caller may\nnot see are \"not found\" (404), the same as ones that do not exist.\n\nThe same services are available to AI clients over MCP (Streamable HTTP, stateless) at\n`/api/v1/mcp`, with the same API tokens as bearer; it is not part of this OpenAPI document.\nTools are named `<area>_<verb>` (such as `documents_search` or `inbox_confirm`); each needs the\nright of its area, a tool for admins also an admin right. `tools/list` names the tools the\ncaller may use.\n",
-    "version": "0.16",
+    "version": "0.17",
     "x-lekto-version": "0.0.0.dev0"
   },
   "paths": {
@@ -19504,7 +19504,7 @@
           "pipeline"
         ],
         "summary": "The processing graph",
-        "description": "The nodes a document goes through and what each one needs, in graph order: every node after the nodes it needs. Nodes that do not need each other run side by side. The graph is fixed for a version of Lekto; `processing.nodes` of a document names the state of each node. `vision` names the vision language model documents can be read with, if one is configured; `logo_fetch` says whether Lekto fetches the logos of contacts from their websites; `meaning_search` whether the search takes the meaning into account.",
+        "description": "The nodes a document goes through and what each one needs, in graph order: every node after the nodes it needs. Nodes that do not need each other run side by side. The graph is fixed for a version of Lekto; `processing.nodes` of a document names the state of each node. `vision` names the vision language model documents can be read with, if one is configured, and when it reads by itself; `logo_fetch` says whether Lekto fetches the logos of contacts from their websites; `meaning_search` whether the search takes the meaning into account.",
         "operationId": "pipeline_api_v1_pipeline_get",
         "responses": {
           "200": {
@@ -39636,7 +39636,7 @@
                 "type": "null"
               }
             ],
-            "description": "The vision language model a person can have documents read with (`POST /documents/{id}/vision`); none if it is not configured."
+            "description": "The vision language model a person can have documents read with (`POST /documents/{id}/vision`), and when it reads by itself; none if it is not configured."
           },
           "logo_fetch": {
             "type": "boolean",
@@ -39694,7 +39694,8 @@
             ],
             "vision": {
               "endpoint": "chat.example",
-              "model": "claude-sonnet-5-5"
+              "model": "claude-sonnet-5-5",
+              "read": "fallback"
             }
           }
         ]
@@ -40528,6 +40529,11 @@
           "not_pdfa",
           "archive_not_pdfa",
           "vision_read",
+          "vision_read_primary",
+          "vision_read_no_text",
+          "vision_read_poor",
+          "vision_failed",
+          "vision_disputed",
           "vision_not_configured",
           "no_text",
           "only_separator_sheets",
@@ -45331,14 +45337,29 @@
             "type": "string",
             "title": "Endpoint",
             "description": "Where the page images go: host and port."
+          },
+          "read": {
+            "$ref": "#/components/schemas/VisionRead",
+            "description": "When the model reads pages without being asked (`LEKTO_VLM_READ`): `request` never; `fallback` where Tesseract read a page poorly or found no text; `primary` wherever OCR reads (a scan, a photo, the pages of a PDF without text of their own), Tesseract only to check it. Never a digital PDF's text or a mail, never in a migration."
           }
         },
         "type": "object",
         "required": [
           "model",
-          "endpoint"
+          "endpoint",
+          "read"
         ],
         "title": "VisionOut"
+      },
+      "VisionRead": {
+        "type": "string",
+        "enum": [
+          "request",
+          "fallback",
+          "primary"
+        ],
+        "title": "VisionRead",
+        "description": "When the vision language model reads a document's pages without being asked\n(`LEKTO_VLM_READ`; Tobi, 04.12.2026,\n`.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`). It reads only where OCR\nreads (a scan, a photo, a layer read again), never the text of a digital PDF or a mail, and\nnever in a migration (`Processing.vision_by_setting`). A person can have every page read in\nany case (`Document.read_with_vision`). The names say the model's part beside Tesseract."
       },
       "WebhookCreate": {
         "properties": {
@@ -46715,6 +46736,28 @@
     "vision_read": {
       "model": "text",
       "endpoint": "text"
+    },
+    "vision_read_primary": {
+      "model": "text",
+      "endpoint": "text",
+      "pages": "text"
+    },
+    "vision_read_no_text": {
+      "model": "text",
+      "endpoint": "text",
+      "pages": "text"
+    },
+    "vision_read_poor": {
+      "poor": "text",
+      "model": "text",
+      "endpoint": "text",
+      "pages": "text"
+    },
+    "vision_failed": {
+      "detail": "text"
+    },
+    "vision_disputed": {
+      "numbers": "number"
     },
     "vision_not_configured": {},
     "no_text": {},

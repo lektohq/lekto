@@ -390,6 +390,7 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
                         for node, state in row.processing_nodes.items()
                     },
                     vision=row.processing_vision,
+                    vision_by_setting=row.processing_vision_by_setting,
                     new_version=row.processing_new_version,
                     baseline=row.processing_baseline,
                     decided=row.processing_decided,
@@ -429,6 +430,7 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
                 node.value: _node_json(state) for node, state in processing.nodes.items()
             },
             "processing_vision": processing.vision,
+            "processing_vision_by_setting": processing.vision_by_setting,
             "processing_new_version": processing.new_version,
             "processing_baseline": processing.baseline,
             "processing_decided": processing.decided,

@@ -19,6 +19,7 @@ from lekto.core.domain import media_types
 from lekto.core.domain.errors import LanguageModelError
 from lekto.core.domain.reading import words_at
 from lekto.core.domain.reasons import text_of as reasons_text
+from lekto.core.ports.ocr import VisionPages
 from tests import probes
 from tests.builders import DEFAULT_SETTINGS, SAMPLES
 from tests.contracts.processing import OcrContract
@@ -68,9 +69,13 @@ class TestOcrmypdfEngine(OcrContract):
 
 
 def text_of(pdf: Path) -> str:
+    return " ".join(page_texts(pdf))
+
+
+def page_texts(pdf: Path) -> list[str]:
     document = pypdfium2.PdfDocument(pdf)
     try:
-        return " ".join(page.get_textpage().get_text_range() for page in document)
+        return [page.get_textpage().get_text_range() for page in document]
     finally:
         document.close()
 
@@ -213,7 +218,7 @@ async def test_the_vision_model_s_lines_become_the_text_layer(
     ]
     target = tmp_path / "archive.pdf"
     result = await engine(vision=stub).make_archive(
-        SAMPLES / "scan.pdf", target, media_type=media_types.PDF, vision=True
+        SAMPLES / "scan.pdf", target, media_type=media_types.PDF, vision=VisionPages.EVERY
     )
     text = " ".join(text_of(target).split())
     assert text == "Rechnung Nummer 4711 Betrag 123,45 EUR [unreadable]"
@@ -223,8 +228,18 @@ async def test_the_vision_model_s_lines_become_the_text_layer(
     assert result.pdfa
     assert "vision language model stub-vlm (read-1)" in result.engine
     (reading,) = result.readings
-    assert (reading.page, reading.words, reading.unsure, reading.content) == (1, 7, 1, None)
-    assert result.words == ()
+    assert (reading.page, reading.words, reading.unsure, reading.content) == (1, 7, 1, 7)
+    # Its words where it gives them: sure, but the one it could not read.
+    (page,) = result.words
+    assert [(word.text, word.unsure) for word in page.words][3:] == [
+        ("Betrag", False),
+        ("123,45", False),
+        ("EUR", False),
+        ("[unreadable]", True),
+    ]
+    (betrag,) = (word for word in page.words if word.text == "Betrag")
+    assert betrag.box is not None
+    assert (betrag.box.x, betrag.box.y) == pytest.approx((0.1, 0.5), abs=0.02)
     assert result.vision is not None
     (call,) = result.vision.calls
     assert call.model == "stub-vlm"
@@ -245,7 +260,7 @@ async def test_every_page_of_a_tiff_is_read(tmp_path: Path, stub: VisionStub) ->
     ]
     target = tmp_path / "archive.pdf"
     result = await engine(vision=stub).make_archive(
-        SAMPLES / "pages.tiff", target, media_type=media_types.TIFF, vision=True
+        SAMPLES / "pages.tiff", target, media_type=media_types.TIFF, vision=VisionPages.EVERY
     )
     assert result.pages == 2
     assert [reading.page for reading in result.readings] == [1, 2]
@@ -253,11 +268,36 @@ async def test_every_page_of_a_tiff_is_read(tmp_path: Path, stub: VisionStub) ->
     assert result.vision is not None and len(result.vision.calls) == 2
 
 
+async def test_the_vision_model_reads_only_the_pages_without_text(
+    tmp_path: Path, stub: VisionStub
+) -> None:
+    """In a PDF of a page with text of its own and a scan, the model reads the scan alone
+    (`--skip-text` with the plugin); the other page keeps its text."""
+    mixed = tmp_path / "mixed.pdf"
+    document = pypdfium2.PdfDocument.new()
+    for name in ("text.pdf", "scan.pdf"):
+        document.import_pages(pypdfium2.PdfDocument(SAMPLES / name))
+    document.save(mixed)
+    document.close()
+    stub.pages = [[("Gelesen vom Modell", (0.1, 0.1, 0.5, 0.13))]]
+    target = tmp_path / "archive.pdf"
+    result = await engine(vision=stub).make_archive(
+        mixed, target, media_type=media_types.PDF, vision=VisionPages.RECOGNISED
+    )
+    assert len(stub.requests) == 1
+    assert [reading.page for reading in result.readings] == [2]
+    assert [page.page for page in result.words] == [2]
+    assert result.vision is not None and len(result.vision.calls) == 1
+    first, second = (" ".join(text.split()) for text in page_texts(target))
+    assert "Rechnung Nummer 4711" in first
+    assert second == "Gelesen vom Modell"
+
+
 async def test_a_model_that_cannot_read_fails_the_archive(tmp_path: Path, stub: VisionStub) -> None:
     stub.status = 503
     target = tmp_path / "archive.pdf"
     with pytest.raises(LanguageModelError, match="HTTP 503: the stub is down"):
         await engine(vision=stub).make_archive(
-            SAMPLES / "scan.pdf", target, media_type=media_types.PDF, vision=True
+            SAMPLES / "scan.pdf", target, media_type=media_types.PDF, vision=VisionPages.EVERY
         )
     assert list(tmp_path.iterdir()) == []

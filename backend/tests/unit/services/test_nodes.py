@@ -20,7 +20,7 @@ from lekto.core.domain.reading import PageReading, PageWords, ReadWord, reading_
 from lekto.core.domain.reasons import written
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import User
-from lekto.core.ports.ocr import OcrResult
+from lekto.core.ports.ocr import OcrResult, VisionPages
 from lekto.core.services.nodes import OcrNode, PagesNode, ParseNode, has_text
 from lekto.core.services.objects import (
     archive_key,
@@ -43,7 +43,7 @@ class NotPdfa(FakeOcr):
         self.note = note
 
     async def make_archive(
-        self, source: Path, target: Path, *, media_type: str, vision: bool = False
+        self, source: Path, target: Path, *, media_type: str, vision: VisionPages = VisionPages.NONE
     ) -> OcrResult:
         await super().make_archive(source, target, media_type=media_type)
         notes = () if self.note is None else (written(self.note),)
@@ -54,7 +54,7 @@ class Unsigned(FakeOcr):
     """PDF/A, but the original's signature is not in the archive."""
 
     async def make_archive(
-        self, source: Path, target: Path, *, media_type: str, vision: bool = False
+        self, source: Path, target: Path, *, media_type: str, vision: VisionPages = VisionPages.NONE
     ) -> OcrResult:
         await super().make_archive(source, target, media_type=media_type)
         notes = (written("signature not carried"),)
@@ -65,7 +65,7 @@ class Converted(FakeOcr):
     """PDF/A once its colours were converted to RGB."""
 
     async def make_archive(
-        self, source: Path, target: Path, *, media_type: str, vision: bool = False
+        self, source: Path, target: Path, *, media_type: str, vision: VisionPages = VisionPages.NONE
     ) -> OcrResult:
         await super().make_archive(source, target, media_type=media_type)
         return OcrResult(

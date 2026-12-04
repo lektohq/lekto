@@ -27,6 +27,19 @@ export function visionAvailable(
 	);
 }
 
+/**
+ * What the model reads by itself in a run from the text recognition on, as set
+ * (`LEKTO_VLM_READ`), in words; null where it reads only when a person asks. A reprocessing
+ * says so before it starts (Tobi, 04.12.2026).
+ */
+export function readBySetting(vision: Vision | null): string | null {
+	if (!vision || vision.read === 'request') return null;
+	const { endpoint, model } = vision;
+	return vision.read === 'primary'
+		? m.reprocess_vision_primary({ endpoint, model })
+		: m.reprocess_vision_fallback({ endpoint, model });
+}
+
 /** Why reading the document with the model is advised, in words; null if it is not. */
 export function adviceText(reading: Reading | null): string | null {
 	if (!reading?.advice) return null;

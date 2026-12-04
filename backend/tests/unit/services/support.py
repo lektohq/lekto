@@ -33,6 +33,7 @@ from lekto.core.domain.ids import ContactId, DocumentTypeId, UserId
 from lekto.core.domain.links import Links
 from lekto.core.domain.master_data import Contact, DocumentType
 from lekto.core.domain.pipeline import NODES, Node, NodeResult, NodeRun, Outcome, ProcessingHistory
+from lekto.core.domain.reading import VisionRead
 from lekto.core.domain.reasons import ReasonCode, written
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import Space
@@ -280,6 +281,7 @@ class World:
         executors: Mapping[Node, NodeExecutor] | None = None,
         *,
         vision: VisionModel | None = None,
+        vision_read: VisionRead = VisionRead.REQUEST,
         vision_lease: timedelta | None = None,
         facts: NodeExecutor | None = None,
     ) -> PipelineService:
@@ -289,6 +291,7 @@ class World:
             self.object_store,
             {**self.executors, **(executors or {})},
             vision=vision,
+            vision_read=vision_read,
             vision_lease=vision_lease,
             facts=facts,
         )

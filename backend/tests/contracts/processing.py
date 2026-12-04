@@ -16,7 +16,7 @@ from lekto.core.ports.codes import CodeReader
 from lekto.core.ports.composer import PageComposer, PageSource
 from lekto.core.ports.locator import TextLocator
 from lekto.core.ports.metadata import MetadataReader
-from lekto.core.ports.ocr import Ocr
+from lekto.core.ports.ocr import Ocr, VisionPages
 from lekto.core.ports.pages import PageRenderer
 from lekto.core.ports.parser import DocumentParser
 from tests.builders import SAMPLES
@@ -78,13 +78,14 @@ class OcrContract:
         self, ocr: Ocr, tmp_path: Path
     ) -> None:
         assert ocr.vision is None
-        with pytest.raises(ValueError, match="no vision language model"):
-            await ocr.make_archive(
-                SAMPLES / "scan.pdf",
-                tmp_path / "archive.pdf",
-                media_type=media_types.PDF,
-                vision=True,
-            )
+        for pages in (VisionPages.RECOGNISED, VisionPages.EVERY):
+            with pytest.raises(ValueError, match="no vision language model"):
+                await ocr.make_archive(
+                    SAMPLES / "scan.pdf",
+                    tmp_path / "archive.pdf",
+                    media_type=media_types.PDF,
+                    vision=pages,
+                )
         assert list(tmp_path.iterdir()) == []
 
     @pytest.mark.parametrize(
@@ -98,7 +99,7 @@ class OcrContract:
         assert vision_ocr.vision is not None
         target = tmp_path / "archive.pdf"
         result = await vision_ocr.make_archive(
-            SAMPLES / sample, target, media_type=media_type, vision=True
+            SAMPLES / sample, target, media_type=media_type, vision=VisionPages.EVERY
         )
         assert target.read_bytes().startswith(b"%PDF-")
         assert result.vision is not None
@@ -107,9 +108,31 @@ class OcrContract:
         assert result.vision.prompt
         assert len(result.vision.calls) >= result.pages
         assert [reading.page for reading in result.readings] == list(range(1, result.pages + 1))
-        # The model gives no confidences: no words, no content counts.
-        assert result.words == ()
-        assert all(reading.content is None for reading in result.readings)
+        # The model gives no confidences: its words are sure, but those it could not read.
+        assert [page.page for page in result.words] == list(range(1, result.pages + 1))
+        words = [word for page in result.words for word in page.words]
+        assert words
+        assert all(word.unsure == ("[unreadable]" in word.text) for word in words)
+        assert all(reading.content is not None for reading in result.readings)
+        assert sorted(path.name for path in tmp_path.iterdir()) == ["archive.pdf"]
+
+    async def test_the_vision_model_reads_what_ocr_reads(
+        self, vision_ocr: Ocr, tmp_path: Path
+    ) -> None:
+        """In Tesseract's place: a scan, not a page with text of its own."""
+        target = tmp_path / "archive.pdf"
+        text = await vision_ocr.make_archive(
+            SAMPLES / "text.pdf", target, media_type=media_types.PDF, vision=VisionPages.RECOGNISED
+        )
+        assert text.vision is None
+        assert text.readings == ()
+        assert text.words == ()
+        scan = await vision_ocr.make_archive(
+            SAMPLES / "scan.pdf", target, media_type=media_types.PDF, vision=VisionPages.RECOGNISED
+        )
+        assert scan.vision is not None
+        assert [reading.page for reading in scan.readings] == [1]
+        assert [page.page for page in scan.words] == [1]
         assert sorted(path.name for path in tmp_path.iterdir()) == ["archive.pdf"]
 
 

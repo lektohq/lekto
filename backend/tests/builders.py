@@ -28,6 +28,7 @@ from lekto.core.domain.identity import Credential, ViaToken, check_new_password
 from lekto.core.domain.ids import ApiTokenId, DocumentId, SpaceId, UserId, new_id
 from lekto.core.domain.jobs import Job, JobState
 from lekto.core.domain.pipeline import Lane, Node, NodeResult, Outcome
+from lekto.core.domain.reading import VisionRead
 from lekto.core.domain.reasons import written
 from lekto.core.domain.search import IndexDocument, Visibility
 from lekto.core.domain.spaces import Space, SpaceRole
@@ -81,6 +82,7 @@ def pipeline_service(
     executors: Mapping[Node, NodeExecutor],
     *,
     vision: VisionModel | None = None,
+    vision_read: VisionRead = VisionRead.REQUEST,
     vision_lease: timedelta | None = None,
     facts: NodeExecutor | None = None,
 ) -> PipelineService:
@@ -95,6 +97,7 @@ def pipeline_service(
         retry=RETRY,
         poor_reading=DEFAULT_SETTINGS.poor_reading_threshold,
         vision=vision,
+        vision_read=vision_read,
         vision_lease=vision_lease,
         facts=facts,
     )

@@ -40,7 +40,13 @@
 	import { phone } from '#lib/phone.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { cn } from '#lib/utils.ts';
-	import { adviceText, visionAvailable, type Reading, type Vision } from '#lib/vision.ts';
+	import {
+		adviceText,
+		readBySetting,
+		visionAvailable,
+		type Reading,
+		type Vision
+	} from '#lib/vision.ts';
 	import { Choice } from '#lib/components/ui/choice/index.ts';
 	import DocumentBackLink from '#lib/components/document/DocumentBackLink.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
@@ -140,6 +146,10 @@
 	// model reads it again, chosen by default, where it can.
 	const askVision = $derived(fromNode === 'ocr' && (reading?.vision ?? false));
 	const withVision = $derived(askVision && readable && visionAgain);
+	// From the text recognition on, the model reads by itself as set (`LEKTO_VLM_READ`); else
+	// a text it read last time is lost.
+	const bySetting = $derived(fromNode === 'ocr' ? readBySetting(vision) : null);
+	const lost = $derived(bySetting ?? m.reprocess_vision_lost());
 	const visionRunning = $derived(document.processing.vision && running.running.includes('ocr'));
 	// A file of pages, not a mail, while it is not processed: its pages are edited or its file
 	// replaced (a new version).
@@ -486,7 +496,7 @@
 		id="reprocess-node"
 		{nodes}
 		bind:fromNode
-		note={askVision && !(readable && vision) ? m.reprocess_vision_lost() : null}
+		note={askVision ? (readable && vision ? null : lost) : bySetting}
 	>
 		{#if askVision && readable && vision}
 			<div class="flex flex-col gap-1.5">
@@ -494,9 +504,7 @@
 					{m.reprocess_vision_again()}
 				</Choice>
 				<p class="pl-6 text-sm text-muted-foreground">
-					{visionAgain
-						? m.vision_hint({ endpoint: vision.endpoint, model: vision.model })
-						: m.reprocess_vision_lost()}
+					{visionAgain ? m.vision_hint({ endpoint: vision.endpoint, model: vision.model }) : lost}
 				</p>
 			</div>
 		{/if}

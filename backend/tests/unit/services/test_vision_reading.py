@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from lekto.adapters.outbound.memory import FAKE_VISION, FakeOcr, FakePageRenderer, FakeParser
-from lekto.adapters.outbound.memory.processing import FAKE_READING
+from lekto.adapters.outbound.memory.processing import FAKE_READING, FAKE_VISION_WORDS
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import (
     InvalidTransitionError,
@@ -20,7 +20,7 @@ from lekto.core.domain.reading import PageReading, VisionAdvice
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role, User
-from lekto.core.ports.ocr import OcrResult
+from lekto.core.ports.ocr import OcrResult, VisionPages
 from lekto.core.services.nodes import OcrNode, PagesNode, ParseNode
 from lekto.core.services.objects import archive_key, exchanges_key, original_key
 from lekto.core.services.pipeline import PipelineService
@@ -68,13 +68,18 @@ async def test_the_model_reads_only_when_a_person_asks(world: World) -> None:
         "archive": archive_key(document.id),
         "pages": 1,
         "pdfa": True,
-        "readings": [FAKE_READING.to_json()],
+        # Counted from its words, all sure.
+        "readings": [PageReading.of(1, FAKE_VISION_WORDS[0].words).to_json()],
         "vision": {
             "model": "fake-vlm",
             "endpoint": "vlm.example:443",
             "prompt": "read-fake",
             "calls": 1,
+            "why": "vision_read",
+            "disputed": 0,
         },
+        # How Tesseract had read the page before.
+        "tesseract": [FAKE_READING.to_json()],
         # Per call, as the model nodes log theirs.
         "tokens": [
             {
@@ -146,9 +151,9 @@ class Flaky(FakeOcr):
     failures = 1
 
     async def make_archive(
-        self, source: Path, target: Path, *, media_type: str, vision: bool = False
+        self, source: Path, target: Path, *, media_type: str, vision: VisionPages = VisionPages.NONE
     ) -> OcrResult:
-        if vision and self.failures:
+        if vision is not VisionPages.NONE and self.failures:
             self.failures -= 1
             raise LanguageModelError("HTTP 502: the model is down")
         return await super().make_archive(source, target, media_type=media_type, vision=vision)
@@ -255,7 +260,7 @@ class PoorAndPlain(FakeOcr):
     """A poorly read page, and an archive that is not PDF/A: the document waits for a person."""
 
     async def make_archive(
-        self, source: Path, target: Path, *, media_type: str, vision: bool = False
+        self, source: Path, target: Path, *, media_type: str, vision: VisionPages = VisionPages.NONE
     ) -> OcrResult:
         await super().make_archive(source, target, media_type=media_type, vision=vision)
         readings = (

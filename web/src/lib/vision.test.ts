@@ -12,7 +12,7 @@ const GRAPH = graphOf({
 	parse: ['ocr'],
 	file: ['parse', 'pages']
 });
-const VISION = { model: 'claude-sonnet', endpoint: 'chat.example' };
+const VISION = { model: 'claude-sonnet', endpoint: 'chat.example', read: 'request' as const };
 
 function processing(
 	status: Processing['status'],

@@ -160,6 +160,11 @@ class ReasonCode(StrEnum):
     NOT_PDFA = "not_pdfa"
     ARCHIVE_NOT_PDFA = "archive_not_pdfa"
     VISION_READ = "vision_read"
+    VISION_READ_PRIMARY = "vision_read_primary"
+    VISION_READ_NO_TEXT = "vision_read_no_text"
+    VISION_READ_POOR = "vision_read_poor"
+    VISION_FAILED = "vision_failed"
+    VISION_DISPUTED = "vision_disputed"
     VISION_NOT_CONFIGURED = "vision_not_configured"
     NO_TEXT = "no_text"
     ONLY_SEPARATOR_SHEETS = "only_separator_sheets"
@@ -668,6 +673,25 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.ARCHIVE_NOT_PDFA: "the archive could not be made PDF/A",
     ReasonCode.VISION_READ: (
         "every page was read by the vision language model {model} ({endpoint})"
+    ),
+    ReasonCode.VISION_READ_PRIMARY: (
+        "the vision language model {model} ({endpoint}) read the pages {pages} in Tesseract's "
+        "place, as set for every scan"
+    ),
+    ReasonCode.VISION_READ_NO_TEXT: (
+        "Tesseract recognised no text: the vision language model {model} ({endpoint}) read the "
+        "pages {pages} again"
+    ),
+    ReasonCode.VISION_READ_POOR: (
+        "Tesseract read the pages {poor} poorly: the vision language model {model} ({endpoint}) "
+        "read the pages {pages} again"
+    ),
+    ReasonCode.VISION_FAILED: (
+        "the vision language model could not read the pages; the text is Tesseract's ({detail})"
+    ),
+    ReasonCode.VISION_DISPUTED: (
+        "numbers Tesseract read otherwise than the vision language model count as unsure: "
+        "{numbers:number}"
     ),
     ReasonCode.VISION_NOT_CONFIGURED: (
         "a person asked for the vision language model, but none is configured"

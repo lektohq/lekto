@@ -23,6 +23,7 @@ from lekto.adapters.outbound.ocrmypdf.vision import (
     Line,
     VisionError,
     configuration,
+    line_words,
     read_page,
     record_path,
     write_error,
@@ -46,22 +47,15 @@ def page_element(lines: list[Line], size: tuple[int, int], dpi: float, page: int
 
 def _line_element(line: Line) -> OcrElement:
     left, top, right, bottom = line.box
-    step = (right - left) / len(line.text)
-    words = []
-    start = 0
-    for word in line.text.split(" "):
-        end = start + len(word)
-        words.append(
-            OcrElement(
-                ocr_class=OcrClass.WORD,
-                bbox=BoundingBox(
-                    left=left + start * step, top=top, right=left + end * step, bottom=bottom
-                ),
-                text=word,
-                confidence=0.0 if UNREADABLE in word else 1.0,
-            )
+    words = [
+        OcrElement(
+            ocr_class=OcrClass.WORD,
+            bbox=BoundingBox(left=box[0], top=box[1], right=box[2], bottom=box[3]),
+            text=word,
+            confidence=0.0 if UNREADABLE in word else 1.0,
         )
-        start = end + 1
+        for word, box in line_words(line)
+    ]
     return OcrElement(
         ocr_class=OcrClass.LINE,
         bbox=BoundingBox(left=left, top=top, right=right, bottom=bottom),

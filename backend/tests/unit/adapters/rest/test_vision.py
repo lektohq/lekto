@@ -11,7 +11,11 @@ async def test_the_pipeline_names_the_model(api: Api, vision_api: Api) -> None:
     assert without.json()["vision"] is None
     user = await vision_api.user()
     response = await vision_api.client.get(f"{PREFIX}/pipeline", headers=auth(user))
-    assert response.json()["vision"] == {"model": "fake-vlm", "endpoint": "vlm.example:443"}
+    assert response.json()["vision"] == {
+        "model": "fake-vlm",
+        "endpoint": "vlm.example:443",
+        "read": "request",
+    }
 
 
 async def test_the_owner_has_the_document_read_with_the_model(vision_api: Api) -> None:
