@@ -111,9 +111,19 @@ async def test_request_reads_only_when_a_person_asks(world: World) -> None:
     assert ocr.vision_calls == []
 
 
-@pytest.mark.parametrize("error", [LanguageModelError("HTTP 502: down"), TimeoutError("late")])
+@pytest.mark.parametrize(
+    ("error", "detail"),
+    [
+        (LanguageModelError("HTTP 502: down"), "HTTP 502: down"),
+        (TimeoutError("late"), "late"),
+        (TimeoutError(), "timeout"),
+        # Whatever fails the run with the model: Tesseract's archive is made already.
+        (RuntimeError("ocrmypdf failed with exit code 15"), "ocrmypdf failed with exit code 15"),
+        (KeyError(), "KeyError"),
+    ],
+)
 async def test_tesseract_s_reading_stays_when_the_model_fails(
-    world: World, error: Exception
+    world: World, error: Exception, detail: str
 ) -> None:
     ocr = FakeOcr(vision=FAKE_VISION, words=(WELL,))
     ocr.vision_error = error
@@ -122,7 +132,7 @@ async def test_tesseract_s_reading_stays_when_the_model_fails(
     assert len(ocr.vision_calls) == 1
     read = await last_ocr(world, owner, document)
     assert read.result.outcome is Outcome.OK
-    assert read.result.reasons[0] == because(ReasonCode.VISION_FAILED, detail=str(error))
+    assert read.result.reasons[0] == because(ReasonCode.VISION_FAILED, detail=detail)
     assert "vision" not in read.result.output
     # The run went on with Tesseract's words.
     assert document.processing.outcome(Node.PARSE) is Outcome.OK

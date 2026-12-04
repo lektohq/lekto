@@ -71,8 +71,8 @@ class OcrNode:
       (`Processing.vision_by_setting`): `primary` whenever Tesseract read a page, `fallback`
       where it recognised no text or read a page poorly (`poor_reading`,
       `LEKTO_POOR_READING_THRESHOLD`). A digital PDF, whose pages all have text of their own,
-      is not read. Should the model fail, Tesseract's reading stays and the log says why: the
-      run goes on.
+      is not read. Should the run with the model fail, whatever fails in it, Tesseract's
+      reading stays and the log says why: the run goes on.
 
     Where the model read, the numbers Tesseract read confidently otherwise count as unsure,
     and so does an IBAN whose check sum fails, whatever Tesseract read (`vision_check`). The
@@ -131,10 +131,16 @@ class OcrNode:
                         vision=VisionPages.EVERY if asked else VisionPages.RECOGNISED,
                     )
                     chosen = read
-                except (LanguageModelError, TimeoutError) as error:
+                except Exception as error:
                     if asked:
                         raise
-                    failed = because(ReasonCode.VISION_FAILED, detail=str(error) or "timeout")
+                    # Nobody asked for the model here, and Tesseract's archive is made.
+                    failed = because(ReasonCode.VISION_FAILED, detail=_failure(error))
+                    log.warning(
+                        "the run with the vision language model failed; Tesseract's reading stays",
+                        extra={"document_id": str(document.id)},
+                        exc_info=not isinstance(error, LanguageModelError | TimeoutError),
+                    )
             assert result is not None  # Tesseract's reading, or the model's a person asked for
             await self._store.upload(archive_key(document.id), chosen, content_type=media_types.PDF)
         return await self._finish(document, input, first, result, why, failed)
@@ -295,6 +301,13 @@ def read_by(
         assert first is not None
         return because(why, **model, pages=pages, poor=_pages(_poor_pages(first, poor_reading)))
     return because(why, **model, pages=pages)
+
+
+def _failure(error: Exception) -> str:
+    """What the log says of `error`: its text, or its kind where it has none."""
+    if isinstance(error, TimeoutError):
+        return str(error) or "timeout"
+    return str(error) or type(error).__name__
 
 
 def _vision_output(vision: VisionReading, why: ReasonCode, disputed: int) -> JsonObject:
