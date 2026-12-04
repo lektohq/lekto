@@ -26,7 +26,7 @@
     "kind": "count",
     "question": "Wie viele Dokumente vom Typ Rechnung sind von 2025? Nur die Zahl.",
     "expect": [
-      "30"
+      "32"
     ]
   },
   {

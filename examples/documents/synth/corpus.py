@@ -18,6 +18,7 @@ from synth.classes import health as he
 from synth.classes import housing as ho
 from synth.classes import insurance as ins
 from synth.classes import misc as mi
+from synth.classes import pictured as pi
 from synth.classes import shopping as sh
 from synth.classes import work as wk
 from synth.document import Doc, doc
@@ -1379,6 +1380,11 @@ def entries() -> list[Entry]:
         marks=Marks(folds=True),
     )
     add("leerseite", _blank, "scan-office", delay=0, day=date(2025, 11, 2))
+    # What only a picture shows: a sender only its logo names, a ticked box.
+    add("gaertnerei-rechnung", lambda: pi.garden_invoice(date(2025, 5, 17)), "digital")
+    add("fahrrad-rechnung", lambda: pi.bike_invoice(date(2025, 8, 23)), "digital")
+    add("tsv-ruhen", lambda: pi.club_pause(date(2025, 11, 12)), "digital")
+    add("gesundkasse-familie", lambda: pi.family_insurance(date(2025, 9, 3)), "digital")
     return out
 
 

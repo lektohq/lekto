@@ -1,6 +1,6 @@
 # Example documents
 
-321 synthetic documents of one household, in every quality stage Lekto meets: born-digital PDFs,
+325 synthetic documents of one household, in every quality stage Lekto meets: born-digital PDFs,
 program printouts, scans from clean to poor, faxes, phone photos and screenshots. Use them to try
 Lekto end to end (OCR, the vision language model, codes, facts, relations, series, training)
 and for screenshots, without private data. `manifest.json` says what is in each file.
@@ -92,6 +92,10 @@ does.
   marks one Lekto's patterns do not read as written (a printer's `ZAEHLERNR.`), only a model.
 - `codes` (the formats on the pages), `relations` (the files it refers to), `series`
   (`sparkasse`, `fernnetz`, `lohn-max`, …), `duplicate_of`, `marks`, `capture`.
+- `pictured`, on the four documents whose deciding hint stands only in a picture (born digital,
+  so their text holds none of it; for the page images in the model's requests,
+  `LEKTO_LLM_PAGE_IMAGES`): `contact`, a sender only its logo names, or `ticked`, the word of
+  the ticked box the title or type should carry.
 
 ## Using them
 
@@ -140,11 +144,11 @@ when, which stage, which marks, which relations) in `synth/corpus.py`.
 ## Statistics
 
 <!-- statistics -->
-321 documents, 362 pages, 12.8 MB.
+325 documents, 366 pages, 12.9 MB.
 
 | Quality stage | Documents |
 | --- | ---: |
-| `digital` | 156 |
+| `digital` | 160 |
 | `printout` | 7 |
 | `scan-clean` | 26 |
 | `scan-office` | 43 |
@@ -158,7 +162,7 @@ when, which stage, which marks, which relations) in `synth/corpus.py`.
 
 | Document type | Documents |
 | --- | ---: |
-| Rechnung | 72 |
+| Rechnung | 74 |
 | Kontoauszug | 48 |
 | Lohnabrechnung | 46 |
 | Kassenbon | 38 |
@@ -175,6 +179,7 @@ when, which stage, which marks, which relations) in `synth/corpus.py`.
 | Mahnung | 3 |
 | Quittung | 3 |
 | Angebot | 2 |
+| Antrag | 2 |
 | Arztbrief | 2 |
 | Bestellbestätigung | 2 |
 | Kündigung | 2 |
@@ -187,15 +192,17 @@ when, which stage, which marks, which relations) in `synth/corpus.py`.
 
 | Class | Documents | Class | Documents |
 | --- | ---: | --- | ---: |
-| `account-statement` | 44 | `loan-contract` | 1 |
-| `advertising` | 2 | `loan-statement` | 2 |
-| `blank` | 1 | `membership` | 1 |
-| `boarding-pass` | 1 | `membership-certificate` | 1 |
-| `card-statement` | 12 | `meter-reading` | 1 |
-| `cash-receipt` | 3 | `music-contract` | 1 |
-| `child-benefit` | 2 | `offer` | 2 |
-| `claim-letter` | 2 | `order-confirmation` | 2 |
-| `claim-report` | 1 | `payslip` | 46 |
+| `account-statement` | 44 | `lease` | 1 |
+| `advertising` | 2 | `licence-certificate` | 1 |
+| `bike-invoice` | 1 | `loan-contract` | 1 |
+| `blank` | 1 | `loan-statement` | 2 |
+| `boarding-pass` | 1 | `membership` | 1 |
+| `card-statement` | 12 | `membership-certificate` | 1 |
+| `cash-receipt` | 3 | `meter-reading` | 1 |
+| `child-benefit` | 2 | `music-contract` | 1 |
+| `claim-letter` | 2 | `offer` | 2 |
+| `claim-report` | 1 | `order-confirmation` | 2 |
+| `club-change` | 1 | `payslip` | 46 |
 | `club-fee` | 1 | `pension-information` | 3 |
 | `club-membership` | 1 | `pension-statement` | 1 |
 | `contract-confirmation` | 1 | `phone-bill` | 33 |
@@ -218,21 +225,21 @@ when, which stage, which marks, which relations) in `synth/corpus.py`.
 | `fine-hearing` | 1 | `software-invoice` | 1 |
 | `flight-booking` | 1 | `tax-certificate` | 1 |
 | `garage-invoice` | 2 | `tax-office-letter` | 1 |
-| `hosting-invoice` | 14 | `termination` | 2 |
-| `hotel-invoice` | 1 | `till-receipt` | 38 |
-| `income-tax-assessment` | 2 | `time-sheet` | 9 |
-| `inspection-report` | 1 | `train-ticket` | 4 |
-| `insurance-notice` | 1 | `transfer-confirmation` | 1 |
-| `insurance-policy` | 3 | `treatment-plan` | 1 |
-| `invoice-correction` | 1 | `utility-bill` | 5 |
-| `landlord-confirmation` | 1 | `utility-statement` | 2 |
-| `lawyer-letter` | 2 | `vehicle-tax` | 2 |
-| `lease` | 1 | `wage-tax-certificate` | 3 |
-| `licence-certificate` | 1 | `warranty` | 1 |
+| `garden-invoice` | 1 | `termination` | 2 |
+| `hosting-invoice` | 14 | `till-receipt` | 38 |
+| `hotel-invoice` | 1 | `time-sheet` | 9 |
+| `income-tax-assessment` | 2 | `train-ticket` | 4 |
+| `inspection-report` | 1 | `transfer-confirmation` | 1 |
+| `insurance-application` | 1 | `treatment-plan` | 1 |
+| `insurance-notice` | 1 | `utility-bill` | 5 |
+| `insurance-policy` | 3 | `utility-statement` | 2 |
+| `invoice-correction` | 1 | `vehicle-tax` | 2 |
+| `landlord-confirmation` | 1 | `wage-tax-certificate` | 3 |
+| `lawyer-letter` | 2 | `warranty` | 1 |
 
 | File type | Documents |
 | --- | ---: |
-| application/pdf | 284 |
+| application/pdf | 288 |
 | image/jpeg | 30 |
 | image/png | 5 |
 | image/tiff | 2 |
