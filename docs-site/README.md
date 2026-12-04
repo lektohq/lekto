@@ -50,8 +50,10 @@ or the given tag or `main` (nothing else, so no other branch runs with the Cloud
 
 ## One-time setup
 
-1. Secrets in this repository: `CLOUDFLARE_API_TOKEN` (template "Edit Cloudflare Workers") and
-   `CLOUDFLARE_ACCOUNT_ID`.
+1. The environment `docs` (Settings → Environments): deployment branches and tags "Selected
+   branches and tags" with the branch `main` and the tags `v*`; its secrets
+   `CLOUDFLARE_API_TOKEN` (template "Edit Cloudflare Workers") and `CLOUDFLARE_ACCOUNT_ID`, not
+   as repository secrets (those reach every workflow).
 2. The first deploy: the first release that has `zensical.toml`, or a manual run with the ref
    `main` before it (older releases cannot be built).
 3. After the first deploy: Cloudflare dashboard → Workers & Pages → `lekto-docs` → Settings →

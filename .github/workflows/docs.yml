@@ -6,7 +6,7 @@ name: Docs
 # A published release deploys it; a manual run deploys the latest release again, or the given tag
 # or main. A run started from another branch than main is refused, as is any other ref to build:
 # it would run with the Cloudflare token. Secrets CLOUDFLARE_API_TOKEN (template "Edit
-# Cloudflare Workers") and CLOUDFLARE_ACCOUNT_ID.
+# Cloudflare Workers") and CLOUDFLARE_ACCOUNT_ID, in the environment docs (docs-site/README.md).
 on:
   release:
     types: [published]
@@ -30,6 +30,12 @@ jobs:
     if: github.repository == 'lektohq/lekto'
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # The Cloudflare secrets belong to the environment docs, which allows only main and the
+    # release tags (repository settings): a run from any other ref gets no token, whatever this
+    # file says.
+    environment:
+      name: docs
+      url: https://docs.lekto.dev
     permissions:
       contents: read
     steps:
