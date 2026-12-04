@@ -20,6 +20,10 @@ base URL includes the version path; `/chat/completions` and `/embeddings` are ap
   ImagesRefusedError, so that the core asks again without them. Only these words count: any
   other error stays the endpoint's, also one that names a model with "vision" in its name (a
   provider with words of its own gets them here).
+- A request with images that the endpoint, or a proxy before it, finds too large (HTTP 413)
+  counts as refused in the same way (Tobi, 04.12.2026): the images made it large (nginx takes
+  1 MB unless set otherwise), and every document would fail on it. Without images a 413 is
+  the endpoint's error like any other.
 - No cache marks: a proxy sets them (LiteLLM's `cache_control_injection_points` by role or
   index), Ollama and Groq cache a shared beginning themselves.
 - Structured output: `response_format` `json_schema` (strict) by default; `json_object` for
@@ -80,6 +84,10 @@ _REFUSES_IMAGES = re.compile(
 docstring. A word like "image" or "vision" alone says nothing: a rate limit or a missing model
 names the model, and that name may hold it."""
 
+_TOO_LARGE = re.compile(r"^HTTP 413\b")
+"""An error answer to a request the endpoint, or a proxy before it, finds too large: to one
+with images a refusal of them too (module docstring)."""
+
 
 class OpenAiCompatLanguageModel(LanguageModel):
     def __init__(
@@ -120,7 +128,7 @@ class OpenAiCompatLanguageModel(LanguageModel):
         try:
             data = await self._client.post(body)
         except LanguageModelError as error:
-            if request.images and _REFUSES_IMAGES.match(str(error)):
+            if request.images and _refuses_images(str(error)):
                 raise ImagesRefusedError(str(error)) from None
             raise
         try:
@@ -258,6 +266,12 @@ class _Client:
             return response_object(response)
         except ProtocolError as problem:
             raise self._error(str(problem)) from None
+
+
+def _refuses_images(error: str) -> bool:
+    """Whether an error answer to a request with images refuses them: in the endpoint's own
+    words, or as too large."""
+    return bool(_REFUSES_IMAGES.match(error) or _TOO_LARGE.match(error))
 
 
 def _json(body: dict[str, Any]) -> bytes:

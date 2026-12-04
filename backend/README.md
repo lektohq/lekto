@@ -570,7 +570,8 @@ and the space, the fields node reads the fields of the decided type and the titl
   system prompt then says what they are for (`prompts.IMAGES_RULE`: what the text does not
   show; quotes and labels come from the text alone), so a value only an image shows makes
   nothing green alone. Without images a request is what it was. An endpoint whose model
-  takes no images refuses such a request in its own words (`adapters/outbound/openai_compat`);
+  takes no images refuses such a request in its own words (`adapters/outbound/openai_compat`),
+  and one that finds the request with them too large answers 413 (or a proxy before it does);
   the node then asks again without them, for the rest of its run, and says so ("the endpoint
   took no page images", `output.images_refused`). The exchanges keep each image's page and
   size, not the image.

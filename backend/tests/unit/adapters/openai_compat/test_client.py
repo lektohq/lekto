@@ -292,6 +292,19 @@ async def test_an_endpoint_that_takes_no_images_refuses_them(status: int, messag
     assert not isinstance(raised.value, ImagesRefusedError)
 
 
+async def test_a_request_with_images_that_is_too_large_is_refused_as_one_with_images() -> None:
+    """Tobi, 04.12.2026: the images made it large, so the core asks again without them. A proxy
+    answers in its own page, not in the endpoint's JSON."""
+    page = "<html><head><title>413 Request Entity Too Large</title></head></html>"
+    transport = httpx2.MockTransport(lambda request: httpx2.Response(413, text=page))
+    with pytest.raises(ImagesRefusedError, match="HTTP 413"):
+        await language_model(transport).complete(replace(REQUEST, images=(PAGE,)))
+    # Without images nothing can be left out: the error is the endpoint's.
+    with pytest.raises(LanguageModelError) as raised:
+        await language_model(transport).complete(REQUEST)
+    assert not isinstance(raised.value, ImagesRefusedError)
+
+
 # Errors that are none of the images, although their words look like it: a model with "vision"
 # or "image" in its name, a text that must be a string elsewhere in the request.
 OTHER_ERRORS = [
