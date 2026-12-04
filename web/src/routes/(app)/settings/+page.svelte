@@ -8,8 +8,8 @@
 	import type { components } from '#lib/api/schema.ts';
 	import { BASE } from '#lib/base.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
-	import FormDialog from '#lib/components/FormDialog.svelte';
 	import PasswordCard from '#lib/components/PasswordCard.svelte';
+	import PasswordDialog from '#lib/components/PasswordDialog.svelte';
 	import InfoHint from '#lib/components/InfoHint.svelte';
 	import ProfileForm from '#lib/components/ProfileForm.svelte';
 	import TabBar from '#lib/components/TabBar.svelte';
@@ -21,8 +21,6 @@
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
-	import * as Field from '#lib/components/ui/field/index.ts';
-	import { Input } from '#lib/components/ui/input/index.ts';
 	import { describeError, reportError } from '#lib/errors.ts';
 	import { httpUrl } from '#lib/http-url.ts';
 	import { userLabel } from '#lib/masterdata.svelte.ts';
@@ -92,16 +90,12 @@
 	// Linking asks for the password first: who only holds the session (a browser left open)
 	// would link an account of their own and sign in through it from then on (M13 1-02).
 	let linking = $state(false);
-	let linkPassword = $state('');
-	$effect(() => {
-		if (linking) linkPassword = '';
-	});
 
-	async function link() {
+	async function link(password: string) {
 		const { authorization_url } = await unwrap(
 			api.POST('/api/v1/auth/oidc/link', {
 				params: { query: { next: `${BASE}/settings?tab=sign-in` } },
-				body: { password: linkPassword }
+				body: { password }
 			})
 		);
 		// Only a web address: the browser is never sent to another scheme from an answer.
@@ -232,30 +226,13 @@
 	{/if}
 </div>
 
-<FormDialog
+<PasswordDialog
 	bind:open={linking}
-	guarded={false}
 	title={m.oidc_link()}
 	description={m.oidc_link_password_hint()}
 	submitLabel={m.oidc_link()}
-	disabled={linkPassword === ''}
-	action={link}
->
-	{#snippet children(error, errorId)}
-		<Field.Field>
-			<Field.Label for="link-password">{m.password_current()}</Field.Label>
-			<Input
-				id="link-password"
-				type="password"
-				autocomplete="current-password"
-				bind:value={linkPassword}
-				required
-				aria-invalid={error ? true : undefined}
-				aria-describedby={error ? errorId : undefined}
-			/>
-		</Field.Field>
-	{/snippet}
-</FormDialog>
+	onsubmit={link}
+/>
 <ConfirmDialog
 	bind:open={unlinking}
 	title={m.oidc_unlink()}

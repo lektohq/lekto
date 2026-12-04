@@ -5,6 +5,7 @@ import json
 import pytest
 
 from lekto.adapters.inbound.rest import PREFIX
+from lekto.adapters.outbound.memory.unit_of_work import MemoryContactRepository
 from lekto.core.domain.document_facts import DocumentFact, FactOrigin, role_of
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
 from lekto.core.domain.labels import grid_layout
@@ -208,6 +209,34 @@ async def test_a_reference_opens_only_for_a_value_found_elsewhere(api: Api) -> N
             assert value not in refused.text
 
 
+async def test_a_reference_is_checked_once_without_reading_every_contact(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The value is looked up at the contact that carries it, not in every contact, and a
+    person's kind is refused before the reference is opened, in one check (BS-11)."""
+    user = await api.user()
+    number = Identifier(IdentifierKind.CUSTOMER_NUMBER, "12345")
+    async with api.container.unit_of_work() as uow:
+        await uow.contacts.add(
+            Contact.create(name="Muster Werke", now=builders.NOW, identifiers=[number])
+        )
+        await uow.commit()
+
+    async def every_contact(self: object) -> list[Contact]:
+        raise AssertionError("read every contact")
+
+    monkeypatch.setattr(MemoryContactRepository, "list_all", every_contact)
+    refs = f"{PREFIX}/identifiers/refs"
+    known = api.container.refs.seal("12345", context="customer_number")
+    read = await api.client.get(f"{refs}/customer_number/{known}", headers=auth(user))
+    assert read.json()["value"] == "12345", read.text
+    unknown = api.container.refs.seal("54321", context="customer_number")
+    refused = await api.client.get(f"{refs}/customer_number/{unknown}", headers=auth(user))
+    assert (refused.status_code, refused.json()["reason"]["code"]) == (422, "ref_unknown")
+    broken = await api.client.get(f"{refs}/tax_id/{known}", headers=auth(user))
+    assert (broken.status_code, broken.json()["reason"]["code"]) == (403, "fact_filter_of_person")
+
+
 async def test_only_admins_turn_a_persons_number_into_its_reference_and_back(api: Api) -> None:
     """A reference in an address must tell nobody the value they could not find documents by:
     a person's kinds, as the `fact` filter, only for admins."""
@@ -329,11 +358,34 @@ async def test_where_an_identifier_stands_in_one_document(api: Api) -> None:
     assert found.status_code == 200, found.text
     assert found.json()["excerpt"]["match"] == "12345678"
     assert [item["own"] for item in found.json()["occurrences"]] == [True]
-    # A value the document does not have; a document the caller does not read.
-    other = api.container.refs.seal("99999999", context="customer_number")
-    missing = await api.client.get(
-        f"{PREFIX}/documents/{first.id}/places/customer_number/{other}", headers=auth(owner)
-    )
-    assert missing.status_code == 404
+    # A document the caller does not read.
     stranger = await api.user()
     assert (await api.client.get(url, headers=auth(stranger))).status_code == 404
+
+
+async def test_a_value_a_document_lacks_is_named_only_to_who_finds_it_elsewhere(
+    api: Api,
+) -> None:
+    """A reference from another user's address tells nothing, as `GET /identifiers/refs`
+    (BA-01): the place of a value the own document lacks is refused as a reference that names
+    nothing, unless the caller finds the value elsewhere (here: a contact's number entered by
+    hand); then the document has no such fact."""
+    owner = await api.user()
+    await seeded(api, owner)
+    async with api.container.unit_of_work() as uow:
+        (first, *_) = await uow.documents.query_visible(owner.id, DocumentFilter(), limit=5)
+    value = "12345"
+    other = api.container.refs.seal(value, context="customer_number")
+    url = f"{PREFIX}/documents/{first.id}/places/customer_number/{other}"
+    refused = await api.client.get(url, headers=auth(owner))
+    assert (refused.status_code, refused.json()["reason"]["code"]) == (422, "ref_unknown")
+    assert value not in refused.text
+    number = Identifier(IdentifierKind.CUSTOMER_NUMBER, value)
+    async with api.container.unit_of_work() as uow:
+        await uow.contacts.add(
+            Contact.create(name="Muster Werke", now=builders.NOW, identifiers=[number])
+        )
+        await uow.commit()
+    missing = await api.client.get(url, headers=auth(owner))
+    assert (missing.status_code, missing.json()["reason"]["code"]) == (404, "fact_not_found")
+    assert missing.json()["reason"]["params"]["value"] == value

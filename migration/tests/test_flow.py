@@ -11,7 +11,8 @@ from uuid import uuid4
 
 import httpx2
 import pytest
-from pylekto import LEKTO_VERSION
+from pylekto import LEKTO_VERSION, LektoUnsupportedError
+from pylekto.resources.documents import DocumentsResource
 
 from lekto_migration import plan as plans
 from lekto_migration.basis import Basis
@@ -541,36 +542,40 @@ async def test_a_wrong_or_read_only_key_cannot_write(setup: Setup) -> None:
 @pytest.mark.parametrize(
     ("api_version", "said"),
     [
-        (
-            "0.1",
-            f"Lekto {LEKTO_VERSION} is too old, this client needs Lekto {MINIMUM_LEKTO} or newer",
-        ),
+        ("0.1", f"Lekto 0.3.0 is too old, this client needs Lekto {MINIMUM_LEKTO} or newer"),
         # Before 0.16 Lekto named none: its answer is no `Me` of pylekto's, `GET /version` is 404.
         (None, f"this Lekto is too old, this client needs Lekto {MINIMUM_LEKTO} or newer"),
+        # Not too old, but no version this client can compare: it stops all the same.
+        ("zero", "Lekto 0.3.0 names the version of its API in a form this client cannot read"),
     ],
 )
-async def test_an_older_lekto_stops_every_command(
+async def test_an_older_or_unreadable_lekto_stops_every_command(
     setup: Setup, capsys: pytest.CaptureFixture[str], api_version: str | None, said: str
 ) -> None:
-    """A migration writes too much to guess what an older API lacks."""
+    """A migration writes too much to guess what an older API lacks. Messages name Lekto
+    versions only, never the API's (OP-12)."""
     assert await setup.run("plan") == 0
-    setup.lekto.api_version = api_version
+    setup.lekto.api_version, setup.lekto.lekto_version = api_version, "0.3.0"
     for command in ("plan", "check", "prepare", "run"):
         assert await setup.run(command) == 2
         assert said in capsys.readouterr().err
     assert setup.lekto.writes() == []
 
 
-@pytest.mark.parametrize("api_version", ["0.99", "1.0"])
-async def test_a_newer_lekto_is_warned_about_and_migrated(setup: Setup, api_version: str) -> None:
+@pytest.mark.parametrize(("api_version", "lekto_version"), [("0.99", "0.99.0"), ("1.0", "1.0.0")])
+async def test_a_newer_lekto_is_warned_about_and_migrated(
+    setup: Setup, api_version: str, lekto_version: str
+) -> None:
     """The client of an earlier release, or Lekto's own tests between a change of its API and the
     pylekto release that speaks it (released before Lekto's), run this client against it."""
-    setup.lekto.api_version = api_version
+    setup.lekto.api_version, setup.lekto.lekto_version = api_version, lekto_version
     for command in ("plan", "prepare", "run", "check"):
         assert await setup.run(command) == 0
-    warning = f"warning: Lekto {LEKTO_VERSION} is newer than this client knows (up to Lekto"
-    said = [m for m in setup.messages if m.startswith(warning)]
-    assert len(said) == 4 and said[0].endswith(": use the client of that Lekto; going on")
+    warning = (
+        f"warning: Lekto {lekto_version} is newer than this client knows (up to Lekto "
+        f"{LEKTO_VERSION}): use the client of that Lekto; going on"
+    )
+    assert [m for m in setup.messages if m.startswith("warning: ")] == [warning] * 4
     assert len(setup.lekto.documents) == 8
 
 
@@ -609,6 +614,31 @@ async def test_an_upload_in_progress_is_waited_for_after_the_restart(setup: Setu
     assert await setup.run("run") == 0
     assert len(setup.lekto.uploads) == 8  # waiting again, not uploading again
     assert setup.report("run")["document_results"] == {"done": 8, "skipped": 2}
+
+
+async def test_a_request_lekto_does_not_take_yet_stops_the_run(
+    setup: Setup, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """pylekto refuses it before sending: no refusal of one document, so the run stops with it
+    (exit 2) instead of trying every document and marking each failed (OP-02)."""
+    assert await setup.run("plan") == 0 and await setup.run("prepare") == 0
+    message = "POST /documents with ?channel needs Lekto 0.99.0 or newer; this is Lekto 0.19.1"
+    tried: list[object] = []
+
+    async def refused(*args: object, **kwargs: object) -> None:
+        tried.append(args)
+        raise LektoUnsupportedError(message)
+
+    monkeypatch.setattr(DocumentsResource, "upload", refused)
+    assert await setup.run("run", concurrency=1) == 2
+    assert f"error: {message}: update Lekto" in capsys.readouterr().err
+    assert len(tried) == 1  # no other document is tried
+    rows = (
+        sqlite3.connect(setup.directory / "state.sqlite")
+        .execute("SELECT status FROM documents")
+        .fetchall()
+    )
+    assert ("failed",) not in rows and setup.lekto.documents == {}
 
 
 async def test_a_server_error_is_repeated_and_a_refusal_is_reported(setup: Setup) -> None:

@@ -265,11 +265,10 @@ async def test_an_admin_corrects_a_number_at_the_contact_too(world: World) -> No
     ]
     # The documents waiting that show the new value are judged again, not this one: the person
     # correcting it decides it (`services._rejudge`).
-    assert [
-        RejudgeJob.from_json(job.payload)
-        for job in world.database.jobs.values()
-        if job.kind == REJUDGE_JOB
-    ] == [RejudgeJob(CONTACT, bank.id, (), document.id, ((K.CUSTOMER_NUMBER, "20047719"),))]
+    queued = await builders.queued_jobs(world.uow, REJUDGE_JOB, now=world.clock.now())
+    assert [RejudgeJob.from_json(job.payload) for job in queued] == [
+        RejudgeJob(CONTACT, bank.id, (), document.id, ((K.CUSTOMER_NUMBER, "20047719"),))
+    ]
     # Only on a document with a contact and for a contact's kind.
     with pytest.raises(ValidationError):
         await world.documents.decide_fact(

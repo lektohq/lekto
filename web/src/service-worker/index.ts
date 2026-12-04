@@ -11,12 +11,12 @@ import {
 	pageFiles,
 	pageKey,
 	fittingFiles,
-	type KeptShare,
+	groupShares,
+	type KeptEntry,
 	SHARED_CACHE,
-	shareOf,
 	sharedKey,
 	sharesToForget,
-	sharePath,
+	shareAddress,
 	shellPaths,
 	strategy,
 	unreachable
@@ -135,12 +135,12 @@ async function page(request: Request): Promise<Response> {
 
 /** Files another app shared (Android's share sheet, the manifest's `share_target`): kept under a
  * random id until the page `<base>/share` uploads them, at most an hour, and as many as fit the
- * limits of the device (`SHARED_MAX_FILES`, `SHARED_MAX_BYTES`; the oldest shares go first). */
+ * limits of the device (`SHARED_MAX_FILES`, `SHARED_MAX_BYTES`; the oldest shares go first);
+ * the page names how many did not. */
 async function share(request: Request): Promise<Response> {
 	const form = await request.formData();
-	const files = fittingFiles(
-		form.getAll('files').filter((item): item is File => item instanceof File)
-	);
+	const given = form.getAll('files').filter((item): item is File => item instanceof File);
+	const files = fittingFiles(given);
 	const id = crypto.randomUUID();
 	const cache = await caches.open(SHARED_CACHE);
 	const now = String(Date.now());
@@ -160,28 +160,23 @@ async function share(request: Request): Promise<Response> {
 		)
 	);
 	await forgetShares(id);
-	return Response.redirect(`${sharePath(base)}?id=${id}`, 303);
+	// The page says how many went beyond the limits: they are not left out in silence.
+	return Response.redirect(shareAddress(base, id, given.length - files.length), 303);
 }
 
 /** Remove the shares past their hour, then the oldest beyond the limits; `newest` (the share
  * that just came, none when the worker starts) stays. */
 async function forgetShares(newest: string | null): Promise<void> {
 	const cache = await caches.open(SHARED_CACHE);
-	const requests = new Map<string, Request[]>();
-	const shares = new Map<string, KeptShare>();
+	const entries: KeptEntry<Request>[] = [];
 	for (const request of await cache.keys()) {
-		// An address of no share (an older version's) counts as a share of its own.
-		const id = shareOf(new URL(request.url).pathname, base) ?? request.url;
-		const headers = (await cache.match(request))?.headers;
-		const share = shares.get(id) ?? { id, kept: Infinity, files: 0, bytes: 0 };
-		share.kept = Math.min(share.kept, Number(headers?.get('x-lekto-kept') ?? 0));
-		share.files += 1;
-		share.bytes += Number(headers?.get('x-lekto-size') ?? 0);
-		shares.set(id, share);
-		requests.set(id, [...(requests.get(id) ?? []), request]);
+		const headers = (await cache.match(request))?.headers ?? null;
+		entries.push({ request, path: new URL(request.url).pathname, headers });
 	}
-	for (const id of sharesToForget([...shares.values()], newest, Date.now())) {
-		await Promise.all((requests.get(id) ?? []).map((request) => cache.delete(request)));
+	const shares = groupShares(entries, base);
+	const kept = [...shares.values()].map(({ share }) => share);
+	for (const id of sharesToForget(kept, newest, Date.now())) {
+		await Promise.all((shares.get(id)?.requests ?? []).map((request) => cache.delete(request)));
 	}
 }
 

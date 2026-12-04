@@ -1,15 +1,81 @@
 import { describe, expect, it } from 'vitest';
+import { filterChips } from '#lib/filter-chips.ts';
+import { filtersOf, lensFilter } from '#lib/lenses.ts';
+import { NO_LOOKUP } from '#lib/masterdata.svelte.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { periodLabel } from '#lib/period-label.ts';
 import {
 	apiQuery,
+	cleared,
 	fieldValues,
+	FILTER_KINDS,
+	ID_LISTS,
 	isFiltered,
 	monthPeriod,
 	NO_FILTERS,
 	parseFilters,
 	periodOf,
+	quickPick,
+	withField,
 	writeFilters,
-	yearPeriod
+	yearPeriod,
+	type Filters
 } from './filters.ts';
+
+describe('the kinds of the filters, listed once (WF-09)', () => {
+	it('names every value of the filters', () => {
+		expect(Object.keys(FILTER_KINDS).toSorted()).toEqual(Object.keys(NO_FILTERS).toSorted());
+	});
+
+	it.each(ID_LISTS)(
+		'carries %s through the address, the API, a lens, its chips and its row',
+		(list) => {
+			const { param, api, lens, row } = FILTER_KINDS[list];
+			const filters = parseFilters(
+				new URLSearchParams([
+					[param, 'x1'],
+					[param, 'x2']
+				])
+			);
+			expect(filters).toEqual({ ...NO_FILTERS, [list]: ['x1', 'x2'] });
+			expect(isFiltered(filters)).toBe(true);
+			expect(writeFilters(new URLSearchParams(), filters).getAll(param)).toEqual(['x1', 'x2']);
+			expect(apiQuery(filters)).toMatchObject({ [api]: ['x1', 'x2'] });
+			expect(lensFilter(filters)).toMatchObject({ [lens]: ['x1', 'x2'] });
+			expect(filtersOf(lensFilter(filters), new Date())).toEqual(filters);
+			expect(filterChips(filters, NO_LOOKUP).map((chip) => [chip.kind, chip.name])).toEqual([
+				[row, 'x1'],
+				[row, 'x2']
+			]);
+			expect(cleared(filters, row)).toEqual(NO_FILTERS);
+		}
+	);
+
+	it('lets go of a row with what goes with it, and of nothing else', () => {
+		const today = new Date(2026, 8, 15);
+		const filters: Filters = {
+			...NO_FILTERS,
+			...quickPick('last_year', today),
+			contacts: ['c1'],
+			spaces: ['s1'],
+			field: 'f1',
+			fieldFrom: '2026-01-01',
+			facts: ['invoice_number::']
+		};
+		expect(cleared(filters, 'more')).toEqual({
+			...NO_FILTERS,
+			...quickPick('last_year', today),
+			contacts: ['c1']
+		});
+		expect(cleared(filters, 'period')).toEqual({
+			...filters,
+			dateFrom: null,
+			dateTo: null,
+			period: null
+		});
+		expect(cleared(filters, 'contact')).toEqual({ ...filters, contacts: [] });
+	});
+});
 
 describe('filters in the URL', () => {
 	it('reads and writes all of them', () => {
@@ -86,6 +152,15 @@ describe('filters in the URL', () => {
 		const open = { ...NO_FILTERS, field: 'f1', fieldFrom: '2026-07-01' };
 		expect(writeFilters(new URLSearchParams(), open).has('field_to')).toBe(false);
 		expect(apiQuery(open).field_to).toBeUndefined();
+	});
+
+	it("lets the period of a field's values go with the field (WF-01)", () => {
+		const dated = { ...NO_FILTERS, field: 'f1', fieldFrom: '2026-07-01', fieldTo: '2026-09-30' };
+		// The same field keeps it; another one, or none, does not take it along.
+		expect(withField(dated, 'f1')).toEqual(dated);
+		expect(withField(dated, 'f2')).toEqual({ ...NO_FILTERS, field: 'f2' });
+		expect(withField(dated, null)).toEqual(NO_FILTERS);
+		expect(apiQuery(withField(dated, 'f2')).field_from).toBeUndefined();
 	});
 
 	it("takes the days of a field's value open or the right way round", () => {
@@ -194,5 +269,16 @@ describe('the period of the document date', () => {
 			to: null
 		});
 		expect(periodOf({ dateFrom: null, dateTo: null })).toBeNull();
+	});
+
+	it('recognises whole years from one to a later one, for the bar and the chip alike (WF-13)', () => {
+		const years = { dateFrom: '2017-01-01', dateTo: '2026-12-31' };
+		expect(periodOf(years)).toEqual({ kind: 'years', from: 2017, to: 2026 });
+		expect(periodLabel(years)).toBe(m.period_span({ from: '2017', to: '2026' }));
+		// A day short of the whole years, or the years the wrong way round: days.
+		expect(periodOf({ ...years, dateFrom: '2017-01-02' })).toMatchObject({ kind: 'span' });
+		expect(periodOf({ dateFrom: '2026-01-01', dateTo: '2017-12-31' })).toMatchObject({
+			kind: 'span'
+		});
 	});
 });

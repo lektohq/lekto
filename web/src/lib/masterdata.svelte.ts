@@ -36,6 +36,16 @@ export interface Lookup {
 	mailboxes?: { id: string; name: string; keywords: string[] }[];
 }
 
+/** No master data: while a page's has not loaded. */
+export const NO_LOOKUP: Lookup = {
+	contacts: [],
+	documentTypes: [],
+	tags: [],
+	fields: [],
+	spaces: [],
+	users: []
+};
+
 /** A webhook as a rule names it. */
 export interface WebhookName {
 	id: string;

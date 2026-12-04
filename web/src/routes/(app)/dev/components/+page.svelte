@@ -54,6 +54,7 @@
 	import { MASTER_LIMITS } from '#lib/masterdata-api.ts';
 	import MultiPicker from '#lib/components/MultiPicker.svelte';
 	import SearchField from '#lib/components/SearchField.svelte';
+	import KeyHint from '#lib/components/KeyHint.svelte';
 	import SecretDialog from '#lib/components/SecretDialog.svelte';
 	import DateInput from '#lib/components/DateInput.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
@@ -63,9 +64,15 @@
 	import CandidateList from '#lib/components/document/CandidateList.svelte';
 	import type { Candidate } from '#lib/candidates.ts';
 	import FilterSearch from '#lib/components/FilterSearch.svelte';
+	import ChosenFilterChip from '#lib/components/ChosenFilterChip.svelte';
+	import { filterChips } from '#lib/filter-chips.ts';
+	import { valuesByKind } from '#lib/filter-values.ts';
 	import { NO_FILTERS, type Filters } from '#lib/filters.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import FormDialog from '#lib/components/FormDialog.svelte';
+	import PasswordDialog from '#lib/components/PasswordDialog.svelte';
+	import DecidedViaChoice from '#lib/components/system/DecidedViaChoice.svelte';
+	import type { DecidedVia } from '#lib/decided-via.ts';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import IdentifiersEditor from '#lib/components/IdentifiersEditor.svelte';
 	import InfoTip from '#lib/components/InfoTip.svelte';
@@ -198,14 +205,12 @@
 	let view = $state('grid');
 	let contact = $state('c1');
 	let folded = $state(false);
-	// The identifiers at contacts, grouped by contact (web/DESIGN.md, "Lists").
 	// A contact's row and a type's in a master data list, built alike (`columns`).
 	const SAMPLE_ROWS = [
 		{ name: 'Stadtwerke Musterstadt', icon: null, count: 12, contact: true },
 		{ name: 'Kontoauszug', icon: 'receipt', count: 48, contact: false },
 		{ name: 'Garantieschein', icon: null, count: 3, contact: false }
 	];
-	// The values of a filter's dialog: most first, the one without documents folded.
 	// What the signals propose for an open field: a value that exists, one the language model
 	// read that does not exist yet.
 	const source = (signal: Candidate['sources'][number]['signal'], names: boolean) => ({
@@ -229,6 +234,7 @@
 		}
 	];
 
+	// The values of a filter's dialog: most first, the one without documents folded.
 	const FILTER_VALUES = [
 		{
 			id: 'f1',
@@ -264,8 +270,16 @@
 		users: []
 	} as unknown as Lookup;
 	let searchFilters = $state<Filters>(NO_FILTERS);
+	// Chosen values as their chips: a contact, a type, a tag.
+	let chosenFilters = $state<Filters>({
+		...NO_FILTERS,
+		contacts: ['s1'],
+		types: ['s3'],
+		tags: ['tag-0']
+	});
 	let filterWords = $state('Muster');
 	let filterDialog = $state(false);
+	// The identifiers at contacts, grouped by contact (web/DESIGN.md, "Lists").
 	const SAMPLE_CONTACTS = [
 		{ id: 'c1', name: 'Stadtwerke Musterstadt', topic_ids: [] },
 		{ id: 'c2', name: 'Muster Versicherung', topic_ids: [] }
@@ -277,6 +291,8 @@
 		row('mandate_reference', 'MV12345', 'rejected', null, null, 'c2')
 	]);
 	let formOpen = $state(false);
+	let asking = $state(false);
+	let via = $state<DecidedVia>('all');
 	// The parts the pages build on, each for itself (WF-08).
 	let ruleOn = $state(true);
 	let changing = $state(false);
@@ -503,7 +519,11 @@
 			<Field.Label for="sample-text">{m.dev_sample_input()}</Field.Label>
 			<Textarea id="sample-text" />
 		</Field.Field>
-		<SearchField bind:value={words} label={m.dev_sample_search_select()} />
+		<SearchField bind:value={words} label={m.dev_sample_search_select()}>
+			{#snippet end()}
+				<KeyHint key="/" />
+			{/snippet}
+		</SearchField>
 		<SearchField bind:value={words} label={m.dev_sample_search_select()} size="sm" />
 		<Field.Field>
 			<Field.Label id="sample-chips">{m.dev_sample_input()}</Field.Label>
@@ -623,6 +643,8 @@
 					{ value: 'none', label: m.dev_sample_option(), disabled: true }
 				]}
 			/>
+			<!-- The choice "Entschieden" of the page "System". -->
+			<DecidedViaChoice bind:value={via} />
 		</div>
 	</section>
 
@@ -667,13 +689,25 @@
 		<Card.Root size="sm" class="flex max-w-xs flex-col gap-3">
 			<FilterSearch
 				filters={searchFilters}
-				lookup={{ ...SEARCH_LOOKUP, tags: TAGS }}
-				facets={null}
-				counting={false}
+				values={valuesByKind(
+					{ ...SEARCH_LOOKUP, tags: TAGS },
+					null,
+					false,
+					searchFilters,
+					undefined
+				)}
 				onchange={(next) => (searchFilters = next)}
 				bind:query={filterWords}
 			/>
 		</Card.Root>
+		<div class="flex flex-wrap gap-2">
+			{#each filterChips(chosenFilters, { ...SEARCH_LOOKUP, tags: TAGS }) as chip (chip.key)}
+				<ChosenFilterChip
+					{chip}
+					onremove={() => (chosenFilters = { ...chosenFilters, ...chip.without })}
+				/>
+			{/each}
+		</div>
 		<Card.Root size="sm" class="flex max-w-2xl flex-col gap-3">
 			{@render filterValuesSample()}
 			<Button variant="outline" class="w-fit" onclick={() => (filterDialog = true)}>
@@ -944,6 +978,14 @@
 			<Button variant="outline" onclick={() => (formOpen = true)}>
 				{m.dev_sample_open_form()}
 			</Button>
+			<Button variant="outline" onclick={() => (asking = true)}>{m.password_current()}</Button>
+			<PasswordDialog
+				bind:open={asking}
+				title={m.dev_sample_dialog_title()}
+				description={m.dev_sample_dialog_text()}
+				submitLabel={m.dev_sample_button()}
+				onsubmit={async () => {}}
+			/>
 			<Button variant="outline" onclick={() => toast.success(m.dev_sample_toast())}>
 				{m.dev_sample_show_toast()}
 			</Button>

@@ -2,11 +2,12 @@
 profiles (issue #82, `identifiers.seen_by`): admins see all of them; anyone else what is
 everyone's, their own numbers and what was learned in their spaces. A conflict names another
 contact, or tells that a value is a person's, only to whoever sees that; others learn that the
-value is taken, not whose."""
+value is taken, not whose. And who knows a value, to learn it from its reference (`knows`)."""
 
 from collections.abc import Sequence
 from dataclasses import replace
 
+from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.errors import ConflictError
 from lekto.core.domain.identifiers import (
     Identifier,
@@ -21,6 +22,7 @@ from lekto.core.domain.master_data import Contact
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.users import User
+from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWork
 
 
@@ -33,6 +35,29 @@ async def person_identifiers(uow: UnitOfWork) -> set[tuple[IdentifierKind, str]]
 async def member_spaces(uow: UnitOfWork, user: User) -> frozenset[SpaceId]:
     """The spaces `user` is a member of, in any role (an admin's own memberships alone)."""
     return frozenset(space.id for space in await uow.spaces.list_accessible(user.id))
+
+
+async def knows(uow: UnitOfWork, user: User, kind: IdentifierKind, value: str) -> bool:
+    """Whether `user` may learn `value` (normalised) of `kind` from its reference: admins
+    always; anyone else only a value they find elsewhere, a fact of a document within their
+    reach (as the `fact` filter finds it: none a person rejected), an identifier of a contact as
+    they see it (`as_seen`) or one of their profile. A reference from someone else's address
+    tells them nothing (WX-02, `.knowledge/closed/identifier-refs-open-to-all.md`). A person's
+    kinds are the caller's to refuse first (`check_fact_filter`)."""
+    if user.may(TokenRight.ADMIN_MANAGE):
+        return True
+    found = DocumentFilter(facts=(FactCriterion(kind, value),))
+    if await uow.documents.count(found, user.id) > 0:
+        return True
+    key = (kind, value)
+    profile = await uow.profiles.find(user.id)
+    if profile is not None and key in {item.key for item in profile.evidence()}:
+        return True
+    contact = await uow.contacts.find_by_identifier(kind, value)  # not every contact (BS-11)
+    if contact is None:
+        return False
+    seen = as_seen(contact, user, await member_spaces(uow, user))
+    return any(item.key == key for item in seen.identifiers)
 
 
 def as_seen(contact: Contact, user: User, spaces: frozenset[SpaceId]) -> Contact:

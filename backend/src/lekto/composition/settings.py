@@ -30,7 +30,7 @@ from pydantic_settings import (
 )
 
 from lekto.adapters.outbound.crypto import decode_key
-from lekto.adapters.outbound.liquid import parse_locale
+from lekto.adapters.outbound.liquid import language_name
 from lekto.adapters.outbound.webpush.sender import private_key_of as vapid_key_of
 from lekto.composition.errors import ConfigurationError
 from lekto.core.services.documents import TEXT_MAX
@@ -87,7 +87,7 @@ Seconds = Annotated[timedelta, BeforeValidator(_seconds), Field(gt=timedelta(0))
 
 
 def _locale(value: str) -> str:
-    parse_locale(value)
+    language_name(value)  # a locale whose language a prompt can name (BA-04)
     return value
 
 
@@ -165,7 +165,9 @@ class Settings(BaseSettings):
     session_max_age: Seconds = timedelta(days=30)
     # `false` only for development over plain HTTP: the session cookie loses `Secure`.
     cookie_secure: bool = True
-    # Where browsers reach Lekto (e.g. `https://lekto.example.org`); needed for OIDC.
+    # Where browsers and webhook consumers reach Lekto (e.g. `https://lekto.example.org`): the
+    # API needs it for OIDC; the worker for the address a webhook answers a task at (a rule step
+    # that asks one, a model call) and the links of webhook templates.
     public_url: AnyHttpUrl | None = None
 
     # OpenID Connect (optional): one provider, Authorization Code Flow with PKCE.

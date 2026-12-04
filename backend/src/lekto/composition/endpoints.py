@@ -4,7 +4,7 @@ vision model) leaves the system there; so is a search index used without a key."
 
 import ipaddress
 
-from lekto.composition.settings import Settings
+from lekto.composition.settings import ENV_PREFIX, Settings
 
 # Host names that stay in the local network: Docker service names have no dot.
 _LOCAL_SUFFIXES = (".local", ".internal", ".lan", ".home.arpa", ".localhost")
@@ -26,12 +26,20 @@ def external_endpoints(settings: Settings) -> dict[str, str]:
     for name in ("llm_base_url", "embedding_base_url", "vlm_base_url", "meilisearch_url"):
         url = getattr(settings, name)
         if url is not None and url.host is not None and not is_local_host(url.host):
-            found[f"LEKTO_{name.upper()}"] = url.host
+            found[_variable(name)] = url.host
     return found
 
 
-def unguarded_search(settings: Settings) -> bool:
-    """Whether Lekto uses the search index without a key: a Meilisearch without a master key
-    hands the text of every document to anyone who reaches it (M13 2-01,
-    `.knowledge/closed/m13-hardening.md`)."""
-    return settings.meilisearch_url is not None and settings.meilisearch_api_key is None
+def unguarded_search(settings: Settings) -> str | None:
+    """The variable of the key Lekto uses the search index without, None with a key or without
+    an index: a Meilisearch without a master key hands the text of every document to anyone
+    who reaches it (M13 2-01, `.knowledge/closed/m13-hardening.md`)."""
+    key = "meilisearch_api_key"  # read by its name, the name of its variable
+    if settings.meilisearch_url is None or getattr(settings, key) is not None:
+        return None
+    return _variable(key)
+
+
+def _variable(setting: str) -> str:
+    """The variable of `setting`, a field of the settings, for a report."""
+    return ENV_PREFIX + setting.upper()

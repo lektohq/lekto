@@ -17,7 +17,8 @@
 	import PickerShell from '#lib/components/PickerShell.svelte';
 	import * as Command from '#lib/components/ui/command/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { matchesWords, searchWords } from '#lib/picking.ts';
+	import { nameKey } from '#lib/name-key.ts';
+	import { matchesWords, searchWords, withMade } from '#lib/picking.ts';
 	import { cn } from '#lib/utils.ts';
 	import { FIELD, FIELD_HEIGHT } from '#lib/components/ui/field-look.ts';
 
@@ -73,10 +74,7 @@
 	let query = $state('');
 	// Entries made here, until `options` hold them too.
 	let made = $state<SearchOption[]>([]);
-	const all = $derived([
-		...options,
-		...made.filter((entry) => !options.some((option) => option.value === entry.value))
-	]);
+	const all = $derived(withMade(options, made));
 	const current = $derived(all.find((option) => option.value === value) ?? null);
 	const words = $derived(searchWords(query));
 	const found = $derived(
@@ -87,7 +85,7 @@
 	const offered = $derived(
 		create !== undefined &&
 			words !== '' &&
-			!all.some((option) => option.label.trim().toLocaleLowerCase() === words)
+			!all.some((option) => nameKey(option.label) === nameKey(query))
 	);
 
 	function pick(next: string) {

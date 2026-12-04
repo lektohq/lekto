@@ -66,6 +66,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { labelled, reasonsText } from '#lib/reasons.ts';
 	import { phone } from '#lib/phone.svelte.ts';
+	import { withMade } from '#lib/picking.ts';
 	import { quoted, formatNumber } from '#lib/i18n.ts';
 	import { fieldId, initialValue, isRuleField, readAnew, type ReviewValue } from '#lib/review.ts';
 	import { session } from '#lib/session.svelte.ts';
@@ -367,26 +368,22 @@
 		'document-types': []
 	});
 
-	const withMade = (kind: 'contacts' | 'document-types', options: SearchOption[]) => [
-		...options,
-		...madeHere[kind].filter((made) => !options.some((option) => option.value === made.value))
-	];
 	// What the selects offer; a name the signals proposed as new that is one of them by now is
 	// that one in its card.
 	const contactOptions = $derived(
-		withMade(
-			'contacts',
+		withMade<SearchOption>(
 			lookup.contacts.map((entry) => ({
 				value: entry.id,
 				label: entry.name,
 				keywords: entry.aliases?.join(' ')
-			}))
+			})),
+			madeHere.contacts
 		)
 	);
 	const typeOptions = $derived(
-		withMade(
-			'document-types',
-			lookup.documentTypes.map((entry) => ({ value: entry.id, label: entry.name }))
+		withMade<SearchOption>(
+			lookup.documentTypes.map((entry) => ({ value: entry.id, label: entry.name })),
+			madeHere['document-types']
 		)
 	);
 

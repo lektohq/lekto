@@ -1,16 +1,17 @@
 """Reading a mail: what it says about itself, its text, attachments, pictures and the mails
 attached to it; and telling a mail from other files by its first bytes."""
 
-import time
 from datetime import UTC, datetime
 from email.message import EmailMessage
+from email.policy import EmailPolicy
+from typing import Any
 
 import pytest
 
 from lekto.core.domain import mail_message, media_types
 from lekto.core.domain.errors import UnprocessableDocumentError
 from lekto.core.domain.mail_intake import letters
-from lekto.core.domain.mail_message import MAX_FORWARDS, Address, read_mail
+from lekto.core.domain.mail_message import MAX_FORWARDS, MAX_RAW_HEADER, Address, read_mail
 from lekto.core.domain.validation import MAX_NAME
 from tests.mails import (
     PDF,
@@ -190,22 +191,33 @@ def many(count: int, start: int = 0) -> str:
     )
 
 
-def test_a_long_list_of_recipients_is_read_as_far_as_the_limit_in_time() -> None:
-    """The standard library parses a list of addresses in a time growing with its square:
-    16 000 recipients took 19 s, also in a mail attached to one."""
-    head = addressed(many(16_000))
+def test_a_long_list_of_recipients_is_parsed_only_as_far_as_the_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The standard library parses a list of addresses in a time growing with its square
+    (16 000 recipients took 19 s): it is given at most `MAX_RAW_HEADER` characters of the list,
+    also of a mail attached to one. Counted, not timed: a clock fails under load."""
+    parse = EmailPolicy.header_fetch_parse
+    given: list[int] = []
+
+    def counted(policy: EmailPolicy, name: str, value: str) -> Any:
+        if name.lower() == "to":
+            given.append(len(value))
+        return parse(policy, name, value)
+
+    monkeypatch.setattr(EmailPolicy, "header_fetch_parse", counted)
+    head = addressed(many(1_000))  # some 50 000 characters
     attached = addressed("John Doe <john@example.org>").replace(
         b"\r\n\r\nbody\r\n",
         b'\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary="b"\r\n\r\n'
         b"--b\r\nContent-Type: text/plain\r\n\r\nsee below\r\n"
         b"--b\r\nContent-Type: message/rfc822\r\n\r\n" + head + b"\r\n--b--\r\n",
     )
-    started = time.perf_counter()
     mail, outer = read_mail(head), read_mail(attached)
-    assert time.perf_counter() - started < 1
+    assert given and max(given) <= MAX_RAW_HEADER
     (inner,) = outer.messages
     assert inner.to == mail.to
-    assert 100 < len(mail.to) < 16_000
+    assert 100 < len(mail.to) < 1_000
     assert mail.to[0] == Address("Müller 0", "user0@example.org")
     last = len(mail.to) - 1  # cut at a comma: no half address
     assert mail.to[-1] == Address(f"Müller {last}", f"user{last}@example.org")

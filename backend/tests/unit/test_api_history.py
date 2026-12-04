@@ -3,6 +3,7 @@ from the newest released API to the current one is listed in `breaks.json` for t
 version (`.knowledge/decisions/2026-12-03-client-compatibility.md`). During the beta a break is
 allowed at any time; the list tells pylekto, which carries a variant for it."""
 
+import itertools
 import json
 import re
 from copy import deepcopy
@@ -12,6 +13,7 @@ from typing import Any
 from lekto.adapters.inbound.rest.version import API_VERSION
 from lekto.composition.openapi import openapi_document
 from tests.api_breaks import breaks
+from tests.api_shape import fingerprint
 
 HISTORY = Path(__file__).parents[3] / "web" / "api-history"
 BREAKS = HISTORY / "breaks.json"
@@ -39,18 +41,45 @@ def test_every_released_api_is_named_by_its_version_and_release() -> None:
         assert document["info"]["version"] == version
 
 
+def follows(earlier: str, later: str) -> bool:
+    """Whether `later` is the version raised right after `earlier`: the next MINOR, or the next
+    MAJOR from 0 on."""
+    (major, minor), (next_major, next_minor) = version_key(earlier), version_key(later)
+    return (next_major, next_minor) in ((major, minor + 1), (major + 1, 0))
+
+
+def test_the_history_reaches_the_api_being_worked_on() -> None:
+    """The history holds every released API from 0.16 on without a gap, the newest one being
+    the current `API_VERSION` (nothing changed since its release) or the one right before it
+    (the current one is being worked on). So raising `API_VERSION` without keeping the released
+    API first fails, and so does a change of a released API without raising it."""
+    versions = released()
+    assert versions, "web/api-history holds the released APIs from 0.16 on"
+    assert versions[0] == "0.16", versions
+    for earlier, later in itertools.pairwise(versions):
+        assert follows(earlier, later), f"web/api-history misses the API after {earlier}"
+    newest = versions[-1]
+    assert newest == API_VERSION or follows(newest, API_VERSION), (
+        f"API_VERSION {API_VERSION} was raised without keeping the released API before it in "
+        f"web/api-history (the newest there is {newest}): web/api-history/README.md"
+    )
+    if newest == API_VERSION:
+        # Texts and examples may change without a new version, as for `FINGERPRINT`.
+        kept = json.loads((HISTORY / f"{newest}.json").read_text())
+        current = json.loads(json.dumps(openapi_document()))
+        assert fingerprint(current) == fingerprint(kept), (
+            f"The API changed since its release as {newest} (web/api-history/{newest}.json): "
+            "raise API_VERSION in adapters/inbound/rest/version.py"
+        )
+
+
 def test_the_current_api_lists_its_breaks() -> None:
     listed: dict[str, dict[str, str]] = json.loads(BREAKS.read_text())
     assert all(version in released() or version == API_VERSION for version in listed)
-    versions = released()
-    if not versions:
-        assert API_VERSION not in listed
+    newest = released()[-1]
+    if newest == API_VERSION:
+        assert API_VERSION not in listed, "a released API lists no breaks of its own"
         return
-    newest = versions[-1]
-    assert version_key(newest) < version_key(API_VERSION), (
-        f"web/api-history/{newest}.json is the API being worked on: the history holds released "
-        "APIs only"
-    )
     found = set(breaks(json.loads((HISTORY / f"{newest}.json").read_text()), openapi_document()))
     named = set(listed.get(API_VERSION, {}))
     assert found <= named, (
@@ -65,12 +94,27 @@ def test_the_current_api_lists_its_breaks() -> None:
 
 
 def document(**schemas: Any) -> dict[str, Any]:
-    """An OpenAPI document with `GET /items` answering `Item`, `POST /items` taking `ItemIn`."""
+    """An OpenAPI document with `GET /items` answering `Item`, `POST /items` taking `ItemIn` or a
+    form with a file, and the webhook `item.saved`: Lekto sends `Item` with two headers, the
+    consumer answers with a verdict."""
     return {
         "paths": {
             "/items": {
                 "get": {
-                    "parameters": [{"in": "query", "name": "limit", "required": False}],
+                    "parameters": [
+                        {
+                            "in": "query",
+                            "name": "limit",
+                            "required": False,
+                            "schema": {"anyOf": [{"type": "integer"}, {"type": "null"}]},
+                        },
+                        {
+                            "in": "query",
+                            "name": "order",
+                            "required": False,
+                            "schema": {"type": "array", "items": {"enum": ["id", "-id"]}},
+                        },
+                    ],
                     "responses": {
                         "200": {
                             "content": {
@@ -85,11 +129,57 @@ def document(**schemas: Any) -> dict[str, Any]:
                     "requestBody": {
                         "required": True,
                         "content": {
-                            "application/json": {"schema": {"$ref": "#/components/schemas/ItemIn"}}
+                            "application/json": {"schema": {"$ref": "#/components/schemas/ItemIn"}},
+                            "multipart/form-data": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {"file": {"type": "string", "format": "binary"}},
+                                    "required": ["file"],
+                                }
+                            },
                         },
                     },
                     "responses": {"204": {"description": "done"}},
                 },
+            }
+        },
+        "webhooks": {
+            "item.saved": {
+                "post": {
+                    "parameters": [
+                        {
+                            "in": "header",
+                            "name": "webhook-id",
+                            "required": True,
+                            "schema": {"type": "string"},
+                        },
+                        {
+                            "in": "header",
+                            "name": "webhook-signature",
+                            "required": False,
+                            "schema": {"type": "string"},
+                        },
+                    ],
+                    "requestBody": {
+                        "required": True,
+                        "content": {
+                            "application/json": {"schema": {"$ref": "#/components/schemas/Item"}}
+                        },
+                    },
+                    "responses": {
+                        "2XX": {
+                            "description": "taken",
+                            "content": {
+                                "application/json": {
+                                    "schema": {
+                                        "type": "object",
+                                        "properties": {"verdict": {"enum": ["keep", "drop"]}},
+                                    }
+                                }
+                            },
+                        }
+                    },
+                }
             }
         },
         "components": {"schemas": schemas},
@@ -107,11 +197,22 @@ ITEM = {
 }
 ITEM_IN = {
     "type": "object",
-    "properties": {"name": {"type": "string", "maxLength": 100}, "kind": {"enum": ["a", "b"]}},
+    "properties": {
+        "name": {"type": "string", "maxLength": 100},
+        "kind": {"enum": ["a", "b"]},
+        "tags": {"$ref": "#/components/schemas/Tags"},
+        "place": {
+            "anyOf": [
+                {"type": "object", "properties": {"room": {"enum": ["hall", "attic"]}}},
+                {"type": "null"},
+            ]
+        },
+    },
     "required": ["name"],
 }
 LANE = {"type": "string", "enum": ["red", "yellow", "green"]}
-BASE = document(Item=ITEM, ItemIn=ITEM_IN, Lane=LANE)
+TAGS = {"type": "array", "items": {"enum": ["x", "y"]}, "maxItems": 5}
+BASE = document(Item=ITEM, ItemIn=ITEM_IN, Lane=LANE, Tags=TAGS)
 
 
 def changed(edit: Any) -> list[str]:
@@ -130,8 +231,27 @@ def test_additions_break_nothing() -> None:
         schemas["ItemIn"]["properties"]["name"]["maxLength"] = 200
         schemas["ItemIn"]["properties"]["name"]["description"] = "the name"
         schemas["Lane"]["enum"].append("blue")  # a value Lekto may send
+        schemas["Tags"]["items"]["enum"].append("z")
+        schemas["Tags"]["maxItems"] = 10
+        room = schemas["ItemIn"]["properties"]["place"]["anyOf"][0]["properties"]["room"]
+        del room["enum"]  # takes any value
         new["paths"]["/items"]["get"]["parameters"].append({"in": "query", "name": "q"})
+        new["paths"]["/items"]["get"]["parameters"][1]["schema"]["items"]["enum"].append("name")
+        body = new["paths"]["/items"]["post"]["requestBody"]["content"]
+        body["multipart/form-data"]["schema"]["properties"]["note"] = {"type": "string"}
+        body["application/x-www-form-urlencoded"] = {"schema": {"type": "object"}}  # one more
         new["paths"]["/other"] = {"get": {"responses": {}}}
+        hook = new["webhooks"]["item.saved"]["post"]
+        hook["parameters"][1]["required"] = True  # a header Lekto now always sets
+        hook["parameters"].append(
+            {"in": "header", "name": "lekto-deadline", "required": True, "schema": {}}
+        )
+        answer = hook["responses"]["2XX"]["content"]["application/json"]["schema"]
+        answer["properties"]["verdict"]["enum"].append("hold")
+        answer["properties"]["reason"] = {"type": "string"}  # optional in the answer
+        hook["responses"]["2XX"]["content"]["text/plain"] = {"schema": {"type": "string"}}
+        hook["responses"]["410"] = {"description": "unsubscribed"}
+        new["webhooks"]["item.gone"] = deepcopy(new["webhooks"]["item.saved"])
 
     assert changed(add) == []
     assert breaks(BASE, BASE) == []
@@ -147,6 +267,7 @@ def test_what_a_client_used_is_gone() -> None:
         "field removed: Item.note",
         "operation removed: POST /items",
         "parameter removed: GET /items query:limit",
+        "parameter removed: GET /items query:order",
     ]
 
 
@@ -155,6 +276,40 @@ def test_a_type_that_changed_breaks() -> None:
         new["components"]["schemas"]["Item"]["properties"]["id"] = {"type": "integer"}
 
     assert changed(retype) == ["field changed: Item.id"]
+
+
+def test_a_parameter_that_changed_its_type_breaks() -> None:
+    def retype(new: dict[str, Any]) -> None:
+        new["paths"]["/items"]["get"]["parameters"][0]["schema"] = {"type": "string"}
+
+    assert changed(retype) == ["parameter changed: GET /items query:limit"]
+
+
+def test_a_request_body_of_another_schema_or_media_type_breaks() -> None:
+    def reshape(new: dict[str, Any]) -> None:
+        body = new["paths"]["/items"]["post"]["requestBody"]["content"]
+        body["application/json"]["schema"] = {"$ref": "#/components/schemas/Item"}
+        del body["multipart/form-data"]
+
+    def require(new: dict[str, Any]) -> None:
+        form = new["paths"]["/items"]["post"]["requestBody"]["content"]["multipart/form-data"]
+        form["schema"]["properties"]["space"] = {"type": "string"}
+        form["schema"]["required"].append("space")
+
+    assert changed(reshape) == [
+        "body changed: POST /items application/json",
+        "body removed: POST /items multipart/form-data",
+    ]
+    assert changed(require) == ["field required: POST /items multipart/form-data.space"]
+
+
+def test_a_component_that_is_no_object_changed_its_type() -> None:
+    def retype(new: dict[str, Any]) -> None:
+        schemas = new["components"]["schemas"]
+        schemas["Tags"]["items"] = {"type": "integer"}
+        schemas["Lane"] = {"type": "integer", "enum": [1, 2, 3]}
+
+    assert changed(retype) == ["schema changed: Lane", "schema changed: Tags"]
 
 
 def test_what_a_client_sends_needs_more() -> None:
@@ -168,6 +323,21 @@ def test_what_a_client_sends_needs_more() -> None:
         "field required: ItemIn.kind",
         "parameter required: GET /items query:limit",
         "value removed: ItemIn.kind=b",
+    ]
+
+
+def test_a_value_gone_below_the_top_of_a_request_breaks() -> None:
+    def narrow(new: dict[str, Any]) -> None:
+        schemas = new["components"]["schemas"]
+        schemas["Tags"]["items"]["enum"] = ["x"]  # in a list
+        room = schemas["ItemIn"]["properties"]["place"]["anyOf"][0]["properties"]["room"]
+        room["enum"] = ["hall"]  # in a field of an object in a union
+        new["paths"]["/items"]["get"]["parameters"][1]["schema"]["items"]["enum"] = ["id"]
+
+    assert changed(narrow) == [
+        "value removed: GET /items query:order=-id",
+        "value removed: ItemIn.place.room=attic",
+        "value removed: Tags=y",
     ]
 
 
@@ -188,3 +358,75 @@ def test_another_shape_of_the_answer_breaks() -> None:
         del new["components"]["schemas"]["Lane"]
 
     assert changed(reshape) == ["response changed: GET /items 200", "schema removed: Lane"]
+
+
+def test_what_lekto_sends_to_a_webhook_gives_less() -> None:
+    """The consumer of a webhook reads what Lekto sends, as a client reads a response."""
+
+    def remove(new: dict[str, Any]) -> None:
+        hook = new["webhooks"]["item.saved"]["post"]
+        del hook["parameters"][1]
+        hook["requestBody"]["content"] = {"text/plain": {"schema": {"type": "string"}}}
+
+    def loosen(new: dict[str, Any]) -> None:
+        hook = new["webhooks"]["item.saved"]["post"]
+        hook["parameters"][0]["required"] = False
+        hook["requestBody"]["required"] = False
+
+    def retype(new: dict[str, Any]) -> None:
+        hook = new["webhooks"]["item.saved"]["post"]
+        hook["parameters"][0]["schema"] = {"type": "integer"}
+        body = hook["requestBody"]["content"]["application/json"]
+        body["schema"] = {"$ref": "#/components/schemas/ItemIn"}
+
+    def drop(new: dict[str, Any]) -> None:
+        del new["webhooks"]["item.saved"]
+
+    assert changed(remove) == [
+        "webhook body removed: POST item.saved application/json",
+        "webhook parameter removed: POST item.saved header:webhook-signature",
+    ]
+    assert changed(loosen) == [
+        "webhook body optional: POST item.saved",
+        "webhook parameter optional: POST item.saved header:webhook-id",
+    ]
+    assert changed(retype) == [
+        "webhook body changed: POST item.saved application/json",
+        "webhook parameter changed: POST item.saved header:webhook-id",
+    ]
+    assert changed(drop) == ["webhook removed: POST item.saved"]
+
+
+def test_what_the_consumer_of_a_webhook_answers_needs_more() -> None:
+    """Lekto reads what the consumer of a webhook answers, as a server reads a request."""
+
+    def narrow(new: dict[str, Any]) -> None:
+        answer = new["webhooks"]["item.saved"]["post"]["responses"]["2XX"]
+        schema = answer["content"]["application/json"]["schema"]
+        schema["properties"]["verdict"]["enum"] = ["keep"]
+        schema["properties"]["reason"] = {"type": "string"}
+        schema["required"] = ["reason"]
+
+    def retype(new: dict[str, Any]) -> None:
+        answer = new["webhooks"]["item.saved"]["post"]["responses"]["2XX"]
+        answer["content"]["application/json"]["schema"] = {"type": "array", "items": {}}
+
+    def refuse(new: dict[str, Any]) -> None:
+        answers = new["webhooks"]["item.saved"]["post"]["responses"]
+        answers["2XX"]["content"] = {"text/plain": {"schema": {"type": "string"}}}
+        answers["204"] = {"description": "taken"}
+
+    def renumber(new: dict[str, Any]) -> None:
+        answers = new["webhooks"]["item.saved"]["post"]["responses"]
+        answers["200"] = answers.pop("2XX")
+
+    assert changed(narrow) == [
+        "field required: POST item.saved 2XX application/json.reason",
+        "value removed: POST item.saved 2XX application/json.verdict=drop",
+    ]
+    assert changed(retype) == [
+        "field removed: POST item.saved 2XX application/json.verdict",
+        "webhook answer changed: POST item.saved 2XX application/json",
+    ]
+    assert changed(refuse) == ["webhook answer removed: POST item.saved 2XX application/json"]
+    assert changed(renumber) == ["webhook answer removed: POST item.saved 2XX"]

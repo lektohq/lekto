@@ -239,7 +239,7 @@ class RulesResult:
                 # Confirming runs the rules again, and they move it back and forth again: after
                 # a person decided it is only reported and the document stays where the chain
                 # stopped, the space the person saw; else it never leaves the inbox (as SC-11;
-                # Tobi 03.12.2026, `.knowledge/open/audit-leftovers.md`, question 3).
+                # Tobi 03.12.2026, `.knowledge/closed/audit-leftovers.md`, question 3).
                 if document.processing.decided:
                     output[BACK_AND_FORTH] = reasons_to_json([loop])
                 else:

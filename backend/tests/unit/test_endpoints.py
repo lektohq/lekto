@@ -68,6 +68,6 @@ def test_page_images_for_the_vision_model_leave_the_network() -> None:
 
 def test_a_search_index_without_a_key() -> None:
     url: dict[str, Any] = {"meilisearch_url": "http://meilisearch:7700"}
-    assert unguarded_search(Settings(**url))
-    assert not unguarded_search(Settings(**url, meilisearch_api_key=SecretStr("a-key")))
-    assert not unguarded_search(Settings())  # no search index at all
+    assert unguarded_search(Settings(**url)) == "LEKTO_MEILISEARCH_API_KEY"
+    assert unguarded_search(Settings(**url, meilisearch_api_key=SecretStr("a-key"))) is None
+    assert unguarded_search(Settings()) is None  # no search index at all

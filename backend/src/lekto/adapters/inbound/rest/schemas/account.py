@@ -20,14 +20,19 @@ from lekto.core.domain.ids import SpaceId
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.users import MAX_USERNAME, Role, SeenUser, User
 
-MAX_PASSWORD = 1024
-"""Characters of a password the API takes."""
+MAX_ACCOUNT_PASSWORD = 1024
+"""Characters of a user's password the API takes, as typed: more than a password may have
+(`PASSWORD_MAX_LENGTH`), which the core counts after NFKC (`normalize_password`). So the core
+answers a new password that is too long with its own reason (`password_too_long` with its
+bound), and a form that NFKC makes shorter is not refused before it is normalised; this bound
+only keeps an endless text from the hash. Not the password of a mailbox (`MAX_PASSWORD` of the
+mailboxes)."""
 MAX_TOTP_CODE = 16
 """Characters of a TOTP code as typed (six digits, spaces and all)."""
 MAX_CODE = 64
 """Characters of a code as typed: a TOTP or recovery code."""
 
-Password = Annotated[SecretStr, Field(min_length=1, max_length=MAX_PASSWORD)]
+Password = Annotated[SecretStr, Field(min_length=1, max_length=MAX_ACCOUNT_PASSWORD)]
 
 
 Code = Annotated[str, Field(min_length=1, max_length=MAX_CODE)]

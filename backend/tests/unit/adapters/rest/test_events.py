@@ -2,6 +2,7 @@
 documents they may read."""
 
 import asyncio
+import itertools
 from collections.abc import Sequence
 from contextlib import AsyncExitStack
 from datetime import timedelta
@@ -9,6 +10,7 @@ from typing import Any
 from uuid import UUID
 
 import httpx2
+import pytest
 
 from lekto.adapters.inbound.context import STREAM_KEEP_ALIVE
 from lekto.adapters.inbound.rest import PREFIX, close_event_streams
@@ -169,6 +171,34 @@ async def test_a_user_holds_a_bounded_number_of_streams(api: Api) -> None:
     assert hub.open_streams(user.id) == 0
 
 
+async def test_simultaneous_streams_keep_to_the_bound(api: Api) -> None:
+    """The place is taken when the request is checked, not once the stream listens (BA-02):
+    forty requests at once open ten streams; a check that fails before the stream frees its
+    place."""
+    user = await api.user()
+    hub: EventHub = api.app.state.hub
+    limits = httpx2.Limits(max_connections=100)
+    async with (
+        serving(api.app) as url,
+        httpx2.AsyncClient(base_url=url, timeout=10, limits=limits) as client,
+    ):
+        hidden = {"document_id": str(new_id())}
+        for _ in range(MAX_STREAMS + 1):
+            missing = await client.get(EVENTS, params=hidden, headers=auth(user))
+            assert missing.status_code == 404
+        assert hub.open_streams(user.id) == 0
+        streams = [Stream() for _ in range(4 * MAX_STREAMS)]
+        tasks = [asyncio.create_task(listen(client, user, stream)) for stream in streams]
+        for stream in streams:
+            await asyncio.wait_for(stream.ready.wait(), timeout=10)
+        statuses = [stream.status for stream in streams]
+        assert (statuses.count(200), statuses.count(429)) == (MAX_STREAMS, 3 * MAX_STREAMS)
+        assert hub.open_streams(user.id) == MAX_STREAMS
+        close_event_streams(api.app)
+        await asyncio.wait_for(asyncio.gather(*tasks), timeout=10)
+    assert hub.open_streams(user.id) == 0
+
+
 async def test_a_stream_ends_when_its_token_is_revoked() -> None:
     async with api_with(recheck=timedelta(milliseconds=200)) as api:
         user = await api.admin()
@@ -193,26 +223,36 @@ async def test_a_quiet_stream_pings() -> None:
 
 
 async def test_a_listener_pings_only_after_a_silence() -> None:
+    """Events keep a listener from pinging, a silence of `keep_alive` makes it ping. Checked by
+    the times the items came (the listener's clock), not by their order: a process held up
+    between two events is silent too, and its ping is right (BT-11)."""
     listener = Listener(Actor(UserId(new_id())), None)
-    keep_alive = timedelta(milliseconds=200)
+    keep_alive = timedelta(milliseconds=100)
     event = MailboxFetched(occurred_at=NOW, mailbox_id=MailboxId(new_id()), mails=1, later=0)
-    got: list[object] = []
+    loop = asyncio.get_running_loop()
+    got: list[tuple[float, object]] = []
 
     async def collect() -> None:
         async for item in listener.events(allowed, timedelta(seconds=30), keep_alive):
-            got.append(item)
+            got.append((loop.time(), item))
 
     async def allowed() -> bool:
         return True
 
+    started = loop.time()
     task = asyncio.create_task(collect())
-    for _ in range(8):  # an event every 50 ms: never silent for long enough
+    for _ in range(8):  # an event every 25 ms, for longer than `keep_alive`
         listener.offer(event)
-        await asyncio.sleep(0.05)
-    assert got == [event] * 8
-    await until(lambda: got[-1] is None)
-    assert got[:8] == [event] * 8 and all(item is None for item in got[8:])
+        await asyncio.sleep(0.025)
+    await until(lambda: got and got[-1][1] is None)  # silent at last: it pings
     task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    assert [item for _, item in got if item is not None] == [event] * 8
+    for (before, _), (at, item) in itertools.pairwise([(started, None), *got]):
+        if item is None:
+            assert at - before >= keep_alive.total_seconds(), "a ping without a silence"
 
 
 def test_the_stream_names_its_keep_alive() -> None:

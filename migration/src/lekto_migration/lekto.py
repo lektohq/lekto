@@ -14,7 +14,6 @@ from typing import Any, NamedTuple, Protocol
 
 import httpx2
 from pylekto import (
-    API_VERSION,
     APIS,
     LEKTO_VERSION,
     LektoApiError,
@@ -96,21 +95,35 @@ class Unfit(NamedTuple):
 MINIMUM_LEKTO = min(APIS.values(), key=lambda version: tuple(map(int, version.split("."))))
 
 
+def known() -> str:
+    """The Lekto releases whose APIs this client speaks, for a message: `Lekto 0.19.1`, or
+    `Lekto 0.19.1 up to 0.24.0`."""
+    if MINIMUM_LEKTO == LEKTO_VERSION:
+        return f"Lekto {LEKTO_VERSION}"
+    return f"Lekto {MINIMUM_LEKTO} up to {LEKTO_VERSION}"
+
+
 def unfit(api_version: str | None, lekto_version: str | None = None) -> Unfit | None:
     """Why this client may not work with a Lekto that speaks the API `api_version`; None if it
-    fits (`pylekto.api_fit`: pylekto speaks every API in `APIS`). Only an older Lekto, or one
-    that names no version, stops it: a newer one meets the client of an earlier release, and
-    Lekto's own tests run this client against it between a change of its API and the pylekto
-    release that speaks it (released before Lekto's,
-    .knowledge/decisions/2026-11-24-pylekto-before-lekto.md). The reason names Lekto versions
-    only (.knowledge/decisions/2026-12-03-client-compatibility.md)."""
+    fits (`pylekto.api_fit`: pylekto speaks every API in `APIS`). Only an older Lekto, one that
+    names no version (a Lekto before its API had one) or one whose version this client cannot
+    read stops it: a newer one meets the client of an earlier release, and Lekto's own tests run
+    this client against it between a change of its API and the pylekto release that speaks it
+    (released before Lekto's, .knowledge/decisions/2026-11-24-pylekto-before-lekto.md). The
+    reason names Lekto versions only (.knowledge/decisions/2026-12-03-client-compatibility.md)."""
     theirs = f"Lekto {lekto_version}" if lekto_version else "this Lekto"
     match api_fit(api_version):
         case "fits":
             return None
         case "newer":
-            known = f"newer than this client knows (up to Lekto {LEKTO_VERSION})"
-            return Unfit(f"{theirs} is {known}: use the client of that Lekto", stops=False)
+            newer = f"newer than this client knows (up to Lekto {LEKTO_VERSION})"
+            return Unfit(f"{theirs} is {newer}: use the client of that Lekto", stops=False)
+        case "unknown" if api_version is not None:
+            unread = "names the version of its API in a form this client cannot read"
+            return Unfit(
+                f"{theirs} {unread} (this client knows {known()}): use the client of that Lekto",
+                stops=True,
+            )
         case _:
             needs = f"this client needs Lekto {MINIMUM_LEKTO} or newer"
             return Unfit(f"{theirs} is too old, {needs}: update Lekto", stops=True)
@@ -373,5 +386,5 @@ def _error(error: LektoError) -> ApiError:
         detail = error.problem.detail or error.problem.title
         return ApiError(error.status, detail, None if existing is None else str(existing))
     if isinstance(error, LektoResponseError):
-        return UnreadableAnswerError(0, f"{error} ({API_VERSION} is the API this client speaks)")
+        return UnreadableAnswerError(0, f"{error} (this client knows {known()})")
     return ApiError(0, str(error))

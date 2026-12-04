@@ -14,7 +14,7 @@ from lekto.adapters.inbound.rest.app import DOCS_PATH
 from lekto.adapters.inbound.rest.auth import CSRF_HEADER, READS_KEY
 from lekto.adapters.inbound.rest.version import API_VERSION
 from lekto.core.domain.errors import AuthenticationError
-from lekto.core.domain.identity import TokenScope
+from lekto.core.domain.identity import PASSWORD_MAX_LENGTH, TokenScope
 from lekto.core.domain.rights import Actor
 from tests.api import auth, bearer
 from tests.builders import PASSWORD, SAMPLES
@@ -290,6 +290,24 @@ async def test_password_change_over_http(api: Api) -> None:
         assert (await client.get(f"{PREFIX}/auth/me")).status_code == 200  # renewed
         assert (await other_client.get(f"{PREFIX}/auth/me")).status_code == 401
     assert (await api.client.get(f"{PREFIX}/auth/me", headers=auth(user))).status_code == 200
+
+
+async def test_the_core_bounds_a_new_password_after_nfkc(api: Api) -> None:
+    """The API takes a longer password than the core (`MAX_ACCOUNT_PASSWORD`, BA-05): a new one
+    too long gets the core's reason with its bound, one that NFKC makes short enough is taken."""
+    user = await api.user()
+    async with api.sign_in(user) as session:
+        url, headers = f"{PREFIX}/auth/password", session.headers
+        too_long = {"current_password": PASSWORD, "new_password": "x" * (PASSWORD_MAX_LENGTH + 1)}
+        refused = await session.client.post(url, json=too_long, headers=headers)
+        reason = refused.json()["reason"]
+        assert (refused.status_code, reason["code"]) == (422, "password_too_long")
+        assert reason["params"] == {"max": PASSWORD_MAX_LENGTH}
+        composed = "é" * PASSWORD_MAX_LENGTH  # twice as long, an "é" each after NFKC
+        taken = await session.client.post(
+            url, json={"current_password": PASSWORD, "new_password": composed}, headers=headers
+        )
+        assert taken.status_code == 200, taken.text
 
 
 # --- API tokens ---------------------------------------------------------------------------------

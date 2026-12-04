@@ -1,34 +1,86 @@
 #!/usr/bin/env bash
-# uv in the devcontainer, with a virtual environment of its own for each uv project here: the
-# container sets UV_PROJECT_ENVIRONMENT to the backend's (/home/vscode/.venv, outside the
-# bind-mounted workspace, see the Dockerfile), and a `uv run` in another project would install
-# its packages into the backend's. The project is the one `--project` or `--directory` names,
-# else the working directory. A UV_PROJECT_ENVIRONMENT set to anything else is kept. VIRTUAL_ENV,
-# which the container also points at the backend's, follows, else uv warns that it does not
-# match the project's environment. The real binary is /usr/local/lib/uv/uv.
+# uv in the devcontainer, with a virtual environment of its own for each uv project below
+# /workspaces: the container sets UV_PROJECT_ENVIRONMENT to the backend's (/home/vscode/.venv,
+# outside the bind-mounted workspace, see the Dockerfile), and a `uv run` in another project would
+# install its packages into the backend's. The project is the nearest folder with a
+# pyproject.toml from the one `--directory` and `--project` name (else the working directory) up
+# to /workspaces/<name>; its environment is /home/vscode/.venvs/<path below /workspaces, with
+# "-" for "/"> (lekto-migration, pylekto, lekto-homeassistant), the backend's stays where it is.
+# Only uv's own arguments count: `uv run` hands everything from the program it runs on (its first
+# word that is no option, or `--`) to that program. A UV_PROJECT_ENVIRONMENT set to anything else
+# is kept. VIRTUAL_ENV, which an activated environment sets (VS Code's Python extension activates
+# the backend's in its terminals), follows, else uv warns that it does not match the project's
+# environment. The real binary is /usr/local/lib/uv/uv.
 set -euo pipefail
 
 real=/usr/local/lib/uv/uv
-backend=/home/vscode/.venv
+home=/home/vscode
+workspaces=/workspaces
+backend=$home/.venv
 if [ "${UV_PROJECT_ENVIRONMENT:-$backend}" != "$backend" ]; then
   exec "$real" "$@"
 fi
 
-where=.
-previous=
+directory=
+project=
+command=
+next= # what the argument before named: the folder of --directory or --project, or a value
 for argument in "$@"; do
-  case "$previous" in --project | --directory) where=$argument ;; esac
-  case "$argument" in --project=* | --directory=*) where=${argument#*=} ;; esac
-  previous=$argument
+  case "$next" in
+    directory) directory=$argument ;;
+    project) project=$argument ;;
+  esac
+  if [ -n "$next" ]; then
+    next=
+    continue
+  fi
+  case "$argument" in
+    --) break ;;
+    --directory | --project) next=${argument#--} ;;
+    --directory=*) directory=${argument#*=} ;;
+    --project=*) project=${argument#*=} ;;
+    # The options of `uv run` that take a value as the next argument (uv 0.11); one missing here
+    # only ends the scan early.
+    --extra | --no-extra | --group | --no-group | --only-group | --no-editable-package | \
+      --env-file | -w | --with | --with-editable | --with-requirements | --package | \
+      --python-platform | --index | --default-index | -i | --index-url | --extra-index-url | \
+      -f | --find-links | --index-strategy | --keyring-provider | -P | --upgrade-package | \
+      --upgrade-group | --resolution | --prerelease | --fork-strategy | --exclude-newer | \
+      --exclude-newer-package | --no-sources-package | --reinstall-package | --link-mode | \
+      -C | --config-setting | --config-settings-package | --no-build-isolation-package | \
+      --no-build-package | --no-binary-package | --cache-dir | --refresh-package | -p | \
+      --python | --color | --allow-insecure-host | --config-file)
+      next=value
+      ;;
+    -*) ;;
+    *)
+      if [ -z "$command" ]; then
+        command=$argument
+      elif [ "$command" = run ]; then
+        break # the program `uv run` runs: the rest is its own
+      fi
+      ;;
+  esac
 done
-directory=$(cd "$where" 2>/dev/null && pwd -P) || directory=$PWD
+# `--project` is relative to `--directory`, as uv reads it.
+here=$(cd "${directory:-.}" 2>/dev/null && pwd -P) || here=$PWD
+if [ -n "$project" ]; then
+  here=$(cd "$here" && cd "$project" 2>/dev/null && pwd -P) || here=$PWD
+fi
 
-case "$directory/" in
-  /workspaces/lekto/migration/*) environment=/home/vscode/.venvs/lekto-migration ;;
-  /workspaces/pylekto/*) environment=/home/vscode/.venvs/pylekto ;;
-  /workspaces/lekto-homeassistant/*) environment=/home/vscode/.venvs/lekto-homeassistant ;;
-  *) environment=$backend ;;
-esac
+environment=$backend
+folder=$here
+while :; do
+  case "$folder/" in "$workspaces"/?*/*) ;; *) break ;; esac
+  if [ -f "$folder/pyproject.toml" ]; then
+    if [ "$folder" != "$workspaces/lekto/backend" ]; then
+      name=${folder#"$workspaces"/}
+      environment=$home/.venvs/${name//\//-}
+    fi
+    break
+  fi
+  folder=${folder%/*}
+done
 if [ "${VIRTUAL_ENV:-}" = "$backend" ]; then
   export VIRTUAL_ENV=$environment
 fi

@@ -2,35 +2,13 @@
 (`.knowledge/closed/api-version-fas.md`): the fingerprint beside it is the OpenAPI document
 without its texts and examples."""
 
-import hashlib
-import json
 import re
+from copy import deepcopy
 from typing import Any
 
 from lekto.adapters.inbound.rest.version import API_VERSION, FINGERPRINT
 from lekto.composition.openapi import openapi_document
-
-TEXTS = frozenset({"description", "summary", "example", "examples", "title"})
-
-
-def _shape(value: Any, *, names: bool = False) -> Any:
-    """`value` without the keys that only explain (texts, examples). The keys of `properties` are
-    names of fields (a field may be called `title`), kept all."""
-    if isinstance(value, dict):
-        return {
-            key: _shape(item, names=key == "properties" and not names)
-            for key, item in value.items()
-            if names or key not in TEXTS
-        }
-    if isinstance(value, list):
-        return [_shape(item) for item in value]
-    return value
-
-
-def fingerprint(document: dict[str, Any]) -> str:
-    shape = _shape({key: item for key, item in document.items() if key != "info"})
-    text = json.dumps(shape, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    return hashlib.sha256(text.encode()).hexdigest()
+from tests.api_shape import fingerprint
 
 
 def test_the_version_is_major_dot_minor() -> None:
@@ -49,3 +27,26 @@ def test_the_version_rises_with_the_api() -> None:
         f'one that only adds), and set FINGERPRINT = "{current}". When you raise it, keep the '
         f"released API {API_VERSION} first: web/api-history/README.md."
     )
+
+
+def test_texts_and_examples_leave_the_shape() -> None:
+    document: dict[str, Any] = {
+        "info": {"version": "0.1"},
+        "paths": {"/x": {"get": {"summary": "A", "description": "B", "responses": {}}}},
+        "components": {
+            "schemas": {
+                "X": {
+                    "title": "X",
+                    "properties": {"title": {"type": "string", "description": "C"}},
+                }
+            }
+        },
+    }
+    reworded = deepcopy(document)
+    reworded["info"]["version"] = "0.2"
+    reworded["paths"]["/x"]["get"].update(summary="D", description="E")
+    reworded["components"]["schemas"]["X"]["properties"]["title"]["examples"] = ["F"]
+    assert fingerprint(reworded) == fingerprint(document)
+    retyped = deepcopy(document)
+    retyped["components"]["schemas"]["X"]["properties"]["title"]["type"] = "integer"
+    assert fingerprint(retyped) != fingerprint(document)

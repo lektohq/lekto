@@ -3,7 +3,7 @@
  * the URL of the documents (with `lens=<id>`), a fact's value by its reference; a relative
  * period by its name (`period=last_year`). Its words go into the history entry, never into the
  * URL (`lib/words.ts`). Saving takes them from there again: a period chosen as a quick pick
- * stays relative, days chosen as such (the tile of a year) stay those days, also when they are
+ * stays relative, days chosen as such (the bar of a year) stay those days, also when they are
  * the days of a quick pick today.
  */
 
@@ -12,7 +12,16 @@ import { unwrap } from '#lib/api/call.ts';
 import type { components } from '#lib/api/schema.ts';
 import { rememberRef } from '#lib/fact-refs.svelte.ts';
 import { factFilter, parseFactFilter } from '#lib/facts.ts';
-import { apiQuery, quickPick, writeFilters, type Filters } from '#lib/filters.ts';
+import {
+	apiQuery,
+	FILTER_KINDS,
+	ID_LISTS,
+	quickPick,
+	writeFilters,
+	type Filters,
+	type IdList,
+	type NamedLists
+} from '#lib/filters.ts';
 
 /** What the API takes of a lens (`tests/api-limits.test.ts`): its name, the fields its cards show. */
 export const LENS_LIMITS = { name: 100, cardFields: 3 } as const;
@@ -33,14 +42,11 @@ export function filtersOf(filter: AnyLensFilter, today: Date): Filters {
 				dateTo: filter.document_date_to ?? null,
 				period: null
 			};
+	const lists = filter as NamedLists<'lens', string[]>;
 	return {
-		contacts: filter.contact_ids ?? [],
-		types: filter.document_type_ids ?? [],
-		tags: filter.tag_ids ?? [],
-		contactGroups: filter.contact_group_ids ?? [],
-		typeGroups: filter.document_type_group_ids ?? [],
-		topics: filter.topic_ids ?? [],
-		spaces: filter.space_ids ?? [],
+		...(Object.fromEntries(
+			ID_LISTS.map((list) => [list, lists[FILTER_KINDS[list].lens] ?? []])
+		) as Pick<Filters, IdList>),
 		field: filter.field_id ?? null,
 		fieldFrom: filter.field_from ?? null,
 		fieldTo: filter.field_to ?? null,
@@ -76,13 +82,9 @@ export function lensParams(lens: Lens, today: Date): URLSearchParams {
 export function lensFilter(filters: Filters): LensFilter {
 	const relative = filters.period;
 	return {
-		contact_ids: filters.contacts,
-		document_type_ids: filters.types,
-		tag_ids: filters.tags,
-		contact_group_ids: filters.contactGroups,
-		document_type_group_ids: filters.typeGroups,
-		topic_ids: filters.topics,
-		space_ids: filters.spaces,
+		...(Object.fromEntries(
+			ID_LISTS.map((list) => [FILTER_KINDS[list].lens, filters[list]])
+		) as NamedLists<'lens', string[]>),
 		field_id: filters.field,
 		field_from: filters.field ? filters.fieldFrom : null,
 		field_to: filters.field ? filters.fieldTo : null,

@@ -144,11 +144,11 @@ def main(argv: Sequence[str] = ()) -> int:
             variable=variable,
             host=host,
         )
-    if unguarded_search(settings):
+    if (key := unguarded_search(settings)) is not None:
         log.warning(
             "the search index is used without a key: if Meilisearch has no master key, anyone "
             "who reaches it reads every document",
-            variable="LEKTO_MEILISEARCH_API_KEY",
+            variable=key,
         )
 
     if command in SERVICES and settings.role not in SERVICES[command]:

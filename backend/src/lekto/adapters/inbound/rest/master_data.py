@@ -216,8 +216,9 @@ def _identifier(item: IdentifierIn, *, rejected: bool = False) -> Identifier:
 
 
 def _spared(given: dict[str, Any]) -> dict[str, Any]:
-    """The document a new contact or type is made from as the one its judging again spares
-    (`services._rejudge`)."""
+    """The document a new contact or type, or an identifier entered by hand, is made from
+    (`from_document_id`) as the one their judging again spares (`spared`,
+    `services._rejudge`)."""
     made_from = given.pop("from_document_id", None)
     if made_from is not None:
         given["spared"] = DocumentId(made_from)
@@ -302,9 +303,9 @@ async def attach_identifier(
     id: UUID, body: IdentifierAttach, user: CurrentUser, context: Context
 ) -> ContactOut:
     identifier = _identifier(body)
-    spared = None if body.from_document_id is None else DocumentId(body.from_document_id)
+    spared = _spared(body.model_dump(include={"from_document_id"}))
     return ContactOut.of(
-        await context.master_data.add_identifier(user, ContactId(id), identifier, spared=spared)
+        await context.master_data.add_identifier(user, ContactId(id), identifier, **spared)
     )
 
 

@@ -5,7 +5,7 @@ import json
 import logging
 import tempfile
 from collections import Counter
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import StrEnum
@@ -102,6 +102,7 @@ from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import (
     access_to,
     admin_only,
+    cached_space,
     check_fact_filter,
     checked_changes,
     controllable_document,
@@ -111,9 +112,9 @@ from lekto.core.services._access import (
     readable_document,
     readable_log,
 )
-from lekto.core.services._filters import check_field_values
+from lekto.core.services._filters import check_filter
 from lekto.core.services._first_runs import keep_verdicts
-from lekto.core.services._identifiers import as_seen, member_spaces
+from lekto.core.services._identifiers import as_seen, knows, member_spaces
 from lekto.core.services._moves import move_by_person, move_target
 from lekto.core.services._tags import expand, expanded, tag_counts, tag_tree
 from lekto.core.services.fact_decisions import FactDecision, decide_fact
@@ -719,45 +720,41 @@ class DocumentService:
             user = await load_actor(uow, actor)
         check_fact_filter(user, DocumentFilter(facts=(FactCriterion(kind=kind),)))
 
-    async def check_known(self, actor: Actor, kind: IdentifierKind, value: str) -> None:
-        """Whether the caller may learn `value` (normalised) of `kind` from its reference
-        (`GET /identifiers/refs`): admins always; anyone else only a value they find elsewhere,
-        a fact of a document within their reach (as the `fact` filter finds it: none a person
-        rejected), an identifier of a contact as they see it (`as_seen`) or one of their
-        profile. ValidationError otherwise, as for a reference that names nothing: a reference
-        from someone else's address tells them nothing (WX-02). A person's kinds only admins
-        (PermissionDeniedError, `check_referable`)."""
+    async def check_known(
+        self, actor: Actor, kind: IdentifierKind, opened: Callable[[], str]
+    ) -> str:
+        """The value (normalised) of `kind` that `opened` gives from its reference, if the
+        caller may learn it (`GET /identifiers/refs`): admins always, anyone else only a value
+        they find elsewhere (`knows`). ValidationError otherwise, as for a reference that names
+        nothing (and as `opened` raises for one): a reference from someone else's address tells
+        them nothing (WX-02). A person's kinds only admins (PermissionDeniedError, as
+        `check_referable`), before the reference is opened, so that the refusal does not tell
+        whether it names a value. One unit of work for all of it (BS-11)."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             check_fact_filter(user, DocumentFilter(facts=(FactCriterion(kind=kind),)))
-            if user.may(TokenRight.ADMIN_MANAGE):
-                return
-            found = DocumentFilter(facts=(FactCriterion(kind, value),))
-            if await uow.documents.count(found, user.id) > 0:
-                return
-            key = (kind, value)
-            profile = await uow.profiles.find(user.id)
-            if profile is not None and key in {item.key for item in profile.evidence()}:
-                return
-            spaces = await member_spaces(uow, user)
-            for contact in await uow.contacts.list_all():
-                if any(item.key == key for item in as_seen(contact, user, spaces).identifiers):
-                    return
-        raise ValidationError(because(ReasonCode.REF_UNKNOWN))
+            value = opened()
+            if not await knows(uow, user, kind, value):
+                raise ValidationError(because(ReasonCode.REF_UNKNOWN))
+        return value
 
     async def identifier_place(
         self, actor: Actor, id: DocumentId, kind: IdentifierKind, value: str
     ) -> Place:
-        """Where the identifier of `kind` and `value` (normalised) stands in the document, as
-        its fact (none a person rejected): the text around it and each place its pages show it.
-        NotFoundError if the caller may not read the document or it has no such fact; a
-        person's kinds only for admins (PermissionDeniedError, as the `fact` filter)."""
+        """Where the identifier of `kind` and `value` (normalised, from a reference) stands in
+        the document, as its fact (none a person rejected): the text around it and each place
+        its pages show it. NotFoundError if the caller may not read the document or it has no
+        such fact; that one names the value only to a caller who finds it elsewhere
+        (`check_known`), anyone else gets ValidationError as for a reference that names
+        nothing. A person's kinds only for admins (PermissionDeniedError, as the `fact`
+        filter)."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             check_fact_filter(user, DocumentFilter(facts=(FactCriterion(kind, value),)))
             document, _ = await readable_document(uow, user, id)
-            kept = await uow.document_facts.of_document(id)
-        fact = _kept_fact(kept, kind, value)
+            fact = _kept_fact(await uow.document_facts.of_document(id), kind, value)
+            if fact is None and not await knows(uow, user, kind, value):
+                raise ValidationError(because(ReasonCode.REF_UNKNOWN))
         if fact is None:
             raise NotFoundError(
                 "fact", value, because(ReasonCode.FACT_NOT_FOUND, kind=kind.value, value=value)
@@ -815,8 +812,7 @@ class DocumentService:
         limit = max(1, min(limit, PAGE_LIMIT))
         async with self._uow() as uow:
             user = await load_lister(uow, actor, all_users, Action.LIST_ALL_DOCUMENTS)
-            check_fact_filter(user, filter)
-            await check_field_values(uow, filter)
+            await check_filter(uow, user, filter)
             await _check_sortable(uow, order)
             position = await _position(uow, user, order, after, everyone=all_users)
             filter = await expanded(
@@ -833,9 +829,8 @@ class DocumentService:
             spaces: dict[SpaceId, Space] = {}
             readable = []
             for document in documents:
-                if document.space_id not in spaces:
-                    spaces[document.space_id] = await uow.spaces.get(document.space_id)
-                access = document_access(user, document, spaces[document.space_id])
+                space = await cached_space(uow, spaces, document.space_id)
+                access = document_access(user, document, space)
                 if access is None:
                     log.error(
                         "the repository listed a document the user may not read",
@@ -866,8 +861,7 @@ class DocumentService:
         amount field, and for more than `AGGREGATE_MAX` documents."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            check_fact_filter(user, filter)
-            await check_field_values(uow, filter)
+            await check_filter(uow, user, filter)
             if amount is not None:
                 definition = (await field_definitions(uow)).get(amount)
                 if definition is None or definition.data_type is not FieldType.AMOUNT:
@@ -1031,13 +1025,10 @@ class DocumentService:
         document) match `filter` and `in_inbox` (`inbox_filter`), counted as `facets` counts
         its total (a lens in the sidebar)."""
         async with self._uow() as uow:
-            check_fact_filter(
-                await load_lister(
-                    uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_COUNT_ALL
-                ),
-                filter,
+            lister = await load_lister(
+                uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_COUNT_ALL
             )
-            await check_field_values(uow, filter)
+            await check_filter(uow, lister, filter)
             tree = await tag_tree(uow)
             filter = inbox_filter(filter, actor.id, in_inbox, all_users=all_users)
             return await uow.documents.count(expand(filter, tree), None if all_users else actor.id)
@@ -1058,13 +1049,10 @@ class DocumentService:
         the whole filter. A tag, topic or group counts the documents with it or one below it,
         each once, as its filter finds them."""
         async with self._uow() as uow:
-            check_fact_filter(
-                await load_lister(
-                    uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_COUNT_ALL
-                ),
-                filter,
+            lister = await load_lister(
+                uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_COUNT_ALL
             )
-            await check_field_values(uow, filter)
+            await check_filter(uow, lister, filter)
             user = None if all_users else actor.id
             tree = await tag_tree(uow)
             documents = uow.documents

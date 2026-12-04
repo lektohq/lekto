@@ -242,7 +242,7 @@ class MasterDataService:
                 )
             known.extend(item.domains)
             named.update(name_key(own) for own in item.names())
-            held[:] = item.identifiers  # as this attempt finds it
+            held.extend(item.identifiers)  # before the change, for `new_identifiers`
             if name is not None:
                 item.rename(name)
             if aliases is not None:
@@ -313,7 +313,7 @@ class MasterDataService:
 
         def change(item: Contact) -> None:
             known.extend(item.domains)
-            held[:] = item.identifiers  # as this attempt finds it
+            held.extend(item.identifiers)  # before the change, for `new_identifiers`
             manual = [e for e in item.identifiers if e.source is MANUAL and e.key != entered.key]
             rejected = [
                 e
@@ -438,11 +438,12 @@ class MasterDataService:
         must apply to the type. `group_ids` replaces the type groups (tags of scope
         `document_type`). A new name makes the documents waiting for a person that proposed it
         be judged again (`_rejudge`)."""
-        renamed: list[bool] = []
+        renamed = False
 
         def change(item: DocumentType) -> None:
+            nonlocal renamed
             if name is not None:
-                renamed.append(name_key(name) != name_key(item.name))
+                renamed = name_key(name) != name_key(item.name)
                 item.rename(name)
             if not isinstance(description, Unset):
                 item.describe(description)
@@ -461,7 +462,7 @@ class MasterDataService:
 
         async def after(uow: UnitOfWork, item: DocumentType) -> None:
             await self._keep_title_rule(uow, actor, item)
-            if any(renamed):
+            if renamed:
                 await queue_rejudge(uow, DOCUMENT_TYPE, item.id, [item.name], self._now())
 
         return await self._change(
@@ -1429,10 +1430,10 @@ def _name_conflict(contact: Contact, others: Sequence[Contact]) -> Reason | None
 
 async def learn_alias(
     uow: UnitOfWork, contact_id: ContactId, alias: str, *, threshold: float
-) -> Contact | None:
+) -> str | None:
     """Make `alias` an alias of the contact, in `uow` without committing: a person chose the
-    contact for a document in which the language model read `alias`. The contact with the new
-    alias, or None if nothing is learned:
+    contact for a document in which the language model read `alias`. The alias as the contact
+    keeps it (on one line), or None if nothing is learned:
 
     - it is a name or an alias of the contact already, or the contact has all aliases it may;
     - it is not related to the contact's names (`names.related` with `threshold`, the one
@@ -1453,7 +1454,7 @@ async def learn_alias(
         await uow.contacts.update(other)
     target.set_aliases([*target.aliases, word])
     await uow.contacts.update(target)
-    return target
+    return word
 
 
 def _learned(

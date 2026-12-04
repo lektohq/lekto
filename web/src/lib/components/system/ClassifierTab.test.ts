@@ -202,3 +202,53 @@ describe('the classifier tab', () => {
 		expect(screen.queryByRole('button', { name: m.classifier_train() })).toBeNull();
 	});
 });
+
+describe('the choice of decisions', () => {
+	/** Hit rates of `decided` decisions, one row. */
+	const rates = (decided: number) => ({
+		...signals,
+		signals: [{ field: 'contact', signal: 'signal_llm', hits: 2, misses: 1, decided }]
+	});
+	const counted = (decided: number) =>
+		m.classifier_signal_of({ count: '3', decided: String(decided) });
+	const pressed = (name: string) =>
+		screen.getByRole('button', { name }).getAttribute('aria-pressed');
+
+	it('shows the rates of the choice, not those of a reload asked before it', async () => {
+		const emit = streamEvents();
+		let release: (() => void) | null = null;
+		let all = 0;
+		serve(undefined, {
+			'GET /api/v1/automation/signals': async (_request, url) => {
+				if (url.searchParams.get('via') === 'token') return rates(7);
+				all += 1;
+				if (all === 2) await new Promise<void>((resolve) => (release = resolve));
+				return rates(400);
+			}
+		});
+		render(Page);
+		await screen.findByText(counted(400));
+		emit('classifier.trained', { number: 2 }); // the tab loads again; its answer waits
+		await waitFor(() => expect(release).not.toBeNull());
+		await userEvent.click(screen.getByRole('button', { name: m.decided_by_token() }));
+		await screen.findByText(counted(7));
+		release!(); // the reload's answer, for all decisions, comes last
+		await settled();
+		expect(pressed(m.decided_by_token())).toBe('true');
+		expect(screen.getByText(counted(7))).toBeTruthy();
+		expect(screen.queryByText(counted(400))).toBeNull();
+	});
+
+	it('goes back to the choice it shows when another could not be read', async () => {
+		serve(undefined, {
+			'GET /api/v1/automation/signals': (_request, url) =>
+				url.searchParams.get('via') === 'token' ? problem(500, { detail: 'boom' }) : rates(400)
+		});
+		render(Page);
+		await screen.findByText(counted(400));
+		await userEvent.click(screen.getByRole('button', { name: m.decided_by_token() }));
+		await waitFor(() => expect(pressed(m.decided_by_all())).toBe('true'));
+		expect(pressed(m.decided_by_token())).toBe('false');
+		expect(screen.getByText(counted(400))).toBeTruthy();
+	});
+});

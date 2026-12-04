@@ -84,6 +84,7 @@ from lekto.core.ports.repository import (
 )
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import (
+    cached_space,
     edited_spaces,
     load_actor,
     load_lister,
@@ -509,9 +510,8 @@ class InboxService:
                         extra={"document_id": str(document.id), "user_id": str(actor.id)},
                     )
                     continue
-                if document.space_id not in spaces:
-                    spaces[document.space_id] = await uow.spaces.get(document.space_id)
-                access = document_access(user, document, spaces[document.space_id])
+                space = await cached_space(uow, spaces, document.space_id)
+                access = document_access(user, document, space)
                 assert access is not None  # an editor's, or any to an admin
                 if document.id not in opened:  # a document listed in several groups
                     opened[document.id] = await _open(uow, user, document)

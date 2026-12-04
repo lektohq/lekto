@@ -1,0 +1,124 @@
+/**
+ * The master data, facets and helpers the tests of the filter bar share (`FilterPanel`,
+ * `FilterSearch`, `PeriodFacet` in the bar, `ActiveFilters`): contacts of two groups, two types,
+ * tags with a child, a topic; counts of a choice of twelve documents over two years.
+ */
+import { render, screen, within } from '@testing-library/svelte';
+import type { userEvent } from '@testing-library/user-event';
+import { vi } from 'vitest';
+import type { components } from '#lib/api/schema.ts';
+import FilterPanel from '#lib/components/FilterPanel.svelte';
+import { NO_FILTERS, type Filters } from '#lib/filters.ts';
+import { formatDate } from '#lib/i18n.ts';
+import type { Tag } from '#lib/masterdata.svelte.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { lookupOf } from '#lib/testing/master-data.ts';
+
+export type Facets = components['schemas']['DocumentFacetsOut'];
+
+export function tag(
+	id: string,
+	path: string[],
+	scope: string,
+	color: string | null = null,
+	parent: string | null = null
+) {
+	return {
+		id,
+		name: path[path.length - 1],
+		path,
+		scope,
+		color,
+		parent_id: parent,
+		shown: true
+	} as unknown as Tag;
+}
+
+export const lookup = lookupOf({
+	contacts: ['Nord', 'Süd', 'Ost', 'West', 'Mitte', 'Hafen', 'Bahn', 'Post'].map((name) => ({
+		id: name.toLowerCase(),
+		name,
+		group_ids: name === 'Nord' ? ['g1'] : name === 'Süd' ? ['g1a'] : []
+	})),
+	documentTypes: [
+		{ id: 'k1', name: 'Rechnung', group_ids: ['g2'] },
+		{ id: 'k2', name: 'Brief', group_ids: [] }
+	],
+	tags: [
+		tag('t1', ['Steuer'], 'document', 'amber'),
+		tag('t2', ['Steuer', 'Lohn'], 'document', null, 't1'),
+		tag('g1', ['Versorger'], 'contact', 'blue'),
+		tag('g1a', ['Versorger', 'Wasser'], 'contact', null, 'g1'),
+		tag('g2', ['Finanzen'], 'document_type'),
+		tag('p1', ['Wohnung'], 'topic')
+	],
+	fields: [],
+	spaces: [],
+	users: []
+});
+
+export const facets: Facets = {
+	total: 12,
+	contacts: [
+		{ id: 'nord', count: 5 },
+		{ id: 'süd', count: 3 },
+		{ id: null, count: 2 },
+		...['ost', 'west', 'mitte', 'hafen', 'bahn'].map((id) => ({ id, count: 1 }))
+	],
+	document_types: [{ id: 'k1', count: 9 }],
+	contact_groups: [
+		{ id: 'g1', count: 8 },
+		{ id: 'g1a', count: 3 }
+	],
+	document_type_groups: [{ id: 'g2', count: 9 }],
+	topics: [{ id: 'p1', count: 2 }],
+	tags: [
+		{ id: 't1', count: 4 },
+		{ id: 't2', count: 1 }
+	],
+	years: [
+		{ year: 2026, count: 8, months: [{ month: '2026-09', count: 8 }] },
+		{ year: 2025, count: 2, months: [{ month: '2025-12', count: 2 }] }
+	],
+	undated: 2
+};
+
+export function panel(
+	filters: Filters = NO_FILTERS,
+	showCounts = true,
+	extra: {
+		shown?: number | null;
+		total?: number | null;
+		footer?: boolean;
+		facets?: Facets | null;
+	} = {}
+) {
+	const onchange = vi.fn<(filters: Filters) => void>();
+	render(FilterPanel, { filters, lookup, facets, showCounts, onchange, ...extra });
+	return onchange;
+}
+
+/** The row of a kind, or the period, by its name. */
+export function row(title: string): HTMLElement {
+	return screen.getByRole('group', { name: title });
+}
+/** The period's part of the bar (its months are a group of their own). */
+export const section = row;
+
+/** Opens the dialog of a kind with the "›" of its row. */
+export async function dialog(user: ReturnType<typeof userEvent.setup>, title: string) {
+	await user.click(screen.getByRole('button', { name: m.facet_open({ kind: title }) }));
+	return screen.findByRole('dialog', { name: title });
+}
+
+/** The name of a month of 2026 (`index` from 0) as its bar says it, with its count. */
+export function monthName(index: number): RegExp {
+	return new RegExp(`^${formatDate(new Date(2026, index, 1), { month: 'long', year: 'numeric' })}`);
+}
+
+/** The rows of a dialog's values, each as its text. */
+export function rows(scope: HTMLElement): string[] {
+	return within(scope)
+		.getAllByRole('checkbox')
+		.map((row) => row.closest('label')?.textContent?.replace(/\s+/g, ' ').trim() ?? '');
+}

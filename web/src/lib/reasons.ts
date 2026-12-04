@@ -528,6 +528,13 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	mail_rule_unreadable: entry(m.reason_mail_rule_unreadable)
 };
 
+/** The reasons that call the name the signals proposed new (`core/domain/verdict.py`). */
+export const NEW_NAME_REASONS: ReadonlySet<ReasonCode> = new Set<ReasonCode>([
+	'contact_new_proposed',
+	'sender_not_a_contact',
+	'type_new_proposed'
+]);
+
 /** The nouns the API names things by (the kind `thing`, the API's `Thing`), in the user's
  * language: every one of `x-things` (a test holds the two together). */
 export const THINGS: Record<string, () => string> = {

@@ -14,9 +14,11 @@ processing (the rules a space runs when a person moves a document into it) a ste
 not asked: the rule ends there.
 
 What the tasks brought is read from the tasks of the node's run (`TaskBook`); after a
-confirmation in the inbox, whatever it changed, from those of the run before as well, so the
-steps do not ask again: an answer of the run stays (Tobi, 19.11.2026,
-`.knowledge/closed/rule-asks-twice.md`). Only a new run ("Reprocess") asks anew.
+confirmation in the inbox, whatever it changed, and after judging again once a name or an
+identifier became known (`services._rejudge`), from those of the run before as well, so the
+steps do not ask again: an answer stays, and whoever operates the webhook answers each question
+once (Tobi, 19.11.2026, `.knowledge/closed/rule-asks-twice.md`; judging again provisionally,
+03.12.2026). Only a new run a person starts ("Reprocess") asks anew.
 """
 
 import contextlib
@@ -50,6 +52,7 @@ from lekto.core.domain.templates import TemplateValue, json_value
 from lekto.core.ports.patterns import PatternMatcher
 from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork
+from lekto.core.services._rejudge import rejudged
 from lekto.core.services._templates import document_json, webhook_values
 from lekto.core.services.relations import referred_types
 from lekto.core.services.rules.running import (
@@ -75,8 +78,8 @@ MAX_LOGGED_ANSWER = 10_000
 @dataclass(frozen=True)
 class TaskBook:
     """What the tasks of a node's run brought, by what they ask for (`Task.key`): `current`
-    those of the run, `earlier` those of the runs before that a confirmation carries on
-    (answered or ended without an answer)."""
+    those of the run, `earlier` those of the runs before that a confirmation or judging again
+    carries on (answered or ended without an answer)."""
 
     current: Mapping[str, Task] = field(default_factory=dict)
     earlier: Mapping[str, Task] = field(default_factory=dict)
@@ -96,13 +99,13 @@ class TaskBook:
 
 async def task_book(uow: UnitOfWork, document: Document, log: Sequence[NodeRun]) -> TaskBook:
     """The tasks of the rules node in the document's run, and of the runs before it that a
-    confirmation carries on."""
+    confirmation or judging again carries on."""
     run = document.processing.run
     current = {
         task.key: task for task in await uow.tasks.list_for_run(document.id, Node.APPLY_RULES, run)
     }
     earlier: dict[str, Task] = {}
-    while run > 1 and _confirmed(log, run):
+    while run > 1 and _carries_on(log, run):
         run -= 1
         for task in reversed(await uow.tasks.list_for_run(document.id, Node.APPLY_RULES, run)):
             if task.status in (TaskStatus.ANSWERED, TaskStatus.FAILED, TaskStatus.EXPIRED):
@@ -110,10 +113,11 @@ async def task_book(uow: UnitOfWork, document: Document, log: Sequence[NodeRun])
     return TaskBook(current, earlier)
 
 
-def _confirmed(log: Sequence[NodeRun], run: int) -> bool:
-    """Whether `run` began with a confirmation in the inbox, whatever it changed (a value, the
-    tags, the space, the type, which reads the fields again)."""
-    return any(
+def _carries_on(log: Sequence[NodeRun], run: int) -> bool:
+    """Whether `run` carries on the run before it: it began with a confirmation in the inbox,
+    whatever it changed (a value, the tags, the space, the type, which reads the fields again),
+    or with judging again (`_rejudge.rejudged`)."""
+    return rejudged(log, run) or any(
         entry.run == run and entry.node is Node.APPLY_RULES and entry.result.model_version == PERSON
         for entry in log
     )

@@ -107,16 +107,31 @@ export const SHARED_FOR_MS = 60 * 60 * 1000;
 export const SHARED_MAX_FILES = 50;
 export const SHARED_MAX_BYTES = 500 * 1024 * 1024;
 
-/** The files of a new share that are kept: in their order, as many as fit the limits. */
+/** The files of a new share that are kept: in their order, as many as fit the limits. One too
+ * large for the bytes left is skipped, and a smaller one after it still taken. */
 export function fittingFiles<T extends { size: number }>(files: readonly T[]): T[] {
 	const kept: T[] = [];
 	let bytes = 0;
 	for (const file of files) {
-		if (kept.length === SHARED_MAX_FILES || bytes + file.size > SHARED_MAX_BYTES) break;
+		if (kept.length === SHARED_MAX_FILES) break;
+		if (bytes + file.size > SHARED_MAX_BYTES) continue;
 		kept.push(file);
 		bytes += file.size;
 	}
 	return kept;
+}
+
+/** The page a new share goes to: its id and, where the limits left files of it out, how many
+ * (`left`, a count that names no file), so that the page says so (web/DESIGN.md, "App"). */
+export function shareAddress(base: string, id: string, left: number): string {
+	const address = `${sharePath(base)}?id=${id}`;
+	return left > 0 ? `${address}&left=${left}` : address;
+}
+
+/** How many files of a share the limits left out, as its address says; 0 where it says none. */
+export function leftOut(params: { get(name: string): string | null }): number {
+	const left = params.get('left') ?? '';
+	return /^[1-9]\d{0,5}$/.test(left) ? Number(left) : 0;
 }
 
 /** A share as the worker keeps it: when it came, its files and their bytes. */
@@ -125,6 +140,43 @@ export interface KeptShare {
 	kept: number;
 	files: number;
 	bytes: number;
+}
+
+/** A kept address of the shared files, with the headers the cache answered for it (when its
+ * share came, `x-lekto-kept`, and its size, `x-lekto-size`), or null where it had no answer. */
+export interface KeptEntry<R> {
+	request: R;
+	path: string;
+	headers: { get(name: string): string | null } | null;
+}
+
+/**
+ * The shares among the kept addresses, by their id, each with the requests of its files. An
+ * address without an answer is skipped: the page removes a file once its upload has a result,
+ * also between the worker listing the cache and reading it, and counted with no time it would
+ * make its share look past its hour, so that the share's other files went too (WR-03). An
+ * address of no share (only `share` writes to this cache, so none should be there) counts as a
+ * share of its own, without a time it came, and goes.
+ */
+export function groupShares<R>(
+	entries: readonly KeptEntry<R>[],
+	base: string
+): Map<string, { share: KeptShare; requests: R[] }> {
+	const shares = new Map<string, { share: KeptShare; requests: R[] }>();
+	for (const { request, path, headers } of entries) {
+		if (headers === null) continue;
+		const id = shareOf(path, base) ?? path;
+		const found = shares.get(id) ?? {
+			share: { id, kept: Infinity, files: 0, bytes: 0 },
+			requests: []
+		};
+		found.share.kept = Math.min(found.share.kept, Number(headers.get('x-lekto-kept') ?? 0));
+		found.share.files += 1;
+		found.share.bytes += Number(headers.get('x-lekto-size') ?? 0);
+		found.requests.push(request);
+		shares.set(id, found);
+	}
+	return shares;
 }
 
 /** The shares that go: those past their hour, then the oldest while all together hold more

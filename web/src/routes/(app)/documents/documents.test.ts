@@ -15,11 +15,13 @@ import {
 	rememberLayout,
 	rememberedFilters
 } from '#lib/listing.ts';
+import { desktop } from '#lib/desktop.svelte.ts';
 import { NO_FILTERS } from '#lib/filters.ts';
 import { formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { OWNER, lensOf, listedOf } from '#lib/testing/documents.ts';
+import { contactOf } from '#lib/testing/master-data.ts';
 import { calls, fakeApi, masterData } from '#lib/testing/api.ts';
 import Page from './+page.svelte';
 import { FakeEventSource } from '#lib/testing/events.ts';
@@ -586,6 +588,50 @@ describe('the archive page', () => {
 		}
 	});
 
+	it('spans the axis of the period over the whole archive, whatever is chosen (WF-04)', async () => {
+		testPage.url = new URL('http://lekto/ui/documents?contact=c1');
+		const now = new Date().getFullYear();
+		const yearsOf = (...years: number[]) => years.map((year) => ({ year, count: 1, months: [] }));
+		const api = archiveApi({
+			// The choice holds documents of this year; the archive goes back five years.
+			'GET /api/v1/documents/facets': (_, url) => ({
+				...NO_FACETS,
+				total: 1,
+				years: url.searchParams.has('contact_id') ? yearsOf(now) : yearsOf(now, now - 5)
+			})
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		const axis = await screen.findByRole('group', { name: m.facet_years() });
+		await waitFor(() => expect(axis.querySelectorAll('button[data-year]')).toHaveLength(6));
+		// Asked without a filter, as far as the scope reaches.
+		expect(calls(api)).toContain('GET /api/v1/documents/facets');
+	});
+
+	it('gathers the years of the archive before a long gap in one bar "Früher" (WF-04)', async () => {
+		testPage.url = new URL('http://lekto/ui/documents?contact=c1');
+		const now = new Date().getFullYear();
+		const yearsOf = (...years: number[]) => years.map((year) => ({ year, count: 1, months: [] }));
+		const api = archiveApi({
+			// The choice holds documents of this year; the archive one more of ten years ago.
+			'GET /api/v1/documents/facets': (_, url) => ({
+				...NO_FACETS,
+				total: 1,
+				years: url.searchParams.has('contact_id') ? yearsOf(now) : yearsOf(now, now - 10)
+			})
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		const axis = await screen.findByRole('group', { name: m.facet_years() });
+		const earlier = m.facet_earlier_count({
+			from: String(now - 10),
+			to: String(now - 1),
+			count: formatNumber(0)
+		});
+		expect(await within(axis).findByRole('button', { name: earlier })).toBeTruthy();
+		expect(axis.querySelectorAll('button[data-year]')).toHaveLength(1);
+	});
+
 	it('keeps title and close of the filter sheet at the top, reset and show at the bottom', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?contact=c1');
 		const api = archiveApi({
@@ -1002,6 +1048,63 @@ describe('the archive page', () => {
 				Boolean(search.compareDocumentPosition(tool) & Node.DOCUMENT_POSITION_FOLLOWING)
 			)
 		).toBe(true);
+	});
+
+	it('opens the collapsed filters with the key F, into their search (WF-14)', async () => {
+		rememberFiltersCollapsed(true);
+		desktop.override(true);
+		try {
+			vi.stubGlobal('fetch', archiveApi());
+			const user = userEvent.setup();
+			render(Page);
+			await screen.findByRole('heading', { level: 1 });
+			(document.activeElement as HTMLElement | null)?.blur();
+			await user.keyboard('f');
+			const aside = await screen.findByRole('complementary', { name: m.filters_title() });
+			await waitFor(() =>
+				expect(document.activeElement).toBe(
+					within(aside).getByRole('combobox', { name: m.filter_search() })
+				)
+			);
+			expect(filtersCollapsed()).toBe(false);
+		} finally {
+			desktop.override(null);
+		}
+	});
+
+	it('shows the chosen values in the bar beside the list, above it once collapsed (WF-07)', async () => {
+		testPage.url = new URL('http://lekto/ui/documents?contact=c1');
+		desktop.override(true);
+		try {
+			vi.stubGlobal(
+				'fetch',
+				archiveApi({
+					'GET /api/v1/contacts': () => [contactOf({ id: 'c1', name: 'Muster Bank' })],
+					'GET /api/v1/documents/count': () => ({ total: 12345 }),
+					'GET /api/v1/documents/facets': () => ({ ...NO_FACETS, total: 123 })
+				})
+			);
+			const user = userEvent.setup();
+			render(Page);
+			const aside = screen.getByRole('complementary', { name: m.filters_title() });
+			const chip = { name: m.filter_remove({ name: 'Muster Bank' }) };
+			await within(aside).findByRole('button', chip);
+			// Beside the list the bar shows the value: no chip above the list repeats it.
+			expect(screen.getAllByRole('button', chip)).toHaveLength(1);
+			expect(screen.queryByRole('group', { name: m.filters_active() })).toBeNull();
+			// Its foot counts how many of all the filters leave, and resets them.
+			const shown = m.filters_shown_of({ shown: '123', total: formatNumber(12345) });
+			expect(await within(aside).findByText(shown)).toBeTruthy();
+			const reset = within(aside).getByRole('button', { name: m.filters_reset() });
+			expect((reset as HTMLButtonElement).disabled).toBe(false);
+			// Collapsed, the chosen values stand above the list.
+			await user.click(screen.getByRole('button', { name: m.filters_collapse() }));
+			const above = screen.getByRole('group', { name: m.filters_active() });
+			expect(within(above).getByRole('button', chip)).toBeTruthy();
+			expect(screen.getAllByRole('button', chip)).toHaveLength(1);
+		} finally {
+			desktop.override(null);
+		}
 	});
 
 	it('opens with the filters collapsed as remembered', async () => {

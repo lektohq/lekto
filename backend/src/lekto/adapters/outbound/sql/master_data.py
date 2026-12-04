@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Row, and_, delete
+from sqlalchemy import Row, and_, delete, select
 
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.repositories import SqlRepository, Values
@@ -47,6 +47,14 @@ class SqlNamedRepository[K: UUID, E: MasterData](SqlRepository[K, E]):
 class SqlContactRepository(SqlNamedRepository[ContactId, Contact], ContactRepository):
     kind = "contact"
     table = t.contacts
+
+    async def find_by_identifier(self, kind: IdentifierKind, value: str) -> Contact | None:
+        carriers = t.contact_identifiers
+        carrier = select(carriers.c.contact_id).where(
+            carriers.c.kind == kind.value, carriers.c.value == value
+        )
+        found = await self._load(self.table.c.id.in_(carrier))
+        return found[0] if found else None
 
     def _values(self, entity: Contact) -> Values:
         logo, failure = entity.logo, entity.logo_failure

@@ -211,6 +211,10 @@ request."""
 PERSON_SPACE = "person:space"
 """`model_version` of a log entry in which a person chose the space outside the inbox (an
 upload into a given space, a move); rules leave the space then."""
+REJUDGE = "rejudge"
+"""`model_version` of the `judge` entry with which judging again starts a run once a name or an
+identifier became known (`services._rejudge`), the contact or type in its input: the run carries
+on the run before it, as a confirmation does."""
 CHOSEN_SPACE = "space_id"
 """Key of the space a person chose, in the input of a `PERSON_SPACE` entry and the output of a
 `PERSON` entry."""
@@ -248,8 +252,9 @@ ENDPOINT = "endpoint"
 """Keys of a model node's input: whether the text was shortened for the model, the model and
 where the document went. The judge repeats them from `signal_llm` (`MODEL_RUN`)."""
 MODEL_RUN = (TRUNCATED, MODEL, ENDPOINT)
-OUTSIDE_PIPELINE = frozenset({RULES_CHANGE, RULES_APPLY, PERSON_SPACE})
-"""Log entries written outside processing; they say nothing about a node's state."""
+OUTSIDE_PIPELINE = frozenset({RULES_CHANGE, RULES_APPLY, PERSON_SPACE, REJUDGE})
+"""Log entries written outside processing (or, judging again, before its run); they say nothing
+about a node's state."""
 
 
 def via_entry(via: ViaToken | None) -> JsonObject:

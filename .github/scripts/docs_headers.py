@@ -9,8 +9,9 @@ for the repository's release, stars and forks, which the theme's script asks for
 few small scripts into every page (the scope of its storage, the colour scheme); the policy allows
 exactly those by their hash, nothing else inline. Inline styles are allowed, as on lekto.dev: the
 theme's script sets some. Exits 1, before anything is written, when a page or a stylesheet loads
-something from another host, when a page has an inline event handler, or when the policy grows
-past the length Cloudflare reads (it drops a longer line with only a warning).
+something from another host, when a page has an inline event handler, when the policy grows
+past the length Cloudflare reads (it drops a longer line with only a warning), or when the site
+has no page at all (a wrong directory). HTML is read without regard to case, as browsers read it.
 """
 
 import base64
@@ -19,9 +20,11 @@ import re
 import sys
 from pathlib import Path
 
-_SCRIPT = re.compile(r"<script(?P<attrs>[^>]*)>(?P<body>.*?)</script>", re.DOTALL)
-_SRC = re.compile(r"(?<![\w-])src=")
-_TYPE = re.compile(r"""(?<![\w-])type=["']?(?P<type>[^"' >]+)""")
+_SCRIPT = re.compile(
+    r"<script\b(?P<attrs>[^>]*)>(?P<body>.*?)</script\s*>", re.DOTALL | re.IGNORECASE
+)
+_SRC = re.compile(r"(?<![\w-])src\s*=", re.IGNORECASE)
+_TYPE = re.compile(r"""(?<![\w-])type\s*=\s*["']?(?P<type>[^"' >]+)""", re.IGNORECASE)
 # Script types a browser runs, and those the CSP's script-src gates besides.
 _EXECUTABLE = {
     "text/javascript",
@@ -33,16 +36,30 @@ _EXECUTABLE = {
     "speculationrules",
 }
 
-# What loads from another host: src/srcset, CSS url(), and every <link> to an absolute URL but
-# those that only name a page (canonical, alternate, prev, next). A preconnect counts: it opens a
-# connection the CSP does not stop.
-_EXTERNAL = re.compile(r"""(?<![\w-])(?:src|srcset)=["']?(?:https?:)?//|url\(["']?(?:https?:)?//""")
+# What loads from another host: an absolute URL (`https://`, `http://` or `//`) in src, in any
+# candidate of a srcset, in <object data> and <video poster>, in CSS url() (spaces allowed inside)
+# and @import (with or without url()), and every <link> to one but those that only name a page
+# (canonical, alternate, prev, next). A preconnect counts: it opens a connection the CSP does not
+# stop.
+_ABSOLUTE = r"(?:https?:)?//"
+_EXTERNAL = re.compile(
+    rf"""(?<![\w-])(?:src|data|poster)\s*=\s*["']?{_ABSOLUTE}"""
+    rf"""|url\(\s*["']?\s*{_ABSOLUTE}"""
+    rf"""|@import\s+["']\s*{_ABSOLUTE}""",
+    re.IGNORECASE,
+)
+_SRCSET = re.compile(
+    r"""(?<![\w-])(?:image)?srcset\s*=\s*(?:"(?P<dq>[^"]*)"|'(?P<sq>[^']*)'|(?P<bare>[^\s>]+))""",
+    re.IGNORECASE,
+)
+_CANDIDATE = re.compile(rf"(?:^|,)\s*(?P<url>{_ABSOLUTE}[^\s,]*)", re.IGNORECASE)
 _LINK = re.compile(r"<link\b[^>]*>", re.IGNORECASE)
-_LINK_HREF = re.compile(r"""\bhref=["']?(?:https?:)?//""", re.IGNORECASE)
-_LINK_REL = re.compile(r"""\brel=["']?(?P<rel>[^"'>]+)""", re.IGNORECASE)
+_LINK_HREF = re.compile(rf"""\bhref\s*=\s*["']?{_ABSOLUTE}""", re.IGNORECASE)
+_LINK_REL = re.compile(r"""\brel\s*=\s*["']?(?P<rel>[^"'>]+)""", re.IGNORECASE)
 _PAGE_RELS = {"canonical", "alternate", "prev", "next"}
-# An inline event handler (onclick=…) needs 'unsafe-inline' or 'unsafe-hashes'.
-_HANDLER = re.compile(r"<[a-zA-Z][^>]*\son[a-z]+=", re.DOTALL)
+# An inline event handler (onclick=…) needs 'unsafe-inline' or 'unsafe-hashes'; a slash parts
+# attributes as a space does (`<img/onerror=…>`).
+_HANDLER = re.compile(r"<[a-z][^>]*[\s/]on[a-z]+\s*=", re.DOTALL | re.IGNORECASE)
 
 # Cloudflare's limit for a line of `_headers`.
 MAX_LINE = 2000
@@ -85,6 +102,9 @@ def script_hash(body: str) -> str:
 def external(text: str) -> list[str]:
     """What a page or stylesheet loads from another host."""
     found = [match.group(0) for match in _EXTERNAL.finditer(text)]
+    for srcset in _SRCSET.finditer(text):
+        value = srcset["dq"] or srcset["sq"] or srcset["bare"] or ""
+        found += [candidate["url"] for candidate in _CANDIDATE.finditer(value)]
     for link in _LINK.findall(text):
         rel = _LINK_REL.search(link)
         rels = set(rel["rel"].lower().split()) if rel else set()
@@ -128,7 +148,10 @@ def headers(hashes: list[str]) -> str:
 def main(site: Path) -> int:
     hashes: list[str] = []
     problems: list[str] = []
-    for path in sorted(site.rglob("*.html")):
+    pages = sorted(site.rglob("*.html"))
+    if not pages:
+        problems.append(f"{site} holds no HTML page: not a built site")
+    for path in pages:
         html = path.read_text(encoding="utf-8")
         name = path.relative_to(site)
         hashes += [script_hash(body) for body in inline_scripts(html)]

@@ -128,8 +128,8 @@ The scale is defined in `@theme`. Use these steps only:
 | The checkbox, swatches of a legend                       | `rounded-xs`                | `--radius-xs`                 |
 
 `rounded-lg` is the radius of what is small and stands in a row or a grid of its kind (Tobi,
-21.11.2026): a small button (`sm`), a row of a menu, a picker or a list, a small tile (a year
-of the period, a colour, a file, a page of the stream), a day of the calendar; and the surface
+21.11.2026): a small button (`sm`), a row of a menu, a picker or a list, a small tile (a colour,
+a file, a page of the stream), a day of the calendar; and the surface
 such rows stand on: a menu, a popover, a tooltip, the list of a `Select`.
 
 All radii come from `--radius`. `rounded-3xl`, `rounded-4xl` and arbitrary radii are not used, nor
@@ -247,6 +247,12 @@ The primitives live in `src/lib/components/ui` (shadcn-svelte on bits-ui, adapte
 tokens). The app's own components live in `src/lib/components`. Use them as listed here. Before
 building something, look here and in `/dev/components`.
 
+What cannot be used now (`disabled`, also as `data-disabled`, `has-disabled` and the like) is
+greyed with one strength everywhere, half (`opacity-50`): a button, a field, a segment, a chip, a
+day of the calendar, a bar of a period (provisional, 03.12.2026). It is greyed once: where a frame
+greys what it holds as a whole (a `Choice` with its text, a `ChoiceCard`), the box in it does not
+grey again (`disabled:opacity-100` takes its own greying back), never half of half.
+
 ### Buttons
 
 `Button` (`ui/button`). Buttons are rectangles with rounded corners (`rounded-xl`), like inputs.
@@ -326,9 +332,10 @@ divider.
   (Tobi, 28.10.2026). Admins can create from the search (`CreateOffer`).
 - **`SearchField`**: every search input, in pickers, lists and pages alike; no other `type="search"`.
   The header search and the document search are `SearchField`s inside a form, with their end (the
-  key `/`, the × that clears) in the snippet `end`. As high as every field (`FIELD_HEIGHT`, also in
-  the header, which stays 64 px); `size="sm"` (36 px) only in the narrow filter panel (Tobi,
-  09.11.2026). The buttons beside it keep their 40 px and stand centred, as beside every field.
+  key `/` as a `KeyHint`, the × that clears) in the snippet `end`. As high as every field
+  (`FIELD_HEIGHT`, also in the header, which stays 64 px); `size="sm"` (36 px) only in the narrow
+  filter panel (Tobi, 09.11.2026). The buttons beside it keep their 40 px and stand centred, as
+  beside every field.
 - **Dates:** `DateInput` (the bits-ui date picker: day, month and year to type, a calendar
   beside them), in the UI language; its value is the API's day (`2026-10-26`). With
   `granularity="minute"` hour and minute follow, in the UI language too, and its value is the
@@ -365,6 +372,9 @@ divider.
   the answer is and does beside it (the kind of a new tag, the types a field applies to, where a
   document goes, the contact an identifier of the facts goes to). `rounded-xl`, `p-3`; chosen,
   `border-primary` and `bg-panel`, a border, no ring (Tobi, 09.11.2026). A lone radio (`ChoiceBox type="radio"`) stands only in it.
+  One that cannot be chosen, by its `disabled` or a disabled fieldset around it (a `FilingBox`
+  that cannot be edited), greys whole (see [Components](#components)) and shows neither a hand
+  nor a hover (Tobi, 04.12.2026).
 - **`Switch`**: a setting that stays on or off (a rule active, a webhook active, a field set by
   hand only). Outside a form it takes effect at once; in a dialog or form it takes effect with
   its save and stands as a switch row ("Fields"). A switch is never shown together with a badge
@@ -402,7 +412,8 @@ a card on a phone (Tobi, 02.12.2026). A count that is no state (the facts
 of a document) is a text link, not a pill in a lane's tone. All chips
 are pills, topics included. The field a chip stands in names its kind. `TagChips`, `GroupChips`,
 `FacetChips` and `ChipInput` render `Chip` or `TagChip`; a chip of a contact carries its
-`ContactAvatar` (`xs`) in the place of the icon (the filter bar). A filter's value (`FacetChips`) is a toggle (`pressed`):
+`ContactAvatar` (`xs`) in the place of the icon (the filter bar). A chosen value of the filters is
+one `ChosenFilterChip`, in the rows of the filter bar and above the list alike. A filter's value (`FacetChips`) is a toggle (`pressed`):
 a plain one a `Chip`, a tag, topic or group a `TagChip` in its colour, chosen with a 2 px ring of
 `primary` around it (its colour stays readable) and a bolder name; 24 px (`sm`) on a desktop,
 32 px (`md`) with a finger's 44 px on a phone, the rows `gap-y-3` apart (Tobi, 09.11.2026). One
@@ -532,7 +543,8 @@ Two components that **look different on purpose**:
   with a fade at the cut edge. Counts and dots sit beside the label; a dot is `AlertDot` (8 px,
   red or yellow), always with its words for a screen reader.
 - **`Segmented`**: a choice of how to show something (pages, grid/list/stream, text/pages,
-  form/facts, the period of the automation, language and appearance in the phone's sheet, the grouping of a lens; the
+  form/facts, the period of the automation, which decisions the system page counts ("Entschieden"),
+  language and appearance in the phone's sheet, the grouping of a lens; the
   parts of a long dialog under its title: a contact's, an account's), which
   part of a list shows (the open identifiers by source, the identifiers at contacts by source, the tags by kind, the jobs by state, the
   deliveries by outcome; with counts), and in a form a choice among two or
@@ -1005,25 +1017,42 @@ beside the list, under the lenses, one card (`FilterPanel`); below the desktop t
 filters' sheet.
 
 - **A search over every value** first (`FilterSearch`, a `SearchField`, `sm` beside the list, the
-  key hint "F" at its end): years, contact groups, contacts, type groups, types, topics, tags,
+  `KeyHint` "F" at its end): years, contact groups, contacts, type groups, types, topics, tags,
   spaces, fields. While words stand, its matches stand in place of the rest, under the name of
   their kind, each in its form (a group, topic or tag its chip, a contact with its
   `ContactAvatar` and first group, a type with its `TypeAvatar`, a year, space or field with its
   icon on `bg-panel`), its count or a check where it is chosen. The matched letters are marked
   with their text colour as ground (`bg-current/18`) and `font-semibold`, so that they show on
   every chip (Tobi, 01.12.2026). A combobox: the arrows move the mark, Enter takes the marked
-  match (the first at first), a match taken toggles its value and empties the field, Escape
-  empties it. The key F (not while one types) goes into it, and opens the collapsed bar first;
-  "Kein Filter passt zu „…“." where nothing matches.
+  match (the first at first), a match taken toggles its value and empties the field, the focus
+  back in it (not under a finger, `pointer: coarse`: the keyboard of the screen would cover what
+  the tap changed), Escape empties it. The key F (not while one types) goes into it, and opens
+  the collapsed bar first; "Kein Filter passt zu „…“." where nothing matches, as a status below
+  the list (`role="status"`); the check of a chosen match is read as a word.
 - **Period** then: its name, and what is chosen as a removable chip, else "Alle Jahre"; under
   it the choice of the period (`PeriodFacet`): the quick picks as toggle chips in one row of
-  three, then a bar for every year from the oldest with documents to this one, as high as its
-  share (`bg-primary/40`, the chosen ones `bg-primary`, a year without documents a line). A tap
-  chooses the year, a tap on a second year the years from the one to the other ("2017 bis
-  2026"), a tap on the chosen year lets it go; the keyboard reaches one bar and steps with the
-  arrows. Below the axis its first, middle and last year. A chosen year shows its months as
-  bars; under all "Ohne Dokumentdatum: N". On a phone two handles (`slider`, 44 px, arrows and
-  Home/End) choose the years; at both ends every year counts, the undated ones too.
+  three, then a bar for every year from the oldest with documents in the archive to this one,
+  whatever else is chosen, so that the bars stay where they stand (the page asks the facets
+  without a filter for it), each as high as its share of the choice (`bg-primary/40`, the
+  chosen ones `bg-primary`, a year without documents in the choice a line). Where five years
+  or more without documents lie between two years of the archive, the axis begins after the
+  last such gap, and every year before it stands in one bar "Früher" before the axis, a small
+  gap apart so that it does not read as a year, as high as the documents of its years in the
+  choice, its name and count as for a year ("Früher, 1950 bis 2009: 3"; Tobi, 04.12.2026: one
+  document of a far year made a thin bar of every year since). A tap chooses the year, a tap on
+  a second year the years from the one to the other ("2017 bis 2026"), a tap on the chosen year
+  lets it go; a tap on "Früher" chooses its years ("1950 bis 2009"), a second lets them go.
+  "Früher" stands chosen while the chosen years reach into its years (an old address too), and
+  a tap on a year then chooses that year alone. The keyboard reaches one bar and steps with the
+  arrows, "Früher" first. Below the axis its first and last year, from nine years on also the
+  middle one under its bar (on a shorter axis the ends let one count); under the bar "Früher"
+  the word "Früher", on a desktop and on a phone, before the first year, which moves on where
+  the word is wider than that bar and the gap after it, so that the two never touch (Tobi,
+  04.12.2026: a phone shows no tooltip, and the small bar stood there without a name); a year's
+  name and count as its tooltip. A chosen year shows its months as bars; under all "Ohne
+  Dokumentdatum: N". On a phone two handles (`slider`, 44 px, arrows and Home/End) choose the
+  years, "Früher" among them (a start on it from the oldest year, an end on it up to the year
+  before the axis); at both ends every year counts, the undated ones too.
 - **A row for each kind** there is something of, divided by lines: Kontakt (groups and
   contacts), Dokumenttyp (groups and types), Thema, Tags, Weitere (spaces, a field with a value
   or with its value in a period, facts). The name (`text-sm font-medium`, one width so that the values line up), what is chosen
@@ -1038,6 +1067,8 @@ filters' sheet.
   count, and behind the row a bar (`bg-secondary`) as long as its share; most first, in two
   columns from `sm`; those without documents in the choice folded at the end (`FoldedGroup`).
   Topics and tags as `FacetChips`; the rest: spaces, field (`Select`), facts (`FactFilter`).
+  The chips stand most first as the counts were when the dialog opened, and keep their places
+  while it is open: a choice changes the counts, never the order (provisional, 03.12.2026).
   A date or period field chosen there takes under it the period its value lies in ("Wert von
   Bezugszeitraum im Zeitraum", a `PeriodInput`: from, to or both, or as written, `2026-Q3`);
   its chip then names the field and the period ("Bezugszeitraum: September 2026") (Tobi,
@@ -1050,10 +1081,12 @@ filters' sheet.
   off; a tap chooses the value, which then stands in its row. A contact's chip carries its
   `ContactAvatar` (`xs`) in the place of the icon, a type's its icon.
 - **The foot:** how many documents the filters leave of all ("123 von 12.345 Dokumenten";
-  unfiltered "Dokumente: 12.345") and "Zurücksetzen" (`ghost`, disabled while nothing is chosen).
+  unfiltered "Dokumente: 12.345"; none while searching by words, as in the dialog) and
+  "Zurücksetzen" (`ghost`, disabled while nothing is chosen).
   The sheet of a phone has its own foot instead.
 - The chips above the list show what is chosen only where the bar does not stand beside it
-  (collapsed, below the desktop); a selection's chip always.
+  (collapsed, below the desktop), each as in its row (`ChosenFilterChip`: a contact with its
+  `ContactAvatar`, a type with its icon); a selection's chip always.
 
 ### Lenses
 
@@ -1141,7 +1174,13 @@ Profil · Anmeldung · Benachrichtigungen · API-Tokens · Kennungen bei Kontakt
 linking an account came back with an error the sign-in), the last with its count.
 
 - **Profil:** display name, other names, birth date, e-mail, own identifiers.
-- **Anmeldung:** password, second factor, single sign-on, sessions.
+- **Anmeldung:** password, second factor, single sign-on, sessions. Setting up the second factor
+  ("Einrichten") and linking an account for single sign-on ("Konto verknüpfen") first ask for the
+  current password in a `PasswordDialog`: a `FormDialog` with the one field "Aktuelles Passwort",
+  why as its description (who only holds the session takes no such step), the step's name on its
+  button. The API's answer shows under the field; the password goes once the dialog closes, after
+  the step as after "Abbrechen", and the next time the field is empty. So does a code the second
+  factor asks for.
 - **Benachrichtigungen:** this device, when, the locked screen, the devices ([App](#app)).
 - **API-Tokens:** on iPhone, iPad and Mac first the shortcut ([App](#app)), then the tokens.
   A token's row: its name opens its dialog (the row's `after:absolute` link), below it last use
@@ -1262,6 +1301,16 @@ While a newer Lekto is out (`GET /version`, `update_available`), an admin sees a
 was published and when Lekto last looked, and "Release Notes" (`outline`, `sm`, `ExternalLink`)
 that opens the release's page in a new tab. It cannot be closed: it goes once the new version
 runs. Other users see nothing of it (Tobi, 19.11.2026, after a mock).
+
+The tabs Automatisierung and Klassifikator count every decision, or only those made in Lekto
+or only those over an API token, to tell a person from an agent (Tobi, 02.12.2026): the choice
+"Entschieden" (`DecidedViaChoice`), its label in `text-meta` `muted-foreground` before a
+`Segmented` (`sm`) Alle · In Lekto · Über Token. In Automatisierung it stands in the bar above the
+numbers beside the channels and the period and counts for all of them; in Klassifikator it stands
+under the title of the hit rates per signal and counts for those alone. Each tab opens with
+"Alle"; the choice is not kept in the address. Where the numbers of a choice fail to load,
+Automatisierung says so above those it read before ("States"); Klassifikator goes back to the
+choice whose hit rates it shows, with a toast.
 
 ### Processing tab
 
@@ -1613,7 +1662,13 @@ worker, and Lekto works as a website.
   PDF, images, mails, what "Hochladen" takes). The worker keeps the shared files under a random
   id, at most an hour, and at most 50 files and 500 MB of all shares on the device: a new share
   takes what fits and pushes out the oldest (any website can post to the share target, also
-  again and again). The page `/share` uploads nothing by itself, since any website can post
+  again and again). What does not fit is never left out in silence (provisional, 03.12.2026): a
+  file too large for what is left is skipped and a smaller one after it still taken; the worker
+  names how many it left out in the address of the page (`left=n`, a count that names no file),
+  and `/share` says so above the files in an `Alert` `warning`, with the limits and that they can
+  be shared again once these are uploaded ("3 geteilte Dateien wurden ausgelassen: …"). Where
+  none fitted, its empty note says that each is too large, not to share them again. The page
+  `/share` uploads nothing by itself, since any website can post
   files to the share target: it lists the files (name, size) in a card and asks, "Verwerfen"
   (`ghost`) then "Hochladen" (`default`). "Hochladen" hands them to the upload (into the personal
   space, as "Hochladen" does) and goes on to the inbox, which shows what came of them;
@@ -1722,9 +1777,9 @@ worker, and Lekto works as a website.
   - The months of a year in the period filter (`PeriodFacet`): twelve bars in one row, 26 px wide
     on a phone and 20 px wider, 48 px tall. One row shows the year at a glance; two rows of six
     would be a finger wide and lose that.
-  - The years of the period filter on a desktop (`PeriodFacet`): a bar each, 44 px tall, as narrow
-    as the archive's years leave them, so that the whole archive stands in one row. A phone has
-    no bar to tap: two handles of 44 px under the bars choose the years.
+  - The years of the period filter on a desktop (`PeriodFacet`): a bar each (and "Früher"), 44 px
+    tall, as narrow as the archive's years leave them, so that the whole archive stands in one
+    row. A phone has no bar to tap: two handles of 44 px under the bars choose the years.
 
 ## Accessibility baseline
 
@@ -1868,20 +1923,20 @@ it off ("von John über Token „Claude“"). Guard: `src/lib/via-token.test.ts`
 
 Allowed outside the token rules, each for a stated reason:
 
-| Where                                                                                                                                                                                                                                        | What                                                 | Why                                                                                                                                                                                           |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PageViewer`, `DocumentThumb`, `CodeThumb`, `ContactAvatar`, `TotpCard`                                                                                                                                                                      | `bg-white`                                           | Paper, logos and the QR code are drawn for white                                                                                                                                              |
-| Overlays of `ui/dialog`, `ui/alert-dialog`, `ui/sheet`                                                                                                                                                                                       | `bg-black/*`                                         | The dimmed page behind a dialog, as shadcn draws it                                                                                                                                           |
-| The sign-in page, the error page                                                                                                                                                                                                             | a font size beyond the scale                         | The wordmark scales with its font size                                                                                                                                                        |
-| The sign-in page                                                                                                                                                                                                                             | taller fields                                        | Alone on the page; the code to type in large digits                                                                                                                                           |
-| `DocumentFiles`                                                                                                                                                                                                                              | `hsl()` from data                                    | The fingerprint colour comes from the file's hash                                                                                                                                             |
-| `ColorPicker`, `lib/colors.ts`, `lib/theme-color.ts`                                                                                                                                                                                         | a colour as a value                                  | A tag's own colour is data: the picker starts at one, and its contrast is computed against the themes' grounds; the browser's bars take no token (`tests/app.test.ts` holds them to `--card`) |
-| `PageViewer`, `PageImages`, `CodeThumb`, `ProcessingBand`, `ProcessingGraph`, `StepDetails`, `DocumentFiles`, `PeriodFacet`, `FilterValues`, `FilterSearch`, `StreamView`, `AutomationTab`, `ClassifierTab`, `SearchTab`, the documents page | `style=` and `style:` with computed sizes and places | They come from data (zoom, durations, bars, columns) or are measured (the sticky bars of the list)                                                                                            |
-| `ColorPicker`, `TagsPanel`, `TagPickerList`, `DocumentFiles`, the documents page                                                                                                                                                             | `style=` that sets a custom property                 | A value from data that a class reads (`--depth`, `--steps`, `--chip-bg` from a token)                                                                                                         |
-| `lib/templates/codemirror.ts`                                                                                                                                                                                                                | its own theme                                        | The editor sits in a shadow root that the page's styles do not reach                                                                                                                          |
-| `.lc-tooltip-*` in `app.css`                                                                                                                                                                                                                 | LayerChart override                                  | The library's tooltip ground is otherwise transparent                                                                                                                                         |
-| `ui/*`                                                                                                                                                                                                                                       | shadcn internals (`data-[…]` variants)               | Primitives; their look follows this document                                                                                                                                                  |
-| `SelectionBar`                                                                                                                                                                                                                               | `Card size="flush"` with side padding                | Their rows or buttons pad themselves top and bottom; only the sides are the frame's                                                                                                           |
+| Where                                                                                                                                                                                                                        | What                                                 | Why                                                                                                                                                                                           |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PageViewer`, `DocumentThumb`, `CodeThumb`, `ContactAvatar`, `TotpCard`                                                                                                                                                      | `bg-white`                                           | Paper, logos and the QR code are drawn for white                                                                                                                                              |
+| Overlays of `ui/dialog`, `ui/alert-dialog`, `ui/sheet`                                                                                                                                                                       | `bg-black/*`                                         | The dimmed page behind a dialog, as shadcn draws it                                                                                                                                           |
+| The sign-in page, the error page                                                                                                                                                                                             | a font size beyond the scale                         | The wordmark scales with its font size                                                                                                                                                        |
+| The sign-in page                                                                                                                                                                                                             | taller fields                                        | Alone on the page; the code to type in large digits                                                                                                                                           |
+| `DocumentFiles`                                                                                                                                                                                                              | `hsl()` from data                                    | The fingerprint colour comes from the file's hash                                                                                                                                             |
+| `ColorPicker`, `lib/colors.ts`, `lib/theme-color.ts`                                                                                                                                                                         | a colour as a value                                  | A tag's own colour is data: the picker starts at one, and its contrast is computed against the themes' grounds; the browser's bars take no token (`tests/app.test.ts` holds them to `--card`) |
+| `PageViewer`, `PageImages`, `CodeThumb`, `ProcessingBand`, `ProcessingGraph`, `StepDetails`, `DocumentFiles`, `PeriodFacet`, `FilterValues`, `StreamView`, `AutomationTab`, `ClassifierTab`, `SearchTab`, the documents page | `style=` and `style:` with computed sizes and places | They come from data (zoom, durations, bars, columns) or are measured (the sticky bars of the list)                                                                                            |
+| `ColorPicker`, `TagsPanel`, `TagPickerList`, `DocumentFiles`, the documents page                                                                                                                                             | `style=` that sets a custom property                 | A value from data that a class reads (`--depth`, `--steps`, `--chip-bg` from a token)                                                                                                         |
+| `lib/templates/codemirror.ts`                                                                                                                                                                                                | its own theme                                        | The editor sits in a shadow root that the page's styles do not reach                                                                                                                          |
+| `.lc-tooltip-*` in `app.css`                                                                                                                                                                                                 | LayerChart override                                  | The library's tooltip ground is otherwise transparent                                                                                                                                         |
+| `ui/*`                                                                                                                                                                                                                       | shadcn internals (`data-[…]` variants)               | Primitives; their look follows this document                                                                                                                                                  |
+| `SelectionBar`                                                                                                                                                                                                               | `Card size="flush"` with side padding                | Their rows or buttons pad themselves top and bottom; only the sides are the frame's                                                                                                           |
 
 A new exception needs a row here and, where a guard test would refuse it, its entry in
 `tests/design-system.test.ts` (`EXCEPTIONS`). The theme of CodeMirror and the override of
@@ -1922,8 +1977,9 @@ LayerChart stand here without one: no rule reaches into a shadow root or `app.cs
     below the header at its offsets ("Sticky heads"); every page frame
     `flex flex-col gap-6`, the document page `gap-4` ("Spacing and layout");
     a pair of arrows back and forth only as `Stepper`, `Pagination` or in `DateInput`
-    ("Stepper"); the jobs first on the page "System", the maintenance a dialog of theirs for
-    admins, no tab ("System page");
+    ("Stepper"); what is disabled greyed only at `opacity-50`, by a variant as by a condition on
+    `disabled` ("Components"); the jobs first on the page "System", the maintenance a dialog of
+    theirs for admins, no tab ("System page");
   - `src/lib/tips.test.ts`: one box of help at a time, the next without delay; a tooltip opens on
     a focus Tab brought, not on one handed back;
   - `src/lib/via-token.test.ts`: every file that has a person's API token (`via_token`, a

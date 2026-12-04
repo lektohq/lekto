@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
 	byLetter,
 	flipped,
+	markedWords,
 	matchesAllWords,
 	matchesWords,
 	searchWords,
-	toggled
+	toggled,
+	withMade
 } from './picking.ts';
 
 describe('toggled', () => {
@@ -25,6 +27,19 @@ describe('flipped', () => {
 	it('takes a value out when it is in, else adds it', () => {
 		expect(flipped(['a', 'b'], 'a')).toEqual(['b']);
 		expect(flipped(['b'], 'a')).toEqual(['b', 'a']);
+	});
+});
+
+describe('withMade', () => {
+	it('adds what was made after the options until they hold it themselves', () => {
+		const options = [{ value: 'c1', label: 'Muster Bank' }];
+		const made = [
+			{ value: 'c2', label: 'Muster Straßenbau' },
+			{ value: 'c1', label: 'Muster Bank' }
+		];
+		expect(withMade(options, made)).toEqual([options[0], made[0]]);
+		expect(withMade([...options, made[0]], made)).toEqual([options[0], made[0]]);
+		expect(withMade(options, [])).toEqual(options);
 	});
 });
 
@@ -52,6 +67,31 @@ describe('searchWords and matchesWords', () => {
 		expect(matchesAllWords('doe bäck', ['Muster Bäckerei', null, 'Jane Doe'])).toBe(true);
 		expect(matchesAllWords('doe süd', ['Muster Bäckerei', 'Jane Doe'])).toBe(false);
 		expect(matchesAllWords('  ', ['anything'])).toBe(true);
+	});
+});
+
+describe('markedWords (WF-06)', () => {
+	const marks = (text: string, query: string) =>
+		markedWords(text, searchWords(query))
+			.filter((part) => part.marked)
+			.map((part) => part.text);
+
+	it('marks each word where it stands, as it is written', () => {
+		expect(marks('Muster Bäckerei', 'bäckerei muster')).toEqual(['Muster', 'Bäckerei']);
+		expect(markedWords('Muster Bank', 'bank')).toEqual([
+			{ text: 'Muster ', marked: false },
+			{ text: 'Bank', marked: true }
+		]);
+		// Two words that meet are one mark.
+		expect(marks('Nordsee', 'nord see')).toEqual(['Nordsee']);
+		expect(markedWords('Süd', '')).toEqual([{ text: 'Süd', marked: false }]);
+	});
+
+	it('moves no mark for a letter whose lower case is longer', () => {
+		// "İ" is two letters in lower case: a mark taken from the lower case slid one along.
+		expect('İ'.toLocaleLowerCase()).toHaveLength(2);
+		expect(marks('İstanbul Muster', 'stanbul')).toEqual(['stanbul']);
+		expect(marks('İstanbul Muster', 'muster')).toEqual(['Muster']);
 	});
 });
 

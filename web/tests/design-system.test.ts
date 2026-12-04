@@ -41,7 +41,6 @@ const EXCEPTIONS = {
 	// and a value from data that a class reads as a custom property (`--depth`, `--steps`).
 	inlineStyle: new Set([
 		'/src/lib/components/ColorPicker.svelte',
-		'/src/lib/components/FilterSearch.svelte',
 		'/src/lib/components/FilterValues.svelte',
 		'/src/lib/components/PageViewer.svelte',
 		'/src/lib/components/PeriodFacet.svelte',
@@ -958,8 +957,18 @@ describe('the design system (web/DESIGN.md)', () => {
 				.filter(([path, source]) => path !== '/src/lib/i18n.ts' && own.test(source))
 				.map(([path]) => path)
 		).toEqual([]);
-		// The texts of the filing name people: no list of them joined by hand.
-		expect(scripts['/src/lib/filing.ts']).not.toMatch(/\.join\(', '\)/);
+		// The texts of the filing name people, those of the filters values and groups: no list of
+		// them joined by hand.
+		const listing =
+			/\/(?:filing|filters|filter-[\w-]+|suggestions|period-label)\.ts$|\/(?:Filter\w+|ActiveFilters|ChosenFilterChip|PeriodFacet)\.svelte$/;
+		const named = [...Object.entries(sources), ...Object.entries(scripts)].filter(([path]) =>
+			listing.test(path)
+		);
+		expect(named.map(([path]) => path)).toContain('/src/lib/components/FilterPanel.svelte');
+		expect(named.map(([path]) => path)).toContain('/src/lib/filing.ts');
+		expect(
+			named.filter(([, source]) => /\.join\(', '\)/.test(source)).map(([path]) => path)
+		).toEqual([]);
 	});
 
 	it('shows in the living style guide every component DESIGN.md names', () => {
@@ -1200,11 +1209,58 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
+	it('greys what is disabled at one strength, half (WR-14, NB-04)', () => {
+		// DESIGN.md, "Components": `disabled:`, `data-disabled:`, `has-disabled:` and the like
+		// dim to `opacity-50` only, in the primitives as in the app's components; `opacity-100`
+		// takes a box's own greying back where its frame greys it whole (`Choice`, `ChoiceCard`).
+		const greyed = /disabled[^\s'"`:]*:opacity-([^\s'"`]+)/g;
+		// So does a class that a condition on being disabled adds, not only a variant:
+		// `disabled && '… opacity-50'`, `isDisabled ? '… opacity-50' : …`,
+		// `class:opacity-50={disabled}`. Not `!disabled`, nor a condition by another name, of
+		// which no pattern can tell whether it means disabled.
+		const condition = /(?<![!\w.$])[\w.$]*disabled\w*\s*(?:&&|\?)\s*(['"`])((?:(?!\1).)*)\1/gis;
+		const plain = /(?:^|\s)opacity-([^\s'"`]+)/g;
+		const directive = /class:opacity-([^\s=]+)=\{\s*[\w.$]*disabled\w*\s*\}/gi;
+		expect(
+			[...Object.entries(sources), ...Object.entries(scripts)].flatMap(([path, source]) => [
+				...[...source.matchAll(greyed)]
+					.filter(([, strength]) => strength !== '50' && strength !== '100')
+					.map(([found]) => `${path}: ${found}`),
+				...[...source.matchAll(condition)].flatMap(([found, , classes]) =>
+					[...classes.matchAll(plain)]
+						.filter(([, strength]) => strength !== '50')
+						.map(() => `${path}: ${found}`)
+				),
+				...[...source.matchAll(directive)]
+					.filter(([, strength]) => strength !== '50')
+					.map(([found]) => `${path}: ${found}`)
+			])
+		).toEqual([]);
+	});
+
 	it('draws the bar of an editor on a phone once', () => {
 		// "Abbrechen", the title, the submit (DESIGN.md, "Dialogs, sheets, editors").
 		expect(
 			offenders((source, path) =>
 				path.endsWith('/PhoneEditorBar.svelte') ? null : line(source, /grid-cols-\[1fr_auto_1fr\]/)
+			)
+		).toEqual([]);
+	});
+
+	it('draws a chip of a tag and an eyebrow only through their components', () => {
+		// "Chips": a tag, topic or group is a `TagChip`, which alone reads `chipLook()` (a search
+		// marks its letters in the name through the chip's `name`); "Typography": the small label
+		// in capitals above a group is an `Eyebrow`.
+		expect(
+			offenders((source, path) =>
+				path.endsWith('/TagChip.svelte') ? null : line(source, /\bchipLook\(/)
+			)
+		).toEqual([]);
+		expect(
+			offenders((source, path) =>
+				path.endsWith('/Eyebrow.svelte')
+					? null
+					: line(source, /\btracking-wide\b.*\buppercase\b|\buppercase\b.*\btracking-wide\b/)
 			)
 		).toEqual([]);
 	});
@@ -1257,7 +1313,6 @@ describe('the design system (web/DESIGN.md)', () => {
 		// at `DateInput` and `PeriodInput`), so that who lands on the field hears it. Not yet
 		// where the error stands at a row of a rule or is the form's own. This list may only shrink.
 		const NOT_YET = new Set([
-			'/src/lib/components/CodeDialog.svelte',
 			'/src/lib/components/ColorPicker.svelte',
 			'/src/lib/components/SearchSelect.svelte',
 			'/src/lib/components/SpaceDialog.svelte',

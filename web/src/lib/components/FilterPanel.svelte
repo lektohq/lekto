@@ -2,6 +2,7 @@
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import type { components } from '#lib/api/schema.ts';
 	import Chip from '#lib/components/Chip.svelte';
+	import ChosenFilterChip from '#lib/components/ChosenFilterChip.svelte';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
 	import FacetChips, { type ChipItem } from '#lib/components/FacetChips.svelte';
 	import FactFilter from '#lib/components/FactFilter.svelte';
@@ -16,17 +17,27 @@
 	import TypeIcon from '#lib/components/TypeIcon.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
-	import { filterChips, type FilterChip, type FilterKind } from '#lib/filter-chips.ts';
-	import { fieldValues, isFiltered, NO_FILTERS, type Filters } from '#lib/filters.ts';
-	import { formatNumber } from '#lib/i18n.ts';
-	import { spaceLabel, type Lookup, type TagScope } from '#lib/masterdata.svelte.ts';
+	import { filterChips } from '#lib/filter-chips.ts';
+	import { valuesByKind, type KindValue } from '#lib/filter-values.ts';
+	import { suggestionsOf } from '#lib/suggestions.ts';
+	import {
+		cleared,
+		fieldValues,
+		FILTER_ROWS,
+		isFiltered,
+		NO_FILTERS,
+		withField,
+		type FilterKind,
+		type Filters
+	} from '#lib/filters.ts';
+	import { formatList, formatNumber } from '#lib/i18n.ts';
+	import type { Lookup, Tag } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
-	import { below, ofScope, pathLabel } from '#lib/tags.ts';
+	import { below, pathLabel } from '#lib/tags.ts';
 
 	type Facets = components['schemas']['DocumentFacetsOut'];
-	type ValueCount = components['schemas']['ValueCount'];
 	type Kind = Exclude<FilterKind, 'period'>;
 
 	// The filters of the documents (web/DESIGN.md, "Filter bar"), beside the list (or in a sheet
@@ -43,6 +54,7 @@
 		onchange,
 		shown = null,
 		total = null,
+		archive = [],
 		footer = true
 	}: {
 		filters: Filters;
@@ -54,6 +66,8 @@
 		shown?: number | null;
 		/** How many documents there are; null while unknown. */
 		total?: number | null;
+		/** The years of the whole archive with documents, which the axis of the period spans. */
+		archive?: readonly number[];
 		/** The count and the reset at the foot; a phone's sheet has its own. */
 		footer?: boolean;
 	} = $props();
@@ -61,6 +75,12 @@
 	const id = $props.id();
 	// The words of the search over every value; while they stand, its matches replace the rows.
 	let query = $state('');
+	let search = $state<FilterSearch | null>(null);
+
+	/** The focus into the search over every value (the key F, once the page opened the bar). */
+	export function focusSearch() {
+		search?.focus();
+	}
 	// Counts only where they are known: not while searching, not without facets.
 	const counting = $derived(showCounts && facets !== null);
 	const size = $derived(phone.current ? 'md' : 'sm');
@@ -69,91 +89,74 @@
 		onchange({ ...filters, ...patch });
 	}
 
-	function counts(list: readonly ValueCount[] | undefined): Map<string, number> {
-		return new Map((list ?? []).flatMap((entry) => (entry.id ? [[entry.id, entry.count]] : [])));
-	}
-	const byCount = <T extends { count: number | null; label: string }>(a: T, b: T) =>
-		(b.count ?? 0) - (a.count ?? 0) || a.label.localeCompare(b.label);
+	// The values of each kind, counted from the facets of the choice, most first: for the rows,
+	// the dialogs and the search.
+	const byKind = $derived(valuesByKind(lookup, facets, counting, filters, session.user?.id));
+	const tagById = $derived(byKind.tagById);
+	/** The names of groups as a list: those a value is in, or those of which one must match
+	 * (`disjunction`: "Versorger oder Wasser"). */
+	const groupNames = (ids: readonly string[], type?: Intl.ListFormatType) =>
+		formatList(
+			ids.map((tagId) => tagById.get(tagId)?.name ?? tagId),
+			type
+		);
 
-	const tagById = $derived(new Map(lookup.tags.map((tag) => [tag.id, tag])));
-	const groupNames = (ids: readonly string[]) =>
-		ids.map((tagId) => tagById.get(tagId)?.name ?? tagId).join(', ');
-
-	/** The tags of `scope` as their chips (colour, icon), most first: every one but a closed tag
-	 * (one chosen stays to take off), so that nothing moves; one without documents in the
-	 * choice greyed (web/DESIGN.md, "Steady layout"). */
-	function chips(
-		scope: TagScope,
-		counted: Map<string, number>,
-		chosen: readonly string[]
-	): ChipItem[] {
-		return ofScope(lookup.tags, scope)
-			.filter((tag) => !tag.closed || chosen.includes(tag.id))
-			.map((tag) => {
-				const count = counting ? (counted.get(tag.id) ?? 0) : null;
-				return {
-					id: tag.id,
-					label: tag.name,
-					title: pathLabel(tag),
-					count,
-					color: tag.color,
-					icon: tag.icon,
-					disabled: count === 0 && !chosen.includes(tag.id)
-				};
-			})
-			.toSorted((a, b) => (counting ? byCount(a, b) : 0));
+	/** Tags as their chips (colour, icon): every one but a closed tag (one chosen stays to take
+	 * off), so that nothing moves; one without documents in the choice greyed (web/DESIGN.md,
+	 * "Steady layout"). */
+	function chips(list: readonly KindValue<Tag>[], chosen: readonly string[]): ChipItem[] {
+		return list.map(({ id, label, count, value: tag }) => ({
+			id,
+			label,
+			title: pathLabel(tag),
+			count,
+			color: tag.color,
+			icon: tag.icon,
+			disabled: count === 0 && !chosen.includes(id)
+		}));
 	}
 
 	/** The contacts or types of the chosen groups (and those below them), or all of them. */
-	function values<T extends { id: string; name: string; group_ids: string[] }>(
-		entries: readonly T[],
-		counted: Map<string, number>,
-		groups: readonly string[],
+	function inGroups<T extends { group_ids: string[] }>(
+		list: readonly KindValue<T>[],
+		groups: readonly string[]
+	): KindValue<T>[] {
+		if (groups.length === 0) return [...list];
+		const within = new Set(groups.flatMap((tagId) => [tagId, ...below(lookup.tags, tagId)]));
+		return list.filter(({ value }) => value.group_ids.some((tagId) => within.has(tagId)));
+	}
+	/** Contacts or types as the rows of their dialog; their groups below, unless a group is
+	 * chosen. */
+	function valueRows<T extends { group_ids: string[] }>(
+		list: readonly KindValue<T>[],
+		grouped: boolean,
 		avatar: (entry: T) => FilterValue['avatar']
 	): FilterValue[] {
-		const within =
-			groups.length > 0
-				? new Set(groups.flatMap((tagId) => [tagId, ...below(lookup.tags, tagId)]))
-				: null;
-		return entries
-			.filter((entry) => within === null || entry.group_ids.some((tagId) => within.has(tagId)))
-			.map((entry) => ({
-				id: entry.id,
-				label: entry.name,
-				count: counting ? (counted.get(entry.id) ?? 0) : null,
-				avatar: avatar(entry),
-				hint: within === null ? groupNames(entry.group_ids) : undefined
-			}));
+		return list.map(({ id, label, count, value }) => ({
+			id,
+			label,
+			count,
+			avatar: avatar(value),
+			hint: grouped ? undefined : groupNames(value.group_ids)
+		}));
 	}
 
-	const contactGroups = $derived(
-		chips('contact', counts(facets?.contact_groups), filters.contactGroups)
-	);
-	const typeGroups = $derived(
-		chips('document_type', counts(facets?.document_type_groups), filters.typeGroups)
-	);
-	const topics = $derived(chips('topic', counts(facets?.topics), filters.topics));
-	const tags = $derived(chips('document', counts(facets?.tags), filters.tags));
+	const contactGroups = $derived(chips(byKind.contactGroups, filters.contactGroups));
+	const typeGroups = $derived(chips(byKind.typeGroups, filters.typeGroups));
+	const topics = $derived(chips(byKind.topics, filters.topics));
+	const tags = $derived(chips(byKind.tags, filters.tags));
+	const contactValues = $derived(inGroups(byKind.contacts, filters.contactGroups));
+	const typeValues = $derived(inGroups(byKind.types, filters.typeGroups));
 	const contacts = $derived(
-		values(lookup.contacts, counts(facets?.contacts), filters.contactGroups, (contact) => ({
-			contact
-		}))
+		valueRows(contactValues, filters.contactGroups.length > 0, (contact) => ({ contact }))
 	);
 	const types = $derived(
-		values(lookup.documentTypes, counts(facets?.document_types), filters.typeGroups, (type) => ({
-			icon: type.icon ?? null
-		}))
+		valueRows(typeValues, filters.typeGroups.length > 0, (type) => ({ icon: type.icon ?? null }))
 	);
-	const spaces = $derived(
-		lookup.spaces.map((space) => ({
-			id: space.id,
-			label: spaceLabel(space, lookup.users, session.user?.id),
-			count: null
-		}))
-	);
+	const spaces = $derived(byKind.spaces.map(({ id, label }) => ({ id, label, count: null })));
 	const fields = $derived([
 		{ value: '', label: m.filter_field() },
-		...lookup.fields.map((field) => ({ value: field.id, label: field.name }))
+		...byKind.fields.map((field) => ({ value: field.id, label: field.label }))
 	]);
 
 	// A date or period field: the filter takes a period its value lies in (`field_from`,
@@ -176,138 +179,113 @@
 		tags: m.facet_tags,
 		more: m.facet_further
 	};
-	const CLEARED: Record<Kind, Partial<Filters>> = {
-		contact: { contacts: [], contactGroups: [] },
-		type: { types: [], typeGroups: [] },
-		topic: { topics: [] },
-		tags: { tags: [] },
-		more: { spaces: [], field: null, fieldFrom: null, fieldTo: null, facts: [] }
-	};
 	// A row for each kind there is something of; the rest always (facts).
+	const there = $derived<Record<Kind, boolean>>({
+		contact: lookup.contacts.length + contactGroups.length > 0,
+		type: lookup.documentTypes.length + typeGroups.length > 0,
+		topic: topics.length > 0,
+		tags: tags.length > 0,
+		more: true
+	});
 	const rows = $derived(
-		(
-			[
-				['contact', lookup.contacts.length + contactGroups.length > 0],
-				['type', lookup.documentTypes.length + typeGroups.length > 0],
-				['topic', topics.length > 0],
-				['tags', tags.length > 0],
-				['more', true]
-			] as const
-		)
-			.filter(([, there]) => there)
-			.map(([kind]) => ({
-				kind,
-				title: TITLES[kind](),
-				chips: chosen.filter((chip) => chip.kind === kind)
-			}))
+		FILTER_ROWS.filter((kind): kind is Kind => kind !== 'period' && there[kind]).map((kind) => ({
+			kind,
+			title: TITLES[kind](),
+			chips: chosen.filter((chip) => chip.kind === kind)
+		}))
 	);
 	// What the rest holds, while nothing of it is chosen.
 	const furtherHint = $derived(
-		[
-			spaces.length > 1 ? m.facet_spaces() : null,
-			lookup.fields.length > 0 ? m.facet_hint_field() : null,
-			m.facet_facts()
-		]
-			.filter((hint) => hint !== null)
-			.join(', ')
+		formatList(
+			[
+				spaces.length > 1 ? m.facet_spaces() : null,
+				lookup.fields.length > 0 ? m.facet_hint_field() : null,
+				m.facet_facts()
+			].filter((hint) => hint !== null)
+		)
 	);
 
-	// "Häufig in dieser Auswahl": the most frequent values that narrow the choice further, of
-	// the kinds where nothing is chosen yet (one of the chosen must match there, a second one
-	// would widen it) and of the tags (all must match); two of each, the four with most.
-	interface Suggestion {
-		key: string;
-		count: number;
-		label: string;
-		take: Partial<Filters>;
-		contact?: (typeof lookup.contacts)[number];
-		icon?: string | null;
-		tag?: (typeof lookup.tags)[number];
-		look?: 'topic' | 'tag';
-	}
-	const suggestions = $derived.by((): Suggestion[] => {
-		if (!counting || !facets) return [];
-		const total = facets.total;
-		const narrows = (count: number | null | undefined) =>
-			count !== null && count !== undefined && count > 0 && count < total;
-		const top = <T extends { count: number }>(entries: T[], limit: number) =>
-			entries
-				.filter((entry) => narrows(entry.count))
-				.toSorted((a, b) => b.count - a.count)
-				.slice(0, limit);
-		const found: Suggestion[] = [];
-		if (filters.contacts.length === 0) {
-			found.push(
-				...top(
-					contacts.map((value) => ({ ...value, count: value.count ?? 0 })),
-					2
-				).map((value) => ({
-					key: `contact:${value.id}`,
-					count: value.count,
-					label: value.label,
-					take: { contacts: [value.id] },
-					contact: lookup.contacts.find((entry) => entry.id === value.id)
-				}))
-			);
-		}
-		if (filters.types.length === 0) {
-			found.push(
-				...top(
-					types.map((value) => ({ ...value, count: value.count ?? 0 })),
-					2
-				).map((value) => ({
-					key: `type:${value.id}`,
-					count: value.count,
-					label: value.label,
-					take: { types: [value.id] },
-					icon: 'icon' in value.avatar ? value.avatar.icon : null
-				}))
-			);
-		}
-		if (filters.topics.length === 0) {
-			found.push(
-				...top(
-					topics.map((chip) => ({ ...chip, count: chip.count ?? 0 })),
-					1
-				).map((chip) => ({
-					key: `topic:${chip.id}`,
-					count: chip.count,
-					label: chip.label,
-					take: { topics: [chip.id] },
-					tag: tagById.get(chip.id),
-					look: 'topic' as const
-				}))
-			);
-		}
-		found.push(
-			...top(
-				tags
-					.filter((chip) => !filters.tags.includes(chip.id))
-					.map((chip) => ({ ...chip, count: chip.count ?? 0 })),
-				2
-			).map((chip) => ({
-				key: `tag:${chip.id}`,
-				count: chip.count,
-				label: chip.label,
-				take: { tags: [...filters.tags, chip.id] },
-				tag: tagById.get(chip.id),
-				look: 'tag' as const
-			}))
-		);
-		return found.toSorted((a, b) => b.count - a.count).slice(0, 4);
-	});
+	// "Häufig in dieser Auswahl", while counts are known (`suggestionsOf`).
+	const suggestions = $derived(
+		counting && facets
+			? suggestionsOf(filters, facets.total, {
+					contacts: contactValues,
+					types: typeValues,
+					topics: byKind.topics,
+					tags: byKind.tags
+				})
+			: []
+	);
 
 	let dialogOpen = $state(false);
 	let kind = $state<Kind>('contact');
+	// The places of the chips in the dialog: most first as the counts stood when it opened, kept
+	// while it is open, so that a choice, which changes the counts, moves none of them (web/DESIGN.md,
+	// "Chips": a value without documents "stays where it stands").
+	let places = $state.raw(new Map<string, number>());
 	function openKind(next: Kind) {
+		places = new Map(
+			[...contactGroups, ...typeGroups, ...topics, ...tags].map((chip, index) => [chip.id, index])
+		);
 		kind = next;
 		dialogOpen = true;
 	}
+	/** `items` in their places of the open dialog; one that came since stands at the end. */
+	function placed(items: ChipItem[]): ChipItem[] {
+		const place = (item: ChipItem) => places.get(item.id) ?? places.size;
+		return items.toSorted((a, b) => place(a) - place(b));
+	}
+	// The dialogs of contacts and of types, one body (`groupsAndValues`).
+	interface Grouped {
+		groups: ChipItem[];
+		groupKey: 'contactGroups' | 'typeGroups';
+		groupsLabel: string;
+		values: FilterValue[];
+		valueKey: 'contacts' | 'types';
+		/** The name of the rows: all of the kind, or those in the chosen groups. */
+		label: string;
+		searchLabel: string;
+		/** What the folded rows are, by their count. */
+		folded: (count: number) => string;
+	}
+	const GROUPED = $derived<Record<'contact' | 'type', Grouped>>({
+		contact: {
+			groups: contactGroups,
+			groupKey: 'contactGroups',
+			groupsLabel: m.facet_contact_groups(),
+			values: contacts,
+			valueKey: 'contacts',
+			label:
+				filters.contactGroups.length > 0
+					? m.facet_contacts_in({ groups: groupNames(filters.contactGroups, 'disjunction') })
+					: m.facet_contacts(),
+			searchLabel: m.facet_search_contacts(),
+			folded: (count) =>
+				count === 1
+					? m.facet_more_contacts_one()
+					: m.facet_more_contacts({ count: formatNumber(count) })
+		},
+		type: {
+			groups: typeGroups,
+			groupKey: 'typeGroups',
+			groupsLabel: m.facet_type_groups(),
+			values: types,
+			valueKey: 'types',
+			label:
+				filters.typeGroups.length > 0
+					? m.facet_types_in({ groups: groupNames(filters.typeGroups, 'disjunction') })
+					: m.facet_types(),
+			searchLabel: m.facet_search_types(),
+			folded: (count) =>
+				count === 1 ? m.facet_more_types_one() : m.facet_more_types({ count: formatNumber(count) })
+		}
+	});
 	const kindChosen = $derived(chosen.some((chip) => chip.kind === kind));
 
-	// "123 von 12.345 Dokumenten" while something is filtered, else how many there are.
+	// "123 von 12.345 Dokumenten" while something is filtered, else how many there are; none
+	// while searching by words, as in the dialog (the count of a search is an estimate).
 	const countLine = $derived(
-		shown === null
+		!showCounts || shown === null
 			? null
 			: total === null || !isFiltered(filters)
 				? m.documents_total({ count: formatNumber(shown) })
@@ -315,33 +293,33 @@
 	);
 </script>
 
-{#snippet chip(value: FilterChip)}
-	{#if value.tag}
-		<TagChip
-			tag={value.tag}
-			group={value.shape === 'outline'}
-			topic={value.shape === 'square'}
-			{size}
-			onremove={() => set(value.without)}
-			removeLabel={value.label}
-		/>
-	{:else}
-		<Chip variant="selected" {size} onremove={() => set(value.without)} removeLabel={value.label}>
-			{#snippet icon()}
-				{#if value.contact}
-					<ContactAvatar contact={value.contact} size="xs" class="-ml-1" />
-				{:else if value.icon !== undefined}
-					<TypeIcon icon={value.icon} class="size-3.5 shrink-0" />
-				{/if}
-			{/snippet}
-			{value.name}
-		</Chip>
+<!-- The dialog of contacts and of types: the groups as chips, the values as rows. -->
+{#snippet groupsAndValues(body: Grouped)}
+	{#if body.groups.length > 0}
+		<div class="flex flex-col gap-1.5">
+			<span class="text-xs text-muted-foreground" aria-hidden="true">{body.groupsLabel}</span>
+			<FacetChips
+				look="group"
+				label={body.groupsLabel}
+				items={placed(body.groups)}
+				selected={filters[body.groupKey]}
+				onchange={(next) => set({ [body.groupKey]: next })}
+			/>
+		</div>
 	{/if}
+	<FilterValues
+		items={body.values}
+		selected={filters[body.valueKey]}
+		onchange={(next) => set({ [body.valueKey]: next })}
+		label={body.label}
+		searchLabel={body.searchLabel}
+		folded={{ count: body.folded, hint: m.facet_folded_hint() }}
+	/>
 {/snippet}
 
 <Card.Root size="flush" class="overflow-hidden">
 	<div class="px-3 pt-3 pb-1">
-		<FilterSearch {filters} {lookup} {facets} {counting} {onchange} bind:query />
+		<FilterSearch bind:this={search} {filters} values={byKind} {onchange} bind:query />
 	</div>
 	{#if !query.trim()}
 		<div
@@ -352,13 +330,14 @@
 			<div class="flex min-h-6 items-center gap-2">
 				<span id="{id}-period" class="flex-1 text-sm font-medium">{m.facet_period()}</span>
 				{#if period}
-					{@render chip(period)}
+					<ChosenFilterChip chip={period} {size} onremove={() => set(period.without)} />
 				{:else}
 					<span class="text-sm text-muted-foreground">{m.facet_all_years()}</span>
 				{/if}
 			</div>
 			<PeriodFacet
 				years={facets?.years ?? []}
+				{archive}
 				undated={facets?.undated ?? 0}
 				period={filters}
 				showCounts={counting}
@@ -375,7 +354,7 @@
 				<span id="{id}-{row.kind}" class="w-24 shrink-0 text-sm font-medium">{row.title}</span>
 				<div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 py-0.5 max-sm:gap-y-3">
 					{#each row.chips as value (value.key)}
-						{@render chip(value)}
+						<ChosenFilterChip chip={value} {size} onremove={() => set(value.without)} />
 					{:else}
 						<span class="truncate text-sm text-muted-foreground">
 							{row.kind === 'more' ? furtherHint : m.facet_all()}
@@ -464,75 +443,18 @@
 	bind:open={dialogOpen}
 	title={TITLES[kind]()}
 	count={counting ? (facets?.total ?? null) : null}
-	onclear={kindChosen ? () => set(CLEARED[kind]) : undefined}
+	onclear={kindChosen ? () => onchange(cleared(filters, kind)) : undefined}
 >
-	{#if kind === 'contact'}
-		{#if contactGroups.length > 0}
-			<div class="flex flex-col gap-1.5">
-				<span class="text-xs text-muted-foreground" aria-hidden="true">
-					{m.facet_contact_groups()}
-				</span>
-				<FacetChips
-					look="group"
-					label={m.facet_contact_groups()}
-					items={contactGroups}
-					selected={filters.contactGroups}
-					onchange={(next) => set({ contactGroups: next })}
-				/>
-			</div>
-		{/if}
-		<FilterValues
-			items={contacts}
-			selected={filters.contacts}
-			onchange={(next) => set({ contacts: next })}
-			label={filters.contactGroups.length > 0
-				? m.facet_contacts_in({ groups: groupNames(filters.contactGroups) })
-				: m.facet_contacts()}
-			searchLabel={m.facet_search_contacts()}
-			folded={{
-				count: (count) =>
-					count === 1
-						? m.facet_more_contacts_one()
-						: m.facet_more_contacts({ count: formatNumber(count) }),
-				hint: m.facet_folded_hint()
-			}}
-		/>
-	{:else if kind === 'type'}
-		{#if typeGroups.length > 0}
-			<div class="flex flex-col gap-1.5">
-				<span class="text-xs text-muted-foreground" aria-hidden="true">
-					{m.facet_type_groups()}
-				</span>
-				<FacetChips
-					look="group"
-					label={m.facet_type_groups()}
-					items={typeGroups}
-					selected={filters.typeGroups}
-					onchange={(next) => set({ typeGroups: next })}
-				/>
-			</div>
-		{/if}
-		<FilterValues
-			items={types}
-			selected={filters.types}
-			onchange={(next) => set({ types: next })}
-			label={filters.typeGroups.length > 0
-				? m.facet_types_in({ groups: groupNames(filters.typeGroups) })
-				: m.facet_types()}
-			searchLabel={m.facet_search_types()}
-			folded={{
-				count: (count) =>
-					count === 1
-						? m.facet_more_types_one()
-						: m.facet_more_types({ count: formatNumber(count) }),
-				hint: m.facet_folded_hint()
-			}}
-		/>
+	{#if kind === 'contact' || kind === 'type'}
+		<!-- One body each: a dialog of types never keeps the search of the contacts. -->
+		{#key kind}
+			{@render groupsAndValues(GROUPED[kind])}
+		{/key}
 	{:else if kind === 'topic'}
 		<FacetChips
 			look="topic"
 			label={m.facet_topics()}
-			items={topics}
+			items={placed(topics)}
 			selected={filters.topics}
 			onchange={(next) => set({ topics: next })}
 		/>
@@ -540,7 +462,7 @@
 		<FacetChips
 			look="tag"
 			label={m.facet_tags()}
-			items={tags}
+			items={placed(tags)}
 			selected={filters.tags}
 			onchange={(next) => set({ tags: next })}
 		/>
@@ -559,7 +481,7 @@
 				aria-label={m.filter_field()}
 				value={filters.field ?? ''}
 				options={fields}
-				onchange={(value) => set({ field: value || null, fieldFrom: null, fieldTo: null })}
+				onchange={(value) => onchange(withField(filters, value || null))}
 				class="w-full"
 			/>
 			{#if datedField}

@@ -3,32 +3,35 @@
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 	import CalendarDays from '@lucide/svelte/icons/calendar-days';
 	import Layers from '@lucide/svelte/icons/layers';
-	import type { components } from '#lib/api/schema.ts';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
+	import KeyHint from '#lib/components/KeyHint.svelte';
 	import SearchField from '#lib/components/SearchField.svelte';
-	import LucideIcon from '#lib/components/LucideIcon.svelte';
-	import TagChip, { chipLook } from '#lib/components/TagChip.svelte';
+	import TagChip from '#lib/components/TagChip.svelte';
+	import Eyebrow from '#lib/components/page/Eyebrow.svelte';
 	import TypeAvatar from '#lib/components/TypeAvatar.svelte';
-	import { periodOf, yearPeriod, type Filters } from '#lib/filters.ts';
-	import { formatNumber } from '#lib/i18n.ts';
 	import {
-		spaceLabel,
-		type Contact,
-		type DocumentType,
-		type Lookup,
-		type Tag
-	} from '#lib/masterdata.svelte.ts';
+		cleared,
+		periodOf,
+		withField,
+		yearPeriod,
+		type Filters,
+		type IdList
+	} from '#lib/filters.ts';
+	import { formatNumber } from '#lib/i18n.ts';
+	import { isShortcut, isShown } from '#lib/key-shortcut.ts';
+	import type { KindValue, ValuesByKind } from '#lib/filter-values.ts';
+	import type { Contact, DocumentType, Tag } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
-	import { flipped } from '#lib/picking.ts';
-	import { session } from '#lib/session.svelte.ts';
-	import { ofScope, pathLabel } from '#lib/tags.ts';
-	import { chipStyle } from '#lib/colors.ts';
-	import { cn } from '#lib/utils.ts';
-
-	type Facets = components['schemas']['DocumentFacetsOut'];
-	type ValueCount = components['schemas']['ValueCount'];
+	import { coarsePointer } from '#lib/touch.svelte.ts';
+	import {
+		flipped,
+		markedWords,
+		matchesWords,
+		searchWords,
+		type MarkedPart
+	} from '#lib/picking.ts';
 
 	// One search over every value the filters know (web/DESIGN.md, "Filter bar"; Tobi,
 	// 01.12.2026): years, contact groups, contacts, type groups, types, topics, tags, spaces and
@@ -41,52 +44,46 @@
 	// search of the documents (not while one types).
 	let {
 		filters,
-		lookup,
-		facets,
-		counting,
+		values,
 		onchange,
 		query = $bindable('')
 	}: {
 		filters: Filters;
-		lookup: Lookup;
-		facets: Facets | null;
-		counting: boolean;
+		/** The values of each kind, counted from the facets of the choice (`valuesByKind`). */
+		values: ValuesByKind;
 		onchange: (filters: Filters) => void;
 		query?: string;
 	} = $props();
 
+	// A year, a field, or a value of a list of ids (`IdList`), which a match taken toggles.
 	type Match =
 		| { kind: 'year'; year: number }
-		| { kind: 'contactGroups' | 'typeGroups' | 'topics' | 'tags'; tag: Tag }
-		| { kind: 'contacts'; contact: Contact }
-		| { kind: 'types'; type: DocumentType }
-		| { kind: 'spaces'; id: string }
-		| { kind: 'field'; id: string };
+		| { kind: 'field'; id: string }
+		| { kind: 'contactGroups' | 'typeGroups' | 'topics' | 'tags'; id: string; tag: Tag }
+		| { kind: 'contacts'; id: string; contact: Contact }
+		| { kind: 'types'; id: string; type: DocumentType }
+		| { kind: 'spaces'; id: string };
 	interface Found {
 		key: string;
 		label: string;
 		count: number | null;
 		chosen: boolean;
 		match: Match;
-		/** The marked letters: before, the match, after. */
-		parts: [string, string, string];
+		/** The name in parts, the words of the search marked. */
+		parts: MarkedPart[];
 	}
 
 	const id = $props.id();
 	let input = $state<HTMLInputElement | null>(null);
 	let active = $state(0);
 
-	const words = $derived(query.trim().toLocaleLowerCase());
-	const tagById = $derived(new Map(lookup.tags.map((tag) => [tag.id, tag])));
-	function counts(list: readonly ValueCount[] | undefined): Map<string, number> {
-		return new Map((list ?? []).flatMap((entry) => (entry.id ? [[entry.id, entry.count]] : [])));
-	}
+	// The words of the search, each somewhere in a name, in any order, as every search of the
+	// browser takes them (`picking.ts`).
+	const words = $derived(searchWords(query));
 
-	/** Where the words stand in `label`, or null where they do not. */
-	function parts(label: string): [string, string, string] | null {
-		const at = label.toLocaleLowerCase().indexOf(words);
-		if (at < 0) return null;
-		return [label.slice(0, at), label.slice(at, at + words.length), label.slice(at + words.length)];
+	/** `label` with the words marked, or null where not every word stands in it. */
+	function parts(label: string): MarkedPart[] | null {
+		return matchesWords(label, words) ? markedWords(label, words) : null;
 	}
 
 	const groups = $derived.by(() => {
@@ -95,6 +92,7 @@
 			const period = filters.period ? null : periodOf(filters);
 			return period?.kind === 'year' ? period.year : null;
 		})();
+		// The values come most first (`valuesByKind`); the matches keep their order.
 		const make = (
 			kind: string,
 			title: string,
@@ -105,99 +103,87 @@
 				const split = parts(entry.label);
 				return split ? [{ ...entry, parts: split }] : [];
 			});
-			found.sort((a, b) => (b.count ?? -1) - (a.count ?? -1) || a.label.localeCompare(b.label));
 			return { kind, title, found: found.slice(0, limit) as Found[] };
 		};
 		const tagged = (
 			kind: 'contactGroups' | 'typeGroups' | 'topics' | 'tags',
-			scope: Tag['scope'],
-			counted: Map<string, number>
+			list: readonly KindValue<Tag>[]
 		) =>
-			ofScope(lookup.tags, scope)
-				.filter((tag) => !tag.closed || filters[kind].includes(tag.id))
-				.map((tag) => ({
-					key: `${kind}:${tag.id}`,
-					label: tag.name,
-					count: counting ? (counted.get(tag.id) ?? 0) : null,
-					chosen: filters[kind].includes(tag.id),
-					match: { kind, tag } as Match
-				}));
-		const yearCounts = new Map((facets?.years ?? []).map((year) => [year.year, year.count]));
+			list.map((value) => ({
+				key: `${kind}:${value.id}`,
+				label: value.label,
+				count: value.count,
+				chosen: filters[kind].includes(value.id),
+				match: { kind, id: value.id, tag: value.value } as Match
+			}));
 		return [
 			make(
 				'year',
 				m.facet_period(),
 				3,
-				[...yearCounts.keys()].map((year) => ({
-					key: `year:${year}`,
-					label: String(year),
-					count: counting ? (yearCounts.get(year) ?? 0) : null,
-					chosen: chosenYear === year,
-					match: { kind: 'year', year }
+				values.years.map((value) => ({
+					key: `year:${value.id}`,
+					label: value.label,
+					count: value.count,
+					chosen: chosenYear === value.value,
+					match: { kind: 'year', year: value.value }
 				}))
 			),
 			make(
 				'contactGroups',
 				m.facet_contact_groups(),
 				3,
-				tagged('contactGroups', 'contact', counts(facets?.contact_groups))
+				tagged('contactGroups', values.contactGroups)
 			),
 			make(
 				'contacts',
 				m.facet_contacts(),
 				5,
-				lookup.contacts.map((contact) => ({
-					key: `contacts:${contact.id}`,
-					label: contact.name,
-					count: counting ? (counts(facets?.contacts).get(contact.id) ?? 0) : null,
-					chosen: filters.contacts.includes(contact.id),
-					match: { kind: 'contacts', contact }
+				values.contacts.map((value) => ({
+					key: `contacts:${value.id}`,
+					label: value.label,
+					count: value.count,
+					chosen: filters.contacts.includes(value.id),
+					match: { kind: 'contacts', id: value.id, contact: value.value }
 				}))
 			),
-			make(
-				'typeGroups',
-				m.facet_type_groups(),
-				3,
-				tagged('typeGroups', 'document_type', counts(facets?.document_type_groups))
-			),
+			make('typeGroups', m.facet_type_groups(), 3, tagged('typeGroups', values.typeGroups)),
 			make(
 				'types',
 				m.facet_types(),
 				3,
-				lookup.documentTypes.map((type) => ({
-					key: `types:${type.id}`,
-					label: type.name,
-					count: counting ? (counts(facets?.document_types).get(type.id) ?? 0) : null,
-					chosen: filters.types.includes(type.id),
-					match: { kind: 'types', type }
+				values.types.map((value) => ({
+					key: `types:${value.id}`,
+					label: value.label,
+					count: value.count,
+					chosen: filters.types.includes(value.id),
+					match: { kind: 'types', id: value.id, type: value.value }
 				}))
 			),
-			make('topics', m.facet_topics(), 3, tagged('topics', 'topic', counts(facets?.topics))),
-			make('tags', m.facet_tags(), 3, tagged('tags', 'document', counts(facets?.tags))),
+			make('topics', m.facet_topics(), 3, tagged('topics', values.topics)),
+			make('tags', m.facet_tags(), 3, tagged('tags', values.tags)),
 			make(
 				'spaces',
 				m.facet_spaces(),
 				3,
-				lookup.spaces.length > 1
-					? lookup.spaces.map((space) => ({
-							key: `spaces:${space.id}`,
-							label: spaceLabel(space, lookup.users, session.user?.id),
-							count: null,
-							chosen: filters.spaces.includes(space.id),
-							match: { kind: 'spaces', id: space.id }
-						}))
-					: []
+				values.spaces.map((value) => ({
+					key: `spaces:${value.id}`,
+					label: value.label,
+					count: null,
+					chosen: filters.spaces.includes(value.id),
+					match: { kind: 'spaces', id: value.id }
+				}))
 			),
 			make(
 				'field',
 				m.facet_fields(),
 				3,
-				lookup.fields.map((field) => ({
-					key: `field:${field.id}`,
-					label: field.name,
+				values.fields.map((value) => ({
+					key: `field:${value.id}`,
+					label: value.label,
 					count: null,
-					chosen: filters.field === field.id,
-					match: { kind: 'field', id: field.id }
+					chosen: filters.field === value.id,
+					match: { kind: 'field', id: value.id }
 				}))
 			)
 		].filter((group) => group.found.length > 0);
@@ -212,28 +198,23 @@
 
 	function take(found: Found) {
 		const match = found.match;
-		const next = { ...filters };
+		let next: Filters;
 		if (match.kind === 'year') {
-			Object.assign(
-				next,
-				found.chosen
-					? { dateFrom: null, dateTo: null, period: null }
-					: { ...yearPeriod(match.year), period: null }
-			);
-		} else if (match.kind === 'contacts') {
-			next.contacts = flipped(filters.contacts, match.contact.id);
-		} else if (match.kind === 'types') {
-			next.types = flipped(filters.types, match.type.id);
-		} else if (match.kind === 'spaces') {
-			next.spaces = flipped(filters.spaces, match.id);
+			next = found.chosen
+				? cleared(filters, 'period')
+				: { ...filters, ...yearPeriod(match.year), period: null };
 		} else if (match.kind === 'field') {
-			next.field = found.chosen ? null : match.id;
+			// A field goes with the period of its values (`withField`).
+			next = withField(filters, found.chosen ? null : match.id);
 		} else {
-			next[match.kind] = flipped(filters[match.kind], match.tag.id);
+			const list: IdList = match.kind;
+			next = { ...filters, [list]: flipped(filters[list], match.id) };
 		}
 		onchange(next);
 		query = '';
-		input?.focus();
+		// Back into the field for the next words; not under a finger, where the keyboard of the
+		// screen would come up again over what the match changed.
+		if (!coarsePointer.current) input?.focus();
 	}
 
 	function keydown(event: KeyboardEvent) {
@@ -254,24 +235,16 @@
 		}
 	}
 
-	// F, not while typing: into the field.
-	function shortcut(event: KeyboardEvent) {
-		if (event.key.toLowerCase() !== 'f' || event.ctrlKey || event.metaKey || event.altKey) return;
-		const target = event.target as HTMLElement | null;
-		const typing =
-			target !== null &&
-			(target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
-		if (typing || !input || !shown(input)) return;
-		event.preventDefault();
-		input.focus();
+	/** The focus into the field: the key F, and the documents page once it opened the bar. */
+	export function focus() {
+		input?.focus();
 	}
 
-	/** Whether the element is drawn: neither it nor what it stands in is taken out. */
-	function shown(element: Element): boolean {
-		for (let at: Element | null = element; at; at = at.parentElement) {
-			if (getComputedStyle(at).display === 'none') return false;
-		}
-		return true;
+	// F, where it would do nothing else (`isShortcut`): into the field.
+	function shortcut(event: KeyboardEvent) {
+		if (!isShortcut(event, 'f', input) || !isShown(input)) return;
+		event.preventDefault();
+		focus();
 	}
 </script>
 
@@ -292,48 +265,48 @@
 	>
 		{#snippet end()}
 			{#if !phone.current}
-				<kbd
-					class="rounded-md border bg-card px-1.5 font-mono text-micro leading-5 text-muted-foreground"
-					aria-hidden="true"
-				>
-					{m.filter_search_key()}
-				</kbd>
+				<KeyHint key={m.filter_search_key()} />
 			{/if}
 		{/snippet}
 	</SearchField>
 	{#if words}
-		<div
-			id="{id}-list"
-			role="listbox"
-			aria-label={m.filter_search_results()}
-			class="flex flex-col gap-1"
-		>
-			{#each groups as group (group.kind)}
-				<div role="group" aria-labelledby="{id}-{group.kind}" class="flex flex-col">
-					<span
-						id="{id}-{group.kind}"
-						class="px-2 pt-1.5 pb-0.5 text-xs font-medium tracking-wide text-muted-foreground uppercase"
-					>
-						{group.title}
-					</span>
-					{#each group.found as found (found.key)}
-						{@const index = all.indexOf(found)}
-						{@render option(found, index)}
-					{/each}
-				</div>
-			{:else}
-				<EmptyNote size="line" class="px-2">
-					{m.filter_search_none({ words: query.trim() })}
-				</EmptyNote>
-			{/each}
+		<div>
+			<div
+				id="{id}-list"
+				role="listbox"
+				aria-label={m.filter_search_results()}
+				class="flex flex-col gap-1"
+			>
+				{#each groups as group (group.kind)}
+					<div role="group" aria-labelledby="{id}-{group.kind}" class="flex flex-col">
+						<Eyebrow as="span" id="{id}-{group.kind}" class="px-2 pt-1.5 pb-0.5">
+							{group.title}
+						</Eyebrow>
+						{#each group.found as found (found.key)}
+							{@const index = all.indexOf(found)}
+							{@render option(found, index)}
+						{/each}
+					</div>
+				{/each}
+			</div>
+			<!-- Outside the list, which holds options only; said when it comes. -->
+			<div role="status">
+				{#if groups.length === 0}
+					<EmptyNote size="line" class="px-2">
+						{m.filter_search_none({ words: query.trim() })}
+					</EmptyNote>
+				{/if}
+			</div>
 		</div>
 	{/if}
 </div>
 
 {#snippet marked(found: Found)}
-	{found.parts[0]}<mark class="rounded-xs bg-current/18 font-semibold text-inherit">
-		{found.parts[1]}
-	</mark>{found.parts[2]}
+	{#each found.parts as part, index (index)}{#if part.marked}<mark
+				class="rounded-xs bg-current/18 font-semibold text-inherit"
+			>
+				{part.text}
+			</mark>{:else}{part.text}{/if}{/each}
 {/snippet}
 
 {#snippet option(found: Found, index: number)}
@@ -353,22 +326,15 @@
 		onpointermove={() => (active = index)}
 	>
 		{#if match.kind === 'contactGroups' || match.kind === 'typeGroups' || match.kind === 'topics' || match.kind === 'tags'}
-			{@const look =
-				match.kind === 'contactGroups' || match.kind === 'typeGroups'
-					? 'group'
-					: match.kind === 'topics'
-						? 'topic'
-						: 'tag'}
 			<span class="flex min-w-0 flex-1">
-				<!-- The tag's chip, drawn here so that the marked letters stand in it. -->
-				<span
-					class={cn(chipLook(look, match.tag.color), 'h-6 px-2 text-xs')}
-					style={chipStyle(match.tag.color)}
-					title={pathLabel(match.tag)}
+				<TagChip
+					tag={match.tag}
+					group={match.kind === 'contactGroups' || match.kind === 'typeGroups'}
+					topic={match.kind === 'topics'}
+					size="sm"
 				>
-					{#if match.tag.icon}<LucideIcon name={match.tag.icon} class="size-3" />{/if}
-					<span class="truncate">{@render marked(found)}</span>
-				</span>
+					{#snippet name()}{@render marked(found)}{/snippet}
+				</TagChip>
 			</span>
 		{:else}
 			{#if match.kind === 'contacts'}
@@ -391,14 +357,15 @@
 			{/if}
 			<span class="min-w-0 flex-1 truncate">{@render marked(found)}</span>
 			{#if match.kind === 'contacts' && match.contact.group_ids.length > 0}
-				{@const group = tagById.get(match.contact.group_ids[0])}
+				{@const group = values.tagById.get(match.contact.group_ids[0])}
 				{#if group}
 					<TagChip tag={group} group size="sm" />
 				{/if}
 			{/if}
 		{/if}
 		{#if found.chosen}
-			<Check class="size-4 shrink-0 text-brand" aria-label={m.filter_search_chosen()} />
+			<Check class="size-4 shrink-0 text-brand" aria-hidden="true" />
+			<span class="sr-only">{m.filter_search_chosen()}</span>
 		{:else if found.count !== null}
 			<span class="shrink-0 text-xs text-muted-foreground tabular-nums">
 				{formatNumber(found.count)}

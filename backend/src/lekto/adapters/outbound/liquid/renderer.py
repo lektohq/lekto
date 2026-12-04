@@ -49,8 +49,12 @@ def parse_locale(text: str) -> str:
 
 def language_name(locale: str) -> str:
     """The English name of the language of `locale` (`de_AT`: German), as a prompt names it;
-    ValueError if it names none."""
-    return str(Locale(Locale.parse(parse_locale(locale)).language).english_name)
+    ValueError if it names none, or a language without an English name in Babel (`skr`: the
+    prompt would name "None", BA-04)."""
+    name = Locale(Locale.parse(parse_locale(locale)).language).english_name
+    if name is None:
+        raise ValueError(f"no English name for the language of {locale!r}")
+    return name
 
 
 class _Environment(Environment):

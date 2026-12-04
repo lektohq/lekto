@@ -3,15 +3,14 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { filterChips } from '#lib/filter-chips.ts';
 	import { NO_FILTERS, isFiltered, type Filters } from '#lib/filters.ts';
-	import TagChip from '#lib/components/TagChip.svelte';
+	import ChosenFilterChip from '#lib/components/ChosenFilterChip.svelte';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Chip from '#lib/components/Chip.svelte';
 	import ListChecks from '@lucide/svelte/icons/list-checks';
 
 	// What narrows the list, each as a chip that lets it go, and a reset; nothing while nothing
-	// is chosen. Tags, topics and groups are their chips as everywhere (`TagChip`: colour and
-	// icon, a topic square, a group outlined); the rest is brand-coloured. `readonly`: the chips
+	// is chosen. Each chip as in the rows of the filter bar (`ChosenFilterChip`). `readonly`: the chips
 	// only (what a lens keeps). The words of a search have no chip: they stand in the search
 	// field, whose X ends the search (Tobi, 11.11.2026). Without `values` only the chip of a
 	// selection: the filter bar beside the list shows the values itself (web/DESIGN.md, "Filter bar").
@@ -49,23 +48,10 @@
 			</Chip>
 		{/if}
 		{#each chips as chip (chip.key)}
-			{#if chip.tag}
-				<TagChip
-					tag={chip.tag}
-					group={chip.shape === 'outline'}
-					topic={chip.shape === 'square'}
-					onremove={readonly ? undefined : () => onchange?.({ ...filters, ...chip.without })}
-					removeLabel={chip.label}
-				/>
-			{:else}
-				<Chip
-					variant={chip.shape === 'outline' ? 'outline' : 'selected'}
-					onremove={readonly ? undefined : () => onchange?.({ ...filters, ...chip.without })}
-					removeLabel={chip.label}
-				>
-					{chip.name}
-				</Chip>
-			{/if}
+			<ChosenFilterChip
+				{chip}
+				onremove={readonly ? undefined : () => onchange?.({ ...filters, ...chip.without })}
+			/>
 		{/each}
 		{#if values && !readonly && isFiltered(filters)}
 			<Button variant="ghost" size="sm" onclick={() => onchange?.(NO_FILTERS)}>

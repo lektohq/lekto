@@ -319,6 +319,36 @@ async def test_a_webhook_reads_the_facts_as_the_model_does(world: World) -> None
     assert iban.holder is not None and iban.holder.kind is HolderKind.SENDER
 
 
+async def test_an_answer_without_facts_takes_the_model_s_facts_away(world: World) -> None:
+    # A consumer may leave the facts out: the document keeps none of the model's then, also
+    # none of an earlier answer (`.knowledge/closed/facts-task-kind.md`).
+    f = await calls(world, ModelCallKind.PROPOSE)
+    document = await f.arrive()
+    (request,) = f.sent()
+    number: JsonObject = {
+        "kind": "invoice_number",
+        "value": "R-2026-0815",
+        "role": "own",
+        "evidence": "Rechnung Nr. R-2026-0815",
+        "label": "Rechnung Nr.",
+    }
+    answer = proposal(document_type="Rechnung")
+    assert await f.answer(request, ok(answer | {"facts": [number], "holders": []})) is None
+
+    async def by_model() -> list[str]:
+        async with world.uow() as uow:
+            kept = await uow.document_facts.of_document(document.id)
+        return [fact.value for fact in kept if FactOrigin.MODEL in fact.origins]
+
+    assert await by_model() == ["R20260815"]
+    await f.pipeline.reprocess_from(Actor(f.admin.id), document.id, Node.SIGNAL_LLM)
+    await f.run()
+    assert await f.answer(f.sent()[-1], ok(answer)) is None
+    output: Any = (await f.node(document, Node.SIGNAL_LLM)).output
+    assert "facts" not in output
+    assert await by_model() == []
+
+
 async def test_facts_that_do_not_fit_refuse_the_answer(world: World) -> None:
     f = await calls(world, ModelCallKind.PROPOSE)
     await f.arrive()

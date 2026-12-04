@@ -60,7 +60,10 @@
 		writeFilters,
 		type Filters
 	} from '#lib/filters.ts';
+	import { filterChips } from '#lib/filter-chips.ts';
+	import { NO_LOOKUP } from '#lib/masterdata.svelte.ts';
 	import { searchPlaces } from '#lib/header-search.ts';
+	import { isShortcut } from '#lib/key-shortcut.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { cardLines } from '#lib/card-fields.ts';
 	import { groupDocuments } from '#lib/grouping.ts';
@@ -185,19 +188,17 @@
 		rememberFiltersCollapsed(collapsed);
 	}
 	// The key F (web/DESIGN.md, "Filter bar"): with the filters collapsed on a desktop it opens
-	// them and goes into their search; beside the list the search takes it itself.
+	// them and goes into their search, where it would do nothing else (`isShortcut`); beside the
+	// list the search takes it itself.
 	async function filterKey(event: KeyboardEvent) {
-		if (event.key.toLowerCase() !== 'f' || event.ctrlKey || event.metaKey || event.altKey) return;
-		const target = event.target as HTMLElement | null;
-		const typing =
-			target !== null &&
-			(target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
-		if (typing || !desktop.current || !collapsed) return;
+		if (!desktop.current || !collapsed || !isShortcut(event, 'f')) return;
 		event.preventDefault();
 		toggleFilters();
 		await tick();
-		document.getElementById(asideId)?.querySelector<HTMLElement>('[role="combobox"]')?.focus();
+		asidePanel?.focusSearch();
 	}
+	// The filter bar beside the list, once it stands there.
+	let asidePanel = $state<FilterPanel | null>(null);
 	const today = new Date();
 	// The editor of a lens: a new one (null) from the page as it stands, or the open one.
 	let editorOpen = $state(false);
@@ -290,18 +291,8 @@
 	// values, the chips above the list need not.
 	const barBeside = $derived(desktop.current && !collapsed);
 	const chipsAbove = $derived(isFiltered(filters) && !barBeside);
-	const activeFilters = $derived(
-		filters.contacts.length +
-			filters.types.length +
-			filters.tags.length +
-			filters.contactGroups.length +
-			filters.typeGroups.length +
-			filters.topics.length +
-			filters.spaces.length +
-			(filters.field ? 1 : 0) +
-			(filters.dateFrom || filters.dateTo ? 1 : 0) +
-			filters.facts.length
-	);
+	// How many values are chosen: as many as their chips.
+	const activeFilters = $derived(filterChips(filters, lookup ?? NO_LOOKUP).length);
 
 	async function loadLenses() {
 		try {
@@ -330,6 +321,25 @@
 		);
 		if (current()) {
 			lensCounts = Object.fromEntries(counted.filter((item) => item !== null));
+		}
+	}
+
+	// The years of the whole archive (as far as the scope reaches), whatever else is chosen: the
+	// axis of the period spans them (web/DESIGN.md, "Filter bar"), while the facets name only the
+	// years of the choice. The facets without a filter, asked again when the documents change.
+	let archiveYears = $state<number[]>([]);
+	const beginArchive = latest();
+	async function loadArchive() {
+		const current = beginArchive();
+		try {
+			const found = await unwrap(
+				api.GET('/api/v1/documents/facets', {
+					params: { query: { all_users: scope.allUsers || undefined } }
+				})
+			);
+			if (current()) archiveYears = found.years.map((year) => year.year);
+		} catch {
+			// The axis then spans the years of the choice.
 		}
 	}
 
@@ -538,6 +548,7 @@
 		void list.refresh();
 		void loadFacets();
 		void loadLensCounts();
+		void loadArchive();
 	}
 
 	// The action on the choice, followed by the page until it ends, whichever bar shows it.
@@ -546,6 +557,7 @@
 		void list.refresh();
 		void loadFacets();
 		void loadLensCounts();
+		void loadArchive();
 	});
 	onDestroy(() => bulk.stop());
 	// The bar shows from the start of the mode, and while an action runs; not in the stream.
@@ -613,6 +625,7 @@
 		() => {
 			void pageLookup.load();
 			void loadLensCounts();
+			void loadArchive();
 		}
 	);
 
@@ -629,6 +642,7 @@
 		}
 		void pageLookup.load();
 		void loadLenses();
+		void loadArchive();
 		void meaningSearch().then((value) => (meaning = value));
 		// The magnifier of a narrow header shows the page's own field (`page-search.ts`); opened
 		// from it on another page, the field takes the focus at once.
@@ -645,6 +659,7 @@
 			numbers = false;
 			void loadFacets();
 			void loadLensCounts();
+			void loadArchive();
 			streamVersion += 1;
 		}, 400);
 		const stop = events.subscribe((event) => {
@@ -933,9 +948,17 @@ row of filters, on a desktop narrow by the title. -->
 	/>
 {/snippet}
 
-{#snippet filterPanel(footer: boolean)}
+<!-- The filter bar beside the list, with its foot, or in the sheet below the desktop, whose foot
+is its own. -->
+{#snippet filterPanel(beside: boolean)}
 	{#if lookup}
 		<FilterPanel
+			bind:this={
+				() => (beside ? asidePanel : null),
+				(panel) => {
+					if (beside) asidePanel = panel;
+				}
+			}
 			{filters}
 			{lookup}
 			{facets}
@@ -943,7 +966,8 @@ row of filters, on a desktop narrow by the title. -->
 			onchange={change}
 			shown={shownCount}
 			total={lensCounts.all ?? null}
-			{footer}
+			archive={archiveYears}
+			footer={beside}
 		/>
 	{/if}
 {/snippet}

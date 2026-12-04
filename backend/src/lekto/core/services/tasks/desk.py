@@ -165,22 +165,18 @@ class TaskDesk:
     async def _send(
         self, uow: UnitOfWork, task: Task, ask: Ask, document: Document, now: datetime
     ) -> None:
+        callback = callback_url(self._links, task)
+        if callback is None:  # no public URL to answer to
+            task.fail(because(ReasonCode.TASK_NO_PUBLIC_URL, webhook=ask.webhook.name), now)
+            await end_task(uow, task, now, storing=document.id)
+            return
         token = new_token(TOKEN_PREFIX)
         ends = now + task.timeout
         deadline = webhook_timestamp(ends)
-        callback = callback_url(self._links, task)
-        body = (
-            None
-            if callback is None
-            else self._body(task, ask, document, token, callback, ends, now)
-        )
-        if callback is None or not isinstance(body, bytes):
-            undelivered = (
-                because(ReasonCode.TASK_UNDELIVERED, webhook=ask.webhook.name, error=body)
-                if isinstance(body, str)
-                else because(ReasonCode.TASK_NO_PUBLIC_URL, webhook=ask.webhook.name)
-            )
-            task.fail(undelivered, now)
+        body = self._body(task, ask, document, token, callback, ends, now)
+        if isinstance(body, str):  # why the request cannot be made
+            error = because(ReasonCode.TASK_UNDELIVERED, webhook=ask.webhook.name, error=body)
+            task.fail(error, now)
             await end_task(uow, task, now, storing=document.id)
             return
         request = TaskRequestText(body=body, token=token, callback=callback, deadline=deadline)

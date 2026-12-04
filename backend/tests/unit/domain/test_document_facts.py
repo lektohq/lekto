@@ -17,11 +17,19 @@ from lekto.core.domain.document_facts import (
     found_facts,
     merged,
     quote_reason,
+    read_identifiers,
+    role_of,
     with_read,
 )
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.evidence import normalise
-from lekto.core.domain.identifiers import IdentifierKind, identifiers_in, places_in, referred_in
+from lekto.core.domain.identifiers import (
+    CONTACT_KINDS,
+    IdentifierKind,
+    identifiers_in,
+    places_in,
+    referred_in,
+)
 from lekto.core.domain.reasons import Reason, ReasonCode
 
 IBAN = (IdentifierKind.IBAN, "DE02120300000000202051")
@@ -192,6 +200,33 @@ def test_the_model_decides_the_role_of_what_the_patterns_found() -> None:
         (IdentifierKind.CONTRACT_NUMBER, "556677"),
         frozenset({FactOrigin.MODEL}),
     )
+
+
+def test_the_identifiers_read_are_those_of_a_contact_s_kinds_the_patterns_missed() -> None:
+    """`read_identifiers`: what the language model read, or a person added, of a kind a contact
+    carries; not a meter number or an IBAN (no contact's kinds since #215), none a person
+    rejected, none the patterns or a code found (BT-12)."""
+
+    def fact(
+        kind: IdentifierKind, value: str, origin: FactOrigin, state: FactState = FactState.FOUND
+    ) -> DocumentFact:
+        return DocumentFact(
+            kind=kind, value=value, role=role_of(kind), origins=frozenset({origin}), state=state
+        )
+
+    customer = fact(IdentifierKind.CUSTOMER_NUMBER, "12345", FactOrigin.MODEL)
+    added = fact(IdentifierKind.CONTRACT_NUMBER, "V12345", FactOrigin.PERSON, FactState.ADDED)
+    others = [
+        fact(IdentifierKind.METER_NUMBER, "12345", FactOrigin.MODEL),
+        fact(*IBAN, FactOrigin.MODEL),
+        fact(IdentifierKind.PERSONNEL_NUMBER, "12345", FactOrigin.MODEL, FactState.REJECTED),
+        fact(IdentifierKind.CUSTOMER_NUMBER, "54321", FactOrigin.PATTERN),
+    ]
+    assert {IdentifierKind.METER_NUMBER, IdentifierKind.IBAN}.isdisjoint(CONTACT_KINDS)
+    assert read_identifiers([customer, *others, added]) == {
+        customer.key: customer,
+        added.key: added,
+    }
 
 
 def test_a_person_s_number_never_comes_in_under_another_kind() -> None:

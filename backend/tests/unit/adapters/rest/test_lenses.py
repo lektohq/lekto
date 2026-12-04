@@ -3,7 +3,10 @@
 from uuid import uuid4
 
 from lekto.adapters.inbound.rest import PREFIX
+from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.lenses import MAX_FILTER_VALUES
+from lekto.core.domain.master_data import Contact
+from tests import builders
 from tests.api import auth
 from tests.unit.adapters.rest.support import Api, post
 
@@ -107,6 +110,81 @@ async def test_lenses_that_do_not_fit_are_refused(api: Api) -> None:
         )
         assert changed.status_code == 422, (name, changed.text)
         assert f"{name}: must not be null" in changed.json()["detail"]
+
+
+async def test_a_lens_keeps_the_dates_of_a_field(api: Api) -> None:
+    """`field_from` and `field_to` with a date field are kept and read back, on creating and
+    changing (BT-08); with a text field they are refused."""
+    admin, user = await api.admin(), await api.user()
+    due = await post(
+        api, "/fields", {"name": "Due", "data_type": "date", "document_type_ids": None}, auth(admin)
+    )
+    note = await post(
+        api,
+        "/fields",
+        {"name": "Note", "data_type": "text", "document_type_ids": None},
+        auth(admin),
+    )
+    dated = {"field_id": due["id"], "field_from": "2026-01-01", "field_to": "2026-03-31"}
+    created = await post(api, "/lenses", {"name": "Due soon", "filter": dated}, auth(user))
+    assert {key: created["filter"][key] for key in dated} == dated
+    url = f"{PREFIX}/lenses/{created['id']}"
+    read = (await api.client.get(url, headers=auth(user))).json()
+    assert {key: read["filter"][key] for key in dated} == dated
+    later = {**dated, "field_from": "2026-04-01", "field_to": None}
+    changed = await api.client.patch(url, json={"filter": later}, headers=auth(user))
+    assert changed.status_code == 200, changed.text
+    assert {key: changed.json()["filter"][key] for key in dated} == later
+
+    text = {**dated, "field_id": note["id"]}
+    refused = await api.client.post(
+        f"{PREFIX}/lenses", json={"name": "Notes", "filter": text}, headers=auth(user)
+    )
+    assert (refused.status_code, refused.json()["reason"]["code"]) == (
+        422,
+        "field_filter_not_dated",
+    )
+
+
+async def test_a_lens_takes_only_a_value_its_owner_finds_elsewhere(api: Api) -> None:
+    """A reference from another user's address tells nothing, as `GET /identifiers/refs`
+    (BA-01): a lens refuses one whose value the caller finds nowhere, as a reference that names
+    nothing, and gives it back to whoever finds it (here: a contact's number entered by hand).
+    A value the lens has already stays when its filter changes."""
+    admin, jane, john = await api.admin(), await api.user(), await api.user()
+    value = "12345"
+    ref = api.container.refs.seal(value, context="customer_number")
+    facts = {"facts": [{"kind": "customer_number", "ref": ref}]}
+    body = {"name": "Muster", "filter": facts}
+    refused = await api.client.post(f"{PREFIX}/lenses", json=body, headers=auth(jane))
+    assert (refused.status_code, refused.json()["reason"]["code"]) == (422, "ref_unknown")
+    assert value not in refused.text
+    plain = await post(api, "/lenses", {"name": "Plain"}, auth(jane))
+    changed = await api.client.patch(
+        f"{PREFIX}/lenses/{plain['id']}", json={"filter": facts}, headers=auth(jane)
+    )
+    assert (changed.status_code, changed.json()["reason"]["code"]) == (422, "ref_unknown")
+    assert (await post(api, "/lenses", body, auth(admin)))["filter"]["facts"][0]["value"] == value
+
+    number = Identifier(IdentifierKind.CUSTOMER_NUMBER, value)
+    contact = Contact.create(name="Muster Werke", now=builders.NOW, identifiers=[number])
+    async with api.container.unit_of_work() as uow:
+        await uow.contacts.add(contact)
+        await uow.commit()
+    saved = await post(api, "/lenses", body, auth(john))
+    assert saved["filter"]["facts"] == [
+        {"kind": "customer_number", "value": value, "ref": ref, "role": None}
+    ]
+    async with api.container.unit_of_work() as uow:
+        await uow.contacts.remove(contact.id)
+        await uow.commit()
+    kept = await api.client.patch(
+        f"{PREFIX}/lenses/{saved['id']}",
+        json={"filter": {**facts, "document_period": "this_year"}},
+        headers=auth(john),
+    )
+    assert kept.status_code == 200, kept.text
+    assert kept.json()["filter"]["facts"][0]["value"] == value
 
 
 async def test_a_lens_holds_no_more_values_than_the_list_takes(api: Api) -> None:

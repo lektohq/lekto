@@ -11,8 +11,9 @@
 # through OCR and parsing up to its lane (no language model: classification is uncertain, so
 # the lane is yellow), a mail set as PDF (WeasyPrint) and parsed, the secrets nowhere in the
 # container's configuration, the modes of what Lekto writes to /data, a `docker stop` in the
-# middle of the processing (the document goes on after the start), health `degraded` without the
-# search, invalid configuration and a clean `docker stop`. The containers start side by side at the beginning, so that their waits
+# middle of the processing (the document goes on after the start and ends as if never stopped),
+# health `degraded` without the search, invalid configuration and a clean `docker stop`. The
+# containers start side by side at the beginning, so that their waits
 # (migration, health) overlap; the checks follow one after another. Needs docker, curl and
 # python3 on the host; takes one to two minutes. No language model, no other service.
 set -euo pipefail
@@ -89,6 +90,15 @@ wait_for() { # wait_for SECONDS DESCRIPTION COMMAND...
 }
 
 healthy() { [ "$(status "$1")" = healthy ]; }
+# orderly_stop NAME SECONDS STATE: `docker stop` ends the container within SECONDS (in STATE,
+# such as "while processing") with exit code 0, not 137: nothing had to be killed.
+orderly_stop() {
+  local name=$prefix-$1 started=$SECONDS elapsed
+  docker stop "$name" >/dev/null
+  elapsed=$((SECONDS - started))
+  check "exit code 0 (not 137)" test "$(docker inspect --format '{{.State.ExitCode}}' "$name")" -eq 0
+  check "stopped in ${elapsed}s (under $2 s $3)" test "$elapsed" -lt "$2"
+}
 exited() { [ "$(docker inspect --format '{{.State.Status}}' "$prefix-$1")" = exited ]; }
 logs() { docker logs "$prefix-$1" 2>&1; }
 origin() { echo "http://$(docker port "$prefix-$1" 8000/tcp | head -1)"; }
@@ -96,15 +106,32 @@ url() { echo "$(origin "$1")/api/v1"; }
 # header NAME URL: the value of a response header (HEAD request), without the line end.
 header() { curl -fsSI "$2" | tr -d '\r' | awk -v name="$1" 'tolower($1) == tolower(name) ":" { $1 = ""; sub(/^ /, ""); print }'; }
 
-# Uid:gid and command line of every process whose command line contains $2.
+# Uid:gid and command line of every process whose command line contains $2; fails, printing
+# nothing, when `docker exec` does (a count of 0 must not pass then).
 processes() { # processes NAME PATTERN
-  docker exec "$prefix-$1" sh -c '
+  local found
+  found=$(docker exec "$prefix-$1" sh -c '
     for p in /proc/[0-9]*; do
       cmd=$(tr "\0" " " <"$p/cmdline" 2>/dev/null) || continue
       case "$cmd" in *"$1"*) echo "$(awk "/^Uid/ {print \$2}" "$p/status"):$(awk "/^Gid/ {print \$2}" "$p/status") $cmd" ;; esac
-    done' sh "$2" | grep -aE '^[0-9]+:[0-9]+ ' | grep -av 'sh -c' || true
+    done' sh "$2") || return 1
+  grep -aE '^[0-9]+:[0-9]+ ' <<<"$found" | grep -av 'sh -c' || true
 }
-count() { processes "$@" | wc -l | tr -d ' '; }
+count() { # count NAME PATTERN: how many processes; nothing when `docker exec` fails
+  local found
+  found=$(processes "$@") || return 1
+  if [ -z "$found" ]; then echo 0; else wc -l <<<"$found" | tr -d ' '; fi
+}
+# none DESCRIPTION NAME FIND-ARGUMENTS...: `find` in the container runs and finds nothing.
+none() {
+  local description=$1 name=$prefix-$2 found
+  shift 2
+  if found=$(docker exec "$name" find "$@" 2>&1) && [ -z "$found" ]; then
+    ok "$description"
+  else
+    fail "$description: ${found:-docker exec failed}"
+  fi
+}
 
 step "image: no secret in the build"
 if docker image inspect --format '{{json .Config.Env}}' "$image" | grep -Eqi 'secret|password|token'; then
@@ -116,13 +143,15 @@ check "the image runs s6-overlay as PID 1" \
   test "$(docker image inspect --format '{{json .Config.Entrypoint}}' "$image")" = '["/init"]'
 # What the image holds, without starting it; `end` tells an empty finding from a failed run.
 # `-d`, `wait` and `logs`: `docker run --rm` alone at times gives a short container's output
-# back empty (Docker outside of Docker, .knowledge/ops/image-test-in-devcontainer.md).
+# back empty (Docker outside of Docker, .knowledge/ops/image-test-in-devcontainer.md). Named
+# with the prefix, so that the cleanup finds it should the test stop in between, and removed
+# with its anonymous volume (the image declares `VOLUME /data`).
 inside() {
-  local id
-  id=$(docker run -d --entrypoint sh "$image" -c "$1; echo end")
-  docker wait "$id" >/dev/null
-  docker logs "$id" 2>/dev/null
-  docker rm "$id" >/dev/null
+  local name=$prefix-inside
+  docker run -d --name "$name" --entrypoint sh "$image" -c "$1; echo end" >/dev/null
+  docker wait "$name" >/dev/null
+  docker logs "$name" 2>/dev/null
+  docker rm -v "$name" >/dev/null
 }
 check "no setuid or setgid program but s6-overlay-suexec" \
   test "$(inside 'find / -xdev -perm /6000 -type f ! -name s6-overlay-suexec')" = end
@@ -156,10 +185,7 @@ invalid role -e LEKTO_ROLE=proxy "${secret[@]}"
 
 step "role worker: waits for the schema, starts when the API container has migrated"
 wait_for 60 "a worker waits for the schema" bash -c "docker logs $prefix-waiter 2>&1 | grep -q 'waiting for the database schema'"
-started=$SECONDS
-docker stop "$prefix-waiter" >/dev/null
-check "a waiting worker stops at once, exit code 0 (took $((SECONDS - started)) s)" \
-  bash -c "[ $((SECONDS - started)) -lt 20 ] && [ \"\$(docker inspect --format '{{.State.ExitCode}}' $prefix-waiter)\" = 0 ]"
+orderly_stop waiter 20 "while it waits for the schema"
 wait_for 60 "the worker waits for the schema" bash -c "docker logs $prefix-worker 2>&1 | grep -q 'waiting for the database schema'"
 check "no migration by the worker" test "$(logs worker | grep -c 'database migrated')" -eq 0
 check "not healthy yet" bash -c "[ \"\$(docker inspect --format '{{.State.Health.Status}}' $prefix-worker)\" != healthy ]"
@@ -176,10 +202,10 @@ check "init-migrations migrated the schema" grep -q 'database migrated' <(logs a
 check "the API answers /health with ok" \
   bash -c "curl -fsS $(url all)/health | grep -q '\"status\":\"ok\"'"
 check "API and worker run (two processes)" test "$(count all venv/bin/lekto)" -eq 2
-check "every Lekto process runs as $uid:$gid" \
-  test "$(processes all venv/bin/lekto | grep -vc "^$uid:$gid " || true)" -eq 0
-check "no Lekto process runs as root" \
-  test "$(processes all venv/bin/lekto | grep -c '^0:' || true)" -eq 0
+# The uid:gid of the Lekto processes, each once; nothing when `docker exec` fails.
+ids=$(processes all venv/bin/lekto | cut -d ' ' -f 1 | sort -u) || ids=
+check "every Lekto process runs as $uid:$gid" test "$ids" = "$uid:$gid"
+check "no Lekto process runs as root" bash -c '[ -n "$1" ] && ! grep -q "^0:" <<<"$1"' _ "$ids"
 check "/data belongs to $uid:$gid" \
   docker exec "$prefix-all" sh -c "test \"\$(stat -c %u:%g /data /data/lekto.db /data/objects | sort -u)\" = $uid:$gid"
 check "the secret key does not show in the logs" \
@@ -237,66 +263,75 @@ jar=$work/cookies
 token=$(curl -fsS -c "$jar" -H 'Content-Type: application/json' \
   -d "{\"username\": \"admin\", \"password\": \"$(cat "$work/admin_password")\"}" \
   "$(url all)/auth/login" | python3 -c 'import json, sys; print(json.load(sys.stdin)["csrf_token"])')
-id=$(curl -fsS -b "$jar" -H "X-CSRF-Token: $token" -F "file=@$sample" "$(url all)/documents" \
-  | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
+# upload FILE: the id of the document FILE becomes; `document` and what follows read that one ($id).
+upload() {
+  curl -fsS -b "$jar" -H "X-CSRF-Token: $token" -F "file=@$1" "$(url all)/documents" \
+    | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])'
+}
 document() { curl -fsS -b "$jar" "$(url all)/documents/$id"; }
 lane() { document | python3 -c 'import json, sys; print(json.load(sys.stdin).get("lane") or "")'; }
 has_lane() { [ -n "$(lane)" ]; }
+# outcomes: the outcome of every node that has one, as JSON ({"ocr": "ok", …}).
+outcomes() { document | python3 -c 'import json, sys; nodes = json.load(sys.stdin)["processing"]["nodes"]; print(json.dumps({n["node"]: n["outcome"] for n in nodes if n["outcome"]}))'; }
+# succeeded NODE...: each NODE has the outcome `ok`.
+succeeded() { outcomes | python3 -c 'import json, sys; outcomes = json.load(sys.stdin); sys.exit(0 if all(outcomes.get(node) == "ok" for node in sys.argv[1:]) else 1)' "$@"; }
+id=$(upload "$sample")
 if wait_for 300 "the document reaches a lane" has_lane; then
-  outcomes=$(document | python3 -c 'import json, sys; nodes = json.load(sys.stdin)["processing"]["nodes"]; print(json.dumps({n["node"]: n["outcome"] for n in nodes if n["outcome"]}))')
-  echo "   lane: $(lane), outcomes: $outcomes"
+  echo "   lane: $(lane), outcomes: $(outcomes)"
   check "lane yellow (no language model: classification is uncertain)" test "$(lane)" = yellow
-  check "OCR and parsing succeeded" python3 -c "
-import json, sys
-outcomes = json.loads(sys.argv[1])
-sys.exit(0 if outcomes.get('ocr') == 'ok' and outcomes.get('parse') == 'ok' else 1)" "$outcomes"
+  check "OCR and parsing succeeded" succeeded ocr parse
 fi
 
 step "a mail set as PDF and parsed up to its lane"
-id=$(curl -fsS -b "$jar" -H "X-CSRF-Token: $token" -F "file=@$mail" "$(url all)/documents" \
-  | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
+id=$(upload "$mail")
 if wait_for 300 "the mail reaches a lane" has_lane; then
-  outcomes=$(document | python3 -c 'import json, sys; nodes = json.load(sys.stdin)["processing"]["nodes"]; print(json.dumps({n["node"]: n["outcome"] for n in nodes if n["outcome"]}))')
-  echo "   lane: $(lane), outcomes: $outcomes"
-  check "set, its pages drawn and parsed" python3 -c "
-import json, sys
-outcomes = json.loads(sys.argv[1])
-sys.exit(0 if all(outcomes.get(node) == 'ok' for node in ('ocr', 'pages', 'parse')) else 1)" "$outcomes"
+  echo "   lane: $(lane), outcomes: $(outcomes)"
+  check "set, its pages drawn and parsed" succeeded ocr pages parse
 fi
 
 step "what Lekto wrote to /data"
-check "everything in /data belongs to $uid:$gid" \
-  test "$(docker exec "$prefix-all" find /data ! -user $uid -o ! -group $gid | wc -l)" -eq 0
-check "nothing in /data is writable for others" \
-  test "$(docker exec "$prefix-all" find /data ! -type l -perm /002 | wc -l)" -eq 0
-check "the originals are files, not executable" \
-  test "$(docker exec "$prefix-all" find /data/objects -type f -perm /111 | wc -l)" -eq 0
+none "everything in /data belongs to $uid:$gid" all /data ! -user $uid -o ! -group $gid
+none "nothing in /data is writable for others" all /data ! -type l -perm /002
+none "the originals are files, not executable" all /data/objects -type f -perm /111
 
 step "docker stop in the middle of the processing, the document goes on after the start"
-id=$(curl -fsS -b "$jar" -H "X-CSRF-Token: $token" -F "file=@$scan" "$(url all)/documents" \
-  | python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])')
+id=$(upload "$scan")
 running() { document | python3 -c 'import json, sys; sys.exit(0 if any(n["outcome"] or n.get("started_at") for n in json.load(sys.stdin)["processing"]["nodes"]) else 1)'; }
+# finished_after MOMENT: a node of the document finished after MOMENT (as `docker inspect` writes
+# it, in nanoseconds; Python reads microseconds).
+finished_after() {
+  document | python3 -c '
+import json, re, sys
+from datetime import datetime, timezone
+def moment(text):
+    text = re.sub(r"\.([0-9]+)", lambda m: "." + (m[1] + "00000")[:6], text.replace("Z", "+00:00"))
+    found = datetime.fromisoformat(text)
+    return found if found.tzinfo else found.replace(tzinfo=timezone.utc)
+stop = moment(sys.argv[1])
+nodes = json.load(sys.stdin)["processing"]["nodes"]
+sys.exit(0 if any(n["finished_at"] and moment(n["finished_at"]) > stop for n in nodes) else 1)' "$1"
+}
 wait_for 60 "the processing starts" running || true
-check "stopped before the document had its lane" test -z "$(lane)"
-started=$SECONDS
-docker stop "$prefix-all" >/dev/null
-elapsed=$((SECONDS - started))
-check "exit code 0 (not 137)" test "$(docker inspect --format '{{.State.ExitCode}}' "$prefix-all")" -eq 0
-check "stopped in ${elapsed}s (under 30 s while processing)" test "$elapsed" -lt 30
+orderly_stop all 30 "while processing"
 docker start "$prefix-all" >/dev/null
+# When the container started again: what happens to the document from then on, and what it logs.
+restarted=$(docker inspect --format '{{.State.StartedAt}}' "$prefix-all")
 wait_for 180 "healthy again" healthy all || logs all
 if wait_for 300 "the interrupted document reaches a lane" has_lane; then
-  check "the interrupted document has a lane: $(lane)" has_lane
+  echo "   lane: $(lane), outcomes: $(outcomes)"
+  # A node that finished after the start proves the processing was not through at the stop.
+  check "stopped in the middle of the processing: a node finished after the start" \
+    finished_after "$restarted"
+  check "lane yellow after the start (no language model: classification is uncertain)" \
+    test "$(lane)" = yellow
+  check "OCR and parsing of the interrupted document succeeded" succeeded ocr parse
 fi
 
 step "docker stop: orderly, no kill"
-started=$SECONDS
-docker stop "$prefix-all" >/dev/null
-elapsed=$((SECONDS - started))
-check "exit code 0 (not 137)" test "$(docker inspect --format '{{.State.ExitCode}}' "$prefix-all")" -eq 0
-check "stopped in ${elapsed}s (under 20 s when idle)" test "$elapsed" -lt 20
+orderly_stop all 20 "when idle"
+# Only what the container logged since its start: the first stop logged the same lines.
 check "the worker and Uvicorn logged their shutdown" \
-  bash -c "docker logs $prefix-all 2>&1 | grep -q 'worker stopped' && docker logs $prefix-all 2>&1 | grep -q 'Finished server process'"
+  bash -c "docker logs --since $restarted $prefix-all 2>&1 | grep -q 'worker stopped' && docker logs --since $restarted $prefix-all 2>&1 | grep -q 'Finished server process'"
 
 step "role api (written ' API '): no worker"
 wait_for 180 "healthy" healthy api || logs api

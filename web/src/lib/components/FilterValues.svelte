@@ -17,7 +17,8 @@
 	import SearchField from '#lib/components/SearchField.svelte';
 	import TypeAvatar from '#lib/components/TypeAvatar.svelte';
 	import { ChoiceBox } from '#lib/components/ui/choice/index.ts';
-	import { formatNumber, listLocale } from '#lib/i18n.ts';
+	import { mostFirst } from '#lib/filter-values.ts';
+	import { formatNumber } from '#lib/i18n.ts';
 	import { matchesWords, searchWords, toggled } from '#lib/picking.ts';
 
 	// The values of a kind of the filters in its dialog (web/DESIGN.md, "Filter bar"): a row each
@@ -48,11 +49,7 @@
 	let query = $state('');
 	let openRest = $state(false);
 
-	const sorted = $derived(
-		items.toSorted(
-			(a, b) => (b.count ?? 0) - (a.count ?? 0) || a.label.localeCompare(b.label, listLocale())
-		)
-	);
+	const sorted = $derived(items.toSorted(mostFirst));
 	const words = $derived(searchWords(query));
 	const found = $derived(sorted.filter((item) => matchesWords(item.label, words)));
 	// Folded: a count of nothing, unless chosen; nothing folds while a search stands.

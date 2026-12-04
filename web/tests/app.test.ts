@@ -11,12 +11,15 @@ import {
 	appFiles,
 	belongsTo,
 	fittingFiles,
+	groupShares,
 	isShareId,
+	leftOut,
 	pageFiles,
 	pageKey,
 	SHARED_FOR_MS,
 	SHARED_MAX_BYTES,
 	SHARED_MAX_FILES,
+	shareAddress,
 	sharedKey,
 	shareOf,
 	sharePath,
@@ -395,7 +398,21 @@ describe('sharing with the installed app', () => {
 		const many = Array.from({ length: SHARED_MAX_FILES + 5 }, () => ({ size: 1 }));
 		expect(fittingFiles(many)).toHaveLength(SHARED_MAX_FILES);
 		const big = [{ size: SHARED_MAX_BYTES - 10 }, { size: 20 }, { size: 5 }];
-		expect(fittingFiles(big)).toEqual([big[0]]);
+		// One too large for what is left is skipped; a smaller one after it still fits (WR-04).
+		expect(fittingFiles(big)).toEqual([big[0], big[2]]);
+		const first = [{ size: SHARED_MAX_BYTES + 1 }, { size: 1 }, { size: 2 }];
+		expect(fittingFiles(first)).toEqual([first[1], first[2]]);
+	});
+
+	it('names in the address of a share how many of its files were left out (WR-04)', () => {
+		const id = '0b6f1c1e-6a8a-4a3e-9d0a-3b8c2a1f4e55';
+		expect(shareAddress(BASE, id, 0)).toBe(`${sharePath(BASE)}?id=${id}`);
+		expect(shareAddress(BASE, id, 3)).toBe(`${sharePath(BASE)}?id=${id}&left=3`);
+		const left = (query: string) => leftOut(new URLSearchParams(query));
+		expect(left(`id=${id}&left=3`)).toBe(3);
+		for (const none of [`id=${id}`, 'left=0', 'left=-2', 'left=x', 'left=1e3', 'left=']) {
+			expect(left(none), none).toBe(0);
+		}
 	});
 
 	it('lets the shares past their hour go, then the oldest beyond the limits, never the newest', () => {
@@ -415,6 +432,54 @@ describe('sharing with the installed app', () => {
 		// The newest stays even past the limits on its own; it took only what fits.
 		const alone = [share('new', 0, SHARED_MAX_FILES + 1)];
 		expect(sharesToForget(alone, 'new', now)).toEqual([]);
+	});
+
+	it('groups the kept files into shares, skipping one removed while it looked (WR-03)', () => {
+		const now = 10 * SHARED_FOR_MS;
+		const [older, newer] = [
+			'5a0b6c1e-2d3f-4a5b-8c7d-9e0f1a2b3c4d',
+			'6a0b6c1e-2d3f-4a5b-8c7d-9e0f1a2b3c4d'
+		];
+		const entry = (path: string, kept: number | null, size = 10) => ({
+			request: path,
+			path,
+			headers:
+				kept === null
+					? null
+					: new Headers({ 'x-lekto-kept': String(kept), 'x-lekto-size': String(size) })
+		});
+		const entries = [
+			entry(sharedKey(BASE, older, 0), now - 5),
+			// Uploaded, and so removed, between listing the cache and reading this file.
+			entry(sharedKey(BASE, older, 1), null),
+			entry(sharedKey(BASE, older, 2), now - 5, 30),
+			entry(sharedKey(BASE, newer, 0), now),
+			entry(`${BASE}/elsewhere`, now)
+		];
+		const shares = groupShares(entries, BASE);
+		expect(shares.get(older)).toEqual({
+			share: { id: older, kept: now - 5, files: 2, bytes: 40 },
+			requests: [sharedKey(BASE, older, 0), sharedKey(BASE, older, 2)]
+		});
+		expect(shares.get(newer)?.requests).toEqual([sharedKey(BASE, newer, 0)]);
+		// The older share keeps its other files; an address of no share is one of its own.
+		const forgotten = sharesToForget(
+			[...shares.values()].map(({ share }) => share),
+			newer,
+			now
+		);
+		expect(forgotten).toEqual([]);
+		const stray = groupShares(
+			[{ ...entry(`${BASE}/elsewhere`, null), headers: new Headers() }],
+			BASE
+		);
+		expect(
+			sharesToForget(
+				[...stray.values()].map(({ share }) => share),
+				null,
+				now
+			)
+		).toEqual([`${BASE}/elsewhere`]);
 	});
 
 	it('posts files to the share target, of the kinds an upload takes', () => {

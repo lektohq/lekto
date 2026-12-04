@@ -7,7 +7,7 @@ import httpx2
 import pytest
 from pylekto import LektoUnsupportedError
 
-from lekto_migration.lekto import ApiError, Lekto, TooOldError
+from lekto_migration.lekto import ApiError, Lekto, TooOldError, UnreadableAnswerError, known
 from tests import fake_lekto
 from tests.fake_lekto import FakeLekto
 
@@ -102,6 +102,16 @@ async def test_a_request_lekto_does_not_take_yet_stops(monkeypatch: pytest.Monke
     with pytest.raises(TooOldError, match=rf"^{message}: update Lekto$"):
         await lekto.users()
     assert sent == []
+    await lekto.close()
+
+
+async def test_an_answer_pylekto_cannot_read_names_the_lekto_this_client_knows() -> None:
+    """Most likely another API: said in Lekto versions, not in the API's (OP-12)."""
+    transport, _ = answering(lambda request: httpx2.Response(200, json=[{"no": "user"}]))
+    lekto = calling(transport)
+    with pytest.raises(UnreadableAnswerError) as raised:
+        await lekto.users()
+    assert str(raised.value).endswith(f"(this client knows {known()})")
     await lekto.close()
 
 

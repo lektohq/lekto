@@ -187,6 +187,14 @@ async def visible_space(uow: UnitOfWork, user: User, id: SpaceId) -> Space:
     return space
 
 
+async def cached_space(uow: UnitOfWork, spaces: dict[SpaceId, Space], id: SpaceId) -> Space:
+    """The space `id`, read once for all the documents of one request in it: `spaces`, the
+    request's own, keeps each space read (and those its caller had at hand)."""
+    if id not in spaces:
+        spaces[id] = await uow.spaces.get(id)
+    return spaces[id]
+
+
 async def duplicate_of(
     uow: UnitOfWork, user: User, sha256: Sha256
 ) -> DuplicateDocumentError | None:

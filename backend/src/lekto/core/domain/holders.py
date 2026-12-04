@@ -187,8 +187,7 @@ def holders(
             found[fact.key] = domain_holder(fact.value, text, parties)
             continue
         if fact.kind is IdentifierKind.CUSTOMER_NUMBER:
-            spans = identifier_spans(text, fact.kind, fact.value)
-            booked = booking_holder([lines.place(span.start, span.end, None, 1) for span in spans])
+            booked = _booked(text, lines, fact.kind, fact.value)
             if booked is not None:
                 found[fact.key] = booked
             continue
@@ -221,11 +220,13 @@ def booking_holder(places: Sequence[Place]) -> Holder | None:
 def only_in_bookings(text: str, kind: IdentifierKind, value: str) -> bool:
     """Whether each place of the number in `text` is a booking (`booking_holder`): another
     party's then, whatever its kind (a payee's contract number on a bank statement)."""
-    lines = _Lines(text)
-    places = [
-        lines.place(span.start, span.end, None, 1) for span in identifier_spans(text, kind, value)
-    ]
-    return booking_holder(places) is not None
+    return _booked(text, _Lines(text), kind, value) is not None
+
+
+def _booked(text: str, lines: _Lines, kind: IdentifierKind, value: str) -> Holder | None:
+    """`booking_holder` of the places of the number in `text` (`lines`: its lines)."""
+    spans = identifier_spans(text, kind, value)
+    return booking_holder([lines.place(span.start, span.end, None, 1) for span in spans])
 
 
 def held_by(holder: Holder | None, names: Iterable[str]) -> HolderKind | None:

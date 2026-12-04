@@ -121,3 +121,55 @@ describe('the mark of a field', () => {
 		outside.remove();
 	});
 });
+
+describe('a name the signals proposed as new', () => {
+	const contactInput = createRawSnippet(() => ({ render: () => '<input id="doc-contact" />' }));
+	const NAME = 'Muster Netz';
+	/** An open contact field whose check proposes `NAME` as new; `candidates` as listed, none
+	 * where a check from before the candidates of new names carries none. */
+	const evidence = (candidates?: unknown[]) =>
+		({
+			open: true,
+			check: {
+				field: 'contact',
+				outcome: 'uncertain',
+				confidence: 0.4,
+				reason: 'no value fits',
+				reasons: [],
+				new_name: NAME,
+				...(candidates ? { candidates } : {})
+			}
+		}) as unknown as FieldEvidence;
+	const props = {
+		key: 'contact',
+		label: 'Kontakt',
+		inputId: 'doc-contact',
+		lookup,
+		review: true,
+		onfocus: () => {},
+		onjump: () => {},
+		onpick: () => {},
+		children: contactInput
+	};
+	const line = () => screen.queryByText(`${m.review_new_name()}:`);
+
+	it('stands in its line for an admin where no candidate offers it (WR-09)', () => {
+		render(FieldShell, { ...props, oncreate: () => {}, evidence: evidence() });
+		expect(line()).toBeTruthy();
+		expect(document.body.textContent).toContain(NAME);
+	});
+
+	it('is left to the offer among the candidates where one makes it', () => {
+		const offer = { value: null, label: NAME, contradicted: false, sources: [] };
+		render(FieldShell, { ...props, oncreate: () => {}, evidence: evidence([offer]) });
+		expect(line()).toBeNull();
+		expect(screen.getByRole('button', { name: new RegExp(NAME) }).textContent ?? '').toContain(
+			NAME
+		);
+	});
+
+	it('stands in its line for who may not make it', () => {
+		render(FieldShell, { ...props, evidence: evidence() });
+		expect(line()).toBeTruthy();
+	});
+});

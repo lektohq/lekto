@@ -86,7 +86,8 @@ tells the homelab its version (`workflow_dispatch` of its `lekto-release.yml`, s
 `.github/workflows/site.yml` asks lekto.dev to rebuild (`repository_dispatch` `lekto-release`,
 organization secret `LEKTO_DEV_DISPATCH_TOKEN`), which then shows the new version.
 `.github/workflows/docs.yml` builds the documentation of the latest release and deploys it to
-docs.lekto.dev (secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`; `docs-site/README.md`).
+docs.lekto.dev (secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` in the environment `docs`;
+`docs-site/README.md`).
 The repository carries the version `0.0.0.dev0`.
 
 A release whose API changed since the previous one (`API_VERSION`) needs the pylekto of that API

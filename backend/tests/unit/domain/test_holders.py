@@ -10,6 +10,7 @@ from lekto.core.domain.document_facts import (
     HolderSource,
     found_facts,
 )
+from lekto.core.domain.facts import identifier_spans
 from lekto.core.domain.holders import (
     FOOT,
     Parties,
@@ -133,6 +134,18 @@ Gläubiger-ID {UTILITY_CI}
 def test_bank_details_tell_the_sender_on_their_line() -> None:
     text = f"Unsere Bankverbindung: IBAN {spaced(UTILITY)}\n"
     assert kinds(holders_of(text)) == {UTILITY: (HolderKind.SENDER, None)}
+
+
+def test_an_iban_read_with_the_letter_o_stands_where_it_was_read() -> None:
+    """OCR reads a zero as O; the IBAN is taken with zeros (`iban-letter-o`), and its places
+    are where it stands as read, so the rule finds its holder (BA-03)."""
+    read = "DE89 37O4 OO44 O532 O13O OO"
+    text = f"Unsere Bankverbindung: IBAN {read}\n"
+    (span,) = identifier_spans(text, IBAN, UTILITY)
+    assert text[span.start : span.end] == read
+    assert kinds(holders_of(text)) == {UTILITY: (HolderKind.SENDER, None)}
+    # The O stands only for a zero.
+    assert identifier_spans("DE89 37O4 OO44 O532 O13O OP", IBAN, UTILITY) == ()
 
 
 def test_a_pay_slip_pays_the_person() -> None:

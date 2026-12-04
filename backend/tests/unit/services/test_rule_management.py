@@ -47,8 +47,10 @@ async def test_a_space_holds_a_bounded_number_of_rules(
     with pytest.raises(ConflictError) as full:
         await r.personal_rule(owner, title)
     assert full.value.reason == because(ReasonCode.RULES_LIMIT, max=2)
-    # A full space keeps its rules changeable; none moves in; global rules have no bound.
+    # A full space keeps its rules changeable, also with the scope of where they are; none
+    # moves in; global rules have no bound.
     await r.rules.change(Actor(owner.id), first.id, title)
+    await r.rules.change(Actor(owner.id), first.id, title, scope=RuleScope.SPACE)
     shared = await world.spaces.create(Actor(owner.id), "Shared")
     elsewhere = await r.space_rule(owner, shared.id, title)
     with pytest.raises(ConflictError):

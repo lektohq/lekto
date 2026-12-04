@@ -30,6 +30,7 @@ from lekto.core.domain.ids import (
     short_id,
 )
 from lekto.core.domain.inbox import InboxTab
+from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import PERSON_SPACE, Lane, Node
 from lekto.core.domain.reasons import Action, ReasonCode, because
 from lekto.core.domain.rights import Actor
@@ -170,6 +171,19 @@ async def test_field_values_are_checked(world: World, scene: Scene) -> None:
             Actor(scene.owner.id), scene.document.id, DocumentChanges(fields={total.id: "12"})
         )
     assert world.events() == []
+
+
+async def test_the_aggregate_refuses_a_period_of_a_field_without_dates(
+    world: World, scene: Scene
+) -> None:
+    """As every list, count, search and stream (through REST, `test_resources`); the aggregate
+    has no endpoint of its own."""
+    admin = await world.user(role=Role.ADMIN)
+    note = await world.master_data.create_field(Actor(admin.id), "Note", FieldType.TEXT)
+    filter = DocumentFilter(field=note.id, field_values=Period.between(date(2026, 1, 1), None))
+    with pytest.raises(ValidationError) as refused:
+        await world.documents.aggregate(Actor(scene.owner.id), filter)
+    assert refused.value.reason == because(ReasonCode.FIELD_FILTER_NOT_DATED)
 
 
 async def test_editors_move_into_spaces_they_edit(world: World, scene: Scene) -> None:

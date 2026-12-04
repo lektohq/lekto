@@ -14,7 +14,7 @@ from lekto.core.domain.events import DocumentUpdated
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
 from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, TagId, new_id
-from lekto.core.domain.master_data import Assignment, Contact, TagScope
+from lekto.core.domain.master_data import Assignment, TagScope
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import (
     AddTags,
@@ -298,17 +298,16 @@ async def test_learn_alias(world: World) -> None:
     other = await service.create_contact(Actor(admin.id), "Muster", ["Nord Kranken"])
     async with world.uow() as uow:
 
-        async def learn(alias: str) -> Contact | None:
+        async def learn(alias: str) -> str | None:
             return await learn_alias(uow, example.id, alias, threshold=SUGGEST)
 
-        learned = await learn("Nord Krankenversicherung AG")
-        assert learned is not None and learned.aliases == ["Nord Krankenversicherung AG"]
+        assert await learn("Nord Krankenversicherung AG") == "Nord Krankenversicherung AG"
         assert await learn("nord versicherungsgruppe") is None  # its name
         assert await learn("MUSTER") is None  # another contact's name
         assert await learn("Muster SE") is None  # the same, compared
         assert await learn("Max Mustermann") is None  # unrelated
         assert await learn("GmbH") is None  # nothing to compare
-        assert await learn("Nord\nKranken") is not None  # moves
+        assert await learn("Nord\nKranken") == "Nord Kranken"  # moves, on one line
         await uow.commit()
     async with world.uow() as uow:
         assert (await uow.contacts.get(example.id)).aliases == [

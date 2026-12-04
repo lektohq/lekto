@@ -241,9 +241,7 @@ async def read_ref(
     user: CurrentUser,
     context: Context,
 ) -> RefOut:
-    await context.documents.check_referable(user, kind)
-    value = opened(context.refs, kind, ref)
-    await context.documents.check_known(user, kind, value)
+    value = await context.documents.check_known(user, kind, lambda: opened(context.refs, kind, ref))
     return RefOut(kind=kind, value=value, ref=ref)
 
 

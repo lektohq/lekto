@@ -263,7 +263,8 @@ with a rule that asks a webhook and with a webhook that serves a model call.
 itself), `compose.traefik.yml` (labels, Let's Encrypt) and `compose.nginx.yml` (a certificate you
 bring). Each closes Lekto's own port, so that only the proxy reaches it, and then trusts every
 address in front (`LEKTO_FORWARDED_ALLOW_IPS=*`): all three replace what clients send in
-`X-Forwarded-For`.
+`X-Forwarded-For`. Each sets `LEKTO_PUBLIC_URL` to `https://DOMAIN` for the service `lekto`; the
+worker of `compose.postgres.yml` is out of an extension's reach and takes it from `.env`.
 
 The web UI is at `/ui/` (`/` leads there). Lekto sets its cache headers: files below
 `/ui/_app/immutable/` carry a hash in their name and may be cached for a year, everything else

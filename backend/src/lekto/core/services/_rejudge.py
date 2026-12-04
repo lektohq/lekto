@@ -7,14 +7,20 @@ A check of the contact or the document type can propose a name Lekto does not kn
 judged again on its own when someone makes that contact or type, or gives a contact that
 identifier. So a contact made, renamed or given an alias (by hand or learned on a confirmation),
 a type made or renamed, and a contact given an identifier that counts (entered by hand, also from
-a document's facts, or learned by training) queue a job (`queue_rejudge`) that the pipeline runs
-(`PipelineService`): every document waiting for a person whose open check proposed a name the
-contact or type carries now, or whose open check of the contact stands beside a fact the
-contact's new identifier is (`identifiers.matches`), is processed again from the judge. The
-signals that ask no language model run again, the model's answer stays, and what is green then
-is applied (a document all green is filed). Left alone: a document whose metadata a person set
-or confirmed (`Document.confirmed_at`), one being processed, and the one the contact or type was
-made from, or the identifier given from (`spared`: the person reviewing it decides it)."""
+a document's facts or as a user's number in their profile, or learned by training) queue a job
+(`queue_rejudge`) that the pipeline runs (`PipelineService`): every document waiting for a
+person whose open check proposed a name the contact or type carries now, or whose open check of
+the contact stands beside a fact the contact's new identifier is (`identifiers.matches`), is
+processed again from the judge. The
+signals that ask no language model run again, the model's answer stays (the fields node takes
+the fields over from it and asks for none it lacks), and what is green then is applied (a
+document all green is filed). The run begins with a `judge` entry
+(`pipeline.REJUDGE`, `rejudged`) and carries on the run before it as a confirmation does: the
+steps of the rules keep the answers their tasks brought, so whoever operates a webhook answers
+each question once (provisional, 03.12.2026, as `.knowledge/closed/rule-asks-twice.md`). Left
+alone: a document whose metadata a person set or confirmed (`Document.confirmed_at`), one being
+processed, and the one the contact or type was made from, or the identifier given from
+(`spared`: the person reviewing it decides it)."""
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -28,6 +34,7 @@ from lekto.core.domain.identifiers import Identifier, IdentifierKind, Key, match
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.names import best_match
+from lekto.core.domain.pipeline import REJUDGE, NodeResult, NodeRun, Outcome
 from lekto.core.domain.validation import name_key
 from lekto.core.ports.unit_of_work import UnitOfWork
 
@@ -121,6 +128,21 @@ async def queue_rejudge(
     if names or identifiers:
         job = RejudgeJob(field, id, tuple(names), spared, tuple(identifiers))
         await uow.jobs.enqueue(REJUDGE_JOB, job.to_json(), run_at=now)
+
+
+def rejudge_entry(target: RejudgeJob) -> NodeResult:
+    """The result of the `judge` entry a run of judging again begins with (`pipeline.REJUDGE`):
+    the contact or type that became known, in its input."""
+    return NodeResult(
+        outcome=Outcome.OK,
+        model_version=REJUDGE,
+        input={"field": target.field.value, "id": str(target.id)},
+    )
+
+
+def rejudged(log: Iterable[NodeRun], run: int) -> bool:
+    """Whether `run` began with judging again (its `rejudge_entry`)."""
+    return any(entry.run == run and entry.result.model_version == REJUDGE for entry in log)
 
 
 def new_identifiers(before: Iterable[Identifier], after: Iterable[Identifier]) -> list[Key]:

@@ -7,10 +7,13 @@
 	import FormDialog from '#lib/components/FormDialog.svelte';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
+	import { forgetOnClose } from '#lib/forget.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	// A dialog that asks for one code from the authenticator (or a recovery code). The API decides
-	// whether it is right; its answer shows under the field.
+	// whether it is right; its answer shows under the field, which names it (`aria-describedby`).
+	// The code goes once the dialog closes, after the step as after "Abbrechen", as the password of
+	// `PasswordDialog` does. Its id is the instance's own: `TotpCard` holds three.
 	let {
 		open = $bindable(false),
 		title,
@@ -27,11 +30,12 @@
 		onsubmit: (code: string) => Promise<void>;
 	} = $props();
 
+	const id = $props.id();
 	let code = $state('');
-
-	$effect(() => {
-		if (open) code = '';
-	});
+	forgetOnClose(
+		() => open,
+		() => (code = '')
+	);
 </script>
 
 <FormDialog
@@ -44,17 +48,18 @@
 	disabled={code.trim() === ''}
 	action={() => onsubmit(code.replace(/\s+/g, ''))}
 >
-	{#snippet children(error)}
+	{#snippet children(error, errorId)}
 		<Field.Field>
-			<Field.Label for="code-dialog-input">{m.totp_code()}</Field.Label>
+			<Field.Label for={id}>{m.totp_code()}</Field.Label>
 			<Input
-				id="code-dialog-input"
+				{id}
 				bind:value={code}
 				inputmode="numeric"
 				autocomplete="one-time-code"
 				maxlength={CODE_MAX}
 				required
 				aria-invalid={error ? true : undefined}
+				aria-describedby={error ? errorId : undefined}
 			/>
 		</Field.Field>
 	{/snippet}
