@@ -44,7 +44,7 @@ from lekto.core.domain.identifiers.base import (
 )
 from lekto.core.domain.identifiers.email_domain import FREE_MAIL
 from lekto.core.domain.identifiers.health_insurance_number import health_insurance_number_valid
-from lekto.core.domain.identifiers.iban import iban_length, iban_valid
+from lekto.core.domain.identifiers.iban import iban_valid, ibans_written
 from lekto.core.domain.identifiers.identifier import (
     MAX_IDENTIFIERS,
     Identifier,
@@ -99,8 +99,8 @@ __all__ = [
     "candidates_in",
     "catalog",
     "health_insurance_number_valid",
-    "iban_length",
     "iban_valid",
+    "ibans_written",
     "identifiers_from",
     "identifiers_in",
     "matches",

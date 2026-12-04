@@ -1,6 +1,8 @@
 """The vision language model's numbers checked against Tesseract's reading and the IBAN check
 sum (`vision_check`)."""
 
+import pytest
+
 from lekto.core.domain.locations import Box
 from lekto.core.domain.reading import PageWords, ReadWord
 from lekto.core.domain.vision_check import CONFIDENT, DISPUTED, checked
@@ -78,6 +80,29 @@ def test_an_iban_whose_check_sum_fails_is_unsure_whatever_tesseract_read() -> No
     assert disputed(model_words(*words)) == []
     # A creditor reference is no IBAN.
     assert disputed(model_words(word("RF18", 0.1), word("5390", 0.2), word("0754", 0.3))) == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        # A VAT id, then the IBAN of the same footer line, both read right.
+        "USt-IdNr.: DE123456789, IBAN: DE89 3704 0044 0532 0130 00",
+        "USt-IdNr. DE123456789 Tel 0123 4567 89",
+        "Invoice No.12345 of 12 May 2026",
+    ],
+)
+def test_only_what_is_written_as_an_iban_is_checked_as_one(line: str) -> None:
+    """A VAT id or a number after "No." begins as an IBAN does, and short words follow it: it
+    is none, as none is found there in a text (`Iban.find`), and nothing of it is unsure."""
+    texts = line.split()
+    words = [word(text, 0.9 * index / len(texts)) for index, text in enumerate(texts)]
+    assert disputed(model_words(*words)) == []
+
+
+def test_an_iban_within_a_word_is_checked_too() -> None:
+    wrong = ("IBAN:DE89", "3704", "0044", "0532", "0130", "01", "Bank")
+    words = [word(text, 0.1 * index) for index, text in enumerate(wrong)]
+    assert disputed(model_words(*words)) == list(wrong[:-1])
 
 
 def test_a_word_the_model_could_not_read_stays_as_it_is() -> None:

@@ -20,8 +20,9 @@ its line's box, which may lie a word apart). Where Tesseract read nothing there,
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from itertools import accumulate
 
-from lekto.core.domain.identifiers import iban_length, iban_valid
+from lekto.core.domain.identifiers import ibans_written
 from lekto.core.domain.locations import Box
 from lekto.core.domain.reading import PageWords, ReadWord
 
@@ -40,7 +41,6 @@ Tesseract's words there: it is an estimate (its share of the line by its length)
 
 _DIGIT = re.compile(r"\d")
 _KEY = re.compile(r"[\W_]+")
-_IBAN_START = re.compile(r"[a-z]{2}\d{2}")
 
 
 @dataclass(frozen=True)
@@ -99,25 +99,19 @@ def _at(word: Box, other: Box) -> bool:
 
 
 def _failed_ibans(words: Sequence[ReadWord]) -> set[int]:
-    """The words that make up an IBAN whose check sum fails: a country of the IBAN registry
-    and its check digits, then groups up to the country's length (each zero read as the
-    letter O taken as a zero, as `Iban.find` does)."""
+    """The words that make up an IBAN whose check sum fails: what is written as an IBAN in the
+    words one after the other, as one is found in a text (`ibans_written`), so nothing counts
+    as an IBAN here that is none there."""
+    texts = [word.text.lower() for word in words]
+    starts = list(accumulate((len(text) + 1 for text in texts), initial=0))
     failed: set[int] = set()
-    for start, word in enumerate(words):
-        first = _key(word.text)
-        if not _IBAN_START.match(first) or (length := iban_length(first[:2])) is None:
-            continue
-        compact, end = first, start
-        while len(compact) < length and end + 1 < len(words):
-            following = _key(words[end + 1].text)
-            if not following or len(following) > 4:
-                break
-            compact, end = compact + following, end + 1
-        if len(compact) < length:
-            continue
-        iban = compact[:length].upper()
-        if not (iban_valid(iban) or iban_valid(iban[:2] + iban[2:].replace("O", "0"))):
-            failed.update(range(start, end + 1))
+    for (start, end), iban in ibans_written(" ".join(texts)):
+        if iban is None:
+            failed.update(
+                index
+                for index, text in enumerate(texts)
+                if starts[index] < end and start < starts[index] + len(text)
+            )
     return failed
 
 
