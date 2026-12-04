@@ -92,6 +92,9 @@ def test_the_vision_model_s_reasons_read_for_one_page_as_for_several() -> None:
         "words of the vision language model count as unsure, where Tesseract read a number "
         "otherwise or the check sum of an IBAN fails: 6"
     )
+    assert because(ReasonCode.VISION_OMITTED, numbers=2, pages="1, 3").text == (
+        "numbers Tesseract read are missing in the text of the vision language model (page 1, 3): 2"
+    )
 
 
 def test_a_reason_names_the_field_it_is_about_and_the_rule_it_comes_from() -> None:

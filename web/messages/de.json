@@ -2851,6 +2851,7 @@
 	"reason_vision_read_poor": "Tesseract hat schlecht gelesen (Seite {poor}): das Vision-Sprachmodell {model} ({endpoint}) hat neu gelesen (Seite {pages})",
 	"reason_vision_failed": "das Vision-Sprachmodell konnte die Seiten nicht lesen; der Text ist der von Tesseract ({detail})",
 	"reason_vision_disputed": "Wörter des Vision-Sprachmodells gelten als unsicher, wo Tesseract eine Zahl anders gelesen hat oder die Prüfsumme einer IBAN nicht stimmt: {numbers}",
+	"reason_vision_omitted": "im Text des Vision-Sprachmodells fehlen Zahlen, die Tesseract gelesen hat (Seite {pages}): {numbers}",
 	"reason_vision_not_configured": "eine Person hat das Vision-Sprachmodell angefordert, aber keins ist eingerichtet",
 	"reason_no_text": "kein Text erkannt: die Seiten sind leer oder zeigen nur Bilder",
 	"reason_only_separator_sheets": "jede Seite ist ein Trennblatt: nichts getrennt",

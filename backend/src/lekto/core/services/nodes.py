@@ -11,7 +11,7 @@ import logging
 import re
 import shutil
 import tempfile
-from collections.abc import AsyncIterator, Iterable, Sequence
+from collections.abc import AsyncIterator, Iterable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -75,9 +75,10 @@ class OcrNode:
       reading stays and the log says why: the run goes on.
 
     Where the model read, the numbers Tesseract read confidently otherwise count as unsure,
-    and so does an IBAN whose check sum fails, whatever Tesseract read (`vision_check`). The
-    log names the model, its prompt and its tokens (`vision`), why it read, and how Tesseract
-    had read those pages (`tesseract`); what was sent is kept beside the document
+    and so does an IBAN whose check sum fails, whatever Tesseract read (`vision_check`); the
+    numbers Tesseract read that the model left out are counted, which changes nothing but the
+    log. The log names the model, its prompt and its tokens (`vision`), why it read, and how
+    Tesseract had read those pages (`tesseract`); what was sent is kept beside the document
     (`exchanges_key`).
 
     A mail is set, not read: `mail` makes its archive from the mail's own text (no OCR, no
@@ -230,13 +231,21 @@ class OcrNode:
             before = () if first is None else first.readings
             output = replace(
                 output,
-                vision=_vision_output(result.vision, why, disputed),
+                vision=_vision_output(result.vision, why, disputed, sum(kept.omitted.values())),
                 tokens=tuple(tokens_of(call.usage for call in result.vision.calls)),
                 tesseract=tuple(page for page in before if page.page in read),
             )
             reasons = [read_by(result.vision, why, first, readings, self._poor_reading)]
             if disputed:
                 reasons.append(because(ReasonCode.VISION_DISPUTED, numbers=disputed))
+            if kept.omitted:
+                reasons.append(
+                    because(
+                        ReasonCode.VISION_OMITTED,
+                        numbers=sum(kept.omitted.values()),
+                        pages=_pages(kept.omitted),
+                    )
+                )
             notes = (*reasons, *notes)
             await keep_calls(self._store, document, Node.OCR, list(result.vision.calls))
         return NodeResult(
@@ -272,11 +281,13 @@ class OcrNode:
 @dataclass(frozen=True)
 class _Kept:
     """What is kept of an archive's words: how well each recognised page was read, how many
-    of the model's words the check disputed, and the words as their file (`reading_key`),
-    None without a word."""
+    of the model's words the check disputed, how many numbers Tesseract read the model left
+    out on which page (`omitted`), and the words as their file (`reading_key`), None without
+    a word."""
 
     readings: tuple[PageReading, ...]
     disputed: int
+    omitted: Mapping[int, int]
     words: bytes | None
 
 
@@ -285,13 +296,15 @@ def _kept(result: OcrResult, first: OcrResult | None) -> _Kept:
     (`first`, `vision_check`) and each page counted again. Every word of every page is
     compared, counted and written here: it runs outside the event loop."""
     words, readings, disputed = result.words, result.readings, 0
+    omitted: dict[int, int] = {}
     if result.vision is not None:
         pages = checked(result.words, () if first is None else first.words)
         words = tuple(page.words for page in pages)
         disputed = sum(page.disputed for page in pages)
+        omitted = {page.words.page: page.omitted for page in pages if page.omitted}
         readings = tuple(PageReading.of(page.page, page.words) for page in words)
     data = json.dumps(reading_to_json(words), ensure_ascii=False).encode("utf-8") if words else None
-    return _Kept(readings, disputed, data)
+    return _Kept(readings, disputed, omitted, data)
 
 
 def _mail_renderer(renderer: MailRenderer | None) -> MailRenderer:
@@ -327,7 +340,9 @@ def _failure(error: Exception) -> str:
     return str(error) or type(error).__name__
 
 
-def _vision_output(vision: VisionReading, why: ReasonCode, disputed: int) -> JsonObject:
+def _vision_output(
+    vision: VisionReading, why: ReasonCode, disputed: int, omitted: int
+) -> JsonObject:
     return {
         "model": vision.model,
         "endpoint": vision.endpoint,
@@ -335,6 +350,7 @@ def _vision_output(vision: VisionReading, why: ReasonCode, disputed: int) -> Jso
         "calls": len(vision.calls),
         "why": why.value,
         "disputed": disputed,
+        "omitted": omitted,
     }
 
 

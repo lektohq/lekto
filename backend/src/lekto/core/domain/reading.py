@@ -590,9 +590,9 @@ class OcrOutput:
     """What the OCR node logs: the archive and its pages, whether it is PDF/A and its colours
     were converted to RGB for that (`rgb`), the engine's note, how each recognised page was read,
     whether another OCR's text layer was replaced, and a vision model's run (`vision`: model,
-    endpoint, prompt, calls, why it read (`why`, a reason's code) and how many of its words
-    Tesseract or a check sum disputed; `tokens` per call; `tesseract`: how Tesseract had read
-    the pages it read)."""
+    endpoint, prompt, calls, why it read (`why`, a reason's code), how many of its words
+    Tesseract or a check sum disputed and how many numbers Tesseract read it left out
+    (`omitted`); `tokens` per call; `tesseract`: how Tesseract had read the pages it read)."""
 
     archive: str
     pages: int

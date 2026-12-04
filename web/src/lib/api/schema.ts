@@ -9871,6 +9871,7 @@ export interface components {
 			| 'vision_read_poor'
 			| 'vision_failed'
 			| 'vision_disputed'
+			| 'vision_omitted'
 			| 'vision_not_configured'
 			| 'no_text'
 			| 'only_separator_sheets'

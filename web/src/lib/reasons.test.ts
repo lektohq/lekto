@@ -148,6 +148,11 @@ describe('a reason in the user language', () => {
 		expect(reasonText({ code: 'vision_disputed', params: { numbers: 6 } } as Reason)).toBe(
 			'Wörter des Vision-Sprachmodells gelten als unsicher, wo Tesseract eine Zahl anders gelesen hat oder die Prüfsumme einer IBAN nicht stimmt: 6'
 		);
+		expect(
+			reasonText({ code: 'vision_omitted', params: { numbers: 2, pages: '1, 3' } } as Reason)
+		).toBe(
+			'im Text des Vision-Sprachmodells fehlen Zahlen, die Tesseract gelesen hat (Seite 1, 3): 2'
+		);
 	});
 
 	it('writes a reason within a reason, the field a node names and a log output', () => {

@@ -2851,6 +2851,7 @@
 	"reason_vision_read_poor": "Tesseract read poorly (page {poor}): the vision language model {model} ({endpoint}) read again (page {pages})",
 	"reason_vision_failed": "the vision language model could not read the pages; the text is Tesseract's ({detail})",
 	"reason_vision_disputed": "words of the vision language model count as unsure, where Tesseract read a number otherwise or the check sum of an IBAN fails: {numbers}",
+	"reason_vision_omitted": "numbers Tesseract read are missing in the text of the vision language model (page {pages}): {numbers}",
 	"reason_vision_not_configured": "a person asked for the vision language model, but none is configured",
 	"reason_no_text": "no text recognised: the pages are blank or hold only pictures",
 	"reason_only_separator_sheets": "every page is a separator sheet: nothing was split",

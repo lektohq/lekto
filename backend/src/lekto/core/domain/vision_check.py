@@ -15,6 +15,12 @@ model's word make up what it read there; the model's word agrees if that holds i
 Tesseract read the very word elsewhere on the page (the model's box of a word is its share of
 its line's box, which may lie a word apart). Where Tesseract read nothing there, was unsure
 (`CONFIDENT`) or read no digit, nothing speaks against the model.
+
+The other way round, the model may leave a number out: no word of its can be made unsure for
+that. A number Tesseract read confidently that stands nowhere among the model's words of the
+page, and at whose place the model read no number, is counted (`CheckedPage.omitted`), and the
+log says so; the document's state stays as it is (Tobi, 04.12.2026: how often Tesseract reads
+a number confidently that is none is unmeasured).
 """
 
 import re
@@ -45,10 +51,12 @@ _KEY = re.compile(r"[\W_]+")
 
 @dataclass(frozen=True)
 class CheckedPage:
-    """The model's words of a page after the check, and how many of them were disputed."""
+    """The model's words of a page after the check, how many of them were disputed, and how
+    many numbers Tesseract read on the page the model left out (`omitted`)."""
 
     words: PageWords
     disputed: int
+    omitted: int
 
 
 def checked(vision: Sequence[PageWords], tesseract: Sequence[PageWords]) -> tuple[CheckedPage, ...]:
@@ -70,7 +78,7 @@ def _checked_page(page: PageWords, tesseract: Sequence[ReadWord]) -> CheckedPage
         replace(word, confidence=DISPUTED) if index in disputed else word
         for index, word in enumerate(page.words)
     )
-    return CheckedPage(PageWords(page.page, words), len(disputed))
+    return CheckedPage(PageWords(page.page, words), len(disputed), _omitted(page.words, tesseract))
 
 
 def _contradicted(word: ReadWord, tesseract: Sequence[ReadWord], known: set[str]) -> bool:
@@ -84,6 +92,31 @@ def _contradicted(word: ReadWord, tesseract: Sequence[ReadWord], known: set[str]
     return all(other.confidence >= CONFIDENT for other in there) and any(
         _DIGIT.search(other.text) for other in there
     )
+
+
+def _omitted(words: Sequence[ReadWord], tesseract: Sequence[ReadWord]) -> int:
+    """How many numbers Tesseract read confidently the model left out: a word of Tesseract's
+    with a digit whose letters and digits stand nowhere in the model's words of the page, taken
+    one after the other (so a number the two split otherwise is there), and at whose place the
+    model has neither a number (one it read otherwise there is disputed, not left out) nor a
+    word it could not read (that place is unsure already)."""
+    written = "".join(_key(word.text) for word in words)
+    places = [
+        word.box
+        for word in words
+        if word.box is not None and (word.unsure or _DIGIT.search(word.text))
+    ]
+    omitted = 0
+    for other in tesseract:
+        if other.confidence < CONFIDENT or not _DIGIT.search(other.text):
+            continue
+        if _key(other.text) in written:
+            continue
+        box = other.box
+        if box is not None and any(_at(place, box) for place in places):
+            continue
+        omitted += 1
+    return omitted
 
 
 def _at(word: Box, other: Box) -> bool:

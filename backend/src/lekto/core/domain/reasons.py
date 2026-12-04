@@ -165,6 +165,7 @@ class ReasonCode(StrEnum):
     VISION_READ_POOR = "vision_read_poor"
     VISION_FAILED = "vision_failed"
     VISION_DISPUTED = "vision_disputed"
+    VISION_OMITTED = "vision_omitted"
     VISION_NOT_CONFIGURED = "vision_not_configured"
     NO_TEXT = "no_text"
     ONLY_SEPARATOR_SHEETS = "only_separator_sheets"
@@ -693,6 +694,10 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.VISION_DISPUTED: (
         "words of the vision language model count as unsure, where Tesseract read a number "
         "otherwise or the check sum of an IBAN fails: {numbers:number}"
+    ),
+    ReasonCode.VISION_OMITTED: (
+        "numbers Tesseract read are missing in the text of the vision language model "
+        "(page {pages}): {numbers:number}"
     ),
     ReasonCode.VISION_NOT_CONFIGURED: (
         "a person asked for the vision language model, but none is configured"

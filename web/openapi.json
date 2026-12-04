@@ -40550,6 +40550,7 @@
           "vision_read_poor",
           "vision_failed",
           "vision_disputed",
+          "vision_omitted",
           "vision_not_configured",
           "no_text",
           "only_separator_sheets",
@@ -46801,6 +46802,10 @@
       "detail": "text"
     },
     "vision_disputed": {
+      "numbers": "number"
+    },
+    "vision_omitted": {
+      "pages": "text",
       "numbers": "number"
     },
     "vision_not_configured": {},

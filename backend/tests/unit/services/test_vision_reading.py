@@ -79,6 +79,7 @@ async def test_the_model_reads_only_when_a_person_asks(world: World) -> None:
             "calls": 1,
             "why": "vision_read",
             "disputed": 0,
+            "omitted": 0,
         },
         # How Tesseract had read the page before.
         "tesseract": [FAKE_READING.to_json()],

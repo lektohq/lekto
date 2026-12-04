@@ -220,6 +220,29 @@ async def test_numbers_tesseract_read_otherwise_count_as_unsure(world: World) ->
     ]
 
 
+async def test_numbers_the_model_left_out_are_counted_in_the_log_alone(world: World) -> None:
+    """Tobi, 04.12.2026: counted and logged; the document's state stays as it is."""
+    total = ReadWord("1.234,56", 95, Box(0.6, 0.3, 0.1, 0.02), 0.02)
+    tesseract = PageWords(1, (*WELL.words, total))
+    model = PageWords(1, (ReadWord("Rechnung", 100, WELL.words[0].box, 0.02),))
+    ocr = FakeOcr(vision=FAKE_VISION, words=(tesseract,), vision_words=(model,))
+    service = pipeline(world, ocr, VisionRead.PRIMARY)
+    owner, document = await ingest(world, service)
+    read = await last_ocr(world, owner, document)
+    assert because(ReasonCode.VISION_OMITTED, numbers=1, pages="1") in read.result.reasons
+    logged = OcrOutput.from_json(read.result.output)
+    assert logged.vision is not None
+    assert (logged.vision["disputed"], logged.vision["omitted"]) == (0, 1)
+    # Nothing but the log tells of it: the run is as good as one without, no word is unsure.
+    assert read.result.outcome is Outcome.OK
+    (reading,) = logged.readings
+    assert reading.unsure == 0
+    kept = json.loads(await world.object_store.get(reading_key(document.id)))
+    assert [(word["text"], word["confidence"]) for word in kept["pages"][0]["words"]] == [
+        ("Rechnung", 100)
+    ]
+
+
 async def test_the_model_s_words_are_checked_off_the_event_loop(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
