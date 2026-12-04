@@ -21,30 +21,33 @@
 	{#each chips as chip, index (index)}
 		<Tip text={[chip.note, chip.quote && quoted(chip.quote)].filter(Boolean).join(' ')}>
 			{#snippet children(props)}
-				<Chip
-					{...props}
-					size="sm"
-					variant={chip.strong ? 'selected' : 'neutral'}
-					class={cn('gap-1', inverted && 'border-transparent bg-background/15 text-current')}
-				>
-					{chip.text}
-					{#if chip.quote}<span class="sr-only">: {quoted(chip.quote)}</span>{/if}
-					{#if chip.note}<span class="sr-only">({chip.note})</span>{/if}
-					{#if !chip.strong}<span class="sr-only">({m.candidate_weak()})</span>{/if}
-					{#each chip.documents as id, number (id)}
-						<button
-							type="button"
-							aria-label={m.candidate_document({ number: number + 1 })}
-							class={cn(
-								'relative font-mono after:absolute after:-inset-1.5 hover:underline max-sm:after:-inset-3',
-								inverted ? 'underline' : 'text-brand'
-							)}
-							onclick={() => openBeam(chip.documents, id, m.signal_neighbours())}
-						>
-							{number + 1}
-						</button>
-					{/each}
-				</Chip>
+				<!-- The tooltip's props on a span around the chip, not on the chip: with their
+				     `onclick` it would be a button that does nothing, and a tab stop. -->
+				<span {...props} class="inline-flex max-w-full min-w-0">
+					<Chip
+						size="sm"
+						variant={chip.strong ? 'selected' : 'neutral'}
+						class={cn('gap-1', inverted && 'border-transparent bg-background/15 text-current')}
+					>
+						{chip.text}
+						{#if chip.quote}<span class="sr-only">: {quoted(chip.quote)}</span>{/if}
+						{#if chip.note}<span class="sr-only">({chip.note})</span>{/if}
+						{#if !chip.strong}<span class="sr-only">({m.candidate_weak()})</span>{/if}
+						{#each chip.documents as id, number (id)}
+							<button
+								type="button"
+								aria-label={m.candidate_document({ number: number + 1 })}
+								class={cn(
+									'relative font-mono after:absolute after:-inset-1.5 hover:underline max-sm:after:-inset-3',
+									inverted ? 'underline' : 'text-brand'
+								)}
+								onclick={() => openBeam(chip.documents, id, m.signal_neighbours())}
+							>
+								{number + 1}
+							</button>
+						{/each}
+					</Chip>
+				</span>
 			{/snippet}
 		</Tip>
 	{/each}
