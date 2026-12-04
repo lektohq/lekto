@@ -442,12 +442,13 @@ describe('TagPicker with closed tags', () => {
 		const user = userEvent.setup();
 		const props = documentPicker(['t25', 'house']);
 		const chips = screen.getByRole('group', { name: m.field_tags() });
-		const names = [];
-		for (const chip of chips.querySelectorAll('[data-tooltip-trigger]')) {
-			names.push(await tooltipOf(user, chip));
-		}
-		expect(names).toEqual(['Haus', m.tag_closed_title({ path: `Steuer${SEPARATOR}Steuer 2025` })]);
-		expect(chips.querySelector('[data-closed]')?.textContent).toContain('Steuer 2025');
+		const [open, closed] = [...chips.children].slice(0, 2);
+		expect(await tooltipOf(user, open)).toBe('Haus');
+		expect(await tooltipOf(user, closed)).toBe(
+			m.tag_closed_title({ path: `Steuer${SEPARATOR}Steuer 2025` })
+		);
+		expect(chips.querySelector('[data-closed]')).toBe(closed);
+		expect(closed.textContent).toContain('Steuer 2025');
 
 		await user.click(screen.getByRole('button', { name: m.field_tag_add() }));
 		const dialog = await screen.findByRole('dialog');

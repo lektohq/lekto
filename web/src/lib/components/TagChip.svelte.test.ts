@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
@@ -51,6 +51,21 @@ describe('TagChip as text', () => {
 		expect(chip.hasAttribute('title')).toBe(false);
 		expect(chip.hasAttribute('tabindex')).toBe(false);
 		expect(await tooltipOf(user, chip)).toBe('Finanzen › Steuer');
+	});
+
+	it('brings its tooltip with the first pointer, not before: a list shows hundreds', async () => {
+		const user = userEvent.setup();
+		render(TagChip, { tag });
+		const chip = screen.getByText('Steuer').closest('.rounded-full') as HTMLElement;
+		// Until then it is the chip alone: no trigger, and no tooltip that waits to open.
+		expect(chip.hasAttribute('data-tooltip-trigger')).toBe(false);
+		// A finger opens no tooltip, so it brings none.
+		await fireEvent.pointerEnter(chip, { pointerType: 'touch' });
+		expect(chip.hasAttribute('data-tooltip-trigger')).toBe(false);
+		// The hover that brings it opens it, on the chip that stood there.
+		expect(await tooltipOf(user, chip)).toBe('Finanzen › Steuer');
+		expect(chip.hasAttribute('data-tooltip-trigger')).toBe(true);
+		expect(screen.getByText('Steuer').closest('.rounded-full')).toBe(chip);
 	});
 });
 
