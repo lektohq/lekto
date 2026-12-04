@@ -6,9 +6,11 @@
 	import CardFields from '#lib/components/CardFields.svelte';
 	import DocumentLink from '#lib/components/DocumentLink.svelte';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
+	import CutText from '#lib/components/CutText.svelte';
 	import DocumentThumb from '#lib/components/DocumentThumb.svelte';
 	import InboxMark from '#lib/components/InboxMark.svelte';
 	import TagChip from '#lib/components/TagChip.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 	import { shownChips } from '#lib/tags.ts';
 	import TypeIcon from '#lib/components/TypeIcon.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
@@ -93,7 +95,6 @@
 					'flex h-10 shrink-0 items-center gap-2 border-b px-3 text-muted-foreground',
 					document.in_inbox && 'pr-11'
 				)}
-				title={contact?.name}
 			>
 				{#if onchoose}
 					<ChoiceBox
@@ -104,7 +105,7 @@
 				{/if}
 				{#if contact}
 					<ContactAvatar {contact} size="xs" />
-					<span id="{uid}-contact" class="min-w-0 truncate">{contact.name}</span>
+					<CutText text={contact.name} id="{uid}-contact" class="min-w-0 truncate" />
 				{:else}
 					<span id="{uid}-contact" class="min-w-0 truncate">{m.doc_no_contact()}</span>
 				{/if}
@@ -152,13 +153,11 @@
 						{/each}
 						{#if rest.length > 0}
 							<!-- The names of the rest, cut off here, on hover. -->
-							<Badge
-								variant="muted"
-								class="shrink-0"
-								title={rest.map((chip) => chip.tag.name).join(', ')}
-							>
-								+{rest.length}
-							</Badge>
+							<Tip text={rest.map((chip) => chip.tag.name).join(', ')}>
+								{#snippet children(props)}
+									<Badge {...props} variant="muted" class="shrink-0">+{rest.length}</Badge>
+								{/snippet}
+							</Tip>
 						{/if}
 					</span>
 				{/if}

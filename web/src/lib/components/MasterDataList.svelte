@@ -7,10 +7,12 @@
 	import { unwrap } from '#lib/api/call.ts';
 	import { BASE } from '#lib/base.ts';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
+	import CutText from '#lib/components/CutText.svelte';
 	import MasterPages from '#lib/components/MasterPages.svelte';
 	import MasterRow from '#lib/components/MasterRow.svelte';
 	import PanelState from '#lib/components/PanelState.svelte';
 	import TagChip from '#lib/components/TagChip.svelte';
+	import Tip from '#lib/components/Tip.svelte';
 	import TypeAvatar from '#lib/components/TypeAvatar.svelte';
 	import { desktop } from '#lib/desktop.svelte.ts';
 	import { describeError } from '#lib/errors.ts';
@@ -269,7 +271,7 @@
 							{:else if desktop.current}
 								<span class="flex w-full min-w-0 items-center gap-3">
 									<span class="flex min-w-0 flex-1 flex-col gap-1">
-										<span class="truncate" title={item.name}>{item.name}</span>
+										<CutText text={item.name} class="truncate" />
 										{#if about}
 											<span class="truncate text-sm text-muted-foreground">{about}</span>
 										{/if}
@@ -282,7 +284,7 @@
 									</span>
 								</span>
 							{:else}
-								<span class="w-full truncate" title={item.name}>{item.name}</span>
+								<CutText text={item.name} class="w-full truncate" />
 								{#if groups.length > 0 || about || facts.length > 0}
 									<span
 										class="flex min-h-6 w-full min-w-0 items-center gap-2 text-sm text-muted-foreground"
@@ -310,9 +312,13 @@
 {#snippet groupChips(groups: Tag[], room: number)}
 	{#each groups.slice(0, room) as tag (tag.id)}<TagChip {tag} group size="sm" />{/each}
 	{#if groups.length > room}
-		<span class="shrink-0 text-xs" title={groups.slice(room).map(pathLabel).join(', ')}>
-			{m.master_groups_more({ count: formatNumber(groups.length - room) })}
-		</span>
+		<Tip text={groups.slice(room).map(pathLabel).join(', ')}>
+			{#snippet children(props)}
+				<span {...props} class="shrink-0 text-xs">
+					{m.master_groups_more({ count: formatNumber(groups.length - room) })}
+				</span>
+			{/snippet}
+		</Tip>
 	{/if}
 {/snippet}
 
@@ -321,6 +327,8 @@
 	{#each facts as fact, index (index)}
 		{#if index > 0}<span class="sr-only">, </span><span class="px-1.5" aria-hidden="true">
 				·
-			</span>{/if}<span title={fact.title}>{fact.text}</span>
+			</span>{/if}<Tip text={fact.title}>
+			{#snippet children(props)}<span {...props}>{fact.text}</span>{/snippet}
+		</Tip>
 	{/each}
 {/snippet}

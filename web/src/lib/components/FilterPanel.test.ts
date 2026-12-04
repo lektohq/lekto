@@ -5,6 +5,7 @@ import { NO_FILTERS, type Filters } from '#lib/filters.ts';
 import { formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { lookupOf } from '#lib/testing/master-data.ts';
+import { tooltipOf } from '#lib/testing/tooltip.ts';
 import { dialog, facets, lookup, panel, row, rows, tag } from '#lib/testing/filter-bar.ts';
 import FilterPanel from './FilterPanel.svelte';
 
@@ -160,7 +161,8 @@ describe('FilterPanel', () => {
 		expect(steuer.getAttribute('style')).toContain('--tag-amber-foreground');
 		expect(steuer.getAttribute('aria-pressed')).toBe('false');
 		const lohn = within(tags).getByRole('button', { name: /^Lohn/ });
-		expect(lohn.getAttribute('title')).toBe('Steuer › Lohn');
+		expect(lohn.hasAttribute('title')).toBe(false);
+		expect(await tooltipOf(user, lohn)).toBe('Steuer › Lohn');
 		expect(lohn.getAttribute('aria-pressed')).toBe('true');
 		await user.click(steuer);
 		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, tags: ['t2', 't1'] });

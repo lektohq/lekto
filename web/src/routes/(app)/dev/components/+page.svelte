@@ -76,6 +76,10 @@
 	import IconButton from '#lib/components/IconButton.svelte';
 	import IdentifiersEditor from '#lib/components/IdentifiersEditor.svelte';
 	import InfoTip from '#lib/components/InfoTip.svelte';
+	import CutText from '#lib/components/CutText.svelte';
+	import Tip from '#lib/components/Tip.svelte';
+	import TipGroup from '#lib/components/TipGroup.svelte';
+	import TipOption from '#lib/components/TipOption.svelte';
 	import LaneBadge from '#lib/components/LaneBadge.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 	import Figure from '#lib/components/overview/Figure.svelte';
@@ -445,6 +449,41 @@
 				onswitch={(next) => (ruleOn = next)}
 			/>
 		</div>
+	</section>
+
+	<!-- No tooltip of the browser: a text cut off in full, what is no control, one box for the
+	     options of a picker (web/DESIGN.md, "Help and tooltips"). -->
+	<section class="flex flex-col gap-3" aria-labelledby="dev-tooltips">
+		<SectionTitle id="dev-tooltips">{m.dev_section_tooltips()}</SectionTitle>
+		<CutText text={m.dev_sample_text()} class="block max-w-xs truncate" />
+		<div class="flex flex-wrap items-center gap-3">
+			<Tip text={m.dev_sample_info_text()}>
+				{#snippet children(props)}
+					<Badge {...props} variant="muted">{m.dev_sample_chip()}</Badge>
+				{/snippet}
+			</Tip>
+			<TipGroup>
+				<span class="flex gap-1">
+					{@render option(Tag, m.dev_sample_tab_one())}
+					{@render option(Upload, m.dev_sample_tab_two())}
+					{@render option(InboxIcon, m.dev_sample_option())}
+				</span>
+			</TipGroup>
+		</div>
+		{#snippet option(Icon: typeof Tag, label: string)}
+			<TipOption text={label}>
+				{#snippet children(props)}
+					<span
+						{...props}
+						role="img"
+						aria-label={label}
+						class="flex size-8 items-center justify-center rounded-md border"
+					>
+						<Icon class="size-4" aria-hidden="true" />
+					</span>
+				{/snippet}
+			</TipOption>
+		{/snippet}
 	</section>
 
 	<section class="flex flex-col gap-3" aria-labelledby="dev-beam">

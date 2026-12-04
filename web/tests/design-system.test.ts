@@ -1,6 +1,6 @@
 // The rules of web/DESIGN.md that a machine can check, over every component and page: tokens
 // only (no arbitrary font sizes, radii, shadows or palette colours), one page title, one table,
-// tooltips instead of native titles on buttons, dialog widths by their size, icon buttons
+// the app's tooltips instead of the browser's, dialog widths by their size, icon buttons
 // through `IconButton`, one way to view a document (the Beam), toggle chips only where each
 // toggles on its own, one order on the master data tabs, tooltips through `ui/tooltip`, a run's
 // progress in the selection bar, fields in the API's order, short lines under fields, a document's
@@ -8,6 +8,7 @@
 // described switch as `SwitchRow`, one height for fields, dates and times through `DateInput`,
 // "Abbrechen" before the primary action, the owl only at its places. An exception needs its line
 // in DESIGN.md ("Exceptions") and here; the lists of exceptions may only shrink.
+import { parse } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
 import de from '../messages/de.json';
 import en from '../messages/en.json';
@@ -235,16 +236,6 @@ const SHADOWS = new Set([
 	'/src/lib/components/ToTop.svelte'
 ]);
 
-/** Where a native title names the options of a picker (DESIGN.md, "Help and tooltips"): the
- * swatches of the colours, the icons, the months of a period, the paths of tags on the filter's
- * chips (a `TagChip` toggle). This list may only shrink. */
-const PICKER_TITLES = new Set([
-	'/src/lib/components/ColorPicker.svelte',
-	'/src/lib/components/IconPickerPanel.svelte',
-	'/src/lib/components/PeriodFacet.svelte',
-	'/src/lib/components/TagChip.svelte'
-]);
-
 /** The master data tabs and what each shows below its search (DESIGN.md, "Master data tabs"). */
 const MASTER_PAGE = '/src/routes/(app)/admin/master-data/+page.svelte';
 const MASTER_PANELS = ['MasterDataList', 'TagsPanel', 'FieldsPanel', 'IdentifiersPanel'];
@@ -265,6 +256,74 @@ function offenders(test: (source: string, path: string) => string | null): strin
 /** The first line of `source` that matches `pattern`, or null. */
 function line(source: string, pattern: RegExp): string | null {
 	return source.split('\n').find((text) => pattern.test(text)) ?? null;
+}
+
+interface Node {
+	type?: string;
+	name?: string;
+	[key: string]: unknown;
+}
+
+/** The nodes of a tree of the Svelte parser that `pick` takes. */
+function nodesOf(tree: unknown, pick: (node: Node) => boolean): Node[] {
+	const found: Node[] = [];
+	const visit = (value: unknown): void => {
+		if (Array.isArray(value)) {
+			value.forEach(visit);
+			return;
+		}
+		if (!value || typeof value !== 'object') return;
+		const node = value as Node;
+		if (pick(node)) found.push(node);
+		for (const [key, child] of Object.entries(node)) {
+			if (key !== 'parent') visit(child);
+		}
+	};
+	visit(tree);
+	return found;
+}
+
+/** Whether the markup node `node` carries the attribute `name` (`title="…"`, `{title}`). */
+function carries(node: Node, name: string): boolean {
+	const attributes = Array.isArray(node.attributes) ? (node.attributes as Node[]) : [];
+	return attributes.some((attribute) => attribute.type === 'Attribute' && attribute.name === name);
+}
+
+/** Whether a component takes a `title` of its own (`let { title } = $props()`), which it shows
+ * as text: on any other a `title` falls through its rest props to an element. */
+function takesTitle(source: string): boolean {
+	const instance = parse(source, { modern: true }).instance?.content;
+	return (
+		nodesOf(instance, (node) => {
+			const init = node.init as Node | undefined;
+			const id = node.id as Node | undefined;
+			return (
+				node.type === 'VariableDeclarator' &&
+				init?.type === 'CallExpression' &&
+				(init.callee as Node).name === '$props' &&
+				id?.type === 'ObjectPattern' &&
+				(id.properties as Node[]).some((property) => (property.key as Node)?.name === 'title')
+			);
+		}).length > 0
+	);
+}
+
+/** The components, by file name, that take a `title` of their own. */
+const TITLED = new Set(
+	Object.entries(sources)
+		.filter(([, source]) => takesTitle(source))
+		.map(([path]) => path.slice(path.lastIndexOf('/') + 1, -'.svelte'.length))
+);
+
+/** The native titles of a file's markup: on an element, or on a component that hands it to one
+ * (a namespaced one like `Table.Cell` always does). */
+function nativeTitles(source: string): string[] {
+	return nodesOf(parse(source, { modern: true }).fragment, (node) => {
+		if (node.type === 'RegularElement' || node.type === 'SvelteElement') {
+			return carries(node, 'title');
+		}
+		return node.type === 'Component' && carries(node, 'title') && !TITLED.has(node.name ?? '');
+	}).map((node) => `<${node.name} title>`);
 }
 
 /** The opening tags of `name` (`<Button ...>`, across lines). */
@@ -423,16 +482,18 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
-	it('names buttons by tooltips, not by native titles', () => {
-		expect(
-			offenders((source, path) => {
-				const names = ['Button', 'IconButton', 'DropdownMenu.Trigger'];
-				// `tags` tells the case apart: `button` is the raw element, not `Button`.
-				if (!PICKER_TITLES.has(path)) names.push('button');
-				const tagged = names.flatMap((name) => tags(source, name));
-				return tagged.find((tag) => /\stitle=/.test(tag)) ?? null;
-			})
-		).toEqual([]);
+	it('shows no tooltip of the browser: no native title anywhere', () => {
+		// DESIGN.md, "Help and tooltips" (Tobi, 04.12.2026): the app's tooltip (`ui/tooltip`,
+		// `Tip`, `CutText`, `TipGroup`) keeps one box at a time and the look of the app; the
+		// browser's does neither, and information is never available only through hover.
+		expect(offenders((source) => nativeTitles(source)[0] ?? null)).toEqual([]);
+		expect(TITLED.has('PageHeader')).toBe(true);
+		expect(TITLED.has('Badge')).toBe(false);
+		expect(nativeTitles('<span title={name}>{name}</span>')).toEqual(['<span title>']);
+		expect(nativeTitles('<li {title}></li>')).toEqual(['<li title>']);
+		expect(nativeTitles('<Table.Cell title="x" />')).toEqual(['<Table.Cell title>']);
+		expect(nativeTitles('<Badge title="x" /><PageHeader title="x" />')).toEqual(['<Badge title>']);
+		expect(nativeTitles('<svelte:head><title>Lekto</title></svelte:head>')).toEqual([]);
 	});
 
 	it('puts a destructive action of a menu last, behind a line', () => {
@@ -871,17 +932,18 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('leaves the checking of a form to the API, not to the browser', () => {
-		// The browser words what it refuses in its own language, not in the UI's ("Texts"): a
-		// form with a field the browser would check says `novalidate`, and the API's reason shows.
-		const checked = /\stype="(?:email|url)"|\srequired\b|\sminlength=|\spattern=/;
-		expect(
-			offenders((source) =>
-				checked.test(source)
-					? ((source.match(/<form\b[^>]*>/g) ?? []).find((tag) => !/\bnovalidate\b/.test(tag)) ??
-						null)
-					: null
-			)
-		).toEqual([]);
+		// The browser words what it refuses in its own language, not in the UI's ("Texts"), in a
+		// bubble of its own ("Help and tooltips"): every form says `novalidate`, also one without
+		// a field the browser would check yet, and the API's reason shows.
+		const unchecked = (source: string) =>
+			nodesOf(
+				parse(source, { modern: true }).fragment,
+				(node) =>
+					node.type === 'RegularElement' && node.name === 'form' && !carries(node, 'novalidate')
+			).map(() => '<form> without novalidate');
+		expect(offenders((source) => unchecked(source)[0] ?? null)).toEqual([]);
+		expect(unchecked('<form onsubmit={go}>\n<input required /></form>')).toHaveLength(1);
+		expect(unchecked('<form\n\tonsubmit={go}\n\tnovalidate\n></form>')).toEqual([]);
 	});
 
 	it('names every list of a picker, which its search field controls', () => {
@@ -1759,18 +1821,6 @@ describe('the design system (web/DESIGN.md)', () => {
 		);
 		const links = [...design.matchAll(/\]\(#([^)]+)\)/g)].map((match) => match[1]);
 		expect(links.filter((link) => !anchors.has(link))).toEqual([]);
-	});
-
-	it('tells nothing only on hover: no native title on a field, a cell or a code', () => {
-		// DESIGN.md, "Help and tooltips": information is never available only through hover.
-		expect(
-			offenders(
-				(source) =>
-					['Input', 'Table.Cell', 'code']
-						.flatMap((name) => tags(source, name))
-						.find((tag) => /\stitle=/.test(tag)) ?? null
-			)
-		).toEqual([]);
 	});
 
 	it('pads a card by its size, never a flush card by hand', () => {

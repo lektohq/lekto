@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/svelte';
+import { userEvent } from '@testing-library/user-event';
 import { createRawSnippet } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
@@ -9,6 +10,7 @@ import DocumentCard from './DocumentCard.svelte';
 import DocumentRow from './DocumentRow.svelte';
 import InboxMark from './InboxMark.svelte';
 import { lookupOf } from '#lib/testing/master-data.ts';
+import { sized, tooltipOf } from '#lib/testing/tooltip.ts';
 
 type Listed = components['schemas']['ListedDocument'];
 
@@ -55,7 +57,7 @@ describe('the archive', () => {
 		expect(screen.queryByRole('link', { name: m.in_inbox() })).toBeNull();
 	});
 
-	it('shows the contact in the head, the chips on the first page, then title, type and date', () => {
+	it('shows the contact in the head, the chips on the first page, then title, type and date', async () => {
 		const lookup = lookupOf({
 			contacts: [{ id: 'c1', name: 'Stadtwerke Muster', group_ids: ['g1'] }],
 			documentTypes: [{ id: 'k1', name: 'Rechnung', group_ids: [], icon: 'receipt' }],
@@ -79,8 +81,11 @@ describe('the archive', () => {
 		});
 		const link = screen.getByRole('link', { name: /Stromrechnung/ });
 		const [head, page, text] = [...link.children];
-		expect(within(head as HTMLElement).getByText('Stadtwerke Muster')).toBeTruthy();
-		expect(head.getAttribute('title')).toBe('Stadtwerke Muster');
+		const contact = within(head as HTMLElement).getByText('Stadtwerke Muster');
+		// Cut off in a narrow card, the contact shows in full as the app's tooltip.
+		expect(head.hasAttribute('title')).toBe(false);
+		sized(contact, 400, 120);
+		expect(await tooltipOf(userEvent.setup(), contact)).toBe('Stadtwerke Muster');
 		// Only the page count stands on the page, as glass; the tag and the contact's group stand
 		// below the title (web/DESIGN.md, "Document card").
 		const count = within(page as HTMLElement).getByText(m.doc_pages_short({ count: 2 }));

@@ -1,6 +1,9 @@
 <script lang="ts">
 	import Check from '@lucide/svelte/icons/check';
+	import { mergeProps } from 'bits-ui';
 	import { untrack } from 'svelte';
+	import TipGroup from '#lib/components/TipGroup.svelte';
+	import TipOption from '#lib/components/TipOption.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { isHex, isPalette, PALETTE, type PaletteColor } from '#lib/colors.ts';
@@ -98,33 +101,44 @@
 		tabindex="-1"
 		onkeydown={arrows}
 	>
-		<button
-			type="button"
-			role="radio"
-			aria-checked={value === null}
-			tabindex={focused === null ? 0 : -1}
-			aria-label={m.color_none()}
-			title={m.color_none()}
-			class="relative grid size-8 place-items-center rounded-full border border-dashed bg-background aria-checked:ring-2 aria-checked:ring-ring aria-checked:ring-offset-2 aria-checked:ring-offset-background max-sm:size-9 max-sm:after:absolute max-sm:after:-inset-[5px]"
-			onclick={() => choose(null)}
-		>
-			{#if value === null}<Check class="size-4 text-muted-foreground" aria-hidden="true" />{/if}
-		</button>
-		{#each PALETTE as color (color)}
-			<button
-				type="button"
-				role="radio"
-				aria-checked={value === color}
-				tabindex={focused === color ? 0 : -1}
-				aria-label={NAMES[color]()}
-				title={NAMES[color]()}
-				class="relative grid size-8 place-items-center rounded-full border border-(--chip-fg)/30 bg-(--chip-bg) text-(--chip-fg) aria-checked:ring-2 aria-checked:ring-ring aria-checked:ring-offset-2 aria-checked:ring-offset-background max-sm:size-9 max-sm:after:absolute max-sm:after:-inset-[5px]"
-				style="--chip-bg: var(--tag-{color}); --chip-fg: var(--tag-{color}-foreground)"
-				onclick={() => choose(color)}
-			>
-				{#if value === color}<Check class="size-4" aria-hidden="true" />{/if}
-			</button>
-		{/each}
+		<TipGroup>
+			<TipOption text={m.color_none()}>
+				{#snippet children(props)}
+					<button
+						{...mergeProps(props, { onclick: () => choose(null) })}
+						type="button"
+						role="radio"
+						aria-checked={value === null}
+						tabindex={focused === null ? 0 : -1}
+						aria-label={m.color_none()}
+						class="relative grid size-8 place-items-center rounded-full border border-dashed bg-background aria-checked:ring-2 aria-checked:ring-ring aria-checked:ring-offset-2 aria-checked:ring-offset-background max-sm:size-9 max-sm:after:absolute max-sm:after:-inset-[5px]"
+					>
+						{#if value === null}<Check
+								class="size-4 text-muted-foreground"
+								aria-hidden="true"
+							/>{/if}
+					</button>
+				{/snippet}
+			</TipOption>
+			{#each PALETTE as color (color)}
+				<TipOption text={NAMES[color]()}>
+					{#snippet children(props)}
+						<button
+							{...mergeProps(props, { onclick: () => choose(color) })}
+							type="button"
+							role="radio"
+							aria-checked={value === color}
+							tabindex={focused === color ? 0 : -1}
+							aria-label={NAMES[color]()}
+							class="relative grid size-8 place-items-center rounded-full border border-(--chip-fg)/30 bg-(--chip-bg) text-(--chip-fg) aria-checked:ring-2 aria-checked:ring-ring aria-checked:ring-offset-2 aria-checked:ring-offset-background max-sm:size-9 max-sm:after:absolute max-sm:after:-inset-[5px]"
+							style="--chip-bg: var(--tag-{color}); --chip-fg: var(--tag-{color}-foreground)"
+						>
+							{#if value === color}<Check class="size-4" aria-hidden="true" />{/if}
+						</button>
+					{/snippet}
+				</TipOption>
+			{/each}
+		</TipGroup>
 	</div>
 	{#if shownMore}
 		<div class="flex flex-wrap items-center gap-2 rounded-xl border p-2">

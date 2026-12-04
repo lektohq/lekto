@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { iconLabel } from '#lib/icons/labels.ts';
 import type { Item } from '#lib/masterdata-api.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
@@ -492,7 +493,7 @@ describe('looks', () => {
 		masterDataDialogs.open('tags', TAGS[1] as Item);
 		expect(await screen.findByDisplayValue('Health')).toBeTruthy();
 		await user.click(screen.getByRole('button', { name: m.icon_choose() }));
-		await user.click(await screen.findByTitle('piggy-bank'));
+		await user.click(await screen.findByRole('button', { name: iconLabel('piggy-bank') }));
 		await user.click(screen.getByRole('radio', { name: m.color_teal() }));
 		const preview = document.querySelector('[data-color="teal"]');
 		expect(preview?.textContent?.trim()).toBe('Health');

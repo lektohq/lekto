@@ -108,7 +108,7 @@
 		return list.map(({ id, label, count, value: tag }) => ({
 			id,
 			label,
-			title: pathLabel(tag),
+			tooltip: pathLabel(tag),
 			count,
 			color: tag.color,
 			icon: tag.icon,

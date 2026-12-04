@@ -12,7 +12,6 @@
 		href,
 		choosing = false,
 		onview,
-		title,
 		labelledby,
 		class: className,
 		children
@@ -20,8 +19,6 @@
 		href: string;
 		choosing?: boolean;
 		onview?: () => void;
-		/** The whole title, where the card cuts it. */
-		title?: string;
 		/** The ids of what names the link, in order: its title first, not what stands first. */
 		labelledby?: string;
 		class?: string;
@@ -34,7 +31,6 @@
 <svelte:element
 	this={choosing ? 'label' : 'a'}
 	href={choosing ? undefined : href}
-	{title}
 	aria-haspopup={viewing ? 'dialog' : undefined}
 	aria-labelledby={choosing ? undefined : labelledby}
 	class={cn(

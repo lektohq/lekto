@@ -959,10 +959,21 @@ picker (the dialog a field opens for a name not there yet) stands in it.
   `_hint`). Longer explanations belong in the documentation.
 - **Tooltip** (`ui/tooltip`): the name of an icon button (through `IconButton`), the names of the
   options of `Segmented`, the inbox mark of a card, the name and count of a bar of the period
-  axis (a year, "Früher", a month; Tobi, 04.12.2026). A native `title=` attribute is used only
-  for text that is cut off (a truncated name, "+3" for the rest of the tags, a type's title
-  pattern behind the word "Titelmuster" in its row) and for the names of options in pickers
-  (swatches, icons, the path of a tag on a filter's chip), never on buttons; a document's title in the Beam's link (`BeamTitle`) shows itself and has none.
+  axis (a year, "Früher", a month; Tobi, 04.12.2026), the path of a tag on its chip.
+- **No tooltip of the browser** (Tobi, 04.12.2026): no native `title` anywhere, also not on an
+  element a component hands it to; it opens late, in the browser's look, beside the app's box.
+  Every form says `novalidate`, so no bubble of the browser's checking shows either; the API's
+  reason stands at the field. In its place:
+  - **Text that may be cut off** (a name with `truncate`, a lane's title with `line-clamp-2`):
+    `CutText`. It measures as the pointer comes and shows itself in full as the tooltip only
+    where it is cut off. A document's title in the Beam's link (`BeamTitle`) shows itself and
+    has none.
+  - **What is no control** ("+3" for the rest of the tags, a type's title pattern behind the
+    word "Titelmuster", the bar of a page in the processing details): `Tip`. It stays out of the
+    tab order; what it says is there for a screen reader too.
+  - **The options of a picker** (swatches, icons): one `TipGroup` around the grid, each option a
+    `TipOption`; one box for the grid, not one per option, which an icon search shows by the
+    hundreds.
 - Information is never available only through hover. On the phone a tooltip's content must also be
   reachable another way (label, sheet, detail).
 - **One box at a time** (Tobi, 31.10.2026): a tooltip or an info tip that opens closes the one
@@ -1960,8 +1971,7 @@ LayerChart stand here without one: no rule reaches into a shadow root or `app.cs
 - **Guard tests** (Vitest) fail `pnpm test` when a rule is broken:
   - `tests/design-system.test.ts`: font sizes, radii, shadows and colours from the tokens only
     (no arbitrary values, no Tailwind palette) outside the exceptions; `<h1>` only in
-    `PageTitle`; `<table>` only in `ui/table`; no `title=` on `Button`, `IconButton` or a menu
-    trigger, nor on a raw `<button>` outside the pickers; no `max-w-*` on dialog content or a `FormDialog`; icon buttons only through `IconButton`; the eye
+    `PageTitle`; `<table>` only in `ui/table`; no `max-w-*` on dialog content or a `FormDialog`; icon buttons only through `IconButton`; the eye
     `scan-eye` only where it shows a document in the Beam, a link to one document only from a
     card of a list, the Beam and the navigation of the inbox ("Beam"); a toggled `Chip`
     (`pressed`) only where each toggles on its own ("Tabs and switches"); a rule's switch only
@@ -1978,7 +1988,7 @@ LayerChart stand here without one: no rule reaches into a shadow root or `app.cs
     primary action, never after it ("Footers"); no height of its own on a `Button` or
     `IconButton` ("Buttons"); a box of tone (`bg-lane-yellow`, `bg-lane-red`, `bg-note` with a
     radius and padding) only as `Alert` ("Alerts"); a button in an alert in its variant, never in the
-    alert's tone ("Alerts"); formats only through `lib/i18n.ts` ("Formats"); no native `title` on a field, a cell or a code ("Help and tooltips"); no own padding on a
+    alert's tone ("Alerts"); formats only through `lib/i18n.ts` ("Formats"); no native `title`, every form `novalidate` ("Help and tooltips"); no own padding on a
     `flush` card outside the exceptions ("Spacing and layout"); the owl (`Mascot`, `EmptyNote` with `mascot`) only at its
     places ("Logo and owl"); a dashed box of muted words, and a paragraph of muted words for a card or list with nothing in it, only as `EmptyNote` ("States"); an inline
     style and a colour as a value only in the files of "Exceptions"; a lone

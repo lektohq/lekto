@@ -2,9 +2,9 @@
 	export interface ChipItem {
 		id: string;
 		label: string;
-		/** A tag's path as the native title (web/DESIGN.md, "Help and tooltips": the names of
-		 * options in pickers); none for a plain value, whose label is all it has. */
-		title?: string;
+		/** A tag's path as the chip's tooltip (web/DESIGN.md, "Help and tooltips"); none for a
+		 * plain value, whose label is all it has. */
+		tooltip?: string;
 		count: number | null;
 		/** A tag's colour (palette name or `#rrggbb`), as its chip shows it elsewhere. */
 		color?: string | null;
@@ -81,7 +81,7 @@
 						{size}
 						pressed={active}
 						disabled={item.disabled}
-						title={item.title}
+						tooltip={item.tooltip}
 						onclick={() => toggle(item.id)}
 					>
 						{#snippet end()}

@@ -857,6 +857,7 @@ row of filters, on a desktop narrow by the title. -->
 	{@const places = searchPlaces(session.isAdmin)}
 	<form
 		role="search"
+		novalidate
 		class={compact ? cn('w-64', places.title) : cn('flex min-w-0 flex-1', places.phone)}
 		onsubmit={(event) => {
 			event.preventDefault();

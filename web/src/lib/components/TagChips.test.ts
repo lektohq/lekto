@@ -1,10 +1,12 @@
 import { render, screen, waitFor } from '@testing-library/svelte';
+import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { Tag } from '#lib/masterdata.svelte.ts';
 import { SEPARATOR } from '#lib/tags.ts';
 import NamesLine from './NamesLine.svelte';
 import TagChips from './TagChips.svelte';
 import { lookupOf } from '#lib/testing/master-data.ts';
+import { tooltipOf } from '#lib/testing/tooltip.ts';
 
 function tag(id: string, path: string[], parent: string | null, scope: string, shown: boolean) {
 	return {
@@ -38,25 +40,27 @@ const lookup = lookupOf({
 });
 
 describe('TagChips', () => {
-	it('shows the shown tags by their own names, the path as tooltip', () => {
+	it('shows the shown tags by their own names, the path as tooltip', async () => {
+		const user = userEvent.setup();
 		render(TagChips, { document: { tag_ids: ['t2', 't3'] }, lookup });
-		expect(screen.getByText('Health').closest('[title]')?.getAttribute('title')).toBe(
-			`Insurance${SEPARATOR}Health`
-		);
+		const chip = screen.getByText('Health').closest('.rounded-full') as HTMLElement;
+		expect(chip.hasAttribute('title')).toBe(false);
+		expect(await tooltipOf(user, chip)).toBe(`Insurance${SEPARATOR}Health`);
 		expect(screen.queryByText('Paid')).toBeNull(); // hidden
 	});
 
-	it('shows the topic first, with an edge, all as pills', () => {
+	it('shows the topic first, with an edge, all as pills', async () => {
+		const user = userEvent.setup();
 		const { container } = render(TagChips, {
 			document: { tag_ids: ['t2'], topic_id: 'p2' },
 			lookup
 		});
-		const chips = [...container.querySelectorAll('[title]')];
+		const chips = [...container.querySelectorAll<HTMLElement>('.rounded-full')];
 		expect(chips.map((chip) => chip.textContent?.trim())).toEqual(['Kranken', 'Health']);
 		expect(chips[0].className).toContain('rounded-full');
 		expect(chips[0].className).toMatch(/(^| )border( |$)/);
 		expect(chips[1].className).toContain('rounded-full');
-		expect(chips[0].getAttribute('title')).toBe(`Versicherung${SEPARATOR}Kranken`);
+		expect(await tooltipOf(user, chips[0])).toBe(`Versicherung${SEPARATOR}Kranken`);
 	});
 });
 
