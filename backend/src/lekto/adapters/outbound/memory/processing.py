@@ -207,13 +207,11 @@ FAKE_PAGE_SIZE = (1200, 1697)
 
 class FakePageRenderer(PageRenderer):
     """`pages` images per document. A page image goes to a model as `FAKE_JPEG` with the page
-    number after it, at the size an A4 page (`FAKE_PAGE_SIZE`) scales to; `model_images`
-    records the pages asked for."""
+    number after it, at the size an A4 page (`FAKE_PAGE_SIZE`) scales to."""
 
     def __init__(self, pages: int = 1) -> None:
         self.pages = pages
         self.calls: list[Path] = []
-        self.model_images: list[int] = []
 
     async def render_pages(self, source: Path, *, media_type: str, target: Path) -> RenderedPages:
         self.calls.append(source)
@@ -226,7 +224,6 @@ class FakePageRenderer(PageRenderer):
     async def model_image(self, image: bytes, *, page: int) -> PageImage:
         if not image.startswith(FAKE_WEBP):
             raise UnprocessableDocumentError(because(ReasonCode.IMAGE_UNREADABLE))
-        self.model_images.append(page)
         width, height = model_image_size(*FAKE_PAGE_SIZE)
         return PageImage(
             page=page,

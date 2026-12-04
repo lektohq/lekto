@@ -398,9 +398,9 @@ class _ModelStep:
         name: str,
         parse: Callable[[str], T],
         *,
+        images: _Images,
         calls: list[ModelCall] | None = None,
         request: str = "",
-        images: _Images | None = None,
     ) -> tuple[T, list[StructuredAnswer]]:
         """The parsed answer and all answers; once more after an unfit one, with the note what
         was wrong after the task (the call begins as the first did). What was sent and received
@@ -409,7 +409,6 @@ class _ModelStep:
         about the document (`ModelCall.request`). `images`: the page images that go with the
         document's text (`_page_images`)."""
         assert self._model is not None
-        pictures = images if images is not None else _Images()
         answers: list[StructuredAnswer] = []
         kept: list[ModelCall] = calls if calls is not None else []
         errors: list[str] = []
@@ -427,7 +426,7 @@ class _ModelStep:
                         schema_name=name,
                         retry=retry,
                     ),
-                    pictures,
+                    images,
                 )
                 answers.append(answer)
                 kept.append(
