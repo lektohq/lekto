@@ -12,8 +12,9 @@ class GraphNodeOut(BaseModel):
     waits_for: list[Node] = Field(
         default=[],
         description=(
-            "Nodes this node also waits for without needing their results; processing again "
-            "from one of them leaves this node alone."
+            "Nodes this node also waits for besides those it requires (the model's node for "
+            "the page images, which go to a webhook as links and with `LEKTO_LLM_PAGE_IMAGES` "
+            "to the model); processing again from one of them leaves this node alone."
         ),
     )
 
