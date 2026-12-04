@@ -39,6 +39,9 @@ class Doc:
     layout: str = "letter"  # letter, printout, receipt, form, screen, ticket
     download: str = "Dokument.pdf"  # the name a portal or program gives the file
     url: str = ""  # the address a screen layout shows
+    # What only the pictures show, not the text (`classes.pictured`): `contact`, the sender
+    # only a logo names; `ticked`, the word of a ticked box the title or type should carry.
+    pictured: dict[str, Json] = field(default_factory=dict)
 
 
 def money(value: Decimal | str | float, currency: str = "EUR") -> dict[str, Json]:

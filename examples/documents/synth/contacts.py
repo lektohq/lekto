@@ -450,6 +450,23 @@ PHYSIO = _sender(
 
 # Everyday life.
 
+# Senders only their logo names (`classes.pictured`): no web or mail address that spells them.
+GAERTNEREI = _sender(
+    "Gärtnerei Lindgrün",
+    "Am Gärtnerweg 7",
+    "12347 Musterstadt",
+    Style("sans", (60, 130, 40), "none", "left", "Garten- und Landschaftspflege"),
+    phone="Telefon 01234 556 677",
+    vat_id=ids.vat_id("31415926"),
+)
+FAHRRAD = _sender(
+    "Fahrradwerkstatt Speiche",
+    "Mühlenstraße 21",
+    "12345 Musterstadt",
+    Style("sans", (200, 80, 0), "none", "left", "Reparatur · Service · Ersatzteile"),
+    phone="Telefon 01234 778 899",
+    vat_id=ids.vat_id("27182818"),
+)
 TSV = _sender(
     "TSV Musterstadt 1890 e.V.",
     "Sportplatzweg 1",

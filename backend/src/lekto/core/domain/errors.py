@@ -154,6 +154,11 @@ class LanguageModelError(DomainError):
     out, unusable response). Usually temporary, so the node is retried."""
 
 
+class ImagesRefusedError(LanguageModelError):
+    """The endpoint refused a request because of the page images it carried: its model takes
+    none (`LEKTO_LLM_PAGE_IMAGES`). The same request without them may well be answered."""
+
+
 class EmbeddingsError(DomainError):
     """The embedding model could not be reached or answered with an error."""
 

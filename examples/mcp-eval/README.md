@@ -10,7 +10,7 @@ Standard library only, like `examples/model-calls`.
 
 | File         | What it does                                                                                                   |
 | ------------ | -------------------------------------------------------------------------------------------------------------- |
-| `seed.py`    | Creates the contacts, types and fields of the manifest and uploads its 321 files with their metadata as truth |
+| `seed.py`    | Creates the contacts, types and fields of the manifest and uploads its 325 files with their metadata as truth |
 | `tasks.py`   | Writes `tasks.json`: the questions and the answers each accepts, reckoned from the manifest                    |
 | `tasks.json` | The questions (checked in; run `tasks.py` again after the documents change)                                    |
 | `run.py`     | Asks each question through `claude -p` with Lekto's MCP server, writes `results.json`, prints hits and tokens   |

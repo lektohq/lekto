@@ -14505,6 +14505,144 @@
    "duplicate_of": null,
    "marks": [],
    "capture": {}
+  },
+  {
+   "file": "Rechnung_2025-0412.pdf",
+   "key": "gaertnerei-rechnung",
+   "class": "garden-invoice",
+   "quality": "digital",
+   "layout": "letter",
+   "media_type": "application/pdf",
+   "pages": 1,
+   "language": "de",
+   "contact": "Gärtnerei Lindgrün",
+   "document_type": "Rechnung",
+   "document_date": "2025-05-17",
+   "title": "Rechnung Gartenpflege Mai 2025",
+   "recipient": "max",
+   "fields": {
+    "Betrag": {
+     "amount": "561.09",
+     "currency": "EUR"
+    },
+    "Rechnungsnummer": "2025-0412"
+   },
+   "facts": [
+    {
+     "kind": "invoice_number",
+     "value": "2025-0412",
+     "role": "own"
+    },
+    {
+     "kind": "vat_id",
+     "value": "DE 314 159 262",
+     "role": "contact"
+    }
+   ],
+   "codes": [],
+   "relations": [],
+   "series": null,
+   "duplicate_of": null,
+   "marks": [],
+   "capture": {},
+   "pictured": {
+    "contact": "Gärtnerei Lindgrün"
+   }
+  },
+  {
+   "file": "Rechnung_W-8812.pdf",
+   "key": "fahrrad-rechnung",
+   "class": "bike-invoice",
+   "quality": "digital",
+   "layout": "letter",
+   "media_type": "application/pdf",
+   "pages": 1,
+   "language": "de",
+   "contact": "Fahrradwerkstatt Speiche",
+   "document_type": "Rechnung",
+   "document_date": "2025-08-23",
+   "title": "Rechnung Inspektion Kinderrad",
+   "recipient": "max",
+   "fields": {
+    "Betrag": {
+     "amount": "86.04",
+     "currency": "EUR"
+    },
+    "Rechnungsnummer": "W-8812"
+   },
+   "facts": [
+    {
+     "kind": "invoice_number",
+     "value": "W-8812",
+     "role": "own"
+    },
+    {
+     "kind": "vat_id",
+     "value": "DE 271 828 180",
+     "role": "contact"
+    }
+   ],
+   "codes": [],
+   "relations": [],
+   "series": null,
+   "duplicate_of": null,
+   "marks": [],
+   "capture": {},
+   "pictured": {
+    "contact": "Fahrradwerkstatt Speiche"
+   }
+  },
+  {
+   "file": "Änderungsmeldung_Mitgliedschaft.pdf",
+   "key": "tsv-ruhen",
+   "class": "club-change",
+   "quality": "digital",
+   "layout": "form",
+   "media_type": "application/pdf",
+   "pages": 1,
+   "language": "de",
+   "contact": "TSV Musterstadt 1890 e.V.",
+   "document_type": "Antrag",
+   "document_date": "2025-11-12",
+   "title": "Ruhen der Mitgliedschaft TSV Lena",
+   "recipient": "max",
+   "fields": {},
+   "facts": [],
+   "codes": [],
+   "relations": [],
+   "series": null,
+   "duplicate_of": null,
+   "marks": [],
+   "capture": {},
+   "pictured": {
+    "ticked": "Ruhen"
+   }
+  },
+  {
+   "file": "Antrag_zur_Versicherung.pdf",
+   "key": "gesundkasse-familie",
+   "class": "insurance-application",
+   "quality": "digital",
+   "layout": "form",
+   "media_type": "application/pdf",
+   "pages": 1,
+   "language": "de",
+   "contact": "Gesundkasse BKK",
+   "document_type": "Antrag",
+   "document_date": "2025-09-03",
+   "title": "Antrag Familienversicherung Lena",
+   "recipient": "max",
+   "fields": {},
+   "facts": [],
+   "codes": [],
+   "relations": [],
+   "series": null,
+   "duplicate_of": null,
+   "marks": [],
+   "capture": {},
+   "pictured": {
+    "ticked": "Familienversicherung"
+   }
   }
  ]
 }

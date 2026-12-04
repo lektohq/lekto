@@ -103,7 +103,7 @@ alike: the pay slips, the electrician's, the mail-order house's, the statements,
 document), `synonym` (another word for the same thing, not in the document), `field` (the contact
 or type of the documents, which others name in their text) and `ending` (a word Meilisearch
 splits into its stem and a short ending, "Kündigungen" into "kündigung" and "en"). A second,
-larger set are the example documents (`examples/documents`, see its README): 321 documents of
+larger set are the example documents (`examples/documents`, see its README): 325 documents of
 one household with many alike, and their own queries.
 
 ```sh

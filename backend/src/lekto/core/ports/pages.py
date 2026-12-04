@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Protocol
 
 from lekto.core.domain import media_types
+from lekto.core.ports.llm import PageImage
 
 PAGE_MEDIA_TYPE = media_types.WEBP
 PREVIEW_FILE = "preview.webp"
@@ -24,4 +25,11 @@ class PageRenderer(Protocol):
         the directory `target` as WebP images `1.webp`, `2.webp`, ... of a fixed width, and
         the first page at preview width as `preview.webp`. UnprocessableDocumentError if the
         file cannot be read; then `target` stays empty."""
+        ...
+
+    async def model_image(self, image: bytes, *, page: int, max_pixels: int) -> PageImage:
+        """Page `page`'s image as written above, as it goes to a language model: scaled down
+        to at most `max_pixels` keeping its proportions (a smaller one keeps its size), as a
+        JPEG, which every endpoint takes (a model counts an image by its pixels, not by its
+        bytes). UnprocessableDocumentError if `image` cannot be read."""
         ...

@@ -1,5 +1,6 @@
 """The PDFium page renderer passes the contract, keeps the widths and reads images."""
 
+import io
 from pathlib import Path
 
 import pypdfium2
@@ -180,3 +181,19 @@ async def test_a_bilevel_scan_is_made_small_in_grey(tmp_path: Path) -> None:
     target.mkdir()
     await PdfiumPageRenderer().render_pages(source, media_type=media_types.TIFF, target=target)
     assert size(target / "1.webp") == ("WEBP", 1200, round(3508 * 1200 / 2480))
+
+
+async def test_a_page_image_for_a_model_keeps_a_small_size_and_scales_a_large_one(
+    tmp_path: Path,
+) -> None:
+    renderer = PdfiumPageRenderer()
+    await renderer.render_pages(SAMPLES / "text.pdf", media_type=media_types.PDF, target=tmp_path)
+    page = (tmp_path / "1.webp").read_bytes()
+    _, width, height = size(tmp_path / "1.webp")
+    kept = await renderer.model_image(page, page=2, max_pixels=width * height)
+    assert (kept.page, kept.width, kept.height) == (2, width, height)
+    scaled = await renderer.model_image(page, page=2, max_pixels=1_150_000)
+    assert scaled.width * scaled.height <= 1_150_000 < width * height
+    assert abs(scaled.width / scaled.height - width / height) < 0.01
+    with Image.open(io.BytesIO(scaled.data)) as image:
+        assert (image.format, image.size) == ("JPEG", (scaled.width, scaled.height))

@@ -12,7 +12,7 @@
 	import Segmented from '#lib/components/Segmented.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import * as Dialog from '#lib/components/ui/dialog/index.ts';
-	import { formatNumber } from '#lib/i18n.ts';
+	import { formatList, formatNumber } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { splitInput } from '#lib/usage.ts';
@@ -85,6 +85,22 @@
 			after: chars.slice(read.end).join('')
 		};
 	});
+	// The page images that went in the document's message after its text, named with it.
+	const images = $derived(
+		part === 'document' && call && call.images.length > 0
+			? m.prompt_images({
+					pages: formatList(
+						call.images.map((image) =>
+							m.prompt_image({
+								page: formatNumber(image.page),
+								width: formatNumber(image.width),
+								height: formatNumber(image.height)
+							})
+						)
+					)
+				})
+			: null
+	);
 	const counted = (value: unknown) => (typeof value === 'number' ? value : null);
 	const size = $derived.by(() => {
 		if (!call) return '';
@@ -96,7 +112,8 @@
 				? m.prompt_characters({ characters })
 				: m.prompt_output({ characters, tokens: formatNumber(output) });
 		}
-		if (input === null) return m.prompt_characters({ characters });
+		// Images count too: the input tokens are not split up by the characters of the parts.
+		if (input === null || call.images.length > 0) return m.prompt_characters({ characters });
 		const sent = SENT.filter((which) => text(call, which) !== '');
 		const shares = splitInput(
 			input,
@@ -151,6 +168,9 @@
 		</div>
 		{#if pieces}
 			<p class="text-sm text-muted-foreground">{m.prompt_discarded_note()}</p>
+		{/if}
+		{#if images}
+			<p class="text-sm text-muted-foreground">{images}</p>
 		{/if}
 		<!-- It scrolls: a region the keyboard reaches, named after the part it shows. -->
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->

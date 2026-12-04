@@ -621,6 +621,14 @@ class AnswerPartOut(BaseModel):
     end: int = Field(description="After the last character.")
 
 
+class SentImageOut(BaseModel):
+    """A page image that went with a call: its page and size, not its content."""
+
+    page: int = Field(description="The page, from 1.")
+    width: int = Field(description="Pixels, as sent.")
+    height: int = Field(description="Pixels, as sent.")
+
+
 class ModelCallOut(BaseModel):
     """One request to the language model and its answer. A call of the signal or the fields node
     (since `propose-6`, `extract-6`) sent `system`, `document`, `task` and, after an unfit
@@ -639,6 +647,10 @@ class ModelCallOut(BaseModel):
     request: Literal["", "facts"] = Field(
         description="A further request about the document (`facts`: the facts with their "
         "role); empty for the node's first request and its attempts."
+    )
+    images: list[SentImageOut] = Field(
+        description="The page images that went in the document's message after its text "
+        "(`LEKTO_LLM_PAGE_IMAGES`); empty without."
     )
     answer: str = Field(description="The model's text as it came.")
     read: AnswerPartOut | None = Field(
@@ -664,6 +676,10 @@ class ModelCallOut(BaseModel):
             task=call.task,
             retry=call.retry,
             request=FACTS_SCHEMA if call.request == FACTS_SCHEMA else "",
+            images=[
+                SentImageOut(page=image.page, width=image.width, height=image.height)
+                for image in call.images
+            ],
             answer=call.answer,
             read=None
             if (part := call.read_part()) is None

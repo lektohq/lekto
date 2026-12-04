@@ -616,11 +616,13 @@ def node_lease(settings: Settings) -> timedelta:
     """How long a worker holds the job of a node: longer than any node may take, except the
     OCR of a document the vision model reads (`vision_lease`). A node may read a PDF with
     PDFium once besides (`pdf_timeout`): the text layer before the OCR, the page images after
-    setting a mail, the places of the quotes after asking the model."""
+    setting a mail, the places of the quotes after asking the model. With page images
+    (`LEKTO_LLM_PAGE_IMAGES`) a model node may ask once more, where the endpoint refused them."""
+    calls = MOST_MODEL_CALLS + (1 if settings.llm_page_images else 0)
     longest = max(
         settings.ocr_timeout,
         settings.mail_render_timeout,
-        MOST_MODEL_CALLS * settings.llm_timeout,
+        calls * settings.llm_timeout,
     )
     return longest + settings.pdf_timeout + WORK_LEASE_MARGIN
 
@@ -680,6 +682,7 @@ def policy_of(settings: Settings) -> ClassificationPolicy:
         default_currency=settings.default_currency,
         poor_reading=settings.poor_reading_threshold,
         naming_language=language_name(settings.template_locale),
+        page_images=settings.llm_page_images,
     )
 
 
@@ -763,7 +766,9 @@ def classification_nodes(
     uow, clock, store = container.unit_of_work, container.clock, container.object_store
     policy = policy_of(settings)
     signals: dict[Node, NodeExecutor] = {
-        Node.SIGNAL_LLM: LlmSignal(uow, store, model, clock, policy, desk=desk),
+        Node.SIGNAL_LLM: LlmSignal(
+            uow, store, model, clock, policy, desk=desk, pages=container.pages
+        ),
         Node.SIGNAL_FACTS: facts,
         Node.SIGNAL_CLASSIFIER: ClassifierSignal(store, classifier, uow),
         Node.SIGNAL_NEIGHBOURS: NeighboursSignal(
@@ -778,7 +783,17 @@ def classification_nodes(
             ),
         ),
         Node.FIELDS: ImportedFieldsNode(
-            uow, FieldsNode(uow, store, model, clock, policy, locator=locator, desk=desk)
+            uow,
+            FieldsNode(
+                uow,
+                store,
+                model,
+                clock,
+                policy,
+                locator=locator,
+                desk=desk,
+                pages=container.pages,
+            ),
         ),
     }
 

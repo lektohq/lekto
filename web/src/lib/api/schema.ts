@@ -8666,6 +8666,11 @@ export interface components {
 			 */
 			request: '' | 'facts';
 			/**
+			 * Images
+			 * @description The page images that went in the document's message after its text (`LEKTO_LLM_PAGE_IMAGES`); empty without.
+			 */
+			images: components['schemas']['SentImageOut'][];
+			/**
 			 * Answer
 			 * @description The model's text as it came.
 			 */
@@ -9864,6 +9869,7 @@ export interface components {
 			| 'no_text'
 			| 'only_separator_sheets'
 			| 'answer_unfit'
+			| 'page_images_refused'
 			| 'nothing_recognised'
 			| 'master_data_changed'
 			| 'metadata_unfit'
@@ -11166,6 +11172,27 @@ export interface components {
 			 * @description Into the web UI (`LEKTO_PUBLIC_URL`); null without a public URL.
 			 */
 			link: string | null;
+		};
+		/**
+		 * SentImageOut
+		 * @description A page image that went with a call: its page and size, not its content.
+		 */
+		SentImageOut: {
+			/**
+			 * Page
+			 * @description The page, from 1.
+			 */
+			page: number;
+			/**
+			 * Width
+			 * @description Pixels, as sent.
+			 */
+			width: number;
+			/**
+			 * Height
+			 * @description Pixels, as sent.
+			 */
+			height: number;
 		};
 		/** SentRule */
 		SentRule: {

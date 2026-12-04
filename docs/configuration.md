@@ -238,6 +238,7 @@ wait yellow for a person.
 | `LEKTO_LLM_RESPONSE_FORMAT` | Worker | `json_schema` | `json_schema`, `json_object` | `json_object` for providers without JSON Schema support; the schema then goes as a message after the task. The answer is checked either way |
 | `LEKTO_LLM_INPUT_BUDGET` | Worker | `12000` | 1,000–1,000,000 | Characters of document text per request (a run of spaces counts once); longer documents are shortened |
 | `LEKTO_LLM_MAX_TAGS` | Worker | `200` | 1–10,000 | Tags listed per request; with more, those named in the text come first |
+| `LEKTO_LLM_PAGE_IMAGES` | Worker | `0` | 0–10 | Images of the document's first pages that go with its text to the model (the proposal, the facts, the fields), each at most 1.15 megapixels; `0` sends none. The model has to take images; should the endpoint refuse them, Lekto asks again without them and the log says so. What only an image shows (a sender's logo, a checked box) helps, but makes nothing green alone |
 
 ## Embeddings
 

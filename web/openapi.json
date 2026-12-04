@@ -38443,6 +38443,14 @@
             "title": "Request",
             "description": "A further request about the document (`facts`: the facts with their role); empty for the node's first request and its attempts."
           },
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/SentImageOut"
+            },
+            "type": "array",
+            "title": "Images",
+            "description": "The page images that went in the document's message after its text (`LEKTO_LLM_PAGE_IMAGES`); empty without."
+          },
           "answer": {
             "type": "string",
             "title": "Answer",
@@ -38481,6 +38489,7 @@
           "task",
           "retry",
           "request",
+          "images",
           "answer",
           "read",
           "model",
@@ -40538,6 +40547,7 @@
           "no_text",
           "only_separator_sheets",
           "answer_unfit",
+          "page_images_refused",
           "nothing_recognised",
           "master_data_changed",
           "metadata_unfit",
@@ -42881,6 +42891,33 @@
         ],
         "title": "SentDocument",
         "description": "The document as it is when the request goes (body `full`)."
+      },
+      "SentImageOut": {
+        "properties": {
+          "page": {
+            "type": "integer",
+            "title": "Page",
+            "description": "The page, from 1."
+          },
+          "width": {
+            "type": "integer",
+            "title": "Width",
+            "description": "Pixels, as sent."
+          },
+          "height": {
+            "type": "integer",
+            "title": "Height",
+            "description": "Pixels, as sent."
+          }
+        },
+        "type": "object",
+        "required": [
+          "page",
+          "width",
+          "height"
+        ],
+        "title": "SentImageOut",
+        "description": "A page image that went with a call: its page and size, not its content."
       },
       "SentRule": {
         "properties": {
@@ -46763,6 +46800,9 @@
     "no_text": {},
     "only_separator_sheets": {},
     "answer_unfit": {
+      "detail": "text"
+    },
+    "page_images_refused": {
       "detail": "text"
     },
     "nothing_recognised": {},

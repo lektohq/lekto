@@ -207,6 +207,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	no_text: entry(m.reason_no_text),
 	only_separator_sheets: entry(m.reason_only_separator_sheets),
 	answer_unfit: entry(m.reason_answer_unfit),
+	page_images_refused: entry(m.reason_page_images_refused),
 	nothing_recognised: entry(m.reason_nothing_recognised),
 	master_data_changed: entry(m.reason_master_data_changed),
 	metadata_unfit: entry(m.reason_metadata_unfit),

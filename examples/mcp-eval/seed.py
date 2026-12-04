@@ -42,14 +42,19 @@ class Api:
             headers["Content-Type"] = "application/json"
         return self._send(urllib.request.Request(self.base + path, data, headers, method=method))
 
-    def upload(self, file: Path, metadata: dict[str, Any]) -> Any:
+    def upload(self, file: Path, metadata: dict[str, Any] | None) -> Any:
+        """Upload `file` as taken over from another system with `metadata`; without metadata
+        (None) as a person uploads it, for Lekto to read."""
         boundary = uuid.uuid4().hex
         media_type = mimetypes.guess_type(file.name)[0] or "application/octet-stream"
         parts = [
-            _part(boundary, "channel", b"migration"),
-            _part(boundary, "metadata", json.dumps(metadata).encode()),
-            _part(boundary, "file", file.read_bytes(), filename=file.name, media_type=media_type),
+            _part(boundary, "file", file.read_bytes(), filename=file.name, media_type=media_type)
         ]
+        if metadata is not None:
+            parts[:0] = [
+                _part(boundary, "channel", b"migration"),
+                _part(boundary, "metadata", json.dumps(metadata).encode()),
+            ]
         body = b"".join(parts) + f"--{boundary}--\r\n".encode()
         headers = {
             "Authorization": f"Bearer {self.token}",
@@ -99,7 +104,11 @@ def field_value(kind: str, value: Any) -> Any:
     return value
 
 
-def seed(api: Api, manifest: list[dict[str, Any]]) -> None:
+def master_data(
+    api: Api, manifest: list[dict[str, Any]]
+) -> tuple[dict[str, str], dict[str, str], dict[str, Any], dict[str, str]]:
+    """Create the contacts, document types and fields the manifest names, where missing; their
+    ids by name, the fields by name, and each field's data type."""
     known_contacts = {item["name"]: item["id"] for item in api.call("GET", "/contacts")}
     known_types = {item["name"]: item["id"] for item in api.call("GET", "/document-types")}
     known_fields = {item["name"]: item for item in api.call("GET", "/fields")}
@@ -116,7 +125,12 @@ def seed(api: Api, manifest: list[dict[str, Any]]) -> None:
     kinds = {name: field_type(found) for name, found in values.items()}
     for name in sorted(set(kinds) - set(known_fields)):
         known_fields[name] = api.call("POST", "/fields", {"name": name, "data_type": kinds[name]})
-    seen = {item["original_filename"] for item in _all_documents(api)}
+    return known_contacts, known_types, known_fields, kinds
+
+
+def seed(api: Api, manifest: list[dict[str, Any]]) -> None:
+    known_contacts, known_types, known_fields, kinds = master_data(api, manifest)
+    seen = {item["original_filename"] for item in all_documents(api)}
     for number, doc in enumerate(manifest, 1):
         if doc["file"] in seen:
             continue
@@ -138,7 +152,7 @@ def seed(api: Api, manifest: list[dict[str, Any]]) -> None:
         print(f"{number}/{len(manifest)} {doc['file']}", file=sys.stderr)
 
 
-def _all_documents(api: Api) -> list[dict[str, Any]]:
+def all_documents(api: Api) -> list[dict[str, Any]]:
     found: list[dict[str, Any]] = []
     offset = 0
     while True:

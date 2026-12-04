@@ -32,6 +32,7 @@ from lekto.core.domain.errors import (
     DuplicateDocumentError,
     EmbeddingsError,
     IdentityProviderError,
+    ImagesRefusedError,
     InvalidTransitionError,
     LanguageModelError,
     LogoFetchDisabledError,
@@ -159,6 +160,7 @@ NOT_FROM_REQUESTS: frozenset[type[DomainError]] = frozenset(
     {
         UnprocessableDocumentError,  # fails a node in the worker; the facts tab notes it
         LanguageModelError,  # a classification node's, in the worker: the node runs again
+        ImagesRefusedError,  # the classification nodes ask again without the page images
         EmbeddingsError,  # the search falls back to words, the index and signals note it
         ClassifierError,  # training in the worker or the command; the signal abstains
         LogoFetchError,  # fetching in the worker: the contact keeps no logo

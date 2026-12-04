@@ -248,7 +248,7 @@ def manifest_entry(
         "duplicate_of": names[entry.duplicate_of] if entry.duplicate_of else None,
         "marks": entry.marks.names(),
         "capture": capture_details,
-    }
+    } | ({"pictured": document.pictured} if document.pictured else {})
 
 
 def search_set(documents: list[tuple[Entry, Doc]], directory: Path) -> None:
