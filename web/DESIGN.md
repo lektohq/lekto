@@ -969,8 +969,9 @@ picker (the dialog a field opens for a name not there yet) stands in it.
     where it is cut off. A document's title in the Beam's link (`BeamTitle`) shows itself and
     has none.
   - **What is no control** ("+3" for the rest of the tags, a type's title pattern behind the
-    word "Titelmuster", the bar of a page in the processing details): `Tip`. It stays out of the
-    tab order; what it says is there for a screen reader too.
+    word "Titelmuster", the bar of a page in the processing details): `Tip`. It opens on hover
+    alone and stays out of the tab order; what it says is reachable another way (the document,
+    the entry's dialog).
   - **The options of a picker** (swatches, icons): one `TipGroup` around the grid, each option a
     `TipOption`; one box for the grid, not one per option, which an icon search shows by the
     hundreds.
