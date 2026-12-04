@@ -3,9 +3,9 @@
     python report.py                      # every results/*.json
     python report.py images-0 images-2    # these labels, in this order
 
-First per variant the hits (contact, document type, date, fields, what only a picture shows),
-the refusals of the images, the tokens and the time of the model's nodes; then per document
-which variant got what right and its prompt tokens.
+First per variant the hits (contact, document type, date, fields, facts, what only a picture
+shows), the refusals of the images, the tokens and the time of the model's nodes; then per
+document which variant got what right and its prompt tokens.
 """
 
 import argparse
@@ -31,6 +31,7 @@ def summary(variant: dict[str, Any]) -> list[str]:
 
     pictured = [doc for doc in docs if "pictured" in doc["hits"]]
     fields = [sum(doc["hits"]["fields"][index] for doc in docs) for index in (0, 1)]
+    facts = [sum(doc["hits"]["facts"][index] for doc in docs) for index in (0, 1)]
     tokens = {
         name: sum(doc["tokens"][name] for doc in docs)
         for name in ("calls", "prompt", "completion", "cached")
@@ -42,6 +43,7 @@ def summary(variant: dict[str, Any]) -> list[str]:
         count("document_type"),
         count("document_date"),
         f"{fields[0]}/{fields[1]}",
+        f"{facts[0]}/{facts[1]}",
         f"{sum(bool(doc['hits']['pictured']) for doc in pictured)}/{len(pictured)}",
         str(sum(bool(doc["images_refused"]) for doc in docs)),
         str(tokens["calls"]),
@@ -68,6 +70,8 @@ def per_document(variants: list[dict[str, Any]]) -> list[list[str]]:
             marks = "".join(mark if hits[name] else "·" for name, mark in MARKS)
             got, wanted = hits["fields"]
             marks += f" F{got}/{wanted}"
+            got, wanted = hits["facts"]
+            marks += f" I{got}/{wanted}"
             if "pictured" in hits:
                 marks += " P" if hits["pictured"] else " ·"
             if doc["images_refused"]:
@@ -95,6 +99,7 @@ def main() -> None:
         "type",
         "date",
         "fields",
+        "facts",
         "pictured",
         "refused",
         "calls",
@@ -107,7 +112,10 @@ def main() -> None:
     ]
     print(table(head, [summary(variant) for variant in variants]))
     print()
-    print("C contact, T type, D date, F fields, P what only a picture shows; · missed.")
+    print(
+        "C contact, T type, D date, F fields, I facts (identifiers), P what only a picture "
+        "shows; · missed. The wall time counts in steps of 5 s (the polling)."
+    )
     print()
     head = ["document"]
     for variant in variants:

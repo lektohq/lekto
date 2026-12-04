@@ -130,7 +130,7 @@ def master_data(
 
 def seed(api: Api, manifest: list[dict[str, Any]]) -> None:
     known_contacts, known_types, known_fields, kinds = master_data(api, manifest)
-    seen = {item["original_filename"] for item in _all_documents(api)}
+    seen = {item["original_filename"] for item in all_documents(api)}
     for number, doc in enumerate(manifest, 1):
         if doc["file"] in seen:
             continue
@@ -152,7 +152,7 @@ def seed(api: Api, manifest: list[dict[str, Any]]) -> None:
         print(f"{number}/{len(manifest)} {doc['file']}", file=sys.stderr)
 
 
-def _all_documents(api: Api) -> list[dict[str, Any]]:
+def all_documents(api: Api) -> list[dict[str, Any]]:
     found: list[dict[str, Any]] = []
     offset = 0
     while True:

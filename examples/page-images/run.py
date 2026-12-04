@@ -10,10 +10,13 @@ picture, not to pick them from the list. Then uploads the chosen documents witho
 waits until their processing ends and writes `results/<label>.json`: per document what the
 model answered, what the manifest expects, the hits, the images sent, the tokens and the time
 of the model's nodes. `report.py` puts the labels side by side. One fresh instance per variant
-(README). Standard library only. Never point it at an instance with real documents.
+(README). `--again` checks the documents already there anew, after a change of the checks:
+nothing is uploaded, no model asked. Standard library only. Never point it at an instance with
+real documents.
 """
 
 import argparse
+import calendar
 import json
 import re
 import sys
@@ -25,7 +28,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "mcp-eval"))
 
 from manifest import EXAMPLES, documents
-from seed import Api, DuplicateError, field_value, master_data
+from seed import DAY, Api, DuplicateError, all_documents, master_data
 
 RESULTS = Path(__file__).resolve().parent / "results"
 KEYS = (
@@ -50,6 +53,8 @@ KEYS = (
 )
 MOST = 15
 """No more documents per run (`.knowledge/process/model-test-runs.md`)."""
+DATES = re.compile(r"(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})")
+MONTH = re.compile(r"^(\d{4})-(\d{2})$")
 LEGAL_FORMS = re.compile(
     r"\b(gmbh|mbh|ag|kg|e\.?\s?v|e\.?\s?k|co|ohg|ug|haftungsbeschränkt|bkk|ltd|inc|plc)\b\.?"
 )
@@ -68,6 +73,11 @@ def main() -> None:
     parser.add_argument(
         "--wait", type=int, default=900, help="seconds to wait for processing (default 900)"
     )
+    parser.add_argument(
+        "--again",
+        action="store_true",
+        help="check the documents already in the instance anew (results/<label>.json stays)",
+    )
     arguments = parser.parse_args()
     keys = [key.strip() for key in arguments.keys.split(",") if key.strip()]
     if len(keys) > MOST:
@@ -77,10 +87,15 @@ def main() -> None:
     if missing := [key for key in keys if key not in by_key]:
         raise SystemExit(f"not in the manifest: {', '.join(missing)}")
     api = Api(arguments.url, arguments.token)
-    report = measure(api, manifest, [by_key[key] for key in keys], arguments.wait)
+    chosen = [by_key[key] for key in keys]
+    target = RESULTS / f"{arguments.label}.json"
+    if arguments.again:
+        report = json.loads(target.read_text())
+        report["documents"] = check_again(api, chosen)
+    else:
+        report = measure(api, manifest, chosen, arguments.wait)
     report["label"] = arguments.label
     RESULTS.mkdir(exist_ok=True)
-    target = RESULTS / f"{arguments.label}.json"
     target.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
     print(f"written: {target}", file=sys.stderr)
 
@@ -102,12 +117,29 @@ def measure(
         print(f"uploaded {doc['key']}", file=sys.stderr)
     finished = _wait(api, {key: item["id"] for key, item in uploaded.items()}, wait)
     elapsed = time.monotonic() - started
+    results = [_check(api, doc, finished[doc["key"]], names) for doc in chosen]
+    return {"pipeline": api.call("GET", "/pipeline"), "seconds": elapsed, "documents": results}
+
+
+def check_again(api: Api, chosen: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The checks of the chosen documents the instance holds, without uploading them."""
+    names = {item["id"]: item["name"] for item in api.call("GET", "/fields")}
+    held = {item["original_filename"]: item for item in all_documents(api)}
     results = []
     for doc in chosen:
-        details = finished[doc["key"]]
-        log = api.call("GET", f"/documents/{details['id']}/log")
-        results.append(evaluate(doc, details, log, names))
-    return {"pipeline": api.call("GET", "/pipeline"), "seconds": elapsed, "documents": results}
+        if doc["file"] not in held:
+            raise SystemExit(f"{doc['file']} is not in this instance")
+        details = api.call("GET", f"/documents/{held[doc['file']]['id']}")
+        results.append(_check(api, doc, details, names))
+    return results
+
+
+def _check(
+    api: Api, doc: dict[str, Any], details: dict[str, Any], names: dict[str, str]
+) -> dict[str, Any]:
+    log = api.call("GET", f"/documents/{details['id']}/log")
+    review = api.call("GET", f"/documents/{details['id']}/review")
+    return evaluate(doc, details, log, review, names)
 
 
 def _without_pictured_contact(doc: dict[str, Any]) -> dict[str, Any]:
@@ -135,10 +167,15 @@ def _wait(api: Api, ids: dict[str, str], wait: int) -> dict[str, dict[str, Any]]
 
 
 def evaluate(
-    doc: dict[str, Any], details: dict[str, Any], log: list[dict[str, Any]], names: dict[str, str]
+    doc: dict[str, Any],
+    details: dict[str, Any],
+    log: list[dict[str, Any]],
+    review: dict[str, Any],
+    names: dict[str, str],
 ) -> dict[str, Any]:
-    """What the model proposed for `doc` (the last run of `signal_llm`), the fields the
-    document ended with, and the hits against the manifest."""
+    """What the model proposed for `doc` (the last run of `signal_llm`), the fields as the
+    checks read its proposal (`GET /documents/{id}/review`: set, or suggested where unsure),
+    the facts it read, and the hits against the manifest."""
     signal = _last(log, "signal_llm")
     fields_run = _last(log, "fields")
     answer = (signal or {}).get("output", {}).get("answer") or {}
@@ -148,15 +185,19 @@ def evaluate(
         "document_date": _value(answer.get("document_date")),
         "title": answer.get("title"),
     }
-    ended = {names.get(id, id): value for id, value in (details.get("fields") or {}).items()}
+    ended = _proposed_fields(review, names)
     expected = {key: doc.get(key) for key in ("contact", "document_type", "document_date", "title")}
     wanted = doc.get("fields") or {}
     field_hits = sum(_same_field(wanted[name], ended.get(name)) for name in wanted)
+    facts = (signal or {}).get("output", {}).get("facts") or []
+    read = {_fact(fact) for fact in facts if isinstance(fact, dict)}
+    shown = {_fact(fact) for fact in doc.get("facts") or []}
     hits: dict[str, Any] = {
         "contact": _same_contact(expected["contact"], proposed["contact"]),
         "document_type": _same_text(expected["document_type"], proposed["document_type"]),
         "document_date": _same_date(expected["document_date"], proposed["document_date"]),
         "fields": [field_hits, len(wanted)],
+        "facts": [len(shown & read), len(shown)],
     }
     pictured = doc.get("pictured") or {}
     if "contact" in pictured:
@@ -173,13 +214,33 @@ def evaluate(
         "pictured": pictured or None,
         "status": details["processing"]["status"],
         "expected": expected | {"fields": wanted},
-        "proposed": proposed | {"fields": ended},
+        "proposed": proposed | {"fields": ended, "facts": facts},
         "hits": hits,
         "images": (signal or {}).get("input", {}).get("images"),
         "images_refused": (signal or {}).get("output", {}).get("images_refused"),
         "tokens": _tokens(runs),
         "model_ms": sum(run["duration_ms"] for run in runs),
     }
+
+
+def _proposed_fields(review: dict[str, Any], names: dict[str, str]) -> dict[str, Any]:
+    """The fields of the last check of the fields node: the value it set, or its suggestion
+    where it was unsure; by field name."""
+    runs = [node for node in review.get("nodes") or [] if node.get("node") == "fields"]
+    found: dict[str, Any] = {}
+    for check in runs[-1].get("fields") or [] if runs else []:
+        field = check.get("field") or ""
+        value = check.get("value") if check.get("value") is not None else check.get("suggestion")
+        if field.startswith("field:") and value is not None:
+            id = field.removeprefix("field:")
+            found[names.get(id, id)] = value
+    return found
+
+
+def _fact(fact: dict[str, Any]) -> tuple[str, str]:
+    """A fact by its kind and value, without case and spaces (the facts call's answer, the
+    manifest's entry); its role does not count."""
+    return str(fact.get("kind")), "".join(str(fact.get("value")).casefold().split())
 
 
 def _last(log: list[dict[str, Any]], node: str) -> dict[str, Any] | None:
@@ -232,6 +293,9 @@ def _same_date(expected: str | None, said: Any) -> bool:
 
 
 def _same_field(expected: Any, got: Any) -> bool:
+    """The manifest's value and the one proposed: an amount by number and currency, a period
+    by its first and last day (the manifest writes a month as `2025-08`; a field of text holds
+    it as written), a day as `_same_date`, text without case and runs of spaces."""
     if got is None:
         return False
     if isinstance(expected, dict):  # an amount
@@ -240,9 +304,34 @@ def _same_field(expected: Any, got: Any) -> bool:
             and _decimal(got.get("amount")) == _decimal(expected["amount"])
             and got.get("currency") == expected["currency"]
         )
-    if isinstance(expected, str) and "/" in expected and re.match(r"^\d{4}-", expected):
-        return got == field_value("period", expected)
-    return isinstance(got, str) and " ".join(got.split()) == " ".join(str(expected).split())
+    if (period := _period(expected)) is not None:
+        return _period(got) == period
+    if isinstance(got, str) and DAY.match(str(expected)):
+        return _same_date(str(expected), got)
+    return isinstance(got, str) and _words(got) == _words(str(expected))
+
+
+def _period(value: Any) -> tuple[str, str] | None:
+    if isinstance(value, dict) and "start" in value and "end" in value:
+        return str(value["start"]), str(value["end"])
+    if not isinstance(value, str):
+        return None
+    if month := MONTH.match(value.strip()):
+        year, number = int(month[1]), int(month[2])
+        last = calendar.monthrange(year, number)[1]
+        return f"{year}-{number:02d}-01", f"{year}-{number:02d}-{last:02d}"
+    days = [_iso(found) for found in DATES.finditer(value)]
+    return (days[0], days[1]) if len(days) == 2 else None
+
+
+def _iso(found: re.Match[str]) -> str:
+    if found[1]:
+        return f"{found[1]}-{found[2]}-{found[3]}"
+    return f"{found[6]}-{int(found[5]):02d}-{int(found[4]):02d}"
+
+
+def _words(text: str) -> str:
+    return " ".join(text.casefold().split())
 
 
 def _decimal(text: Any) -> Decimal | None:
