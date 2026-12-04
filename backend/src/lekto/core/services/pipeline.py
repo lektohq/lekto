@@ -642,9 +642,10 @@ class PipelineService:
 
     async def read_with_vision(self, actor: Actor, id: DocumentId) -> DocumentView:
         """Editors and admins: have the vision language model read every page, and process the
-        document again from OCR (`Document.read_with_vision`). Sending the pages out is a
-        person's decision; nothing else asks for it. InvalidTransitionError without a model,
-        and where reprocessing from OCR is not possible."""
+        document again from OCR (`Document.read_with_vision`). Sending every page out is a
+        person's decision; by itself the model reads only what OCR reads, where the setting
+        says so (`VisionRead`, `OcrNode`). InvalidTransitionError without a model, and where
+        reprocessing from OCR is not possible."""
         if self._vision is None:
             raise InvalidTransitionError(because(ReasonCode.NO_VISION_MODEL))
         async with self._uow() as uow:

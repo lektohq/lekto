@@ -17639,7 +17639,7 @@
           "documents"
         ],
         "summary": "Read the document with the vision language model",
-        "description": "Editors of the document's space and admins. Sends every page as an image to the vision language model (`LEKTO_VLM_*`, named in `GET /pipeline`) and processes the document again from `ocr`: the model's text becomes the archive's text layer and is checked like any other OCR. Only a person asks for it; the advice is in `GET /documents/{id}/reading`. 409 without a model, while processing runs, or past a failed node.",
+        "description": "Editors of the document's space and admins. Sends every page as an image to the vision language model (`LEKTO_VLM_*`, named in `GET /pipeline`) and processes the document again from `ocr`: the model's text becomes the archive's text layer and is checked like any other OCR. Every page, also one with text of its own, is read only when a person asks so; by itself the model reads what OCR reads, where `LEKTO_VLM_READ` says so (`read` in `GET /pipeline`). The advice is in `GET /documents/{id}/reading`. 409 without a model, while processing runs, or past a failed node.",
         "operationId": "read_with_vision_api_v1_documents__id__vision_post",
         "parameters": [
           {
@@ -18437,7 +18437,7 @@
           "documents"
         ],
         "summary": "Process again from a node",
-        "description": "Editors of the document's space and admins. Discards the results from `from_node` on, e.g. after a model change. Not while processing runs, not past a failed node, and not from `file` while uncertain fields wait for confirmation.",
+        "description": "Editors of the document's space and admins. Discards the results from `from_node` on, e.g. after a model change. Not while processing runs, not past a failed node, and not from `file` while uncertain fields wait for confirmation. From `ocr`, the vision language model reads pages by itself where `LEKTO_VLM_READ` says so (`read` in `GET /pipeline`), a migrated document's too; a reading a person had asked for (`asked` in `GET /documents/{id}/reading`) is not made again: ask for it with `POST /documents/{id}/vision` instead.",
         "operationId": "reprocess_api_v1_documents__id__reprocess_post",
         "parameters": [
           {
@@ -28141,7 +28141,7 @@
                 "type": "null"
               }
             ],
-            "description": "`reprocess`: process again from this node on."
+            "description": "`reprocess`: process again from this node on. From `ocr`, the vision language model reads pages by itself where `LEKTO_VLM_READ` says so (`read` in `GET /pipeline`)."
           }
         },
         "additionalProperties": false,

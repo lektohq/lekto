@@ -40,7 +40,12 @@ class BulkActionIn(BaseModel):
     topic_id: UUID | None = Field(default=None, description="`set_topic`; none: clear it.")
     space_id: UUID | None = Field(default=None, description="`move`: the space to move into.")
     from_node: ReprocessNode | None = Field(
-        default=None, description="`reprocess`: process again from this node on."
+        default=None,
+        description=(
+            "`reprocess`: process again from this node on. From `ocr`, the vision language "
+            "model reads pages by itself where `LEKTO_VLM_READ` says so (`read` in "
+            "`GET /pipeline`)."
+        ),
     )
 
     def action(self) -> BulkAction:

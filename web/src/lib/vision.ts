@@ -1,7 +1,7 @@
 /**
  * Reading a document with the vision language model (`POST /documents/{id}/vision`): when a
- * person may ask for it, and why it is advised (`GET /documents/{id}/reading`). Only a person
- * asks; the page images leave for the endpoint `GET /pipeline` names.
+ * person may ask for it, why it is advised (`GET /documents/{id}/reading`), and what the model
+ * reads by itself as set. The page images leave for the endpoint `GET /pipeline` names.
  */
 import { formatList, formatNumber } from '#lib/i18n.ts';
 import type { components } from '#lib/api/schema.ts';

@@ -292,9 +292,9 @@ class Settings(BaseSettings):
     embedding_query_prefix: Annotated[str, AfterValidator(_line_breaks)] | None = None
     embedding_document_prefix: Annotated[str, AfterValidator(_line_breaks)] | None = None
     # A vision language model that reads a document's pages when a person asks for it (`POST
-    # /documents/{id}/vision`): an OpenAI-compatible endpoint whose model takes images. The page
-    # images go there. Reading a whole document has this time limit; one page at most five
-    # minutes.
+    # /documents/{id}/vision`), or by itself as `vlm_read` says: an OpenAI-compatible endpoint
+    # whose model takes images. The page images go there. Reading a whole document has this
+    # time limit; one page at most five minutes.
     vlm_base_url: AnyHttpUrl | None = None
     vlm_model: str | None = None
     vlm_api_key: SecretStr | None = None
