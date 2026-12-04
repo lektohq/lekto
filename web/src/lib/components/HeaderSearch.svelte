@@ -48,7 +48,7 @@
 
 <svelte:window onkeydown={keydown} />
 
-<form role="search" onsubmit={submit} class={className}>
+<form role="search" onsubmit={submit} class={className} novalidate>
 	<SearchField
 		bind:ref={input}
 		class="flex-1"

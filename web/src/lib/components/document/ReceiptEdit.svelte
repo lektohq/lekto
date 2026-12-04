@@ -69,7 +69,7 @@
 		{/snippet}
 	</Popover.Trigger>
 	<Popover.Content collisionPadding={8} role="dialog" aria-labelledby="{id}-title" class="w-72">
-		<form class="flex flex-col gap-3" onsubmit={save}>
+		<form class="flex flex-col gap-3" onsubmit={save} novalidate>
 			<div class="flex flex-col gap-1.5">
 				<span id="{id}-title" class="text-sm font-semibold">{m.files_received_label()}</span>
 				<DateInput

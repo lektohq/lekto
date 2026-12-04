@@ -85,6 +85,7 @@
 	{/each}
 	<form
 		class="flex flex-col gap-2"
+		novalidate
 		onsubmit={(event) => {
 			event.preventDefault();
 			void add();
