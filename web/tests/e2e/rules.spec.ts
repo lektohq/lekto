@@ -115,7 +115,8 @@ test('a rule is built, dry-run, applied, changed and deleted', async ({ page }) 
 	await signIn(page);
 
 	await page.goto('/ui/rules');
-	await page.getByRole('link', { name: 'New rule' }).click();
+	// The one in the head: without rules the empty list offers a second one.
+	await page.getByRole('link', { name: 'New rule' }).first().click();
 	await expect(page.getByRole('heading', { name: 'New rule', level: 1 })).toBeVisible();
 
 	// Checked before saving: no name, no value, no action.
