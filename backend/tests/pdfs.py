@@ -1,4 +1,5 @@
-"""PDFs for the tests that PDFium has trouble with, built byte by byte or with pikepdf."""
+"""PDFs for the tests that PDFium or OCRmyPDF has trouble with, built byte by byte or with
+pikepdf."""
 
 import io
 import zlib
@@ -21,6 +22,40 @@ def text_bomb(path: Path, operators: int) -> Path:
     stream.Filter = pikepdf.Name.FlateDecode
     page.Contents = stream
     pdf.save(path, compress_streams=False, recompress_flate=False)
+    return path
+
+
+def scan_and_inks(path: Path, scan: Path) -> Path:
+    """The page of `scan` (an image without text), and a page with text of its own and an area
+    in two inks (a DeviceN colour space): PDF/A cannot hold it, so OCRmyPDF's first run fails
+    after it has read the scan, and the engine runs it again with the colours converted."""
+    with pikepdf.open(scan) as pdf:
+        # The inks as CMYK: cyan and magenta as they are, no yellow, no black.
+        tint = pikepdf.Stream(pdf, b"{ 0 0 }")
+        tint.FunctionType = 4
+        tint.Domain = [0, 1, 0, 1]
+        tint.Range = [0, 1, 0, 1, 0, 1, 0, 1]
+        inks = pikepdf.Array(
+            [
+                pikepdf.Name.DeviceN,
+                pikepdf.Array([pikepdf.Name.Cyan, pikepdf.Name.Magenta]),
+                pikepdf.Name.DeviceCMYK,
+                pdf.make_indirect(tint),
+            ]
+        )
+        font = pikepdf.Dictionary(
+            Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica
+        )
+        page = pdf.add_blank_page(page_size=(595, 842))
+        page.Resources = pikepdf.Dictionary(
+            Font=pikepdf.Dictionary(F1=pdf.make_indirect(font)),
+            ColorSpace=pikepdf.Dictionary(CS0=inks),
+        )
+        page.Contents = pdf.make_stream(
+            b"BT /F1 14 Tf 72 720 Td (Lekto Testdokument) Tj ET "
+            b"/CS0 cs 1 0.5 scn 72 600 200 40 re f"
+        )
+        pdf.save(path)
     return path
 
 

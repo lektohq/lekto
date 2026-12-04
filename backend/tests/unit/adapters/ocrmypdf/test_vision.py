@@ -30,10 +30,11 @@ from lekto.adapters.outbound.ocrmypdf.vision import (
     parse_answer,
     read_error,
     read_page,
+    read_record,
     read_records,
-    record_path,
     scaled,
     write_error,
+    write_record,
 )
 from lekto.composition.container import VISION_REQUEST_TIMEOUT
 from lekto.core.domain.locations import Box
@@ -129,7 +130,7 @@ def test_a_page_is_read_and_its_boxes_scaled_back(page: Path) -> None:
         assert text.startswith("Page 2. The image is ")
         return answer([{"text": "Betrag 123,45 EUR [unreadable]", "box": [90, 451, 450, 477]}])
 
-    lines, record = read_page(page, SETTINGS, 2, transport=httpx2.MockTransport(handle))
+    record = read_page(page, SETTINGS, 2, transport=httpx2.MockTransport(handle))
     (request,) = requests
     assert str(request.url) == "https://vlm.example/v1/chat/completions"
     assert request.headers["Authorization"] == "Bearer secret"
@@ -141,12 +142,12 @@ def test_a_page_is_read_and_its_boxes_scaled_back(page: Path) -> None:
     picture = body["messages"][1]["content"][1]["image_url"]["url"]
     sent = Image.open(io.BytesIO(base64.b64decode(picture.split(",", 1)[1])))
     assert sent.width * sent.height <= MODEL_IMAGE_PIXELS
-    (line,) = lines
+    (line,) = record.lines
     factor = 2480 / sent.width
     assert line.text == "Betrag 123,45 EUR [unreadable]"
     assert line.box[0] == pytest.approx(90 * factor, rel=0.01)
     assert line.box[3] == pytest.approx(477 * 3508 / sent.height, rel=0.01)
-    assert record.page == 2
+    assert (record.page, record.size) == (2, (2480, 3508))
     assert [(word.text, word.confidence) for word in record.words] == [
         ("Betrag", 100),
         ("123,45", 100),
@@ -168,10 +169,8 @@ def test_a_page_is_read_and_its_boxes_scaled_back(page: Path) -> None:
 
 def test_an_answer_that_does_not_fit_is_asked_for_once_more(page: Path) -> None:
     answers = iter([answer("Sure! The page says: Rechnung"), answer([])])
-    lines, record = read_page(
-        page, SETTINGS, 1, transport=httpx2.MockTransport(lambda _: next(answers))
-    )
-    assert lines == []
+    record = read_page(page, SETTINGS, 1, transport=httpx2.MockTransport(lambda _: next(answers)))
+    assert record.lines == ()
     _, second = record.calls
     assert "could not be used (the answer is not JSON)" in second.user
     assert record.words == ()
@@ -250,20 +249,32 @@ def test_without_a_key_there_is_no_key_file(tmp_path: Path) -> None:
     assert not (tmp_path / KEY_FILE).exists()
 
 
+def record_of(number: int) -> PageRecord:
+    lines = (
+        Line("Seite", (100.0, 100.0, 300.0, 120.0)),
+        Line("[unreadable]", (100.0, 200.0, 400.0, 220.0)),
+    )
+    return PageRecord(page=number, lines=lines[:number], size=(1000, 1000), calls=())
+
+
 def test_the_records_of_the_pages_in_order(tmp_path: Path) -> None:
     for number in (2, 1):
-        words = (
-            ReadWord("Seite", 100, Box(0.1, 0.1, 0.2, 0.02), 0.02),
-            ReadWord("[unreadable]", 0),
-        )
-        record = PageRecord(page=number, words=words[:number], calls=())
-        record_path(tmp_path, number).write_text(json.dumps(record.to_json()))
+        write_record(tmp_path, record_of(number))
     first, second = read_records(tmp_path)
-    assert (first.page, second.page) == (1, 2)
+    assert (first, second) == (record_of(1), record_of(2))
     assert second.words == (
         ReadWord("Seite", 100, Box(0.1, 0.1, 0.2, 0.02), 0.02),
-        ReadWord("[unreadable]", 0),
+        ReadWord("[unreadable]", 0, Box(0.1, 0.2, 0.3, 0.02), 0.02),
     )
+    assert [path.name for path in sorted(tmp_path.iterdir())] == ["page-1.json", "page-2.json"]
+
+
+def test_a_page_s_record_is_that_of_an_image_of_its_size(tmp_path: Path) -> None:
+    assert read_record(tmp_path, 1, (1000, 1000)) is None
+    write_record(tmp_path, record_of(1))
+    assert read_record(tmp_path, 1, (1000, 1000)) == record_of(1)
+    assert read_record(tmp_path, 1, (1000, 1400)) is None
+    assert read_record(tmp_path, 2, (1000, 1000)) is None
 
 
 def test_the_first_page_the_model_cannot_read_leaves_its_reason(tmp_path: Path) -> None:
@@ -293,6 +304,36 @@ def test_the_plugin_leaves_the_reason_of_a_page_it_cannot_read(
     assert read_error(tmp_path) == "the vision language model cannot be reached: ConnectError"
     assert json.loads((tmp_path / "error.json").read_text())["page"] == 3
     assert read_records(tmp_path) == []
+
+
+def test_a_further_run_takes_a_page_from_its_record(
+    tmp_path: Path, page: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """OCRmyPDF runs once more on some documents (a colour space PDF/A cannot hold, a plain
+    PDF): the plugin does not ask the model for a page it has read."""
+    for name, value in environment(SETTINGS, tmp_path).items():
+        monkeypatch.setenv(name, value)
+    asked: list[int] = []
+
+    def read(image_file: Path, settings: VisionSettings, number: int) -> PageRecord:
+        asked.append(number)
+        line = Line("Rechnung Nummer 4711", (248.0, 350.0, 1488.0, 420.0))
+        return PageRecord(page=number, lines=(line,), size=(2480, 3508), calls=())
+
+    monkeypatch.setattr(plugin, "read_page", read)
+    options = OcrOptions(input_file=page, output_file=tmp_path / "out.pdf")
+    first = VisionOcrEngine.generate_ocr(page, options, page_number=0)
+    again = VisionOcrEngine.generate_ocr(page, options, page_number=0)
+    assert asked == [1]
+    assert again[1] == first[1] == "Rechnung Nummer 4711"
+    assert [word.text for line in again[0].children for word in line.children] == [
+        "Rechnung",
+        "Nummer",
+        "4711",
+    ]
+    assert [line.bbox for line in again[0].children] == [line.bbox for line in first[0].children]
+    VisionOcrEngine.generate_ocr(page, options, page_number=1)
+    assert asked == [1, 2]
 
 
 def test_the_words_of_a_line_share_its_box_by_length() -> None:
