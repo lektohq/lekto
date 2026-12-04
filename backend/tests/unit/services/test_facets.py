@@ -179,3 +179,6 @@ async def test_groups_count_the_documents_of_their_contacts_and_types(scene: Sce
         scene.bank.id: 1,
     }
     assert facets.document_type_groups == {scene.bills.id: 1}
+    # The group's contacts count as without it, so the rows of the filter's dialog never move
+    # under a choice (web/DESIGN.md, "Filter bar").
+    assert facets.contacts == {scene.sued.id: 1}
