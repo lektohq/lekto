@@ -15,7 +15,7 @@ Max Mustermann, Erika Musterfrau and their daughter Lena (born 2017) live in Mus
 1 August 2025 they moved from Birkenweg 5 to Lindenallee 12, so letters before and after carry
 different addresses. Max is a design engineer at Brückner Maschinenbau; Erika changed from a
 bookshop to the city library in March 2025. The documents run from January 2024 to October 2026
-and come from 54 senders: utilities, a telephone company, landlords, craftsmen, shops,
+and come from 56 senders: utilities, a telephone company, landlords, craftsmen, shops,
 banks, insurers, authorities, doctors, a club, schools, a few in English.
 
 ## What is in it

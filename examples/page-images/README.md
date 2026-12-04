@@ -16,8 +16,9 @@ Standard library only; it reuses `Api` and `master_data` of `examples/mcp-eval/s
 | `test_run.py` | The checks of both on made-up answers: `python -m unittest discover -s examples/page-images`             |
 
 The default choice is the four documents whose hint only a picture shows (`pictured` in the
-manifest: a sender only its logo names, a ticked box), and eleven of every quality stage:
-whether the images change what the text alone gets right, and what they cost.
+manifest: a sender only its logo names, a ticked box), and eleven across the quality stages
+(eight of the eleven: none of `printout`, `scan-office` and `scanner-ocr`): whether the images
+change what the text alone gets right, and what they cost.
 
 ## One instance per variant
 
