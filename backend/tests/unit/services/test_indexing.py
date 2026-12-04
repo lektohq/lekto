@@ -1,9 +1,10 @@
 """The search index follows the documents: events lead to jobs, jobs write the index."""
 
-import time
+import re
 from collections.abc import Awaitable, Sequence
 from dataclasses import replace
 from datetime import date, timedelta
+from typing import ClassVar, SupportsIndex
 from uuid import UUID
 
 import pytest
@@ -34,6 +35,7 @@ from lekto.core.domain.pipeline import Lane, Node, Outcome
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.search import LAYOUT, EmbeddingStamp, IndexDocument
 from lekto.core.domain.users import Role
+from lekto.core.services import indexing
 from lekto.core.services._rejudge import REJUDGE_JOB
 from lekto.core.services.classification.signals import FactsSignal
 from lekto.core.services.fact_decisions import FactAction, FactDecision
@@ -976,11 +978,36 @@ async def test_a_conflict_while_indexing_fails_the_attempt_not_the_claim(
     assert job.last_error is not None and "ConcurrencyError" in job.last_error
 
 
-def test_the_sections_stop_at_their_limit() -> None:
+class _Counted(str):
+    """A paragraph that counts how often it is cut (`cuts`), and so do its pieces."""
+
+    cuts: ClassVar[list[int]] = [0]
+
+    def __getitem__(self, key: SupportsIndex | slice) -> _Counted:
+        _Counted.cuts[0] += 1
+        return _Counted(super().__getitem__(key))
+
+    def strip(self, chars: str | None = None) -> _Counted:
+        return _Counted(super().strip(chars))
+
+
+class _CountedBreaks:
+    """The paragraph breaks of `split_sections`, handing out counted paragraphs."""
+
+    def __init__(self, breaks: re.Pattern[str]) -> None:
+        self._breaks = breaks
+
+    def split(self, text: str) -> list[_Counted]:
+        return [_Counted(part) for part in self._breaks.split(text)]
+
+
+def test_the_sections_stop_at_their_limit(monkeypatch: pytest.MonkeyPatch) -> None:
     """A long text without a paragraph break was cut up to its end whatever the limit: three
-    million characters took half a second for one section (SA-K06)."""
+    million characters took half a second for one section (SA-K06). Counted, not timed (a
+    loaded machine is slow too): one section is one cut, its piece and the rest."""
+    monkeypatch.setattr(indexing, "_PARAGRAPH_BREAK", _CountedBreaks(indexing._PARAGRAPH_BREAK))
+    _Counted.cuts[0] = 0
     text = "wort " * 600_000
-    started = time.perf_counter()
     (section,) = split_sections(text, 1000, 1)
-    assert time.perf_counter() - started < 0.1
+    assert _Counted.cuts[0] == 2
     assert section == split_sections(text[:5000], 1000, 1)[0]
