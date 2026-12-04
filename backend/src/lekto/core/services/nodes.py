@@ -69,10 +69,10 @@ class OcrNode:
       so it reads where Tesseract's run failed too;
     - the pages Tesseract read, as `read` (`LEKTO_VLM_READ`) says, in a run that may
       (`Processing.vision_by_setting`): `primary` whenever Tesseract read a page, `fallback`
-      where it recognised no text or read a page poorly (`poor_reading`,
-      `LEKTO_POOR_READING_THRESHOLD`). A digital PDF, whose pages all have text of their own,
-      is not read. Should the run with the model fail, whatever fails in it, Tesseract's
-      reading stays and the log says why: the run goes on.
+      where it recognised no text in the whole document (`_no_text`) or read a page poorly
+      (`poor_reading`, `LEKTO_POOR_READING_THRESHOLD`). A digital PDF, whose pages all have
+      text of their own, is not read. Should the run with the model fail, whatever fails in
+      it, Tesseract's reading stays and the log says why: the run goes on.
 
     Where the model read, the numbers Tesseract read confidently otherwise count as unsure,
     and so does an IBAN whose check sum fails, whatever Tesseract read (`vision_check`); the
@@ -356,7 +356,12 @@ def _vision_output(
 
 def _no_text(read: OcrResult) -> bool:
     """Whether Tesseract recognised every page and found no letter or digit on any (the parse
-    node would fail the document for it, `NO_TEXT_REASON`); without its words, no word."""
+    node would fail the document for it, `NO_TEXT_REASON`); without its words, no word.
+
+    Of the whole document, not of a page (Tobi, 04.12.2026): a single page without a word
+    beside pages read well looks to Tesseract as a blank back side does, and a scan of both
+    sides would send all its pages to the model for one. Such a page stays without text; a
+    person may have the model read the document."""
     if len({page.page for page in read.readings}) < read.pages:
         return False  # a page has text of its own
     texts = [word.text for page in read.words for word in page.words]
