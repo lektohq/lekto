@@ -1031,14 +1031,22 @@ filters' sheet.
   three, then a bar for every year from the oldest with documents in the archive to this one,
   whatever else is chosen, so that the bars stay where they stand (the page asks the facets
   without a filter for it), each as high as its share of the choice (`bg-primary/40`, the
-  chosen ones `bg-primary`, a year without documents in the choice a line). A tap
-  chooses the year, a tap on a second year the years from the one to the other ("2017 bis
-  2026"), a tap on the chosen year lets it go; the keyboard reaches one bar and steps with the
-  arrows. Below the axis its first and last year, from nine years on also the middle one (on a
-  shorter axis the ends let one count); a year's name and count as its tooltip. A chosen year
-  shows its months as bars; under all "Ohne Dokumentdatum: N". On a phone two handles
-  (`slider`, 44 px, arrows and Home/End) choose the years; at both ends every year counts, the
-  undated ones too.
+  chosen ones `bg-primary`, a year without documents in the choice a line). Where five years
+  or more without documents lie between two years of the archive, the axis begins after the
+  last such gap, and every year before it stands in one bar "Früher" before the axis, a small
+  gap apart so that it does not read as a year, as high as the documents of its years in the
+  choice, its name and count as for a year ("Früher, 1950 bis 2009: 3"; Tobi, 04.12.2026: one
+  document of a far year made a thin bar of every year since). A tap chooses the year, a tap on
+  a second year the years from the one to the other ("2017 bis 2026"), a tap on the chosen year
+  lets it go; a tap on "Früher" chooses its years ("1950 bis 2009"), a second lets them go.
+  "Früher" stands chosen while the chosen years reach into its years (an old address too), and
+  a tap on a year then chooses that year alone. The keyboard reaches one bar and steps with the
+  arrows, "Früher" first. Below the axis its first and last year, from nine years on also the
+  middle one (on a shorter axis the ends let one count), none under "Früher"; a year's name and
+  count as its tooltip. A chosen year shows its months as bars; under all "Ohne Dokumentdatum:
+  N". On a phone two handles (`slider`, 44 px, arrows and Home/End) choose the years, "Früher"
+  among them (a start on it from the oldest year, an end on it up to the year before the axis);
+  at both ends every year counts, the undated ones too.
 - **A row for each kind** there is something of, divided by lines: Kontakt (groups and
   contacts), Dokumenttyp (groups and types), Thema, Tags, Weitere (spaces, a field with a value
   or with its value in a period, facts). The name (`text-sm font-medium`, one width so that the values line up), what is chosen
@@ -1763,9 +1771,9 @@ worker, and Lekto works as a website.
   - The months of a year in the period filter (`PeriodFacet`): twelve bars in one row, 26 px wide
     on a phone and 20 px wider, 48 px tall. One row shows the year at a glance; two rows of six
     would be a finger wide and lose that.
-  - The years of the period filter on a desktop (`PeriodFacet`): a bar each, 44 px tall, as narrow
-    as the archive's years leave them, so that the whole archive stands in one row. A phone has
-    no bar to tap: two handles of 44 px under the bars choose the years.
+  - The years of the period filter on a desktop (`PeriodFacet`): a bar each (and "Früher"), 44 px
+    tall, as narrow as the archive's years leave them, so that the whole archive stands in one
+    row. A phone has no bar to tap: two handles of 44 px under the bars choose the years.
 
 ## Accessibility baseline
 

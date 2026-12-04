@@ -727,6 +727,8 @@
 	"facet_months": "Months of {year}",
 	"facet_years": "Documents per year",
 	"facet_year_count": "{year}: {count}",
+	"facet_earlier": "Earlier, {from} to {to}",
+	"facet_earlier_count": "Earlier, {from} to {to}: {count}",
 	"facet_period_from": "From",
 	"facet_period_to": "To",
 	"facet_undated": "Without a document date: {count}",

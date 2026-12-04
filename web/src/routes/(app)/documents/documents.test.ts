@@ -608,6 +608,30 @@ describe('the archive page', () => {
 		expect(calls(api)).toContain('GET /api/v1/documents/facets');
 	});
 
+	it('gathers the years of the archive before a long gap in one bar "Früher" (WF-04)', async () => {
+		testPage.url = new URL('http://lekto/ui/documents?contact=c1');
+		const now = new Date().getFullYear();
+		const yearsOf = (...years: number[]) => years.map((year) => ({ year, count: 1, months: [] }));
+		const api = archiveApi({
+			// The choice holds documents of this year; the archive one more of ten years ago.
+			'GET /api/v1/documents/facets': (_, url) => ({
+				...NO_FACETS,
+				total: 1,
+				years: url.searchParams.has('contact_id') ? yearsOf(now) : yearsOf(now, now - 10)
+			})
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		const axis = await screen.findByRole('group', { name: m.facet_years() });
+		const earlier = m.facet_earlier_count({
+			from: String(now - 10),
+			to: String(now - 1),
+			count: formatNumber(0)
+		});
+		expect(await within(axis).findByRole('button', { name: earlier })).toBeTruthy();
+		expect(axis.querySelectorAll('button[data-year]')).toHaveLength(1);
+	});
+
 	it('keeps title and close of the filter sheet at the top, reset and show at the bottom', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?contact=c1');
 		const api = archiveApi({
