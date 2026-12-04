@@ -57,3 +57,40 @@ describe('CodeDialog', () => {
 		expect(field.value).toBe('12345');
 	});
 });
+
+// The field of each dialog is its own and names the API's answer, as in PasswordDialog
+// (web/DESIGN.md, "Fields": errors tied to their field); TotpCard holds three of them (NB-03).
+describe('the field of CodeDialog', () => {
+	it('names the answer of the API under it as its description', async () => {
+		const user = userEvent.setup();
+		const onsubmit = vi.fn(async () => {
+			throw new Error('the code is wrong');
+		});
+		render(CodeDialog, { ...PROPS, open: true, onsubmit });
+		const dialog = await screen.findByRole('dialog', { name: 'Turn on' });
+		const field = within(dialog).getByLabelText(m.totp_code());
+		expect(field.getAttribute('aria-describedby')).toBeNull();
+		await user.type(field, '12345');
+		await user.click(within(dialog).getByRole('button', { name: 'Turn on' }));
+		const error = m.error_unexpected({ status: 0 });
+		await waitFor(() => expect(dialog.textContent).toContain(error));
+		const described = field.getAttribute('aria-describedby');
+		expect(described).toBeTruthy();
+		expect(document.getElementById(described!)?.textContent).toContain(error);
+	});
+
+	it('has an id of its own in each dialog', async () => {
+		const onsubmit = vi.fn(async () => {});
+		render(CodeDialog, { ...PROPS, title: 'Turn on', open: true, onsubmit });
+		render(CodeDialog, { ...PROPS, title: 'Turn off', open: true, onsubmit });
+		const fields = await Promise.all(
+			['Turn on', 'Turn off'].map(async (name) =>
+				within(await screen.findByRole('dialog', { name, hidden: true })).getByLabelText(
+					m.totp_code()
+				)
+			)
+		);
+		expect(fields[0]).not.toBe(fields[1]);
+		expect(fields[0].id).not.toBe(fields[1].id);
+	});
+});

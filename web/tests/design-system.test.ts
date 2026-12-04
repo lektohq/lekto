@@ -1313,7 +1313,6 @@ describe('the design system (web/DESIGN.md)', () => {
 		// at `DateInput` and `PeriodInput`), so that who lands on the field hears it. Not yet
 		// where the error stands at a row of a rule or is the form's own. This list may only shrink.
 		const NOT_YET = new Set([
-			'/src/lib/components/CodeDialog.svelte',
 			'/src/lib/components/ColorPicker.svelte',
 			'/src/lib/components/SearchSelect.svelte',
 			'/src/lib/components/SpaceDialog.svelte',
