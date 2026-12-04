@@ -2,6 +2,7 @@
 	import FormDialog from '#lib/components/FormDialog.svelte';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
+	import { forgetOnClose } from '#lib/forget.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	// A dialog that asks for the current password before a step that needs it (a second factor
@@ -25,10 +26,10 @@
 
 	const id = $props.id();
 	let password = $state('');
-
-	$effect(() => {
-		if (!open) password = '';
-	});
+	forgetOnClose(
+		() => open,
+		() => (password = '')
+	);
 </script>
 
 <FormDialog

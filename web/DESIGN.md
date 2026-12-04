@@ -1163,7 +1163,8 @@ linking an account came back with an error the sign-in), the last with its count
   current password in a `PasswordDialog`: a `FormDialog` with the one field "Aktuelles Passwort",
   why as its description (who only holds the session takes no such step), the step's name on its
   button. The API's answer shows under the field; the password goes once the dialog closes, after
-  the step as after "Abbrechen", and the next time the field is empty.
+  the step as after "Abbrechen", and the next time the field is empty. So does a code the second
+  factor asks for.
 - **Benachrichtigungen:** this device, when, the locked screen, the devices ([App](#app)).
 - **API-Tokens:** on iPhone, iPad and Mac first the shortcut ([App](#app)), then the tokens.
   A token's row: its name opens its dialog (the row's `after:absolute` link), below it last use
