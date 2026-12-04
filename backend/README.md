@@ -336,9 +336,7 @@ process (`services/_kept.py`).
   printed sideways, a scan OCR read sideways) is read that way, text up the margin along its
   direction. Words end at the gaps between the characters, not at spaces (some PDFs set none).
   Pages are separated by a form feed on a line of its own. Headers and footers stay in the
-  text (the identifiers of a letter's footer among them). A document parsed before 0.2 keeps
-  Docling's Markdown (`content.md`) until its text is read again (`reparse`); it is read
-  meanwhile. The structure is Lekto's own JSON:
+  text (the identifiers of a letter's footer among them). The structure is Lekto's own JSON:
   the pages with their size, the lines and words with boxes in fractions of the page as shown.
   It replaced Docling in 0.2: on the documents compared (`.knowledge/decisions/2026-10-14-layout-text-not-docling.md`) Docling
   dropped headers and footers, merged the rows of forms and needed a minute and 2 GB per
@@ -755,7 +753,10 @@ sources. For a contact the classifier and the neighbours contradict only when a 
 contact stands in the text (its name, an alias or an identifier): similar pay slips from the
 uploader's employer do not stand against the new employer whose personnel number and name the
 text shows. The model always contradicts. The web UI marks a candidate as contradicted only if
-a signal names it. The judge's rule:
+a signal names it. `lekto calibrate` measures on the confirmed documents from which classifier
+threshold and from which least similarity of the neighbours at least 98 % of what they name is
+right (a fifth held out, the classifier trained on the rest in memory; a report of numbers
+only). The judge's rule:
 
 | Field | Green (no contradiction) | Otherwise |
 | --- | --- | --- |
@@ -948,13 +949,13 @@ what every model learned and how well, oldest first; training on request is for 
    starts by itself once the worker runs. The same reconciliation writes every entry in the
    index's layout 2 (fields with a value, the title's sort key, periods in ISO), with the
    vectors it has.
-2. 0.2 reads the text as it is set instead of Docling's Markdown. A document parsed before
-   keeps its Markdown, which is read meanwhile, until `lekto reparse` (or
-   `POST /pipeline/reparse`) has the worker read its text again; nodes, lane and metadata stay
-   as they are. The search index then takes up the new texts, which embeds every document anew
+2. 0.2 reads the text as it is set instead of Docling's Markdown, which Lekto no longer
+   reads: a document parsed before has no text until `lekto reparse` (or
+   `POST /pipeline/reparse`) has the worker read it again; nodes, lane and metadata stay as
+   they are. The search index then takes up the new texts, which embeds every document anew
    (with an embedding service elsewhere this takes a while: choose the time), and the
    classifier is trained on the new texts afterwards (`train`).
-3. 0.2 reads the bar and QR codes on the pages. `lekto read-facts` (until 0.8 `read-codes`) has
+3. 0.2 reads the bar and QR codes on the pages. `lekto read-facts` has
    the worker read them for the documents from before and keep the identifiers each document
    shows (`document_facts`, until 0047 `document_identifiers`), so that the warning when attaching an identifier counts
    every confirmed document. It reads locally and sends nothing out; nodes, lane and metadata
@@ -1509,14 +1510,14 @@ another site cannot sign anyone in.
 | `GET /documents/{id}/original`, `/archive`, `/preview`, `/pages/{number}` | Files (read access); pages from 1 to `page_count` |
 | `GET /documents/{id}/text` | The text as it is set (plain text, pages apart by form feeds) in pieces: `offset`, `limit` (at most `LEKTO_MCP_TEXT_MAX`, the default); `409` while not parsed |
 | `GET /documents/{id}/files` | The files as stored (read access): when the document was added and changed, its original's name and type, and for the original and the archive (null while there is none) size, SHA-256 and metadata: a PDF's version, PDF/A level, pages, document information and XMP; an image's format, size, resolution and EXIF |
-| `GET /documents/{id}/facts` | What the document shows of its contacts (read access): names and identifiers with the contact they belong to now and their spans in the text (characters, as `/text` counts them), each with where it stands on the archive's pages (a box per line; none for a text parsed before 0.2); the codes on its pages, each once for its format and text, with the pages and boxes where it stands (a box per copy), the GiroCode read, their identifiers and the amount fields of the same value; for admins, on the documents of how many other contacts an identifier stands; for the editors of its space and admins the persons it names (`persons`: name, strength, kinds of evidence, spans; `null` for readers; what is private about a person finds them only for admins and that person, anyone else sees another user by their display name alone); `409` while not parsed |
+| `GET /documents/{id}/facts` | What the document shows of its contacts (read access): names and identifiers with the contact they belong to now and their spans in the text (characters, as `/text` counts them), each with where it stands on the archive's pages (a box per line); the codes on its pages, each once for its format and text, with the pages and boxes where it stands (a box per copy), the GiroCode read, their identifiers and the amount fields of the same value; for admins, on the documents of how many other contacts an identifier stands; for the editors of its space and admins the persons it names (`persons`: name, strength, kinds of evidence, spans; `null` for readers; what is private about a person finds them only for admins and that person, anyone else sees another user by their display name alone); `409` while not parsed |
 | `GET /documents/{id}/log` | Processing log (editors and admins) |
 | `POST /documents/{id}/retry` | Repeat the failed nodes (editors and admins) |
 | `POST /documents/{id}/reprocess` | `{"from_node": "ocr"}`: process again from a node, with every node after it (editors and admins) |
 | `POST /documents/{id}/vision` | Process again from OCR with the vision language model reading every page (editors and admins); `409` without a model |
 | `GET /documents/{id}/reading` | How the archive's text was read: by the vision model or not, each recognised page, the advice to read with the model (editors and admins) |
 | `GET /pipeline` | The graph: every node and what it needs, in graph order; the vision model, if one is configured; whether logos are fetched (`logo_fetch`); whether the search takes the meaning into account (`meaning_search`) |
-| `POST /pipeline/reparse` | Read the text of every document again in the background (admins, after the update to 0.2); `202` with `queued` |
+| `POST /pipeline/reparse` | Read the text of every document again in the background (admins, after an update of the parser); `202` with `queued` |
 | `GET /inbox` | The caller's inbox (see Inbox), newest first, with open nodes and fields: everything open, or one `tab` (`new`, `review`, `intervene`, `processing`, `done` with how, when and by whom, newest first by when it left); `limit`, `cursor`, `all_users` (admins) |
 | `GET /inbox/summary` | The count of each tab, `open` (all but done) and the worst lane among the open documents; `all_users` (admins) |
 | `PUT/DELETE /documents/{id}/seen`, `POST /inbox/seen` | Seen per user: the caller saw a document (read access; the web UI, when its view opens), it is new again (read access), everything new in the inbox as seen (`marked`; `all_users` for admins) |

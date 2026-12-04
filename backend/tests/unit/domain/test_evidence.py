@@ -33,14 +33,6 @@ def test_normalise_keeps_the_gaps_between_columns_and_the_line_ends_where_asked(
     assert normalise(text, columns=True).replace("\t", " ").replace("\n", " ") == normalise(text)
 
 
-def test_entities_of_older_parses_count_as_their_characters() -> None:
-    # Texts parsed before 0.2.0 carry Docling's HTML escapes.
-    text = DocumentText("Müller &amp; Söhne &lt;GmbH&gt;\n\n| Std.&#124;TAZPL | 7,48 &#124; 0,54 |")
-    assert text.contains("Müller & Söhne <GmbH>")
-    assert text.has_number(Decimal("0.54"))
-    assert normalise("&amp;") == "&"
-
-
 @pytest.mark.parametrize(
     "written",
     [

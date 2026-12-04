@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import signal
@@ -15,6 +16,11 @@ import pytest
 from lekto.adapters.outbound.memory import FakeLogoFetcher, FakeOcr, FakeParser, MemorySearchIndex
 from lekto.composition import container
 from lekto.composition.__main__ import main
+from lekto.composition.settings import load_settings
+from lekto.core.domain.documents import DocumentChanges
+from lekto.core.domain.master_data import Contact
+from lekto.core.services.objects import text_key
+from tests import builders
 from tests.builders import PASSWORD, SECRET_KEY, TRUSTED_PROXY
 
 
@@ -155,6 +161,89 @@ def test_train_without_confirmed_documents_fails(capsys: pytest.CaptureFixture[s
     assert main(["train"]) == 1
     events = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
     assert "training the classifier failed" in [event["event"] for event in events]
+
+
+def test_calibrate_needs_a_classifier(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("LEKTO_CLASSIFIER", "none")
+    assert main(["calibrate"]) == 1
+    assert "LEKTO_CLASSIFIER is none" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("sqlite_instance")
+def test_calibrate_without_enough_confirmed_documents_says_so(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    report = tmp_path / "calibration.md"
+    assert main(["calibrate", "--output", str(report)]) == 1
+    assert "fewer than 50 confirmed documents" in capsys.readouterr().err
+    assert not report.exists()
+
+
+@pytest.mark.usefixtures("sqlite_instance")
+def test_calibrate_refuses_a_report_it_cannot_write_before_measuring(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    report = tmp_path / "missing" / "calibration.md"
+    assert main(["calibrate", "--output", str(report)]) == 1
+    assert f"cannot write the report to {report}" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("sqlite_instance")
+def test_calibrate_writes_a_report_of_numbers(tmp_path: Path) -> None:
+    """Sixty confirmed letters of two contacts: the classifier (scikit-learn) learns from four
+    fifths in memory and stores no model; without a search index, no neighbours."""
+    asyncio.run(_confirmed_letters(60))
+    report = tmp_path / "calibration.md"
+    assert main(["calibrate", "--output", str(report)]) == 0
+    text = report.read_text(encoding="utf-8")
+    assert "60 confirmed documents, 12 held out" in text
+    assert "| Tested | 12 | 12 | 0 | 0 |" in text  # without a type, a named one is wrong
+    assert "Not measured" in text
+    assert "Muster" not in text
+    assert asyncio.run(_models()) == 0
+
+
+async def _models() -> int:
+    built = container.build_container(load_settings())
+    try:
+        async with built.unit_of_work() as uow:
+            return len(await uow.classifier_models.list_all())
+    finally:
+        await built.aclose()
+
+
+async def _confirmed_letters(count: int) -> None:
+    settings = load_settings()
+    built = container.build_container(settings)
+    try:
+        owner = builders.user()
+        space = builders.space(owner)
+        contacts = [
+            Contact.create(name=name, now=builders.NOW)
+            for name in ("Muster Stadtwerke", "Muster Bank")
+        ]
+        async with built.unit_of_work() as uow:
+            await uow.users.add(owner)
+            await uow.spaces.add(space)
+            for contact in contacts:
+                await uow.contacts.add(contact)
+            await uow.commit()
+        for index in range(count):
+            contact = contacts[index % 2]
+            text = f"{contact.name} {'Abschlag Strom' if index % 2 == 0 else 'Kontoauszug'} {index}"
+            document = builders.processed(owner, space, content=text)
+            document.apply_changes(DocumentChanges(contact_id=contact.id), {}, builders.NOW)
+            document.mark_confirmed(builders.NOW)
+            async with built.unit_of_work() as uow:
+                await uow.documents.add(document)
+                await uow.commit()
+            await built.object_store.put(
+                text_key(document.id), text.encode(), content_type="text/markdown"
+            )
+    finally:
+        await built.aclose()
 
 
 @pytest.mark.usefixtures("sqlite_instance")

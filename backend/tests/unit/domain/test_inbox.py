@@ -164,17 +164,6 @@ def test_outside_a_run_confirming_metadata_decides_nothing_for_the_next() -> Non
     assert not document.processing.decided
 
 
-def test_a_run_started_before_the_inbox_makes_nothing_new() -> None:
-    """Without a baseline (a run started before 0.4), only a first run makes a document
-    new."""
-    document = green()
-    document.new_at = None
-    document.reprocess_from(Node.JUDGE, LATER)
-    document.processing.baseline = None
-    finish(document, LATER, change=DocumentChanges(contact_id=None))
-    assert document.new_at is None
-
-
 def test_the_digest_covers_what_a_person_confirms() -> None:
     document = green()
     digest = metadata_digest(document)

@@ -24,8 +24,6 @@ from lekto.core.ports.ocr import OcrResult
 from lekto.core.services.nodes import OcrNode, PagesNode, ParseNode, has_text
 from lekto.core.services.objects import (
     archive_key,
-    legacy_text_key,
-    load_text,
     original_key,
     page_key,
     preview_key,
@@ -199,24 +197,6 @@ async def test_a_document_without_text_goes_red(world: World) -> None:
     entry = (await world.documents.processing_log(Actor(owner.id), document.id))[-1]
     assert entry.result.reason == "no text recognised: the pages are blank or hold only pictures"
     assert await world.object_store.exists(text_key(document.id))  # kept for inspection
-
-
-async def test_the_markdown_of_before_goes_once_the_text_is_read_again(world: World) -> None:
-    """A document parsed before 0.2 kept Docling's Markdown; it is read until the document is
-    parsed again, then removed."""
-    store = world.object_store
-    service = pipeline(world)
-    owner, document = await ingest(world, service, "scan.pdf")
-    read = await load_text(store, document.id)
-    await store.delete(text_key(document.id))
-    await store.put(legacy_text_key(document.id), b"# Docling", content_type="text/markdown")
-    assert await load_text(store, document.id) == "# Docling"
-    await service.reprocess_from(Actor(owner.id), document.id, Node.PARSE)
-    await world.drain(service)
-    assert await load_text(store, document.id) == read
-    assert not await store.exists(legacy_text_key(document.id))
-    entry = await logged(world, owner, document, Node.PARSE)
-    assert entry.result.output["text"] == text_key(document.id)
 
 
 WORDS = (

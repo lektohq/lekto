@@ -6,7 +6,6 @@ year, a span of dates), numbers with German or English separators, currencies as
 or word. Everything works on a normalised text (see `normalise`).
 """
 
-import html
 import re
 import unicodedata
 from collections.abc import Callable, Collection, Iterable, Iterator
@@ -51,14 +50,13 @@ _UMLAUTS = str.maketrans(UMLAUTS)
 
 
 def normalise(text: str, *, columns: bool = False) -> str:
-    """HTML entities as characters (texts parsed before 0.2.0 have `&amp;` and `&#124;`),
-    compatibility forms unified (NFKC), lower case (case folding, so `ß` is `ss`),
+    """Compatibility forms unified (NFKC), lower case (case folding, so `ß` is `ss`),
     hyphenation at line ends and Markdown markup removed (three stars or more, which hide
     characters, become `xxx`), whitespace collapsed. With `columns`, a gap between two columns
     of a line collapses to `COLUMN_GAP` and a line break to `LINE_BREAK` instead of a space:
     the same text at the same places, telling where a value must not run on into the next
     column or line."""
-    text = unicodedata.normalize("NFKC", html.unescape(text)).replace("­", "")
+    text = unicodedata.normalize("NFKC", text).replace("­", "")
     text = _HYPHENATION.sub("", text)
     if columns:
         text = _COLUMN_GAP.sub(COLUMN_GAP, text)
@@ -66,18 +64,13 @@ def normalise(text: str, *, columns: bool = False) -> str:
     return _WHITESPACE.sub(_collapsed if columns else " ", text.casefold()).strip()
 
 
-# What `html.unescape` replaces (CPython's `html._charref`), to apply it match by match.
-_CHARREF = re.compile(r"&(#[0-9]+;?|#[xX][0-9a-fA-F]+;?|[^\t\n\f <&#;]{1,32};?)")
 _SOFT_HYPHEN = re.compile("\xad")
 
 
 def traced_normalise(text: str) -> Traced:
     """`normalise(text)` (without `columns`), each of its characters traced to the characters
     of `text` it comes from: where a value found in the normalised text stands in the text."""
-    traced = Traced.of(text)
-    if "&" in text:
-        traced = traced.sub(_CHARREF, lambda match: html.unescape(match.group()))
-    traced = _traced_nfkc(traced).sub(_SOFT_HYPHEN, "").sub(_HYPHENATION, "")
+    traced = _traced_nfkc(Traced.of(text)).sub(_SOFT_HYPHEN, "").sub(_HYPHENATION, "")
     traced = traced.sub(_STARS, "xxx").sub(_MARKUP, " ")
     folded = traced.text.casefold()
     if len(folded) == len(traced.text):  # each character folded into one

@@ -102,6 +102,16 @@ class ClassifierStatus:
 
 
 @dataclass(frozen=True)
+class HeldOut:
+    """A confirmed document held out of a training, what a person said it is, and what the
+    model of the others predicts for it."""
+
+    document: Document
+    example: TrainingExample
+    prediction: Prediction
+
+
+@dataclass(frozen=True)
 class _Example:
     document: Document
     example: TrainingExample
@@ -382,23 +392,42 @@ class ClassifierService:
             )
         return examples
 
-    async def _accuracy(self, examples: Sequence[_Example]) -> JsonObject | None:
-        """The share of held-out confirmed examples whose contact and type the model trained on
-        the rest names first; None with too few examples to tell."""
+    async def held_out(self) -> tuple[list[HeldOut], int]:
+        """The confirmed documents held out as the training measures its model (every fifth by
+        id), each with the prediction of a model of the others, trained in memory and not
+        stored (`lekto calibrate`), and how many there are in all; none held out with fewer
+        than `HOLDOUT_FROM`. ClassifierError if the model cannot be trained."""
+        examples = await self._examples()
+        return await self._held_out(examples), len(examples)
+
+    async def _held_out(self, examples: Sequence[_Example]) -> list[HeldOut]:
         if len(examples) < HOLDOUT_FROM:
-            return None
+            return []
         ordered = sorted(examples, key=lambda item: item.document.id)
         held = ordered[::_HOLDOUT_EVERY]
         rest = [item for index, item in enumerate(ordered) if index % _HOLDOUT_EVERY]
+        model = await self._classifier.train([item.example for item in rest])
+        return [
+            HeldOut(
+                item.document,
+                item.example,
+                await self._classifier.predict(model.data, item.example.text),
+            )
+            for item in held
+        ]
+
+    async def _accuracy(self, examples: Sequence[_Example]) -> JsonObject | None:
+        """The share of held-out confirmed examples whose contact and type the model trained on
+        the rest names first; None with too few examples to tell."""
         try:
-            model = await self._classifier.train([item.example for item in rest])
-            predictions = [
-                await self._classifier.predict(model.data, item.example.text) for item in held
-            ]
+            held = await self._held_out(examples)
         except ClassifierError as error:
             log.warning("the classifier could not be measured", extra={"error": str(error)})
             return None
+        if not held:
+            return None
         examples_held = [item.example for item in held]
+        predictions = [item.prediction for item in held]
         return {
             "tested": len(held),
             "contact": _hits(

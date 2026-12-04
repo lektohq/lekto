@@ -362,7 +362,7 @@ documents = Table(
     # The current run reads a new version of the original (`Processing.new_version`).
     Column("processing_new_version", Boolean, nullable=False, server_default=false()),
     # What decides whether the current run makes the document new (`Processing.baseline`,
-    # `Processing.decided`); runs started before revision 0030 have no baseline.
+    # `Processing.decided`); every run sets its baseline (nullable as revision 0030 added it).
     Column("processing_baseline", Text, nullable=True),
     Column("processing_decided", Boolean, nullable=False, server_default=false()),
     # Set once the pages node rendered the page images.

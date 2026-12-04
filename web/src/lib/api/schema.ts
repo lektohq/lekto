@@ -1786,7 +1786,7 @@ export interface paths {
 		};
 		/**
 		 * The recognised text of a document
-		 * @description Needs read access. The text read from the archive, plain text as it is set (the pages apart by a form feed on a line of its own; a document parsed before 0.2 has Markdown until it is read again), in pieces of at most `LEKTO_MCP_TEXT_MAX` characters (a larger `limit` gives as many); continue with `next_offset`. 409 while the document has no text yet (it is not parsed).
+		 * @description Needs read access. The text read from the archive, plain text as it is set (the pages apart by a form feed on a line of its own), in pieces of at most `LEKTO_MCP_TEXT_MAX` characters (a larger `limit` gives as many); continue with `next_offset`. 409 while the document has no text yet (it is not parsed).
 		 */
 		get: operations['document_text_api_v1_documents__id__text_get'];
 		put?: never;
@@ -1806,7 +1806,7 @@ export interface paths {
 		};
 		/**
 		 * The parsed structure of a document
-		 * @description Needs read access. The structure of the text: `pages` with `number`, `width` and `height` (points), their `lines` with `text`, `box` and `words` (each with `text` and `box`); a box is `[x1, y1, x2, y2]` in fractions of the page as shown, from its top left. A document parsed before 0.2 has Docling's JSON until it is read again. Can be large. 409 while the document is not parsed.
+		 * @description Needs read access. The structure of the text: `pages` with `number`, `width` and `height` (points), their `lines` with `text`, `box` and `words` (each with `text` and `box`); a box is `[x1, y1, x2, y2]` in fractions of the page as shown, from its top left. Can be large. 409 while the document is not parsed.
 		 */
 		get: operations['document_structure_api_v1_documents__id__structure_get'];
 		put?: never;
@@ -2172,7 +2172,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Read the text of every document again
-		 * @description Admins only. After an update of the parser (0.2 reads the text as it is set instead of Docling's Markdown): the worker reads the text of every document again whose text was read in its current run and that is not being processed. Nodes, lane and metadata stay as they are; the processing log gets the new reading (`input.reparse`), the search index takes up the new text (with embeddings, one per document). Train the classifier afterwards (`POST /classifier/train`). A document queued already is not queued twice.
+		 * @description Admins only. After an update of the parser: the worker reads the text of every document again whose text was read in its current run and that is not being processed. Nodes, lane and metadata stay as they are; the processing log gets the new reading (`input.reparse`), the search index takes up the new text (with embeddings, one per document). Train the classifier afterwards (`POST /classifier/train`). A document queued already is not queued twice.
 		 */
 		post: operations['reparse_api_v1_pipeline_reparse_post'];
 		delete?: never;
@@ -2232,7 +2232,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Read the facts of every document again
-		 * @description Admins only. The worker reads the facts of every document whose text was read and that is not being processed again: the codes on its pages and the identifiers its text shows, with whose an IBAN, a creditor ID, a VAT ID or a domain is. For documents from before an update that reads facts differently. A document queued already is not queued twice.
+		 * @description Admins only. The worker reads the facts of every document whose text was read and that is not being processed again: the codes on its pages and the identifiers its text shows, with whose an IBAN, an e-mail domain or a customer number in a booking is. For documents from before an update that reads facts differently. A document queued already is not queued twice.
 		 */
 		post: operations['read_facts_api_v1_pipeline_read_facts_post'];
 		delete?: never;
@@ -6226,7 +6226,7 @@ export interface components {
 			 * @description The contact it is rejected at (a person said it is not theirs): it backs no contact; `contact_id` is null then.
 			 */
 			rejected_at?: string | null;
-			/** @description Whose an IBAN, a creditor ID, a VAT ID or an e-mail domain is; null for other kinds and until the facts signal ran again after 0.8 (`read-facts`). */
+			/** @description Whose an IBAN, an e-mail domain or a customer number in a booking is; null for other kinds. */
 			holder?: components['schemas']['HolderOut'] | null;
 			/**
 			 * Other Contacts
@@ -11525,7 +11525,7 @@ export interface components {
 			end: number;
 			/**
 			 * Locations
-			 * @description Where it stands on the archive's pages, a box per line; empty where the words of the text have no boxes (a text parsed before 0.2).
+			 * @description Where it stands on the archive's pages, a box per line; empty where the words of the text have no boxes.
 			 */
 			locations: components['schemas']['LocationOut'][];
 		};

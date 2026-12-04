@@ -1,6 +1,6 @@
 """`lekto [--env-file FILE] [check | migrate | check-schema | api | worker | evaluate |
 evaluate-search | reindex | render-pages | read-facts | relate | fetch-logos | reparse |
-train | vapid-key]`, the command line of Lekto (`[project.scripts]`; also
+train | calibrate | vapid-key]`, the command line of Lekto (`[project.scripts]`; also
 `python -m lekto.composition`).
 
 The settings come from the `LEKTO_` environment variables, in the image from the container's
@@ -49,11 +49,17 @@ meant.
 - `fetch-logos`: queue fetching the logo of every contact without one that has a domain entered
   among its identifiers (one whose fetch failed is not tried again); the worker asks the websites.
   Needs `LEKTO_LOGO_FETCH=true`.
-- `reparse`: queue reading the text of every document again (after the update to 0.2, which
-  reads the text as it is set instead of Docling's Markdown); the worker reads them, and the
-  search index takes up the new texts. Train the classifier afterwards (`train`).
+- `reparse`: queue reading the text of every document again (after an update of the parser);
+  the worker reads them, and the search index takes up the new texts. Train the classifier
+  afterwards (`train`).
 - `train`: train the classifier from the confirmed documents now, in the foreground, and learn
   identifiers of contacts from them (the worker does it on its own after enough confirmations).
+- `calibrate [--output FILE]`: measure, on the confirmed documents, from which threshold the
+  classifier and from which least similarity the similar documents name a contact, type, topic
+  or space rightly in at least 98 % of the cases, and write a Markdown report with numbers only
+  (default `calibration.md`). Only reads: a model of four fifths of them is trained in memory
+  and not stored, the start of each document of the fifth held out is embedded once. Takes as
+  long as a training and as many embeddings as that fifth.
 - `vapid-key`: print a new VAPID private key for notifications, the value of
   `LEKTO_PUSH_VAPID_PRIVATE_KEY`; needs no configuration.
 
@@ -75,6 +81,7 @@ from lekto.adapters.inbound.evaluation import EvaluationSetError, Run
 from lekto.adapters.outbound.sql import SchemaState
 from lekto.adapters.outbound.webpush.sender import new_private_key, private_key_of, public_bytes
 from lekto.composition.api import run_api
+from lekto.composition.calibrate import run_calibration
 from lekto.composition.container import Services, build_container, build_services
 from lekto.composition.database import check_schema, migrate_database
 from lekto.composition.endpoints import external_endpoints, unguarded_search
@@ -197,6 +204,7 @@ HELP: Mapping[str, str] = {
     "fetch-logos": "queue fetching the logos of contacts without one",
     "reparse": "queue reading the text of every document again",
     "train": "train the classifier from the confirmed documents now",
+    "calibrate": "measure the classifier's threshold and the neighbours' least similarity",
     "vapid-key": "print a new VAPID key for notifications (LEKTO_PUSH_VAPID_PRIVATE_KEY)",
 }
 ENV_FILE = (
@@ -248,6 +256,9 @@ def _parser() -> argparse.ArgumentParser:
     evaluate_search.add_argument("--models", help="embedding models, comma separated")
     evaluate_search.add_argument("--ratios", help="semantic ratios (default: 0,0.5,1)")
     evaluate_search.add_argument("--queries", type=Path, help="the queries file")
+    parsers["calibrate"].add_argument(
+        "--output", type=Path, help="where to write the report (default: calibration.md)"
+    )
     return parser
 
 
@@ -364,6 +375,16 @@ def _train(settings: Settings, arguments: argparse.Namespace) -> int:
             "examples": model.examples,
             "summary": model.summary,
         },
+    )
+
+
+def _calibrate(settings: Settings, arguments: argparse.Namespace) -> int:
+    return _run(
+        settings,
+        lambda settings: run_calibration(settings, output=arguments.output, progress=True),
+        failed="calibration failed",
+        done="calibration finished",
+        fields=lambda run: {"report": str(run.report), "held_out": run.calibration.held},
     )
 
 
@@ -493,6 +514,7 @@ COMMANDS: dict[str, Command] = {
     "reindex": _reindex,
     **QUEUES,
     "train": _train,
+    "calibrate": _calibrate,
     "vapid-key": lambda settings, arguments: _vapid_key(),
 }
 

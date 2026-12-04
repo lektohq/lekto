@@ -278,7 +278,7 @@ together or neither; off without them.
 | `LEKTO_CLASSIFIER` | both | `scikit-learn` | `scikit-learn`, `none` | The classifier trained from confirmed documents; `none` turns it off |
 | `LEKTO_CLASSIFIER_MIN_EXAMPLES` | both | `20` | 2–1,000,000 | Confirmed documents before the first model is trained |
 | `LEKTO_CLASSIFIER_RETRAIN_AFTER` | both | `25` | 1–1,000,000 | Documents confirmed since the last model before it is trained again |
-| `LEKTO_CLASSIFIER_THRESHOLD` | Worker | `0.8` | more than 0, at most 1 | A prediction this sure names its contact, type or tag |
+| `LEKTO_CLASSIFIER_THRESHOLD` | Worker | `0.8` | more than 0, at most 1 | A prediction this sure names its contact, type or tag; `lekto calibrate` measures it on the confirmed documents |
 | `LEKTO_NEIGHBOURS` | Worker | `5` | 0–20 | Similar confirmed documents that vote on a new one (needs the search index with embeddings); `0` turns them off |
 
 ## Notifications
