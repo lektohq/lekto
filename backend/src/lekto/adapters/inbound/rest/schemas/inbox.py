@@ -112,15 +112,17 @@ class CandidateSourceOut(BaseModel):
         description=(
             "`signal_llm`: how well the name the model read matches the contact (the model "
             "gives no probability of its own); `signal_classifier`: the probability; "
-            "`signal_neighbours`: the share of the similar documents that carry the value."
+            "`signal_neighbours`: the share of the voting similar documents that carry the "
+            "value."
         ),
     )
     threshold: float | None = Field(
         default=None,
         description=(
             "The score from which the signal names a value (`signal_llm`: "
-            "`LEKTO_CONFIDENCE_THRESHOLD`; `signal_classifier`: `LEKTO_CLASSIFIER_THRESHOLD`). "
-            "The similar documents name a value by their votes instead."
+            "`LEKTO_CONFIDENCE_THRESHOLD`; `signal_classifier`: the field's "
+            "`LEKTO_CLASSIFIER_THRESHOLD_*`). The similar documents name a value by their votes "
+            "instead."
         ),
     )
     similarity: float | None = Field(
@@ -131,10 +133,15 @@ class CandidateSourceOut(BaseModel):
         ),
     )
     votes: int | None = Field(
-        default=None, description="`signal_neighbours`: similar documents that carry it."
+        default=None,
+        description="`signal_neighbours`: voting similar documents that carry it.",
     )
     found: int | None = Field(
-        default=None, description="`signal_neighbours`: similar documents found."
+        default=None,
+        description=(
+            "`signal_neighbours`: similar documents found that vote (at least "
+            "`LEKTO_NEIGHBOURS_MIN_SIMILARITY` similar)."
+        ),
     )
     quote: str | None = Field(default=None, description="`signal_llm`: the quoted passage.")
     identifiers: list[str] = Field(

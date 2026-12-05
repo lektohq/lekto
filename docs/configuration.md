@@ -21,7 +21,8 @@ take and what they do.
 - **Checked at start.** Invalid or contradictory values stop the start with a message that names
   every variable concerned. `lekto check` (in the image: `lekto-run lekto check`) prints the
   effective configuration, secrets masked. A `LEKTO_` variable that matches no setting is logged
-  as a warning (usually a typo); a variable that was renamed is an error that names the new one.
+  as a warning (usually a typo); a variable that was renamed or split is an error that names
+  the new ones (`LEKTO_CLASSIFIER_THRESHOLD` became one per field).
 - **Secrets** (*secret* below) can also come from a file: `LEKTO_<NAME>_FILE=/run/secrets/…`
   (Docker secrets). The file's content, without one trailing newline, is the value. Setting both
   `LEKTO_<NAME>` and `LEKTO_<NAME>_FILE` is an error. In the image the files must be readable by
@@ -280,8 +281,13 @@ there. Set base URL and model together or neither; off without them.
 | `LEKTO_CLASSIFIER` | both | `scikit-learn` | `scikit-learn`, `none` | The classifier trained from confirmed documents; `none` turns it off |
 | `LEKTO_CLASSIFIER_MIN_EXAMPLES` | both | `20` | 2–1,000,000 | Confirmed documents before the first model is trained |
 | `LEKTO_CLASSIFIER_RETRAIN_AFTER` | both | `25` | 1–1,000,000 | Documents confirmed since the last model before it is trained again |
-| `LEKTO_CLASSIFIER_THRESHOLD` | Worker | `0.8` | more than 0, at most 1 | A prediction this sure names its contact, type or tag; `lekto calibrate` measures it on the confirmed documents |
-| `LEKTO_NEIGHBOURS` | Worker | `5` | 0–20 | Similar confirmed documents that vote on a new one (needs the search index with embeddings); `0` turns them off |
+| `LEKTO_CLASSIFIER_THRESHOLD_CONTACT` | Worker | `0.65` | more than 0, at most 1 | A prediction this sure names its contact. `lekto calibrate` measures each threshold on the confirmed documents and suggests one |
+| `LEKTO_CLASSIFIER_THRESHOLD_TYPE` | Worker | `0.65` | more than 0, at most 1 | A prediction this sure names its document type |
+| `LEKTO_CLASSIFIER_THRESHOLD_TOPIC` | Worker | `0.65` | more than 0, at most 1 | A prediction this sure names its topic |
+| `LEKTO_CLASSIFIER_THRESHOLD_SPACE` | Worker | `0.8` | more than 0, at most 1 | A prediction this sure names its space. Higher than the others: a space the classifier names can move a document where fewer people see it |
+| `LEKTO_CLASSIFIER_THRESHOLD_TAGS` | Worker | `0.8` | more than 0, at most 1 | A tag the classifier gives this probability is named |
+| `LEKTO_NEIGHBOURS` | Worker | `5` | 0–20 | Similar confirmed documents that vote on a new one's contact, topic, tags and space (needs the search index with embeddings); `0` turns them off. They name no document type |
+| `LEKTO_NEIGHBOURS_MIN_SIMILARITY` | Worker | `0.85` | 0–1 | Only similar documents at least this similar vote; `0`: all. Those less similar still count as having had the chance to name a value. `lekto calibrate` suggests a value |
 
 ## Notifications
 

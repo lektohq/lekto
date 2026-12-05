@@ -16,6 +16,7 @@ from lekto.adapters.inbound.evaluation.calibration_report import (
 from lekto.composition.container import (
     build_container,
     build_services,
+    classifier_policy_of,
     neighbours_policy_of,
 )
 from lekto.composition.errors import ConfigurationError
@@ -71,8 +72,9 @@ async def run_calibration(
     info = CalibrationInfo(
         at=datetime.now(UTC),
         method=method,
-        classifier_threshold=settings.classifier_threshold,
+        classifier=classifier_policy_of(settings).thresholds,
         neighbours=settings.neighbours,
+        min_similarity=settings.neighbours_min_similarity,
     )
     text = render_calibration(calibration, info)
     try:

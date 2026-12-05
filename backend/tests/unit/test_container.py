@@ -52,6 +52,7 @@ from lekto.core.domain.reading import VisionRead
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.templates import TemplateValue
 from lekto.core.domain.users import Role
+from lekto.core.domain.verdict import ClassifierThresholds
 from lekto.core.ports.ocr import VisionModel, VisionPages
 from lekto.core.services.classification.nodes import MOST_MODEL_CALLS, ClassificationPolicy
 from lekto.core.services.indexing import INDEX_ROUNDS
@@ -590,7 +591,12 @@ def test_the_policies_take_each_setting_as_set() -> None:
         template_locale="fr_CH",
         classifier_min_examples=7,
         classifier_retrain_after=9,
-        classifier_threshold=0.6,
+        classifier_threshold_contact=0.61,
+        classifier_threshold_type=0.62,
+        classifier_threshold_topic=0.63,
+        classifier_threshold_space=0.64,
+        classifier_threshold_tags=0.66,
+        neighbours_min_similarity=0.7,
         confidence_threshold=0.95,
         contact_suggest_threshold=0.65,
         search_meaning_min_score=0.4,
@@ -616,9 +622,13 @@ def test_the_policies_take_each_setting_as_set() -> None:
     assert (policy.poor_reading, policy.naming_language) == (0.2, "French")
     assert policy.page_images == 2
     classifier = container.classifier_policy_of(values)
-    assert (classifier.min_examples, classifier.retrain_after, classifier.threshold) == (7, 9, 0.6)
+    assert (classifier.min_examples, classifier.retrain_after) == (7, 9)
+    assert classifier.thresholds == ClassifierThresholds(
+        contact=0.61, document_type=0.62, topic=0.63, space=0.64, tags=0.66
+    )
     thresholds = container.thresholds_of(values)
-    assert (thresholds.accept, thresholds.suggest, thresholds.classifier) == (0.95, 0.65, 0.6)
+    assert (thresholds.accept, thresholds.suggest) == (0.95, 0.65)
+    assert (thresholds.classifier, thresholds.similarity) == (classifier.thresholds, 0.7)
     assert container.search_policy_of(values).meaning_min_score == 0.4
     assert container.separators_of(values) == ("PATCHT", "SEP")
 

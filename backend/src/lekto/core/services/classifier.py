@@ -42,6 +42,7 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.tag_tree import TagTree
 from lekto.core.domain.text import shorten
+from lekto.core.domain.verdict import ClassifierThresholds
 from lekto.core.ports.classifier import Classifier, Prediction, TrainedModel, TrainingExample
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.object_store import ObjectStore
@@ -74,14 +75,14 @@ text, where it says what it is and from whom (`shorten`)."""
 @dataclass(frozen=True, kw_only=True)
 class ClassifierPolicy:
     """The first three are configuration (the composition sets them from the settings, whose
-    defaults are the one source); the intervals and `text_limit` are constants. `threshold` is
-    the classifier's: the judge takes it from here (`composition.container.thresholds_of`), the
-    status shows it. `text_limit`: characters of a document's text it learns from and predicts
-    on (`shorten`)."""
+    defaults are the one source); the intervals and `text_limit` are constants. `thresholds`
+    are the classifier's: the judge takes them from here (`composition.container.thresholds_of`),
+    the status shows them. `text_limit`: characters of a document's text it learns from and
+    predicts on (`shorten`)."""
 
     min_examples: int  # confirmed documents or decided spaces before the first model
     retrain_after: int  # confirmations since the last model before another
-    threshold: float  # a prediction this sure names its class
+    thresholds: ClassifierThresholds  # a prediction this sure names its class, by field
     check_interval: timedelta = timedelta(minutes=10)
     train_lease: timedelta = timedelta(hours=1)
     text_limit: int = TEXT_LIMIT
@@ -89,8 +90,6 @@ class ClassifierPolicy:
     def __post_init__(self) -> None:
         if min(self.min_examples, self.retrain_after, self.text_limit) < 1:
             raise ValueError("limits must be at least 1")
-        if not 0 < self.threshold <= 1:
-            raise ValueError("the threshold is between 0 and 1")
 
 
 @dataclass(frozen=True)

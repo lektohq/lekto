@@ -253,7 +253,9 @@ def test_the_topic_is_set_by_an_identifier_and_a_signal_and_never_waits(
 ) -> None:
     """The insurance group is employer and insurer: its personnel number and its policy number
     point to two topics. Each with the model sets the topic; both leave it empty with both as
-    candidates; under a contact only suggested the topic is only suggested."""
+    candidates; under a contact only suggested the topic is only suggested. Trained, the
+    policy's letters are yellow for their type alone (only the model names it), never for
+    the topic."""
     evaluation, _ = fake_run
     by_case = {
         (result.run, result.case.name): result
@@ -271,14 +273,11 @@ def test_the_topic_is_set_by_an_identifier_and_a_signal_and_never_waits(
             )
         )
         assert (pay.lane, pay.topic) == (Lane.GREEN, "Arbeit")
-        assert (policy.lane, policy.topic) == (Lane.GREEN, "Krankenversicherung")
+        lane = Lane.GREEN if run is Run.COLD else Lane.YELLOW
+        assert (policy.lane, policy.topic) == (lane, "Krankenversicherung")
         check = both.checks["topic"]
-        assert (both.lane, both.topic, check.value, check.suggestion) == (
-            Lane.GREEN,
-            None,
-            None,
-            None,
-        )
+        assert (both.lane, both.topic, check.value, check.suggestion) == (lane, None, None, None)
+        assert policy.checks["topic"].ok and check.ok
         assert {"Arbeit", "Krankenversicherung"} <= {item.label for item in check.candidates}
         assert (logo.lane, logo.topic) == (Lane.YELLOW, None)
         assert logo.proposed["topic"] == "Krankenversicherung"

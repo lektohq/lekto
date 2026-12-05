@@ -77,7 +77,7 @@ from lekto.core.domain.jobs import WORK_LEASE_MARGIN, RetryPolicy
 from lekto.core.domain.links import Links
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reading import VisionRead
-from lekto.core.domain.verdict import Thresholds
+from lekto.core.domain.verdict import ClassifierThresholds, Thresholds
 from lekto.core.domain.webhooks import PrivateTargets
 from lekto.core.ports.classifier import Classifier
 from lekto.core.ports.clock import Clock
@@ -643,16 +643,23 @@ def classifier_policy_of(settings: Settings) -> ClassifierPolicy:
     return ClassifierPolicy(
         min_examples=settings.classifier_min_examples,
         retrain_after=settings.classifier_retrain_after,
-        threshold=settings.classifier_threshold,
+        thresholds=ClassifierThresholds(
+            contact=settings.classifier_threshold_contact,
+            document_type=settings.classifier_threshold_type,
+            topic=settings.classifier_threshold_topic,
+            space=settings.classifier_threshold_space,
+            tags=settings.classifier_threshold_tags,
+        ),
     )
 
 
 def thresholds_of(settings: Settings) -> Thresholds:
-    """The judge's thresholds; the classifier's is the one of its policy."""
+    """The judge's thresholds; the classifier's are the ones of its policy."""
     return Thresholds(
         accept=settings.confidence_threshold,
         suggest=settings.contact_suggest_threshold,
-        classifier=classifier_policy_of(settings).threshold,
+        classifier=classifier_policy_of(settings).thresholds,
+        similarity=settings.neighbours_min_similarity,
     )
 
 

@@ -1,5 +1,5 @@
 {
-  "description": "Another letter of the same insurance group: the number of the health insurance policy points to the topic Krankenversicherung and the model names it, so the topic is set.",
+  "description": "Another letter of the same insurance group: the number of the health insurance policy points to the topic Krankenversicherung and the model names it, so the topic is set. Trained, only the model names the type: the classifier is not sure of it, and the similar documents, which carry it, name no type: yellow.",
   "expected": {
     "lane": "green",
     "contact": "Hanse Versicherung AG",
@@ -16,6 +16,9 @@
         "amount": "24.90",
         "currency": "EUR"
       }
+    },
+    "lanes": {
+      "trained": "yellow"
     }
   },
   "fake": {

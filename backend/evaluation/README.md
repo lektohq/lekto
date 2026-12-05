@@ -87,8 +87,8 @@ or a field changed without a passed check.
 
 The bag-of-words vectors stand in for an embedding model: the similar documents they find show
 that the flow works, not how good real neighbours are. With so small a corpus the trained run
-is also strict: a new contact or a type the corpus does not have meets similar documents that
-name another value, a contradiction, so yellow.
+is also strict: the classifier is unsure of many types, and the similar documents name none,
+so a type only the model names is yellow.
 
 ## Search
 
