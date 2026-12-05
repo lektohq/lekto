@@ -8,7 +8,7 @@
 #   lekto-knowledge/       the knowledge vault  (private: cloned with the host's Git credentials)
 #
 # It clones what is missing, moves a vault still checked out inside this repository
-# (lekto/.knowledge, as before 03.12.2026) next to it once, and links `.knowledge` in each of the
+# (lekto/.knowledge, its old place) next to it once, and links `.knowledge` in each of the
 # three projects to the vault (`../lekto-knowledge`, relative: it holds on the host and in the
 # container, where compose.yml mounts all four below /workspaces). Nothing of it is committed: the
 # link is ignored by lekto's .gitignore and by the siblings' .git/info/exclude. An existing
