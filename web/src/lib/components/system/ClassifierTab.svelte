@@ -353,9 +353,14 @@
 						? m.classifier_confirmed_total_one()
 						: m.classifier_confirmed_total({ count: formatNumber(status.confirmed) })}
 				</span>
-				<span class="text-meta text-muted-foreground">
-					{m.classifier_threshold({ threshold: percent(status.threshold) })}
-				</span>
+				<div class="flex flex-col gap-0.5 text-meta text-muted-foreground">
+					<span>{m.classifier_thresholds()}</span>
+					<ul>
+						{#each [[m.field_contact(), status.thresholds.contact], [m.field_document_type(), status.thresholds.document_type], [m.field_topic(), status.thresholds.topic], [m.field_space(), status.thresholds.space], [m.field_tags(), status.thresholds.tags]] as const as [field, threshold] (field)}
+							<li>{m.classifier_threshold({ field, threshold: percent(threshold) })}</li>
+						{/each}
+					</ul>
+				</div>
 			</Card.Root>
 		</div>
 

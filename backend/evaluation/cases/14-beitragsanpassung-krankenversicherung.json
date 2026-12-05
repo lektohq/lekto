@@ -1,5 +1,5 @@
 {
-  "description": "Health insurance premium adjustment.",
+  "description": "Health insurance premium adjustment. Trained, only the model names the type: the classifier is not sure of it, and the similar documents, which carry it, name no type: yellow.",
   "expected": {
     "lane": "green",
     "contact": "Gesundkasse BKK",
@@ -16,6 +16,9 @@
         "amount": "512.34",
         "currency": "EUR"
       }
+    },
+    "lanes": {
+      "trained": "yellow"
     }
   },
   "fake": {

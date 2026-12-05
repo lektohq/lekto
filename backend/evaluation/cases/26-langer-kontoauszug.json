@@ -1,5 +1,5 @@
 {
-  "description": "A long statement (about 30,000 characters): the prompt shortens it, the balance is at the end.",
+  "description": "A long statement (about 30,000 characters): the prompt shortens it, the balance is at the end. Trained, only the model names the type: the classifier is not sure of it, and the similar documents, which carry it, name no type: yellow.",
   "expected": {
     "lane": "green",
     "contact": "Sparkasse Musterstadt",
@@ -13,6 +13,9 @@
         "amount": "5432.10",
         "currency": "EUR"
       }
+    },
+    "lanes": {
+      "trained": "yellow"
     }
   },
   "fake": {

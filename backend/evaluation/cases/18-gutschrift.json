@@ -1,5 +1,5 @@
 {
-  "description": "Credit note for a returned order. Trained, the mail-order company's earlier letters are invoices: the signals name that type, a contradiction.",
+  "description": "Credit note for a returned order. Trained, the mail-order company's earlier letters are invoices: the similar documents carry that type, but name no type, and the classifier is not sure of one: the model's stands.",
   "expected": {
     "lane": "green",
     "contact": "Versandhaus Bergmann GmbH",
@@ -14,9 +14,6 @@
         "currency": "EUR"
       },
       "Kundennummer": "88 77 66"
-    },
-    "lanes": {
-      "trained": "yellow"
     },
     "facts": [
       {

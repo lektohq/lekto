@@ -12,7 +12,7 @@ from lekto.adapters.inbound.evaluation.calibration_report import (
     NONE,
     CalibrationInfo,
     render_calibration,
-    suggested_threshold,
+    suggested_similarity,
 )
 from lekto.adapters.outbound.memory import (
     BagOfWordsEmbeddings,
@@ -28,6 +28,7 @@ from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.search import EmbeddingStamp, IndexDocument
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import User
+from lekto.core.domain.verdict import ClassifierThresholds
 from lekto.core.ports.classifier import Prediction, TrainingExample
 from lekto.core.services.calibration import (
     ENOUGH,
@@ -49,6 +50,7 @@ from tests.unit.services.support import World
 DIMENSIONS = 256
 A, B = ContactId(new_id()), ContactId(new_id())
 INVOICE = DocumentTypeId(new_id())
+NOW = ClassifierThresholds(contact=0.65, document_type=0.7, topic=0.75, space=0.8, tags=0.85)
 
 
 def held(contact: ContactId, probability: float, wanted: ContactId = A) -> HeldOut:
@@ -214,42 +216,74 @@ def test_the_lowest_threshold_from_which_on_enough_is_right() -> None:
     worse = (*steps[:2], Step(0.7, many, many - 10), steps[3])
     assert Curve(Target.CONTACT, many, worse).suggested is None
     assert Curve(Target.CONTACT, 0, ()).suggested is None
-    contact = Curve(Target.CONTACT, many, steps)
-    kind = Curve(Target.DOCUMENT_TYPE, many, (Step(0.6, many, many - 10), Step(0.7, many, many)))
-    topic = Curve(Target.TOPIC, many, ())
-    assert suggested_threshold((contact, kind, topic)) == 0.7
-    assert suggested_threshold((contact, replace(kind, steps=()))) is None
 
 
-async def test_the_report_names_numbers_and_the_suggestion() -> None:
+def test_one_least_similarity_serves_all_the_neighbours_name() -> None:
+    """The higher of the lowest calibrated ones of contact and topic; the type, which they do
+    not name, counts for nothing, nor does what they name too seldom to tell."""
+    many = ENOUGH * 10
+    right = (Step(0.6, many, many - 10), Step(0.7, many, many))
+    contact = Curve(Target.CONTACT, many, (Step(0.6, many, many),))
+    topic = Curve(Target.TOPIC, many, right)
+    kind = Curve(Target.DOCUMENT_TYPE, many, (Step(0.9, many, 0),))
+    assert suggested_similarity((contact, kind, topic)) == 0.7
+    # A topic never right blocks it; one too seldom named to tell does not.
+    never = replace(topic, steps=(Step(0.6, many, 0),))
+    assert suggested_similarity((contact, never)) is None
+    assert suggested_similarity((contact, replace(topic, steps=()))) == 0.6
+
+
+async def test_the_report_names_numbers_and_the_suggestions() -> None:
     """Twenty right with 0.90, five wrong with 0.55: calibrated from 0.60 on; their similar
     documents, wrong up to 0.65: from 0.70 on."""
     items = [held(A, 0.9) for _ in range(ENOUGH)] + [held(B, 0.55) for _ in range(5)]
     near = Near([[(A, 0.9), (A, 0.85)]] * ENOUGH + [[(B, 0.7), (B, 0.65)]] * 5)
-    report = render_calibration(
-        await measure(items, near),
-        CalibrationInfo(
-            at=datetime(2026, 12, 3, 20, 0, tzinfo=UTC),
-            method="fake",
-            classifier_threshold=0.8,
-            neighbours=5,
-        ),
+    info = CalibrationInfo(
+        at=datetime(2026, 12, 3, 20, 0, tzinfo=UTC),
+        method="fake",
+        classifier=NOW,
+        neighbours=5,
+        min_similarity=0.85,
     )
-    assert "`LEKTO_CLASSIFIER_THRESHOLD` now 0.80, suggested **0.60**" in report
+    report = render_calibration(await measure(items, near), info)
+    assert "- `LEKTO_CLASSIFIER_THRESHOLD_CONTACT` now 0.65, suggested **0.60**." in report
+    assert "- `LEKTO_CLASSIFIER_THRESHOLD_TYPE` now 0.70, suggested **0.50**." in report
+    assert "- `LEKTO_CLASSIFIER_THRESHOLD_TOPIC` now 0.75, suggested none: too few" in report
     assert f"| 0.55 | 25 (100%) · 20 (80.0%) | 25 (100%) · 25 (100.0%) | {NONE} | {NONE} |" in (
         report
     )
     assert "| Lowest at 98% | 0.60 | 0.50 |" in report
-    assert "Least similarity suggested: **0.70**." in report
+    assert "`LEKTO_NEIGHBOURS_MIN_SIMILARITY` now 0.85, suggested **0.70**" in report
     assert "| none | 25 (100%) · 20 (80.0%) | 25 (100%) · 25 (100.0%) |" in report
     assert "| 0.65 to 0.70 | 5 · 0 (0%) | 5 · 5 (100%) |" in report
-    without = render_calibration(
-        await measure(items),
-        CalibrationInfo(
-            at=datetime(2026, 12, 3, tzinfo=UTC), method="x", classifier_threshold=0.8, neighbours=0
+    without = render_calibration(await measure(items), replace(info, neighbours=0))
+    assert "Not measured" in without
+
+
+async def test_the_report_suggests_the_least_similarity_of_what_the_neighbours_name() -> None:
+    """The contact right from 0.70 on, no topic to tell by: the type, wrong throughout, does
+    not hold the suggestion back."""
+    items = [held(A, 0.9) for _ in range(ENOUGH)] + [held(A, 0.9, wanted=B) for _ in range(5)]
+    near = Near([[(A, 0.9), (A, 0.85)]] * ENOUGH + [[(A, 0.7), (A, 0.65)]] * 5)
+    found = await measure(items, near)
+    found = replace(
+        found,
+        neighbours=tuple(
+            replace(item, steps=tuple(replace(step, right=0) for step in item.steps))
+            if item.target is Target.DOCUMENT_TYPE
+            else item
+            for item in found.neighbours
         ),
     )
-    assert "Not measured" in without
+    info = CalibrationInfo(
+        at=datetime(2026, 12, 3, tzinfo=UTC),
+        method="x",
+        classifier=NOW,
+        neighbours=5,
+        min_similarity=0.85,
+    )
+    report = render_calibration(found, info)
+    assert "`LEKTO_NEIGHBOURS_MIN_SIMILARITY` now 0.85, suggested **0.70**" in report
 
 
 # --- held out by the classifier service -----------------------------------------------------

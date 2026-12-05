@@ -1,5 +1,5 @@
 {
-  "description": "A letter of the insurance group showing two identifiers that point to different topics (the personnel number to Arbeit, the policy to Krankenversicherung): the topic stays empty, with both as candidates; a topic never makes a document wait.",
+  "description": "A letter of the insurance group showing two identifiers that point to different topics (the personnel number to Arbeit, the policy to Krankenversicherung): the topic stays empty, with both as candidates; a topic never makes a document wait. Trained, only the model names the type: the classifier is not sure of it, and the similar documents, which carry it, name no type: yellow.",
   "expected": {
     "lane": "green",
     "contact": "Hanse Versicherung AG",
@@ -16,6 +16,9 @@
         "amount": "24.90",
         "currency": "EUR"
       }
+    },
+    "lanes": {
+      "trained": "yellow"
     }
   },
   "fake": {

@@ -3889,12 +3889,12 @@ export interface components {
 			names: boolean;
 			/**
 			 * Score
-			 * @description `signal_llm`: how well the name the model read matches the contact (the model gives no probability of its own); `signal_classifier`: the probability; `signal_neighbours`: the share of the similar documents that carry the value.
+			 * @description `signal_llm`: how well the name the model read matches the contact (the model gives no probability of its own); `signal_classifier`: the probability; `signal_neighbours`: the share of the voting similar documents that carry the value.
 			 */
 			score?: number | null;
 			/**
 			 * Threshold
-			 * @description The score from which the signal names a value (`signal_llm`: `LEKTO_CONFIDENCE_THRESHOLD`; `signal_classifier`: `LEKTO_CLASSIFIER_THRESHOLD`). The similar documents name a value by their votes instead.
+			 * @description The score from which the signal names a value (`signal_llm`: `LEKTO_CONFIDENCE_THRESHOLD`; `signal_classifier`: the field's `LEKTO_CLASSIFIER_THRESHOLD_*`). The similar documents name a value by their votes instead.
 			 */
 			threshold?: number | null;
 			/**
@@ -3904,12 +3904,12 @@ export interface components {
 			similarity?: number | null;
 			/**
 			 * Votes
-			 * @description `signal_neighbours`: similar documents that carry it.
+			 * @description `signal_neighbours`: voting similar documents that carry it.
 			 */
 			votes?: number | null;
 			/**
 			 * Found
-			 * @description `signal_neighbours`: similar documents found.
+			 * @description `signal_neighbours`: similar documents found that vote (at least `LEKTO_NEIGHBOURS_MIN_SIMILARITY` similar).
 			 */
 			found?: number | null;
 			/**
@@ -4039,11 +4039,8 @@ export interface components {
 			 * @description Confirmations after which it is trained again.
 			 */
 			retrain_after: number;
-			/**
-			 * Threshold
-			 * @description How sure a prediction must be to name its class.
-			 */
-			threshold: number;
+			/** @description How sure a prediction must be to name its class, by field. */
+			thresholds: components['schemas']['ThresholdsOut'];
 		};
 		/**
 		 * CodeIn
@@ -11981,6 +11978,26 @@ export interface components {
 			 * @description One per text condition, in the rule's order.
 			 */
 			hits: components['schemas']['TextHitOut'][];
+		};
+		/**
+		 * ThresholdsOut
+		 * @description How sure a prediction must be to name its class, by field
+		 *     (`LEKTO_CLASSIFIER_THRESHOLD_*`).
+		 */
+		ThresholdsOut: {
+			/** Contact */
+			contact: number;
+			/** Document Type */
+			document_type: number;
+			/** Topic */
+			topic: number;
+			/** Space */
+			space: number;
+			/**
+			 * Tags
+			 * @description Each tag's own probability.
+			 */
+			tags: number;
 		};
 		/** TimesOut */
 		TimesOut: {

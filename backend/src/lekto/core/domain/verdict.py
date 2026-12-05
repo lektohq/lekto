@@ -5,10 +5,13 @@ A signal *names* a value when it is sure of it:
 - the language model: its sender matches a contact (name or alias, legal forms and
   punctuation aside) at least `accept` and no other contact comes close; a type or tag from the
   lists;
-- the classifier: its best class with at least `classifier` probability (a tag: its own);
-- the similar documents: at least two of them, and more than half of those found, carry it;
-  a contact only if no other contact is carried by two of them as well (similar documents split
-  between senders are alike by their form, a pay slip's employee for one, not by their sender).
+- the classifier: its best class with at least the field's threshold of `classifier` as
+  probability (a tag: its own);
+- the similar documents at least `similarity` similar (`voting`): at least two of them, and more
+  than half of those, carry it; a contact only if no other contact is carried by two of them as
+  well (similar documents split between senders are alike by their form, a pay slip's employee
+  for one, not by their sender). They name no type: alike by the sender's letterhead, they
+  missed the type too often (`.knowledge/decisions/2026-12-05-calibrated-thresholds.md`).
 
 Facts in the text name nothing on their own; they are evidence: an identifier of the contact,
 or its name (or alias) standing whole in the text, is *hard* evidence. An identifier of a
@@ -22,8 +25,8 @@ contacts and unrelated to this one. A contradiction is always uncertain, also ag
 the other signal could not have named.
 
 A signal *covers* a value when it could have named it: the classifier if it was trained on
-the value, the similar documents if any was found and a confirmed document carries the
-value.
+the value, the similar documents if any was found (however similar) and a confirmed document
+carries the value; a type too, though they never name it.
 
 - A contact is green without contradiction if hard evidence backs it and a signal names it, or
   if the model's sender matches it at least `suggest` and the classifier or the similar
@@ -91,16 +94,36 @@ CLASSIFIER = Node.SIGNAL_CLASSIFIER.value
 NEIGHBOURS = Node.SIGNAL_NEIGHBOURS.value
 FACTS = Node.SIGNAL_FACTS.value
 _BELOW = 0.01  # how far the confidence of an uncertain field stays below `Thresholds.accept`
+LIKELY = 0.2
+"""A class the classifier gives at least this is a candidate of its field, whatever the field's
+threshold (`.knowledge/decisions/2026-12-05-calibrated-thresholds.md`)."""
+
+
+@dataclass(frozen=True, kw_only=True)
+class ClassifierThresholds:
+    """How sure the classifier must be to name a value, by field: each calibrated on its own
+    (`lekto calibrate`, `.knowledge/decisions/2026-12-05-calibrated-thresholds.md`)."""
+
+    contact: float
+    document_type: float
+    topic: float
+    space: float
+    tags: float  # each tag's own probability
+
+    def __post_init__(self) -> None:
+        if not all(0 < value <= 1 for value in vars(self).values()):
+            raise ValueError("a threshold is more than 0 and at most 1")
 
 
 @dataclass(frozen=True, kw_only=True)
 class Thresholds:
-    """The judge's thresholds. The first three are configuration (the composition sets them
+    """The judge's thresholds. The first four are configuration (the composition sets them
     from the settings, whose defaults are the one source); `ambiguity` is a constant."""
 
     accept: float  # the model's sender matches a contact this well: it names it
     suggest: float  # this well: a weak match, a suggestion
-    classifier: float  # the classifier this sure: it names the class
+    classifier: ClassifierThresholds  # the classifier this sure: it names the class
+    similarity: float  # a similar document this similar votes (`voting`)
     ambiguity: float = 0.05  # two contacts this close: the model names neither
 
     @property
@@ -217,11 +240,11 @@ class _Named(Protocol):
 
 @dataclass(frozen=True, kw_only=True)
 class _Ranking[K]:
-    """What the signals say about the values of one field (contact, type or topic), worked out
-    once, and the order of its candidates: by the number of signals that name a value, then
-    hard evidence in the text, the classifier's probability, how well the model's answer matches
-    it, the similar documents that carry it, and its name. The judges differ only in their
-    rules: when a value is green and what contradicts it."""
+    """What the signals say about the values of one field (contact, type, topic or space),
+    worked out once, and the order of its candidates: by the number of signals that name a
+    value, then hard evidence in the text, the classifier's probability, how well the model's
+    answer matches it, the similar documents that carry it, and its name. The judges differ
+    only in their rules: when a value is green and what contradicts it."""
 
     names: Mapping[K, _Named]  # the values the field can take
     answer: Mapping[K, CandidateSource]  # the value the model's answer matches, as a source
@@ -231,7 +254,7 @@ class _Ranking[K]:
     namers: Mapping[K, tuple[str, ...]]  # the signals that name a value
     evidence: Mapping[K, CandidateSource]  # hard evidence in the text, as a source
     identified: tuple[K, ...]  # the values identifiers in the text point to
-    thresholds: Thresholds
+    threshold: float  # the classifier's for the field
     carried: Callable[[Neighbour], K | None]  # the value a similar document carries
 
     @classmethod
@@ -239,29 +262,37 @@ class _Ranking[K]:
         cls,
         names: Mapping[K, _Named],
         signals: Signals,
-        thresholds: Thresholds,
         *,
+        threshold: float,
+        similarity: float,
         answer: Mapping[K, CandidateSource],
         classified: Sequence[tuple[K, float]],
         carried: Callable[[Neighbour], K | None],
         undivided: bool = False,
         evidence: Mapping[K, CandidateSource] | None = None,
         identified: Iterable[K] = (),
+        neighbours_name: bool = True,
     ) -> _Ranking[K]:
-        """`answer`: the value the model's answer matches, as a source (the model names it if
-        the source says so); `classified`: the classifier's probabilities, best first;
-        `carried`: the value a similar document carries; `undivided`: as for `majority`."""
+        """`threshold`: the classifier's for the field; `similarity`: the least of a similar
+        document that votes (`voting`); `answer`: the value the model's answer matches, as a
+        source (the model names it if the source says so); `classified`: the classifier's
+        probabilities, best first; `carried`: the value a similar document carries;
+        `undivided`: as for `majority`; `neighbours_name`: whether the similar documents name
+        a value at all, or only point to candidates (the type)."""
         # A model trained before a value was deleted (two merged) still knows it: leave it out.
         ranking = [(id, p) for id, p in classified if id in names]
-        neighbours = signals.neighbours or ()
+        neighbours = voting(signals.neighbours or (), similarity)
         votes = Counter(
             id for item in neighbours if (id := carried(item)) is not None and id in names
+        )
+        named_by_neighbours = (
+            majority(votes, len(neighbours), undivided=undivided) if neighbours_name else None
         )
         namers: dict[K, tuple[str, ...]] = {}
         for signal, named in (
             (LLM, next((id for id, source in answer.items() if source.names), None)),
-            (CLASSIFIER, _top(ranking, thresholds.classifier)),
-            (NEIGHBOURS, majority(votes, len(neighbours), undivided=undivided)),
+            (CLASSIFIER, _top(ranking, threshold)),
+            (NEIGHBOURS, named_by_neighbours),
         ):
             if named is not None:
                 namers[named] = (*namers.get(named, ()), signal)
@@ -274,13 +305,13 @@ class _Ranking[K]:
             namers=namers,
             evidence=evidence or {},
             identified=tuple(identified),
-            thresholds=thresholds,
+            threshold=threshold,
             carried=carried,
         )
 
     def candidates(self) -> list[K]:
         """The values a signal names or points to, best first."""
-        likely = (id for id, p in self.probabilities.items() if p >= 1 - self.thresholds.classifier)
+        likely = (id for id, p in self.probabilities.items() if p >= LIKELY)
         found = _unique([*self.namers, *self.answer, *self.identified, *likely, *self.votes])
         return sorted(
             (id for id in found if id in self.names),
@@ -311,10 +342,9 @@ class _Ranking[K]:
         found = [self.answer[id]] if id in self.answer else []
         if id in self.probabilities:
             p = self.probabilities[id]
-            named = p >= self.thresholds.classifier
             found.append(
                 CandidateSource(
-                    signal=CLASSIFIER, names=named, score=p, threshold=self.thresholds.classifier
+                    signal=CLASSIFIER, names=p >= self.threshold, score=p, threshold=self.threshold
                 )
             )
         if self.votes.get(id):
@@ -485,7 +515,8 @@ def _contact_view(
     ranking = _Ranking.of(
         names,
         signals,
-        thresholds,
+        threshold=thresholds.classifier.contact,
+        similarity=thresholds.similarity,
         answer=answer,
         classified=signals.classifier.contacts if signals.classifier else (),
         carried=lambda item: item.contact,
@@ -571,20 +602,25 @@ def judge_type(
         proposed if proposed and by_model is None else None
     )
     classifier = signals.classifier
+    # The similar documents name no type, nor speak against one: they share the sender's
+    # letterhead more than the type (`.knowledge/decisions/2026-12-05-calibrated-thresholds.md`).
+    # They still cover the types they know, and point to candidates.
     ranking = _Ranking.of(
         names,
         signals,
-        thresholds,
+        threshold=thresholds.classifier.document_type,
+        similarity=thresholds.similarity,
         answer={by_model.id: CandidateSource(signal=LLM, names=True)} if by_model else {},
         classified=classifier.document_types if classifier else (),
         carried=lambda item: item.document_type,
+        neighbours_name=False,
     )
     namers, probabilities = ranking.namers, ranking.probabilities
     known = signals.neighbours_know
 
     def covered_by_others(id: DocumentTypeId) -> bool:
         by_classifier = classifier is not None and id in classifier.known_types
-        by_neighbours = bool(ranking.neighbours) and (known is None or id in known.document_types)
+        by_neighbours = bool(signals.neighbours) and (known is None or id in known.document_types)
         return by_classifier or by_neighbours
 
     def contradicted(id: DocumentTypeId) -> bool:
@@ -660,23 +696,23 @@ def judge_tags(
     probabilities = {
         id: p for id, p in (classifier.tags if classifier else {}).items() if id in names
     }
-    neighbours = signals.neighbours or ()
+    neighbours = voting(signals.neighbours or (), thresholds.similarity)
     carried = Counter(tag for item in neighbours for tag in item.tags)
 
     def namers(id: TagId) -> tuple[str, ...]:
         found = []
         if id in by_model:
             found.append(LLM)
-        if probabilities.get(id, 0.0) >= thresholds.classifier:
+        if probabilities.get(id, 0.0) >= thresholds.classifier.tags:
             found.append(CLASSIFIER)
-        if _most(carried.get(id, 0), len(neighbours)):
+        if most(carried.get(id, 0), len(neighbours)):
             found.append(NEIGHBOURS)
         return tuple(found)
 
     known = signals.neighbours_know
 
     def covered_by_others(id: TagId) -> bool:
-        by_neighbours = bool(neighbours) and (known is None or id in known.tags)
+        by_neighbours = bool(signals.neighbours) and (known is None or id in known.tags)
         return by_neighbours or id in probabilities
 
     applied: list[TagId] = []
@@ -757,7 +793,8 @@ def judge_topic(
     ranking = _Ranking.of(
         names,
         signals,
-        thresholds,
+        threshold=thresholds.classifier.topic,
+        similarity=thresholds.similarity,
         answer={by_model.id: CandidateSource(signal=LLM, names=True)} if by_model else {},
         classified=classifier.topics if classifier else (),
         carried=lambda item: item.topic,
@@ -922,7 +959,8 @@ def judge_space(
     ranking = _Ranking.of(
         names,
         signals,
-        thresholds,
+        threshold=thresholds.classifier.space,
+        similarity=thresholds.similarity,
         answer=(
             {by_model: CandidateSource(signal=LLM, names=True, recipient=addressed)}
             if by_model
@@ -938,7 +976,7 @@ def judge_space(
 
     def covered_by_others(id: SpaceId) -> bool:
         by_classifier = classifier is not None and id in classifier.known_spaces
-        by_neighbours = bool(ranking.neighbours) and (known is None or id in known.spaces)
+        by_neighbours = bool(signals.neighbours) and (known is None or id in known.spaces)
         return by_classifier or by_neighbours
 
     def contradicted(id: SpaceId) -> bool:
@@ -1162,21 +1200,31 @@ def _settled(naming: Sequence[str], covered: bool) -> bool:
     return len(naming) >= 2 or (tuple(naming) == (LLM,) and not covered)
 
 
-def _most(count: int, found: int) -> bool:
+def voting(neighbours: Iterable[Neighbour], similarity: float) -> tuple[Neighbour, ...]:
+    """The similar documents that vote: those at least `similarity` similar (calibrated,
+    `.knowledge/decisions/2026-12-05-calibrated-thresholds.md`); one without a similarity (an
+    older entry) votes as before. Those less similar still show that the signal ran: what
+    confirmed documents carry stays covered. `lekto calibrate` counts by it too."""
+    return tuple(
+        item for item in neighbours if item.similarity is None or item.similarity >= similarity
+    )
+
+
+def most(count: int, found: int) -> bool:
     """Whether `count` of the `found` neighbours are a majority: at least two and more than
-    half."""
+    half. `lekto calibrate` counts tags by it."""
     return count >= 2 and count > found / 2
 
 
 def majority[K](votes: Counter[K], found: int, *, undivided: bool = False) -> K | None:
-    """The value a majority of the `found` carry (`_most`); `undivided`: and no other value two
+    """The value a majority of the `found` carry (`most`); `undivided`: and no other value two
     of them carry (the neighbours naming a contact). `lekto calibrate` counts by it too."""
     if not votes:
         return None
     (value, count), *others = votes.most_common()
     if undivided and any(other >= 2 for _, other in others):
         return None
-    return value if _most(count, found) else None
+    return value if most(count, found) else None
 
 
 def _unique[K](items: Iterable[K]) -> list[K]:

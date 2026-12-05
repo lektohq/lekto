@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from math import floor
 
+from lekto.core.domain.verdict import ClassifierThresholds
 from lekto.core.services.calibration import ENOUGH, TARGET, Calibration, Curve, Step, Target
 
 _TITLES = {
@@ -14,8 +15,16 @@ _TITLES = {
     Target.TOPIC: "Topic",
     Target.SPACE: "Space",
 }
+_VARIABLES = {
+    Target.CONTACT: "LEKTO_CLASSIFIER_THRESHOLD_CONTACT",
+    Target.DOCUMENT_TYPE: "LEKTO_CLASSIFIER_THRESHOLD_TYPE",
+    Target.TOPIC: "LEKTO_CLASSIFIER_THRESHOLD_TOPIC",
+    Target.SPACE: "LEKTO_CLASSIFIER_THRESHOLD_SPACE",
+}
 NONE = "\N{EN DASH}"  # a cell without a value
-_DECIDING = (Target.CONTACT, Target.DOCUMENT_TYPE)  # the targets one threshold must serve
+_VOTED = (Target.CONTACT, Target.TOPIC)
+"""What the similar documents name, all with one least similarity (no type:
+`.knowledge/decisions/2026-12-05-calibrated-thresholds.md`)."""
 
 
 @dataclass(frozen=True)
@@ -24,14 +33,16 @@ class CalibrationInfo:
 
     at: datetime
     method: str  # the classifier's
-    classifier_threshold: float
+    classifier: ClassifierThresholds
     neighbours: int  # `LEKTO_NEIGHBOURS`; 0: off
+    min_similarity: float  # `LEKTO_NEIGHBOURS_MIN_SIMILARITY`
 
 
-def suggested_threshold(curves: Sequence[Curve]) -> float | None:
-    """One threshold for the classifier (the judge has one): the highest of the lowest
-    calibrated ones of contact and type; None if either has none."""
-    found = [curve.suggested for curve in curves if curve.target in _DECIDING]
+def suggested_similarity(curves: Sequence[Curve]) -> float | None:
+    """One least similarity for the similar documents (the judge has one): the highest of the
+    lowest calibrated ones of what they name (where they name enough to tell); None if one of
+    them has none, or none names enough."""
+    found = [curve.suggested for curve in curves if curve.target in _VOTED and curve.measured]
     if not found or any(value is None for value in found):
         return None
     return max(value for value in found if value is not None)
@@ -57,14 +68,19 @@ def render_calibration(calibration: Calibration, info: CalibrationInfo) -> str:
         "",
         "## Classifier",
         "",
-    ]
-    threshold = suggested_threshold(calibration.classifier)
-    lines += [
-        f"`LEKTO_CLASSIFIER_THRESHOLD` now {info.classifier_threshold:.2f}, suggested "
-        + (
-            f"**{threshold:.2f}** (the higher of contact's and type's)."
-            if threshold is not None
-            else f"none: contact or type does not reach {TARGET:.0%}."
+        "Each field has its threshold; suggested is the lowest calibrated one.",
+        "",
+        *(
+            f"- `{_VARIABLES[curve.target]}` now "
+            f"{getattr(info.classifier, curve.target.value):.2f}, suggested "
+            + (
+                f"**{curve.suggested:.2f}**."
+                if curve.suggested is not None
+                else f"none: it does not reach {TARGET:.0%}."
+                if curve.measured
+                else "none: too few named to tell."
+            )
+            for curve in calibration.classifier
         ),
         "",
         *_table("From", calibration.classifier, _from),
@@ -77,7 +93,7 @@ def render_calibration(calibration: Calibration, info: CalibrationInfo) -> str:
             "Not measured: `LEKTO_NEIGHBOURS` is 0, or the search index has no embeddings."
         )
         return "\n".join(lines) + "\n"
-    least = suggested_threshold(calibration.neighbours)
+    least = suggested_similarity(calibration.neighbours)
     abstained = ", ".join(f"{code} {count}" for code, count in calibration.abstained)
     lines += [
         f"`LEKTO_NEIGHBOURS` {info.neighbours}; looked for at {calibration.searched} held-out "
@@ -85,15 +101,16 @@ def render_calibration(calibration: Calibration, info: CalibrationInfo) -> str:
         f"abstained at {sum(count for _, count in calibration.abstained)}"
         + (f" ({abstained})" if abstained else "")
         + ". A majority of those at least as similar names a value: two at least, more than "
-        "half, for a contact no other carried by two.",
+        "half, for a contact no other carried by two. They name no type: its column only shows "
+        "how often they would.",
         "",
-        "Least similarity suggested: "
+        f"`LEKTO_NEIGHBOURS_MIN_SIMILARITY` now {info.min_similarity:.2f}, suggested "
         + (
-            "none needed."
+            "**0** (all vote)."
             if least == 0.0
-            else f"**{least:.2f}**."
+            else f"**{least:.2f}** (the higher of contact's and topic's)."
             if least is not None
-            else f"none reaches {TARGET:.0%} for both contact and type."
+            else f"none: contact or topic does not reach {TARGET:.0%}, or too few are named."
         ),
         "",
         *_table("Least similarity", calibration.neighbours, _least),

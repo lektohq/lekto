@@ -319,14 +319,21 @@ class Settings(BaseSettings):
 
     # The classifier, trained from confirmed documents (`none`: no classifier signal): the
     # confirmed documents before the first model, the confirmations since the last one before
-    # another, and how sure a prediction must be to name its class.
+    # another, and how sure a prediction must be to name its class, by field (calibrated with
+    # `lekto calibrate`: `.knowledge/decisions/2026-12-05-calibrated-thresholds.md`).
     classifier: Literal["scikit-learn", "none"] = "scikit-learn"
     classifier_min_examples: Annotated[int, Field(ge=2, le=1_000_000)] = 20
     classifier_retrain_after: Annotated[int, Field(ge=1, le=1_000_000)] = 25
-    classifier_threshold: Annotated[float, Field(gt=0, le=1)] = 0.8
-    # Similar confirmed documents that vote on a new one's contact, type and tags (needs the
-    # search index with embeddings); 0 turns them off.
+    classifier_threshold_contact: Annotated[float, Field(gt=0, le=1)] = 0.65
+    classifier_threshold_type: Annotated[float, Field(gt=0, le=1)] = 0.65
+    classifier_threshold_topic: Annotated[float, Field(gt=0, le=1)] = 0.65
+    classifier_threshold_space: Annotated[float, Field(gt=0, le=1)] = 0.8
+    classifier_threshold_tags: Annotated[float, Field(gt=0, le=1)] = 0.8
+    # Similar confirmed documents that vote on a new one's contact, topic, tags and space (needs
+    # the search index with embeddings); 0 turns them off. Only those at least this similar
+    # vote (0: all).
     neighbours: Annotated[int, Field(ge=0, le=20)] = 5
+    neighbours_min_similarity: Annotated[float, Field(ge=0, le=1)] = 0.85
 
     # Web push (notifications on the devices of people): Lekto's VAPID key (32 bytes, base64url;
     # `lekto vapid-key` makes one) and the contact the push services may write to (`mailto:` or
@@ -620,6 +627,18 @@ RENAMED: dict[str, str] = {
 """Variables of earlier versions and their names now; setting an old one (or its `_FILE`
 variant) is an error, so a value does not fall back to the default unnoticed."""
 
+SPLIT: dict[str, tuple[str, ...]] = {
+    "LEKTO_CLASSIFIER_THRESHOLD": (
+        "LEKTO_CLASSIFIER_THRESHOLD_CONTACT",
+        "LEKTO_CLASSIFIER_THRESHOLD_TYPE",
+        "LEKTO_CLASSIFIER_THRESHOLD_TOPIC",
+        "LEKTO_CLASSIFIER_THRESHOLD_SPACE",
+        "LEKTO_CLASSIFIER_THRESHOLD_TAGS",
+    ),
+}
+"""Variables of earlier versions that became several, one for each of what they set; setting
+an old one is an error, as for `RENAMED`."""
+
 
 def load_settings() -> Settings:
     """Read and validate the configuration from the process environment.
@@ -629,6 +648,11 @@ def load_settings() -> Settings:
     renamed = [
         f"{old}{suffix} was renamed to {new}"
         for old, new in RENAMED.items()
+        for suffix in ("", FILE_SUFFIX)
+        if old + suffix in os.environ
+    ] + [
+        f"{old}{suffix} was split into {', '.join(new)}"
+        for old, new in SPLIT.items()
         for suffix in ("", FILE_SUFFIX)
         if old + suffix in os.environ
     ]

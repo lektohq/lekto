@@ -136,13 +136,13 @@ def test_each_source_tells_its_value_and_from_where_it_names_one() -> None:
         Neighbour(document="d2", contact=UTILITY.id, document_type=None, similarity=0.95),
     )
     signals = Signals(
-        model=model(sender="Beispielbank"), classifier=classifier(BANK.id, 0.77), neighbours=near
+        model=model(sender="Beispielbank"), classifier=classifier(BANK.id, 0.6), neighbours=near
     )
     (bank, *_) = judge_contact(signals, CONTACTS).candidates
     by = {source.signal: source for source in bank.sources}
-    accept, sure = builders.THRESHOLDS.accept, builders.THRESHOLDS.classifier
+    accept, sure = builders.THRESHOLDS.accept, builders.THRESHOLDS.classifier.contact
     assert (by["signal_llm"].score, by["signal_llm"].threshold) == (1.0, accept)
-    assert (by["signal_classifier"].score, by["signal_classifier"].threshold) == (0.77, sure)
+    assert (by["signal_classifier"].score, by["signal_classifier"].threshold) == (0.6, sure)
     assert not by["signal_classifier"].names
     assert (by["signal_neighbours"].votes, by["signal_neighbours"].similarity) == (2, 0.91)
     for source in bank.sources:
@@ -383,18 +383,41 @@ def test_an_unknown_sender_is_a_new_contact() -> None:
             ),
             Outcome.UNCERTAIN,
         ),
-        # The model does not know; the classifier and the neighbours agree.
+        # The model does not know; the classifier and the neighbours agree, but the
+        # neighbours name no type.
         (
             Signals(
                 classifier=classifier(kind=STATEMENT.id),
                 neighbours=neighbours((None, STATEMENT.id), (None, STATEMENT.id)),
             ),
-            Outcome.OK,
+            Outcome.UNCERTAIN,
         ),
     ],
 )
 def test_the_type_needs_two_signals_once_others_know_it(signals: Signals, outcome: Outcome) -> None:
     assert judge_type(signals, TYPES).outcome is outcome
+
+
+def test_the_neighbours_name_no_type_but_cover_it_and_point_to_it() -> None:
+    """Alike by the sender's letterhead, similar documents missed the type too often
+    (`.knowledge/decisions/2026-12-05-calibrated-thresholds.md`): they neither back the
+    model's type nor speak against it, but having had the chance, they keep the model alone
+    from settling it; their type stays a candidate."""
+    statements = neighbours((None, STATEMENT.id), (None, STATEMENT.id), (None, STATEMENT.id))
+    against = Signals(
+        model=model(document_type="Rechnung"),
+        classifier=classifier(kind=INVOICE.id),
+        neighbours=statements,
+    )
+    check = judge_type(against, TYPES)
+    assert (check.outcome, check.value) == (Outcome.OK, str(INVOICE.id))
+    (_, statement) = check.candidates
+    assert statement.label == "Kontoauszug"
+    assert [(source.signal, source.names, source.votes) for source in statement.sources] == [
+        ("signal_neighbours", False, 3)
+    ]
+    backing = Signals(model=model(document_type="Kontoauszug"), neighbours=statements)
+    assert judge_type(backing, TYPES).outcome is Outcome.UNCERTAIN
 
 
 def test_a_new_type_is_proposed() -> None:
@@ -532,7 +555,7 @@ def test_a_topic_is_set_under_a_green_contact_by_evidence_and_a_signal_or_two_si
         (Signals(model=model(topic="Arbeit")), "only one signal names 'Arbeit'"),
         (Signals(facts=pair(WORK)), "only an identifier points to 'Arbeit'"),
         (
-            Signals(model=model(topic="Arbeit"), classifier=topics_of(work=0.7, health=0.3)),
+            Signals(model=model(topic="Arbeit"), classifier=topics_of(work=0.6, health=0.4)),
             "only one signal names 'Arbeit'",
         ),
     ],

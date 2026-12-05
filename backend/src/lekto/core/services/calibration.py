@@ -7,7 +7,7 @@ It only reads: the classifier learns in memory from four fifths of the confirmed
 predicts the fifth held out, as the training measures its model (`ClassifierService.held_out`);
 the similar documents of each held-out one are looked for as a new document's are
 (`NeighboursSignal`: one embedding of its start each), and counted as the judge counts them
-(`majority`) among those at least as similar as each step."""
+(`majority`) among those that vote at each step (`voting`)."""
 
 import logging
 from collections import Counter
@@ -15,7 +15,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
-from lekto.core.domain.verdict import Neighbour, majority
+from lekto.core.domain.verdict import Neighbour, majority, voting
 from lekto.core.ports.classifier import Prediction, TrainingExample
 from lekto.core.services.classification.signals import (
     NeighboursSignal,
@@ -67,6 +67,11 @@ class Curve:
     target: Target
     tested: int
     steps: tuple[Step, ...]
+
+    @property
+    def measured(self) -> bool:
+        """Whether a step names enough to tell; one that does not suggests nothing either way."""
+        return any(step.named >= ENOUGH for step in self.steps)
 
     @property
     def suggested(self) -> float | None:
@@ -255,7 +260,7 @@ def _neighbours_curve(
     for least in SIMILARITY_STEPS:
         named = right = 0
         for wanted, near in answers:
-            kept = [item for item in near if (item.similarity or 0.0) >= least]
+            kept = voting(near, least)
             votes = Counter(value for item in kept if (value := _carried(item, target)) is not None)
             value = majority(votes, len(kept), undivided=target is Target.CONTACT)
             if value is not None:

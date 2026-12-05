@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { events } from '#lib/events.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { formatPercent } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import Page from './ClassifierTab.svelte';
@@ -29,7 +30,7 @@ const trained = {
 	since: 5,
 	min_examples: 20,
 	retrain_after: 25,
-	threshold: 0.8
+	thresholds: { contact: 0.65, document_type: 0.65, topic: 0.65, space: 0.8, tags: 0.8 }
 };
 
 const models = [
@@ -85,6 +86,14 @@ describe('the classifier tab', () => {
 		expect(screen.getByText('42')).toBeTruthy();
 		expect(screen.getByText(m.classifier_next_of({ needed: '25' }))).toBeTruthy();
 		expect(screen.getByText(m.classifier_next_text({ number: 2 }))).toBeTruthy();
+		expect(screen.getByText(m.classifier_thresholds())).toBeTruthy();
+		const contact = m.classifier_threshold({
+			field: m.field_contact(),
+			threshold: formatPercent(0.65)
+		});
+		const space = m.classifier_threshold({ field: m.field_space(), threshold: formatPercent(0.8) });
+		expect(screen.getByText(contact)).toBeTruthy();
+		expect(screen.getByText(space)).toBeTruthy();
 		await userEvent.click(screen.getByRole('button', { name: m.classifier_train() }));
 		const post = fetchMock.mock.calls.map((call) => call[0]).find((call) => call.method === 'POST');
 		expect(new URL(post!.url).pathname).toBe('/api/v1/classifier/train');

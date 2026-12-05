@@ -1,1 +1,5 @@
-{}
+{
+  "0.18": {
+    "field removed: ClassifierStatusOut.threshold": "The classifier has a threshold per field now (contact, type, topic, space, tags): `thresholds` holds them."
+  }
+}
