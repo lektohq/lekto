@@ -22,6 +22,8 @@ STEP = " \N{SINGLE RIGHT-POINTING ANGLE QUOTATION MARK} "
 FENCE = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
 CODE = re.compile(r"`[^`\n]*`")
 BOLD = re.compile(r"\*\*(.+?)\*\*")
+# A label's value, such as `{name}` in "Hand over to {name}": bold writes a name or "…" there.
+PLACEHOLDER = re.compile(r"\{[^{}]+\}")
 # A page named as a path of the repository (`docs/use/shortcut.md`, `../docs/...`), not inside
 # another word (`mydocs/`).
 PAGE_PATH = re.compile(r"(?<![\w-])docs/([\w/-]+\.md)")
@@ -43,6 +45,17 @@ def _prose(text: str) -> str:
 
 def _labels() -> set[str]:
     return {value for value in json.loads(MESSAGES.read_text()).values() if isinstance(value, str)}
+
+
+def _patterns(labels: set[str]) -> list[re.Pattern[str]]:
+    """The labels with a value, each as a pattern; one with little text of its own besides the
+    value (`{name}?`) would stand for anything and is left out."""
+    patterns = []
+    for label in labels:
+        parts = PLACEHOLDER.split(label)
+        if len(parts) > 1 and sum(map(str.isalpha, "".join(parts))) >= 4:
+            patterns.append(re.compile(".+".join(map(re.escape, parts))))
+    return patterns
 
 
 def _page_of(address: str) -> Path | None:
@@ -79,14 +92,20 @@ def _tracked() -> list[Path]:
 
 def test_bold_is_a_label_of_the_web_ui() -> None:
     """Bold stands for what the web UI shows, as `web/messages/en.json` writes it, alone or as a
-    path of them (`STEP`); another program's labels stand in quotes, a lead-in is a
-    heading. A label renamed in the web UI fails here until the page follows."""
+    path of them (`STEP`), with a name or "…" for a value; another program's labels stand in
+    quotes, a lead-in is a heading. A label renamed in the web UI fails here until the page
+    follows."""
     labels = _labels()
+    patterns = _patterns(labels)
+
+    def is_label(part: str) -> bool:
+        return part in labels or any(pattern.fullmatch(part) for pattern in patterns)
+
     wrong = [
         f"{page.relative_to(ROOT)}: **{text}**"
         for page in PAGES
         for text in BOLD.findall(_prose(page.read_text()))
-        if not all(part in labels for part in text.split(STEP))
+        if not all(is_label(part) for part in text.split(STEP))
     ]
     assert not wrong, "bold names no label of web/messages/en.json:\n" + "\n".join(wrong)
 
@@ -135,3 +154,4 @@ def test_every_event_of_the_webhooks_has_its_row() -> None:
     and the page names no event that is gone."""
     rows = set(re.findall(r"^\| `(document\.[a-z_]+)` \|", WEBHOOKS.read_text(), re.MULTILINE))
     assert rows == DOCUMENT_EVENT_TYPES.keys()
+
