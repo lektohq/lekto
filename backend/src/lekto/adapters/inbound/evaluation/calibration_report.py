@@ -14,15 +14,17 @@ _TITLES = {
     Target.DOCUMENT_TYPE: "Type",
     Target.TOPIC: "Topic",
     Target.SPACE: "Space",
+    Target.TAGS: "Tags",
 }
 _VARIABLES = {
     Target.CONTACT: "LEKTO_CLASSIFIER_THRESHOLD_CONTACT",
     Target.DOCUMENT_TYPE: "LEKTO_CLASSIFIER_THRESHOLD_TYPE",
     Target.TOPIC: "LEKTO_CLASSIFIER_THRESHOLD_TOPIC",
     Target.SPACE: "LEKTO_CLASSIFIER_THRESHOLD_SPACE",
+    Target.TAGS: "LEKTO_CLASSIFIER_THRESHOLD_TAGS",
 }
 NONE = "\N{EN DASH}"  # a cell without a value
-_VOTED = (Target.CONTACT, Target.TOPIC)
+_VOTED = (Target.CONTACT, Target.TOPIC, Target.TAGS)
 """What the similar documents name, all with one least similarity (no type:
 `.knowledge/decisions/2026-12-05-calibrated-thresholds.md`)."""
 
@@ -66,6 +68,9 @@ def render_calibration(calibration: Calibration, info: CalibrationInfo) -> str:
         "space count the best class of all, where the judge picks among the contact's topics "
         "and the uploader's spaces.",
         "",
+        "Tags count one by one: tested are the tags the held-out documents carry, named each "
+        "tag a signal names; so the share of those tested can pass 100%.",
+        "",
         "## Classifier",
         "",
         "Each field has its threshold; suggested is the lowest calibrated one.",
@@ -108,9 +113,9 @@ def render_calibration(calibration: Calibration, info: CalibrationInfo) -> str:
         + (
             "**0** (all vote)."
             if least == 0.0
-            else f"**{least:.2f}** (the higher of contact's and topic's)."
+            else f"**{least:.2f}** (the highest of contact's, topic's and tags')."
             if least is not None
-            else f"none: contact or topic does not reach {TARGET:.0%}, or too few are named."
+            else f"none: contact, topic or tags do not reach {TARGET:.0%}, or too few are named."
         ),
         "",
         *_table("Least similarity", calibration.neighbours, _least),

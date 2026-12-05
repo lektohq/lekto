@@ -20,8 +20,8 @@ from lekto.adapters.outbound.memory import (
     MemorySearchIndex,
 )
 from lekto.core.domain.documents import Document, DocumentChanges
-from lekto.core.domain.ids import ContactId, DocumentTypeId, new_id
-from lekto.core.domain.json_value import JsonObject
+from lekto.core.domain.ids import ContactId, DocumentTypeId, TagId, new_id
+from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.master_data import Contact
 from lekto.core.domain.pipeline import NodeResult, NodeUnavailableError, Outcome
 from lekto.core.domain.reasons import ReasonCode, because
@@ -50,16 +50,29 @@ from tests.unit.services.support import World
 DIMENSIONS = 256
 A, B = ContactId(new_id()), ContactId(new_id())
 INVOICE = DocumentTypeId(new_id())
+PAID, TAX = TagId(new_id()), TagId(new_id())
 NOW = ClassifierThresholds(contact=0.65, document_type=0.7, topic=0.75, space=0.8, tags=0.85)
 
 
-def held(contact: ContactId, probability: float, wanted: ContactId = A) -> HeldOut:
-    """A held-out document of `wanted` the classifier gives `contact` with `probability`."""
+def held(
+    contact: ContactId,
+    probability: float,
+    wanted: ContactId = A,
+    *,
+    tags: frozenset[TagId] = frozenset(),
+    predicted: Mapping[TagId, float] | None = None,
+) -> HeldOut:
+    """A held-out document of `wanted` (carrying `tags`) the classifier gives `contact` with
+    `probability` (and each tag of `predicted` with its own)."""
     owner = builders.user()
     return HeldOut(
         builders.processed(owner, builders.space(owner)),
-        TrainingExample(text="x", contact=wanted, document_type=INVOICE),
-        Prediction(contacts=((contact, probability),), document_types=((INVOICE, 0.99),)),
+        TrainingExample(text="x", contact=wanted, document_type=INVOICE, tags=tags),
+        Prediction(
+            contacts=((contact, probability),),
+            document_types=((INVOICE, 0.99),),
+            tags=predicted or {},
+        ),
     )
 
 
@@ -78,9 +91,12 @@ class Near:
     index that does not answer, `{}` for an abstention."""
 
     def __init__(
-        self, answers: Sequence[Sequence[tuple[ContactId | None, float]] | JsonObject | None]
+        self,
+        answers: Sequence[Sequence[tuple[ContactId | None, float]] | JsonObject | None],
+        tags: Sequence[TagId] = (),
     ) -> None:
         self.answers = list(answers)
+        self.tags: list[JsonValue] = [str(tag) for tag in tags]  # every similar one carries them
 
     async def run(self, document: Document) -> NodeResult:
         answer = self.answers.pop(0)
@@ -97,6 +113,7 @@ class Near:
                         "score": score,
                         "contact_id": None if contact is None else str(contact),
                         "document_type_id": str(INVOICE),
+                        "tag_ids": self.tags,
                     }
                     for contact, score in answer
                 ]
@@ -203,6 +220,37 @@ def test_a_similarity_falls_in_its_step(similarity: float, expected: float) -> N
     assert _step(similarity) == expected
 
 
+async def test_the_classifier_names_each_tag_from_each_threshold() -> None:
+    """Tags count one by one: three carried, four named at 0.60 (one wrongly), from 0.90 on
+    only the one most sure."""
+    found = await measure(
+        [
+            held(A, 0.9, tags=frozenset({PAID, TAX}), predicted={PAID: 0.95, TAX: 0.6}),
+            held(A, 0.9, tags=frozenset({PAID}), predicted={PAID: 0.7, TAX: 0.65}),
+        ]
+    )
+    tags = curve(found.classifier, Target.TAGS)
+    assert tags.tested == 3
+    assert step(tags, 0.6) == (4, 3)
+    assert step(tags, 0.65) == (3, 2)
+    assert step(tags, 0.7) == (2, 2)
+    assert step(tags, 0.9) == (1, 1)
+
+
+async def test_the_neighbours_name_each_tag_most_of_them_carry() -> None:
+    """All similar documents carry both tags: the first letter carries one of them; the second,
+    whose neighbours are less similar, both. From 0.90 on one neighbour alone names nothing."""
+    near = Near([[(A, 0.95), (A, 0.9)], [(A, 0.85), (A, 0.85)]], tags=(PAID, TAX))
+    found = await measure(
+        [held(A, 0.9, tags=frozenset({PAID})), held(A, 0.9, tags=frozenset({PAID, TAX}))], near
+    )
+    tags = curve(found.neighbours, Target.TAGS)
+    assert tags.tested == 3
+    assert step(tags, 0.0) == (4, 3)
+    assert step(tags, 0.9) == (2, 1)
+    assert step(tags, 0.95) == (0, 0)
+
+
 def test_the_lowest_threshold_from_which_on_enough_is_right() -> None:
     """Steps naming too few do not count; a step below the target ends the search."""
     many = ENOUGH * 10
@@ -219,25 +267,29 @@ def test_the_lowest_threshold_from_which_on_enough_is_right() -> None:
 
 
 def test_one_least_similarity_serves_all_the_neighbours_name() -> None:
-    """The higher of the lowest calibrated ones of contact and topic; the type, which they do
-    not name, counts for nothing, nor does what they name too seldom to tell."""
+    """The highest of the lowest calibrated ones of contact, topic and tags; the type, which
+    they do not name, counts for nothing, nor does what they name too seldom to tell."""
     many = ENOUGH * 10
     right = (Step(0.6, many, many - 10), Step(0.7, many, many))
     contact = Curve(Target.CONTACT, many, (Step(0.6, many, many),))
     topic = Curve(Target.TOPIC, many, right)
+    tags = Curve(Target.TAGS, many, (Step(0.5, many, many),))
     kind = Curve(Target.DOCUMENT_TYPE, many, (Step(0.9, many, 0),))
-    assert suggested_similarity((contact, kind, topic)) == 0.7
+    assert suggested_similarity((contact, kind, topic, tags)) == 0.7
     # A topic never right blocks it; one too seldom named to tell does not.
     never = replace(topic, steps=(Step(0.6, many, 0),))
-    assert suggested_similarity((contact, never)) is None
-    assert suggested_similarity((contact, replace(topic, steps=()))) == 0.6
+    assert suggested_similarity((contact, never, tags)) is None
+    assert suggested_similarity((contact, replace(topic, steps=()), tags)) == 0.6
 
 
 async def test_the_report_names_numbers_and_the_suggestions() -> None:
     """Twenty right with 0.90, five wrong with 0.55: calibrated from 0.60 on; their similar
-    documents, wrong up to 0.65: from 0.70 on."""
-    items = [held(A, 0.9) for _ in range(ENOUGH)] + [held(B, 0.55) for _ in range(5)]
-    near = Near([[(A, 0.9), (A, 0.85)]] * ENOUGH + [[(B, 0.7), (B, 0.65)]] * 5)
+    documents, wrong up to 0.65: from 0.70 on. Each carries the tag both name rightly."""
+    paid = frozenset({PAID})
+    items = [held(A, 0.9, tags=paid, predicted={PAID: 0.9}) for _ in range(ENOUGH)] + [
+        held(B, 0.55, tags=paid, predicted={PAID: 0.9}) for _ in range(5)
+    ]
+    near = Near([[(A, 0.9), (A, 0.85)]] * ENOUGH + [[(B, 0.7), (B, 0.65)]] * 5, tags=(PAID,))
     info = CalibrationInfo(
         at=datetime(2026, 12, 3, 20, 0, tzinfo=UTC),
         method="fake",
@@ -249,9 +301,11 @@ async def test_the_report_names_numbers_and_the_suggestions() -> None:
     assert "- `LEKTO_CLASSIFIER_THRESHOLD_CONTACT` now 0.65, suggested **0.60**." in report
     assert "- `LEKTO_CLASSIFIER_THRESHOLD_TYPE` now 0.70, suggested **0.50**." in report
     assert "- `LEKTO_CLASSIFIER_THRESHOLD_TOPIC` now 0.75, suggested none: too few" in report
-    assert f"| 0.55 | 25 (100%) · 20 (80.0%) | 25 (100%) · 25 (100.0%) | {NONE} | {NONE} |" in (
-        report
-    )
+    assert "- `LEKTO_CLASSIFIER_THRESHOLD_TAGS` now 0.85, suggested **0.50**." in report
+    assert (
+        f"| 0.55 | 25 (100%) · 20 (80.0%) | 25 (100%) · 25 (100.0%) | {NONE} | {NONE} | "
+        "25 (100%) · 25 (100.0%) |"
+    ) in report
     assert "| Lowest at 98% | 0.60 | 0.50 |" in report
     assert "`LEKTO_NEIGHBOURS_MIN_SIMILARITY` now 0.85, suggested **0.70**" in report
     assert "| none | 25 (100%) · 20 (80.0%) | 25 (100%) · 25 (100.0%) |" in report
@@ -261,10 +315,13 @@ async def test_the_report_names_numbers_and_the_suggestions() -> None:
 
 
 async def test_the_report_suggests_the_least_similarity_of_what_the_neighbours_name() -> None:
-    """The contact right from 0.70 on, no topic to tell by: the type, wrong throughout, does
-    not hold the suggestion back."""
-    items = [held(A, 0.9) for _ in range(ENOUGH)] + [held(A, 0.9, wanted=B) for _ in range(5)]
-    near = Near([[(A, 0.9), (A, 0.85)]] * ENOUGH + [[(A, 0.7), (A, 0.65)]] * 5)
+    """Contact and tags right from 0.70 on, no topic to tell by: the type, wrong throughout,
+    does not hold the suggestion back; tags wrong throughout do."""
+    paid = frozenset({PAID})
+    items = [held(A, 0.9, tags=paid) for _ in range(ENOUGH)] + [
+        held(A, 0.9, wanted=B) for _ in range(5)
+    ]
+    near = Near([[(A, 0.9), (A, 0.85)]] * ENOUGH + [[(A, 0.7), (A, 0.65)]] * 5, tags=(PAID,))
     found = await measure(items, near)
     found = replace(
         found,
@@ -284,6 +341,18 @@ async def test_the_report_suggests_the_least_similarity_of_what_the_neighbours_n
     )
     report = render_calibration(found, info)
     assert "`LEKTO_NEIGHBOURS_MIN_SIMILARITY` now 0.85, suggested **0.70**" in report
+    wrong = replace(
+        found,
+        neighbours=tuple(
+            replace(item, steps=tuple(replace(step, right=0) for step in item.steps))
+            if item.target is Target.TAGS
+            else item
+            for item in found.neighbours
+        ),
+    )
+    assert "`LEKTO_NEIGHBOURS_MIN_SIMILARITY` now 0.85, suggested none" in render_calibration(
+        wrong, info
+    )
 
 
 # --- held out by the classifier service -----------------------------------------------------

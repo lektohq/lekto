@@ -7,7 +7,8 @@ It only reads: the classifier learns in memory from four fifths of the confirmed
 predicts the fifth held out, as the training measures its model (`ClassifierService.held_out`);
 the similar documents of each held-out one are looked for as a new document's are
 (`NeighboursSignal`: one embedding of its start each), and counted as the judge counts them
-(`majority`) among those that vote at each step (`voting`)."""
+(`majority`, `most` for a tag) among those that vote at each step (`voting`). Tags count one
+by one: each tag a held-out document carries is tested, each tag a signal names is named."""
 
 import logging
 from collections import Counter
@@ -15,7 +16,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
-from lekto.core.domain.verdict import Neighbour, majority, voting
+from lekto.core.domain.verdict import Neighbour, majority, most, voting
 from lekto.core.ports.classifier import Prediction, TrainingExample
 from lekto.core.services.classification.signals import (
     NeighboursSignal,
@@ -44,6 +45,7 @@ class Target(StrEnum):
     DOCUMENT_TYPE = "document_type"
     TOPIC = "topic"
     SPACE = "space"
+    TAGS = "tags"
 
 
 @dataclass(frozen=True)
@@ -62,7 +64,8 @@ class Step:
 
 @dataclass(frozen=True)
 class Curve:
-    """One signal's steps for one target over the `tested` held-out documents with a label."""
+    """One signal's steps for one target over the `tested` held-out documents with a label
+    (tags: the tags they carry)."""
 
     target: Target
     tested: int
@@ -124,6 +127,7 @@ class _Truth:
     contact: object
     document_type: object
     topic: object
+    tags: frozenset[object] = frozenset()
 
     def of(self, target: Target) -> object:
         return getattr(self, target.value)
@@ -176,10 +180,20 @@ class CalibrationService:
         return Calibration(
             examples=examples,
             held=len(held),
-            classifier=tuple(_classifier_curve(held, target) for target in Target),
-            neighbours=tuple(
-                _neighbours_curve(found, target)
-                for target in (Target.CONTACT, Target.DOCUMENT_TYPE, Target.TOPIC)
+            classifier=(
+                *(
+                    _classifier_curve(held, target)
+                    for target in Target
+                    if target is not Target.TAGS
+                ),
+                _classifier_tags(held),
+            ),
+            neighbours=(
+                *(
+                    _neighbours_curve(found, target)
+                    for target in (Target.CONTACT, Target.DOCUMENT_TYPE, Target.TOPIC)
+                ),
+                _neighbours_tags(found),
             )
             if searched
             else (),
@@ -199,6 +213,7 @@ def _truth(example: TrainingExample) -> _Truth:
         _NOTHING if example.contact is None else example.contact,
         _NOTHING if example.document_type is None else example.document_type,
         example.topic,
+        frozenset(example.tags),
     )
 
 
@@ -241,6 +256,25 @@ def _classifier_curve(held: Sequence[HeldOut], target: Target) -> Curve:
     return Curve(target, len(answers), steps)
 
 
+def _classifier_tags(held: Sequence[HeldOut]) -> Curve:
+    """The classifier names each tag from the threshold on, by its own probability."""
+    answers = [(item.example.tags, item.prediction.tags) for item in held if item.example.labelled]
+    steps = tuple(
+        Step(
+            threshold,
+            named=sum(1 for _, found in answers for p in found.values() if p >= threshold),
+            right=sum(
+                1
+                for carried, found in answers
+                for tag, p in found.items()
+                if p >= threshold and tag in carried
+            ),
+        )
+        for threshold in CLASSIFIER_STEPS
+    )
+    return Curve(Target.TAGS, sum(len(carried) for carried, _ in answers), steps)
+
+
 def _carried(neighbour: Neighbour, target: Target) -> object:
     """The value a similar document carries; None if it carries none (no vote)."""
     return {
@@ -268,6 +302,22 @@ def _neighbours_curve(
                 right += value == wanted
         steps.append(Step(least, named, right))
     return Curve(target, len(answers), tuple(steps))
+
+
+def _neighbours_tags(found: Sequence[tuple[_Truth, tuple[Neighbour, ...]]]) -> Curve:
+    """The neighbours that vote at each step name every tag most of them carry (`most`)."""
+    steps = []
+    for least in SIMILARITY_STEPS:
+        named = right = 0
+        for truth, near in found:
+            kept = voting(near, least)
+            votes = Counter(tag for item in kept for tag in item.tags)
+            for tag, count in votes.items():
+                if most(count, len(kept)):
+                    named += 1
+                    right += tag in truth.tags
+        steps.append(Step(least, named, right))
+    return Curve(Target.TAGS, sum(len(truth.tags) for truth, _ in found), tuple(steps))
 
 
 def _votes(found: Sequence[tuple[_Truth, tuple[Neighbour, ...]]], target: Target) -> Curve:
