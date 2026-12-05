@@ -2,7 +2,7 @@
 profile); found anywhere in a text, in groups of four or not, with a country of the IBAN
 registry, its length and a valid check sum. OCR reads a zero as the letter O (`DEO2 …`): in a
 text an IBAN whose check sum fails is taken with each O after its country as a zero if the
-check sum then fits (Tobi, 02.12.2026, `.knowledge/closed/iban-letter-o.md`); one typed by a
+check sum then fits (`.knowledge/closed/iban-letter-o.md`); one typed by a
 person is taken as typed."""
 
 import re

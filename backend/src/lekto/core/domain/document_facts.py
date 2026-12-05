@@ -1,4 +1,4 @@
-"""Facts as values of a document (`.knowledge/decisions/2026-10-25-facts.md`, issue #145): what a
+"""Facts as values of a document (`.knowledge/decisions/2026-10-25-facts.md`): what a
 document shows that marks something or points to something, numbers and references, each with its
 kind, its value (normalised, as Lekto compares it), where it stands, where it comes from and its
 role.
@@ -117,8 +117,8 @@ HOLDER_KINDS = frozenset(
 )
 """The kinds of facts that have a holder: a contact's as often as another's (an IBAN: whose
 account, a person's too; an e-mail domain: a parent company's, a payment service's,
-a portal's; a customer number in a booking of a bank statement: the payee's, #215). VAT IDs and
-creditor IDs had one until #215: no contact's identifiers any more, nothing needs it."""
+a portal's; a customer number in a booking of a bank statement: the payee's). VAT IDs and
+creditor IDs have none: they are no contact's identifiers, nothing needs it."""
 
 BOOKED_HOLDER_KINDS = frozenset({IdentifierKind.CUSTOMER_NUMBER})
 """The kinds with a holder only where they stand in bookings (`holders.booking_holder`):
@@ -126,7 +126,7 @@ without one they are the document's contact's, as before they had holders."""
 
 MODEL_HOLDER_KINDS = frozenset({IdentifierKind.IBAN})
 """The kinds whose holder the language model is asked for (`facts-3`); the others' the rule
-tells alone (Tobi, 28.10.2026)."""
+tells alone."""
 
 ROLES: Mapping[IdentifierKind, FactRole] = {
     IdentifierKind.IBAN: FactRole.CONTACT,
@@ -164,7 +164,7 @@ NUMBER_KINDS = frozenset(
 )
 """The kinds of the numbers the facts report lists as the document's: no contact's identifiers
 and no person's alone. Its own, a strand's, another document's it refers to (invoice number,
-file reference), and since #215 the numbers that only tell its contact or a contract (VAT ID,
+file reference), and the numbers that only tell its contact or a contract (VAT ID,
 IBAN, licence plate)."""
 
 

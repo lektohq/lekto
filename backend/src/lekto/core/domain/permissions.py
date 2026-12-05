@@ -9,7 +9,7 @@
   space and on the target, or the target is another user's personal space (handing it over).
 - Managing a space (rename, members, delete) is up to its editors; the members of a personal
   space are chosen by its user only.
-- Admins have every right and see everything (Tobi, 08.10.2026): they edit every document in
+- Admins have every right and see everything: they edit every document in
   every space and manage every space, and manage users and master data. Only admins do the
   latter.
 - A deactivated user has no rights at all, a deactivated admin included.

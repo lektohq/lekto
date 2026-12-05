@@ -14,7 +14,7 @@ from lekto.core.domain.vocabulary import DATE_MONTH_WORDS
 
 MAX_IDENTIFIER_VALUE = 200
 """Characters an identifier's value has at most, as written: at contacts and persons, as a
-fact, a reference, an open identifier, in REST and MCP alike (Tobi, 17.11.2026; RA-03)."""
+fact, a reference, an open identifier, in REST and MCP alike (RA-03)."""
 
 
 # `.knowledge/architecture/fact-roles.md`
@@ -23,19 +23,19 @@ class IdentifierKind(StrEnum):
 
     IBAN = "iban"
     VAT_ID = "vat_id"
-    CUSTOMER_NUMBER = "customer_number"  # until #145 also contract, policy, membership numbers
+    CUSTOMER_NUMBER = "customer_number"
     PERSONNEL_NUMBER = "personnel_number"  # an employee's number at the employer
     EMAIL_DOMAIN = "email_domain"  # of e-mail addresses and web addresses
     TAX_ID = "tax_id"  # the German tax ID of a person (steuerliche Identifikationsnummer)
     SOCIAL_SECURITY_NUMBER = "social_security_number"  # Renten-/Sozialversicherungsnummer
     HEALTH_INSURANCE_NUMBER = "health_insurance_number"  # Krankenversichertennummer
     EMAIL_ADDRESS = "email_address"  # a whole address, a person's
-    # Point to the contact (issue #145).
+    # Point to the contact (`.knowledge/architecture/fact-roles.md`).
     CREDITOR_ID = "creditor_id"  # SEPA Gläubiger-Identifikationsnummer
     COMMERCIAL_REGISTER = "commercial_register"  # Handelsregisternummer (HRB 12345)
     TAX_NUMBER = "tax_number"  # a company's Steuernummer
     # Point to what a series refers to: a contract, a policy, a meter.
-    CONTRACT_NUMBER = "contract_number"  # also policy, membership, loan numbers since #215
+    CONTRACT_NUMBER = "contract_number"  # also policy, membership, loan numbers
     METER_NUMBER = "meter_number"  # Zählernummer
     MANDATE_REFERENCE = "mandate_reference"  # SEPA Mandatsreferenz
     LICENSE_PLATE = "license_plate"  # Kfz-Kennzeichen
@@ -141,7 +141,7 @@ class IdentifierType:
     kind: ClassVar[IdentifierKind]
     for_contacts: ClassVar[bool] = False  # a contact's value may stand as it (seen by all)
     for_persons: ClassVar[bool] = False
-    # A contact carries it as an identifier, entered or learned; since #215 only the kinds that
+    # A contact carries it as an identifier, entered or learned; only the kinds that
     # tell more than the contact the language model and the classifier recognise anyway.
     at_contacts: ClassVar[bool] = False
     learned: ClassVar[bool] = False  # training learns it at a contact (an `at_contacts` kind)

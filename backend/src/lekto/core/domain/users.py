@@ -113,7 +113,7 @@ def display_name_of(value: str | None) -> str | None:
 
 
 class Settle(StrEnum):
-    """What becomes of a space that stops deleting its user (Tobi, 22.10.2026)."""
+    """What becomes of a space that stops deleting its user."""
 
     REMOVE = "remove"  # an empty space goes with the user
     MOVE_TO = "move_to"  # its documents move into another space, then it goes with the user

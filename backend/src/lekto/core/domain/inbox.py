@@ -1,5 +1,5 @@
-"""The inbox: what stands in whose inbox, under which tab, and how it left it (Tobi,
-17./18.10.2026; `.knowledge/architecture/inbox.md`).
+"""The inbox: what stands in whose inbox, under which tab, and how it left it
+(`.knowledge/architecture/inbox.md`).
 
 A document stands in the inbox of every editor of its space, and in the inbox of every user of
 an admin who includes all users (`all_users`); someone who only reads its space never has it
@@ -12,7 +12,7 @@ it; for `DONE_PERIOD` it is done, with how, when and by whom.
 `inbox_state` is the rule. The SQL adapter has it in its query language; the core and the
 in-memory adapter use this one.
 
-What is open stands in groups by what the person has to do (`InboxGroup`, Tobi, 30.11.2026;
+What is open stands in groups by what the person has to do (`InboxGroup`;
 `.knowledge/decisions/2026-11-30-inbox-by-question.md`): a yellow document under each question
 it leaves open (`questions`), so once per question; the others under their tab's group.
 """
@@ -107,7 +107,7 @@ def left_at(
     long ago: when they saw it since it became new, or, if it is new for no one, when a person
     confirmed it; None if it did not. A confirmation makes a document new for no one, so one
     that is new now was confirmed before it became new, and the viewer's seen is the latest.
-    Done is sorted by it, newest first (Tobi, 18.10.2026)."""
+    Done is sorted by it, newest first."""
     new_at = document.new_at
     if new_at is not None:
         return seen_at if seen_at is not None and seen_at >= new_at else None
@@ -126,9 +126,8 @@ def departure(
 ) -> Done | None:
     """How the green document left `viewer`'s inbox from `since` on (`left_at`), if it did:
     the viewer saw it since it became new (through the API token `seen_via`), or a person
-    confirmed it. A `silent` mark (a move set it for someone who knew the document, Tobi,
-    22.10.2026) keeps it from being new but is no seeing: it does not make the document
-    done."""
+    confirmed it. A `silent` mark (a move set it for someone who knew the document) keeps it from
+    being new but is no seeing: it does not make the document done."""
     at = left_at(document, None if silent else seen_at, confirmation)
     if document.lane is not Lane.GREEN or at is None or at < since:
         return None

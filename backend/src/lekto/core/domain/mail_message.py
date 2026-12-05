@@ -239,8 +239,7 @@ def _html_of(message: EmailMessage) -> str:
 def _embedded(piece: MailPart, html: str) -> bool:
     """Whether a part is shown inside the mail's text (`cid:` in its HTML): a logo, a picture of
     the signature. A part sent inline but shown nowhere by reference is an attachment, as Apple
-    Mail sends a PDF or a photo (Content-Disposition `inline` with a file name; Tobi,
-    06.11.2026)."""
+    Mail sends a PDF or a photo (Content-Disposition `inline` with a file name)."""
     return (
         piece.inline
         and piece.content_id is not None

@@ -7,7 +7,7 @@ A found identifier is matched with the contacts' (`identifiers.matches`): one th
 (entered or learned) is evidence for its contact, and for its topic if it points to one; a
 rejected one is known, but neither evidence nor unknown.
 
-Persons (Tobi, 21.10.2026): a user is found by their identifiers (hard evidence: one of their
+Persons: a user is found by their identifiers (hard evidence: one of their
 own, or a contact's customer, contract or personnel number that names them), their birth date
 (medium) and their display name or aliases (weak: an address block names everyone in a
 household). Only

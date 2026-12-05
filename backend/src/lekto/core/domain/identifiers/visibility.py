@@ -1,5 +1,5 @@
-"""Who sees a contact's identifier (issue #82, Tobi 24.10.2026: "wenn Datenschutz dann
-richtig")."""
+"""Who sees a contact's identifier
+(`.knowledge/decisions/2026-10-24-private-identifiers.md`)."""
 
 from collections.abc import Collection
 

@@ -271,8 +271,8 @@ def check_token_rights(rights: frozenset[TokenRight], *, admin: bool) -> frozens
 
 @dataclass(kw_only=True)
 class ApiToken:
-    """A personal API token with the rights it carries (Tobi, 19.11.2026,
-    `.knowledge/plans/token-rights.md`). The token itself is shown once, at creation."""
+    """A personal API token with the rights it carries (`.knowledge/plans/token-rights.md`). The
+    token itself is shown once, at creation."""
 
     id: ApiTokenId
     user_id: UserId
@@ -319,10 +319,10 @@ class ApiToken:
 
 @dataclass(frozen=True)
 class ViaToken:
-    """The API token a person acted through: kept with what records their decision (Tobi,
-    01.11.2026, `.knowledge/decisions/2026-11-01-mcp.md`, decision 11), so that a verdict through a
-    script or an assistant stays apart from one in the web UI. The name is a copy as it was then: it
-    stays readable once the token is renamed or revoked."""
+    """The API token a person acted through: kept with what records their decision
+    (`.knowledge/decisions/2026-11-01-mcp.md`, decision 11), so that a verdict through a script or
+    an assistant stays apart from one in the web UI. The name is a copy as it was then: it stays
+    readable once the token is renamed or revoked."""
 
     id: ApiTokenId
     name: str

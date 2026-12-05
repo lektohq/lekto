@@ -1,5 +1,5 @@
-"""Releases of Lekto and which of them is news to a running instance (Tobi, 19.11.2026,
-`.knowledge/closed/update-notifier-fas.md`).
+"""Releases of Lekto and which of them is news to a running instance
+(`.knowledge/closed/update-notifier-fas.md`).
 
 A version follows Semver (`0.16.0`, `1.2.0-beta.1`). It is a beta below 1.0 or with a
 pre-release, else stable, as the images' channels (`.github/scripts/image_tags.py`). A beta hears

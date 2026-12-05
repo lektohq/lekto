@@ -7,7 +7,7 @@ are there.
 
 Pages of other documents make a merge ("Trennblatt und Zusammenführen"): one of the documents is
 the target, the part that replaces it its next version (`VersionKind.MERGED`); the others are
-deleted, their versions go to the target. A merge needs that part (Tobi, 11.11.2026): without
+deleted, their versions go to the target. A merge needs that part: without
 it, every document would go, their originals with them.
 
 A page is picked from a source: `ORIGINAL`, the document's current original, an added file

@@ -1,7 +1,6 @@
 """Customer number: a contact's, which may name the user it belongs to (Erika's customer
-account); found after its label. Until #145 also the contract, policy and membership numbers,
-which the contract number holds now (#215); a contact's customer number still matches it
-(`identifier.matches`)."""
+account); found after its label. The contract number holds the contract, policy and
+membership numbers; a contact's customer number still matches it (`identifier.matches`)."""
 
 import re
 from collections.abc import Iterator

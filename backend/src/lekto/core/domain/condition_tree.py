@@ -1,4 +1,4 @@
-"""The tree of conditions every kind of rule has (Tobi, 05.11.2026: one model for all rules).
+"""The tree of conditions every kind of rule has (one model for all rules).
 
 A group holds `all` (and) or `any` (or) of its items, each a condition or a group again; `not`
 turns its result around. What a condition is and how it holds is the kind's own: a document

@@ -1,5 +1,5 @@
-"""What a caller may do: the rights an API token carries, and who acts with which rights (Tobi,
-19.11.2026, `.knowledge/plans/token-rights.md`).
+"""What a caller may do: the rights an API token carries, and who acts with which rights
+(`.knowledge/plans/token-rights.md`).
 
 A right of an area (`documents:read`, `rules:write`, …) opens the operations of that area; the
 inbound adapters check it per operation. An admin right (`admin:…`) opens part of what an admin

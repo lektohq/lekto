@@ -22,7 +22,7 @@ tightened without a revision, a row written by hand) comes paused with the reaso
 `MAIL_RULE_UNREADABLE` and without its conditions and steps, so that the mailbox's other rules
 still fetch; it takes a change only with both anew (`change`). Whoever tightens a limit here
 (a keyword's length, a colour, an operator of a field) still brings a revision that turns the
-stored rows into what the limit allows, as revisions 0062 and 0064 did (Tobi, 05.11.2026).
+stored rows into what the limit allows, as revisions 0062 and 0064 did.
 """
 
 from dataclasses import dataclass

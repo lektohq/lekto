@@ -1,5 +1,5 @@
 """Series and the documents expected next (`.knowledge/decisions/2026-10-25-relations.md`, decisions
-10 to 12; issue #145 PR 12): documents of one contact and type, and of one contract or customer
+10 to 12): documents of one contact and type, and of one contract or customer
 number where they show one, that come at a steady interval. Derived, never stored.
 
 A series has at least three documents with a document date. The interval is the median of the
@@ -44,7 +44,7 @@ SOON = timedelta(days=30)
 class Cadence(StrEnum):
     WEEKLY = "weekly"
     MONTHLY = "monthly"
-    BIMONTHLY = "bimonthly"  # every two months (Tobi, 13.11.2026)
+    BIMONTHLY = "bimonthly"  # every two months
     QUARTERLY = "quarterly"
     HALF_YEARLY = "half_yearly"
     YEARLY = "yearly"
