@@ -17,7 +17,7 @@ the fields over from it and asks for none it lacks), and what is green then is a
 document all green is filed). The run begins with a `judge` entry
 (`pipeline.REJUDGE`, `rejudged`) and carries on the run before it as a confirmation does: the
 steps of the rules keep the answers their tasks brought, so whoever operates a webhook answers
-each question once (provisional, 03.12.2026, as `.knowledge/closed/rule-asks-twice.md`). Left
+each question once (provisional, as `.knowledge/closed/rule-asks-twice.md`). Left
 alone: a document whose metadata a person set or confirmed (`Document.confirmed_at`), one being
 processed, and the one the contact or type was made from, or the identifier given from
 (`spared`: the person reviewing it decides it)."""

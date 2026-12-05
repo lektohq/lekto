@@ -14,8 +14,7 @@ PUSH_JOB = "push.send"
 """A notification for one person and one kind, sent `PUSH_DELAY` after what caused it."""
 
 PUSH_DELAY = timedelta(seconds=60)
-"""The quiet before a notification: what comes meanwhile goes into the same one (Tobi,
-06.11.2026)."""
+"""The quiet before a notification: what comes meanwhile goes into the same one."""
 
 
 def push_payload(user: UserId, kind: PushKind, params: JsonObject | None) -> JsonObject:

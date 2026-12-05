@@ -1,5 +1,5 @@
 """Who sees a contact's identifiers and whose they are, for the services of master data and of
-profiles (issue #82, `identifiers.seen_by`): admins see all of them; anyone else what is
+profiles (`identifiers.seen_by`): admins see all of them; anyone else what is
 everyone's, their own numbers and what was learned in their spaces. A conflict names another
 contact, or tells that a value is a person's, only to whoever sees that; others learn that the
 value is taken, not whose. And who knows a value, to learn it from its reference (`knows`)."""

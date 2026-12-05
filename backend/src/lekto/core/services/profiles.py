@@ -10,12 +10,12 @@ that stands in a social security number): one a contact entered by hand is a con
 learned one gives way (a person's own number was learned by mistake, as an employer's from the
 pay slips that all carry it).
 
-A user's numbers at contacts (a customer, contract or personnel number that names them, issue
-#82) are private like the profile and kept with it (`UserProfile.numbers`): the user enters
+A user's numbers at contacts (a customer, contract or personnel number that names them) are
+private like the profile and kept with it (`UserProfile.numbers`): the user enters
 them, takes over or declines those training found for them (`ProfileChanges.numbers`,
 `declined_numbers`); they are stored at their contacts (`Contact.set_numbers_of`). One that
 counts for its contact now judges again what waits and shows it (`_rejudge`, as one entered at
-the contact; provisional, 03.12.2026).
+the contact; provisional).
 """
 
 import logging
@@ -94,8 +94,7 @@ class ProfileChanges:
     @property
     def private(self) -> bool:
         """Whether it changes more than the display name, the e-mail address and the aliases:
-        what an admin's API token may not (Tobi, 02.12.2026,
-        `.knowledge/closed/profile-with-token.md`)."""
+        what an admin's API token may not (`.knowledge/closed/profile-with-token.md`)."""
         return not (
             isinstance(self.birth_date, Unset)
             and isinstance(self.identifiers, Unset)

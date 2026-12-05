@@ -1,6 +1,5 @@
-"""A person's decisions about the facts of a document (`.knowledge/decisions/2026-10-25-facts.md`,
-issue
-#145 PR 6): adding one the sources did not find, correcting the value or the role of one, rejecting
+"""A person's decisions about the facts of a document (`.knowledge/decisions/2026-10-25-facts.md`):
+adding one the sources did not find, correcting the value or the role of one, rejecting
 one (it is no fact of the document), and withdrawing a decision. Editors of the document's space and
 admins decide; the kinds that are a person's alone (tax ID, social security number, ...;
 `person_only`) only admins. A decision outlasts the runs of the facts signal
@@ -12,7 +11,7 @@ index takes it in. The person's first decision about the facts of a document is 
 they missed one. An admin who corrects a contact's kind of fact may correct it at the document's
 contact too (`at_contact`): the old value is rejected there (training does not learn it again),
 the new one takes its place: entered by hand, or, where the old one was learned, learned with
-the same spaces and user (who saw the old one sees the new one, #82); as a person's choice it
+the same spaces and user (who saw the old one sees the new one); as a person's choice it
 takes the value from another contact that only learned or rejected it."""
 
 import asyncio
@@ -267,7 +266,7 @@ async def _at_contact(
     rejected_.append(Identifier(old.kind, old.value, IdentifierSource.REJECTED))
     contact.set_identifiers(manual, rejected_)
     if keep_private and before is not None:
-        # One learned keeps who sees it (#82: the spaces it was learned in, its user).
+        # One learned keeps who sees it (the spaces it was learned in, its user).
         learned = [
             item
             for item in contact.identifiers

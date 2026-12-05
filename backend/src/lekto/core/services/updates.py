@@ -1,4 +1,4 @@
-"""Whether a newer Lekto is out (Tobi, 19.11.2026, `.knowledge/closed/update-notifier-fas.md`).
+"""Whether a newer Lekto is out (`.knowledge/closed/update-notifier-fas.md`).
 
 The worker asks the release feed shortly after it starts and then every `interval` (an hour),
 and keeps in the row of the instance when it asked and the newest release that was news to the

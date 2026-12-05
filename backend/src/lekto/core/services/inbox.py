@@ -607,8 +607,7 @@ async def arrived(
     new for the editors there who could not read it before. The members of `source` keep
     their state (whoever had nothing new in it is marked as having seen it now, moving is no
     seeing); `by`, who moved it from outside the space (an admin), has seen it. These marks
-    are silent: the document does not stand under done for anyone who did not look at it
-    (Tobi, 22.10.2026)."""
+    are silent: the document does not stand under done for anyone who did not look at it."""
     if document.lane is not Lane.GREEN:
         return
     unseen = {
@@ -650,7 +649,7 @@ async def _position(
     """Where a page of the inbox ended: by the last document's id, and under done when it left
     the viewer's inbox (`domain.inbox.left_at`), looked up as `GET /documents` looks up a sort
     value: within the viewer's reach (`everyone`: all documents), one they may not read counts
-    as gone, so that a cursor tells nothing about others' documents (#74; SB-04)."""
+    as gone, so that a cursor tells nothing about others' documents (SB-04)."""
     if after is None:
         return None
     if tab is not InboxTab.DONE:

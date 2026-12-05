@@ -60,8 +60,8 @@ class OcrNode:
     The words read, with their confidence and box, are kept beside the archive (`reading_key`,
     gone when no page was recognised), for the same nodes.
 
-    Tesseract reads first. The vision language model then reads in its place (`_why`, Tobi,
-    04.12.2026, `.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`):
+    Tesseract reads first. The vision language model then reads in its place (`_why`,
+    `.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`):
 
     - every page, text of its own or not, in a run a person asked for it
       (`Processing.vision`); without a model configured the node fails, and so it does when
@@ -358,7 +358,7 @@ def _no_text(read: OcrResult) -> bool:
     """Whether Tesseract recognised every page and found no letter or digit on any (the parse
     node would fail the document for it, `NO_TEXT_REASON`); without its words, no word.
 
-    Of the whole document, not of a page (Tobi, 04.12.2026): a single page without a word
+    Of the whole document, not of a page: a single page without a word
     beside pages read well looks to Tesseract as a blank back side does, and a scan of both
     sides would send all its pages to the model for one. Such a page stays without text; a
     person may have the model read the document."""

@@ -284,14 +284,13 @@ class UserService:
         id: UserId,
         settle: Mapping[SpaceId, Settlement] | None = None,
     ) -> None:
-        """Admins only. A space that would stop it needs a decision in `settle` (Tobi,
-        22.10.2026; `removal` lists them, UserDeletionBlockedError names those left open): the
-        user's personal space while it holds documents moves them into another space
-        (`move_to`); a shared space the user alone edits goes with the user if it is empty
-        (`remove`), moves its documents (`move_to`) and goes, or gets another editor
-        (`editor`) and stays. Documents move as an admin moves them by hand, signed in with a
-        session: an API token deletes no user (REST). All at once: nothing happens if one
-        fails.
+        """Admins only. A space that would stop it needs a decision in `settle` (`removal` lists
+        them, UserDeletionBlockedError names those left open): the user's personal space while it
+        holds documents moves them into another space (`move_to`); a shared space the user alone
+        edits goes with the user if it is empty (`remove`), moves its documents (`move_to`) and
+        goes, or gets another editor (`editor`) and stays. Documents move as an admin moves them by
+        hand, signed in with a session: an API token deletes no user (REST). All at once: nothing
+        happens if one fails.
 
         Removes the personal space with its rules, the user's memberships of other spaces,
         their webhooks, lenses and applications of rules, all their sign-in data and what they

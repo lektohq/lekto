@@ -900,7 +900,7 @@ class ProcessingFacts(Protocol):
 
     async def first_run(self, document: DocumentId) -> FirstRun | None:
         """The document's first run, for tests and diagnosis: the services read the counts
-        (Tobi, 19.11.2026; SQ-03)."""
+        (SQ-03)."""
         ...
 
     async def verdicts(self, document: DocumentId) -> list[FieldVerdict]:

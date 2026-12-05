@@ -1,9 +1,9 @@
 """Applying a rule to existing documents, on request: a preview, then a background job.
 
 - Who, on what: a space rule by the editors of its space or an admin, on the documents in its
-  space; a global rule by anyone, on the documents they may edit (an admin: every document,
-  Tobi, 08.10.2026). Documents the caller may not edit appear neither one by one nor as a
-  count; documents in processing are left out.
+  space; a global rule by anyone, on the documents they may edit (an admin: every document).
+  Documents the caller may not edit appear neither one by one nor as a count; documents in
+  processing are left out.
 - The preview evaluates the rule's current version on each document (its state, not a change)
   and lists the documents it would change, with conflicts: a field that has another value. It
   plays the rule as applying does, with the chain of the spaces it files the document into
@@ -191,7 +191,7 @@ class ApplyPreview:
 MAX_APPLY_DOCUMENTS = 100_000
 """Documents one retroactive application of a rule names at most: the upper bound of
 `LEKTO_RULES_APPLY_MAX_DOCUMENTS`, which the service takes as its own (`max_documents`). A
-request of `LEKTO_REQUEST_MAX_SIZE` (1 MiB) holds about 26,000 ids (Tobi, 17.11.2026; RB-09)."""
+request of `LEKTO_REQUEST_MAX_SIZE` (1 MiB) holds about 26,000 ids (RB-09)."""
 
 
 class RuleApplicationService:
@@ -694,7 +694,7 @@ async def _applicable_rule(uow: UnitOfWork, user: User, id: RuleId) -> Rule:
 
 
 def _not_asking(definition: RuleDefinition) -> None:
-    """A rule whose steps ask a webhook runs on arrival only (Tobi, 25.10.2026):
+    """A rule whose steps ask a webhook runs on arrival only:
     InvalidTransitionError."""
     if definition.asks:
         raise InvalidTransitionError(because(ReasonCode.RULE_ASKS_ON_ARRIVAL, rule=definition.name))

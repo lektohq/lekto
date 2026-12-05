@@ -28,7 +28,7 @@ from lekto.core.services.classifier import ClassifierService, HeldOut
 log = logging.getLogger(__name__)
 
 TARGET = 0.98
-"""The share of named values that must be right (Tobi, 03.12.2026)."""
+"""The share of named values that must be right."""
 
 CLASSIFIER_STEPS = tuple(round(0.5 + step * 0.05, 2) for step in range(10))
 """The classifier thresholds measured: 0.50 to 0.95."""

@@ -119,7 +119,7 @@ class LoginFailureRepository(Protocol):
 
     async def find(self, key: str) -> LoginFailures | None:
         """The counts under `key`, for tests and diagnosis: no service reads them, they count
-        through `reserve` and `release` alone (PM-13, Tobi 17.11.2026)."""
+        through `reserve` and `release` alone (PM-13)."""
         ...
 
     async def reserve(self, key: str, rule: ThrottleRule, now: datetime) -> timedelta | None:

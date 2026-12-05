@@ -3,14 +3,14 @@
 Who may do what:
 
 - A space rule belongs to its space: its editors read and change it. Admins read and change
-  every rule (Tobi, 08.10.2026). Whoever saves a rule may let it file only into spaces they
+  every rule. Whoever saves a rule may let it file only into spaces they
   may file into, or hand documents over into another user's personal space; that is checked
   for the author of the current version whenever the rule runs. Users who do not edit a space
   do not learn that its rules exist (NotFoundError).
 - Global rules are read by everyone and changed by admins only; they may do everything.
-- A change may move a rule into another space or between a space and global (Tobi,
-  22.10.2026): whoever moves it changes it where it is and edits where it goes (global:
-  admins). The new version names the space, so the history shows the move.
+- A change may move a rule into another space or between a space and global: whoever moves it
+  changes it where it is and edits where it goes (global: admins). The new version names the space,
+  so the history shows the move.
 """
 
 from collections.abc import Iterable, Mapping
@@ -86,9 +86,9 @@ from lekto.core.services.objects import load_codes
 
 MAX_SPACE_RULES = 200
 """Rules a space (personal or shared) holds at most: each active one is checked on every
-document of the space, by the one worker of all (Tobi, 02.12.2026,
-`.knowledge/closed/rules-per-user-limit.md`). Global rules have no bound: only admins make them,
-and the title rules of the document types are among them."""
+document of the space, by the one worker of all (`.knowledge/closed/rules-per-user-limit.md`).
+Global rules have no bound: only admins make them, and the title rules of the document types are
+among them."""
 
 
 @dataclass(frozen=True)
@@ -325,7 +325,7 @@ class RuleService:
         space: SpaceId | None = None,
         enabled: bool | None = None,
     ) -> Rule:
-        """A new version. With `scope` the rule moves (Tobi, 22.10.2026): into the space
+        """A new version. With `scope` the rule moves: into the space
         `space`, which the caller edits (None: the caller's personal space), or, by an admin,
         to global; whoever moves it may change it where it is, too. Without `scope` it stays
         where it is. `enabled`: switched on or off with it, in the same transaction (None: as

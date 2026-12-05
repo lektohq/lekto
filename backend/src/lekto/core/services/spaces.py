@@ -27,9 +27,9 @@ class SpaceService:
     async def list_spaces(self, actor: Actor, all_users: bool = False) -> list[Space]:
         """The spaces the user is a member of, admins too; with `all_users` (admins only)
         every space. An admin's rights reach every space either way; the list follows the
-        reach the admin chose, as the lists of documents, inboxes and rules do (Tobi,
-        22.10.2026). By how they read (`space_label`: a personal space by its person's name),
-        as every list sorts names (`sort_key`), for REST and MCP alike."""
+        reach the admin chose, as the lists of documents, inboxes and rules do. By how they read
+        (`space_label`: a personal space by its person's name), as every list sorts names
+        (`sort_key`), for REST and MCP alike."""
         async with self._uow() as uow:
             await load_lister(uow, actor, all_users, Action.LIST_ALL_SPACES)
             if all_users:

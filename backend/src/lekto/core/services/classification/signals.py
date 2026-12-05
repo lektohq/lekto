@@ -637,7 +637,8 @@ def _identifier_key(item: JsonValue) -> tuple[IdentifierKind, str] | None:
 
 def model_facts(entries: Mapping[Node, NodeRun]) -> list[ReadFact] | None:
     """The facts with their role the language model read (`facts-1`), unchecked; None if it
-    read none (no model, a webhook, an answer from before #145, or the call went wrong)."""
+    read none (no model, a webhook, an answer from before facts were asked for, or the call went
+    wrong)."""
     entry = entries.get(Node.SIGNAL_LLM)
     if entry is None:
         return None

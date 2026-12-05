@@ -1,6 +1,6 @@
 """Setting up the mailboxes Lekto fetches from (`.knowledge/decisions/2026-11-04-mail.md`).
 
-Only admins see and change mailboxes (Tobi, 04.11.2026: System, Eingangskanäle, Mail). The
+Only admins see and change mailboxes (System, Intake channels, Mail). The
 password is encrypted at once, bound to the mailbox, and never shown again; a change without a
 password keeps the stored one. Testing a connection signs in with what the form holds (for a
 mailbox being changed, the stored password unless a new one is given) and lists the folders, so

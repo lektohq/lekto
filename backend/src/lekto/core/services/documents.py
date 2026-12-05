@@ -375,7 +375,7 @@ async def _position(
 ) -> DocumentPosition | None:
     """Where a page ended: by the last document's id, and its value of the sort key. That
     document is looked up within the caller's reach (`everyone`: all documents): one they may
-    not read counts as gone, so that a cursor tells nothing about others' documents (#74)."""
+    not read counts as gone, so that a cursor tells nothing about others' documents."""
     if after is None:
         return None
     if order.key is SortKey.ARRIVAL:
@@ -1204,7 +1204,7 @@ class DocumentService:
         if not isinstance(changes.tag_ids, Unset) and len(changes.tag_ids) > MAX_TAGS:
             raise ValidationError(because(ReasonCode.INPUT_TOO_MANY, max=MAX_TAGS))
         # When the document came in is no metadata the rules decide on: changed alone, they
-        # do not run (Tobi, 21.10.2026).
+        # do not run.
         rules = None if changes.only_receipt else self._rules
         prepared = Prepared()
         if rules is not None:

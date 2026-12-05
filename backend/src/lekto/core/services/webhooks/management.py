@@ -1,7 +1,7 @@
 """Creating, changing and deleting webhooks, and reading their delivery log.
 
 Who may do what: a webhook belongs to its owner, who changes and deletes it, renews or removes
-its secret and tests it. Admins may do all of that to every webhook (Tobi, 08.10.2026); a secret
+its secret and tests it. Admins may do all of that to every webhook; a secret
 they renew is shown to them, once. The secret is never shown again, nor are the values of the
 webhook's own headers (their names are). Other users do not learn that someone else's webhook
 exists (NotFoundError).

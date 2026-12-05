@@ -128,7 +128,7 @@ IMAGES_RULE = """\
 Images of the document's first pages follow its text. Use them for what the text does not \
 show, such as a sender only its logo names or a box that is ticked. Evidence and labels are \
 copied from the text alone: a value only an image shows has evidence null."""
-"""What the system prompt says of page images (`LEKTO_LLM_PAGE_IMAGES`; Tobi, 04.12.2026,
+"""What the system prompt says of page images (`LEKTO_LLM_PAGE_IMAGES`,
 `.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`): a value only an image shows
 helps, but has no quote, so it makes nothing green alone."""
 
