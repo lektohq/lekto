@@ -1,16 +1,18 @@
 """The documentation in `docs/` against what it names: bold text is a label of the web UI, every
 link to a page finds one, every redirect leads to one, every command of `lekto`, every event of
-the webhooks and every step of the processing has its row
+the webhooks, every step of the processing and every action of the rules has its row
 (`.knowledge/process/one-home-per-knowledge.md`)."""
 
 import json
 import re
 import subprocess
 from pathlib import Path
+from typing import get_args
 
 from lekto.composition.__main__ import HELP
 from lekto.core.domain.events import DOCUMENT_EVENT_TYPES
 from lekto.core.domain.pipeline import Node
+from lekto.core.domain.rules import Action
 
 ROOT = Path(__file__).resolve().parents[3]
 DOCS = ROOT / "docs"
@@ -39,6 +41,7 @@ COMMANDS = DOCS / "run" / "commands.md"
 DEVELOPER_COMMANDS = {"api", "worker", "evaluate", "evaluate-search"}
 WEBHOOKS = DOCS / "connect" / "webhooks.md"
 PROCESSING = DOCS / "use" / "processing.md"
+RULES = DOCS / "use" / "rules.md"
 
 
 def _prose(text: str) -> str:
@@ -166,3 +169,12 @@ def test_every_step_of_the_processing_has_its_row() -> None:
         re.findall(r"^\| \*\*[^*]+\*\* \| `([a-z_]+)` \|", PROCESSING.read_text(), re.MULTILINE)
     )
     assert rows == {node.value for node in Node}
+
+
+def test_every_action_of_the_rules_has_its_row() -> None:
+    """Every action a rule's step can take has a row on `docs/use/rules.md`, with its name in the
+    web UI and its key, and the page names no action that is gone."""
+    rows = set(re.findall(r"^\| \*\*[^*]+\*\* \| `([a-z_]+)` \|", RULES.read_text(), re.MULTILINE))
+    assert rows == {
+        kind.__dataclass_fields__["type"].default for kind in get_args(Action.__value__)
+    }

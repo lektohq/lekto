@@ -46,6 +46,12 @@ nav = [
     { "How a document is processed" = "use/processing.md" },
     { "How Lekto decides" = "use/deciding.md" },
     { "Inbox" = "use/inbox.md" },
+    { "Contacts, types, fields, tags and topics" = "use/master-data.md" },
+    { "Relations and expected documents" = "use/relations.md" },
+    { "Rules" = "use/rules.md" },
+    { "Search" = "use/search.md" },
+    { "Notifications" = "use/notifications.md" },
+    { "The system page" = "use/system.md" },
     { "Shortcut" = "use/shortcut.md" },
   ] },
   { "Connect" = [
