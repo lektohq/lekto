@@ -4,15 +4,9 @@ This document is binding for the web UI. Every page, component and text in `web/
 `web/README.md` links it. The notes in `.knowledge/architecture/` describe what the views do. This document says how
 they look and how they are used. Where the two seem to disagree on looks, this document wins.
 
-**Changing a rule:** first a decision (Tobi), then a change of this document, then the code, in
+**Changing a rule:** first a decision, then a change of this document, then the code, in
 that order. A change that needs something this document does not cover adds it here in the same
 pull request. "The component was already like that" is not a reason to keep a deviation.
-
-**Origin:** the design direction "Papier" (08.10.2026), smoothed after the review of 26.10.2026
-(issue #167). That issue revised the earlier decisions on tab looks, chip shapes, the round "+",
-the document card, the inbox mark, the navigation breakpoint, "Sichern", footer order, phone
-editors, list rows, page widths, checkboxes, date fields, "enabled" wording and the form of
-address.
 
 ## Principles
 
@@ -63,7 +57,7 @@ A new token needs a value for both modes and that contrast.
 | `mark-edge`, `mark-light`                                                 | The edge of a mark on a page image (`.mark-glass`)                                                                                   |
 
 **Charts** (`chart-*`): a mark stands at least 3:1 on the card, except the yellow `chart-2`, which
-keeps the lane's light tone (Tobi, 24.11.2026); the band of a 90th percentile (`chart-5`) about
+keeps the lane's light tone; the band of a 90th percentile (`chart-5`) about
 2:1 on its track and apart from the median. Stacked parts are kept apart by a gap or a line of the
 card. Every value a chart shows also stands as text.
 
@@ -105,7 +99,7 @@ The scale is defined in `@theme`. Use these steps only:
 - **Headings in order:** one `<h1>` per page (`PageHeader`), then `<h2>`, then `<h3>`. Do not
   skip a level for the sake of looks: `SectionTitle` and `Card.Title` take a `level` apart from
   their size.
-- **Icons** (Lucide) take the steps of their place (Tobi, 23.11.2026): `size-3` and `size-3.5`
+- **Icons** (Lucide) take the steps of their place: `size-3` and `size-3.5`
   in chips and beside `text-xs`, `size-4` beside text and in buttons, `size-4.5` in the menu and
   beside a section's words, `size-5` on their own (an icon button's, a lane's mark); never a
   pixel size of their own. A stroke is Lucide's 2, or 2.2 where an icon stands for a state beside
@@ -127,10 +121,10 @@ The scale is defined in `@theme`. Use these steps only:
 | Small marks inside a component (code thumb, bar segment) | `rounded-md` / `rounded-sm` | `--radius-md` / `--radius-sm` |
 | The checkbox, swatches of a legend                       | `rounded-xs`                | `--radius-xs`                 |
 
-`rounded-lg` is the radius of what is small and stands in a row or a grid of its kind (Tobi,
-21.11.2026): a small button (`sm`), a row of a menu, a picker or a list, a small tile (a colour,
-a file, a page of the stream), a day of the calendar; and the surface
-such rows stand on: a menu, a popover, a tooltip, the list of a `Select`.
+`rounded-lg` is the radius of what is small and stands in a row or a grid of its kind: a small
+button (`sm`), a row of a menu, a picker or a list, a small tile (a colour, a file, a page of the
+stream), a day of the calendar; and the surface such rows stand on: a menu, a popover, a tooltip,
+the list of a `Select`.
 
 All radii come from `--radius`. `rounded-3xl`, `rounded-4xl` and arbitrary radii are not used, nor
 any step without a row above (`design-system.test.ts`).
@@ -140,7 +134,7 @@ borders mean "empty" or "add": `EmptyNote` and the dashed "+ …" chip.
 
 **Shadows:** cards have none. Popovers, menus and dialogs use the component's shadow. Marks on a
 page image use `.mark-glass`; a pinned page of the viewer uses `shadow-pinned`. Three more, each
-for what it sets apart (Tobi, 09.11.2026): the chosen option's pill of `Segmented` and the paper
+for what it sets apart: the chosen option's pill of `Segmented` and the paper
 of the viewer's pages and of a page tile (`PageTile`) `shadow-sm`, "Nach oben" (`ToTop`), which floats over the content,
 `shadow-lg`. No other shadows; a hover shows a border, not a shadow.
 
@@ -149,8 +143,8 @@ of the viewer's pages and of a page tile (`PageTile`) `shadow-sm`, "Nach oben" (
 ## Spacing and layout
 
 - **Page:** `flex flex-col gap-6` from the header down, on every width. The document page is the
-  one exception: it keeps `gap-4`, since it fills the window and its panes need the height
-  (Tobi, 09.11.2026). Sections inside a page use `gap-3` between their title and content.
+  one exception: it keeps `gap-4`, since it fills the window and its panes need the height.
+  Sections inside a page use `gap-3` between their title and content.
 - **Card padding:** `Card` sizes only: `row` = `p-4` (an item of a list), `sm` = `p-3.5` (dense
   panels: facts, relations), `md` = `p-5` (default), `lg` = `px-5 py-4`, `sm:px-6` (the sections
   of the system page), `flush` (the card's rows or parts pad themselves). Hand-built paddings
@@ -168,8 +162,7 @@ of the viewer's pages and of a page tile (`PageTile`) `shadow-sm`, "Nach oben" (
   (lane). A long word breaks with a hyphen; one that cannot (a file name) breaks anywhere. A
   search counts what its words find: with the meaning, which ranks every document, the rest are
   "ähnliche nach Bedeutung", never part of the number ("Treffer: etwa 15, dazu ähnliche nach
-  Bedeutung"; nothing for the words: "Keine Treffer für die Wörter, ähnliche nach Bedeutung";
-  Tobi, 04.11.2026).
+  Bedeutung"; nothing for the words: "Keine Treffer für die Wörter, ähnliche nach Bedeutung").
 - **Subtitle** (optional): one line in `text-sm text-muted-foreground` under the title.
 - **Actions**: right of the title, at its height. The primary action of the page is last
   (rightmost). On the phone, a page action may become an icon button. It keeps its label as
@@ -218,7 +211,7 @@ phone the page scrolls.
 ## Logo and owl
 
 The owl stands for Lekto: it reads like a lector, searches with the magnifier and keeps the
-overview (Tobi, 06.11.2026).
+overview.
 
 - **Logo** (`Logo`): the owl's head, a tile in the brand colour with feather ears; one eye is the
   magnifier, the other reads (its pupil looks down to the right); a small beak below. The wordmark
@@ -249,7 +242,7 @@ building something, look here and in `/dev/components`.
 
 What cannot be used now (`disabled`, also as `data-disabled`, `has-disabled` and the like) is
 greyed with one strength everywhere, half (`opacity-50`): a button, a field, a segment, a chip, a
-day of the calendar, a bar of a period (Tobi, 04.12.2026). It is greyed once: where a frame
+day of the calendar, a bar of a period. It is greyed once: where a frame
 greys what it holds as a whole (a `Choice` with its text, a `ChoiceCard`), the box in it does not
 grey again (`disabled:opacity-100` takes its own greying back), never half of half.
 
@@ -283,13 +276,13 @@ markieren") is `sm`.
 
 **Icon buttons:** `IconButton` only. It takes a `label` (its tooltip and `aria-label`), a variant
 and a size (`default` 40 px, `sm` 32 px), optionally a shorter `hint` as tooltip. Spread a menu
-trigger's props on it to open a menu. Icon buttons are rectangles like every button. There is
-no round "+". The account's avatar in the header is no icon button: round as every avatar, its
-initial on `primary`, its name as a `ui/tooltip` (Tobi, 09.11.2026). Plain `<button>`s are allowed only for whole-row targets and chips, never as
-look-alikes of `Button`.
+trigger's props on it to open a menu. Icon buttons are rectangles like every button. There is no
+round "+". The account's avatar in the header is no icon button: round as every avatar, its initial
+on `primary`, its name as a `ui/tooltip`. Plain `<button>`s are allowed only for whole-row targets
+and chips, never as look-alikes of `Button`.
 
 **Menus:** several actions of one object go into a menu: "…" for the rest, "Herunterladen" for
-formats, the sort as `SortMenu`. A menu opens at its trigger, on the phone too (Tobi, 11.11.2026):
+formats, the sort as `SortMenu`. A menu opens at its trigger, on the phone too:
 there it is as wide as the page, 16 px from both edges, with rows of 48 px, `text-base` and
 icons of 20 px (`ui/dropdown-menu` draws it so; no menu sizes itself). An open menu has no
 focus outline of its own; the row the keyboard is on shows it. A destructive action ("Löschen")
@@ -308,54 +301,54 @@ divider.
   [Help](#help-and-tooltips)). Every field has a label.
   The info button (`InfoHint`) reaches over the label's line without making it higher: a label
   with help is as high as one without, so fields side by side start on one line.
-- **A line under a field** (`Field.Description`, Tobi, 03.11.2026): only a short fact one needs
+- **A line under a field** (`Field.Description`): only a short fact one needs
   while filling it in: a range, a format, what empty means, a limit ("1 bis 64.", "Leer heißt:
   läuft nicht ab."), or the values that go with it ("Für alle Typen: …"). One line, at most 60
   characters of its own text (values aside), always a message. Whatever explains goes into the
   `HintLabel`; a field may have both. `design-system.test.ts` enforces it.
-- **A switch row** (`SwitchRow`): the label with its `InfoHint`, under it one short line that
-  says what the switch does (a message of at most 60 characters, as the line under a field), the
-  `Switch` at the end of the row. Every switch of a setting in a dialog or form is one (Tobi,
-  30.11.2026): "Nur von Hand" in the field dialog and the tag dialog, "Am Dokument zeigen" and
-  "Abgeschlossen" in the tag dialog, "Alle Ereignisse" and "Anfragen signieren" of a webhook.
-  `design-system.test.ts` allows a described switch only in it, and keeps its line short.
+- **A switch row** (`SwitchRow`): the label with its `InfoHint`, under it one short line that says
+  what the switch does (a message of at most 60 characters, as the line under a field), the `Switch`
+  at the end of the row. Every switch of a setting in a dialog or form is one: "Nur von Hand" in the
+  field dialog and the tag dialog, "Am Dokument zeigen" and "Abgeschlossen" in the tag dialog, "Alle
+  Ereignisse" and "Anfragen signieren" of a webhook. `design-system.test.ts` allows a described
+  switch only in it, and keeps its line short.
 - **Errors:** `Field.Error` under the field, tied to it with `aria-describedby`.
 - **`Select`**: a short, fixed list. On desktop a list in the style of the other pickers, on the
   phone the system's native picker.
-- **`SearchSelect`** (one of many by searching: contact, document type), looking like a
-  `Select`, wherever one is chosen: a document, many documents, a mailbox's and a mail rule's type
-  of the mail text, a rule's action and the value of its condition (Tobi, 05.11.2026); the
-  contact of a user's identifier and the other contact an identifier of the facts goes to (Tobi,
-  30.11.2026). A contact is never chosen from a `Select`; `design-system.test.ts` enforces it.
-  Without `noneLabel` where a value must be chosen (a rule's contact or type). A `PickerShell`: a popover on desktop; on the phone a sheet from the bottom named by
-  its `title` ("Kontakt wählen"), with a close button and rows of 48 px; a choice closes it
-  (Tobi, 28.10.2026). Admins can create from the search (`CreateOffer`).
+- **`SearchSelect`** (one of many by searching: contact, document type), looking like a `Select`,
+  wherever one is chosen: a document, many documents, a mailbox's and a mail rule's type of the mail
+  text, a rule's action and the value of its condition; the contact of a user's identifier and the
+  other contact an identifier of the facts goes to. A contact is never chosen from a `Select`;
+  `design-system.test.ts` enforces it. Without `noneLabel` where a value must be chosen (a rule's
+  contact or type). A `PickerShell`: a popover on desktop; on the phone a sheet from the bottom
+  named by its `title` ("Kontakt wählen"), with a close button and rows of 48 px; a choice closes
+  it. Admins can create from the search (`CreateOffer`).
 - **`SearchField`**: every search input, in pickers, lists and pages alike; no other `type="search"`.
   The header search and the document search are `SearchField`s inside a form, with their end (the
   key `/` as a `KeyHint`, the × that clears) in the snippet `end`. As high as every field
   (`FIELD_HEIGHT`, also in the header, which stays 64 px); `size="sm"` (36 px) only in the narrow
-  filter panel (Tobi, 09.11.2026). The buttons beside it keep their 40 px and stand centred, as
+  filter panel. The buttons beside it keep their 40 px and stand centred, as
   beside every field.
 - **Dates:** `DateInput` (the bits-ui date picker: day, month and year to type, a calendar
   beside them), in the UI language; its value is the API's day (`2026-10-26`). With
   `granularity="minute"` hour and minute follow, in the UI language too, and its value is the
-  local date and time (`2026-10-26T14:30`): when a document came in (Tobi, 08.11.2026). Not
+  local date and time (`2026-10-26T14:30`): when a document came in. Not
   `<input type="date">`, `"datetime-local"` or `"time"`, which follow the browser language;
   `design-system.test.ts` keeps them out. `PeriodInput` handles periods.
 - **Tags of every kind:** `TagPicker`. One field with the chosen chips and a dashed "+ …" chip. The
   choice opens as a popover on desktop and as a sheet from the bottom on the phone.
 - **A topic as a value** (of a document, in a rule's action, on many documents, of an identifier):
-  the `TagPicker` with one choice (`single`; Tobi, 03.11.2026). Without a topic the dashed
+  the `TagPicker` with one choice (`single`). Without a topic the dashed
   "+ Thema" chip; with one its chip alone, no "+": the × clears it, its name opens the choice to
   change it. The choice is a flat list of radios, without the topics above a topic; a click chooses
   and closes it (no "Fertig"; the keys only move the choice, Escape closes). The topics a contact
   enables are several: the plain `TagPicker`.
   `design-system.test.ts` keeps the topic out of `Select` and `SearchSelect`.
-- **A tag's parent**, of every kind (Tobi, 30.11.2026): the `TagPicker` with one choice as well,
+- **A tag's parent**, of every kind: the `TagPicker` with one choice as well,
   without the offer to create; without a parent the tag stands at the top. It offers the tags of
   its scope but itself, those below it and the closed ones.
 - **Free values as chips** (other spellings, other names): `ChipInput`.
-- **One height** (Tobi, 03.11.2026): every field is 44 px high (`FIELD_HEIGHT`), in a row of
+- **One height**: every field is 44 px high (`FIELD_HEIGHT`), in a row of
   fields too (a rule's conditions and actions, an identifier opened in its list, a space member's
   role), and a `TagPicker` or `ChipInput` with one line of chips is as high. Only the narrow filter
   bar and the lens editor beside it (`FilterPanel`, `FactFilter`, `LensEditor`) have fields of
@@ -368,18 +361,18 @@ divider.
 - **`Choice` / `ChoiceBox`** (`ui/choice`): every checkbox and radio. A native input
   (`appearance-none`), drawn from the tokens: `border-input`, checked in `primary`.
   `no-raw-choice.test.ts` enforces it.
-- **`ChoiceCard`**: one answer of a choice among a few as a card, the radio at its start, what
-  the answer is and does beside it (the kind of a new tag, the types a field applies to, where a
+- **`ChoiceCard`**: one answer of a choice among a few as a card, the radio at its start, what the
+  answer is and does beside it (the kind of a new tag, the types a field applies to, where a
   document goes, the contact an identifier of the facts goes to). `rounded-xl`, `p-3`; chosen,
-  `border-primary` and `bg-panel`, a border, no ring (Tobi, 09.11.2026). A lone radio (`ChoiceBox type="radio"`) stands only in it.
-  One that cannot be chosen, by its `disabled` or a disabled fieldset around it (a `FilingBox`
-  that cannot be edited), greys whole (see [Components](#components)) and shows neither a hand
-  nor a hover (Tobi, 04.12.2026).
+  `border-primary` and `bg-panel`, a border, no ring. A lone radio (`ChoiceBox type="radio"`) stands
+  only in it. One that cannot be chosen, by its `disabled` or a disabled fieldset around it (a
+  `FilingBox` that cannot be edited), greys whole (see [Components](#components)) and shows neither
+  a hand nor a hover.
 - **`Switch`**: a setting that stays on or off (a rule active, a webhook active, a field set by
   hand only). Outside a form it takes effect at once; in a dialog or form it takes effect with
   its save and stands as a switch row ("Fields"). A switch is never shown together with a badge
   that says the same thing.
-- **Checkbox or switch** (Tobi, 30.11.2026): a checkbox for an option of the one action it stands
+- **Checkbox or switch**: a checkbox for an option of the one action it stands
   at ("Auch alle API-Tokens widerrufen", "Danach das nächste Dokument öffnen", reading again with
   the VLM) and for several values of one choice (the rights of a token, the events of a webhook,
   when a rule runs); a switch for a setting that stays.
@@ -391,7 +384,7 @@ divider.
 removable (`onremove`, a ✕ with a hit area of 44 px on the phone; it reaches over the end of a name that is only text, never over a name that is a target itself; its round hover stays inside the pill, clear of its edge: 24 px in `md`, 16 px in `sm` with 3 px all round) or toggleable (`pressed`:
 `aria-pressed`; on, the selected look and a bolder name, no check, at the width it has off, so
 that the chips beside it stay: "Steady layout"; only where each toggles on its own, see "Tabs
-and switches"), or a link (`href`, Tobi 09.11.2026): in the look of a toggle, `current` the one
+and switches"), or a link (`href`): in the look of a toggle, `current` the one
 shown (`aria-current="page"`, selected and bolder), the lenses on a phone. Its variants:
 
 | Variant    | Use                                                                                                      |
@@ -405,10 +398,10 @@ Tags and topics in their colours (`chipLook()`) are `TagChip`, drawn in the same
 (see [Closed tags](#closed-tags)) is a `TagChip` with `closed`, without its colour. The colours of the tags
 belong to the tags: a mark of another kind is a `Badge`. What a signal said about a value
 (`CandidateSources`, the options of `FilingBox`) is a `Chip size="sm"`: `selected` where it counts,
-`neutral` where the signal was not sure (Tobi, 09.11.2026). A say with more than one measure is a
+`neutral` where the signal was not sure. A say with more than one measure is a
 chip per measure ("Sprachmodell", "Name passt 92 % (ab 85 %)"; "2 von 3 ähnlichen Dokumenten",
 "Ähnlichkeit bis 0,73"), never one joined by "·": a chip does not wrap, and that one was wider than
-a card on a phone (Tobi, 02.12.2026). A count that is no state (the facts
+a card on a phone. A count that is no state (the facts
 of a document) is a text link, not a pill in a lane's tone. All chips
 are pills, topics included. The field a chip stands in names its kind. `TagChips`, `GroupChips`,
 `FacetChips` and `ChipInput` render `Chip` or `TagChip`; a chip of a contact carries its
@@ -416,15 +409,15 @@ are pills, topics included. The field a chip stands in names its kind. `TagChips
 one `ChosenFilterChip`, in the rows of the filter bar and above the list alike. A filter's value (`FacetChips`) is a toggle (`pressed`):
 a plain one a `Chip`, a tag, topic or group a `TagChip` in its colour, chosen with a 2 px ring of
 `primary` around it (its colour stays readable) and a bolder name; 24 px (`sm`) on a desktop,
-32 px (`md`) with a finger's 44 px on a phone, the rows `gap-y-3` apart (Tobi, 09.11.2026). One
+32 px (`md`) with a finger's 44 px on a phone, the rows `gap-y-3` apart. One
 that holds no documents in the choice stays where it stands, greyed and not to choose
-(`disabled`), so that nothing moves ("Steady layout"; Tobi, 01.12.2026).
+(`disabled`), so that nothing moves ("Steady layout").
 
 ### Stepper
 
 `Stepper` steps back and forth through a row of things and says where one stands: "Dokument 2
 von 31" through the documents of the Beam, of the inbox and of the document list, "Fundstelle 2
-von 5" through the places of the Beam (Tobi, 10.11.2026). The two arrows (`IconButton`,
+von 5" through the places of the Beam. The two arrows (`IconButton`,
 `outline`, `sm`) stand together at the edge the stepper stands at, the text (`text-sm`, muted,
 tabular figures) on the other side: `side="start"` "‹ › Text" where it starts a row (the Beam),
 `side="end"` "Text ‹ ›" where it ends one (the head of a document). So the arrows stay where
@@ -435,7 +428,7 @@ other pair of arrows is a `Stepper`.
 
 ### Page stack
 
-"PDF bearbeiten" (`PageEditor`, Tobi 10.11.2026) shows a document's pages as a stack to edit:
+"PDF bearbeiten" (`PageEditor`) shows a document's pages as a stack to edit:
 choose, turn, remove, reorder, cut into parts, and add the pages of a file from the device or
 of another document. Its tools stand fixed under the title (`EditorShell` `top`), only the stack
 scrolls: the parts as `Badge` `muted` in a `SidewaysRow` ("Teil 2 · S. 3–4"), "Hinzufügen"
@@ -461,19 +454,18 @@ chosen a line there says how to choose, move and cut. The description under the 
   depends on hover. A page being dragged shows where it lands as the line of that gap. It is no
   tab stop: the keyboard cuts with Enter on a page; the footer says how.
 - **Choosing** uses `SelectionBar` (`inDialog`), always there on a desktop, as the documents
-  list's (Tobi, 11.11.2026): "Auswählen" (`SelectionChooser`: "Alle Seiten auswählen", "Keine
+  list's: "Auswählen" (`SelectionChooser`: "Alle Seiten auswählen", "Keine
   auswählen"), "n Seiten gewählt" ("Keine Seite gewählt"), then the tools "Links", "Rechts",
   "Löschen", "Abtrennen" (`outline`, `sm`, each with its icon, disabled while none is chosen), on
   one line; nothing comes or goes as the choice changes. On the phone "Auswählen" follows the
   count and the tools share the width (`stack`: icon over word).
-- **The parts**, the second step: a `Card` (`row`) per part whose head is the button that shows
-  it in the Beam, as a card of a list is (Tobi, 11.11.2026, mock "PDF bearbeiten: Teile
-  ruhiger", B1): its first pages as a small stack, "Teil n" and below it its pages (muted), the
-  eye at its end in a round `bg-panel` mark, and a `Segmented` (`sm`) "Neue Fassung | Neues Dokument" at
-  its end (on a phone below, `equal`, the full width); at most one part replaces the document
-  (choosing it lets go of another). The step says nothing more of what follows: the question
-  does (nothing twice, Tobi 11.11.2026).
-- **The question before applying** (Tobi, 12.11.2026): "Übernehmen" asks first, in the window a
+- **The parts**, the second step: a `Card` (`row`) per part whose head is the button that shows it
+  in the Beam, as a card of a list is: its first pages as a small stack, "Teil n" and below it its
+  pages (muted), the eye at its end in a round `bg-panel` mark, and a `Segmented` (`sm`) "Neue
+  Fassung | Neues Dokument" at its end (on a phone below, `equal`, the full width); at most one part
+  replaces the document (choosing it lets go of another). The step says nothing more of what
+  follows: the question does (nothing twice).
+- **The question before applying**: "Übernehmen" asks first, in the window a
   document's form asks with before saving (`ChangeDialog`, "Was die Änderung bewirkt", see
   "Change preview" under [Lists](#lists)), described "Noch ist nichts gespeichert. Erst „Übernehmen“
   führt die Änderung aus.". Its `DetailList` has a row per part, "Teil n · S. x–y", with what it
@@ -483,7 +475,7 @@ chosen a line there says how to choose, move and cut. The description under the 
   line, muted, that every result runs anew and waits in the inbox. Its "Übernehmen" is
   `destructive` where no part replaces the document (its original is lost), else `default`.
   Nothing is stored before it is agreed to; an error stays in it.
-- **Merging** (Tobi 11.11.2026, mock "Trennblatt und Zusammenführen"): with the pages of other
+- **Merging**: with the pages of other
   documents, the dialog merges them and says so ("2 Dokumente zusammenführen", on a phone
   "Zusammenführen"). Each document has a letter, A the one edited, B, C, … in the order they
   joined: a tile carries its document's letter as a `Badge` `outline` at its top right (not a
@@ -506,8 +498,8 @@ chosen a line there says how to choose, move and cut. The description under the 
 
 ### Badges
 
-`Badge` (`ui/badge`) shows a state or a short fact. It is never a button. The one exception
-(Tobi, 22.11.2026): "Titelmuster von …" at a rule (`TitlePatternBadge`) opens the dialog of its
+`Badge` (`ui/badge`) shows a state or a short fact. It is never a button. The one exception:
+"Titelmuster von …" at a rule (`TitlePatternBadge`) opens the dialog of its
 type for an admin, with a hit area of 44 px on a phone. Its tones come from `tones.ts`, shared
 with every lane mark:
 
@@ -552,11 +544,11 @@ Two components that **look different on purpose**:
   the choice on a light pill that slides over (`motion-safe`, not on first show). Sizes: `md`
   40 px, `sm` 32 px; 44 px on the phone. With icons only (`names="hidden"`) every option has a label for its tooltip.
   Where it is wider than the room (a phone, five options with counts), it scrolls sideways as the
-  `TabBar` does, the chosen option in view and a fade at the cut edge; it never widens the page
-  (Tobi 29.10.2026). An option that cannot be chosen now is disabled (`disabled`, at half
+  `TabBar` does, the chosen option in view and a fade at the cut edge; it never widens the page.
+  An option that cannot be chosen now is disabled (`disabled`, at half
   strength); a text near the bar says why, not only a tooltip.
 
-**Which one** (Tobi, 31.10.2026): one of a few with always one chosen, whether it picks a view
+**Which one**: one of a few with always one chosen, whether it picks a view
 or narrows a list, is `Segmented`, with counts where the list knows them. A `Chip` with
 `pressed` is only for choices that each toggle on their own, several at once or none: the
 channels of the automation, the quick picks of a period (a second tap lets go). No other tab or
@@ -602,29 +594,27 @@ cards in a column. Each row has:
 **Delete, test, rotate secret, log and other actions live on the detail page or in the editor,**
 not in the row.
 
-**Choosing many** (the open identifiers, Tobi 27.10.2026): a list whose items are decided many
-at once puts a `ChoiceBox` at the start of each row and one in its head that chooses the page.
-**The chosen look**, in one place: a chosen row of a table is `bg-panel`; a chosen card or list
-row is `bg-panel` with `border-primary` (a border, no ring). While something is chosen, the
-**selection bar** (`SelectionBar`) names how many and what an action will leave out, then
-"Auswahl aufheben" (`ghost`) and the actions (`outline`, the primary `default` last), all `sm`.
-The actions are tools: each has its icon before its word, on a phone above it (Tobi,
-11.11.2026). Where a menu chooses many at once, "Auswählen" (`SelectionChooser`: `ListChecks`,
-a menu) stands before the count, on a phone after it. Nothing in the bar comes or goes as the
-choice changes ("Steady layout"): what cannot act yet is disabled.
-It has the card look through `cardVariants`: on desktop it stands above the list in `bg-panel`
-and sticks below the header (`top-20`, `z-30`: above the band and the group titles of a sticky
-head, "Sticky heads"); on the phone it sticks to the bottom of the screen
-(`bg-card`, a line above), the hint as a line of its own and its two actions sharing the width.
-In a dialog (`inDialog`) it stands in a fixed part of the dialog that does not scroll: above the
-body, on a phone below it.
-One item is still decided in its dialog, opened from its title: the actions stay out of the
-row. The open identifiers are a `ui/table` on a desktop; on a phone they are rows built as the
-rows of the master data (`MasterRow`): the value as the title with the badge of its source,
-below it kind · contact, the number of documents bare and a chevron at the end. The whole row
-opens the identifier or, while some are chosen, chooses it.
+**Choosing many** (the open identifiers): a list whose items are decided many at once puts a
+`ChoiceBox` at the start of each row and one in its head that chooses the page. **The chosen look**,
+in one place: a chosen row of a table is `bg-panel`; a chosen card or list row is `bg-panel` with
+`border-primary` (a border, no ring). While something is chosen, the **selection bar**
+(`SelectionBar`) names how many and what an action will leave out, then "Auswahl aufheben" (`ghost`)
+and the actions (`outline`, the primary `default` last), all `sm`. The actions are tools: each has
+its icon before its word, on a phone above it. Where a menu chooses many at once, "Auswählen"
+(`SelectionChooser`: `ListChecks`, a menu) stands before the count, on a phone after it. Nothing in
+the bar comes or goes as the choice changes ("Steady layout"): what cannot act yet is disabled. It
+has the card look through `cardVariants`: on desktop it stands above the list in `bg-panel` and
+sticks below the header (`top-20`, `z-30`: above the band and the group titles of a sticky head,
+"Sticky heads"); on the phone it sticks to the bottom of the screen (`bg-card`, a line above), the
+hint as a line of its own and its two actions sharing the width. In a dialog (`inDialog`) it stands
+in a fixed part of the dialog that does not scroll: above the body, on a phone below it. One item is
+still decided in its dialog, opened from its title: the actions stay out of the row. The open
+identifiers are a `ui/table` on a desktop; on a phone they are rows built as the rows of the master
+data (`MasterRow`): the value as the title with the badge of its source, below it kind · contact,
+the number of documents bare and a chevron at the end. The whole row opens the identifier or, while
+some are chosen, chooses it.
 
-The documents list chooses in a **selection mode** (Tobi 28.10.2026): outside it the cards and
+The documents list chooses in a **selection mode**: outside it the cards and
 rows carry no box and no bar shows. A button with `ListChecks` (`outline`, "Auswählen",
 `aria-pressed`) beside the sort turns it on and off; on the phone it stands in the row of
 filters. In the mode a card or row is the label of its box instead of a link: the box starts
@@ -647,10 +637,10 @@ bar (the result and "Details" as a text button in its hint) until the next actio
 toast goes after a few seconds. The mode stays after
 an action and when the filters change (the choice is let go) until the person ends it.
 
-**A rule's dry run** (`/rules/{id}/apply`, Tobi 02.11.2026): what the rule's current version would
+**A rule's dry run** (`/rules/{id}/apply`): what the rule's current version would
 change on existing documents, reached by "Probelauf" (`Play`, `outline`) on the rule's page and
 after saving a rule. The head carries the rule's `Switch` for who may change it. The documents
-stand in groups by what the rule changes (Tobi, 03.11.2026, variant A of a mock): those it
+stand in groups by what the rule changes: those it
 changes in the same fields share a card. Its head (`bg-muted/50`, a line below while open) holds a
 box that chooses the group, the changes alike on all of them said once (`RuleEffectChange`: the
 field, the old value struck through where it is the same on all, an arrow, the new value; a topic
@@ -687,13 +677,13 @@ application (`?application=`): coming back shows its progress, not a new dry run
 (`DocumentsBulkBar`, `RuleApplyBar`) and in the summary of an upload; a page does not draw a run's
 progress of its own.
 
-**Pages** (Tobi, 28.10.2026): the documents list pages as a table does, in its grid and its list,
+**Pages**: the documents list pages as a table does, in its grid and its list,
 with `Pagination` and the page in the link (`?page=`); it offers 25, 50 and 100 to a page (50
 at first), remembered as a table's size is. A reconnect of the event stream loads the page
 shown again as it stands; only a change of words, filters, sort or scope goes back to the first
 page.
 
-**A recommendation** (the open identifiers, Tobi 28.10.2026): where the data tell what to do with
+**A recommendation** (the open identifiers): where the data tell what to do with
 an item, its row says so in a column of its own as a `Badge` without an icon (its words tell),
 `green` for "Übernehmen empfohlen", `muted` for "Verwerfen empfohlen", "–" where nothing is
 recommended (said in words to a screen reader); why stands in its tooltip (its trigger takes
@@ -703,35 +693,34 @@ alone. Taking every recommendation at once is an `outline` button beside the fil
 count ("Empfohlene übernehmen (9)"), over all pages, after a `ConfirmDialog` that names the
 count and why; only for what keeps its way back (confirming), never for rejecting.
 
-**A folded group** (`FoldedGroup`; the numbers of third parties among the facts, Tobi
-28.10.2026): rows that belong to a card but rarely matter fold away at its end. Above them a
-line (`border-t`), then one `button` the width of the card, at least 44 px: a `ChevronRight`
-(`muted-foreground`) turned down when open (`motion-safe`), the count in words (`text-sm
-font-medium`) and below it what they are (`text-xs text-muted-foreground`); `aria-expanded` and
-`aria-controls`. Closed at first; opened, it stays open while the page shows the same thing. The
-rows inside look as elsewhere in the card, indented to the text of the button (`pl-6`). In a
-filter's dialog the values without documents in the choice fold away so ("3 weitere Kontakte",
-"ohne Dokumente in dieser Auswahl"); a search finds them unfolded.
+**A folded group** (`FoldedGroup`; the numbers of third parties among the facts): rows that belong
+to a card but rarely matter fold away at its end. Above them a line (`border-t`), then one `button`
+the width of the card, at least 44 px: a `ChevronRight` (`muted-foreground`) turned down when open
+(`motion-safe`), the count in words (`text-sm font-medium`) and below it what they are (`text-xs
+text-muted-foreground`); `aria-expanded` and `aria-controls`. Closed at first; opened, it stays open
+while the page shows the same thing. The rows inside look as elsewhere in the card, indented to the
+text of the button (`pl-6`). In a filter's dialog the values without documents in the choice fold
+away so ("3 weitere Kontakte", "ohne Dokumente in dieser Auswahl"); a search finds them unfolded.
 
-**The first ones of a long group** (the facts, Tobi 22.11.2026): a group of rows in a card that
+**The first ones of a long group** (the facts): a group of rows in a card that
 can grow to hundreds (the identifiers and numbers of a long bank statement) shows its first 20.
 Below them a `Button` (`variant="link"`, `size="inline"`, `text-meta`, at least 44 px high on a
 phone) names how many more there are and shows them ("25 weitere zeigen"), then hides them again
 ("Weniger zeigen"), as the custom fields of the automation do. Each document starts with the
 first 20.
 
-**Grouped by contact** (`IdentifiersEditor` with `contacts`: the identifiers at contacts, Tobi
-02.11.2026): where the rows of a list belong to different contacts, one line per contact, a
-`button` at least 56 px tall: a `ChevronRight` (`muted-foreground`) turned down when open, the
-`ContactAvatar`, the name (`text-sm font-medium`) and below it the kinds it holds (`text-xs
-text-muted-foreground`), the count at the right (`text-meta`, `tabular-nums`). Closed at first;
-a search opens every group it finds something in, and the open line keeps its group open. The
-rows inside look as elsewhere, indented to the name; one without a contact stands first, its
-avatar a dashed circle. Where all rows belong to one contact (the contact dialog), they stay
-grouped by kind. Above them the source (`Segmented`), then search, help and adding as one group
-that wraps as a whole under it where the row is narrow (a dialog), never the button alone.
+**Grouped by contact** (`IdentifiersEditor` with `contacts`: the identifiers at contacts): where the
+rows of a list belong to different contacts, one line per contact, a `button` at least 56 px tall: a
+`ChevronRight` (`muted-foreground`) turned down when open, the `ContactAvatar`, the name (`text-sm
+font-medium`) and below it the kinds it holds (`text-xs text-muted-foreground`), the count at the
+right (`text-meta`, `tabular-nums`). Closed at first; a search opens every group it finds something
+in, and the open line keeps its group open. The rows inside look as elsewhere, indented to the name;
+one without a contact stands first, its avatar a dashed circle. Where all rows belong to one contact
+(the contact dialog), they stay grouped by kind. Above them the source (`Segmented`), then search,
+help and adding as one group that wraps as a whole under it where the row is narrow (a dialog),
+never the button alone.
 
-**Detail list** (`DetailList`, Tobi 05.11.2026): a few facts of one thing, each a label and a
+**Detail list** (`DetailList`): a few facts of one thing, each a label and a
 value, where a table would be too much: the origin of a mail (`OriginCard`), what a file says of
 itself (`DocumentFiles`). A `<dl>` as a grid: the labels in a column of 7.5 rem,
 `text-muted-foreground`, the values beside them breaking where they must (`break-words`),
@@ -739,7 +728,7 @@ itself (`DocumentFiles`). A `<dl>` as a grid: the labels in a column of 7.5 rem,
 around it gives the padding (`px-1 pb-1` in a `sm` card, `px-4 pb-4` otherwise). A value is text, or a snippet where
 it shows more than words (chips, a value before and after).
 
-**Change preview** (`ChangePreview`, Tobi 10.11.2026): what saving a document's form would do,
+**Change preview** (`ChangePreview`): what saving a document's form would do,
 in the dialog "Was die Änderung bewirkt" before "Speichern". The dialog is `ChangeDialog` (`md`,
 centred on a phone too, the footer's actions there one above the other): its title, a
 description that nothing is stored yet, the body scrolling, "Abbrechen" and the action
@@ -747,7 +736,7 @@ description that nothing is stored yet, the body scrolling, "Abbrechen" and the 
 [Page stack](#page-stack)). No other dialog says "Was die Änderung bewirkt"
 (`design-system.test.ts`). Each changed field as a row
 of a `DetailList`: its value before (muted, struck through; "Nicht gesetzt" when it had none),
-an arrow, its value after; tags as `TagChip`s with `change` (as in the mock Tobi chose): a
+an arrow, its value after; tags as `TagChip`s with `change`: a
 removed one in red and struck through, an added one in green. Then the rules that run ("Regel, die ausgeführt wird", "Regeln, die ausgeführt werden"),
 each in a `sm` card. Who sees the document then: while that stays as it was, one muted line
 ("Sichtbar bleibt es für Jane Doe."); when it changes, "Wer es danach sieht" with the space
@@ -790,7 +779,7 @@ list pages the same way (see [Lists](#lists)).
   `class="max-w-*"` on dialog content is not used.
 - **Phone editor bar:** "Abbrechen" · title · "Speichern", fixed on top. The body scrolls. The
   action is a short verb there: a longer label of the desktop ("Ins Profil von Erika") becomes its
-  verb ("Übernehmen"), and the body names the rest (Tobi 29.10.2026). It is `PhoneEditorBar`, in
+  verb ("Übernehmen"), and the body names the rest. It is `PhoneEditorBar`, in
   `FormDialog` and `EditorShell` alike, with `FULL_SCREEN` for the dialog; a picker's "Fertig" on
   a phone takes its `BAR_ACTION`. An editor whose parts save themselves (`EditorShell` without
   `action`, the account dialog) has no form around them and no footer; its bar shows the title
@@ -801,7 +790,7 @@ list pages the same way (see [Lists](#lists)).
   `text-base`; no field takes the focus when it opens (the sheet itself does, so that the
   keyboard starts inside it and the on-screen keyboard stays away). Pulled down by the handle or the title it
   follows the finger and closes past 96 px or when flicked, else it springs back; the close
-  button stays the way for everyone (Tobi, 11.11.2026). The pickers (`PickerShell`,
+  button stays the way for everyone. The pickers (`PickerShell`,
   `TagPickerDialog`) and the filters use it; its classes are written nowhere else.
 - **A choice by searching:** `PickerShell` holds the search and its list (`ui/command`): a
   popover at its trigger on desktop, on the phone a `PhoneSheet` named by its `title` with an
@@ -827,8 +816,8 @@ list pages the same way (see [Lists](#lists)).
   without an action of its own but with `ondelete` (something nobody changes, only removes: an
   API token) has a footer on desktop too: deleting at its start, "Fertig" (`default`) at its end.
 - **Dialog footer:** see [Patterns](#footers).
-- **Beam:** the one sheet from the right with content (see [Beam](#beam)), with one exception
-  (Tobi, 22.11.2026): the template editor (`TemplateEditor`) opens from the right too, beside the
+- **Beam:** the one sheet from the right with content (see [Beam](#beam)), with one exception:
+  the template editor (`TemplateEditor`) opens from the right too, beside the
   form whose field it writes, up to 672 px wide and the whole screen on a phone. Its footer is
   a dialog's ("Abbrechen" `ghost` before "Übernehmen"), its lists are cards, and it keeps the
   safe areas free.
@@ -847,24 +836,24 @@ modal, over a dialog too.
   the document view (`viewer/text-hint.ts`).
 - **It only shows:** the eyebrow "Beam", the title, a line with contact · type · date; then,
   with more than one document, the `Stepper` "‹ › Dokument 2 von 24" (keys ← →); the pages exactly as the
-  document view shows them, only in another window (Tobi, 03.11.2026): one component for both,
+  document view shows them, only in another window: one component for both,
   `DocumentPages` (the archive PDF once it exists, the page images until then, the original PDF
   before those; marks on the archive only; before, its page images re-rastered every page at
   each step of a zoom), one page to a row at the start; buttons, Ctrl/⌘ with the wheel, pinch,
   double click, + − 0; `design-system.test.ts` keeps `PdfViewer` and `PageImages` inside
   `DocumentPages` (and the parts below); at the bottom "Dokument öffnen", on a phone across the
   width. Editing happens in the document view.
-- **The parts of an edit** (Tobi, 11.11.2026): from "PDF bearbeiten" it shows the parts before
+- **The parts of an edit**: from "PDF bearbeiten" it shows the parts before
   they are stored, in the same sheet, head, paging and viewer (`showPages`): each part's pages as
   they are to be (turned, in their order, an added file's too, as large as page images;
   `PageImages`), "Teil 2" and its pages in the head (in the second step also what it becomes),
   "Teil 2 von 3" to page through the parts, and nothing to open. The history entry names the
   parts by a key only; their images stay in memory, so a reload closes it, as the edit is gone
   then too.
-- **No shadow** (Tobi, 05.11.2026): Safari paints the shadow of the sheet solid black beside it
+- **No shadow**: Safari paints the shadow of the sheet solid black beside it
   once its pages are drawn anew at another zoom, and keeps it so. Its left border and the
   backdrop set it off. `design-system.test.ts` keeps the shadow away.
-- **Opening it: one way everywhere** (Tobi, 31.10.2026). Wherever Lekto names a document, its
+- **Opening it: one way everywhere**. Wherever Lekto names a document, its
   title opens it in the Beam: the eye (`scan-eye`) before the title, both one button in the
   brand colour, medium weight, one line, cut (`BeamTitle`); a value that stands for documents
   (the identifier of a case of the holders' evaluation) does the same in mono. No title opens a
@@ -882,7 +871,7 @@ modal, over a dialog too.
   250 ms for a second one, so that a double click never shows the Beam first. From a list, the
   Beam pages through the list's page; from the stream, through the lane.
 - **Without a title:** the similar documents behind a signal (the check of a field) stand as
-  their numbers, without the eye in the small chip (Tobi, 31.10.2026); a number shows its
+  their numbers, without the eye in the small chip; a number shows its
   document in the Beam, paging through them all, and the document checked stays where it is. An
   action that shows documents rather than naming one ("Woher gelernt?") has the eye before its
   text.
@@ -896,7 +885,7 @@ modal, over a dialog too.
   search (the documents list with words) shows where its words stand, as the search matched
   them (the parts of compounds, the synonyms), without a label, the best place (the line with
   the most of the words) with a halo; where the meaning alone found it, a line above the pages
-  says that the words are not in its text (Tobi, 04.11.2026).
+  says that the words are not in its text.
 - **State:** the history entry's (`beam.svelte.ts`): ids only, and from a search its words,
   which stand in the entry anyway (`page.state.words`) and go to the API in a body
   (`POST /documents/{id}/search-places`), never in an address. The back button closes it, a
@@ -929,15 +918,15 @@ modal, over a dialog too.
 | `warning` (yellow)       | Something to check before going on        |
 | `caution` (red)          | A risk or a failure                       |
 
-Every box that tells something with a tone is an `Alert`, never one drawn by hand (Tobi,
-09.11.2026): the lens changed, the review banner and a failed step of a document, the notes of
-its steps and rules, a space others do not see, the cut stream, the sign-in error, the search
-note of the documents list. One look: `rounded-xl`, `px-3.5 py-3`, the variant's icon (a `note`
-always `Info`); text and buttons in the body, with `class` for a row (`flex flex-wrap
-items-center`). A button in an alert is a `Button` of its variants, never coloured in the alert's
-tone (Tobi, 09.11.2026); its action is the primary one. A note that is no warning passes `role="status"` (it changes) or `role="note"`
-(it stands), since `Alert` is `role="alert"` by default. Not a hint and so no `Alert`: the
-figures of the search check, `StatTile`s in the tones of the lanes ("Cards").
+Every box that tells something with a tone is an `Alert`, never one drawn by hand: the lens changed,
+the review banner and a failed step of a document, the notes of its steps and rules, a space others
+do not see, the cut stream, the sign-in error, the search note of the documents list. One look:
+`rounded-xl`, `px-3.5 py-3`, the variant's icon (a `note` always `Info`); text and buttons in the
+body, with `class` for a row (`flex flex-wrap items-center`). A button in an alert is a `Button` of
+its variants, never coloured in the alert's tone; its action is the primary one. A note that is no
+warning passes `role="status"` (it changes) or `role="note"` (it stands), since `Alert` is
+`role="alert"` by default. Not a hint and so no `Alert`: the figures of the search check,
+`StatTile`s in the tones of the lanes ("Cards").
 
 Toasts (`svelte-sonner`) confirm an action that has finished ("Gespeichert", "3 Dokumente
 eingereiht") or report an error of an action. One toast waits for the person instead: a new
@@ -947,7 +936,7 @@ a tap on it is none on the page behind, so the layer stays open (`lib/toasts.ts`
 Toasts stand at the top in the middle, just below the header (`position="top-center"`, 12 px
 under its 64 px and its line, 8 px on a phone, where they take the whole width): where no action
 stands, as footers, the selection bar and sheets keep theirs at the right and at the bottom, and
-the header its items at its ends (Tobi, 04.12.2026: a toast hid "Änderungen prüfen"). No toast
+the header its items at its ends (a toast hid "Änderungen prüfen"). No toast
 where what an action made stands where the person acted: a contact, type or tag made for a
 picker (the dialog a field opens for a name not there yet) stands in it.
 
@@ -959,8 +948,8 @@ picker (the dialog a field opens for a name not there yet) stands in it.
   `_hint`). Longer explanations belong in the documentation.
 - **Tooltip** (`ui/tooltip`): the name of an icon button (through `IconButton`), the names of the
   options of `Segmented`, the inbox mark of a card, the name and count of a bar of the period
-  axis (a year, "Früher", a month; Tobi, 04.12.2026), the path of a tag on its chip.
-- **No tooltip of the browser** (Tobi, 04.12.2026): no native `title` anywhere, also not on an
+  axis (a year, "Früher", a month), the path of a tag on its chip.
+- **No tooltip of the browser**: no native `title` anywhere, also not on an
   element a component hands it to; it opens late, in the browser's look, beside the app's box.
   Every form says `novalidate`, so no bubble of the browser's checking shows either; the API's
   reason stands at the field. In its place:
@@ -977,7 +966,7 @@ picker (the dialog a field opens for a name not there yet) stands in it.
     hundreds.
 - Information is never available only through hover. On the phone a tooltip's content must also be
   reachable another way (label, sheet, detail).
-- **One box at a time** (Tobi, 31.10.2026): a tooltip or an info tip that opens closes the one
+- **One box at a time**: a tooltip or an info tip that opens closes the one
   shown before in the same moment (`tips.svelte.ts`); a tooltip goes without fading out. While
   one shows, or for 300 ms after it went, the next tooltip shows without its delay, as the
   tooltips of an operating system do.
@@ -1008,29 +997,29 @@ share what opens them (`DocumentLink`) and what they name (`documentParts`).
 
 The overview (`/`) shows what waits for someone as tiles in a grid: two to a row below `lg`,
 also on the phone, three from `lg` when there are three; an odd last tile takes the whole row
-below `lg`, so none stands empty (Tobi, 12.11.2026). A tile is a `Card` (`md`): an icon and its
+below `lg`, so none stands empty. A tile is a `Card` (`md`): an icon and its
 `Card.Title` (the place's name), the big number (`text-figure`, `tabular-nums`) with what it
 counts (the jobs' tile: the badge "Alles läuft" or "Kein Worker nimmt Jobs" while none failed),
 badges in their tones where there are any (icon and word for a lane, a failed kind), and at its
 foot the way there, a `brand` link with an arrow ("Zum Posteingang"). No line of detail under
-them (Tobi, 12.11.2026): not "Nichts offen.", not what is in processing, not when a worker last
+them: not "Nichts offen.", not what is in processing, not when a worker last
 started a job; the place itself says that. Badges on a tile are not links. The way to the
 documents is no tile: "Zu den Dokumenten" (`outline`, `FileText`) stands in the page's head.
 While a tile loads it shows a `Skeleton` in the place of the number.
 
-On the phone a tile stays flat (Tobi, 12.11.2026): padding `p-4`, the word beside the number
+On the phone a tile stays flat: padding `p-4`, the word beside the number
 (under it only where it does not fit), a lane's badge with icon and number, its word for screen
 readers, all lanes in one row; a failed kind is cut short, "Kein Worker nimmt Jobs" wraps. The
 whole tile is the way there: the link takes the tile (`absolute inset-0`), its words for screen
 readers, and a chevron ends the tile's head; a control inside, the retry of a `LoadProblem`,
 stands above it (`relative z-10`).
 
-"Kennungen" (the suggestions alone, no to-do; #215) is a tile for admins, also with none ("0
-vorgeschlagen", like "0 offen"; Tobi, 12.11.2026). The page asks for its counts.
+"Kennungen" (the suggestions alone, no to-do) is a tile for admins, also with none ("0
+vorgeschlagen", like "0 offen"). The page asks for its counts.
 
 ### Filter bar
 
-The filters of the documents (Tobi, 01.12.2026, after a mock with the data of a real instance):
+The filters of the documents:
 beside the list, under the lenses, one card (`FilterPanel`); below the desktop the same in the
 filters' sheet.
 
@@ -1041,40 +1030,38 @@ filters' sheet.
   `ContactAvatar` and first group, a type with its `TypeAvatar`, a year, space or field with its
   icon on `bg-panel`), its count or a check where it is chosen. The matched letters are marked
   with their text colour as ground (`bg-current/18`) and `font-semibold`, so that they show on
-  every chip (Tobi, 01.12.2026). A combobox: the arrows move the mark, Enter takes the marked
+  every chip. A combobox: the arrows move the mark, Enter takes the marked
   match (the first at first), a match taken toggles its value and empties the field, the focus
   back in it (not under a finger, `pointer: coarse`: the keyboard of the screen would cover what
   the tap changed), Escape empties it. The key F (not while one types) goes into it, and opens
   the collapsed bar first; "Kein Filter passt zu „…“." where nothing matches, as a status below
   the list (`role="status"`); the check of a chosen match is read as a word.
-- **Period** then: its name, and what is chosen as a removable chip, else "Alle Jahre"; under
-  it the choice of the period (`PeriodFacet`): the quick picks as toggle chips in one row of
-  three, then a bar for every year from the oldest with documents in the archive to this one,
-  whatever else is chosen, so that the bars stay where they stand (the page asks the facets
-  without a filter for it), each as high as its share of the choice (`bg-primary/40`, the
-  chosen ones `bg-primary`, a year without documents in the choice a line). Where five years
-  or more without documents lie between two years of the archive, the axis begins after the
-  last such gap, and every year before it stands in one bar "Früher" before the axis, a small
-  gap apart so that it does not read as a year, as high as the documents of its years in the
-  choice, its name and count as for a year ("Früher, 1950 bis 2009: 3"; Tobi, 04.12.2026: one
-  document of a far year made a thin bar of every year since). The axis holds twenty years at
-  most: what lies before the last twenty goes to "Früher" too, gap or none, so that a bar stays
-  wide enough to hit; "Früher" stands no higher than the highest year and sets no scale of the
-  years, so that the years it gathers never flatten the axis (Tobi, 04.12.2026). A tap chooses
-  the year, a tap on a second year the years from the one to the other ("2017 bis 2026"), a tap
-  on the chosen year lets it go; a tap on "Früher" chooses its years ("1950 bis 2009"), a second
-  lets them go.
-  "Früher" stands chosen while the chosen years reach into its years (an old address too), and
-  a tap on a year then chooses that year alone. The keyboard reaches one bar and steps with the
-  arrows, "Früher" first. Below the axis its first and last year, from nine years on also the
-  middle one under its bar (on a shorter axis the ends let one count); under the bar "Früher"
-  the word "Früher", on a desktop and on a phone, before the first year, which moves on where
-  the word is wider than that bar and the gap after it, so that the two never touch (Tobi,
-  04.12.2026: a phone shows no tooltip, and the small bar stood there without a name); a year's
-  name and count as its tooltip. A chosen year shows its months as bars; under all "Ohne
-  Dokumentdatum: N". On a phone two handles (`slider`, 44 px, arrows and Home/End) choose the
-  years, "Früher" among them (a start on it from the oldest year, an end on it up to the year
-  before the axis); at both ends every year counts, the undated ones too.
+- **Period** then: its name, and what is chosen as a removable chip, else "Alle Jahre"; under it the
+  choice of the period (`PeriodFacet`): the quick picks as toggle chips in one row of three, then a
+  bar for every year from the oldest with documents in the archive to this one, whatever else is
+  chosen, so that the bars stay where they stand (the page asks the facets without a filter for it),
+  each as high as its share of the choice (`bg-primary/40`, the chosen ones `bg-primary`, a year
+  without documents in the choice a line). Where five years or more without documents lie between
+  two years of the archive, the axis begins after the last such gap, and every year before it stands
+  in one bar "Früher" before the axis, a small gap apart so that it does not read as a year, as high
+  as the documents of its years in the choice, its name and count as for a year ("Früher, 1950 bis
+  2009: 3"; one document of a far year made a thin bar of every year since). The axis holds twenty
+  years at most: what lies before the last twenty goes to "Früher" too, gap or none, so that a bar
+  stays wide enough to hit; "Früher" stands no higher than the highest year and sets no scale of the
+  years, so that the years it gathers never flatten the axis. A tap chooses the year, a tap on a
+  second year the years from the one to the other ("2017 bis 2026"), a tap on the chosen year lets
+  it go; a tap on "Früher" chooses its years ("1950 bis 2009"), a second lets them go. "Früher"
+  stands chosen while the chosen years reach into its years (an old address too), and a tap on a
+  year then chooses that year alone. The keyboard reaches one bar and steps with the arrows,
+  "Früher" first. Below the axis its first and last year, from nine years on also the middle one
+  under its bar (on a shorter axis the ends let one count); under the bar "Früher" the word
+  "Früher", on a desktop and on a phone, before the first year, which moves on where the word is
+  wider than that bar and the gap after it, so that the two never touch (a phone shows no tooltip,
+  and the small bar stood there without a name); a year's name and count as its tooltip. A chosen
+  year shows its months as bars; under all "Ohne Dokumentdatum: N". On a phone two handles
+  (`slider`, 44 px, arrows and Home/End) choose the years, "Früher" among them (a start on it from
+  the oldest year, an end on it up to the year before the axis); at both ends every year counts, the
+  undated ones too.
 - **A row for each kind** there is something of, divided by lines: Kontakt (groups and
   contacts), Dokumenttyp (groups and types), Thema, Tags, Weitere (spaces, a field with a value
   or with its value in a period, facts). The name (`text-sm font-medium`, one width so that the values line up), what is chosen
@@ -1090,14 +1077,13 @@ filters' sheet.
   columns from `sm`; those without documents in the choice folded at the end (`FoldedGroup`).
   Topics and tags as `FacetChips`; the rest: spaces, field (`Select`), facts (`FactFilter`).
   The chips stand most first as the counts were when the dialog opened, and keep their places
-  while it is open: a choice changes the counts, never the order (Tobi, 04.12.2026).
+  while it is open: a choice changes the counts, never the order.
   The rows follow the counts and need no such hold, for a choice in their dialog never moves
   them: a contact or type counts without the choice of its kind, and a group chosen narrows the
-  rows to its members, whose counts it leaves as they were (Tobi, 04.12.2026).
+  rows to its members, whose counts it leaves as they were.
   A date or period field chosen there takes under it the period its value lies in ("Wert von
   Bezugszeitraum im Zeitraum", a `PeriodInput`: from, to or both, or as written, `2026-Q3`);
-  its chip then names the field and the period ("Bezugszeitraum: September 2026") (Tobi,
-  03.12.2026).
+  its chip then names the field and the period ("Bezugszeitraum: September 2026").
   Choices apply at once; "Auswahl leeren" lets go of the kind, "Fertig" closes.
 - **"Häufig in dieser Auswahl"** under the rows, while counts are known: the most frequent
   values that narrow the choice further, the four with most of two contacts and two types
@@ -1116,34 +1102,34 @@ filters' sheet.
 ### Lenses
 
 `Lenses` lists the user's lenses as links, "Alle Dokumente" first: above the documents' filters
-a navigation without a card under the eyebrow "LENSES" (`list`; Tobi, 01.12.2026), on the phone
+a navigation without a card under the eyebrow "LENSES" (`list`), on the phone
 and with the filters collapsed a row of chips (`chips`). On a desktop a count in `text-xs text-muted-foreground tabular-nums` stands
 beside each name, "Alle Dokumente" counted too: counted with the list, again on events and on a
-switch of the scope (Tobi, 28.10.2026). The chips show none.
+switch of the scope. The chips show none.
 
 ## States
 
 Every view that loads has these four states. Each looks the same everywhere:
 
-| State             | Component                                                              | Notes                                                                                                                                                                                                                                                                     |
-| ----------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Loading           | `Skeleton` in the shape of the content, or `Loading` (`role="status"`) | The page header stays                                                                                                                                                                                                                                                     |
-| Empty             | `EmptyNote` (dashed box, `action` for the way)                         | Says what would be here and how it gets here; a link or button to that action where there is one                                                                                                                                                                          |
-| Empty, small      | `EmptyNote size="sm"`                                                  | Inside a dialog or beside a field: no identifiers yet, nothing assigned                                                                                                                                                                                                   |
-| Empty, in a panel | `EmptyNote compact`                                                    | An empty list inside a panel or a dialog's body (the open identifiers, the cases of the holders' evaluation, the expected documents): the box, less tall                                                                                                                  |
-| Empty, in a card  | `EmptyNote size="line"`                                                | Inside a dense card, where the box would outweigh what stands beside it (facts, relations, tokens, a card of the system tabs): the words alone as a line, `text-sm`, muted, `py-2`; its `class` only takes the inset or the rule of the rows around it (Tobi, 21.11.2026) |
-| Drop files        | `EmptyNote compact` with `icon` and `action`                           | The upload dialog's drop zone; `border-primary` while files are over it                                                                                                                                                                                                   |
-| Drop here         | `EmptyNote` with `icon`, `border-primary`                              | The inbox while files are dragged over it: where they go (Tobi, 09.11.2026)                                                                                                                                                                                               |
-| Error             | `LoadProblem` (`role="alert"`, "Erneut versuchen")                     | On the page, not as a toast. A detail page keeps its header and back link                                                                                                                                                                                                 |
-| Error, later      | `LoadProblem` above what was read before                               | A reload that fails (another choice, the interval of a tab that refreshes): the old values stay and the problem says they are old                                                                                                                                         |
-| Not found         | `LoadProblem` with the way back                                        | Never a dead end. In the page's own words ("Diese Regel gibt es nicht, oder Du darfst sie nicht sehen."), also for an address without a readable id, and without "Erneut versuchen", as for what the caller may not (403): trying again changes neither (`describeLoad`)  |
+| State             | Component                                                              | Notes                                                                                                                                                                                                                                                                    |
+| ----------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Loading           | `Skeleton` in the shape of the content, or `Loading` (`role="status"`) | The page header stays                                                                                                                                                                                                                                                    |
+| Empty             | `EmptyNote` (dashed box, `action` for the way)                         | Says what would be here and how it gets here; a link or button to that action where there is one                                                                                                                                                                         |
+| Empty, small      | `EmptyNote size="sm"`                                                  | Inside a dialog or beside a field: no identifiers yet, nothing assigned                                                                                                                                                                                                  |
+| Empty, in a panel | `EmptyNote compact`                                                    | An empty list inside a panel or a dialog's body (the open identifiers, the cases of the holders' evaluation, the expected documents): the box, less tall                                                                                                                 |
+| Empty, in a card  | `EmptyNote size="line"`                                                | Inside a dense card, where the box would outweigh what stands beside it (facts, relations, tokens, a card of the system tabs): the words alone as a line, `text-sm`, muted, `py-2`; its `class` only takes the inset or the rule of the rows around it                   |
+| Drop files        | `EmptyNote compact` with `icon` and `action`                           | The upload dialog's drop zone; `border-primary` while files are over it                                                                                                                                                                                                  |
+| Drop here         | `EmptyNote` with `icon`, `border-primary`                              | The inbox while files are dragged over it: where they go                                                                                                                                                                                                                 |
+| Error             | `LoadProblem` (`role="alert"`, "Erneut versuchen")                     | On the page, not as a toast. A detail page keeps its header and back link                                                                                                                                                                                                |
+| Error, later      | `LoadProblem` above what was read before                               | A reload that fails (another choice, the interval of a tab that refreshes): the old values stay and the problem says they are old                                                                                                                                        |
+| Not found         | `LoadProblem` with the way back                                        | Never a dead end. In the page's own words ("Diese Regel gibt es nicht, oder Du darfst sie nicht sehen."), also for an address without a readable id, and without "Erneut versuchen", as for what the caller may not (403): trying again changes neither (`describeLoad`) |
 
 Two empty notes carry the owl ([Logo and owl](#logo-and-owl)).
 
 **Rejected or discarded** stays in view, struck through: `text-muted-foreground line-through`, with
 its word for a screen reader. So stand an identifier or a fact a person rejected, and, in the
 prompt dialog, the part of a model's answer Lekto did not read (the text around the last JSON
-object of an answer that corrected itself), with a line above that says so (Tobi, 24.11.2026).
+object of an answer that corrected itself), with a line above that says so.
 
 ## Patterns
 
@@ -1194,7 +1180,7 @@ Destructive actions are in editors and on detail pages, not in list rows.
 
 ### Settings
 
-The settings (Tobi, 02.11.2026): the account card (name, user name, role), then a `TabBar`
+The settings: the account card (name, user name, role), then a `TabBar`
 Profil · Anmeldung · Benachrichtigungen · API-Tokens · Kennungen bei Kontakten (`?tab=`; without it the first, after
 linking an account came back with an error the sign-in), the last with its count.
 
@@ -1218,8 +1204,7 @@ linking an account came back with an error the sign-in), the last with its count
   Rechte" in its `Select`; with the latter one `fieldset` per area follows, its name as the legend
   and a `Choice` per right beside each other ("Lesen", "Ändern"; the documents also "Nur zählen"
   and "Hochladen"), and for an admin the admin rights apart, one `Choice` each, with the line
-  that they count only while the user is an admin (Tobi, 19.11.2026,
-  `.knowledge/plans/token-rights.md`, after a mock).
+  that they count only while the user is an admin (`.knowledge/plans/token-rights.md`).
 - **Kennungen bei Kontakten:** the identifiers at contacts, grouped by contact ("Lists").
 
 A tab with a form saves only its own part, and guards it ("Saving and leaving").
@@ -1228,11 +1213,11 @@ The account dialog of the user management has the same parts for one account, a 
 under its title: Konto (role, active, password, second factor, single sign-on, delete) · Profil ·
 Kennungen bei Kontakten, the last with its count. Each part keeps what was typed while another
 shows. Its frame is `EditorShell` without an action of its own, so on a phone it takes the whole
-screen like every editor (Tobi, 09.11.2026).
+screen like every editor.
 
 ### Inbox
 
-The inbox stands in groups by what is to be done (Tobi, 30.11.2026), as `GET /inbox` lists
+The inbox stands in groups by what is to be done, as `GET /inbox` lists
 them (`group`, in its order): "Eingreifen"; the questions of a yellow document in the order of
 the document's details ("Dokumentdatum prüfen", "Kontakt prüfen", "Thema prüfen", "Dokumenttyp
 prüfen", "Felder prüfen", "Space prüfen", then "Titel prüfen", "Von einer Regel zur Prüfung
@@ -1255,7 +1240,7 @@ each document once.
   "State is never colour alone" holds per group, not per row. Where the list stands without
   titles (a tab of one group), the phone keeps the badge.
 - **Nothing is decided in the list:** no candidates to pick, no confirming many at once; the
-  row opens the document (Tobi, 30.11.2026). "Als gesehen markieren" stays.
+  row opens the document. "Als gesehen markieren" stays.
 
 ### What the signals propose
 
@@ -1269,7 +1254,7 @@ opens the dialog of its kind over the document with the name filled in
 in the field, as a click on a candidate; the document is confirmed as always. Closing the
 dialog without making changes nothing. The line "Gibt es noch nicht: …" is then left out, the
 offer says it already. Others, who may not make master data, see the name with "neu" and that
-line (Tobi, 01.12.2026).
+line.
 
 The check knows such a name only as a name, and it is not judged again when someone makes it.
 A proposed name that is a contact or type by now (made from the offer, or elsewhere since; names
@@ -1277,17 +1262,17 @@ compared regardless of case and surrounding spaces, as the API compares them) is
 card, for everybody: a link like any candidate, no offer to make it again, no "neu" and no
 "Gibt es noch nicht". The reason that called it new ("„…“ ist kein Kontakt …", "ein neuer Typ
 „…“ wird vorgeschlagen") reads "„Muster Verkehrsbetriebe“ ist jetzt ein Kontakt" (or "… ein
-Dokumenttyp") instead (Tobi, 02.12.2026).
+Dokumenttyp") instead.
 
-The candidate the field holds now (taken from the list, made from the offer, chosen in the select
-or the check's own value) has the chosen look of a list row (`bg-panel`, `border-primary`; the
-others a transparent border, so nothing shifts) and says so with `Check` and "ausgewählt" in
-`brand` after its name: it is what the select below holds and what confirming saves (Tobi,
-02.12.2026; not "im Feld", which nobody read as that).
+The candidate the field holds now (taken from the list, made from the offer, chosen in the select or
+the check's own value) has the chosen look of a list row (`bg-panel`, `border-primary`; the others a
+transparent border, so nothing shifts) and says so with `Check` and "ausgewählt" in `brand` after
+its name: it is what the select below holds and what confirming saves (not "im Feld", which nobody
+read as that).
 
 ### Closed tags
 
-A document tag can be closed (Tobi, 30.11.2026): a season or a project that is over ("Steuer
+A document tag can be closed: a season or a project that is over ("Steuer
 2025"). It stays on its documents, in the search and in the rules, but Lekto no longer proposes
 it, and the UI hides it everywhere but in the document view and the master data. A tag below a
 closed one counts as closed.
@@ -1302,19 +1287,19 @@ closed one counts as closed.
 - **Master data:** in the tree of the Tags tab at its place, its chip the closed `TagChip`, a
   `Badge` `muted` "Abgeschlossen" beside it and, on a desktop, "seit 30.11.2026" after the badge
   for a tag closed itself: muted text in the row, as its other notes ("3 darunter"), not a line
-  of its own (Tobi, 01.12.2026); the count of its documents stays the link to the documents
+  of its own; the count of its documents stays the link to the documents
   list filtered by it. The tag dialog closes and opens it with the switch
   "Abgeschlossen" (document tags only), saved with "Speichern"; while it is closed, the switch
   "Nur von Hand" stands disabled, its line the reason. A tag closed with the tag above it shows
-  the switch "Abgeschlossen" on and disabled, its line "Mit dem Tag darüber abgeschlossen."
-  (Tobi, 30.11.2026): it opens with that tag or under another parent, unless it was closed
+  the switch "Abgeschlossen" on and disabled, its line "Mit dem Tag darüber abgeschlossen.":
+  it opens with that tag or under another parent, unless it was closed
   itself as well, and the switch follows the parent chosen in the dialog.
 
 ### System page
 
 The page "System" shows its tabs in this order: Jobs · Automatisierung · Klassifikator ·
 Suchindex · Eingangskanäle (the last for admins only, see below); without `?tab=` it shows the
-jobs (Tobi, 12.11.2026). The maintenance, the actions that catch up over the existing documents
+jobs. The maintenance, the actions that catch up over the existing documents
 ("Bezüge neu suchen", "Seitenbilder nachholen", "Fakten neu lesen", "Logos holen"), is no tab:
 beside the kinds of the jobs an admin opens "Wartung" (`outline`, `Wrench`), a dialog (`lg`)
 with the rows (the name with its `InfoTip`, how many jobs wait, "Einreihen", which asks first in
@@ -1325,10 +1310,10 @@ While a newer Lekto is out (`GET /version`, `update_available`), an admin sees a
 `Alert` `note` (`role="status"`): "Lekto 0.16.0 ist da", below it the running version, the day it
 was published and when Lekto last looked, and "Release Notes" (`outline`, `sm`, `ExternalLink`)
 that opens the release's page in a new tab. It cannot be closed: it goes once the new version
-runs. Other users see nothing of it (Tobi, 19.11.2026, after a mock).
+runs. Other users see nothing of it.
 
 The tabs Automatisierung and Klassifikator count every decision, or only those made in Lekto
-or only those over an API token, to tell a person from an agent (Tobi, 02.12.2026): the choice
+or only those over an API token, to tell a person from an agent: the choice
 "Entschieden" (`DecidedViaChoice`), its label in `text-meta` `muted-foreground` before a
 `Segmented` (`sm`) Alle · In Lekto · Über Token. In Automatisierung it stands in the bar above the
 numbers beside the channels and the period and counts for all of them; in Klassifikator it stands
@@ -1340,19 +1325,19 @@ choice whose hit rates it shows, with a toast.
 ### Processing tab
 
 From `lg` on the steps of a run stand as four columns, one per phase; the box of the runs stands
-beside them from `xl` on and above them between `lg` and `xl`, so that the columns keep the width
-(Tobi, 24.11.2026). A step card narrower than 15.5rem inside (`@container`) puts its state and
+beside them from `xl` on and above them between `lg` and `xl`, so that the columns keep the
+width. A step card narrower than 15.5rem inside (`@container`) puts its state and
 time below its name: the name keeps the width and breaks only between words or with a hyphen,
 never letter by letter (`tests/e2e/layout.spec.ts` checks it). Below `lg` the steps run down a
 line.
 
 ### Intake channels
 
-The page "System" has a tab "Eingangskanäle" for admins only (Tobi, 04.11.2026); other users do
+The page "System" has a tab "Eingangskanäle" for admins only; other users do
 not see it. So far it holds one section, Mail: its title with an `InfoTip`, "Neues Postfach"
 (`default`) at its end, then the mailboxes as cards in a column (see [Lists](#lists)):
 
-- **The row of a mailbox:** its name opens its page (Tobi, 06.11.2026; the whole row is the
+- **The row of a mailbox:** its name opens its page (the whole row is the
   link, the switch and the pencil above it), beside it the
   state of its fetches as a `Badge`: "Abruf in Ordnung" (`green`, `CircleCheck`), "Abruf gestört"
   (`red`, `OctagonX`) or "Noch nicht abgerufen" (`muted`, no icon). Below: server · folders ·
@@ -1361,28 +1346,26 @@ not see it. So far it holds one section, Mail: its title with an `InfoTip`, "Neu
   line in `lane-yellow-foreground`: "Ausgelassen am …: Die Mail „…“ hat … MB …".
   Trailing: the `Switch` (Aktiv / Pausiert, no badge for it) and the `EditButton`, which opens
   the dialog. The lines under the name are `MailboxLines`, the same in the head of its page.
-- **The page of a mailbox** (`/system/mailboxes/<id>`; Tobi, 06.11.2026, mock „Postfach-Seite
-  mit Verarbeitung“), built as the page of a webhook: `PageHeader` with the name, back to
-  "Eingangskanäle", the state of its fetches (`StatusBadge`, "Pausiert" `muted` when paused) and
-  `MailboxLines` below; actions "Bearbeiten" (`outline`, `Pencil`: the dialog), "Jetzt abrufen"
-  (`outline`, `RefreshCw`, not while paused) and delete (`IconButton`, `ConfirmDialog`). When
-  mails without a rule now match an active rule, an `Alert` (`note`) says how many and which
-  rules take them at the next fetch, with "Jetzt abrufen" (`sm`). Above the log a `Segmented`
-  with counts (Alle, Übernommen, Ohne Regel, Ausgelassen, Fehlgeschlagen, Schon bekannt) and a
-  `Select` of the mailbox's rules; the card "Verarbeitung" (its `InfoTip` says that only the
-  latest 500 mails wait for a rule) holds the table: Abgerufen · Mail (subject, sender below;
-  a record that let go of its head says so) · Ordner · Ergebnis (a `Badge`: Übernommen `green`,
-  Ohne Regel and Schon bekannt `muted`, Ausgelassen `yellow`, Fehlgeschlagen `red`; below in
-  `xs`: the rule or the fallback, "nichts übernommen", "nachträglich am …", the reason, "nicht
-  mehr im Ordner", and in `lane-yellow-foreground` the rule that takes a waiting mail at the
-  next fetch) · Dokumente (their count, a link that opens them in the Beam; those the viewer may
-  not read as "+n nicht sichtbar") · Auf dem Server (the steps done; a refused one in
-  `lane-yellow-foreground` with the server's reason). Pages as the deliveries'. Live: the
-  end of each fetch of the mailbox (`mailbox.fetched`, admins only) loads its head, the note and
-  the shown page of the log anew, as does the list of the intake channels; after a break of the
-  event stream both load anew.
-- **The dialog** (`EditorShell`, `lg`, one height) has two parts under its title (Tobi,
-  05.11.2026), a `Segmented` "Verbindung · Abruf"; one save stores both.
+- **The page of a mailbox** (`/system/mailboxes/<id>`), built as the page of a webhook: `PageHeader`
+  with the name, back to "Eingangskanäle", the state of its fetches (`StatusBadge`, "Pausiert"
+  `muted` when paused) and `MailboxLines` below; actions "Bearbeiten" (`outline`, `Pencil`: the
+  dialog), "Jetzt abrufen" (`outline`, `RefreshCw`, not while paused) and delete (`IconButton`,
+  `ConfirmDialog`). When mails without a rule now match an active rule, an `Alert` (`note`) says how
+  many and which rules take them at the next fetch, with "Jetzt abrufen" (`sm`). Above the log a
+  `Segmented` with counts (Alle, Übernommen, Ohne Regel, Ausgelassen, Fehlgeschlagen, Schon bekannt)
+  and a `Select` of the mailbox's rules; the card "Verarbeitung" (its `InfoTip` says that only the
+  latest 500 mails wait for a rule) holds the table: Abgerufen · Mail (subject, sender below; a
+  record that let go of its head says so) · Ordner · Ergebnis (a `Badge`: Übernommen `green`, Ohne
+  Regel and Schon bekannt `muted`, Ausgelassen `yellow`, Fehlgeschlagen `red`; below in `xs`: the
+  rule or the fallback, "nichts übernommen", "nachträglich am …", the reason, "nicht mehr im
+  Ordner", and in `lane-yellow-foreground` the rule that takes a waiting mail at the next fetch) ·
+  Dokumente (their count, a link that opens them in the Beam; those the viewer may not read as "+n
+  nicht sichtbar") · Auf dem Server (the steps done; a refused one in `lane-yellow-foreground` with
+  the server's reason). Pages as the deliveries'. Live: the end of each fetch of the mailbox
+  (`mailbox.fetched`, admins only) loads its head, the note and the shown page of the log anew, as
+  does the list of the intake channels; after a break of the event stream both load anew.
+- **The dialog** (`EditorShell`, `lg`, one height) has two parts under its title, a `Segmented`
+  "Verbindung · Abruf"; one save stores both.
   - **Verbindung:** name; server, port and encryption in one row; user and password (empty keeps
     the stored one; it is never shown); "Verbindung testen" (`outline`) with what it found in a
     line beside it (`role="status"`), and in `muted-foreground` when the server stores no
@@ -1390,27 +1373,27 @@ not see it. So far it holds one section, Mail: its title with an `InfoTip`, "Neu
     (`outline`, `RefreshCw`) beside the test; a toast says the fetch is asked for.
   - **Abruf:** the folders as a `MultiPicker` of what the test found and what is chosen, at
     most 20 as the API takes them: with 20 chosen, the other boxes are off and a line under the
-    chips says "Höchstens 20 Ordner." (`muted-foreground`, `text-xs`; Tobi, 22.11.2026); then
+    chips says "Höchstens 20 Ordner." (`muted-foreground`, `text-xs`); then
     two rows of two: how often ("Wie oft", `Select`) and what a mail without a rule brings in
     (`Select`: "Nichts übernehmen" or "Alles für" a person); which mails and the type of the mail
-    text (`SearchSelect`). Which mails is one `Select` (Tobi, 05.11.2026): "Ab Einrichtung
+    text (`SearchSelect`). Which mails is one `Select`: "Ab Einrichtung
     (<day>)" ("Ab heute" for a new mailbox), "Ab einem Datum …" with a `DateInput` under it, "Alle
     ungelesenen, egal wie alt"; what each means is in its `HintLabel`, no line under it.
   - A new mailbox opens at "Verbindung" and goes on to "Abruf" once a test found the folders.
     Deleting is in the footer.
-- **The origin of a document** (mock C): a document a mail brought shows the card "Herkunft" in
+- **The origin of a document**: a document a mail brought shows the card "Herkunft" in
   its facts pane, above "Bezüge": label and value rows as the file information has them
   (Kanal, Postfach, Regel or "Ohne Regel (Rückfall des Postfachs)", Von, An, CC, Betreff,
   Wichtigkeit when high or low, Schlagwörter, Markierung with its colour, Empfangen,
   Weitergeleitet von, Anhang), only those with a value. Other documents show no card.
   A relation of the documents of one mail says "aus derselben Mail" with the subject.
 
-- **Mail rules** (mock D, E; Tobi, 05.11.2026: no special case beside the document rules): the
+- **Mail rules** (no special case beside the document rules): the
   page "Regeln" has for admins a `Segmented` "Dokumente | Mails" with counts above its list
   (`?kind=mail`); others see the document rules alone. Mails: one section per mailbox, its title
   "Postfach „…“" with "Postfach ansehen" (a text link to the mailbox's page,
   `/system/mailboxes/<id>`) and "Neue Regel" (`outline`, `sm`: a mail rule for this
-  mailbox; Tobi, 05.11.2026) at its end, its rules as cards in a column in the order they are
+  mailbox) at its end, its rules as cards in a column in the order they are
   asked (the name opens the rule's page; below it priority · conditions → what it does; a paused
   one says why), and under them the mailbox's fallback with "Am Postfach ändern". The page's
   "Neue Regel" makes a mail rule for the first mailbox. A row of a rule, the head of its page and
@@ -1420,7 +1403,7 @@ not see it. So far it holds one section, Mail: its title with an `InfoTip`, "Neu
   read as `RuleView` shows one), its editor (`…/edit`), saving switched off ("Speichern und
   Probelauf") into its dry run (`…/apply?saved=1`), which switches it on.
 - **One set of parts and words for every rule:** the conditions are the same tree for every
-  kind (Tobi, 05.11.2026): `ConditionGroup` with its "Verknüpfung" (`ModeSelect`: "Alle treffen
+  kind: `ConditionGroup` with its "Verknüpfung" (`ModeSelect`: "Alle treffen
   zu", "Mindestens eine trifft zu"), "Umkehren (nicht)", subgroups ("Gruppe hinzufügen") and the
   same limits; the kind gives only a condition's row. A rule's page reads them with
   `ConditionTree` ("Alle davon", "Keine davon"), a line of a list with "und", "oder" and
@@ -1429,8 +1412,8 @@ not see it. So far it holds one section, Mail: its title with an `InfoTip`, "Neu
   the comparisons ("ist", "enthält", "beginnt mit", "endet auf"), "Bedingung hinzufügen",
   "Aktion hinzufügen", "In Space ablegen", the priority's line. A mail rule's editor has the
   mailbox (`Select`); "Übernehmen" and "Für" always, "In Space ablegen" and "Typ des
-  Mailtexts" added with "Aktion hinzufügen". Below them the steps on the mail on the server
-  (Tobi, 05.11.2026), added under the label "Mail danach" of the same menu, one row each named
+  Mailtexts" added with "Aktion hinzufügen". Below them the steps on the mail on the server,
+  added under the label "Mail danach" of the same menu, one row each named
   by its step: "Als gelesen markieren", "Als ungelesen markieren", "Markierung setzen" (a colour,
   `Select`), "Markierung entfernen", "Schlagwort hinzufügen" / "entfernen" (as a keyword
   condition), then at most one "Verschieben nach" (a folder) or "In den Papierkorb", always last
@@ -1442,27 +1425,27 @@ not see it. So far it holds one section, Mail: its title with an `InfoTip`, "Neu
   happened ("Regel aktiviert.", "Postfach pausiert.", "Webhook pausiert."; the dry run of a mail rule says what it
   takes at the next fetch). Words of their own only where the thing differs (a mail's fields,
   what a mail rule takes).
-- **A mail's fields** (Tobi, 05.11.2026), the same in mail rules and as "Mail: …" in document
+- **A mail's fields**, the same in mail rules and as "Mail: …" in document
   rules: Absender, "Empfänger (An/CC)", An, CC, Betreff (texts: "endet auf", "enthält",
   "ist", "beginnt mit"); Ordner, Anhänge (mail rules); Wichtigkeit ("ist" hoch / normal /
   niedrig, a `Select`); Schlagwörter (the mail's IMAP keywords, worded as tags: "enthalten",
   "vorhanden", "fehlen"; a `SearchSelect` of the keywords the mailboxes' folders know, a typed
   one offered as "„…“ verwenden"); Markierung ("ist gesetzt", "fehlt", "ist" one of Apple Mail's
   colours: Rot, Orange, Gelb, Grün, Blau, Lila, Grau). Words of `mail-traits.ts`.
-- **A rule's dry run is one page for both kinds** (`DryRunGroup`): the head with the rule's
-  switch and a hint, the bar (`SelectionBar`), groups as cards whose head says once what the
-  rule does, rows below, yellow groups last for what the rule cannot do alone. A mail rule's
-  dry run reads the mailbox's latest 50 mails and every mail no rule has taken yet (Tobi,
-  06.11.2026) as Lekto recorded them and changes nothing: first the group of mails it takes at
-  the next fetch ("beim nächsten Abruf: noch keine Regel hat sie übernommen"), then the group
-  of those already dealt with it would have taken ("schon verarbeitet"), both with its actions
-  in the head (rows: subject; sender · arrival · folder · attachments), then a yellow group per
-  rule of higher priority that takes some of them first ("Vorher: …"); the bar counts them
-  ("12 von 50 Mails · 3 davon beim nächsten Abruf") and switches the rule on ("Aktivieren"),
-  which brings the mailbox's fetch forward, and a toast says how many waiting mails it takes.
-- **Mail conditions in document rules** (mock G): the subject choice of a condition offers
-  "Mail" once; a second `Select` beside it, where "Feld" has its field and "Fakt" its kind
-  (Tobi, 05.11.2026), chooses the part: "Postfach" (admins: only they read the mailboxes) and a
+- **A rule's dry run is one page for both kinds** (`DryRunGroup`): the head with the rule's switch
+  and a hint, the bar (`SelectionBar`), groups as cards whose head says once what the rule does,
+  rows below, yellow groups last for what the rule cannot do alone. A mail rule's dry run reads the
+  mailbox's latest 50 mails and every mail no rule has taken yet as Lekto recorded them and changes
+  nothing: first the group of mails it takes at the next fetch ("beim nächsten Abruf: noch keine
+  Regel hat sie übernommen"), then the group of those already dealt with it would have taken ("schon
+  verarbeitet"), both with its actions in the head (rows: subject; sender · arrival · folder ·
+  attachments), then a yellow group per rule of higher priority that takes some of them first
+  ("Vorher: …"); the bar counts them ("12 von 50 Mails · 3 davon beim nächsten Abruf") and switches
+  the rule on ("Aktivieren"), which brings the mailbox's fetch forward, and a toast says how many
+  waiting mails it takes.
+- **Mail conditions in document rules**: the subject choice of a condition offers
+  "Mail" once; a second `Select` beside it, where "Feld" has its field and "Fakt" its kind,
+  chooses the part: "Postfach" (admins: only they read the mailboxes) and a
   mail's fields (see "A mail's fields"), "Absender" first. A rule's text keeps "Mail: Absender …"; a document no mail brought matches none of them (but "Mail:
   Postfach" "fehlt"), nor does one taken before Lekto kept a mail's importance and marks.
 
@@ -1472,7 +1455,7 @@ not see it. So far it holds one section, Mail: its title with an `InfoTip`, "Neu
   (see "No plain data in addresses"). A detail page reached from a list carries that URL and
   entry back (`from`), and its `BackLink` returns there. The inbox's previous/next works the same
   way.
-- **Previous/next from the document list** (Tobi, 10.11.2026): a document opened from the list
+- **Previous/next from the document list**: a document opened from the list
   (a double click, or "Dokument öffnen" in the Beam; `?from=list`) shows the `Stepper` "Dokument 4 von 33 ‹ ›"
   with previous/next in its head, as one from the inbox shows its place there: the list's own
   documents in its order (filters, lens, sort, words; `lib/list-places.ts`). Every document the
@@ -1485,7 +1468,7 @@ not see it. So far it holds one section, Mail: its title with an `InfoTip`, "Neu
   server's to say (`keepPlaces`, `dropPlace` in `lib/document-view.ts`, `DocumentPlace`). Saving
   stays on the document. Without the list in this tab (after a reload) it shows neither. Only
   the document list; other lists open the Beam, which pages through them itself. The row of the
-  way back and the stepper never breaks (Tobi, 11.11.2026): the way back is cut where it is too
+  way back and the stepper never breaks: the way back is cut where it is too
   long, and on a phone the stepper says only "4 von 33".
 - Detail pages of the same kind offer the same actions in the same place: header actions (edit,
   primary action). A single destructive action stands there as an `IconButton` (rule, webhook);
@@ -1501,18 +1484,18 @@ not see it. So far it holds one section, Mail: its title with an `InfoTip`, "Neu
   names where it came from (`way-back.ts`, `page.state.from`). The document's `BackLink` then
   reads "Zurück zu {place}" and goes back in the history, one step, as the back button does: to
   the place as it was, its dialog open. The Beam's jump takes the Beam's own history entry
-  (`leaveBeam`), so link and back button both return without the Beam (Tobi, 09.11.2026); a
+  (`leaveBeam`), so link and back button both return without the Beam; a
   Beam a reload restored is the place's own entry, and the jump goes on top of it. Leaving a
   document (deleted, handed over) takes the same way.
 
 ### Master data tabs
 
-Every tab of the master data stands in one order (Tobi, 31.10.2026): the `TabBar`, the search
+Every tab of the master data stands in one order: the `TabBar`, the search
 of the tab (`SearchField`), the tab's filter row where it has one, then its list. Nothing stands
 between them: an explanation is an info button (`InfoHint`) in the filter row, never a paragraph
 above the list.
 
-The contacts and the types sort beside their search (Tobi, 12.11.2026): a `SortMenu` ("Name
+The contacts and the types sort beside their search: a `SortMenu` ("Name
 A–Z", the API's order, or "Meiste Dokumente"; on a phone its icon), in the link (`?sort=`) and
 remembered per list in the browser (`master-pages.ts`). The fields keep their order (below) and
 offer no sort.
@@ -1529,13 +1512,13 @@ The lists are rows in one card (`MasterRow`), the tags one card per kind; the op
 table on a desktop (see [Lists](#lists)). Their rows on a phone are `MasterRow`s or built as they
 are.
 
-**Pages** (Tobi, 12.11.2026): the contacts, the types and the fields show a page at a time
+**Pages**: the contacts, the types and the fields show a page at a time
 (`MasterPages`): 25 rows, `Pagination` below with 25, 50 and 100 (remembered per list), the page
 in the link (`?page=`). The lists load whole, so the search, a group's filter and the sort go over
 all of them; a new search or sort starts on the first page. The tags (trees, a card per kind)
 keep showing whole; the open identifiers page on their own.
 
-**A contact's row and a type's** are built alike (Tobi, 12.11.2026), `MasterRow` with `columns`:
+**A contact's row and a type's** are built alike, `MasterRow` with `columns`:
 
 - At the start an avatar, round: `ContactAvatar` (logo or initials) or `TypeAvatar` (the type's
   icon in `text-brand` on `bg-panel`, the ground of the initials; without an icon `Shapes`,
@@ -1553,11 +1536,11 @@ keep showing whole; the open identifiers page on their own.
 - Every row is as high as one of two lines, whether it has a second or not: 64 px on a desktop,
   68 px narrower, 72 px on a phone.
 
-Fields stand in one order everywhere (Tobi, 03.11.2026): by their position, the same by name, as
+Fields stand in one order everywhere: by their position, the same by name, as
 `GET /fields` lists them. The field dialog sets the position ("Reihenfolge", a number); the Felder
 tab, each group of the document view and every choice of fields keep the API's order and never
 sort by name again. A row in the Felder tab shows a position other than 0 as a `Badge` (`muted`,
-"Position 5") beside the data type, and "von Hand" as the Tags tab does (Tobi, 09.11.2026).
+"Position 5") beside the data type, and "von Hand" as the Tags tab does.
 
 ### No plain data in addresses
 
@@ -1583,7 +1566,7 @@ true })`, read from `page.state` (`lib/words.ts` for the words of the documents)
 ### Selection by link
 
 A link `/ui/documents?ids=…` shows exactly the documents it names: an assistant's selection
-(Tobi, 01.11.2026, `.knowledge/decisions/2026-11-01-mcp.md`, decision 9). It names them by short ids (the last 8
+(`.knowledge/decisions/2026-11-01-mcp.md`, decision 9). It names them by short ids (the last 8
 characters of an id) or whole ones, comma-separated, at most 100 (`lib/selection.ts`).
 
 - The chip "Auswahl · N" (`selected`, icon `list-checks`) stands first among the active filters;
@@ -1622,7 +1605,7 @@ it, at one of its offsets: `top-16` right below it, `top-18` on the line of a de
 for the title of a group (`top-(--group-top)`). Nothing takes room for sticking: what stands on
 a line it does not own sits in a wrapper of no height.
 
-The documents list keeps its tools and the group at hand (Tobi, 11.11.2026):
+The documents list keeps its tools and the group at hand:
 
 - **Desktop** (from `lg`): at the top the head is that of every page, the tools (sort,
   "Auswählen", the layout, "Lens bearbeiten") at the end of the title's line. Once the page
@@ -1665,7 +1648,7 @@ glides only for who did not ask for less motion: its behavior comes from `lib/mo
 
 ## App
 
-Lekto installs as an app (Tobi, 06.11.2026): "Zum Home-Bildschirm" in Safari on the iPhone and
+Lekto installs as an app: "Zum Home-Bildschirm" in Safari on the iPhone and
 iPad, "Zum Dock hinzufügen" in Safari on the Mac, "Installieren" in Chrome and Edge. It needs
 HTTPS (`localhost` aside); without it the browser offers no install and registers no service
 worker, and Lekto works as a website.
@@ -1680,14 +1663,14 @@ worker, and Lekto works as a website.
   of the app, what the device has loaded and nothing else: the start page with the files it
   preloads and `static/` when it installs, the files of a page once that page was opened. It
   does not fetch every page ahead (thousands of files for each version, and one that fails
-  would fail them all; Tobi, 22.11.2026). Every request to the API goes to the network; documents,
+  would fail them all). Every request to the API goes to the network; documents,
   pages, PDFs, thumbnails and lists never lie on the device (`lib/app-cache.ts`). A page comes
   from the network; without one the kept page starts the app.
 - **Sharing to Lekto (Android):** the installed app stands in the share sheet (`share_target`:
   PDF, images, mails, what "Hochladen" takes). The worker keeps the shared files under a random
   id, at most an hour, and at most 50 files and 500 MB of all shares on the device: a new share
   takes what fits and pushes out the oldest (any website can post to the share target, also
-  again and again). What does not fit is never left out in silence (Tobi, 04.12.2026): a
+  again and again). What does not fit is never left out in silence: a
   file too large for what is left is skipped and a smaller one after it still taken; the worker
   names how many it left out in the address of the page (`left=n`, a count that names no file),
   and `/share` says so above the files in an `Alert` `warning`, with the limits and that they can
@@ -1709,7 +1692,7 @@ worker, and Lekto works as a website.
   offers the install, "Schneller aus dem Teilen-Menü: App installieren" (a link button that opens
   the browser's own question). The installed app shows none.
 - **The shortcut (iPhone, iPad, Mac):** Safari has no share target; the shortcut "An Lekto
-  senden" (Tobi's, added through its iCloud link) sends shared files with a token that may only
+  senden" (added through its iCloud link) sends shared files with a token that may only
   upload. The server names the link (`LEKTO_SHORTCUT_URL`, in `GET /auth/me`); without one the
   web UI shows nothing of the shortcut, neither card nor hint. Its card stands first in Settings › API-Tokens, on Apple devices
   only, built like the tokens' card: title and a line of what it does; its action, "Einrichten",
@@ -1722,7 +1705,7 @@ worker, and Lekto works as a website.
   einrichten". The dialog "Hochladen" on an Apple device without such a token carries the hint
   "Schneller aus dem Teilen-Menü: Kurzbefehl einrichten", leading to that card; Android's hint
   stands in its place there.
-- **Notifications** (Settings › Benachrichtigungen; Tobi, 06.11.2026), four cards:
+- **Notifications** (Settings › Benachrichtigungen), four cards:
   - _Dieses Gerät_: "Benachrichtigungen einschalten" (the browser asks for leave on that tap);
     once on, the `green` badge "An", "Test senden" and "Ausschalten". On an iPhone or iPad in
     Safari a `tip` alert instead, the three steps into the app on the Home Screen; a browser
@@ -1746,8 +1729,8 @@ worker, and Lekto works as a website.
   whose counter counts everyone's. Only the open app can lower it: a push has to show something,
   so none says that nothing waits any more. The app that finds nothing waiting closes the
   notification that still says so. A notification that replaces one of its kind (the same tag:
-  "4 Dokumente warten" after "3 Dokumente warten") comes silently, without sound or vibration
-  (Tobi, 23.11.2026): its count changes often, and only the first of a while rings.
+  "4 Dokumente warten" after "3 Dokumente warten") comes silently, without sound or vibration:
+  its count changes often, and only the first of a while rings.
 - **Signing out gives the device up:** before the session ends, the app removes this browser's
   device at the server, ends its subscription, closes the notifications it still shows and
   clears the icon's number (`leaveDevice`), so that a device others use shows nothing of this
@@ -1794,7 +1777,7 @@ worker, and Lekto works as a website.
   `Switch`, `ChoiceBox`, `InfoTip`, `BackLink`, `InboxMark`, the rows of `ui/dropdown-menu` and
   `ui/command`, the ✕ of `ui/dialog`, `ui/sheet` and a toast). Every small size of `Button`
   (`xs`, `sm`, `icon-xs`, `icon-sm`) brings its hit area. Pages do not add sizes by hand.
-- **Exceptions** (Tobi, 22.11.2026), each marked `data-small-target` in the markup, which the
+- **Exceptions**, each marked `data-small-target` in the markup, which the
   layout spec skips and `design-system.test.ts` allows only here:
   - The segments of the processing band (`ProcessingBand`): 32 px tall on a phone, the stripes
     beside them 3 px, and as narrow as their share of the run. The band is the overview; the
@@ -1832,7 +1815,7 @@ Every text a user reads is in `messages/en.json` and `messages/de.json` (`no-raw
   A button that opens the menu or the dialog of a thing bears the thing's name: "Tags", "Kontakt",
   "Typ", "Mehr", "Details", "Wartung", "Release Notes", "Prompt".
   The one form of a noun: the action that creates in the head of a page or list is "Neue/r/s X"
-  ("Neue Regel", "Neuer Webhook", "Neues Postfach"; Tobi, 09.11.2026); elsewhere "Anlegen".
+  ("Neue Regel", "Neuer Webhook", "Neues Postfach"); elsewhere "Anlegen".
 
 ### Words
 
@@ -1846,7 +1829,7 @@ Every text a user reads is in `messages/en.json` and `messages/de.json` (`no-raw
 | Create                                          | Anlegen             | Create               |
 | Delete                                          | Löschen             | Delete               |
 
-One thing has one name (Tobi, 21.11.2026; `messages-tone.test.ts` keeps the other words out):
+One thing has one name (`messages-tone.test.ts` keeps the other words out):
 
 | Thing                                | German                      | Not                         |
 | ------------------------------------ | --------------------------- | --------------------------- |
@@ -1865,7 +1848,7 @@ Regeln (Rules), Stammdaten (Master data), Nutzer (Users), Kontakt, Dokumenttyp, 
 (Topic), Gruppe (Group), Feld (Field), Fakt (Fact), Kennung (Identifier), Bezug (Relation), Lane
 names Erledigt, Prüfen, Eingreifen, In Verarbeitung.
 
-**Fassung** (Version, Tobi 10.11.2026): one original of a document. A document has versions 1,
+**Fassung** (Version): one original of a document. A document has versions 1,
 2, …; a new one comes in when a person replaces the file or edits the pages, none is
 overwritten. The files tab lists them (`DocumentVersions`), the current one with `Badge`
 `primary` "Aktuell", each with "Herunterladen" (`ghost`, `sm`). An editor puts a new file in the
@@ -1873,21 +1856,21 @@ place of the current one with "Neue Fassung hochladen" (`secondary`, `sm`, in th
 asked with a `ConfirmDialog` that is not destructive (the current file stays); processing runs
 again, keeps what a person confirmed, and the document waits in the inbox ("Die Datei hat sich
 geändert: prüfe, was Lekto darin liest."). Where the new version reads something else than was
-confirmed (Tobi 10.11.2026), the field keeps the confirmed value and its card says so ("In der
+confirmed, the field keeps the confirmed value and its card says so ("In der
 neuen Fassung steht hier etwas anderes.") with a line "Neu gelesen: …" (the label muted, as
 "Antwort des Modells"); confirming keeps the value, taking the new one means setting it. The
 title's note in the review has the same line, the title in quotes. The same upload (`VersionUpload`) stands in the
 document's menu "…", beside "PDF bearbeiten" (see [Page stack](#page-stack)). A version split
 off another document says so on a line of its own, "Abgetrennt aus" and that document's title
-as it is now (`BeamTitle`; Tobi 11.11.2026: the title of then is often a stack's file name);
+as it is now (`BeamTitle`; the title of then is often a stack's file name);
 where it is gone or the viewer may not read it, "Abgetrennt aus „…“" with the title of then. A
-stack split at its separator sheets when it came in (Tobi 10.11.2026) keeps the stack as
+stack split at its separator sheets when it came in keeps the stack as
 version 1 and says of version 2 "Am Trennblatt getrennt: S. 1–3 von Fassung 1"; its other parts
 are documents of their own, split off it. The processing step is "Trennung", its line "2
 Trennblätter (S. 4 und 8): 3 Teile", "Kein Trennblatt", or why it did not look: "Teil eines
 getrennten Stapels", "Von Hand abgetrennt", "Nicht bei einer neuen Fassung", "Nicht bei der
-Migration", "Nicht bei E-Mails", "Ausgeschaltet". Its details (Tobi 11.11.2026, after a mock;
-the step stays a card of its own, not part of "Annahme"): rows for the codes it looked for
+Migration", "Nicht bei E-Mails", "Ausgeschaltet". Its details (the
+step stays a card of its own, not part of "Annahme"): rows for the codes it looked for
 (mono), the sheets it found with the format of their code and the other codes it read (format
 and page, never their text: a payment's QR code); the stack as a row of pages
 (`SeparationDetails`), the sheets hatched, each part under a bracket with "Teil 1", and below
@@ -1899,7 +1882,7 @@ with a dot where a code was read; where the step did not look, a row "Warum" say
 A merge says "Zusammengeführt aus Fassung 1 und „…“", and a version that came along from a merged
 document says where from before how it came: "Aus „…“ (dort Fassung 1) · Eingegangen".
 
-**Fakt, Kennung, Nummer** (Tobi, 02.11.2026): three words, each for one thing.
+**Fakt, Kennung, Nummer**: three words, each for one thing.
 
 - A **Fakt** (fact) is anything Lekto reads in one document: names, identifiers, numbers, dates.
 - A **Kennung** (identifier) is a value that tells who: which contact a document comes from, or
@@ -1922,9 +1905,9 @@ lie seconds apart: the start of a run, the attempts of a delivery), `formatTime`
 `formatNumber(…)` where the message is called ("12.345 Mails"), never raw or as `String(…)`; no component reads a locale or a time zone
 of its own, and no quotation mark stands in code.
 
-A number and its unit never break apart (Tobi, 23.11.2026): the messages join them with a
+A number and its unit never break apart: the messages join them with a
 no-break space (U+00A0): "12 MB", "300 dpi", "87 %", "5 Min.", "S. 3" (`messages.test.ts`).
-A number typed into a field is read and shown in the UI language (Tobi, 23.11.2026): the groups
+A number typed into a field is read and shown in the UI language: the groups
 go and the decimal separator is the language's (`readNumber`, `shownNumber`); "1.234,5" in
 German is 1234.5.
 
@@ -2026,8 +2009,7 @@ LayerChart stand here without one: no rule reaches into a shadow root or `app.cs
   pattern, a tag, a rule, a webhook, a paused mailbox, a document) and deletes it again, visits
   their pages too, and opens one of each frame: the navigation sheet and the filter sheet of the
   phone, a dialog, a form dialog, an editor, a question, a menu. A new frame gets its entry in
-  `FRAMES`, a new page in `PATHS`. CI runs it for every pull request that touches `web/` (Tobi,
-  21.11.2026).
+  `FRAMES`, a new page in `PATHS`. CI runs it for every pull request that touches `web/`.
 - **Living style guide:** `/dev/components` (development builds) shows every component in every
   variant and size, in light and dark. A new component or variant is added there first. A
   guard holds it: a component this document names stands on the page, or in the guard's list of
