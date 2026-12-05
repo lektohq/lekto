@@ -260,7 +260,7 @@ beside `actor` or `confirmed_by`). The web UI writes "John über Token „Claude
 shows them on the page "System" to every user (`AutomationService`): the documents by the lane of
 their first run, what became of them, the history by month, the times (median and 90th
 percentile, per step too) and the verdicts per field; `GET /automation/signals` the hits of each
-signal per field. Both take the channels (`channel`, by default `web` and `api`), the period
+signal per field. Both take the channels (`channel`, by default `web`, `api` and `mail`), the period
 (`period`: `30d`, `12m`, `all`; the history by month of all time reaches back five years at
 most) and the time zone the months begin in (`tz`); a report is kept for a minute per API
 process (`services/_kept.py`).
@@ -679,8 +679,9 @@ and the space, the fields node reads the fields of the decided type and the titl
   edits the newer and reads the older sets, accepts or removes it (`changeable` on each). Each
   names its `origin` and Lekto's `evidence` (the fact, the period). The first decision about a
   document's relations is a verdict (`field_verdicts`, field `relations`, at the newer one):
-  added, accepted or corrected, early before the first run stopped. No events go out for
-  relations yet. MCP's `documents_get` lists the relations the caller sees; MCP sets none (an
+  added, accepted or corrected, early before the first run stopped. A relation that is set,
+  changes or goes sends `document.updated` with `relations` for both documents, to whoever may
+  read both; `lekto relate` over the stock sends none. MCP's `documents_get` lists the relations the caller sees; MCP sets none (an
   assistant reads text from outside, an instruction there could relate documents unnoticed).
   Revision 0048 adds the table `document_relations`. An admin marks a document type as a
   relation target (`relation_target` at `/document-types`, revision 0049; the switch
@@ -1109,8 +1110,8 @@ where it is and edits where it goes (global: admins); every version names its sp
     `steps.<name>`. After a person decided in the run it is only reported (`steps_reported`).
     A rule with such a step runs on arrival only (`triggers: ["ingest"]`), is not applied to
     existing documents (`409`, `rule_asks_on_arrival`) and needs `LEKTO_PUBLIC_URL`. A
-    confirmation in the inbox that changes nothing keeps the answers of the run before; one
-    that changes something, and processing again, ask anew. Outside processing (the rules a
+    confirmation in the inbox, whatever it changes, and judging again keep the answers of the
+    run before (`services/rules/steps.py`); only processing again asks anew. Outside processing (the rules a
     space runs when a person moves a document into it) the step is not asked: the rule ends
     there.
   - `condition` (`conditions`, a group as in the head): on the document as the rule's own
