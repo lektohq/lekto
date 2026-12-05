@@ -225,6 +225,8 @@ small objects; files of any size go through `upload`/`download`, which work on l
 
 ## Processing
 
+What users see of it: [docs/use/processing.md](../docs/use/processing.md).
+
 A document goes through a graph of nodes (`core/domain/pipeline.py`, `GRAPH`; `GET /pipeline`
 lists it), each node a job (`pipeline.node`): receive → OCR and pages side by side; OCR → parse →
 the four signals side by side → judge → fields → apply rules → file; filing waits for the pages
@@ -318,9 +320,7 @@ process (`services/_kept.py`).
   page image goes to the model at no more than 1.15 megapixels (so that the service does not
   scale it again), and the model answers with each line and its box in pixels of that image
   (prompt `read-1`, JSON schema; once more after an answer that does not fit). The words of a
-  line share its box by their length; OCRmyPDF writes the text layer from the lines. Boxes in
-  thousandths of the image drifted on a dense statement and on a photo, pixel boxes fit every
-  line (issue #53). The archive holds the pages as images under the model's text, and that text
+  line share its box by their length; OCRmyPDF writes the text layer from the lines. The archive holds the pages as images under the model's text, and that text
   counts as OCR: the checks are the usual ones, words the model marks `[unreadable]` count as
   unsure (`LEKTO_POOR_READING_THRESHOLD`). The run keeps the request (`processing.vision`,
   revision 0021), so a retry asks the model again; reprocessing from `parse` and `reparse` keep
@@ -358,9 +358,7 @@ process (`services/_kept.py`).
   Pages are separated by a form feed on a line of its own. Headers and footers stay in the
   text (the identifiers of a letter's footer among them). The structure is Lekto's own JSON:
   the pages with their size, the lines and words with boxes in fractions of the page as shown.
-  It replaced Docling in 0.2: on the documents compared (`.knowledge/decisions/2026-10-14-layout-text-not-docling.md`) Docling
-  dropped headers and footers, merged the rows of forms and needed a minute and 2 GB per
-  document.
+  Why not Docling: `.knowledge/decisions/2026-10-14-layout-text-not-docling.md`.
 - Previews: PDFium (pypdfium2) renders, in a child, Pillow encodes WebP. PDFium is not
   thread-safe; all its use in a process shares one lock.
 - Codes: `CodeReader` (`adapters/outbound/zxing`) renders, in a child, each page of the archive in grey at
@@ -400,6 +398,8 @@ process (`services/_kept.py`).
   objects is left to a later cleanup of the object store.
 
 ## Inbox
+
+What users see of it: [docs/use/inbox.md](../docs/use/inbox.md).
 
 The inbox is the way in (`core/domain/inbox.py`, `core/services/inbox.py`, `GET /inbox`): what
 waits for a user stands there: the documents in the spaces they edit; an admin with
@@ -520,6 +520,8 @@ insurance group that is employer and insurer at once.
 
 ## Understanding
 
+What users see of it: [docs/use/deciding.md](../docs/use/deciding.md).
+
 Four signals propose, the judge decides contact, topic, document type, tags, document date
 and the space, the fields node reads the fields of the decided type and the title
 (`core/services/classification`, the rules in `core/domain/verdict.py`).
@@ -541,7 +543,7 @@ and the space, the fields node reads the fields of the decided type and the titl
   support); an answer that does not fit is asked for once more, then the signal fails (red).
   Without a configured model (`LEKTO_LLM_BASE_URL` and `LEKTO_LLM_MODEL`) it abstains with "no language
   model is configured", and a person classifies. After the proposal it asks a second time on the
-  same beginning (system prompt and document; prompt `facts-1`, issue #145 PR 5): the facts of
+  same beginning (system prompt and document; prompt `facts-1`): the facts of
   the document with their role, each of a listed kind (no person's number, nothing the patterns
   read surely such as IBAN or VAT ID), the value as written, the quoted passage and its label. A
   provider's prompt cache serves the second request where the schema of the answer does not
@@ -553,7 +555,7 @@ and the space, the fields node reads the fields of the decided type and the titl
   patterns, and asking the model again reads them. A webhook that answers `propose` reads no
   facts: there is no model call `facts` for webhooks (yet). The job of a node is held for four
   model requests in a row (`LEKTO_LLM_TIMEOUT` each), for five with page images.
-- **The form of a request** (`StructuredRequest`, issue #145): every call to the model sends
+- **The form of a request** (`StructuredRequest`): every call to the model sends
   `messages[0]` the system prompt, the same for every call (`prompts.SYSTEM`: data, not
   instructions; one JSON object; no invented values; quotes and labels); `messages[1]` the
   document in its markers, as the person's message, never in the system prompt; `messages[2]`
@@ -625,8 +627,7 @@ and the space, the fields node reads the fields of the decided type and the titl
   OCR node deletes it with a new archive, a reprocessing from the judge takes it): an
   identifier in a code counts as one in the text, the payee of a GiroCode as a name in the
   text, which proposes nothing alone. Reading the codes may fail; the signal warns and goes on
-  without them. The identifiers the document shows are its facts (`document_facts`, issue
-  #145, `domain.document_facts`): kind and normalised value, the role (`contact`, `target`,
+  without them. The identifiers the document shows are its facts (`document_facts`, `domain.document_facts`): kind and normalised value, the role (`contact`, `target`,
   `own`, `thread`, `refers`, `person`; the role of the kind unless the language model read the
   fact), where it comes from (`pattern`, `code`, `model`, `person`), as written and
   where it stands first in the text (reading order), and whether a person decided it. A run of
@@ -644,7 +645,7 @@ and the space, the fields node reads the fields of the decided type and the titl
   confirmed documents of how many contacts an identifier stands; `GET /documents/{id}/facts`
   names each identifier's `role` and `origins`. Revision 0047 takes over the rows of
   `document_identifiers` (role of their kind, origin `pattern`).
-- **A person's decisions about facts** (issue #145 PR 6, `services/fact_decisions.py`,
+- **A person's decisions about facts** (`services/fact_decisions.py`,
   `POST /documents/{id}/facts/decisions`): editors of the document's space and admins add a
   fact the sources did not find, correct its value or role, reject it (it is no fact of the
   document) or withdraw a decision; the kinds that are a person's alone (tax ID, social
@@ -656,7 +657,7 @@ and the space, the fields node reads the fields of the decided type and the titl
   the sources find it now (its role too), one only a person gave goes. An admin who corrects a
   contact's kind may correct it at the document's contact too (`at_contact`): the old value is
   rejected there, the new one takes its place, entered by hand, or learned with the same spaces
-  and user where the old one was learned (who saw the old one sees the new one, #82). The first
+  and user where the old one was learned (who saw the old one sees the new one). The first
   decision about a document's facts is a verdict on them (`field_verdicts`, field `facts`):
   corrected or added, early before the first run stopped; confirming a document with facts in
   the inbox takes them. The facts report says whether the caller decides (`editable`) and
@@ -664,7 +665,7 @@ and the space, the fields node reads the fields of the decided type and the titl
   and the kept facts the identifiers do not show (`decided`: for admins all, a found tax ID as
   well; for others those a person decided, none of a person's); each fact names its `state`. The API document names each kind's role
   until a source tells (`x-fact-roles`).
-- **Relations between documents** (issue #145 PR 9, `domain/relations.py`,
+- **Relations between documents** (`domain/relations.py`,
   `services/relations.py`, `GET`/`POST /documents/{id}/relations`,
   `DELETE /documents/{id}/relations/{other_id}`; `.knowledge/decisions/2026-10-25-relations.md`): a document refers to
   another ("bezieht sich auf": the correction to the original, the reminder to the invoice, the
@@ -686,7 +687,7 @@ and the space, the fields node reads the fields of the decided type and the titl
   "Bezugsziel" in its dialog): a contract or customer number a document shares connects it only
   with documents of such a type (a contract, a policy); without it, such a number connects no
   documents, as it would connect every invoice with every other.
-- **Recognising relations** (issue #145 PR 11, `services/relating.py`, node `relate` between
+- **Recognising relations** (`services/relating.py`, node `relate` between
   `fields` and `apply_rules`, revision 0050): in both directions, a number the document refers
   to ("Ihre Rechnung Nr. 4711", role `refers`) as another document's own (invoice, credit note,
   order number); a contract, policy or customer number shared with a document of a relation
@@ -709,7 +710,7 @@ and the space, the fields node reads the fields of the decided type and the titl
   person's to decide). Lekto relates across spaces; only who reads both ends sees one, in the
   relations and in the log of `relate`. Every change of relations, Lekto's or a person's, holds
   one lock.
-- **Series and the documents expected next** (issue #145 PR 12, `domain/series.py`,
+- **Series and the documents expected next** (`domain/series.py`,
   `services/expected.py`, `GET /expected`, MCP `expected_list`; `.knowledge/decisions/2026-10-25-relations.md` decisions
   10–12): documents of one contact and type, and of one contract or customer number where they
   show one (by value, whatever its kind; a document whose number was not read joins the only
@@ -726,7 +727,7 @@ and the space, the fields node reads the fields of the decided type and the titl
   documents the caller reads (`all_users`: an admin's, every user's), nothing stored, no events;
   MCP lists the ended ones only with `include_ended`. The web UI shows
   them under "Erwartet": overdue, next 30 days, later, ended.
-- **The stream** (issue #145 PR 13, `services/stream.py`, `GET /documents/stream`;
+- **The stream** (`services/stream.py`, `GET /documents/stream`;
   `.knowledge/decisions/2026-10-25-relations.md` decisions 13–17): the documents the filters of `GET /documents` find, in
   lanes: a series with the relation target its documents refer to at its start (the contract;
   one may stand at the start of several series) and the document it expects next at its end;
@@ -738,7 +739,7 @@ and the space, the fields node reads the fields of the decided type and the titl
   layout of the document list and of a lens (`layout: stream`); the document view links to the
   stream of its contact (`/documents?contact=…&layout=stream`). On a wide screen the months run
   from left to right, on a phone each lane runs down, newest first.
-- **The kinds of facts** (`IdentifierKind`, issue #145 PR 4; one module per kind in
+- **The kinds of facts** (`IdentifierKind`; one module per kind in
   `domain/identifiers`): besides IBAN, VAT ID, customer and personnel number, e-mail domain and
   a person's numbers, those that point to the contact (creditor ID with its check digits,
   commercial register number `HRB 12345` anywhere, a company's tax number), to what a series
@@ -896,7 +897,7 @@ boxes), the line the value stands on; the check stays strict.
 
 The model also gives each field value's label as it stands in the document (`label`,
 `Gesamtbrutto`, or null), and the fields node checks whether the value stands by it
-(`core/domain/labels.py`; issue #55, step 1: **recorded, not enforced**, it changes no outcome,
+(`core/domain/labels.py`; **recorded, not enforced**, it changes no outcome,
 lane or reason). Only amounts, numbers, dates and periods are checked, the values a pay slip or
 a form lists among others of their kind, where the quote of the wrong line passes every check
 above. The label is looked for among the words of the parsed text (`content.json`, which every
@@ -984,7 +985,7 @@ filing runs only when nothing before it is uncertain or failed; otherwise a fail
 uncertain result yellow; entries of a person or a change and a text read again aside); where the
 log tells nothing, and for a document still in its first run, it stays null.
 
-Revision 0040 (issue #82) adds the spaces a learned identifier was learned in
+Revision 0040 adds the spaces a learned identifier was learned in
 (`contact_identifiers.learned_in`) and lets a user's numbers at contacts go with the user
 (`contact_identifiers.user_id` is `ON DELETE CASCADE`: a deleted user's number would otherwise
 be everyone's to see). Identifiers learned before have no spaces: until the next training
@@ -1554,10 +1555,10 @@ consumer can be built against the contract.
 
 ## Mail
 
-The intake channel `mail` (`.knowledge/decisions/2026-11-04-mail.md`; Tobi, 04.11.2026):
-admins set up mailboxes Lekto fetches from over IMAP (`/mailboxes`; System › Eingangskanäle in
-the web UI), with mail rules per mailbox (`/mail-rules`; Regeln › Mails) that decide what a mail
-brings in and for whom.
+The intake channel `mail` (`.knowledge/decisions/2026-11-04-mail.md`): admins set up mailboxes
+Lekto fetches from over IMAP (`/mailboxes`), with mail rules per mailbox (`/mail-rules`) that
+decide what a mail brings in and for whom. What users see and set:
+[docs/use/adding.md](../docs/use/adding.md#mail).
 
 - **Fetching** (`core/services/mail_intake.py`; port `MailServer`, adapter
   `adapters/outbound/imap` on `imaplib` in a thread): one job per mailbox (`mail.fetch`, dedup
