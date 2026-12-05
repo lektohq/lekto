@@ -3463,7 +3463,7 @@
           "users"
         ],
         "summary": "What stops deleting a user",
-        "description": "Admins only. The spaces deleting the user must settle (Tobi, 22.10.2026): their personal space while it holds documents, and each shared space they alone edit. Empty: nothing stops it.",
+        "description": "Admins only. The spaces deleting the user must settle: their personal space while it holds documents, and each shared space they alone edit. Empty: nothing stops it.",
         "operationId": "removal_api_v1_users__id__removal_get",
         "parameters": [
           {
@@ -29582,7 +29582,7 @@
           "token"
         ],
         "title": "DecidedVia",
-        "description": "How the verdicts statistics count were made: in Lekto itself, with a session, or over an\nAPI token (an agent through MCP, a script), to tell the automation against a person from it\nagainst an agent (Tobi, 02.12.2026, `.knowledge/closed/mcp-token-filter.md`)."
+        "description": "How the verdicts statistics count were made: in Lekto itself, with a session, or over an\nAPI token (an agent through MCP, a script), to tell the automation against a person from it\nagainst an agent."
       },
       "Decider": {
         "type": "string",
@@ -32057,7 +32057,7 @@
           "person"
         ],
         "title": "FactRole",
-        "description": "What a fact is to the document that shows it (`.knowledge/architecture/fact-roles.md`)."
+        "description": "What a fact is to the document that shows it."
       },
       "FactState": {
         "type": "string",
@@ -33865,7 +33865,7 @@
           "child_benefit_number"
         ],
         "title": "IdentifierKind",
-        "description": "The kinds of identifiers, which are the kinds of facts too (`domain.document_facts`;\n`.knowledge/architecture/fact-roles.md`)."
+        "description": "The kinds of identifiers, which are the kinds of facts too (`domain.document_facts`)."
       },
       "IdentifierOut": {
         "properties": {
@@ -36236,7 +36236,7 @@
           "trash"
         ],
         "title": "MailAction",
-        "description": "A step on a mail on the server once Lekto has taken it (Tobi, 05.11.2026: an ordered\nlist of them): marked read or unread, flagged in a colour or not, a keyword added or\nremoved; then at most one that ends it, moved to a folder or to the trash."
+        "description": "A step on a mail on the server once Lekto has taken it (an ordered list of them): marked\nread or unread, flagged in a colour or not, a keyword added or removed; then at most one that\nends it, moved to a folder or to the trash."
       },
       "MailConditionBody": {
         "properties": {
@@ -38743,7 +38743,7 @@
           "file"
         ],
         "title": "Node",
-        "description": "The nodes of the ingest graph, in a topological order: every node comes after the nodes\nit needs (`GRAPH`). Nodes that do not need each other run side by side.\n\n`separate` splits a scanned stack at its separator sheets when it comes in, before anything\nreads its pages (`services.separating`).\n\nThe signals each propose metadata from one source: the language model, the trained\nclassifier, similar confirmed documents, facts in the text (names, identifiers). `judge`\ndecides from all of them, `fields` reads the fields of the decided type, `relate` finds the\ndocuments it refers to and those that refer to it (issue #145), before the rules see them."
+        "description": "The nodes of the ingest graph, in a topological order: every node comes after the nodes\nit needs (`GRAPH`). Nodes that do not need each other run side by side.\n\n`separate` splits a scanned stack at its separator sheets when it comes in, before anything\nreads its pages (`services.separating`).\n\nThe signals each propose metadata from one source: the language model, the trained\nclassifier, similar confirmed documents, facts in the text (names, identifiers). `judge`\ndecides from all of them, `fields` reads the fields of the decided type, `relate` finds the\ndocuments it refers to and those that refer to it, before the rules see them."
       },
       "NodeReviewOut": {
         "properties": {
@@ -45438,7 +45438,7 @@
           "primary"
         ],
         "title": "VisionRead",
-        "description": "When the vision language model reads a document's pages without being asked\n(`LEKTO_VLM_READ`; Tobi, 04.12.2026,\n`.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`). It reads only where OCR\nreads (a scan, a photo, a layer read again), never the text of a digital PDF or a mail, and\nnever in a migration (`Processing.vision_by_setting`). A person can have every page read in\nany case (`Document.read_with_vision`). The names say the model's part beside Tesseract."
+        "description": "When the vision language model reads a document's pages without being asked\n(`LEKTO_VLM_READ`). It reads only where OCR\nreads (a scan, a photo, a layer read again), never the text of a digital PDF or a mail, and\nnever in a migration (`Processing.vision_by_setting`). A person can have every page read in\nany case (`Document.read_with_vision`). The names say the model's part beside Tesseract."
       },
       "WebhookCreate": {
         "properties": {
@@ -46474,7 +46474,7 @@
               }
             ],
             "default": null,
-            "description": "`detail` with its code, where the error has one (issue #83): a client translates `code` with `params`; without it, `detail` stands as it is."
+            "description": "`detail` with its code, where the error has one: a client translates `code` with `params`; without it, `detail` stands as it is."
           },
           "errors": {
             "anyOf": [

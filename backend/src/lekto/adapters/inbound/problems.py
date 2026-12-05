@@ -95,7 +95,7 @@ class Problem(BaseModel):
     reason: ReasonOut | None = Field(
         default=None,
         description=(
-            "`detail` with its code, where the error has one (issue #83): a client translates "
+            "`detail` with its code, where the error has one: a client translates "
             "`code` with `params`; without it, `detail` stands as it is."
         ),
     )

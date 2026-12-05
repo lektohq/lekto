@@ -24,7 +24,7 @@ class Node(StrEnum):
     The signals each propose metadata from one source: the language model, the trained
     classifier, similar confirmed documents, facts in the text (names, identifiers). `judge`
     decides from all of them, `fields` reads the fields of the decided type, `relate` finds the
-    documents it refers to and those that refer to it (issue #145), before the rules see them."""
+    documents it refers to and those that refer to it, before the rules see them."""
 
     RECEIVE = "receive"
     SEPARATE = "separate"

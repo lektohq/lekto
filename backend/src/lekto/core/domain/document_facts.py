@@ -39,8 +39,9 @@ from lekto.core.domain.identifiers import (
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 
 
+# `.knowledge/architecture/fact-roles.md`
 class FactRole(StrEnum):
-    """What a fact is to the document that shows it (`.knowledge/architecture/fact-roles.md`)."""
+    """What a fact is to the document that shows it."""
 
     CONTACT = "contact"  # points to the contact: customer number, personnel number, VAT ID
     TARGET = "target"  # points to what a series refers to: contract, policy, meter number
