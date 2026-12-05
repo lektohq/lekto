@@ -6,9 +6,10 @@ filters and searches.
 
 ## The list
 
-- Words in **Search documents** search the documents, and the list sorts by **Relevance**.
-  Without words it sorts by the document date, newest first. **Sort** also offers **Received**
-  and **Title**; the browser keeps the choice, one for the list and one for a search.
+- Words in **Search documents** search the documents ([Search](search.md)), and the list sorts
+  by **Relevance**. Without words it sorts by the document date, newest first. **Sort** also
+  offers **Received** and **Title**; the browser keeps the choice, one for the list and one for
+  a search.
 - **View**: **Grid** shows the first page of each document, **List** a row each, **Stream** the
   documents along their relations ([The stream](#the-stream)). The browser keeps the choice.
 - A card shows the contact, the first page, the title, the document type, the date, the tags and

@@ -1,0 +1,162 @@
+# Rules
+
+A rule acts on documents by itself: it files them, tags them, sets their values, holds them for a
+review, or tells another program about them. Rules for documents stand under
+**Rules › Documents**; the rules for mails decide what a mailbox brings in
+([Adding documents](adding.md#mail)).
+
+For example, a rule "Utilities": **When a document arrives**, if the **Contact** **is**
+Muster Energie, **File into space** Household and **Add tags** utilities.
+
+## A rule
+
+**New rule** sets:
+
+- the name and the **Priority**, from 0 to 1000: higher runs first;
+- where it **Applies to**: a space, or **All documents (global)**;
+- when it **Runs**: **When a document arrives**, **When someone changes a document**, or both;
+- its **Conditions** and its **Actions**.
+
+**Save and see what it does** saves a new rule paused and shows what it would change on the
+documents already there ([Dry run](#dry-run)). A rule is **Active** or **Paused**; a paused one
+never runs.
+
+## Where a rule applies
+
+| Rule | Made and changed by | Acts on |
+| --- | --- | --- |
+| a space's rule | the space's editors | the documents in the space, also those that arrive there |
+| global | admins | every document |
+| **Title pattern of …** | the document type's title pattern, changed there under **Master data** | the documents of the type; it only sets the title |
+
+The editors of a space and admins see its rules; readers of the space keep no rules. Everyone
+sees the global rules. **Applies to** also moves a rule into another space or between a space and
+global: that takes editing both spaces, and global ones only admins. A space holds up to 200
+rules. Deleting a space deletes its rules.
+
+## When a rule runs
+
+- **When a document arrives**: in the step **Rules** of the processing, after the judgement, the
+  fields and the relations, so a rule sees what Lekto decided
+  ([How a document is processed](processing.md)). The global rules run, and those of the space
+  the document lies in.
+- **When someone changes a document**: after a person changed a document whose processing is
+  complete. Such a rule acts only if it holds after the change and did not before, and it never
+  changes what the person just set. Before saving, **What this change does** names the
+  **Rules that run**.
+- When a rule files a document into another space, that space's rules run next, and so on, each
+  space once. Rules that would move it back stop the chain, and the
+  document waits in the inbox. A document a person moves or hands over meets the rules of its
+  new space too.
+
+An action never makes another rule match in the same run.
+
+## Conditions
+
+Conditions stand in groups: **All of these apply** or **At least one applies**, and
+**Turn around (not)** turns a group around. **Add condition** and **Add group** build them, up to
+5 groups deep and 50 conditions.
+
+| Subject | Comparisons |
+| --- | --- |
+| **Contact**, **Document type** | **is**, **is one of**, **is set**, **is not set** |
+| **Topic** | the same; a topic matches the topics below it |
+| **Tags** | **include**, **include one of**, **exist**, **are missing**; a tag matches the tags below it |
+| **Contact groups**, **Type groups** | as tags, over the groups of the contact or the type |
+| **Channel** | **is**, **is one of**: **Web**, **API**, **Migration**, **E-mail** |
+| **Text** | **contains**, **matches the pattern** (a regular expression; **Match case**) |
+| **Document date** | **is on**, **is after**, **is before**, **is set**, **is not set** |
+| **Field** | by its type: text and link as the text, numbers, amounts and dates by their size, yes/no and choices by their value, a period **overlaps**, **starts after**, **ends before**; every field **is set**, **is not set** |
+| **Fact** | a fact of a kind, in a role or any: **is set**, **is not set**, **is**, **is one of**, **matches the pattern**; a fact a person rejected does not count |
+| **Relation** | **to a document**, **to none**, **to type**, **to one of the types**: the relations that are set, not the suggestions |
+| **Mail** | the mail a document came with: its mailbox, sender, recipients, subject, importance, keyword and flag ([Adding documents](adding.md#mail)) |
+
+A pattern may run `LEKTO_RULES_PATTERN_TIMEOUT` per text; one that takes longer does not match.
+Rules read the first `LEKTO_RULES_MAX_TEXT` characters of the text.
+
+## Actions
+
+| Action | | What it does |
+| --- | --- | --- |
+| **File into space** | `set_space` | files the document into a space, or hands it over to another user's personal space |
+| **Set contact** | `set_contact` | sets the contact |
+| **Set document type** | `set_document_type` | sets the document type |
+| **Set topic** | `set_topic` | sets the topic, unless the document's contact does not enable it |
+| **Set title** | `set_title` | sets the title from a template |
+| **Add tags** | `add_tags` | adds tags; a tag above one the document has is not added |
+| **Remove tags** | `remove_tags` | removes tags |
+| **Set field** | `set_field` | sets a field to a fixed **Value** or a **Template** |
+| **Ask for a review** | `force_review` | holds the document in the inbox with a **Reason** |
+| **Send webhook** | `send_webhook` | tells a webhook about the document ([Webhooks](../connect/webhooks.md#rules-that-send)) |
+| **Ask a webhook** | `ask_webhook` | gives a webhook a task and waits for its answer ([Tasks](../connect/tasks.md#rules-that-ask)) |
+| **Condition** | `condition` | ends the rule here unless its conditions hold |
+
+**File into space** files only where whoever saved the rule last may file, an editor of the
+space or an admin. If they lose that right, the action is refused and the document waits in the
+inbox. A space's rule never moves a document that lies in another space.
+
+A title, a field's value and a review's reason can be templates, such as
+`{{ contact }} {{ document_type }} {{ document_date }}`: [Templates](../reference/templates.md).
+The **Template editor** shows what a template writes for a **Reference document**. What a
+template writes into a field is read as the field's type has it; what cannot be read sets nothing
+([Setting a field](../reference/templates.md#setting-a-field)).
+
+## Steps
+
+The actions are steps in order, up to 20; **Move up** and **Move down** order them. Each step sees
+the document as the steps before it left it.
+
+- **Ask a webhook** waits for the answer of a **Webhook** and keeps it under a
+  **Name of the answer**; the steps after it read it as `steps.<name>`, in conditions
+  (**Answer of a step**, with a **Path** such as `accounting.paid`) and templates. If no answer
+  comes within the **Time to answer (minutes)**, **Without an answer** decides:
+  **Red: the document waits, no rule acts**,
+  **Yellow: the rule ends here, its steps before count**, or **Go on without the answer**.
+- A rule that asks runs on arrival only and cannot be applied to documents already there.
+  Confirming the document in the inbox keeps the answers; **Process again** asks anew.
+- **Condition** ends the rule unless its conditions hold; the steps before it count.
+
+A rule sends and asks only through the webhooks of whoever saves it, a global rule through an
+admin's. The webhook's owner must be able to read the document; if not, the document waits in
+the inbox, or after a change it is only reported.
+
+## When rules disagree
+
+All rules that match run, by priority, and their actions are combined:
+
+- A value one rule sets, or several rules set alike, is set. Different values are a conflict, and
+  nothing is set: the priority never decides.
+- A value a person decided is never replaced. A value the language model set and no person
+  confirmed is not replaced either: the rule's value is a conflict.
+- The tags of all rules are combined; a tag one rule adds and another removes is a conflict.
+- A rule that holds only through values the language model set and no person confirmed does not
+  file the document where more people would see it: the document waits for a click.
+
+On arrival, a conflict, a refused action or **Ask for a review** holds the document in the
+inbox, yellow, until a person confirms it ([Inbox](inbox.md)). After a change nothing turns
+yellow: what could not be applied is only reported.
+
+## Dry run
+
+Rules change no document that is there already by themselves. **Dry run** shows what the rule's
+current version would change on those documents, grouped by change, with the chain through other
+spaces and where each document ends up (**Ends up in …**). It reads only the documents the
+conditions can leave and goes on loading until all are checked, or **Stop**.
+
+Choose the documents (**Choose all without a conflict**), then **Apply**, or, while the rule is
+paused, **Activate and apply**. A document marked **Conflict** gets the rule's value only with
+**Take the rule's value anyway**. Applying runs in the background, up to
+`LEKTO_RULES_APPLY_MAX_DOCUMENTS` documents at once; the page names the result.
+
+A space's rule is applied by the editors of the space to its documents, a global rule by anyone
+to the documents they edit.
+
+## Versions
+
+Every change of a rule's content makes a new version; pausing and activating make none.
+**Versions** lists them, with when and by whom; an earlier version can be read, not restored. The
+processing log names the rule and the version that acted.
+
+Deleting a rule stops it for good; its versions stay readable. A rule whose contact, document
+type, field, space or webhook is deleted is paused with the reason (**Paused: …**). A tag a rule
+uses cannot be deleted.

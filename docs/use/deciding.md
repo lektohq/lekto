@@ -84,7 +84,8 @@ the suggestion of a space; what is private about a person shows only to that per
 The classifier learns from the confirmed documents: those whose values a person confirmed or set.
 Green documents nobody touched teach nothing. Lekto trains by itself once
 `LEKTO_CLASSIFIER_MIN_EXAMPLES` documents are confirmed, and again after
-`LEKTO_CLASSIFIER_RETRAIN_AFTER` more; **Train now** in **System › Classifier** does not wait.
+`LEKTO_CLASSIFIER_RETRAIN_AFTER` more; **Train now** in **System › Classifier** does not wait
+([The system page](system.md#classifier)).
 Training also learns identifiers of contacts: one that stands on at least two confirmed documents,
 all of the same contact.
 

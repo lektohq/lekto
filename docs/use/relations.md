@@ -1,0 +1,82 @@
+# Relations and expected documents
+
+Documents refer to each other: the correction to the original, the reminder to the invoice, the
+invoice to the contract. Lekto finds these relations. From the documents that come at a steady
+interval it also tells which one is due next.
+
+## Relations
+
+A relation has no kind of its own: the document types at both ends tell what it means. It
+points from the newer document to the older one, by their document dates, else by when they
+came in.
+
+The document view shows them beside the **Facts**, under **Relations**: what the document
+**Refers to**, what it is **Referred to by**, and what is **Suggested**. Each relation tells
+whether it was **set by a person** or **recognised by Lekto**, and why ("Lekto: Invoice number
+12345").
+
+- Lekto sets a relation it is sure of and suggests one it is not. **Accept** sets a
+  suggestion; **Reject** drops it, and Lekto does not suggest it again.
+- **Relate with a document …** sets a relation by hand; **Remove** takes one away, and both
+  documents stay.
+- Only who reads both documents sees a relation. Who edits the newer one and reads the older
+  one sets, accepts and removes it. Lekto relates documents across spaces.
+- A relation never makes a document yellow.
+- Rules can look at the relations of a document ([Rules](rules.md)). An assistant over MCP
+  reads them but sets none ([MCP](../connect/mcp.md)).
+
+## How Lekto finds relations
+
+The step **Find relations** looks both ways, from the new document to the others and back:
+
+| What both show | For example |
+| --- | --- |
+| a number the document refers to, as another document's own number | a reminder names "your invoice 12345", the invoice has the invoice number 12345 |
+| a contract or customer number, with a document of a type marked **Relation target** | the premium notice and the policy |
+| the same contact, type and period, at another document date | the correction of a pay slip for the same month |
+| the day of the letter it answers, as the date of a document of the same contact | "your letter of 01.06.2026" and the letter of that day |
+| a file, claim or ticket number, or the sender's reference | every document of one claim refers to the oldest |
+| the same mail | the attachments of a mail and the mail itself |
+
+- One document of the same contact is a relation; several, or one without a contact, are
+  suggestions. A document of another contact is none, unless the number it refers to is the own
+  number of exactly one document: then it is a suggestion, as for a debt collector's letter.
+- Numbers that differ keep documents apart: two pay slips of the same month but with other
+  personnel numbers belong to two people.
+- Without a type marked **Relation target**, a contract or customer number relates no
+  documents: it would relate every invoice of a contact to every other. Mark contracts,
+  policies and the like ([Document types](master-data.md#document-types)).
+- What a person decided stays. A suggestion becomes a relation once Lekto is sure of it, and a
+  relation of Lekto's that nobody decided goes when Lekto no longer finds it, after the contact
+  was corrected for example.
+
+Lekto looks again when a person changes a document's contact, type, date, fields or facts, when
+someone confirms it, and when rules change it. `lekto relate` looks again for every document
+([Commands](../run/commands.md)).
+
+## Series
+
+A series is at least three documents of one contact and type, and of one contract or customer
+number where they show one, whose document dates follow a steady interval: **weekly**,
+**monthly**, **every two months**, **quarterly**, **half-yearly**, **yearly**, or
+**every … days** up to 60 days.
+
+- A few missed documents leave the series intact; a one-off between two dates is set aside.
+- The spread is how far a document came off its date (**± … days**). One of more than a third
+  of the interval makes no series.
+- Two documents of one day, or of one period, count once: a correction and its original.
+
+A series runs on a line of its own in the stream, from the document it refers to, such as the
+contract, to the one expected next ([The stream](documents.md#the-stream)).
+
+## Expected
+
+The **Overview** shows under **Expected** when the next document of each series is due:
+**Overdue** and **Next 30 days**, and with **Show later and ended (…)** also **Later** and
+**Ended**.
+
+- The next document is expected one interval after the last, with the next period where the
+  series carries one.
+- It is overdue once its spread has passed, and the series has ended after two missed dates.
+- Lekto works it out from the documents you read, each time; admins with **Include all users**
+  see the series of everyone. Nothing is stored, and nothing is sent.

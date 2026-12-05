@@ -1,0 +1,38 @@
+# Notifications
+
+Lekto tells you on your phone or computer when documents wait for you: as a notification of the
+browser, or of the web UI installed as an app.
+
+## Switching them on
+
+Under **Settings › Notifications**, **Switch notifications on** for **This device** and allow
+them when the browser asks; **Send a test** shows how one looks. Every device you switched on
+stands under **Devices**, with when it last got one; **Remove** takes it off. Signing out takes
+off the device of that browser too: after signing in again, switch them on again.
+
+- Notifications need the web UI behind HTTPS
+  ([The web UI as an app](../start/reverse-proxy.md#the-web-ui-as-an-app)) and a key on the
+  server ([Network](../run/network.md#notifications)). Without it the page says
+  **Notifications are not set up on this server.**
+- On iPhone and iPad (iOS 16.4 or later) only the app on the Home Screen gets them: in Safari,
+  tap "Share", choose "Add to Home Screen", open Lekto there, sign in and switch them on.
+- If the browser blocks them for Lekto, the page says where to allow them again.
+
+## When
+
+Under **When** you choose what you are notified about; everything is on until you switch it off.
+
+| Notification | For | When |
+| --- | --- | --- |
+| **Documents wait for you** | the editors of the space | a document comes to wait in your inbox, yellow or red: how many wait, how many are new since the last notification, up to three titles |
+| **A webhook was paused** | its owner | Lekto paused one of your webhooks because it failed too often ([Webhooks](../connect/webhooks.md)) |
+| **A mailbox reports an error** | admins | Lekto cannot fetch the mails of a mailbox; once, until it works again |
+| **A job gave up** | admins | a job failed after its last attempt; **System › Jobs** shows which ([The system page](system.md#jobs)) |
+
+Lekto waits a minute of quiet after what caused a notification, then sends one for all of it. A
+document that no longer waits by then causes none, and the documents of a migration cause none
+at all. Tapping a notification opens the document or the inbox, and the number on the app's
+icon is the count of your inbox.
+
+A notification may show on a locked screen: under **Locked screen**, switch off
+**Show the documents' titles**, and it names only how many.
