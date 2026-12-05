@@ -12,7 +12,7 @@
 	} from '#lib/document-view.ts';
 	import type { Layout } from '#lib/viewer/zoom.ts';
 
-	// A document's pages, the one way the document view and the Beam show them (Tobi, 03.11.2026):
+	// A document's pages, the one way the document view and the Beam show them:
 	// the archive PDF once it exists; until then the page images (they come early, while the text
 	// is still being recognised), and before those are rendered the original PDF. `marks` belong
 	// to the archive, so they stand on it only, not on the images of the original. Anew once the

@@ -30,7 +30,7 @@ export function visionAvailable(
 /**
  * What the model reads by itself in a run from the text recognition on, as set
  * (`LEKTO_VLM_READ`), in words; null where it reads only when a person asks. A reprocessing
- * says so before it starts (Tobi, 04.12.2026).
+ * says so before it starts.
  */
 export function readBySetting(vision: Vision | null): string | null {
 	if (!vision || vision.read === 'request') return null;

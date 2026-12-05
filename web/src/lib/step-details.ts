@@ -1,5 +1,5 @@
 /**
- * What a step's details draw, read from its entry in the log (Tobi, 23.10.2026): for the text
+ * What a step's details draw, read from its entry in the log: for the text
  * recognition how well each page was read and what came of the file, the page images, the
  * characters of each page, the classifier's classes as bars against its threshold, the similar
  * documents with their similarity, the names and identifiers in the text. The rest of a step's

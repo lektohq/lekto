@@ -235,7 +235,7 @@ describe('MasterDataDialogHost', () => {
 
 describe('saving', () => {
 	it('creates a document type with its fields in one request', async () => {
-		// Issue #73: a type and its fields are all or nothing; no second request.
+		// A type and its fields are all or nothing; no second request.
 		serve({
 			'POST /api/v1/document-types': () =>
 				json({ id: 'new', name: 'Rechnung', created_at: '2026-10-24T12:00:00Z' }, 201),

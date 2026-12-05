@@ -26,7 +26,7 @@
 	import Loading from '#lib/components/Loading.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 
-	// Deleting a user (Tobi, 22.10.2026): the spaces they leave behind are decided here, each
+	// Deleting a user: the spaces they leave behind are decided here, each
 	// with a click, and all goes in one request; with none, it is a plain confirmation.
 	let {
 		open = $bindable(false),

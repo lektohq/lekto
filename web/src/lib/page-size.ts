@@ -1,6 +1,6 @@
 /**
  * How many rows a table shows per page (`Pagination`), chosen from a few sizes and remembered
- * per table in this browser (Tobi, 27.10.2026): wherever that table shows, the same choice
+ * per table in this browser: wherever that table shows, the same choice
  * holds. Remembering is a convenience: without storage the default holds.
  */
 
@@ -9,7 +9,7 @@ export type PagedTable =
 	'jobs' | 'deliveries' | 'documents' | 'mails' | 'contacts' | 'document-types' | 'fields';
 
 /** The sizes a table offers: the jobs at most 100, as the API gives no more; the documents
- * too, as a search by words gives no more (200 was weighed and left out, Tobi 28.10.2026). */
+ * too, as a search by words gives no more (200 was weighed and left out). */
 export const PAGE_SIZES: Record<PagedTable, readonly number[]> = {
 	jobs: [25, 50, 100],
 	deliveries: [25, 50, 100],
@@ -20,10 +20,9 @@ export const PAGE_SIZES: Record<PagedTable, readonly number[]> = {
 	fields: [25, 50, 100]
 };
 
-/** The size of a table until one is chosen: the jobs and the deliveries 25 (Tobi,
- * 27.10.2026), the documents 50 (Tobi, 28.10.2026), the mails of a mailbox 25 as the
- * deliveries (06.11.2026), the lists of the master data 25, as their rows are high (Tobi,
- * 12.11.2026). */
+/** The size of a table until one is chosen: the jobs and the deliveries 25, the documents 50,
+ * the mails of a mailbox 25 as the deliveries, the lists of the master data 25, as their rows
+ * are high. */
 export const DEFAULT_PAGE_SIZES: Record<PagedTable, number> = {
 	jobs: 25,
 	deliveries: 25,

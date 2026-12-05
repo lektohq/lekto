@@ -55,7 +55,7 @@ export interface WebhookName {
 
 /** The master data; the spaces follow the reach of the lists (`scope`): an admin gets every
  * space only with "Alle Nutzer einbeziehen", otherwise the ones they are a member of, like
- * everyone (Tobi, 22.10.2026). A page that keeps it loads it again when the reach changes. */
+ * everyone. A page that keeps it loads it again when the reach changes. */
 export async function loadLookup(): Promise<Lookup> {
 	const [contacts, documentTypes, tags, fields, spaces, users] = await Promise.all([
 		unwrap(api.GET('/api/v1/contacts')),

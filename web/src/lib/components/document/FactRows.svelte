@@ -4,7 +4,7 @@
 	import { factsOf } from '#lib/step-details.ts';
 	import Chip from '#lib/components/Chip.svelte';
 
-	// What the text names (Tobi, 23.10.2026), as rows of its entry: the contacts as chips, the
+	// What the text names, as rows of its entry: the contacts as chips, the
 	// identifiers with their contact, the identifiers no contact has, the persons with the
 	// strength of the evidence in brackets.
 	let { output, lookup }: { output: Record<string, unknown>; lookup: Lookup | null } = $props();

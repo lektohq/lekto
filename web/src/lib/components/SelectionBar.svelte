@@ -72,7 +72,7 @@
 	bind:offsetHeight={height}
 >
 	{@render lead?.()}
-	<!-- Said as it changes, also by "Alle wählen" (Tobi, 23.11.2026, WZ-K10). -->
+	<!-- Said as it changes, also by "Alle wählen". -->
 	<span role="status" class={cn('font-medium', phone.current && 'flex-1')}>{count}</span>
 	{#if phone.current}{@render trail?.()}{/if}
 	{#if hint}

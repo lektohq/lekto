@@ -20,12 +20,12 @@
 	// The one field for tags: a document's tags, a contact's or a type's groups, a contact's
 	// topics. Their chips to remove and a dashed button that opens the choice (`TagPickerList`):
 	// wider than a phone in a popover at the button, on a phone a sheet from the bottom
-	// (`TagPickerDialog`; Tobi, 20.10.2026). A chosen tag missing from `tags` (deleted meanwhile)
+	// (`TagPickerDialog`). A chosen tag missing from `tags` (deleted meanwhile)
 	// stays as a chip until removed. An admin's search that finds no tag named so offers to
 	// create one in the tag dialog (`tag-create.ts`), chosen when made; `oncreated` tells the
 	// editor. `offered`
 	// narrows what may be chosen (a document: no tag above one set). `single`: one tag at most (a
-	// document's topic; Tobi, 03.11.2026): radios, a click chooses and closes, the chosen chip's
+	// document's topic): radios, a click chooses and closes, the chosen chip's
 	// name opens the choice again, and no "+" chip while one is chosen.
 	let {
 		id,

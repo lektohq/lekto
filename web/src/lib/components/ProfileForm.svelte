@@ -22,13 +22,13 @@
 	import { type Profile, type ProfileData, PROFILE_LIMITS } from '#lib/profile.ts';
 	import DateInput from '#lib/components/DateInput.svelte';
 
-	// A user's profile (Tobi, 21.10.2026): the display name others see, and what only the user
+	// A user's profile: the display name others see, and what only the user
 	// and admins see: other names, birth date, e-mail and the person's own identifiers. Found in
 	// a document, they tell whose it is; none of it goes to the language model. With them the
-	// user's identifiers at contacts (issue #82): private too, entered, taken over or declined
+	// user's identifiers at contacts: private too, entered, taken over or declined
 	// here. `userId` null: the caller's own (settings); else an admin edits another user's (user
 	// management). `part`: the person, their identifiers at contacts, or both; each saves only
-	// its own (the settings show them in two tabs, Tobi 02.11.2026). Changes not saved are
+	// its own (the settings show them in two tabs). Changes not saved are
 	// guarded.
 	let {
 		data,

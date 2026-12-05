@@ -19,7 +19,7 @@
 
 	type Document = components['schemas']['DocumentDetails'];
 
-	// Where the document lies and who sees it (Tobi, 22.10.2026). While the judge's space check
+	// Where the document lies and who sees it. While the judge's space check
 	// waits for a person (`filing`), a yellow box with the choices the signals offer, at the top
 	// of the form; otherwise a calm one below the fields, with "Move".
 	let {

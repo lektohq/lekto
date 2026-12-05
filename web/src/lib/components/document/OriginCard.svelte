@@ -15,7 +15,7 @@
 	type MailOrigin = components['schemas']['MailOriginOut'];
 	type Address = components['schemas']['AddressOut'];
 
-	// Where the document came from (Tobi, 04.11.2026; mock C): for one a mail brought, the
+	// Where the document came from: for one a mail brought, the
 	// mailbox, the rule that took it (or the mailbox's fallback), sender, recipients, subject,
 	// when it arrived and who forwarded it. The card loads as the other cards do (a skeleton,
 	// then its rows; a load error on the card, web/DESIGN.md "States"); a document whose mail
@@ -47,7 +47,7 @@
 		}
 	}
 
-	// What the mail was marked with on the server shows too (Tobi, 05.11.2026).
+	// What the mail was marked with on the server shows too.
 	const people = (list: readonly Address[]) =>
 		list.map((item) => (item.name ? `${item.name} <${item.address}>` : item.address)).join(', ');
 

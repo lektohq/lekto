@@ -1,4 +1,4 @@
-// One box of help at a time (web/DESIGN.md, "Help and tooltips"; Tobi, 31.10.2026): a tooltip or
+// One box of help at a time (web/DESIGN.md, "Help and tooltips"): a tooltip or
 // an info tip that opens closes the one shown before, at once. While one shows, or just showed,
 // the next one shows without its delay, as the tooltips of an operating system do. A focus
 // opens a tooltip only when Tab brought it, not when a dialog or the Beam hands it back to the

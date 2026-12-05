@@ -1,5 +1,5 @@
 /**
- * The log of a mailbox (Tobi, 06.11.2026; mock „Postfach-Seite mit Verarbeitung“): what became
+ * The log of a mailbox: what became
  * of each mail it fetched, in the words of its page. The outcomes of the API come together as the
  * page's views: "Übernommen" holds a mail a rule took with nothing in it to take as well.
  */

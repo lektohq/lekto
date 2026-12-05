@@ -11,12 +11,12 @@
 	import { buttonVariants } from '#lib/components/ui/button/index.ts';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 
-	// Pages of a table (Tobi, 26.10.2026: the jobs; later the documents): which items are shown
+	// Pages of a table (the jobs; later the documents): which items are shown
 	// ("1 – 50 of 1,284"), the page before and after, the page numbers near the current one and
 	// the first and the last (`pageSlots`). Nothing of it shows while there is only one page but
 	// the count. A `table` offers its page sizes in a small menu beside the count, while there
 	// are more items than the smallest size; the choice is remembered for that table wherever
-	// it shows (`page-size.ts`; Tobi, 27.10.2026).
+	// it shows (`page-size.ts`).
 	let {
 		page,
 		total,

@@ -1,5 +1,5 @@
 /**
- * Mail rules (Regeln › Mails; Tobi, 04.11.2026, mock E): what a mailbox's mails bring in. The
+ * Mail rules (Regeln › Mails): what a mailbox's mails bring in. The
  * form of the editor as the API takes it, and a rule in one line for the list.
  */
 import type { components } from '#lib/api/schema.ts';
@@ -50,7 +50,7 @@ type ApiCondition = components['schemas']['MailConditionBody'];
 export const FIELDS = Object.keys(MAIL_FIELD_OPERATORS) as readonly MailField[];
 
 export const PARTS: readonly MailParts[] = ['all', 'attachments', 'text', 'nothing'];
-/** The steps on a mail on the server (Tobi, 05.11.2026), in the order "Aktion hinzufügen"
+/** The steps on a mail on the server, in the order "Aktion hinzufügen"
  * offers them; a move or the trash ends the list, once. */
 export const STEP_ACTIONS: readonly MailAction[] = [
 	'read',
@@ -155,7 +155,7 @@ export interface MailConditionNode {
 }
 export type MailGroupNode = TreeGroup<MailConditionNode>;
 
-/** The actions beside "Übernehmen" and "Für", each there or not (mock E: "+ Aktion"). */
+/** The actions beside "Übernehmen" and "Für", each there or not ("+ Aktion"). */
 export type Optional = 'space' | 'type';
 export const OPTIONALS: readonly Optional[] = ['space', 'type'];
 

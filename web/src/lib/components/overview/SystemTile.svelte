@@ -18,7 +18,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	// The jobs on the overview: the failed ones by kind (admins try them again on the page
-	// "System"), else whether a worker takes jobs; no line under them (Tobi, 12.11.2026). In a
+	// "System"), else whether a worker takes jobs; no line under them. In a
 	// tile half a phone wide a kind is cut short and "Kein Worker nimmt Jobs" wraps. Asked again
 	// every 30 seconds while the page is in view.
 	const POLL = 30_000;

@@ -11,7 +11,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import IconButton from '#lib/components/IconButton.svelte';
 
-	// When the document came in, set anew at its milestone (Tobi, 21.10.2026): to the minute,
+	// When the document came in, set anew at its milestone: to the minute,
 	// in local time, never ahead. It confirms nothing and no rules run.
 	let {
 		documentId,

@@ -4,9 +4,9 @@
 	import type { Component, Snippet } from 'svelte';
 	import * as Card from '#lib/components/ui/card/index.ts';
 
-	// A tile of the overview (Tobi, 27.10.2026): what a place holds that waits for someone, under
+	// A tile of the overview: what a place holds that waits for someone, under
 	// its name and icon, and the way there at the foot. On a phone, two to a row, the whole tile
-	// is the way there with a chevron in its head (Tobi, 12.11.2026): the link takes the tile, its
+	// is the way there with a chevron in its head: the link takes the tile, its
 	// words for screen readers only; a control inside stands above it (`relative z-10`).
 	let {
 		title,

@@ -25,7 +25,7 @@
 	// runs `action`: the editor is busy meanwhile, closes when it resolves and shows the error
 	// above the body when it throws. Deleting asks first (`ondelete`, only for an item that
 	// exists). A long editor has `tabs` under its
-	// title (Tobi, 20.10.2026): the caller shows the part of `tab`, the body starts at its top
+	// title: the caller shows the part of `tab`, the body starts at its top
 	// again, and the dialog keeps one height (`class`, `TALL`), on a phone they share its width.
 	// Without `action` it saves nothing of its own (the account dialog, whose parts each save
 	// themselves): no form around the body, no footer, "Fertig" in the phone's bar. An editor of

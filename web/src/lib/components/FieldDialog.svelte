@@ -48,11 +48,11 @@
 	let choices = $state('');
 	// What belongs in the field, for the language model (its name is often an internal one).
 	let description = $state('');
-	// Set by hand only: the language model is never asked for it (issue #52).
+	// Set by hand only: the language model is never asked for it.
 	let manual = $state(false);
 	// Where it stands among the fields: smaller first, the same by name (empty: 0).
 	let position = $state<number | null>(0);
-	// The types it applies to stand in a tab of their own (Tobi, 20.10.2026).
+	// The types it applies to stand in a tab of their own.
 	let tab = $state('general');
 	const tabs = $derived([
 		{ value: 'general', label: m.master_tab_general() },

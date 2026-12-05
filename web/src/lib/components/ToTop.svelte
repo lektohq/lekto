@@ -7,7 +7,7 @@
 
 	// Back to the top of a long page where the window scrolls (a phone): it comes once more than
 	// a screen lies above and says on which page of the document one stands, `current` of
-	// `total` (Tobi, 20.10.2026); with fewer than two pages only the arrow. It keeps clear of the
+	// `total`; with fewer than two pages only the arrow. It keeps clear of the
 	// screen's edge and of the pane's: 28 pixels in from the right and from the bottom.
 	let { current = 0, total = 0 }: { current?: number; total?: number } = $props();
 

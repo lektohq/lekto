@@ -69,7 +69,7 @@ function hrefOf(url: Address, params: URLSearchParams): string {
 }
 
 /**
- * The document tab (Tobi, 20.10.2026): two panes, each with its switch. On the left the pages
+ * The document tab: two panes, each with its switch. On the left the pages
  * or the recognised text, on the right the details (the form) or the facts. Checking takes the
  * pages and the details (once the "details" tab), reading the text and the facts (once
  * "content"); anything in between goes.
@@ -87,7 +87,7 @@ const CHECKING: View = { left: 'pages', right: 'form' };
 const READING: View = { left: 'text', right: 'facts' };
 
 /** The view a URL names (`?left=`, `?right=`); what it does not name comes from a link of
- * before (`?tab=content` reads), else it checks: no view is remembered (Tobi, 21.10.2026). */
+ * before (`?tab=content` reads), else it checks: no view is remembered. */
 export function viewOf(url: Address): View {
 	const tab = url.searchParams.get('tab');
 	const base = tab === 'content' ? READING : CHECKING;

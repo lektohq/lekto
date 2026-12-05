@@ -118,7 +118,7 @@
 	const CHIPS = 6;
 	const places = $derived(byPage(applies ? (check?.locations ?? []) : []));
 	// "+N" shows all pages of these places; other places (the field read again) start collapsed
-	// again (issue #71), the same ones after the document was loaded again stay as they are.
+	// again, the same ones after the document was loaded again stay as they are.
 	const placesKey = $derived(places.map((place) => place.page).join(' '));
 	let expandedFor = $state<string | null>(null);
 	const allPages = $derived(expandedFor === placesKey);

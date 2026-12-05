@@ -8,7 +8,7 @@
 	// An info button and what it explains in a dark box beside it, for every info icon of the UI
 	// (field help, token figures, where a value comes from). The box lies in a layer over the page
 	// and keeps inside the window, turning to the side with room: never cut off by a column or the
-	// window (Tobi, 20.10.2026). It opens while the mouse is over the button or the box (so links in
+	// window. It opens while the mouse is over the button or the box (so links in
 	// it can be followed) and on a click, a tap or Enter; Escape or a click elsewhere closes it.
 	// Opened by hand, the focus goes into the box; on hover it stays where it is. The button is
 	// the info icon, or with `trigger` what stands there, styled by `buttonClass`.

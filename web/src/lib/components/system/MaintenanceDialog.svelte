@@ -15,8 +15,8 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
 
-	// The maintenance (Tobi, 26.10.2026; a dialog of the tab "Jobs" for admins since 12.11.2026,
-	// a sheet from the bottom on a phone): what Lekto does by itself for new documents, caught up
+	// The maintenance (a dialog of the tab "Jobs" for admins, a sheet from the bottom on a
+	// phone): what Lekto does by itself for new documents, caught up
 	// on over the existing ones, one row each: name, the why and how behind the info button, how
 	// many jobs of its kind wait or run (from the tab's `summary`, which it asks every five
 	// seconds), and a button that asks before it queues and then says how many were queued.

@@ -12,7 +12,7 @@
 
 	type Status = components['schemas']['ProcessingStatus'];
 
-	// The runs of a document, as the box of the log before (Tobi, 23.10.2026): the list to
+	// The runs of a document, as the box of the log before: the list to
 	// choose one from (where there is more than one), how the chosen one stands or ended, when
 	// it began, how long it took, the language model's tokens in it; and "Neu verarbeiten".
 	let {

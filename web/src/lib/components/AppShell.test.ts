@@ -127,7 +127,7 @@ describe('AppShell', () => {
 			'/ui/webhooks',
 			'/ui/system'
 		]);
-		// The line stands after the webhooks (Tobi, 27.10.2026).
+		// The line stands after the webhooks.
 		const line = nav.querySelector('[data-slot="separator"]');
 		expect(line?.previousElementSibling?.getAttribute('href')).toBe('/ui/webhooks');
 		// Below xl the second group stands behind "More"; from xl each link (in its wrapper).

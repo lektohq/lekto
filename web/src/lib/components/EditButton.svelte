@@ -4,7 +4,7 @@
 	import { cn } from '#lib/utils.ts';
 
 	// The pencil that opens an item's editor: last in its row, in a column of its own behind a
-	// line, apart from the row's other buttons, chips and counts (Tobi, 20.10.2026). Every list
+	// line, apart from the row's other buttons, chips and counts. Every list
 	// whose items have an editor has it: master data, spaces, webhooks, rules, users. A link with
 	// `href`, else a button. As a direct child of the row it is as high as the row's content.
 	let {

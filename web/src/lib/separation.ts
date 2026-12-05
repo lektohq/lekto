@@ -1,6 +1,6 @@
 /**
  * What the separation step (`separate`) said, for its rows and its drawing (web/DESIGN.md,
- * "Fassung"; Tobi, 11.11.2026): the codes it looked for and found, the stack cut into parts at
+ * "Fassung"): the codes it looked for and found, the stack cut into parts at
  * its sheets and where the parts went; for a part of a stack, where it came from; or why it did
  * not look.
  */

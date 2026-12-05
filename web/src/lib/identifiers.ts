@@ -14,8 +14,8 @@ export type ContactNumberOut = components['schemas']['ContactNumberOut'];
 export type IdentifierKind = IdentifierIn['kind'];
 export type IdentifierSource = IdentifierOut['source'];
 
-/** The kinds of a contact's identifiers, in the order the contact dialog offers them: since
- * #215 only those that tell more than the contact (the rest are numbers of the document). */
+/** The kinds of a contact's identifiers, in the order the contact dialog offers them: only
+ * those that tell more than the contact (the rest are numbers of the document). */
 export const IDENTIFIER_KINDS: readonly IdentifierKind[] = [
 	'customer_number',
 	'contract_number',
@@ -41,8 +41,7 @@ export const NAMING_KINDS: readonly IdentifierKind[] = [
 ];
 
 /** The kinds of a document's numbers that are no contact's identifier nor a person's alone: its
- * own, a strand's, another document's, and since #215 those that only tell the contact or a
- * contract. */
+ * own, a strand's, another document's, and those that only tell the contact or a contract. */
 export const NUMBER_KINDS: readonly IdentifierKind[] = [
 	'invoice_number',
 	'credit_note_number',

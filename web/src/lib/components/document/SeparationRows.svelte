@@ -7,7 +7,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { partNumber, type Separation } from '#lib/separation.ts';
 
-	// The rows of the separation step (web/DESIGN.md, "Fassung"; Tobi, 11.11.2026): the codes it
+	// The rows of the separation step (web/DESIGN.md, "Fassung"): the codes it
 	// looked for, the sheets and the other codes it found; for a part of a stack or pages a person
 	// split off, the document they came from by its title now (the title of then where it is gone
 	// or out of reach); or why it did not look.

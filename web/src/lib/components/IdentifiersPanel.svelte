@@ -50,14 +50,14 @@
 	import { reasonText } from '#lib/reasons.ts';
 	import { cn } from '#lib/utils.ts';
 
-	// The tab "Kennungen" of the master data (Tobi, 27.10.2026): the identifiers no person has
+	// The tab "Kennungen" of the master data: the identifiers no person has
 	// confirmed, learned at a contact, standing in confirmed documents at no contact, or
-	// suggested for a contact or a person's profile (Tobi, 28.10.2026), the most documents first.
+	// suggested for a contact or a person's profile, the most documents first.
 	// Narrowed by where they are open, their kind and the page's search. A table on a desktop
 	// (web/DESIGN.md, "Tables"), rows on a phone. Rows are chosen with their box for "Übernehmen"
 	// and "Verwerfen" on many at once (`SelectionBar`); the value opens one with where it stands,
 	// on a phone the whole row does, or chooses it while some are chosen. Where its documents
-	// tell, a row says what they recommend, and why on hover (Tobi, 28.10.2026); "Empfohlen"
+	// tell, a row says what they recommend, and why on hover; "Empfohlen"
 	// shows those alone, and "Empfohlene übernehmen" confirms every one recommended to confirm,
 	// over all pages, after asking. Rejecting is never done at once.
 	let { query = '' }: { query?: string } = $props();

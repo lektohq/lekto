@@ -204,7 +204,7 @@ describe('TemplateInput', () => {
 	});
 
 	it('offers a new type the fields it is created with, besides the global ones', async () => {
-		// Issue #73: a type and its fields are created together, so its pattern may name them.
+		// A type and its fields are created together, so its pattern may name them.
 		const user = userEvent.setup();
 		render(TemplateInput, {
 			id: 'pattern',

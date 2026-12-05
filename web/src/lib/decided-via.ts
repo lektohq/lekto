@@ -1,7 +1,7 @@
 /**
  * Which decisions the numbers of the page "System" count (`via` of `/automation`): all, those
  * made in Lekto itself (a session), or those over an API token (an agent through MCP, a script),
- * to tell the automation against a person from it against an agent (Tobi, 02.12.2026).
+ * to tell the automation against a person from it against an agent.
  */
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';

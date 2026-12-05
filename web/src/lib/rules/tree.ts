@@ -1,5 +1,5 @@
 /**
- * The tree of conditions every kind of rule has (Tobi, 05.11.2026: one model for all rules): a
+ * The tree of conditions every kind of rule has (one model for all rules): a
  * group of all (and) or any (or), turned around or not, whose items are conditions or groups
  * again. What a condition is belongs to the kind (a document rule's `ConditionNode`, a mail
  * rule's `MailConditionNode`); the tree, its keys, its form in the API and its text are shared.

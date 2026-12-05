@@ -5,7 +5,7 @@
  * too. Remembering is a convenience: without storage the defaults hold. A list (not a search)
  * sorts by the value of a field with `field` or `-field` and the field in `sort_field`, as a
  * lens may; that is not remembered. The filters and whether the panel of filters beside the
- * list is collapsed are remembered too (Tobi, 26.10.2026): the filters as their query string,
+ * list is collapsed are remembered too: the filters as their query string,
  * for opening the documents without any (the page decides when they apply).
  */
 

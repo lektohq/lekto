@@ -16,7 +16,7 @@
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 
 	// The app's tooltip on an element that is no control of its own: a name, a count, a bar, a
-	// chip (web/DESIGN.md, "Help and tooltips"; Tobi, 04.12.2026: no tooltip of the browser, no
+	// chip (web/DESIGN.md, "Help and tooltips": no tooltip of the browser, no
 	// native `title`). Render the element in `children` and spread the props it gets on it: they
 	// open the tooltip on hover. It stays out of the tab order, as a native title kept it; what
 	// the tooltip says is also there for a screen reader or a phone in another way. `disabled`

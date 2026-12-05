@@ -11,7 +11,7 @@
 
 	// A newer Lekto is out (`GET /version`; .knowledge/closed/update-notifier-fas.md): a note above
 	// the tabs of the page System, for admins only, while the release is newer than the running
-	// one (Tobi, 19.11.2026, after a mock). It goes by itself once the new version runs; a
+	// one. It goes by itself once the new version runs; a
 	// failed load shows nothing, as without news.
 	let version = $state<components['schemas']['VersionOut'] | null>(null);
 

@@ -110,7 +110,7 @@
 		}
 		void events.generation;
 		void loadText();
-		// The text is read by its node alone (issue #75).
+		// The text is read by its node alone.
 		return events.subscribe((event) => {
 			if (
 				event.document_id === documentId &&
@@ -170,7 +170,7 @@
 		textBox?.querySelector('[data-mark]')?.scrollIntoView({ block: 'center' });
 	}
 
-	// Copying is the way out of the text (Tobi, 20.10.2026: no download): all of it, also when
+	// Copying is the way out of the text (no download): all of it, also when
 	// what is shown stops short.
 	async function copy() {
 		if (text === null) return;

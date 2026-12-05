@@ -186,7 +186,7 @@
 	const hasSpace = $derived(reviewing && openChecks.some((check) => check.field === 'space'));
 	// Something to confirm. A failed node alone is repeated, not confirmed; its document can
 	// still be changed (dry run and save). A judge that recognised nothing leaves its fields to
-	// decide: those are confirmed, as an uncertain one's (Tobi, 01.12.2026).
+	// decide: those are confirmed, as an uncertain one's.
 	const confirming = $derived(reviewing && (!failedNode || decisions.length > 0 || hasSpace));
 	// The space Lekto suggests (the judge's open check): chosen from the start.
 	const spaceSuggestion = $derived(hasSpace ? suggestedSpace(review?.open ?? []) : null);
@@ -280,7 +280,7 @@
 		return null;
 	}
 
-	// The topics of the chosen contact, and only those, for admins too (Tobi, 30.10.2026): a topic
+	// The topics of the chosen contact, and only those, for admins too: a topic
 	// is enabled at the contact in its dialog, or by creating one here. Another contact keeps the
 	// topic only if it enables it, as the API does.
 	const enabledTopics = $derived(
@@ -294,7 +294,7 @@
 		)
 	);
 	const enablesTopic = $derived(topic !== '' && contact !== '' && !enabledTopics.includes(topic));
-	// Only a contact with topics has the field (Tobi, 20.10.2026): it appears when such a
+	// Only a contact with topics has the field: it appears when such a
 	// contact is chosen. A topic the document has stays in view, to be seen and removed.
 	const showsTopic = $derived(enabledTopics.length > 0 || topic !== '');
 	const topicCheck = $derived(evidence.get('topic')?.check);
@@ -755,7 +755,7 @@
 			{/each}
 		{/if}
 
-		<!-- What is to decide about the filing comes first (Tobi, 22.10.2026); else it waits below
+		<!-- What is to decide about the filing comes first; else it waits below
 		     the fields. -->
 		{#if filing}
 			<FilingBox

@@ -1,5 +1,5 @@
 /**
- * The band of a run in the processing view (Tobi chose it, 23.10.2026): the whole run in one
+ * The band of a run in the processing view: the whole run in one
  * bar, its width the time, its colour how each step ended. The four phases share the bar by
  * how long they took (each keeps a width of its own); inside a phase the steps that ran one
  * after another follow each other by their duration, and the steps that ran side by side lie

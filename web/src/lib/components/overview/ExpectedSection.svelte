@@ -22,8 +22,7 @@
 	type State = Expected['state'];
 	type Cadence = Expected['cadence'];
 
-	// The documents expected next (#145) on the overview (Tobi, 27.10.2026; until then a page of
-	// its own): the series among the documents the user reads, the overdue ones and those of the
+	// The documents expected next on the overview: the series among the documents the user reads, the overdue ones and those of the
 	// next 30 days, the later and ended ones on request, each with its rhythm, its spread and its
 	// newest document. Only to look at.
 	let all = $state(false);

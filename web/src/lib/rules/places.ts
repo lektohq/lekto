@@ -1,6 +1,6 @@
 /**
  * Where a rule belongs: global, or the id of its space (`GLOBAL` or a space id), the places a
- * person may choose for it, and where its versions moved it (Tobi, 22.10.2026: a rule's
+ * person may choose for it, and where its versions moved it (a rule's
  * space is changed with its content).
  */
 import type { components } from '#lib/api/schema.ts';

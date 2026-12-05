@@ -1,5 +1,5 @@
 /**
- * The file passport of the metadata tab (Tobi, 20.10.2026): what a stored file's metadata says
+ * The file passport of the metadata tab: what a stored file's metadata says
  * in words a person reads. Its dates (a PDF's `D:20261001164215+02'00'`, XMP's ISO dates,
  * EXIF's `2026:10:01 16:42:15`), what made it, what it says about itself, the steps of its life
  * from the sender to Lekto, and a fingerprint of its SHA-256 to tell files apart at a glance.
@@ -145,9 +145,9 @@ const MINUTE = 60_000;
 
 /** The life of a document's file, in order: made and changed at the sender (as the original
  * says), received, archived (as the archive says), changed in Lekto last. A step as late as
- * the one before it, within a minute, is left out. With the document, the review too (Tobi,
- * 21.10.2026): reviewed by a person (`confirmed_at`), filed by the pipeline without one, or
- * still to come while its lane is yellow or red, at the end. */
+ * the one before it, within a minute, is left out. With the document, the review too:
+ * reviewed by a person (`confirmed_at`), filed by the pipeline without one, or still to come
+ * while its lane is yellow or red, at the end. */
 export function lifeOf(files: Files, document?: Reviewed, now = new Date()): Step[] {
 	const original = madeOn(files.original.metadata);
 	const archived = files.archive ? madeOn(files.archive.metadata).changed : null;

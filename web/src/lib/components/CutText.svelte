@@ -3,7 +3,7 @@
 	import Tip from '#lib/components/Tip.svelte';
 
 	// A text that may be cut off (`truncate`, `line-clamp-2` in `class`): in full as the app's
-	// tooltip, and only where it is cut off (web/DESIGN.md, "Help and tooltips"; Tobi, 04.12.2026).
+	// tooltip, and only where it is cut off (web/DESIGN.md, "Help and tooltips").
 	// Whether it is, the pointer measures as it comes: the width a card or a column leaves changes
 	// with the window.
 	let {

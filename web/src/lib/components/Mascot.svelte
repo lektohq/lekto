@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { cn } from '#lib/utils.ts';
 
-	// The owl of the logo as a figure (Tobi, 06.11.2026; web/DESIGN.md, "Logo and owl"): its face
+	// The owl of the logo as a figure (web/DESIGN.md, "Logo and owl"): its face
 	// is the logo's, its belly the three lines of a page, and it sits on a line. It stands only
 	// where a moment is rare and means something: the sign-in, the page that does not exist, the
 	// inbox with nothing waiting and the documents before the first one. In the brand colour like

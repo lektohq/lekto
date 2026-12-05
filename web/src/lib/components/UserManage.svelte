@@ -25,10 +25,10 @@
 
 	// Everything an admin does with one account. Own account: no password reset, no removal of the
 	// second factor (the API refuses both; there are the settings for that). In parts as the
-	// settings have them (Tobi, 02.11.2026): the account, the profile, the identifiers at
+	// settings have them: the account, the profile, the identifiers at
 	// contacts; each keeps what was typed while another shows. The frame is `EditorShell` without
 	// an action of its own (each part saves itself): the body scrolls, title and parts stay, and on
-	// a phone it takes the whole screen like every editor (Tobi, 09.11.2026).
+	// a phone it takes the whole screen like every editor.
 	let {
 		open = $bindable(false),
 		userId,

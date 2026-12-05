@@ -1,5 +1,5 @@
 /**
- * The pages and the sort of a master data list (Tobi, 12.11.2026). The lists load whole, so the
+ * The pages and the sort of a master data list. The lists load whole, so the
  * search, a group's filter and the sort go over every item; a page shows 25 of them, or as
  * chosen (`page-size.ts`), and stands in the link (`?page=`), as the documents list's. The
  * contacts and the types sort by name (the API's order) or by most documents, chosen beside the

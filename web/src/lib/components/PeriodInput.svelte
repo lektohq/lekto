@@ -37,7 +37,7 @@
 	const errorId = $props.id();
 	// What the user types stays while it is the period's (until the field is left, or from or
 	// to change); else the field shows the period as written. It is read once, as it is typed
-	// (`read`: the period it writes, null if it cannot be read; issue #69).
+	// (`read`: the period it writes, null if it cannot be read).
 	let draft = $state<{ text: string; read: Period | null } & Period>({
 		text: '',
 		read: null,
@@ -57,7 +57,7 @@
 	});
 
 	// A value from outside (the form reset or loaded again) drops what was typed, also when it
-	// is the same period: an unreadable text never changes the value (issue #68). The field's
+	// is the same period: an unreadable text never changes the value. The field's
 	// own changes keep it (`set`).
 	let own = false;
 	$effect(() => {

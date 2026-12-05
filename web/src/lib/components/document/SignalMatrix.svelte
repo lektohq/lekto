@@ -13,13 +13,13 @@
 	import * as Table from '#lib/components/ui/table/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 
-	// "Wer hat was erkannt?" (from mock A, Tobi 23.10.2026): per property the value and what
+	// "Wer hat was erkannt?": per property the value and what
 	// each signal said about it, as a mark; the number behind it on pointing. Narrow, each value
 	// gets a chip that says in a word what made it green or that it is open (on a desktop the
-	// marks say it: no column of its own, Tobi).
+	// marks say it: no column of its own).
 	let { rows, chips }: { rows: readonly MatrixRow[]; chips: boolean } = $props();
 
-	// Flat shapes in the colours of the lane chips (Tobi, 23.10.2026): a circle names, a square
+	// Flat shapes in the colours of the lane chips: a circle names, a square
 	// is evidence in the text, a diamond contradicts; rings for another value or silence.
 	function mark(kind: CellKind, open: boolean): string {
 		const fill = open ? TONE_DOT.yellow : TONE_DOT.green;

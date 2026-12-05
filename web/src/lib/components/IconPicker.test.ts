@@ -61,7 +61,7 @@ describe('IconPicker', () => {
 	it('is one tab stop whose arrows move by rows, Enter choosing', async () => {
 		// Six tiles to a row, each grid 1000 px below the one before: jsdom lays nothing out. Laid
 		// out once, when first asked: a key asks every tile, and asking every tile for its place
-		// among all of them on each call kept a busy runner busy for seconds (10.11.2026).
+		// among all of them on each call kept a busy runner busy for seconds.
 		const boxes = new WeakMap<Element, DOMRect>();
 		vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
 			this: HTMLElement

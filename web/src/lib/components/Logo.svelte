@@ -2,7 +2,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
 
-	// The owl's head of `static/favicon.svg` before the wordmark (Tobi, 06.11.2026; web/DESIGN.md,
+	// The owl's head of `static/favicon.svg` before the wordmark (web/DESIGN.md,
 	// "Logo and owl"): one eye is the magnifier, the other reads. In the brand colour (lighter in
 	// the dark theme, the strokes then dark for contrast) and sized by the writing, wherever the
 	// logo stands: the header, the navigation sheet, the sign-in and the error page. Screen readers

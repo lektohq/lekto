@@ -30,7 +30,7 @@
 	import { type DecidedVia, viaQuery } from '#lib/decided-via.ts';
 	import DecidedViaChoice from '#lib/components/system/DecidedViaChoice.svelte';
 
-	// The tab "Classifier" of the page "System" (Tobi, 24.10.2026): what the latest model
+	// The tab "Classifier" of the page "System": what the latest model
 	// learned and how well, how far the next training is, how the models got better, and how
 	// often each signal named the value a person decided (web and API, 12 months). Every user
 	// sees it; training on request is for admins (it also trains on its own).

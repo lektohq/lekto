@@ -1,5 +1,5 @@
 /**
- * How long something took, as Tobi wants to read it (22.10.2026): the unit right after the
+ * How long something took, as it reads best: the unit right after the
  * number and never broken over two lines ("0,4s", "4,2s", "48s", "1m 3s", "2h 5m").
  */
 import { formatNumber } from '#lib/i18n.ts';

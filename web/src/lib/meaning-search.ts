@@ -3,7 +3,7 @@
  * only then does the UI say how a search searched and warm the model while a person types
  * (`POST /documents/search/warm`, at most once a minute from here; the server keeps its own
  * limit), so that the meaning of the query is ready in time. Without it the UI shows nothing
- * of it (Tobi, 24.10.2026).
+ * of it.
  */
 import { api } from '#lib/api/client.ts';
 import { forgetPipeline, pipeline } from '#lib/pipeline.ts';

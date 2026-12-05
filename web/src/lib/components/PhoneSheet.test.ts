@@ -37,7 +37,7 @@ afterEach(() => vi.useRealTimers());
 describe('PhoneSheet', () => {
 	it('stands 85 % high whatever it shows', () => {
 		// The sheet's own `data-[side=bottom]:h-auto` beat a plain `h-[85dvh]`: the filters'
-		// sheet shrank and grew with every letter of their search (Tobi, 01.12.2026).
+		// sheet shrank and grew with every letter of their search.
 		const { dialog } = sheet();
 		const classes = dialog.className.split(' ');
 		expect(classes).toContain('data-[side=bottom]:h-[85dvh]');

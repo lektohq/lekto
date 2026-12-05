@@ -1,5 +1,5 @@
 /**
- * How a search searched, for the hint by its hits (Tobi, 24.10.2026): by words alone and why,
+ * How a search searched, for the hint by its hits: by words alone and why,
  * whether the meaning of the query is still being made and when it is ready
  * (`search.meaning_ready`), and whether the answer takes long. A search that went by words
  * while its meaning is still being made stays by words for the same query (more pages, a

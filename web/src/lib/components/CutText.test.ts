@@ -8,7 +8,7 @@ afterEach(cleanup);
 
 const NAME = 'Muster Versicherung Aktiengesellschaft';
 
-describe('a text that may be cut off (no native title, Tobi 04.12.2026)', () => {
+describe('a text that may be cut off (no native title)', () => {
 	it('shows itself in full as the app tooltip where it is cut off', async () => {
 		const user = userEvent.setup();
 		render(CutText, { text: NAME, id: 'contact', class: 'truncate' });

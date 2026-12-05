@@ -1,8 +1,7 @@
 /**
  * Saving a rule switched off (decision E2): the person sees what it would do on the documents
  * there are before switching it on. A new rule is created switched off, a changed one saved
- * switched off, each in one request (`enabled: false`): it never runs in between (issue #73;
- * until then a new rule was switched off in a second request, F5a).
+ * switched off, each in one request (`enabled: false`): it never runs in between.
  */
 import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';

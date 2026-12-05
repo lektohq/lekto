@@ -196,7 +196,7 @@
 	/** Scroll by `top` where the viewer does not scroll itself: on a page the window, which
 	 * scrolls the page with it (the document view on a phone); in a dialog (the Beam) the
 	 * nearest part of it that scrolls, if any, never the page behind it, which jumped with
-	 * every Beam that revealed a place (Tobi, 11.11.2026). */
+	 * every Beam that revealed a place. */
 	function scrollOutside(top: number, smooth: boolean) {
 		if (!container) return;
 		const behavior = smooth ? scrollBehavior() : 'auto';

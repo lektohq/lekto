@@ -1,5 +1,5 @@
 /**
- * The groups of the inbox (web/DESIGN.md, "Inbox"; Tobi, 30.11.2026): what an open document
+ * The groups of the inbox (web/DESIGN.md, "Inbox"): what an open document
  * waits for, as `GET /inbox` lists them (`group`, in their order), their titles and looks, and
  * what an entry waits for in words, without the field its group names already.
  */

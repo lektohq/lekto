@@ -85,7 +85,7 @@ interface Volume {
 	run?: boolean;
 }
 
-// From how processing goes and what a fresh document sent to a webhook (Tobi, 27.10.2026):
+// From how processing goes and what a fresh document sent to a webhook:
 // 1 received, 26 steps started and 27 done, 7 lane changes, 4 updates, 3 reviews, 2 confirmed.
 const STEPS = 13;
 export const EVENT_VOLUME: Record<WebhookEventType, Volume> = {

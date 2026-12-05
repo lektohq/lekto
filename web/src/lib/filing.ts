@@ -1,5 +1,5 @@
 /**
- * The document's filing, the "Ablage" box of the document view (Tobi, 22.10.2026): where it
+ * The document's filing, the "Ablage" box of the document view: where it
  * lies and who sees it, and, while the judge's space check waits for a person, the choices the
  * signals offer, each with what speaks for it and what it changes. A suggestion is chosen from
  * the start; a disagreement chooses nothing, the person decides.
