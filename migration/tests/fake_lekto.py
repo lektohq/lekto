@@ -441,7 +441,9 @@ class FakeLekto:
             )
         if sub == "/reading" and method == "GET":
             advice = self.advice.get(document["original_filename"])
-            return _valid(200, ReadingOut, {"vision": False, "pages": [], "advice": advice})
+            return _valid(
+                200, ReadingOut, {"vision": False, "asked": False, "pages": [], "advice": advice}
+            )
         if sub == "/move" and method == "POST":
             document["space_id"] = body["space_id"]
             return httpx2.Response(204)

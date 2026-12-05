@@ -187,7 +187,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "httpx2", specifier = "==2.16.0" },
-    { name = "pylekto", specifier = "==0.16.0" },
+    { name = "pylekto", specifier = "==0.17.0" },
     { name = "ruamel-yaml", specifier = "==0.19.1" },
 ]
 
@@ -448,15 +448,15 @@ wheels = [
 
 [[package]]
 name = "pylekto"
-version = "0.16.0"
+version = "0.17.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx2" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/06/e5/5fb802c4d683ccd9a0694a7c8c9279f6fa79d1ee92dced3d0673ea5669ac/pylekto-0.16.0.tar.gz", hash = "sha256:2fd51cb937da5a606e7fe7f66317cf49107ee426cdf808a49dd7b404c8a72757", size = 109482, upload-time = "2026-12-03T15:21:45.784Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/55/ff/ab571bcb761b6fe558ef083f351784abe6f90b63bba2b82c6aa4624c97d6/pylekto-0.17.0.tar.gz", hash = "sha256:fb5bad3c2bba6b29f1e988255e96a542bbaf4c4bc1b581bb1af61d5ab559a798", size = 110724, upload-time = "2026-12-05T10:38:32.73Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/aa/8f/eb5bc4359d74c14d9c64599a88ed6d8f636da3f89c5d743151cf7ce84dda/pylekto-0.16.0-py3-none-any.whl", hash = "sha256:fcbd48630f442964d6ac74cdbdfdeaaa9b15818695ac9d6eeedcd78de6f0e8d5", size = 121496, upload-time = "2026-12-03T15:21:44.31Z" },
+    { url = "https://files.pythonhosted.org/packages/7a/4b/c9c7a88744af79af4d92660bd832011c45fc88f07b9fba96097f21713a2b/pylekto-0.17.0-py3-none-any.whl", hash = "sha256:6eabd78ba1895138727179197b3d8cf3951aea47f7f95c58b75a1686e24ebc4e", size = 122737, upload-time = "2026-12-05T10:38:31.424Z" },
 ]
 
 [[package]]
