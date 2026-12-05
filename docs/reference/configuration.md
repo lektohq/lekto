@@ -72,15 +72,14 @@ LEKTO_EMBEDDING_DIMENSIONS=1024
 ```
 
 Without Meilisearch there is no search; without a language model documents wait yellow for a
-person; without embeddings the search finds words only. The Compose examples in
-[docker/](https://github.com/lektohq/lekto/tree/main/docker) show complete setups; [deploy/README.md](https://github.com/lektohq/lekto/blob/main/deploy/README.md) covers the
-image, the reverse proxy and backups.
+person; without embeddings the search finds words only. The Compose examples show complete
+setups ([Install](../start/install.md), [Choose a setup](../start/setups.md)).
 
 ## Services and logs
 
 | Variable | Role | Default | Values | Meaning |
 | --- | --- | --- | --- | --- |
-| `LEKTO_ROLE` | both | `all` | `all`, `api`, `worker` | Which services run in this container (the image's s6 scripts read it); see [deploy/README.md](https://github.com/lektohq/lekto/blob/main/deploy/README.md#roles) |
+| `LEKTO_ROLE` | both | `all` | `all`, `api`, `worker` | Which services run in this container (the image's s6 scripts read it); see [Roles](../start/setups.md#roles) |
 | `LEKTO_LOG_FORMAT` | both | `json` | `json`, `console` | `console` for people, `json` for log collectors |
 | `LEKTO_LOG_LEVEL` | both | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` | The least important messages logged |
 
@@ -180,7 +179,7 @@ Background jobs, the delivery of events and the cleanup.
 | --- | --- | --- | --- | --- |
 | `LEKTO_WORKER_CONCURRENCY` | Worker | `2` | 1–64 | Jobs at the same time; OCR shares the CPU cores among them |
 | `LEKTO_WORKER_POLL_INTERVAL` | Worker | `1` | duration | How often the worker looks for due jobs while no signal reaches it |
-| `LEKTO_WORKER_SHUTDOWN_TIMEOUT` | Worker | `30` | duration | Time running jobs get to finish on SIGTERM; raise the image's grace times with it ([deploy/README.md](https://github.com/lektohq/lekto/blob/main/deploy/README.md#stopping)) |
+| `LEKTO_WORKER_SHUTDOWN_TIMEOUT` | Worker | `30` | duration | Time running jobs get to finish on SIGTERM; raise the image's grace times with it ([Stopping](../run/container.md#stopping)) |
 | `LEKTO_NODE_MAX_ATTEMPTS` | Worker | `3` | 1–20 | Attempts of a processing step that fails |
 | `LEKTO_NODE_RETRY_DELAY` | Worker | `30` | duration | Before its second attempt, doubling after |
 | `LEKTO_EVENTS_POLL_INTERVAL` | both | `1` | duration | How often the outbox is dispatched while no signal comes |
@@ -325,13 +324,13 @@ Variables of the image `ghcr.io/lektohq/lekto` that are not settings of Lekto it
 | --- | --- | --- |
 | `PUID`, `PGID` | `1000` | User and group of the Lekto processes; `0` is refused. The volume and the secret files must be readable by them, the volume writable |
 | `LEKTO_VERSION` | the release's | Set by the release build from its tag; Lekto reports it. Not to be set |
-| `S6_SERVICES_GRACETIME` | `40000` | Milliseconds s6 waits for the services on `docker stop`; at least `LEKTO_WORKER_SHUTDOWN_TIMEOUT` plus 10 s ([deploy/README.md](https://github.com/lektohq/lekto/blob/main/deploy/README.md#stopping)) |
+| `S6_SERVICES_GRACETIME` | `40000` | Milliseconds s6 waits for the services on `docker stop`; at least `LEKTO_WORKER_SHUTDOWN_TIMEOUT` plus 10 s ([Stopping](../run/container.md#stopping)) |
 | `S6_KILL_GRACETIME`, `S6_BEHAVIOUR_IF_STAGE2_FAILS` | `1000`, `2` | Further settings of s6-overlay; keep them |
 
 ## The migration client
 
 `lekto-migration` (image `ghcr.io/lektohq/lekto-migration`) reads its own variables, all with the
-prefix `LEKTO_MIGRATION_`; Lekto ignores them. See [migration/README.md](https://github.com/lektohq/lekto/blob/main/migration/README.md).
+prefix `LEKTO_MIGRATION_`; Lekto ignores them. See [Move from Paperless-ngx](../migration/index.md).
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
