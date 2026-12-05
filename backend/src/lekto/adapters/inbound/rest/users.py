@@ -213,7 +213,7 @@ async def unlink(id: UUID, admin: SessionPrincipal, context: Context) -> Removed
     "/{id}/removal",
     summary="What stops deleting a user",
     description=(
-        ADMINS_ONLY + " The spaces deleting the user must settle (Tobi, 22.10.2026): their "
+        ADMINS_ONLY + " The spaces deleting the user must settle: their "
         "personal space while it holds documents, and each shared space they alone edit. "
         "Empty: nothing stops it."
     ),

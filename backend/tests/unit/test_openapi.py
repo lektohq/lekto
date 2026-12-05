@@ -1,5 +1,6 @@
 """The OpenAPI document the web UI's client is generated from (`web/openapi.json`)."""
 
+import re
 from pathlib import Path
 from typing import Any
 
@@ -49,3 +50,11 @@ def test_the_descriptions_take_their_numbers_from_the_constants() -> None:
 
 def test_numbers_up_to_ten_are_written_as_words() -> None:
     assert [in_words(number) for number in (0, 5, 10, 11)] == ["zero", "five", "ten", "11"]
+
+
+def test_the_published_document_tells_what_not_who_or_when() -> None:
+    """docs.lekto.dev publishes the document: it tells no date of a decision, no issue and no
+    note of the vault (`.knowledge/process/one-home-per-knowledge.md`)."""
+    text = render(openapi_document())
+    found = re.findall(r"\b\d{1,2}\.\d{1,2}\.20\d\d\b|issue #\d+|\.knowledge/", text)
+    assert not found, found

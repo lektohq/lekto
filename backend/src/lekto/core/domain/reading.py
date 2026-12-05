@@ -520,10 +520,10 @@ def surroundings(
     return Surroundings(tuple(others[i][0] for _, i in sorted(distances)[:count]))
 
 
+# `.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`
 class VisionRead(StrEnum):
     """When the vision language model reads a document's pages without being asked
-    (`LEKTO_VLM_READ`; Tobi, 04.12.2026,
-    `.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`). It reads only where OCR
+    (`LEKTO_VLM_READ`). It reads only where OCR
     reads (a scan, a photo, a layer read again), never the text of a digital PDF or a mail, and
     never in a migration (`Processing.vision_by_setting`). A person can have every page read in
     any case (`Document.read_with_vision`). The names say the model's part beside Tesseract."""

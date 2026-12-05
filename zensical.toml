@@ -43,7 +43,12 @@ nav = [
     { "Shortcut" = "use/shortcut.md" },
   ] },
   { "Connect" = [
+    { "REST API" = "connect/rest-api.md" },
     { "API tokens" = "connect/api-tokens.md" },
+    { "Webhooks" = "connect/webhooks.md" },
+    { "Tasks and model calls" = "connect/tasks.md" },
+    { "MCP" = "connect/mcp.md" },
+    { "Clients" = "connect/clients.md" },
   ] },
   { "Reference" = [
     { "Configuration" = "reference/configuration.md" },

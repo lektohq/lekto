@@ -17,9 +17,9 @@ MAX_IDENTIFIER_VALUE = 200
 fact, a reference, an open identifier, in REST and MCP alike (Tobi, 17.11.2026; RA-03)."""
 
 
+# `.knowledge/architecture/fact-roles.md`
 class IdentifierKind(StrEnum):
-    """The kinds of identifiers, which are the kinds of facts too (`domain.document_facts`;
-    `.knowledge/architecture/fact-roles.md`)."""
+    """The kinds of identifiers, which are the kinds of facts too (`domain.document_facts`)."""
 
     IBAN = "iban"
     VAT_ID = "vat_id"

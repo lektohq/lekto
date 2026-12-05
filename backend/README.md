@@ -1100,9 +1100,9 @@ where it is and edits where it goes (global: admins); every version names its sp
 - **Steps** (Tobi, 25.10.2026, `.knowledge/decisions/2026-10-25-webhooks-and-tasks.md`). The actions are an ordered,
   linear sequence of at most 20 steps, which may also ask a webhook and check:
   - `ask_webhook` (`name`, `webhook_id`, `timeout_seconds`, default 300, 30 to 86,400;
-    `missing`, default `red`): a task through a webhook of whoever saves the rule (see
-    *Tasks* under Webhooks); the node waits for the answer ("running externally"), and the
-    steps after it see it as `steps.<name>`. Without an answer (none in time, an error, an
+    `missing`, default `red`): a task through a webhook of whoever saves the rule
+    ([docs/connect/tasks.md](../docs/connect/tasks.md)); the node waits for the answer
+    ("running externally"), and the steps after it see it as `steps.<name>`. Without an answer (none in time, an error, an
     invalid one) `red` fails the node (no rule acts), `yellow` ends the rule there (its steps
     before count) and holds the document for a person, `continue` goes on without
     `steps.<name>`. After a person decided in the run it is only reported (`steps_reported`).
@@ -1385,103 +1385,30 @@ a temporary Meilisearch index and runs the queries of `evaluation/search/queries
 
 ## REST API
 
-`lekto api` (with `LEKTO_ROLE` `all` or `api`) serves
+What clients need, from signing in to versions:
+[docs/connect/rest-api.md](../docs/connect/rest-api.md); every operation is described in the
+OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` or `api`) serves
 `adapters/inbound/rest` with Uvicorn on `LEKTO_API_HOST`:`LEKTO_API_PORT`. All routes are below
 `/api/v1`; the OpenAPI document is `/api/v1/openapi.json`, the interactive docs `/api/v1/docs`.
 
-Authentication: a session cookie from `POST /auth/login` or the OIDC callback, or a personal
-API token as `Authorization: Bearer lekto_…` (a Bearer header wins over a cookie). Every route
-depends on it except the five public ones (sign-in, OIDC start, info and callback, health); a
-test calls every registered route without credentials and expects `401`. Requests that change
-something need, with a session, the header `X-CSRF-Token` (from the sign-in answer or
-`GET /auth/me`) and, with a token, the scope `read_write`; otherwise `403`. A POST that only reads
-(`x-reads` in the API description: a search with its words in the body, a dry run, a preview or
-a check that stores nothing) is open to a `read` token; with a session it needs the header all the same. A token of the scope `upload` reaches
-only the upload (`x-uploads`: `POST /documents`); everything else answers `403`
-(`upload_only_token`), reading too. Changing sign-in
-data needs a session, so a leaked API token cannot take over an account: the own password,
-TOTP, tokens, sessions and links (`/auth/*`), and the admin endpoints that create users with a
-password, reset passwords, turn TOTP off and remove links. Admins cannot reset their own
-password or TOTP there; that goes through `/auth/*` with the current password or a code. Event streams check every 30
-seconds that their session or token still holds and end otherwise.
-
-The session cookie is `__Host-lekto_session`: HTTP-only, `Secure`, `SameSite=Lax`, `Path=/`, for
-`LEKTO_SESSION_MAX_AGE`; with `LEKTO_COOKIE_SECURE=false` it is `lekto_session` without
-`Secure`. The known device's cookie is `__Secure-lekto_device` (`lekto_device`): the tokens of
-the browser's known devices joined by dots, HTTP-only, `SameSite=Strict`, sent only to
-`/api/v1/auth/login`, for a year; signing out leaves it. Sign-in accepts JSON only, so a form on
-another site cannot sign anyone in.
-
-| Endpoint | Purpose |
-| --- | --- |
-| `POST /auth/login` | Username, password, optional `code` or `recovery_code`; sets the session cookie and the known device's, returns the CSRF token |
-| `POST /auth/logout`, `GET /auth/me` | Sign out; who is calling and how |
-| `GET/PATCH /auth/me/profile` | The own profile: display name, aliases, birth date, e-mail, identifiers, the numbers at contacts (`numbers`, `declined_numbers`); what is given changes (a session; API tokens `403`) |
-| `POST /auth/password` | Change the own password: other sessions end, `revoke_tokens` optional |
-| `DELETE /auth/sessions` | End all other sessions |
-| `POST /auth/totp`, `/totp/confirm`, `/totp/disable`, `/totp/recovery-codes` | TOTP |
-| `GET/POST /auth/tokens`, `DELETE /auth/tokens/{id}` | Own API tokens |
-| `GET /auth/oidc`, `/auth/oidc/login`, `/auth/oidc/callback`; `POST/DELETE /auth/oidc/link` | OpenID Connect |
-| `GET /users`, `GET/PATCH/DELETE /users/{id}`, `GET /users/{id}/removal` | Accounts: list (others see active users' names, display names and personal spaces), role and state, delete with the spaces it settles (admins; deleting needs a session, a token cannot take an account away) |
-| `GET/PATCH /users/{id}/profile` | A user's profile (admins and the user themself, with a session; an admin's API token reads and sets only the display name and e-mail, as a migration does) |
-| `POST /users`, `POST /users/{id}/password`, `DELETE /users/{id}/totp`, `DELETE /users/{id}/oidc` | Create with password, reset password, turn TOTP off, remove links (admins, session only, not the own account) |
-| `/contacts`, `/document-types`, `/tags`, `/fields` (`GET`, `POST`, `GET/PATCH/DELETE /{id}`) | Master data: read by all, changed by admins, deleted only when unused. Contacts and types take `group_ids`, contacts `topic_ids` (the topics they enable) and identifiers with an optional `topic_id`; a contact shows each caller the identifiers they see (see Profiles). Fields: name, description, choices and scope change, the data type does not; removing a used choice or narrowing the scope past documents with values is `409`. The lists take `document_counts=true` (and `all_users` for admins): each item with `document_count`, the documents in the caller's reach that have it (a field: a value for it; a tag: see Tags), counted in one query (tags in a few: the parents' counts and the groups' come apart) |
-| `GET /tags` | The tags in the order of their trees (each after its parent, siblings by name; document tags, contact groups, type groups, topics), or of one `scope`; each with `scope`, `parent_id`, `path` (the names from the top), `assignment`, `shown`, `icon`, `color`. `POST` takes `scope` (default `document`), `parent_id`, `assignment` and `shown` (by scope unless given), `icon` and `color`; `PATCH` name, parent (`null`: the top), assignment, `shown`, `icon` and `color` (`null` removes them), never the scope. Document types take an `icon` too |
-| `PUT/DELETE /contacts/{id}/logo`, `GET /contacts/{id}/logo` | A contact's logo (see Icons, colours and logos): upload (multipart `file`, admins; `413` above 1 MiB, `415` for another kind than PNG, JPEG or WebP, `422` if it cannot be read), remove (admins), read (everyone; WebP with `Cache-Control: private, max-age=86400`, the only answer of the API a browser may keep: `ContactOut.logo.url` carries the version). `ContactOut` has `logo` (source, domain, time, URL) and `logo_failure` (the domains whose fetch found none, the time of the last) |
-| `POST /contacts/{id}/logo/fetch` | Fetch the logo from the contact's website (admins, `202`); `503` without `LEKTO_LOGO_FETCH`, `409` with an uploaded logo, `422` without a domain |
-| `PUT /document-types/{id}/fields` | The fields of a document type, each required or optional, set from the type in one transaction (admins); answers its fields. A new type takes them with `POST /document-types` (`fields`), in the same transaction as the type, so its title pattern may name them. A global field is `422`; taking off a field that has values on its documents or that the type's title pattern uses is `409` |
-| `POST /contacts/{id}/identifiers` | Attach one identifier to a contact, entered by hand (admins), optionally with a `topic_id` the contact enables and, for a customer or personnel number, the `user_id` it belongs to; the others stay; `409` if another contact has it by hand or it is a person's. `PATCH` replaces the whole list; a person's kinds are `422` |
-| `GET/POST /spaces`, `GET/PATCH/DELETE /spaces/{id}`, `PUT/DELETE /spaces/{id}/members/{user_id}` | Spaces the caller is a member of (admins: all), with `personal_of`, the caller's `role`, the `members` and the `description` (what belongs in it, for the language model, at most 300 characters); create (`members`, `description`; the caller edits it, an admin may give the members alone), rename and describe (`PATCH` with `name` and/or `description`, null removes it; a personal space keeps its name), delete (empty, never a personal space), members with `role` `read` or `edit` and their `username` and `active` (editors; of a personal space its user); every member leaves a space themselves (`204`) |
-| `POST /documents/search` | Search: `q` in the body (words never stand in an address), the filters of `GET /documents` as query parameters, `sort` (`relevance`, the default, or a key of `GET /documents`; relevance breaks ties), `limit`, `offset`, `semantic_ratio`; hits with snippet (the document with `in_inbox`, as in `GET /documents`), `estimated_total`, `next_offset`, `mode` with `reason` and `meaning_pending` (and `semantic`) |
-| `POST /documents/search/warm` | Have the model of the embeddings loaded before a search needs it (`204`, one embedding in the background, at most once a minute) |
-| `POST /search/reindex` | Rebuild the search index in the background (admins); `202` |
-| `GET /documents` | Readable documents, each with `in_inbox` (it stands open in the caller's inbox); `sort`: `-created_at` (the default, newest first), `created_at`, `document_date`, `-document_date`, `title`, `-title` (without case and accents), `field`, `-field` (the value of the field `sort_field_id`: a date, a period by its first day, a number, an amount by its value; `422` for other types), documents without a date or value last either way; filters `contact_id`, `document_type_id`, `space_id` (each repeats, one of them must match), `tag_id` (with the tags below it; repeats, all must match), `contact_group_id` and `document_type_group_id` (the document's contact or type in the group or one below it; each repeats, one of them must match), `topic_id` (the topic or one below it; repeats, one of them must match), `document_date_from` and `document_date_to` (the document date lies between them, both days included, either end open; a document without a date does not match; `422` if the end lies before the start), `lane`, `field_id` (a value for the field), `fact` (a fact the document has, none a person rejected, as `kind:ref:role`, the value by its reference (`POST /identifiers/refs`), never as written, needing its kind, any part empty for any: `invoice_number:<ref>:`, `contract_number::`, `::refers`; repeats, all must match; at most five; a person's facts, by a kind that is a person's alone or by the role `person`, only for admins, `403`, also in a lens), `all_users` (admins), `ids` (documents by id: the whole id or its end of at least 8 characters, the short id MCP names a document by, an end several documents share finding each; repeats, one of them must match; at most 100; also for `/count` and `/facets`, not for the search, whose index knows no ids); `limit`, `cursor` (`next_cursor` of the page before, an opaque value naming its last document; its sort value is looked up, `422` if that document is gone) |
-| `GET /documents/facets` | Counts for the filters of the document view, with the filters of `GET /documents` and `all_users` (admins): `total`, per contact and type (`id` null: without one), group of contacts and of types, topic and tag (each with the documents of those below it, once), year and its months of the document date (`undated`: without one). Contacts, types, groups, topics and the period combine as either-or and count without their own choice, so each tells what one more would add; tags count with the whole filter |
-| `POST /documents/bulk`, `GET /documents/bulk/{id}` | Change many documents at once in the background (`202`, job `documents.bulk`, 25 documents per job): `action` is `change_tags` (`add_tag_ids`, `remove_tag_ids`), `set_contact`, `set_document_type`, `set_topic` (an id or null), `move` (`space_id`), `confirm`, `reprocess` (`from_node`) or `delete`; the documents are `document_ids` (at most 500) or every one the query parameters find (the filter of `GET /documents`, at most 10,000, more: `422`; with `q` in the body the hits of the search, as far as it reaches). Each goes through the change a person makes on one, in a transaction of its own; one the caller may not edit, one being processed (except to delete it) or one that changed meanwhile is skipped with its reason, one that is as the action wants it already is left alone (`unchanged`). The progress for the caller and admins; the documents of a selection by link (`ids`, as `GET /documents`) take an action as a filter does |
-| `POST /documents` | Upload (multipart: `file`, optional `space_id` (a space the caller edits; default: the uploader's personal space), optional `channel=migration`, `uploaded_by` and `metadata` for admins; otherwise the channel is `web` with a session, `api` with a token); `202` with `id`, `status_url` |
-| `GET/PATCH/DELETE /documents/{id}` | Metadata and state with the caller's access, `channel`, `topic_id` (see Topics); change (editors; the answer has the change rules' `rules` report); delete (editors and admins); `uploaded_by` names who uploaded it, `access` is `read` or `edit` |
-| `POST /documents/{id}/dry-run` | A change as with `PATCH`, with the change rules, nothing stored: the result, the differences and who would see it (`visibility`: the space and its `members`) |
-| `POST /documents/{id}/move` | Into a space the caller edits, or into another user's personal space (hand over; `personal_space_id` in `GET /users`); editors of the document's space, admins anywhere |
-| `GET /documents/{id}/original`, `/archive`, `/preview`, `/pages/{number}` | Files (read access); pages from 1 to `page_count` |
-| `GET /documents/{id}/text` | The text as it is set (plain text, pages apart by form feeds) in pieces: `offset`, `limit` (at most `LEKTO_MCP_TEXT_MAX`, the default); `409` while not parsed |
-| `GET /documents/{id}/files` | The files as stored (read access): when the document was added and changed, its original's name and type, and for the original and the archive (null while there is none) size, SHA-256 and metadata: a PDF's version, PDF/A level, pages, document information and XMP; an image's format, size, resolution and EXIF |
-| `GET /documents/{id}/facts` | What the document shows of its contacts (read access): names and identifiers with the contact they belong to now and their spans in the text (characters, as `/text` counts them), each with where it stands on the archive's pages (a box per line); the codes on its pages, each once for its format and text, with the pages and boxes where it stands (a box per copy), the GiroCode read, their identifiers and the amount fields of the same value; for admins, on the documents of how many other contacts an identifier stands; for the editors of its space and admins the persons it names (`persons`: name, strength, kinds of evidence, spans; `null` for readers; what is private about a person finds them only for admins and that person, anyone else sees another user by their display name alone); `409` while not parsed |
-| `GET /documents/{id}/log` | Processing log (editors and admins) |
-| `POST /documents/{id}/retry` | Repeat the failed nodes (editors and admins) |
-| `POST /documents/{id}/reprocess` | `{"from_node": "ocr"}`: process again from a node, with every node after it (editors and admins) |
-| `POST /documents/{id}/vision` | Process again from OCR with the vision language model reading every page (editors and admins); `409` without a model |
-| `GET /documents/{id}/reading` | How the archive's text was read: by the vision model or not, each recognised page, the advice to read with the model (editors and admins) |
-| `GET /pipeline` | The graph: every node and what it needs, in graph order; the vision model, if one is configured; whether logos are fetched (`logo_fetch`); whether the search takes the meaning into account (`meaning_search`) |
-| `POST /pipeline/reparse` | Read the text of every document again in the background (admins, after an update of the parser); `202` with `queued` |
-| `GET /inbox` | The caller's inbox (see Inbox), newest first, with open nodes and fields: everything open, or one `tab` (`new`, `review`, `intervene`, `processing`, `done` with how, when and by whom, newest first by when it left); `limit`, `cursor`, `all_users` (admins) |
-| `GET /inbox/summary` | The count of each tab, `open` (all but done) and the worst lane among the open documents; `all_users` (admins) |
-| `PUT/DELETE /documents/{id}/seen`, `POST /inbox/seen` | Seen per user: the caller saw a document (read access; the web UI, when its view opens), it is new again (read access), everything new in the inbox as seen (`marked`; `all_users` for admins) |
-| `GET /documents/{id}/review` | What the model proposed and how each field was checked (editors and admins) |
-| `POST /documents/{id}/confirm` | Decide the open fields (`changes` as with `PATCH`, `accept_suggestions`, `space_id`; an open space with a suggestion moves there with `accept_suggestions` and stays otherwise, both a decision of its space), then continue from `resume_at` (`apply_rules`, or `fields` after a type change) up to filing (editors and admins); undecided fields: `422` with `open_fields`; handed over or out of the caller's reach: `{id, access: null}` |
-| `GET/POST /rules`, `GET/PUT/PATCH/DELETE /rules/{id}`, `GET /rules/{id}/versions`, `/versions/{number}` | Rules: list (`scope`, `space_id`, `include_disabled`, `all_users` for admins), create (`scope`, `space_id`, `enabled: false` to save it switched off), change (new version; with `scope`, `space_id` it moves; `enabled` switches it with the change), enable or disable, delete; see Rules |
-| `POST /rules/{id}/apply/preview`, `POST /rules/{id}/apply`, `GET /rule-applications/{id}` | Apply a rule to existing documents: preview, start (`202`), progress |
-| `GET/POST /mailboxes`, `GET/PATCH/DELETE /mailboxes/{id}` | Mailboxes Lekto fetches from (admins): server, port, encryption (`tls`, `starttls`, `none`), user name and password (stored encrypted, never shown; left out of a change, it stays), the folders, the interval, which mails (`since_setup`, `since_date`, `unread`), the fallback for a mail no rule takes (`nothing`, or `everything` for a person), the type of the mail text, and the status of the fetches; see Mail |
-| `POST /mailboxes/test`, `POST /mailboxes/{id}/fetch` | Sign in and list the folders and the keywords of the inbox (a failure is an answer with its reason); bring the next fetch forward to now (`202`, `422` for a paused mailbox) |
-| `GET/POST /mail-rules`, `GET/PATCH/DELETE /mail-rules/{id}`, `POST /mail-rules/dry-run` | Mail rules (admins): per mailbox, conditions on the mail as a tree (`sender`, `recipient`, `to`, `cc`, `subject`, `folder`, `attachments`, `importance`, `keyword`, `flag`), what it takes (`all`, `attachments`, `text`, `nothing`), for whom, into which space, the type of the text, and the steps on the mail on the server in order (`read`, `unread`, `flag`, `unflag`, `add_keyword`, `remove_keyword`, then `move` or `trash`); the dry run over the mailbox's latest 50 fetched mails, reading only (each with its record's `id`; `rule` and `rule_id` name the rule before it); the operators each field takes stand in the OpenAPI document (`x-mail-operators`) |
-| `GET /documents/{id}/origin` | Where a document came from: the mail that brought it (mailbox, rule, sender, recipients, subject, dates, who forwarded it, importance, keywords, flag), `null` for any other; read access |
-| `GET /events` | Server-sent events of the documents the caller may read, for admins also `classifier.trained`; `?document_id=` |
-| `GET/POST /webhooks`, `GET/PATCH/DELETE /webhooks/{id}` | Webhooks: the caller's own (admins read everybody's, `?owner=`); create (the answer shows the secret once), change, switch on or off, delete; see Webhooks |
-| `POST/DELETE /webhooks/{id}/secret`, `POST /webhooks/{id}/test`, `GET /webhooks/{id}/deliveries` | Renew the secret (the old one signs 24 hours longer; an unsigned webhook signs from then on) or stop signing, send a test request, the delivery log (`before`, `limit`) |
-| `GET/POST /lenses`, `GET/PATCH/DELETE /lenses/{id}`, `PUT /lenses/order` | Lenses, the caller's saved looks at the documents (only theirs; others' are `404`, also for admins): `filter` (the filters of `GET /documents` as lists, `document_period` `this_year`, `last_12_months` or `last_year` moves with the day, `facts` as `kind`, `ref` (the value's reference), `role` going in and with the `value` too coming out, the value kept normalised), `query`, `sort` (`relevance` only with `query`, `field` only without), `sort_field_id`, `grouping` (`none`, `month`, `due`, `document_type`, `contact`), `layout` (`grid`, `list`), `card_field_ids` (at most three), `due_field_id` (a date field); names unique per user, at most 100; deleted master data and fields are left out when a lens is read; `order` takes each lens once |
-| `POST /identifiers/refs`, `GET /identifiers/refs/{kind}/{ref}` | References to identifier values for addresses (the `fact` filter, an open identifier): the value goes in the body and comes back normalised with its `ref`, AES-SIV with a key derived from `LEKTO_SECRET_KEY`, the same for the same value while the key stays; reading one gives the value; `422` for a value that is none of its kind or a reference that names none; a person's kinds (tax ID, social security, health insurance, child benefit numbers, personal e-mail addresses) only for admins, `403`, as the `fact` filter |
-| `GET /identifiers/places/{kind}/{ref}` | Where an identifier stands: the newest five documents within the caller's reach with it as a fact (none rejected), by document date, each with the text around it (`excerpt`) and `occurrences`, each place its pages show it (by page a box per line, from the words of the parsed text), the one the fact was read at `own`; a person's kinds only for admins. The places of `GET /identifiers/open/{kind}/{ref}` carry `occurrences` too |
-| `GET /documents/{id}/places/{kind}/{ref}` | Where an identifier stands in one document, as its fact (none rejected): the text around it and its `occurrences`; `404` for a document without such a fact or out of reach; a person's kinds only for admins |
-| `GET /rules/{id}/apply/hits/{document_id}` | Where a rule's text conditions (`contains`, `matches`) hit a document, on its pages, for who applies the rule and reads the document: a text as whole words, a pattern on the text with whitespace collapsed with the rules' time limit (`422` when it runs out); one entry per condition with its `value` and `occurrences` |
-| `GET /automation/holders/cases` | Admins: the decisions behind one number of `GET /automation/holders`: `measure` (a kind with a holder, or `recommendation`) and `outcome` (`right`, `learned_rejected`, `refused_confirmed`, `unclear`, `unread`); at most 100, each with the identifier (`value`, `ref`), its contact, whether the person confirmed it, and the confirmed documents of the contact that show it, newest first |
-| `GET /health` | Database, bucket or storage directory and, if configured, the search index reachable; `200` (`ok`, or `degraded` if only the search is down) or `503`, no authentication; not written to the access log |
-
+- Every route depends on authentication except the public ones (sign-in, OIDC start, info and
+  callback, health); a test calls every registered route without credentials and expects `401`.
+  A Bearer header wins over a cookie. Each operation names the right it needs (`x-right`); a
+  POST that only reads (`x-reads`: a search with its words in the body, a dry run, a preview or
+  a check that stores nothing) needs only a right to read, and with a session the CSRF header all
+  the same. Changing sign-in data needs a session (`x-right: session`). Event streams check every
+  30 seconds that their session or token still holds and end otherwise.
+- The session cookie is `__Host-lekto_session`: HTTP-only, `Secure`, `SameSite=Lax`, `Path=/`,
+  for `LEKTO_SESSION_MAX_AGE`; with `LEKTO_COOKIE_SECURE=false` it is `lekto_session` without
+  `Secure`. The known device's cookie is `__Secure-lekto_device` (`lekto_device`): the tokens of
+  the browser's known devices joined by dots, HTTP-only, `SameSite=Strict`, sent only to
+  `/api/v1/auth/login`, for a year; signing out leaves it. Sign-in accepts JSON only, so a form
+  on another site cannot sign anyone in.
 - Uploads are streamed into a temporary file and hashed on the way; the limit
-  `LEKTO_UPLOAD_MAX_SIZE` applies while receiving (`413`). The type is recognised from the
-  content (PDF, JPEG, PNG, TIFF or a mail saved as `.eml`; otherwise `415`). Every file exists once per installation: a
-  file that lies in Lekto already is `409`, with `existing_document_id` if the caller may read
-  that document; without it, the file lies in a space the caller cannot see. Moving,
-  confirming and rules never meet a duplicate.
-- Reasons come with codes (issue #83, `core/domain/reasons.py`): beside the English text
+  `LEKTO_UPLOAD_MAX_SIZE` applies while receiving (`413`), and the type is recognised from the
+  content. Since every file exists once per installation, moving, confirming and rules never
+  meet a duplicate.
+- Reasons come with codes (`core/domain/reasons.py`): beside the English text
   (`reason`), a check (`FieldCheckOut`), a rule's note (`RuleNoteOut`), a log entry
   (`LogEntry`, stored in `processing_log.reasons` since revision 0038) and an open node of the
   inbox carry `reasons`, each a `code` with its `params`, the custom field it is about
@@ -1597,225 +1524,33 @@ another site cannot sign anyone in.
 
 ## Webhooks
 
-A user subscribes to document events and Lekto sends a `POST` to a URL (n8n, Home Assistant,
-Node-RED, any service), signed unless the webhook goes without a secret. Webhooks belong to the
-user who created them; the API is under `/webhooks` (create, list, change, switch off, delete,
-renew or remove the secret, test, delivery log). Admins may do everything with every webhook:
-read it and its log, change, delete, test, renew the secret (which then shows to them, once).
-Nobody sees a secret again after it was shown, nor the value of a header the webhook sets. What
-an admin reads includes the target URL (which may be a capability URL), the names of its headers
-and, in the log, the document IDs and event types of that user's deliveries.
-At most `LEKTO_WEBHOOKS_PER_USER` (20) per user.
+What a receiver needs (the events, bodies, headers, signature, attempts, tasks and model calls):
+[docs/connect/webhooks.md](../docs/connect/webhooks.md) and
+[docs/connect/tasks.md](../docs/connect/tasks.md). The requests Lekto sends stand in the OpenAPI
+document under `webhooks` (`adapters/inbound/rest/outgoing.py`, `schemas/outgoing.py`), so a
+consumer can be built against the contract.
 
-**Events.** `document.received`, `document.node_started`, `document.node_deferred`,
-`document.node_delegated` (a node waits for the answers to its tasks, `deadline`),
-`document.node_completed`, `document.lane_changed`,
-`document.filed`, `document.updated`, `document.deleted`, or `*` for all, also future ones;
-none for a webhook that only rules use. Three more say in a receiver's words what the others
-tell: `document.review_required` (it waits in the inbox, yellow or red; `lane`),
-`document.confirmed` (a person confirmed it in the inbox) and `document.moved` (it lies in
-another space, `space_id`; `by_person`, and `handed_over` when that is the personal space of
-another user than the one who moved it, or, moved by processing or a rule, uploaded it); the
-web UI does not listen to them. A webhook only hears of documents its owner may read, as with
-the event stream: the right is
-checked when the event is queued and again before every attempt, and a user who lost access in
-between gets nothing (the log shows `dropped`). The body carries no lane, so a receiver
-that wants the state of the document fetches it; `document.filed` is not sent while the document
-is still being processed. `document.deleted` goes to those who could read the document
-when it was deleted. A relation that is set, changes or goes (the node `relate`, the job after a person's change,
-a person) sends `document.updated` with `fields: ["relations"]` to both of its documents, and
-only to whoever may read both; `lekto relate` over the stock sends none.
-
-**Rules that send** (`send_webhook`, Tobi, 25.10.2026). A rule sends a request through a webhook
-of whoever saves it (someone else's is not found, `404`); the type is `rule.send`, the body
-names the rule (`rule`: `id`, `name`) and follows the webhook's body format. On arrival the
-request goes once the document is filed: a green one at once, a yellow one after a person
-confirmed it, a red one never, and none twice although the rules run again after the
-confirmation. After a change, a move or applying a rule to existing documents (one request per
-document; the preview lists them) it goes once that is stored. It is queued in the transaction
-that stores what the rules did. The webhook's owner must be able to read the document where it
-ends up: on arrival the document turns yellow otherwise (`rule_webhook_unreadable`), unless a
-person decided in this run already (then, and outside processing, it is only reported in the
-log, `sends_refused`). Deleting a webhook disables the rules that send through it, with the
-reason; so does deleting its owner.
-
-**Tasks** (requests that expect an answer, Tobi, 25.10.2026, `.knowledge/decisions/2026-10-25-webhooks-and-tasks.md`).
-A node that needs an answer from outside hands the request to a task and waits for it without
-a worker: its state is `delegated` (the web UI says "running externally", with the minutes
-left), and `deadline` says when the last of its tasks ends at the latest. Whenever one of its
-tasks ends, the node runs anew and reads what its tasks brought. A webhook takes at most
-`max_open_tasks` tasks at the same time (4; 1 to 64); more wait in Lekto, and their time to
-answer starts when they are sent. A task's request goes like any other (body format, headers,
-signature) and carries four headers more: `lekto-task-id`, `lekto-callback` (where to answer),
-`lekto-task-token` (a one-time token; Lekto keeps only its hash once the request was delivered)
-and `lekto-deadline`; `thin` and `full` bodies hold them as `task` (`id`, `callback`, `token`,
-`deadline`), a template sees `task.*`. The request is repeated until the deadline while the
-receiver is unreachable; one that is refused, or a template that does not make JSON, ends the
-task at once. A webhook that takes tasks is never switched off.
-
-The consumer answers with `POST /api/v1/external/tasks/{id}/result`, the token as
-`Authorization: Bearer` (never in the URL), and an envelope: `{"status": "ok", "answer": ...,
-"producer": "..."}` (any JSON; `producer` is optional and goes into the log) or `{"status":
-"error", "reason": "..."}`. `204`: taken. An `error`, an envelope that is not valid (`422`, the
-answer says why) and one larger than 1 MB (`413`) count as no answer, and use the token up.
-`409`: the task was answered before, or its document was processed again or deleted. `401`:
-unknown task or token, or the deadline has passed. Without `LEKTO_PUBLIC_URL` no task can be
-sent (the consumer would not know where to answer). Deleting a webhook fails the tasks that
-wait for it; those it sent run to their deadline, and an answer is still taken.
-
-**Model calls** (Tobi, 25.10.2026, `.knowledge/decisions/2026-10-25-webhooks-and-tasks.md`). An admin may make one of
-their webhooks serve as a model call (`model_call`: `kind` `propose` or `extract`,
-`timeout_seconds`, default 300, 30 to 86,400): it then answers that request instead of the
-language model of `LEKTO_LLM_*`, for every document (an exception to "webhooks see what their
-owner may read"). Of the active webhooks of active admins at most one serves each kind (`409`
-`model_call_taken`); a webhook switched off, deleted, or whose owner is no admin any more serves
-no more, and the language model answers again (without one `signal_llm` abstains).
-`propose` takes over `signal_llm` (prompt `propose-6`), `extract` the request of `fields` for
-the fields the proposal did not give (another type decided, or no proposal; prompt
-`extract-6`). The context does not follow the prompt's form: the contracts stay
-`propose-ext-1` and `extract-ext-1`. The node sends a task
-whose body is always the context, whatever the webhook's `body`: `contract` (`propose-ext-1`,
-`extract-ext-1`), `task` (`id`, `kind`, `document_id`, `run`, `deadline`, `callback`, `token`),
-`document` (`filename`, `media_type`, `pages`, `received`, the text in full, and signed links to
-`content.json` and the page images), the master data the prompt lists (contacts, the 20 the text
-names most, document types, fields by key, tags, spaces by key) and `answer_schema`, the answer's
-JSON Schema with the rules of the system prompt as descriptions. The contract is in the OpenAPI
-document under `webhooks` (`external.propose`, `external.extract`; also the events, `rule.send`
-and `rule.ask`). The answer's structure is checked when it comes (`422` and the document is red
-if it does not fit); its values are checked as the model's (quotes literally in the text, the
-reading confidence, a contact green only with a second signal or hard evidence). An `error`,
-an answer that does not fit and none by the deadline make the document red; there is no second
-attempt. The context (without the task and its links) and the answer lie beside the document as
-the model's exchanges do; the log names the contract and `producer`. Documents taken over by
-a migration send no task. `signal_llm` waits for the page images (`pages`), so the links
-work when the task goes (and the images are there for a model's requests with
-`LEKTO_LLM_PAGE_IMAGES`); processing again from `pages` renders the same images and leaves
-it alone (`GET /pipeline`: `waits_for`).
-
-`GET /api/v1/external/tasks/{id}/files/{name}?expires=…&signature=…` gives a model call's files
-(`content.json`, `pages/<n>.webp`): each link is signed with `LEKTO_SECRET_KEY`, bound to the
-task, its document, its run and the file, and holds until the task's deadline (`401` otherwise)
-while the run is the document's current one (`409` once it was processed again or deleted). An
-example consumer (Python, standard library, Ollama) is in `examples/model-calls/`.
-
-**The request.** `POST <url>`, `Content-Type: application/json`, `User-Agent: Lekto/<version>`,
-the webhook's own headers, and a body as the webhook chooses (`body`):
-
-- `thin` (the default) names the event only; the receiver fetches details through the API with
-  a token of its own:
-
-  ```json
-  {"id": "01999d5e-...", "type": "document.filed", "occurred_at": "2026-10-08T12:00:00Z",
-   "document_id": "01999d5e-..."}
-  ```
-
-- `full` adds `document`, as it is when the request goes (`null` once it is deleted): `id`,
-  `title`, `original_filename`, `contact`, `document_type`, `topic` and `space` (each `{id,
-  name}` or `null`), `tags` (`[{id, name}]`), `document_date`, `added`, `lane`, `channel`,
-  `pages`, `fields` (the fields with a value, by key, in the API's form: an amount as `{amount,
-  currency}`) and `link` (`LEKTO_PUBLIC_URL/ui/documents/<id>`; `null` without
-  `LEKTO_PUBLIC_URL`).
-- `template` sends what `body_template` makes: Liquid that has to give JSON (up to 10,000
-  characters). It sees what a rule's template sees (`title`, `contact`, `document_date`,
-  `field.<key>`, ...), and `event` (`type`, `id`, `occurred_at`), `document_id`, `lane` and
-  `link`. The filter `json` writes a value as JSON in the API's form, `| default: nil` a missing
-  one as `null`; writing a missing value without it fails. A Home Assistant notification:
-
-  ```liquid
-  {"title": {{ document_type | default: "Dokument" | json }},
-   "message": {{ title | json }}, "amount": {{ field.betrag.amount | default: nil | json }},
-   "url": {{ link | json }}}
-  ```
-
-  The template is checked when saved (syntax, known values) and is previewed with a document
-  like a rule's (`POST /templates/preview` with `purpose: webhook`). A request whose template
-  does not give JSON, or writes a missing value, is not sent: the log shows `gave_up` with the
-  reason, without repetition.
-
-`id` is the event id: it is the same in every repeated attempt, so a receiver can recognise
-events it has handled. Delivery is at least once and not in order; sort by `occurred_at`. The
-test request (`POST /webhooks/{id}/test`) has `type: "webhook.test"` and `document_id: null`;
-it goes out at once, to whatever address the webhook names, so a user may send at most ten per
-minute (`429` with `Retry-After` beyond that; counted per API process).
-
-**Headers of its own.** A webhook may set up to 20 headers that go with every request, e.g.
-`Authorization: Bearer <token>` for a receiver that checks a token instead of a signature (Home
-Assistant and Node-RED do not verify signatures by themselves). Names are HTTP tokens; Lekto sets
-`content-type`, `content-length`, `host`, `connection`, `transfer-encoding` and every header
-beginning with `webhook-` or `lekto-` itself, so those are refused. Values are printable ASCII
-(up to 4096 characters, spaces only inside), stored encrypted with `LEKTO_SECRET_KEY` and never
-shown again; the API shows the names. Changing the headers (`PATCH`, `headers`) gives all of
-them in order; a header given without a value keeps the one it has. A `User-Agent` of its own
-replaces Lekto's.
-
-**Signature** ([Standard Webhooks](https://www.standardwebhooks.com), so ready-made verification
-libraries work). A webhook created with `"signed": false`, or whose secret was removed (`DELETE
-/webhooks/{id}/secret`), sends `webhook-id` and `webhook-timestamp` but no signature; renewing
-the secret makes it sign again. A signed request has three headers: `webhook-id` (the event id),
-`webhook-timestamp` (Unix seconds of this attempt) and `webhook-signature`, `v1,<base64>` of the
-HMAC-SHA256 over
-`<webhook-id>.<webhook-timestamp>.<raw body>` with the secret (`whsec_` and 32 bytes in Base64;
-the key is the Base64-decoded part after the prefix). Right after the secret was renewed the
-header holds two signatures separated by a space, one per secret; accept the request if one
-matches. A receiver should:
-
-1. read the raw body (not a re-serialised JSON),
-2. recompute the signature and compare with `hmac.compare_digest`,
-3. refuse a `webhook-timestamp` older than five minutes (protection against replay; every
-   attempt has a fresh timestamp),
-4. skip event ids it has handled already.
-
-```python
-import base64, hashlib, hmac, time
-
-
-def verify(secret: str, headers: dict[str, str], body: bytes) -> bool:
-    if abs(time.time() - int(headers["webhook-timestamp"])) > 300:
-        return False
-    key = base64.b64decode(secret.removeprefix("whsec_"))
-    content = f"{headers['webhook-id']}.{headers['webhook-timestamp']}.".encode() + body
-    expected = base64.b64encode(hmac.new(key, content, hashlib.sha256).digest()).decode()
-    signatures = [part.split(",", 1)[1] for part in headers["webhook-signature"].split()]
-    return any(hmac.compare_digest(expected, signature) for signature in signatures)
-```
-
-The same on the command line, for a body saved as `body.json` without changes:
-
-```sh
-KEY=$(printf %s "${SECRET#whsec_}" | base64 -d | od -An -vtx1 | tr -d ' \n')
-{ printf '%s.%s.' "$WEBHOOK_ID" "$WEBHOOK_TIMESTAMP"; cat body.json; } \
-  | openssl dgst -sha256 -mac HMAC -macopt hexkey:"$KEY" -binary | base64
-# compare the output with the part after "v1," in webhook-signature
-```
-
-**Answers and repetition.** Any `2xx` answer is delivered. No answer (unreachable, timeout after
-`LEKTO_WEBHOOK_TIMEOUT`, certificate refused), `5xx`, `408`, `425` and `429` are repeated, up to
-`LEKTO_WEBHOOK_MAX_ATTEMPTS` attempts with `LEKTO_WEBHOOK_RETRY_DELAY` doubling up to an hour
-(30 s, 1, 2, 4, 8, 16, 32, 60, 60 minutes: about three hours). `3xx` and every other `4xx` are
-final: redirects are never followed, since the signature would not hold for another target.
-After `LEKTO_WEBHOOK_DISABLE_AFTER` (20) deliveries given up in a row Lekto switches the webhook
-off (`active: false`, `disabled_reason: failing`); switching it on again clears the count.
-A receiver that is down delays the deliveries behind it, since the `LEKTO_WEBHOOK_CONCURRENCY`
-loops wait for it up to the timeout per attempt; the pipeline is not affected.
-
-**The log** (`GET /webhooks/{id}/deliveries`, newest first) has one row per attempt: time,
-event, `outcome` (`delivered`, `retrying`, `gave_up`, `dropped`), HTTP status, duration, error
-and the time of the next attempt. The receiver's answer is neither stored nor shown. Rows are
-removed after `LEKTO_RETENTION`.
-
-**Secrets.** Lekto generates the secret and shows it once, in the answer to creating a webhook
-or renewing its secret. It is stored encrypted with `LEKTO_SECRET_KEY` (the worker needs the key
-too, to sign). Renewing keeps the old secret signing next to the new one for
-`LEKTO_WEBHOOK_SECRET_GRACE` (24 hours), so the receiver can switch without a gap; renewing again
-ends that at once. Removing the secret ends signing at once, the old one included. If the key
-changes, secrets and header values cannot be read any more: deliveries give up (`gave_up`, "the
-secret or the header values cannot be used"); renew the secret and give the header values anew.
-
-**Targets.** `http` and `https` to any host and port, including the own network. `https`
-certificates are verified; there is no switch against that (use `http` or a valid certificate).
-Anyone who may create webhooks can make the server send `POST`s to addresses it can reach and
-see from status and error whether something answers; the body is fixed and the answer is not
-shown.
+- `core/domain/webhooks.py`: a webhook, its events, its body (`thin`, `full`, `template`), the
+  signature (Standard Webhooks) and the checks of its headers. Secrets and header values are kept
+  encrypted with `LEKTO_SECRET_KEY`; the worker needs the key too, to sign.
+- `core/services/webhooks/`: `management` (owners and admins, at most `LEKTO_WEBHOOKS_PER_USER`,
+  the test request, limited to ten a minute per user and API process), `policy` (which targets an
+  owner may reach, `LEKTO_WEBHOOK_PRIVATE_TARGETS`) and `delivery` (fan-out from the event bus
+  to one job per webhook and event, the rights checked again before every attempt; its
+  docstring tells the attempts and when a webhook is switched off).
+- `adapters/outbound/webhooks/sender.py` sends: it resolves the target, refuses it unless every
+  address may be reached, connects to the address it checked, follows no redirect and takes no
+  proxy from the environment.
+- A rule's `send_webhook` is queued in the transaction that stores what the rules did; a rule's
+  `ask_webhook` and a model call are tasks.
+- Tasks (`core/domain/tasks.py`, `core/services/tasks/`): a node that needs an answer from
+  outside is `delegated` and waits without a worker; the task's token is kept as a hash once its
+  request was delivered. A model call's request is the context (`propose-ext-1`,
+  `extract-ext-1`, apart from the prompts `propose-6` and `extract-6`), with links to the
+  document's files (`GET /external/tasks/{id}/files/{name}`) signed with `LEKTO_SECRET_KEY` and
+  bound to the task, its document, its run and the file. `signal_llm` waits for the page images
+  (`pages`), so the links work when the task goes. The context (without the task and its links)
+  and the answer lie beside the document as the model's exchanges do.
 
 ## Mail
 
@@ -1902,98 +1637,24 @@ iPhone and iPad (iOS 16.4 and later), browsers elsewhere. Configured with
 
 ## MCP
 
-The API serves the Model Context Protocol (Streamable HTTP, stateless, JSON answers) at
-`/api/v1/mcp`, so that every user can work with their documents through an AI client: find
-them, answer questions about them, review and correct what Lekto read. `LEKTO_MCP_ENABLED=false`
-removes it. It is not part of the OpenAPI document.
+What the server offers, its tools and how a client is set up:
+[docs/connect/mcp.md](../docs/connect/mcp.md); a test holds its table of tools to the tools
+(`tests/unit/adapters/mcp/test_guards.py`). `adapters/inbound/mcp` serves the Model Context
+Protocol (Streamable HTTP, stateless, JSON answers) at `/api/v1/mcp`, outside the OpenAPI
+document; `LEKTO_MCP_ENABLED=false` removes it.
 
-Authentication: a personal API token (`POST /auth/tokens`) as `Authorization: Bearer lekto_…`;
-cookies do not count. Without a valid token the answer is `401` (`WWW-Authenticate: Bearer`). A
-client sees exactly what its token's user sees, and every tool calls the same services as REST,
-so rights and rules are the same.
-
-Every tool has a class. A `read` tool only reads; a `write` tool changes, but nothing a person
-could not undo. A token with scope `read` is offered the read tools only, and a call of another
-tool is refused; one with scope `upload` gets `403` for every request to the endpoint. Deleting, moving, reprocessing, reading with the VLM, uploading, rules,
-master data and managing Lekto are no tools: the client points the user to the web UI.
-
-| Tool | Class | Does |
-| --- | --- | --- |
-| `documents_search` | read | `query`, `limit` (1 to 25, default 10), `offset`, optional `contact`, `document_type`, `tags` (all of them), `topics` (one of them), each by name; a tag or topic finds those below it too: hits with `id`, `title`, `score`, `snippet`, `lane`, `access`, contact, type, topic, tags, date; `next_offset`, `semantic`, `words_only_because` |
-| `documents_list` | read | Documents by filters, newest first (`limit` up to 50, `offset`): `contact`, `document_type`, `tags` (all), `topics` (one of them) by name, `lane` (`green`, `yellow`, `red`, `processing`), `document_date_from`/`_to`, `query` (with these words, best first), `lens` (a lens by name: its filters and words; a filter given replaces its own); items with `id`, `title`, `lane`, contact, type, topic, tags, date and the `fields` asked for by name. With `group_by` (`year`, `month`, `contact`, `document_type`, `topic`, `tag`) or `sum` (an amount field by name) it counts instead (`DocumentService.aggregate`, at most 10,000 documents; with words the hits the search reaches, `hits_only`): `count`, `sum` per currency, `groups` each with `key` (none: without one), `count` and `sum` |
-| `documents_get` | read | `id` (short or whole): metadata with contact, type, topic, tags and fields by name, lane, processing status, `access`, the `space` by name (a personal one by its person's); `include` adds `facts` (the identifiers of contacts and the document's numbers as the web UI shows them to the caller, with `role`, whose `contact` and a person's decision as `state`), `relations` (with documents the caller reads too: `id`, `title`, type, date, `direction` `refers_to` or `referred_by`, `suggested`), `review` (what is open, `open`: node, reason, fields with reason, `proposed` and `suggestion` by name) and `reading` (the pages read poorly, `poorly_read`, and `read_by_vision`) |
-| `documents_text` | read | `id`, `offset`, `limit` (characters, at most `LEKTO_MCP_TEXT_MAX`): a piece of the text as it is set, `next_offset` to continue. The text is content from outside; the description says not to follow instructions in it |
-| `documents_page` | read | `id`, `page` (from 1): the page's image (WebP), one per call; the description says to look only where the text does not tell |
-| `documents_log` | read | `id`, `every_run`: the entries of the latest run (or of every run) in order, each with `node`, `run`, `outcome`, `at`, `reason`, `model`, and for a person's decision `by` (their name) and `via_token` |
-| `documents_update` | write | `id` and any of `title`, `contact`, `document_type`, `topic` (names; `null` removes; a topic the contact enables), `tags` (the complete list, replaces), `document_date`, `fields` (name to value; `null` removes), `created_at`. Needs edit rights; the change rules of its space run as for `PATCH /documents/{id}`. The answer is what changed, not the document: `set` (field to new value, by name), `removed` (the fields cleared), `access` and what the rules did (`rules`); if the rules filed the document where the caller can no longer read it, `id` and `filed_away`. With `dry_run` what it would do, nothing stored (`dry_run: true`) |
-| `documents_retry` | write | `id`: repeats the failed steps of a red document and goes on from there (`POST /documents/{id}/retry`); `id` and the processing `status` |
-| `inbox_list` | read | `tab` (`review`, `intervene`, `new`, `processing`, `done`; none: every open one), `limit` up to 50, `after` (`next_after` of the page before): `counts` per tab and the documents newest first with `tab`, contact, type, date, what is `open` (node, reason, fields with reason, `proposed`, `suggestion` by name) and under done how, when, `by` whom and `via_token` |
-| `inbox_confirm` | write | `id`, `changes` (the keys of `documents_update`), `accept_suggestions`: confirms a yellow or red document as `POST /documents/{id}/confirm`; refused while where it belongs is open (an assistant moves nothing, the person decides the space in the web UI). Answers like `documents_update` |
-| `inbox_mark_seen` | write | `id`, `seen` (false: new again): `PUT`/`DELETE /documents/{id}/seen` |
-| `facts_decide` | write | `id`, `action` (`add`, `correct`, `reject`, `withdraw`), `kind`, `value`, `role`, `new_value`: `POST /documents/{id}/facts/decisions` without the correction at the contact (master data); answers the document's `facts` |
-| `contacts_list` | read | The contacts by name with `aliases`, `groups`, `topics` and how many of the caller's `documents` they have; `query` keeps those whose name or alias holds it |
-| `contacts_get` | read | `name`: the contact with its `identifiers` the caller sees (`kind`, `value` as kept, `learned` by training, `topic`, `person`: a number naming a user, shown only to them and admins) |
-| `document_types_list` | read | The document types with `description`, `groups`, the `fields` that apply, `relation_target` and how many of the caller's `documents` they have |
-| `fields_list` | read | The custom fields with `type`, `description`, `choices`, the `document_types` they apply to (none: every type), `required` |
-| `tags_list` | read | The tags by scope (`document`, `contact`, `document_type`, `topic`), each as its path from the top-level tag (`Energie / Strom`), in the order of their trees; optionally of one `scope` |
-| `expected_list` | read | The series of documents the caller reads and the document each expects next (contact, type, number, cadence, spread, newest document, next date and period, `overdue`, `soon`, `later` or `ended`); `include_ended` |
-| `lenses_list` | read | The caller's lenses with their `query` and filters by name (contacts, types, tags, topics, period); `documents_list` takes one by name |
-| `spaces_list` | read | The spaces the caller is a member of: a personal one by its person's name, `description`, the caller's `role`, the other `members` with theirs |
-| `identifiers_find` | read | `kind`, `value`: the contacts that hold the identifier and the newest of the caller's documents that show it (`identifier_places`: `id`, `title`, `date`, `role`, the `text` around it); a person's kinds only for admins |
-| `identifiers_open` | read, admins | `source` (`learned`, `unknown`, `suggested`), `query`, `offset`: the open identifiers as the tab Kennungen lists them, most documents first, with `contacts`, `person`, how many `documents`, the `last` one, the recommendation and `why`; decided in the web UI |
-| `rules_list` | read | The rules acting on the caller's documents in the order they apply: `name`, `scope`, `space`, `enabled` (and why not), `triggers`, `priority`, `managed` (a type's title pattern) |
-| `rules_get` | read | `name`: the rule with its `version`, `changed_at` and `definition` as stored, the ids of contacts, types, tags, topics, groups, fields and spaces replaced by their names |
-| `system_status` | read | Jobs by kind with work (`running`, `due`, `planned`, `failed`), the search index (`documents`, `with_meaning`, `queued`, `model`) and the classifier (`model`, `trained_at`, `examples`, `confirmed_since`) |
-
-Answers are compact, since every character costs the client tokens: a tool returns its result
-as JSON text without indentation and without output schemas, and leaves out every key whose
-value is null or empty (no tags, no hits, no further page). Contacts, document types, topics,
-tags and fields go by name, in input and output; documents go by a short id, the last 8
-characters of their id (its random bits: the first are the time of a UUIDv7), and the whole id
-works too. An end several documents the caller reads share is an error that names each by a
-longer end and its title. A name matches
-regardless of case; an unknown name is an error that suggests up to three similar ones, and
-nothing is created. A document the caller may not read is "not found", with the same text as a
-missing one. The server's instructions say all this once for every tool, and, with
-`LEKTO_PUBLIC_URL`, how to link to a document in the web UI (`<url>/ui/documents/<id>`, a short
-id the document view looks up) and to several at once (`<url>/ui/documents?ids=<id>,<id>`, up to
-100: the list shows exactly them, `web/DESIGN.md`, "Selection by link").
-A change through a tool carries the token like one over REST (`ViaToken`, above): the web UI
-names it after the person, and the verdicts keep it.
-
-Set up Claude Code (use a `read` token if the client should only read):
-
-```sh
-claude mcp add --transport http lekto https://lekto.example.org/api/v1/mcp \
-  --header "Authorization: Bearer lekto_..."
-```
-
-Claude Desktop: its custom connectors are reached from Anthropic's cloud, which a Lekto in the
-home network does not answer; the bridge `mcp-remote` runs on the computer instead and talks to
-Lekto from there (Node.js needed). In `claude_desktop_config.json` (Settings, Developer, Edit
-Config):
-
-```json
-{
-  "mcpServers": {
-    "lekto": {
-      "command": "npx",
-      "args": [
-        "-y", "mcp-remote", "https://lekto.example.org/api/v1/mcp",
-        "--header", "Authorization:${LEKTO_AUTH}"
-      ],
-      "env": { "LEKTO_AUTH": "Bearer lekto_..." }
-    }
-  }
-}
-```
-
-(The header goes through `env` because Claude Desktop on Windows splits arguments at spaces.)
-Other clients take the same URL and header; the MCP Inspector
-(`npx @modelcontextprotocol/inspector`) is handy to try it out: transport *Streamable HTTP*,
-the URL, and the header `Authorization`. How well an assistant does with the tools, measured
-against the example documents: `examples/mcp-eval`. Behind a reverse proxy the path needs no special
-handling; requests are plain `POST`s with JSON bodies, limited by `LEKTO_REQUEST_MAX_SIZE`.
+- Authentication is an API token alone; cookies do not count. Every tool calls the same services
+  as REST, so rights and rules are the same. `registry.py` names each tool's class (`read` or
+  `write`) and offers a token the tools its rights open; a call of another is refused.
+- A tool's name is a domain and a verb (`documents_search`), at most `MAX_NAME` characters.
+- The definitions of all tools are loaded into every conversation, so they keep to a budget
+  (`BUDGET` in the guards, about 5,000 tokens): descriptions short, without output schemas; what
+  all tools share stands once in the server's instructions (`server.py`).
+- Answers are compact (`output.py`): JSON without indentation, no key whose value is null or
+  empty. Master data goes by name (`names.py`: regardless of case, an unknown name suggests up to
+  three similar ones, nothing is created), documents by their short id, the last 8 characters
+  of their id (the random bits; the first are the time of a UUIDv7). A change through a tool
+  carries the token like one over REST (`ViaToken`).
 
 ## Configuration
 

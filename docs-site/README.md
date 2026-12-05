@@ -10,6 +10,7 @@ admonitions, tabs or diagrams.
 | `theme/` | What changes Zensical's theme: `assets/stylesheets/lekto.css` (lekto.dev's colours, Geist, header, navigation, search field, footer), the owl (`partials/logo.html`), the footer line (`partials/copyright.html`), the fonts' preload and the browser's title "Lekto DMS" (`main.html`), fonts and favicon |
 | `wrangler.jsonc` | The Cloudflare Worker `lekto-docs` (static assets only) |
 | `_redirects` | The addresses of pages that moved; `docs.yml` copies it into the site, a test checks that every target is a page |
+| [`web/openapi.json`](../web/openapi.json) | The release's REST API; `docs.yml` copies it to `/openapi.json` |
 | [`docs_headers.py`](../.github/scripts/docs_headers.py) | Writes `site/_headers`: the Content Security Policy, a year's cache for the fonts and the hashed assets; fails on anything from another host |
 | [`docs.yml`](../.github/workflows/docs.yml) | Builds the latest release and deploys it |
 
@@ -21,7 +22,7 @@ In the repository root (Zensical is in the backend's dev group):
 uv run --project backend zensical serve -a localhost:8001   # rebuilds on changes; 8000 is the API's
 uv run --project backend zensical build --strict            # into site/, fails on dead links
 python3 .github/scripts/docs_headers.py site                # site/_headers, as the deploy writes it
-cp docs-site/_redirects site/                               # as the deploy does
+cp docs-site/_redirects web/openapi.json site/              # as the deploy does
 ```
 
 A link from `docs/` to a file outside it is a dead link for Zensical; such links point at GitHub.

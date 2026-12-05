@@ -68,9 +68,9 @@ class Fallback(StrEnum):
 
 
 class MailAction(StrEnum):
-    """A step on a mail on the server once Lekto has taken it (Tobi, 05.11.2026: an ordered
-    list of them): marked read or unread, flagged in a colour or not, a keyword added or
-    removed; then at most one that ends it, moved to a folder or to the trash."""
+    """A step on a mail on the server once Lekto has taken it (an ordered list of them): marked
+    read or unread, flagged in a colour or not, a keyword added or removed; then at most one that
+    ends it, moved to a folder or to the trash."""
 
     READ = "read"
     UNREAD = "unread"

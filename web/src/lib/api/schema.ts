@@ -481,7 +481,7 @@ export interface paths {
 		};
 		/**
 		 * What stops deleting a user
-		 * @description Admins only. The spaces deleting the user must settle (Tobi, 22.10.2026): their personal space while it holds documents, and each shared space they alone edit. Empty: nothing stops it.
+		 * @description Admins only. The spaces deleting the user must settle: their personal space while it holds documents, and each shared space they alone edit. Empty: nothing stops it.
 		 */
 		get: operations['removal_api_v1_users__id__removal_get'];
 		put?: never;
@@ -3094,7 +3094,10 @@ export interface paths {
 			path?: never;
 			cookie?: never;
 		};
-		/** Health of the API */
+		/**
+		 * Health of the API
+		 * @description Whether the database, the object store and, if there is one, the search index answer, each within 5 seconds. `ok`, or `degraded` if only the search index does not: 200; `unavailable`: 503. Needs no sign-in, and is not written to the access log.
+		 */
 		get: operations['health_api_v1_health_get'];
 		put?: never;
 		post?: never;
@@ -4491,7 +4494,7 @@ export interface components {
 		 * DecidedVia
 		 * @description How the verdicts statistics count were made: in Lekto itself, with a session, or over an
 		 *     API token (an agent through MCP, a script), to tell the automation against a person from it
-		 *     against an agent (Tobi, 02.12.2026, `.knowledge/closed/mcp-token-filter.md`).
+		 *     against an agent.
 		 * @enum {string}
 		 */
 		DecidedVia: 'session' | 'token';
@@ -5691,7 +5694,7 @@ export interface components {
 		FactOrigin: 'pattern' | 'code' | 'model' | 'person';
 		/**
 		 * FactRole
-		 * @description What a fact is to the document that shows it (`.knowledge/architecture/fact-roles.md`).
+		 * @description What a fact is to the document that shows it.
 		 * @enum {string}
 		 */
 		FactRole: 'contact' | 'target' | 'own' | 'thread' | 'refers' | 'person';
@@ -6559,8 +6562,7 @@ export interface components {
 		};
 		/**
 		 * IdentifierKind
-		 * @description The kinds of identifiers, which are the kinds of facts too (`domain.document_facts`;
-		 *     `.knowledge/architecture/fact-roles.md`).
+		 * @description The kinds of identifiers, which are the kinds of facts too (`domain.document_facts`).
 		 * @enum {string}
 		 */
 		IdentifierKind:
@@ -7687,9 +7689,9 @@ export interface components {
 		LogoSource: 'uploaded' | 'fetched';
 		/**
 		 * MailAction
-		 * @description A step on a mail on the server once Lekto has taken it (Tobi, 05.11.2026: an ordered
-		 *     list of them): marked read or unread, flagged in a colour or not, a keyword added or
-		 *     removed; then at most one that ends it, moved to a folder or to the trash.
+		 * @description A step on a mail on the server once Lekto has taken it (an ordered list of them): marked
+		 *     read or unread, flagged in a colour or not, a keyword added or removed; then at most one that
+		 *     ends it, moved to a folder or to the trash.
 		 * @enum {string}
 		 */
 		MailAction:
@@ -8833,7 +8835,7 @@ export interface components {
 		 *     The signals each propose metadata from one source: the language model, the trained
 		 *     classifier, similar confirmed documents, facts in the text (names, identifiers). `judge`
 		 *     decides from all of them, `fields` reads the fields of the decided type, `relate` finds the
-		 *     documents it refers to and those that refer to it (issue #145), before the rules see them.
+		 *     documents it refers to and those that refer to it, before the rules see them.
 		 * @enum {string}
 		 */
 		Node:
@@ -12417,8 +12419,7 @@ export interface components {
 		/**
 		 * VisionRead
 		 * @description When the vision language model reads a document's pages without being asked
-		 *     (`LEKTO_VLM_READ`; Tobi, 04.12.2026,
-		 *     `.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`). It reads only where OCR
+		 *     (`LEKTO_VLM_READ`). It reads only where OCR
 		 *     reads (a scan, a photo, a layer read again), never the text of a digital PDF or a mail, and
 		 *     never in a migration (`Processing.vision_by_setting`). A person can have every page read in
 		 *     any case (`Document.read_with_vision`). The names say the model's part beside Tesseract.
@@ -12950,7 +12951,7 @@ export interface components {
 			 */
 			second_factor_required: boolean | null;
 			/**
-			 * @description `detail` with its code, where the error has one (issue #83): a client translates `code` with `params`; without it, `detail` stands as it is.
+			 * @description `detail` with its code, where the error has one: a client translates `code` with `params`; without it, `detail` stands as it is.
 			 * @default null
 			 */
 			reason: components['schemas']['ReasonOut'] | null;

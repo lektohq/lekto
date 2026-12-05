@@ -825,10 +825,11 @@ class ProcessingLog(Protocol):
         ...
 
 
+# `.knowledge/closed/mcp-token-filter.md`
 class DecidedVia(StrEnum):
     """How the verdicts statistics count were made: in Lekto itself, with a session, or over an
     API token (an agent through MCP, a script), to tell the automation against a person from it
-    against an agent (Tobi, 02.12.2026, `.knowledge/closed/mcp-token-filter.md`)."""
+    against an agent."""
 
     SESSION = "session"
     TOKEN = "token"

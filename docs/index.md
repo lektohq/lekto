@@ -17,5 +17,5 @@ repository they follow `main`.
 | Run Lekto | [The container](run/container.md), what it reaches on the [network](run/network.md), [backup and restore](run/backup.md), [updating](run/updating.md), the [commands](run/commands.md) |
 | Move from Paperless-ngx | The [migration](migration/index.md), [its plan](migration/plan.md) and [what comes after](migration/after.md) |
 | Use Lekto | The [shortcut](use/shortcut.md) that sends shared files from iPhone, iPad and Mac |
-| Connect | [API tokens](connect/api-tokens.md): presets, the rights of each area, admin rights |
+| Connect | The [REST API](connect/rest-api.md) and its [API tokens](connect/api-tokens.md), [webhooks](connect/webhooks.md), [tasks and model calls](connect/tasks.md), the [MCP server](connect/mcp.md) for AI assistants, the [clients](connect/clients.md) pylekto and Home Assistant |
 | Reference | Every variable of the [configuration](reference/configuration.md); the [templates](reference/templates.md) for titles, rules and webhook bodies |
