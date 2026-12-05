@@ -191,7 +191,7 @@ async def test_names_and_header_values_from_a_sender_lose_paths_and_control_char
 
 
 async def test_what_apple_mail_sends_inline_becomes_a_document(world: World) -> None:
-    """Apple Mail sends a PDF `inline` with a file name (Tobi, 06.11.2026): it is taken as an
+    """Apple Mail sends a PDF `inline` with a file name: it is taken as an
     attachment beside the mail's text; the logo the HTML embeds is not."""
     _, person, _ = await _setup(world)
     _deliver(world, mails.apple_mail())
@@ -750,7 +750,7 @@ async def test_steps_left_due_count_as_done_when_the_mail_went_with_the_last(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The worker stops right after moving the mail: it is gone from its folder at the next
-    fetch, its last step moved it, so all its steps count as done (Tobi, 08.11.2026)."""
+    fetch, its last step moved it, so all its steps count as done."""
     admin, person, mailbox = await _setup(world, everything=False)
     account = world.mail_server.servers[(LOGIN.host, LOGIN.port)][LOGIN.username]
     account.add_folders("Erledigt")
@@ -833,7 +833,7 @@ async def test_a_waiting_mail_a_rule_takes_keeps_its_outcome_and_steps_due(
 
 
 async def test_a_rule_switched_on_later_takes_the_mails_no_rule_took(world: World) -> None:
-    """Tobi, 06.11.2026: mails no rule took wait; a rule switched on afterwards takes those it
+    """Mails no rule took wait; a rule switched on afterwards takes those it
     matches at the next fetch, which switching it on brings forward. A mail gone from its folder
     no longer waits; the fallback never takes a waiting mail."""
     admin, person, mailbox = await _setup(world, everything=False)
@@ -1406,8 +1406,8 @@ async def test_a_missing_folder_ends_the_fetch_after_the_others(world: World) ->
 async def test_attachments_beyond_the_limit_are_left_and_noted_at_the_record(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The others are named in the head of the cover letter; the record says how many (Tobi,
-    23.11.2026, SB-K10). A limit of two stands in for the hundred."""
+    """The others are named in the head of the cover letter; the record says how many
+    (SB-K10). A limit of two stands in for the hundred."""
     monkeypatch.setattr(intake_domain, "MAX_ATTACHMENTS", 2)
     _, person, mailbox = await _setup(world)
     message = EmailMessage()

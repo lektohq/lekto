@@ -257,7 +257,7 @@ async def test_admin_moves_any_document_into_any_space(world: World, scene: Scen
     assert (await world.documents.get(Actor(scene.stranger.id), scene.document.id)).space_id == (
         stranger_default.id
     )
-    # Admins read every document anyway (Tobi, 08.10.2026).
+    # Admins read every document anyway.
     assert (await world.documents.get(Actor(admin.id), scene.document.id)).id == scene.document.id
     with pytest.raises(NotFoundError):
         await world.documents.move(Actor(admin.id), DocumentId(new_id()), stranger_default.id)
@@ -486,9 +486,9 @@ async def test_editors_read_the_model_exchanges(world: World, scene: Scene) -> N
 
 
 async def test_a_document_is_found_by_the_end_of_its_id(world: World) -> None:
-    """Tobi, 01.11.2026 (`.knowledge/decisions/2026-11-01-mcp.md`, decision 8): the last 8
-    characters, the random bits of a UUIDv7; among the documents the caller reads; an end several
-    share names them."""
+    """The last 8 characters (`.knowledge/decisions/2026-11-01-mcp.md`, decision 8), the
+    random bits of a UUIDv7; among the documents the caller reads; an end several share names
+    them."""
     owner, stranger = await world.user(), await world.user()
     space = await world.personal_space(owner)
     theirs = await world.personal_space(stranger)

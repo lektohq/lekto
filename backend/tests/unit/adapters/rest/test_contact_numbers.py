@@ -1,4 +1,4 @@
-"""A user's numbers at contacts over HTTP (issue #82): who sees which identifier of a contact,
+"""A user's numbers at contacts over HTTP: who sees which identifier of a contact,
 and how a user keeps the numbers that name them in their profile."""
 
 from typing import Any

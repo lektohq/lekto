@@ -7,7 +7,7 @@ expired token; a revoked token; a deactivated user who was an editor; a deactiva
 
 Documents in the shared space: green (its readers see it), yellow and in processing (its
 editors and admins only). Who uploaded a document has no rights for it. Admins have every
-right and see everything (Tobi, 08.10.2026); lists show their reach unless they ask for all
+right and see everything; lists show their reach unless they ask for all
 users. Hidden documents and spaces are "not found" (404), exactly as missing ones.
 """
 
@@ -534,7 +534,7 @@ async def test_lists_show_only_readable_documents(api: Api) -> None:
 
 async def test_a_cursor_does_not_reveal_hidden_documents(api: Api) -> None:
     """Paging after a hidden document's id answers as after an id that does not exist, for
-    every sort: nothing about the hidden one shows (#74). By arrival, the id alone places the
+    every sort: nothing about the hidden one shows. By arrival, the id alone places the
     page, and only readable documents follow."""
     scene = await build_scene(api)
     reader = scene.headers["reader"]
@@ -594,7 +594,7 @@ async def test_spaces(api: Api) -> None:
     assert (await api.client.get(url, headers=scene.headers["stranger"])).status_code == 404
     listed = (await api.client.get(f"{PREFIX}/spaces", headers=scene.headers["stranger"])).json()
     assert str(scene.shared.id) not in str(listed)
-    # Admins see and manage every space (Tobi, 08.10.2026).
+    # Admins see and manage every space.
     admin_view = (await api.client.get(url, headers=scene.headers["admin"])).json()
     assert admin_view["role"] == "edit"
     own = (await api.client.get(f"{PREFIX}/spaces", headers=scene.headers["admin"])).json()

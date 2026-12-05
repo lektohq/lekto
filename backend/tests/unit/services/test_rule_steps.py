@@ -1,4 +1,4 @@
-"""Rules whose steps ask a webhook and check its answer (Tobi, 25.10.2026): the node waits for
+"""Rules whose steps ask a webhook and check its answer: the node waits for
 the answer ("running externally"), the steps after it see `steps.<name>`, and an answer that
 does not come does what the step says."""
 
@@ -223,7 +223,7 @@ async def test_confirming_without_a_change_does_not_ask_again(world: World) -> N
 
 
 async def test_confirming_with_a_change_does_not_ask_again(world: World) -> None:
-    # The answer of the run stays, whatever the confirmation changed (Tobi, 19.11.2026).
+    # The answer of the run stays, whatever the confirmation changed.
     s = await steps_world(world)
     tag = await s.r.tag("bezahlt")
     await s.rule(

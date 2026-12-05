@@ -1,4 +1,4 @@
-"""The documents expected next (#145 PR 12, `services.expected`)."""
+"""The documents expected next (`services.expected`)."""
 
 from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
@@ -100,7 +100,7 @@ async def test_only_the_documents_one_may_read(world: World) -> None:
 
 
 async def test_a_number_written_two_ways_and_a_missing_one_stay_one_series(world: World) -> None:
-    """From the review of #159: the value counts, not its kind; a bill whose number was not
+    """The value counts, not its kind; a bill whose number was not
     read joins the only numbered series of its contact and type; a person's number names
     none."""
     owner = await world.user()

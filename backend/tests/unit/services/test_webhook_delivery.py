@@ -145,7 +145,7 @@ async def test_only_those_who_may_read_the_document_are_told(world: World) -> No
 async def test_a_relation_is_told_only_to_who_reads_both_documents(world: World) -> None:
     """The friend reads the shared invoice, not the owner's private reminder that refers to it:
     neither end's `document.updated` with `relations` reaches the friend's webhook, at the
-    fan-out or, after losing access to the other end, at delivery (#145 PR 14)."""
+    fan-out or, after losing access to the other end, at delivery."""
     owner, friend = await world.user(), await world.user()
     shared = builders.space(owner, "shared")
     shared.set_member(friend.id, SpaceRole.READ)
@@ -193,7 +193,7 @@ async def log_of(world: World, user: User) -> list[WebhookDelivery]:
 
 
 async def test_an_admins_webhooks_report_their_reach_only(world: World) -> None:
-    """Tobi, 08.10.2026: admins read everything, but their webhooks report only what they reach
+    """Admins read everything, but their webhooks report only what they reach
     as a user: their own documents and green ones in their spaces and shares."""
     admin, user = await world.user(role=Role.ADMIN), await world.user()
     shared = builders.space(user, "shared")
@@ -516,7 +516,7 @@ async def test_a_webhook_is_switched_off_after_repeated_failures_and_success_res
 
 async def test_a_webhook_that_takes_tasks_is_never_switched_off(world: World) -> None:
     """Its events give up one by one; it goes on serving its model call and the rule that asks
-    it (Tobi, 25.10.2026)."""
+    it."""
     r = await rule_world(world)
     admin = r.admin
     document = await seed(world, admin)

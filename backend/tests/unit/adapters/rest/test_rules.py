@@ -54,7 +54,7 @@ async def test_a_rule_is_created_changed_disabled_and_deleted(api: Api) -> None:
 
 
 async def test_a_rule_is_created_and_changed_switched_off(api: Api) -> None:
-    """Issue #73: the editor saves a rule switched off in one request."""
+    """The editor saves a rule switched off in one request."""
     owner = await api.user()
     body = {
         "name": "Scan",
@@ -71,7 +71,7 @@ async def test_a_rule_is_created_and_changed_switched_off(api: Api) -> None:
 
 
 async def test_a_rule_moves_into_another_space_with_a_change(api: Api) -> None:
-    """Tobi, 22.10.2026: the space of a rule is changed with its content; the versions name
+    """The space of a rule is changed with its content; the versions name
     where it belonged."""
     owner = await api.user()
     household = await post(api, "/spaces", {"name": "Household"}, auth(owner))

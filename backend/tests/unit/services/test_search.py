@@ -480,7 +480,7 @@ async def test_the_floor_of_the_meaning_goes_to_the_index(scene: Scene) -> None:
 
 
 async def test_admins_search_their_reach_or_everything(scene: Scene) -> None:
-    """Tobi, 08.10.2026: admins see everything; by default their search is their reach, as for
+    """Admins see everything; by default their search is their reach, as for
     every user, and `all_users` widens it to every document. Nobody else may ask for it."""
     admin = await scene.setup.world.user("admin", role=Role.ADMIN)
     search = scene.search(embeddings=None)

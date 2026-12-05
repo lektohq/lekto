@@ -214,7 +214,7 @@ class ServicesOverPersistence:
     ) -> None:
         """In one change a number leaves one contact and comes to another, a learned one of
         hers gives way at a third: kind and value are unique across contacts, so what is given
-        up is stored first (issue #82)."""
+        up is stored first."""
         owner, _ = await owner_with_space(uow_factory)
         admin = await _admin(uow_factory)
         master = MasterDataService(uow_factory, ManualClock(NOW), builders.TEMPLATES)

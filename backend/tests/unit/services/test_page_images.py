@@ -1,8 +1,8 @@
 """The images of a document's first pages in the requests to the language model
 (`LEKTO_LLM_PAGE_IMAGES`): after the text, with their rule in the system prompt, kept with the
 calls; without them the requests stay as they were, and where the endpoint refuses them the
-node asks again without (Tobi, 04.12.2026,
-`.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`)."""
+node asks again without
+(`.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`)."""
 
 import json
 import logging

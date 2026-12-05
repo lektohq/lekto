@@ -75,7 +75,7 @@ async def test_events_reach_only_users_who_may_read_the_document(api: Api) -> No
         assert "document.received" not in shared_events  # not visible while processing
         assert shared_events[-1] == "document.lane_changed"  # visible once green
         assert streams[stranger.id].events == []
-        # Admins read every document, in processing too (Tobi, 08.10.2026).
+        # Admins read every document, in processing too.
         await until(lambda: streams[admin.id].types() == own.types())
 
         # A deleted document cannot be checked any more: those who could read it hear of it.

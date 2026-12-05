@@ -1,4 +1,4 @@
-"""The inbox's tabs, summary and seen through the services (Tobi, 17./18.10.2026): what becomes
+"""The inbox's tabs, summary and seen through the services: what becomes
 new, who sees what, how a document leaves the inbox."""
 
 import itertools
@@ -162,7 +162,7 @@ async def test_a_confirmed_document_is_new_for_no_one(world: World, by: Role) ->
 
 async def test_a_retry_from_red_ending_green_by_itself(world: World) -> None:
     """Red documents stand under intervene; a retry that ends green by itself makes them new,
-    also with their metadata unchanged (Tobi, 18.10.2026)."""
+    also with their metadata unchanged."""
     owner = await world.user()
     acme = await contact(world, "ACME")
     filing = await arrive(world, owner, {Node.FILE: Returns(FAILED)})
@@ -355,7 +355,7 @@ async def test_pages_of_the_inbox(world: World) -> None:
 
 
 async def test_done_goes_by_when_documents_left(world: World) -> None:
-    """Newest first by when they left the inbox, not by arrival (Tobi, 18.10.2026); the pages
+    """Newest first by when they left the inbox, not by arrival; the pages
     stay in that order. A page after a document that is no longer done cannot be told."""
     owner = await world.user()
     older, newer, confirmed = (
@@ -390,7 +390,7 @@ async def test_done_goes_by_when_documents_left(world: World) -> None:
 
 async def test_a_cursor_of_done_tells_nothing_about_others_documents(world: World) -> None:
     """Another's confirmed document is refused like one that does not exist, as `GET
-    /documents` refuses it; an admin of every inbox may name any (#74; SB-04)."""
+    /documents` refuses it; an admin of every inbox may name any (SB-04)."""
     owner, other = await world.user(), await world.user()
     admin = await world.user(role=Role.ADMIN)
     mine = await arrive(world, owner)
@@ -448,7 +448,7 @@ async def test_lists_say_whether_a_document_stands_in_the_callers_inbox(world: W
 
 async def test_a_moved_document_is_new_for_who_could_not_read_it_before(world: World) -> None:
     """Moved into a space, a green document is new for its editors who could not read it
-    where it lay; who could keeps their state (Tobi, 21.10.2026)."""
+    where it lay; who could keeps their state."""
     owner, partner, admin = (
         await world.user(),
         await world.user(),
@@ -464,7 +464,7 @@ async def test_a_moved_document_is_new_for_who_could_not_read_it_before(world: W
 
     owners = {item.document.id: item.state.tab for item in await world.inbox.items(Actor(owner.id))}
     assert owners == {unseen.id: InboxTab.NEW}  # moving is no seeing
-    # Nor is it done for whoever knew it: the move's mark is silent (Tobi, 22.10.2026).
+    # Nor is it done for whoever knew it: the move's mark is silent.
     assert await world.inbox.items(Actor(owner.id), tab=InboxTab.DONE) == []
     partners = {
         item.document.id: item.state.tab for item in await world.inbox.items(Actor(partner.id))

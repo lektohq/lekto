@@ -1,4 +1,4 @@
-"""`GET /expected` (#145 PR 12)."""
+"""`GET /expected`."""
 
 from datetime import date, datetime
 

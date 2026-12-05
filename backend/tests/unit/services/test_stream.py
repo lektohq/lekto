@@ -1,4 +1,4 @@
-"""The stream of documents (#145 PR 13, `services.stream`): series lanes with their relation
+"""The stream of documents (`services.stream`): series lanes with their relation
 target at the start and the expected document, branches, chains and the rest."""
 
 import time

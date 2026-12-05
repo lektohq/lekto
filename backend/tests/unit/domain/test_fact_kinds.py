@@ -1,4 +1,4 @@
-"""The kinds of facts of #145: found after their labels (or anywhere, where their form tells),
+"""The kinds of facts: found after their labels (or anywhere, where their form tells),
 normalised, with their roles; a reference "Ihre Rechnung Nr." refers to another's document."""
 
 import pytest
@@ -147,7 +147,7 @@ def test_every_kind_has_a_role_and_the_numbers_of_documents_are_no_identifiers()
         K.TICKET_NUMBER,
         K.YOUR_REFERENCE,
         K.LETTER_DATE,
-        # No contact's identifiers since #215: listed among the document's numbers.
+        # No contact's identifiers: listed among the document's numbers.
         K.IBAN,
         K.VAT_ID,
         K.COMMERCIAL_REGISTER,
@@ -193,8 +193,8 @@ def test_only_a_document_s_own_number_refers_after_ihre() -> None:
 
 @pytest.mark.parametrize("kind", [K.CONTRACT_NUMBER])
 def test_a_contact_s_customer_number_still_matches_what_it_was(kind: IdentifierKind) -> None:
-    """Until #145 a contract, policy or membership number was a customer number (a contract
-    number since #215): a contact's customer number of that value is still its identifier."""
+    """A contract, policy or membership number was once a customer number (now a contract
+    number): a contact's customer number of that value is still its identifier."""
     customer = Identifier.parse(K.CUSTOMER_NUMBER, "123-456-789")
     assert matches(customer, (kind, "123456789"))
     assert not matches(customer, (kind, "123456788"))

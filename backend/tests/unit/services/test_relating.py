@@ -1,4 +1,4 @@
-"""Recognising relations (#145 PR 11, `services.relating`): the sources, how sure each is, both
+"""Recognising relations (`services.relating`): the sources, how sure each is, both
 directions, and what a person decided stays."""
 
 from dataclasses import replace
@@ -505,7 +505,7 @@ async def test_the_node_relates_a_reminder_on_arrival(world: World) -> None:
 
 
 async def test_the_run_over_the_stock_tells_nobody(world: World) -> None:
-    """`lekto relate` finds relations quietly; the job after a change tells (#145 PR 14)."""
+    """`lekto relate` finds relations quietly; the job after a change tells."""
     r = await rule_world(world)
     owner = await world.user()
     facts = FactsSignal(world.uow, world.object_store)
@@ -684,7 +684,7 @@ async def test_two_people_s_payslips_by_their_tax_ids(world: World) -> None:
 
 
 async def test_a_rule_sees_only_relations_its_author_may_read(world: World) -> None:
-    """A personal rule tells nothing of another user's document (#145 review)."""
+    """A personal rule tells nothing of another user's document."""
     r = await rule_world(world)
     owner, other = await world.user(), await world.user()
     invoice_type = await world.master_data.create_document_type(Actor(r.admin.id), "Rechnung")
@@ -717,8 +717,8 @@ async def test_a_rule_sees_only_relations_its_author_may_read(world: World) -> N
 async def test_the_log_names_no_removed_relation_to_a_document_the_reader_does_not_read(
     world: World,
 ) -> None:
-    """Made or removed, a relation to a document the reader may not read is none of theirs
-    (#145): the relations `relate` removed were shown with the other document's id."""
+    """Made or removed, a relation to a document the reader may not read is none of theirs:
+    the relations `relate` removed were shown with the other document's id."""
     owner, other = await world.user(), await world.user()
     space = await world.personal_space(owner)
     reminder = builders.processed(owner, space)

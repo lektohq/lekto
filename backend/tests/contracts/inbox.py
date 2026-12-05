@@ -267,7 +267,7 @@ class InboxRepositoryContract:
     async def test_a_silent_mark_keeps_a_document_from_being_new_but_not_done(
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
-        """A move marks it for who knew it (Tobi, 22.10.2026): not new, not done either, until
+        """A move marks it for who knew it: not new, not done either, until
         they see it."""
         owner, space = await owner_with_space(uow_factory)
         moved = green(owner, space)

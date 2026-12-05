@@ -64,7 +64,7 @@ async def test_facts_are_names_and_identifiers_in_the_text(world: World) -> None
     assert output(result)["identifiers"] == [
         {"contact_id": str(utility.id), "kind": "customer_number", "value": number.value}
     ]
-    # IBANs are no contact's identifiers since #215: neither evidence nor unknown.
+    # IBANs are no contact's identifiers: neither evidence nor unknown.
     assert output(result)["unknown_identifiers"] == []
 
 

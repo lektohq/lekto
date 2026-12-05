@@ -103,7 +103,7 @@ def test_a_tax_id_needs_its_label_or_its_groups() -> None:
 
 def test_the_social_security_label_is_no_customer_label() -> None:
     assert identifiers_in("Rentenversicherungsnummer: 4711 0815") == set()
-    # An insurer's "Versicherungsnummer" is a policy's, a contract number since #215.
+    # An insurer's "Versicherungsnummer" is a policy's, now a contract number.
     assert identifiers_in("Versicherungsnummer: 4711-0815") == {
         (IdentifierKind.CONTRACT_NUMBER, "47110815")
     }
@@ -164,7 +164,7 @@ def test_a_contact_names_a_user_only_by_a_customer_or_personnel_number() -> None
 
 
 def test_a_user_keeps_their_numbers_at_a_contact() -> None:
-    """Issue #82: what names a user they enter, take over or decline themselves; the rest of
+    """What names a user they enter, take over or decline themselves; the rest of
     the contact stays; a number entered for someone else, or for nobody, is taken."""
     erika, bob = UserId(new_id()), UserId(new_id())
     topic = TagId(new_id())
@@ -223,7 +223,7 @@ def _erika() -> Person:
 @pytest.mark.parametrize("written", ["15.06.1980", "15.06.80", "15.6.80"])
 def test_a_birth_date_is_compared_in_any_form(written: str) -> None:
     # Two digits match the known birth date by day, month and year without its century: no
-    # guess of the century (Tobi, 22.10.2026).
+    # guess of the century.
     found = facts_in(f"geb. {written}", [], persons=[_erika()])
     assert [(p.strength, p.evidence) for p in found.persons] == [(Strength.MEDIUM, ("birth_date",))]
 
@@ -308,7 +308,7 @@ def test_a_person_in_public_form_is_found_by_their_display_name_alone() -> None:
     named = facts_in(f"An Erika Mustermann. {text}", [contact], persons=[erika.public()])
     assert [(p.strength, p.evidence) for p in named.persons] == [(Strength.WEAK, ("name",))]
     # Her IBAN shows nowhere as hers: that it is hers is private (and no contact carries IBANs
-    # since #215, so it is no identifier of the facts either).
+    # now, so it is no identifier of the facts either).
     iban = facts_in("IBAN DE89 3704 0044 0532 0130 00", [], persons=[erika.public()])
     assert iban.identifiers == () and iban.persons == ()
 

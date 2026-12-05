@@ -102,7 +102,7 @@ def test_identifiers_in_a_letter() -> None:
         (IBAN, THEIR_IBAN),
         (VAT, "DE123456789"),
         (CUSTOMER, "47110815"),
-        # Kinds of their own since #145: the contract number, the company's tax number.
+        # Kinds of their own: the contract number, the company's tax number.
         (IdentifierKind.CONTRACT_NUMBER, "123456789"),
         (IdentifierKind.TAX_NUMBER, "1234567890"),
         (CUSTOMER, "K77881"),
@@ -417,7 +417,7 @@ def test_training_learns_what_only_one_contacts_documents_carry() -> None:
         ]
     )
     # The shared number stands at both, the contract number only once; IBANs and VAT IDs are
-    # no contact's identifiers since #215.
+    # no contact's identifiers.
     assert learned == {utility: [Identifier(*theirs, IdentifierSource.LEARNED)]}
 
 
@@ -442,7 +442,7 @@ def test_a_learned_identifier_points_to_the_topic_all_its_documents_carry() -> N
             Confirmed(employer, None, frozenset({policy})),
         ]
     )
-    # The domain is entered by hand only (#215).
+    # The domain is entered by hand only.
     assert learned == {
         employer: [
             Identifier(CUSTOMER, "KV-1", IdentifierSource.LEARNED),  # one without a topic
@@ -482,7 +482,7 @@ def test_a_contact_keeps_entered_learned_and_rejected_identifiers_apart() -> Non
 
 
 def test_a_learned_number_belongs_to_whom_all_its_documents_surely_belong() -> None:
-    """Issue #82: a customer or personnel number gets the user every document of it is surely
+    """A customer or personnel number gets the user every document of it is surely
     theirs alone; what is learned notes the spaces of its documents."""
     employer = ContactId(new_id())
     erika, bob = UserId(new_id()), UserId(new_id())
@@ -511,7 +511,7 @@ def test_a_learned_number_belongs_to_whom_all_its_documents_surely_belong() -> N
 
 
 def test_a_tax_number_is_not_learned() -> None:
-    """A company's tax number stands on all its letters; since #215 it is no contact's
+    """A company's tax number stands on all its letters; it is no contact's
     identifier and training learns none (before, a learned one named nobody)."""
     insurer = ContactId(new_id())
     erika = UserId(new_id())
@@ -567,12 +567,12 @@ def test_every_kind_has_its_type_and_says_whose_it_is() -> None:
     }
     contacts_values = {IBAN, VAT, CUSTOMER, PERSONNEL, DOMAIN} | contracts | companies
     assert {kind for kind in IdentifierKind if TYPES[kind].for_contacts} == contacts_values
-    # A contact carries only these as its identifiers; training learns all but the domain (#215).
+    # A contact carries only these as its identifiers; training learns all but the domain.
     contract = IdentifierKind.CONTRACT_NUMBER
     assert {CUSTOMER, contract, PERSONNEL, DOMAIN} == CONTACT_KINDS
     assert {CUSTOMER, contract, PERSONNEL} == LEARNED_KINDS
     assert {IBAN, TAX, SOCIAL, HEALTH, ADDRESS, IdentifierKind.CHILD_BENEFIT_NUMBER} == PERSON_KINDS
-    # A company's tax number names nobody (Tobi, 02.11.2026).
+    # A company's tax number names nobody.
     assert {CUSTOMER, PERSONNEL} | contracts == NAMING_KINDS
     assert catalog()["customer_number"] == {
         "contact": True,

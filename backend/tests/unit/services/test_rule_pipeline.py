@@ -159,7 +159,7 @@ async def test_conflicting_rules_wait_in_the_inbox_until_the_owner_decides(world
 
 
 async def test_a_required_field_set_by_hand_waits_for_a_person(world: World) -> None:
-    """Issue #52: after the rules, a required field set by hand without a value keeps the
+    """After the rules, a required field set by hand without a value keeps the
     document yellow; confirming without a value is no decision, with one it files."""
     r = await rule_world(world)
     owner = await world.user()

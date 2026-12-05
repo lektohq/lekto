@@ -3610,14 +3610,14 @@ class MigrationSuite:
             ],
             key=str,
         )
-        await migrate(empty_database, "0055")  # 0072 drops tax numbers from contacts (#215)
+        await migrate(empty_database, "0055")  # 0072 drops tax numbers from contacts
         assert await stored() == expected
 
         await downgrade(empty_database, "0054")
         assert await stored() == expected
 
     async def test_one_contract_number_after_revision_0071(self, empty_database: Database) -> None:
-        """Revision 0071 (#215): policy, membership and loan numbers become contract numbers
+        """Revision 0071: policy, membership and loan numbers become contract numbers
         everywhere; where a value stands twice, the one a person decided stays."""
         await migrate(empty_database, "0070")
         ids = {
@@ -3742,7 +3742,7 @@ class MigrationSuite:
         assert lens["facts"] == [{"kind": "contract_number", "value": "333333"}]
 
     async def test_fewer_contact_kinds_after_revision_0072(self, empty_database: Database) -> None:
-        """Revision 0072 (#215): a contact keeps its customer, contract and personnel numbers and
+        """Revision 0072: a contact keeps its customer, contract and personnel numbers and
         the domains a person entered; the rest of its identifiers go, and VAT IDs and creditor IDs
         lose their holders."""
         await migrate(empty_database, "0071")

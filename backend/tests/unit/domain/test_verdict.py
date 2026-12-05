@@ -164,7 +164,7 @@ def test_similar_documents_split_between_senders_name_none() -> None:
 
 
 def test_similar_documents_contradict_only_with_a_proof_of_their_contact() -> None:
-    """Tobi, 22.10.2026: undivided, the similar pay slips name the old employer; it does not
+    """Undivided, the similar pay slips name the old employer; it does not
     stand in the text, the new one's name does: that rules the old one out, the model's
     contact is green. Stands the old one's name in the text too, it is a contradiction."""
     undivided = neighbours(*[(BANK.id, None)] * 3, (EMPLOYEE.id, None), (None, None))
@@ -185,7 +185,7 @@ def test_similar_documents_contradict_only_with_a_proof_of_their_contact() -> No
 
 
 def test_a_payslip_of_a_new_employer_is_green_by_its_proof() -> None:
-    """Tobi, 22.10.2026, Erika's payslip among Tobi's: the model reads the new employer (a
+    """Erika's payslip among John's: the model reads the new employer (a
     full match), its personnel number and its name stand in the text; four of the five
     similar payslips are from John's employer, one from another, the classifier leans to
     John's employer (52 %) without naming it. The old employer is not in the text: no

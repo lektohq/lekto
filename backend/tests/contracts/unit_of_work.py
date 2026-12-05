@@ -962,7 +962,7 @@ class UnitOfWorkContract:
 
     async def test_numbers_of_users(self, uow_factory: UnitOfWorkFactory) -> None:
         """A learned identifier keeps the user it belongs to and the spaces it was learned in;
-        the numbers that name a user go with them (issue #82: nobody else's to see then)."""
+        the numbers that name a user go with them (nobody else's to see then)."""
         erika, bob = builders.user(), builders.user()
         await seed(uow_factory, erika, bob)
         spaces = frozenset({SpaceId(new_id()), SpaceId(new_id())})
@@ -971,7 +971,7 @@ class UnitOfWorkContract:
         personnel = Identifier(
             IdentifierKind.PERSONNEL_NUMBER, "12345", learned, None, erika.id, spaces
         )
-        iban = Identifier(  # a contract number that names nobody (an IBAN until #215)
+        iban = Identifier(  # a contract number that names nobody (once an IBAN)
             IdentifierKind.CONTRACT_NUMBER, "V778899", IdentifierSource.LEARNED, learned_in=spaces
         )
         bobs = Identifier(IdentifierKind.CUSTOMER_NUMBER, "K0815", user_id=bob.id)

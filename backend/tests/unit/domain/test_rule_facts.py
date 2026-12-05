@@ -1,4 +1,4 @@
-"""Facts in rules (#145 PR 8): the condition "fact" (kind, role; `is`, `in`, `matches`,
+"""Facts in rules: the condition "fact" (kind, role; `is`, `in`, `matches`,
 `present`, `missing`) and what templates see of the facts (`facts`, `fact_list`)."""
 
 from dataclasses import replace

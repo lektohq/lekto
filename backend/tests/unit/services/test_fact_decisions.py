@@ -1,4 +1,4 @@
-"""A person's decisions about the facts of a document (#145 PR 6): adding, correcting,
+"""A person's decisions about the facts of a document: adding, correcting,
 rejecting and withdrawing, who may, what outlasts a new run of the facts signal, the verdict on
 the facts, and an admin's correction at the contact too."""
 
@@ -281,7 +281,7 @@ async def test_an_admin_corrects_a_number_at_the_contact_too(world: World) -> No
 async def test_a_learned_number_corrected_at_the_contact_stays_learned_where_it_was(
     world: World,
 ) -> None:
-    """Who saw the old value sees the new one (#82): learned in the owner's space only, the
+    """Who saw the old value sees the new one: learned in the owner's space only, the
     corrected one too; the wrong one is rejected, so training does not learn it again."""
     bank = Contact.create(name="Bank", now=builders.NOW)
     await contacts(world, bank)

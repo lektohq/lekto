@@ -1,5 +1,5 @@
-"""A decision through an API token carries the token (Tobi, 01.11.2026,
-`.knowledge/decisions/2026-11-01-mcp.md`, decision 11): in the log, with the verdicts and under
+"""A decision through an API token carries the token
+(`.knowledge/decisions/2026-11-01-mcp.md`, decision 11): in the log, with the verdicts and under
 done; one in the web UI carries none."""
 
 from dataclasses import replace

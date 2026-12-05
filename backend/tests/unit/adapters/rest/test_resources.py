@@ -453,7 +453,7 @@ async def test_the_fields_of_a_document_type_from_the_type(api: Api) -> None:
 
 
 async def test_a_document_type_is_created_with_its_fields(api: Api) -> None:
-    """Issue #73: one request, all or nothing; the pattern may name the fields it comes with."""
+    """One request, all or nothing; the pattern may name the fields it comes with."""
     admin = await api.admin()
     letter = await post(api, "/document-types", {"name": "Letter"}, auth(admin))
     amount = await post(
@@ -731,7 +731,7 @@ async def test_the_last_admin_stays(api: Api) -> None:
 
 
 async def test_deleting_a_user_settles_the_spaces_that_stop_it(api: Api) -> None:
-    """Tobi, 22.10.2026: the API names the spaces, the admin decides in one request."""
+    """The API names the spaces, the admin decides in one request."""
     admin, erika = await api.admin("root"), await api.user("erika")
     document = await upload(api, auth(erika), content=unique_pdf("erika"))
     url = f"{PREFIX}/users/{erika.id}"
@@ -867,7 +867,7 @@ async def test_contact_identifiers(api: Api) -> None:
     assert response.status_code == 409
     for bad in (
         {"identifiers": [{"kind": "customer_number", "value": "12"}]},
-        # No contact's identifier since #215.
+        # No contact's identifier.
         {"identifiers": [{"kind": "iban", "value": "DE89 3704 0044 0532 0130 00"}]},
         {"identifiers": [{"kind": "phone", "value": "0621 1234"}]},
         {"identifiers": [{"kind": "email_domain", "value": "gmail.com"}]},
@@ -1400,7 +1400,7 @@ async def test_topics_at_contacts_identifiers_and_documents(api: Api) -> None:
 
 
 async def test_a_document_type_is_a_relation_target(api: Api) -> None:
-    """Issue #145: an admin marks a type whose documents others refer to by a number."""
+    """An admin marks a type whose documents others refer to by a number."""
     a = auth(await api.admin())
     contract = await post(api, "/document-types", {"name": "Vertrag", "relation_target": True}, a)
     assert contract["relation_target"] is True

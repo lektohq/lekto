@@ -90,7 +90,7 @@ def test_moving_widens_when_the_target_has_someone_new() -> None:
 
 
 def test_moving_widens_when_a_reader_edits_the_target() -> None:
-    # A reader sees green documents only, an editor every one (Tobi, 03.12.2026).
+    # A reader sees green documents only, an editor every one.
     a, b, c = UserId(new_id()), UserId(new_id()), UserId(new_id())
     household = Space.create(name="H", members={a: SpaceRole.EDIT, b: SpaceRole.READ}, now=NOW)
     b_edits = Space.create(name="I", members={a: SpaceRole.READ, b: SpaceRole.EDIT}, now=NOW)

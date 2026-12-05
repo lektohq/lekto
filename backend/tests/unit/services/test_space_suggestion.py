@@ -197,7 +197,7 @@ async def test_a_space_that_shows_it_to_no_one_new_is_moved_to(world: World) -> 
 
 async def test_a_space_where_a_reader_would_edit_is_only_suggested(world: World) -> None:
     """Erika only reads John's personal space, the green documents; in Haushalt she would see
-    this one before it is confirmed (Tobi, 03.12.2026)."""
+    this one before it is confirmed."""
     await seed(world)
     john, _, shared = await household(world, erika_in_john=SpaceRole.READ)
     document = await johns_invoice(world, john)

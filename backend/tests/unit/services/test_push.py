@@ -1,4 +1,4 @@
-"""Notifications (web push; Tobi, 06.11.2026): a document that comes to wait is told after a
+"""Notifications (web push): a document that comes to wait is told after a
 quiet, many in one; what a person switched off is not told; a job given up reaches the admins."""
 
 import itertools

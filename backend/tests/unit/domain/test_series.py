@@ -1,4 +1,4 @@
-"""Series and the next document (#145 PR 12, `domain.series`)."""
+"""Series and the next document (`domain.series`)."""
 
 from datetime import date
 
@@ -105,7 +105,7 @@ def months(*pairs: tuple[int, int], day: int = 15) -> list[date]:
 
 
 def test_a_missed_month_a_one_off_or_a_late_one_keep_the_series() -> None:
-    """From the review of #159: one irregular document does not end a long series."""
+    """One irregular document does not end a long series."""
     regular = [(2025, month) for month in range(1, 13)] + [(2026, month) for month in range(1, 10)]
     missed = [pair for pair in regular if pair != (2025, 7)]
     series = series_of(KEY, dated(*months(*missed)))

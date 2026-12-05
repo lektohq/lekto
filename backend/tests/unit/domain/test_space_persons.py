@@ -209,7 +209,7 @@ def payslip_signals(proposed: SpaceId = ERIKAS) -> Signals:
 
 
 def test_the_model_and_its_recipient_suggest_handing_it_over() -> None:
-    """Tobi, 22.10.2026: the model proposes Erika's personal space and reads Erika as the
+    """The model proposes Erika's personal space and reads Erika as the
     recipient; the similar documents stay with John. Without the recipient the signals only
     disagree; with it Lekto suggests the hand-over (a click, never automatic)."""
     persons = {ERIKA: Strength.MEDIUM}
@@ -256,7 +256,7 @@ def test_the_recipient_alone_moves_nothing() -> None:
 
 def test_already_in_erika_s_space_it_stays() -> None:
     """The model names her space, the similar documents John's: it stays where it lies, with
-    Tobi's space beside it, as signals that disagree give one (Tobi, 19.11.2026: wanted)."""
+    the uploader's space beside it, as signals that disagree give one."""
     check = judge_space(payslip_signals(), choice(ERIKAS), recipients=frozenset({ERIKA}))
     assert (check.outcome, check.value) == (Outcome.OK, None)
     assert check.suggestion == str(OWN)

@@ -1,6 +1,6 @@
 """Merging documents (`EditingService` with `documents`, `domain.editing`): the part that
 replaces makes the next version of the target; the other documents go, their versions become
-the target's, their relations name it; a merge without that part is refused (Tobi, 11.11.2026)."""
+the target's, their relations name it; a merge without that part is refused."""
 
 import pytest
 

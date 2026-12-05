@@ -1,4 +1,4 @@
-"""The label beside a field's value (issue #55): checked against the words of the parsed text
+"""The label beside a field's value: checked against the words of the parsed text
 and recorded with the field's check; a value apart from its label is only suggested (step 2),
 the other outcomes change nothing."""
 
@@ -94,7 +94,7 @@ async def test_each_value_s_label_is_checked_by_its_type(world: World) -> None:
 
 
 async def test_a_value_apart_from_its_label_is_only_suggested(world: World) -> None:
-    # The quote of the wrong line passes every other check (step 2, Tobi 03.12.2026).
+    # The quote of the wrong line passes every other check (step 2).
     seeded, result = await read(world, labelled(a3="Arbeitspreis"))  # the line above
     assert result.result.outcome is Outcome.UNCERTAIN
     checks = {check.field: check for check in checks_from_json(result.result.output["fields"])}

@@ -280,7 +280,7 @@ async def test_deleting_a_user_without_documents(world: World) -> None:
 
 
 async def test_spaces_that_stop_deleting_a_user_need_a_decision(world: World) -> None:
-    """Tobi, 22.10.2026: the personal space with documents and each space the user alone
+    """The personal space with documents and each space the user alone
     edits stop it until the deletion settles them; an empty personal space goes along."""
     admin = await world.account("root", Role.ADMIN)
     alice, bob = await world.account("alice"), await world.account("bob")

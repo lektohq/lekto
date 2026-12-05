@@ -204,7 +204,7 @@ def test_the_model_decides_the_role_of_what_the_patterns_found() -> None:
 
 def test_the_identifiers_read_are_those_of_a_contact_s_kinds_the_patterns_missed() -> None:
     """`read_identifiers`: what the language model read, or a person added, of a kind a contact
-    carries; not a meter number or an IBAN (no contact's kinds since #215), none a person
+    carries; not a meter number or an IBAN (no contact's kinds), none a person
     rejected, none the patterns or a code found (BT-12)."""
 
     def fact(

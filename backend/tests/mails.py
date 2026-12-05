@@ -69,7 +69,7 @@ def rich_mail(html: str | None = None) -> bytes:
 
 
 def apple_mail() -> bytes:
-    """As Apple Mail sends a mail with a PDF (Tobi, 06.11.2026): its HTML split around what it
+    """As Apple Mail sends a mail with a PDF: its HTML split around what it
     shows inline, the PDF and a photo `inline` with a file name, and a logo the second part of
     the HTML embeds by `cid:`."""
     pdf = base64.b64encode(PDF).decode()

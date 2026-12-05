@@ -301,7 +301,7 @@ async def test_no_text_advises_the_model(world: World) -> None:
 
 
 async def test_nothing_recognised_in_the_text_advises_the_model(world: World) -> None:
-    # Most often a photo or a faint scan the OCR read too little of (Tobi, 01.12.2026).
+    # Most often a photo or a faint scan the OCR read too little of.
     nothing = NodeResult(outcome=Outcome.FAILED, reasons=(because(ReasonCode.NOTHING_RECOGNISED),))
     ocr = FakeOcr(vision=FAKE_VISION)
     service = world.pipeline(

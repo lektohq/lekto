@@ -503,7 +503,7 @@ def test_rules_filing_into_different_spaces_conflict() -> None:
 
 
 def test_a_global_rule_may_set_every_value_and_the_space() -> None:
-    """Tobi, 21.10.2026: no limits for global rules; filing into a space follows the same
+    """No limits for global rules; filing into a space follows the same
     checks as any rule (the admin who saved it may file anywhere)."""
     result = run(
         [
