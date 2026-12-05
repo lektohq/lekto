@@ -13,7 +13,7 @@ created. Every request sends it as `Authorization: Bearer lekto_…`.
 | --- | --- |
 | **Lesen** (`read`) | reading in every area, and the numbers; for an admin also every admin right |
 | **Lesen und Schreiben** (`read_write`) | reading and changing in every area, uploading; for an admin also every admin right |
-| **Nur hochladen** (`upload`) | only `POST /api/v1/documents`; it reads nothing, not even who it is ([shortcut](shortcut.md)) |
+| **Nur hochladen** (`upload`) | only `POST /api/v1/documents`; it reads nothing, not even who it is ([shortcut](../use/shortcut.md)) |
 
 Choose **Eigene Rechte** to pick the rights one by one.
 

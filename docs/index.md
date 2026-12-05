@@ -13,10 +13,10 @@ repository they follow `main`.
 
 | Page | Content |
 | --- | --- |
-| [Configuration](configuration.md) | Every `LEKTO_` variable: default, values, meaning |
-| [Templates](templates.md) | Templates for titles, rules and webhook bodies |
-| [API tokens](api-tokens.md) | API tokens: presets, the rights of each area, admin rights |
-| [Shortcut](shortcut.md) | The shortcut that sends shared files from iPhone, iPad and Mac |
+| [Configuration](reference/configuration.md) | Every `LEKTO_` variable: default, values, meaning |
+| [Templates](reference/templates.md) | Templates for titles, rules and webhook bodies |
+| [API tokens](connect/api-tokens.md) | API tokens: presets, the rights of each area, admin rights |
+| [Shortcut](use/shortcut.md) | The shortcut that sends shared files from iPhone, iPad and Mac |
 
 More in the repository: the image, its roles, volumes, reverse proxy, backup and updating in
 [deploy/README.md](https://github.com/lektohq/lekto/blob/main/deploy/README.md); Compose examples

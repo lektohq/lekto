@@ -17,12 +17,19 @@ repo_url = "https://github.com/lektohq/lekto"
 repo_name = "lektohq/lekto"
 extra_css = ["assets/stylesheets/lekto.css"]
 
+# One folder of docs/ per section; a page that moves gets a line in docs-site/_redirects.
 nav = [
   { "Overview" = "index.md" },
-  { "Configuration" = "configuration.md" },
-  { "Templates" = "templates.md" },
-  { "API tokens" = "api-tokens.md" },
-  { "Shortcut" = "shortcut.md" },
+  { "Use Lekto" = [
+    { "Shortcut" = "use/shortcut.md" },
+  ] },
+  { "Connect" = [
+    { "API tokens" = "connect/api-tokens.md" },
+  ] },
+  { "Reference" = [
+    { "Configuration" = "reference/configuration.md" },
+    { "Templates" = "reference/templates.md" },
+  ] },
 ]
 
 # GitHub's Markdown and no more: no admonitions, tabs or diagrams (a diagram would load

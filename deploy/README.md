@@ -110,7 +110,7 @@ the ones that matter. The start stops with a message naming every invalid variab
 up` without `-d`, or `docker compose logs lekto`). A running container prints its effective
 configuration, secrets masked, with `docker compose exec lekto lekto-run lekto check`. Every
 variable, with its default, values and meaning, and the variables of the image (`PUID`, `PGID`,
-`S6_*`): [docs/configuration.md](../docs/configuration.md).
+`S6_*`): [docs/reference/configuration.md](../docs/reference/configuration.md).
 
 **Secrets** come either as plain variables or as files. The examples in `docker/` pass them as
 variables from `.env`: simple, but such a value is also stored, readable by every process, in

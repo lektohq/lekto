@@ -36,7 +36,7 @@ async function registration(): Promise<ServiceWorkerRegistration | null> {
 
 /** This browser's subscription, if it has one. With `publicKey` (the server's key now): only
  * one made with that key. A subscription of an earlier key gets nothing from this server any
- * more, so the device counts as off (docs/configuration.md, `LEKTO_PUSH_VAPID_PRIVATE_KEY`). */
+ * more, so the device counts as off (docs/reference/configuration.md, `LEKTO_PUSH_VAPID_PRIVATE_KEY`). */
 export async function currentSubscription(
 	publicKey: string | null = null
 ): Promise<PushSubscription | null> {

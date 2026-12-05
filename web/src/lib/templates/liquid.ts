@@ -90,7 +90,7 @@ export const FILTERS: readonly { name: string; insert: string }[] = [
 ];
 
 /** Writes a value as JSON: for the body of a webhook, where every value is written with it
- * (docs/templates.md, "Webhook bodies"), and nowhere else. */
+ * (docs/reference/templates.md, "Webhook bodies"), and nowhere else. */
 const JSON_FILTER = { name: 'json', insert: 'json' };
 
 /** The filters to offer in a template of this purpose. */

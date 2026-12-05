@@ -38,7 +38,7 @@ Rules for the code:
   template renderer (`liquid`).
 - Configuration is environment variables with the prefix `LEKTO_` only, no configuration file;
   a secret also as `LEKTO_<NAME>_FILE`, both set is an error (`composition/settings.py`). Every
-  variable has a row in `docs/configuration.md`; a test checks names, roles, values and secrets.
+  variable has a row in `docs/reference/configuration.md`; a test checks names, roles, values and secrets.
 - Async throughout: FastAPI, SQLAlchemy async, async HTTP clients.
 - A state change, its domain events and follow-up jobs go through one `UnitOfWork` and one commit.
 - A schema change edits `adapters/outbound/sql/tables.py` and adds an Alembic revision (see
@@ -141,7 +141,7 @@ authenticate.
   admin rights one by one, chosen or from a preset `read`, `read_write` or `upload` (only
   `POST /documents`: a shortcut that sends shared files from a phone); each operation names the
   right it needs (`x-right`), `authenticate` checks it, the core the admin rights
-  ([docs/api-tokens.md](../docs/api-tokens.md)); a name, optional expiry, last use. Revoking one
+  ([docs/connect/api-tokens.md](../docs/connect/api-tokens.md)); a name, optional expiry, last use. Revoking one
   deletes the webhooks created through it. Shown once. They survive a password change unless the
   caller (or the admin resetting it) asks to revoke them, and are refused while the account is
   deactivated.
@@ -1223,7 +1223,7 @@ where it is and edits where it goes (global: admins); every version names its sp
   the end, as before. Templates see `steps.<name>` of the steps before them that ask
   (`{{ steps.accounting.beleg }}`). The log shows each step (`steps`: a condition's `holds`,
   a question's task, status and answer).
-- **Templates** (in full, with examples: [docs/templates.md](../docs/templates.md)). A title,
+- **Templates** (in full, with examples: [docs/reference/templates.md](../docs/reference/templates.md)). A title,
   a field's value given as text and a review's reason are Liquid templates (`python-liquid`,
   `adapters/outbound/liquid`): `{{ contact }}`, `{% if field.la_brutto %}`,
   filters with `|`. They see `title`, `filename`, `original_filename`, `contact`, `topic`,
@@ -1235,7 +1235,7 @@ where it is and edits where it goes (global: admins); every version names its sp
   `.amount` and `.currency`, a period `.start` and `.end`), as the rules leave the document,
   and its facts (`facts.<kind>` as written on one line, `facts.refers.<kind>`,
   `facts.girocode.*`, `fact_list`; none a person rejected, none of a person's; see
-  docs/templates.md). A period writes itself in ISO 8601 by what it is (`Period.notation`): `2026-09`, `2026-W38`,
+  docs/reference/templates.md). A period writes itself in ISO 8601 by what it is (`Period.notation`): `2026-09`, `2026-W38`,
   `2026-Q3` (ISO has no short form for a quarter), `2026`, a day as `2026-09-15`, else its
   ends, `2026-09-01/2026-09-14`; `{{ field.x.start | datetime: format: 'MMMM yyyy' }}` writes
   it in words. `datetime`, `currency` and
@@ -1978,7 +1978,7 @@ brings in and for whom.
 
 Web push (RFC 8030) to the devices a person switched notifications on for: the installed app on
 iPhone and iPad (iOS 16.4 and later), browsers elsewhere. Configured with
-`LEKTO_PUSH_VAPID_PRIVATE_KEY` and `LEKTO_PUSH_SUBJECT` (`docs/configuration.md`); without them
+`LEKTO_PUSH_VAPID_PRIVATE_KEY` and `LEKTO_PUSH_SUBJECT` (`docs/reference/configuration.md`); without them
 `GET /push` answers `enabled: false` and devices are refused (`409 push_off`).
 
 - **Devices** (`/push/devices`): a browser's subscription, its address at its push service
@@ -2102,7 +2102,7 @@ handling; requests are plain `POST`s with JSON bodies, limited by `LEKTO_REQUEST
 
 Environment variables with the prefix `LEKTO_` only; there is no configuration file. Every
 variable with its role, default, values and meaning, how secrets come from files and the least a
-production setup sets: [docs/configuration.md](../docs/configuration.md) (a test checks it
+production setup sets: [docs/reference/configuration.md](../docs/reference/configuration.md) (a test checks it
 against `settings.py`). `lekto` (`lekto check`) validates the configuration and prints it
 without secrets; `lekto --env-file FILE` takes the variables from a file, for the development
 instance in the devcontainer (`.devcontainer/dev.local.env`).

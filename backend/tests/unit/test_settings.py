@@ -789,12 +789,12 @@ def test_invalid_search_settings(monkeypatch: pytest.MonkeyPatch, name: str, val
         load_settings()
 
 
-REFERENCE = Path(__file__).parents[3] / "docs" / "configuration.md"
+REFERENCE = Path(__file__).parents[3] / "docs" / "reference" / "configuration.md"
 _ROW = re.compile(r"^\| `(LEKTO_[A-Z0-9_]+)` \| (API|Worker|both) \| (.*) \|$", re.MULTILINE)
 
 
 def _documented() -> dict[str, list[str]]:
-    """The rows of docs/configuration.md by variable: role, default, values, meaning."""
+    """The rows of docs/reference/configuration.md by variable: role, default, values, meaning."""
     rows = _ROW.findall(REFERENCE.read_text(encoding="utf-8"))
     names = [name for name, _, _ in rows]
     assert len(names) == len(set(names)), "a variable is documented twice"
@@ -802,12 +802,12 @@ def _documented() -> dict[str, list[str]]:
 
 
 def test_every_setting_is_documented_with_its_role() -> None:
-    """docs/configuration.md is the one place for all `LEKTO_` variables: one row per setting
-    with its role (API, Worker or both), default, values and meaning."""
+    """docs/reference/configuration.md is the one place for all `LEKTO_` variables: one row per
+    setting with its role (API, Worker or both), default, values and meaning."""
     names = set(_documented())
     expected = {ENV_PREFIX + name.upper() for name in Settings.model_fields}
     assert names == expected, (
-        f"missing in docs/configuration.md: {sorted(expected - names)}; "
+        f"missing in docs/reference/configuration.md: {sorted(expected - names)}; "
         f"unknown there: {sorted(names - expected)}"
     )
     assert all(len(cells) == 4 for cells in _documented().values()), "a row lacks a column"
@@ -872,8 +872,8 @@ def _expected_values(name: str) -> list[str]:
 
 @pytest.mark.parametrize("name", sorted(Settings.model_fields))
 def test_the_values_column_names_what_a_setting_takes(name: str) -> None:
-    """The column Values in docs/configuration.md says what `settings.py` accepts: a changed
-    choice, bound or secret fails here until the page says it too."""
+    """The column Values in docs/reference/configuration.md says what `settings.py` accepts: a
+    changed choice, bound or secret fails here until the page says it too."""
     values = _documented()[ENV_PREFIX + name.upper()][2]
     for expected in _expected_values(name):
         assert expected in values, f"{ENV_PREFIX + name.upper()}: {expected!r} not in {values!r}"
@@ -883,8 +883,9 @@ def test_the_values_column_names_what_a_setting_takes(name: str) -> None:
 
 @pytest.mark.parametrize("name", sorted(Settings.model_fields))
 def test_the_default_column_names_the_default(name: str) -> None:
-    """The column Default in docs/configuration.md: its first value, read as the variable would
-    be, is the setting's default; a dash or *required* where there is none (TC-02)."""
+    """The column Default in docs/reference/configuration.md: its first value, read as the
+    variable would be, is the setting's default; a dash or *required* where there is none
+    (TC-02)."""
     variable = ENV_PREFIX + name.upper()
     cell = _documented()[variable][1]
     field = Settings.model_fields[name]
