@@ -1,0 +1,53 @@
+# Network
+
+Lekto asks nothing on the internet by itself, apart from what this page names. Everything else it
+reaches is what you set up: the models ([Language model](../start/language-model.md)), the
+identity provider, S3, the mailboxes and the webhooks of the users.
+
+## Updates
+
+With `LEKTO_UPDATE_CHECK` (on by default) the worker asks GitHub every hour for the releases of
+Lekto; GitHub sees the address and the user agent `Lekto/<version>`, nothing else. **System**
+shows a newer version (**Release notes** lead to it). A beta hears of newer betas and stable
+releases, a stable release of stable ones. Off, Lekto never asks.
+
+## Logos of contacts
+
+With `LEKTO_LOGO_FETCH=true` (off by default) the worker fetches the logos of contacts from their
+own websites: the domains entered among their identifiers (a domain learned from documents only
+once someone takes it over). It goes over HTTPS to public addresses only, also after a redirect
+(at most three), and reads at most 1 MB in 10 seconds per request; a website learns that this
+Lekto fetched its icon. No logo service of a third party is asked, and no proxy of the
+environment is used. Switched off again, fetches still queued end without asking. Logos uploaded
+by an admin need no setting.
+
+## Notifications
+
+With `LEKTO_PUSH_VAPID_PRIVATE_KEY` and `LEKTO_PUSH_SUBJECT` set, Lekto sends notifications to the
+devices people switched them on for: over HTTPS to the push services of the browsers only (Apple,
+Google, Mozilla, Microsoft). Each message is encrypted for its device: the push service sees when
+and to which device, not what. `lekto vapid-key` prints a new key ([Commands](commands.md)).
+Without the two variables Lekto sends none.
+
+## Mailboxes
+
+Lekto fetches mailboxes (**System › Intake channels › Mail**) over IMAP and checks the server's
+certificate against the system's store. For a mail server with a certificate of your own
+authority, mount that certificate and point `SSL_CERT_FILE` at a bundle that holds it together
+with the system's (`/etc/ssl/certs/ca-certificates.crt`). The encryption `none` is for a server in
+your own network only. `LEKTO_MAIL_TIMEOUT` (30 seconds) bounds connecting and every answer.
+
+## Webhooks
+
+The worker delivers webhooks, so it needs network access to their targets, also in your own
+network. A webhook could make the worker send to anything it reaches, and some services answer
+without a password (Ollama, a router's page). So only an admin's webhooks reach addresses that
+are not public (`LEKTO_WEBHOOK_PRIVATE_TARGETS=admins`, the default): the worker resolves the
+target's name, refuses it unless every address is public, and connects to the address it checked.
+Set up the connections to the services of your home as an admin, or set `all` if every user may
+reach them.
+
+Lekto follows no redirects of a webhook and ignores the proxy variables of the environment
+(`HTTP_PROXY` and the like): the targets must be reachable directly from the worker. A target that
+does not answer holds up deliveries for up to `LEKTO_WEBHOOK_TIMEOUT` each, at most
+`LEKTO_WEBHOOK_CONCURRENCY` at a time; processing documents is not affected.

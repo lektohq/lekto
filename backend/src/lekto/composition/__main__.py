@@ -204,7 +204,7 @@ HELP: Mapping[str, str] = {
     "fetch-logos": "queue fetching the logos of contacts without one",
     "reparse": "queue reading the text of every document again",
     "train": "train the classifier from the confirmed documents now",
-    "calibrate": "measure the classifier's threshold and the neighbours' least similarity",
+    "calibrate": "measure the classifier's thresholds and the neighbours' least similarities",
     "vapid-key": "print a new VAPID key for notifications (LEKTO_PUSH_VAPID_PRIVATE_KEY)",
 }
 ENV_FILE = (

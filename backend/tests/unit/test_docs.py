@@ -1,11 +1,13 @@
 """The documentation in `docs/` against what it names: bold text is a label of the web UI, every
-link to a page finds one, every redirect leads to one
+link to a page finds one, every redirect leads to one, every command of `lekto` has its row
 (`.knowledge/process/one-home-per-knowledge.md`)."""
 
 import json
 import re
 import subprocess
 from pathlib import Path
+
+from lekto.composition.__main__ import HELP
 
 ROOT = Path(__file__).resolve().parents[3]
 DOCS = ROOT / "docs"
@@ -25,6 +27,9 @@ PAGE_PATH = re.compile(r"(?<![\w-])docs/([\w/-]+\.md)")
 SITE_URL = re.compile(re.escape(SITE) + r"([\w/-]*)")
 # Released APIs keep the links they had.
 HISTORY = ("web/api-history/",)
+COMMANDS = DOCS / "run" / "commands.md"
+# The commands for developers: the image's services and the evaluations.
+DEVELOPER_COMMANDS = {"api", "worker", "evaluate", "evaluate-search"}
 
 
 def _prose(text: str) -> str:
@@ -112,3 +117,10 @@ def test_every_redirect_leads_to_a_page_and_hides_none() -> None:
     for source, target in moved.items():
         assert _page_of(target) is not None, f"{source} leads to {target}, which is no page"
         assert _page_of(source) is None, f"{source} is a page, the redirect would hide it"
+
+
+def test_every_command_has_its_row() -> None:
+    """Every command of `lekto` for operators has a row of its own on `docs/run/commands.md`, and
+    the page names no command that is gone."""
+    rows = set(re.findall(r"^\| `([\w-]+)` \|", COMMANDS.read_text(), re.MULTILINE))
+    assert rows == HELP.keys() - DEVELOPER_COMMANDS
