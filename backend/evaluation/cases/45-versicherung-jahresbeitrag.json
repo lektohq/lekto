@@ -1,5 +1,5 @@
 {
-  "description": "Insurance premium notice with the monthly premium under its label and the total for seven months far below: the fixed answer takes the total and names the monthly label. Every other check passes; the label check records the value apart from its label (issue #55, step 1). The answer also leaves out the policy number, so the case is yellow while the label is only recorded.",
+  "description": "Insurance premium notice with the monthly premium under its label and the total for seven months far below: the fixed answer takes the total and names the monthly label. Every other check passes; the label check records the value apart from its label (`.knowledge/architecture/label-check.md`). The answer also leaves out the policy number, so the case is yellow while the label is only recorded.",
   "expected": {
     "lane": "green",
     "contact": "Hanse Versicherung AG",

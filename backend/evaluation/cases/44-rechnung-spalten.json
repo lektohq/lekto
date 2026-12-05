@@ -1,5 +1,5 @@
 {
-  "description": "Invoice whose number, date, due date and total stand in columns under their labels: the label check finds each value below its label (issue #55, step 1).",
+  "description": "Invoice whose number, date, due date and total stand in columns under their labels: the label check finds each value below its label (`.knowledge/architecture/label-check.md`).",
   "expected": {
     "lane": "green",
     "contact": "Elektro Krause GmbH",

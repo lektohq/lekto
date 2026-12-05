@@ -1,5 +1,5 @@
 {
-  "description": "Pay slip with a base salary and a gross total: the fixed answer takes the base salary's line for the gross total and names the gross total's label. Every other check passes; the label check records the value apart from its label (issue #55, step 1). The answer also leaves out the net pay, so the case is yellow while the label is only recorded.",
+  "description": "Pay slip with a base salary and a gross total: the fixed answer takes the base salary's line for the gross total and names the gross total's label. Every other check passes; the label check records the value apart from its label (`.knowledge/architecture/label-check.md`). The answer also leaves out the net pay, so the case is yellow while the label is only recorded.",
   "expected": {
     "lane": "green",
     "contact": "Nordlicht Software AG",
