@@ -78,7 +78,7 @@ describe('Übersicht', () => {
 			'/ui/documents'
 		);
 
-		// The suggestions alone: the learned ones work already (#215).
+		// The suggestions alone: the learned ones work already.
 		const identifiers = screen.getByRole('region', { name: m.master_identifiers() });
 		expect(await within(identifiers).findByText('2')).toBeTruthy();
 		expect(identifiers.textContent).toContain(m.overview_identifiers_suggestions());
@@ -91,7 +91,7 @@ describe('Übersicht', () => {
 
 		const system = screen.getByRole('region', { name: m.nav_system() });
 		expect(await within(system).findByText(m.overview_jobs_failed())).toBeTruthy();
-		// The number and its badges, no line under them (Tobi, 12.11.2026).
+		// The number and its badges, no line under them.
 		expect(system.textContent).not.toContain(m.jobs_worker_active());
 	});
 
@@ -127,7 +127,7 @@ describe('Übersicht', () => {
 	});
 
 	it('shows the identifiers to an admin also without suggestions', async () => {
-		// Like "0 offen" in the inbox (Tobi, 12.11.2026).
+		// Like "0 offen" in the inbox.
 		signIn('admin');
 		vi.stubGlobal('fetch', routes([], 0));
 		const { container } = render(Page);

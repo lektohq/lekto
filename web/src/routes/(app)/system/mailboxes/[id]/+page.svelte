@@ -54,7 +54,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
 
-	// The page of a mailbox (Tobi, 06.11.2026; mock „Postfach-Seite mit Verarbeitung“), built as
+	// The page of a mailbox, built as
 	// the page of a webhook: its head with the state of its fetches, "Bearbeiten" (the dialog),
 	// "Jetzt abrufen" and delete; a note when mails without a rule now match a rule (they come at
 	// the next fetch); then its log, a table with pages: what became of each mail it fetched, by
@@ -145,7 +145,7 @@
 		});
 	}
 
-	// Live (Tobi, 06.11.2026): the end of a fetch of this mailbox shows what became of its mails
+	// Live: the end of a fetch of this mailbox shows what became of its mails
 	// at once; after a break of the stream the page loads anew, an end may have been missed.
 	$effect(() => {
 		const wanted = id;

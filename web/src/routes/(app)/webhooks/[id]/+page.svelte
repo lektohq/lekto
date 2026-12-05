@@ -46,7 +46,7 @@
 	type View = 'all' | 'problems' | 'delivered';
 
 	// The page of a webhook: what it is, with the way to its editor, and its deliveries as a
-	// table with pages (Tobi, 27.10.2026, after a mock): all of them, the problems (another
+	// table with pages: all of them, the problems (another
 	// attempt follows, given up, not sent) or the delivered ones, of one event if chosen, each
 	// with its document as far as the viewer may read it.
 	const id = $derived(page.params.id ?? '');

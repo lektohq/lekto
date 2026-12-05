@@ -35,8 +35,8 @@
 
 	type Rule = components['schemas']['RuleOut'];
 
-	// The rules of the documents, and for admins the mail rules beside them (Tobi, 04.11.2026;
-	// mock D): a `Segmented` "Dokumente | Mails" with their counts; the choice stands in the URL.
+	// The rules of the documents, and for admins the mail rules beside them: a `Segmented`
+	// "Dokumente | Mails" with their counts; the choice stands in the URL.
 	const kind = $derived(
 		session.isAdmin && page.url.searchParams.get('kind') === 'mail' ? 'mail' : 'documents'
 	);

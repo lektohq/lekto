@@ -5,7 +5,7 @@ import { takeUnrouted } from '#lib/testing/api.ts';
 // How long `waitFor` and `find*` wait for what a test expects: a busy runner (a CI shard, a full
 // run beside the dev instance) takes longer than the default second for a dialog to close or a
 // reload after a burst of events (300 ms) to land. A test that passes does not wait longer; the
-// deadline counts only for one that would fail. Not per test (Tobi, 10.11.2026).
+// deadline counts only for one that would fail. Not per test.
 configure({ asyncUtilTimeout: 10_000 });
 
 // A dialog or menu of bits-ui sets `pointer-events: none` on the body while it is open and takes it
