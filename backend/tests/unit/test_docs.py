@@ -1,6 +1,7 @@
 """The documentation in `docs/` against what it names: bold text is a label of the web UI, every
-link to a page finds one, every redirect leads to one, every command of `lekto` and every event
-of the webhooks has its row (`.knowledge/process/one-home-per-knowledge.md`)."""
+link to a page finds one, every redirect leads to one, every command of `lekto`, every event of
+the webhooks and every step of the processing has its row
+(`.knowledge/process/one-home-per-knowledge.md`)."""
 
 import json
 import re
@@ -9,6 +10,7 @@ from pathlib import Path
 
 from lekto.composition.__main__ import HELP
 from lekto.core.domain.events import DOCUMENT_EVENT_TYPES
+from lekto.core.domain.pipeline import Node
 
 ROOT = Path(__file__).resolve().parents[3]
 DOCS = ROOT / "docs"
@@ -36,6 +38,7 @@ COMMANDS = DOCS / "run" / "commands.md"
 # The commands for developers: the image's services and the evaluations.
 DEVELOPER_COMMANDS = {"api", "worker", "evaluate", "evaluate-search"}
 WEBHOOKS = DOCS / "connect" / "webhooks.md"
+PROCESSING = DOCS / "use" / "processing.md"
 
 
 def _prose(text: str) -> str:
@@ -155,3 +158,11 @@ def test_every_event_of_the_webhooks_has_its_row() -> None:
     rows = set(re.findall(r"^\| `(document\.[a-z_]+)` \|", WEBHOOKS.read_text(), re.MULTILINE))
     assert rows == DOCUMENT_EVENT_TYPES.keys()
 
+
+def test_every_step_of_the_processing_has_its_row() -> None:
+    """Every step a document goes through has a row on `docs/use/processing.md`, with its name in
+    the web UI and its key, and the page names no step that is gone."""
+    rows = set(
+        re.findall(r"^\| \*\*[^*]+\*\* \| `([a-z_]+)` \|", PROCESSING.read_text(), re.MULTILINE)
+    )
+    assert rows == {node.value for node in Node}
