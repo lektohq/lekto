@@ -346,7 +346,7 @@ DOCUMENT: dict[str, Any] = {
 )
 def test_include_needs_every_criterion(criteria: dict[str, Any], expected: bool) -> None:
     assert selected(plans.Selection(include=criteria), DOCUMENT, NAMES) is expected
-    # Each form the README names is one the plan takes.
+    # Each form docs/migration/plan.md names is one the plan takes.
     plans.parse({"source": "http://p", "target": "http://l", "documents": {"include": criteria}})
 
 

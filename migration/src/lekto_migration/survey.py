@@ -15,7 +15,8 @@ from lekto_migration.paperless import Snapshot
 from lekto_migration.plan import ASN, SECTIONS, norm
 
 HEADER = """\
-Lekto migration plan: what is taken over from Paperless-ngx, and how (migration/README.md).
+Lekto migration plan: what is taken over from Paperless-ngx, and how
+(https://docs.lekto.dev/migration/plan/).
 Every Paperless object has an entry under its name: {to: <target>, name: <Lekto name>}, a list
 of such targets, or drop. Targets: user, contact, document_type, topic, tag, contact_group,
 type_group, field (with value: from a name alone), space (a shared space by name, which
