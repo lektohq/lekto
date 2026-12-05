@@ -3094,7 +3094,10 @@ export interface paths {
 			path?: never;
 			cookie?: never;
 		};
-		/** Health of the API */
+		/**
+		 * Health of the API
+		 * @description Whether the database, the object store and, if there is one, the search index answer, each within 5 seconds. `ok`, or `degraded` if only the search index does not: 200; `unavailable`: 503. Needs no sign-in, and is not written to the access log.
+		 */
 		get: operations['health_api_v1_health_get'];
 		put?: never;
 		post?: never;

@@ -22,6 +22,11 @@ router = APIRouter(tags=["health"])
 @router.get(
     HEALTH_PATH.removeprefix(PREFIX),
     summary="Health of the API",
+    description=(
+        "Whether the database, the object store and, if there is one, the search index answer, "
+        f"each within {TIMEOUT:g} seconds. `ok`, or `degraded` if only the search index does "
+        "not: 200; `unavailable`: 503. Needs no sign-in, and is not written to the access log."
+    ),
     response_model=Health,
     responses={
         503: {"model": Health, "description": "The database or the object store is not reachable"}
