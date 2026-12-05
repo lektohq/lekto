@@ -1,0 +1,165 @@
+# Working with documents
+
+**Documents** lists what you may see: the green documents of every space you are a member of,
+and the others of the spaces you edit ([Spaces and rights](spaces.md)). The same view lists,
+filters and searches.
+
+## The list
+
+- Words in **Search documents** search the documents, and the list sorts by **Relevance**.
+  Without words it sorts by the document date, newest first. **Sort** also offers **Received**
+  and **Title**; the browser keeps the choice, one for the list and one for a search.
+- **View**: **Grid** shows the first page of each document, **List** a row each, **Stream** the
+  documents along their relations ([The stream](#the-stream)). The browser keeps the choice.
+- A card shows the contact, the first page, the title, the document type, the date, the tags and
+  whether the document waits in your inbox. Sorted by date, the documents stand under their
+  months, 50 to a page.
+
+## Filters
+
+The filters stand in a sidebar, on a phone in a sheet: **Period**, **Contacts**,
+**Document types**, **Topics**, **Tags**, **Facts** and, under **More**, the **Spaces** and a
+**Field with a value**. Each value shows how many documents of the current choice carry it; a
+value without any stays folded away. **Search filters** finds a value in all of them.
+
+- **Period** offers **This year**, **12 months** and **Last year**, the years as tiles and the
+  months of a year as bars, or a span with **From** and **To**. A quick choice moves with the
+  day, in a lens and a bookmark too.
+- **Contacts** and **Document types** show their groups first, then the most frequent values.
+- The chosen filters stand as chips above the list; **Reset filters** clears them.
+- Outside a lens, the browser keeps the filters and whether the sidebar is open. A link with
+  filters, a search or a lens goes first.
+
+While words search, the values show no counts.
+
+## Lenses
+
+A lens is a view you keep: filters, words, sort and view under a name. **Lenses** stand at the
+top of the sidebar, on a phone as chips, each with the number of its documents; **All documents**
+is the list without one. **New lens** makes one from the current filters. Your lenses are yours
+alone.
+
+**Edit lens** sets the **Name**, the **Sort**, a **Deadline**, **Group by**, the **Layout** and up
+to three **Fields on the card**, with a **Preview** of the card.
+
+- **Deadline** is a date field: a document turns yellow 7 days before it and red once it has
+  passed.
+- **Group by** **Month**, **Due** (**Overdue**, **In the next 7 days**, **Later**,
+  **No deadline**), **Document type** or **Contact**.
+- Change the filters, words or sort of an open lens, and it offers **Save in “…”**,
+  **Save as a new lens** or **Discard**.
+
+## Selection by link
+
+A link `/ui/documents?ids=…` shows exactly the documents it names, by their short ids (the last
+8 characters of an id) or whole ones, comma-separated, up to 100. An assistant hands over its
+documents that way ([MCP](../connect/mcp.md)). The chip **Selection · …** stands first above the
+list; removing it ends the selection. Filters narrow it further; words search all documents and
+end it.
+
+## Many documents at once
+
+**Select** beside the sort switches to selecting: each card gets its box, and a tap selects it.
+The bar above the list names how many are selected, with **Select this page**,
+**Select all … hits**, **Select none** and **End selection mode**, and the actions:
+
+| Action | What it does |
+| --- | --- |
+| **Tags** | adds and removes tags |
+| **Contact** | sets the contact |
+| **Type** | sets the document type |
+| **More** › **Set topic …** | sets the topic |
+| **More** › **Move to a space …** | moves the documents, or hands them over to a user |
+| **More** › **Merge …** | merges the documents into one ([Merging](#merging)) |
+| **More** › **Confirm** | confirms what Lekto decided |
+| **More** › **Process again …** | processes them again from the step chosen; from a step that asks the language model on, with more than 15 documents, it names the number of calls |
+| **More** › **Delete …** | deletes them with their files, after asking with their number |
+
+Each document is changed as by hand: with your rights, the rules that run on a change, and
+training. What you may not edit is skipped, and **Details** names it with the reason. A document
+that is so already stays untouched, and one being processed is skipped, unless it is deleted.
+Selected one by one, up to 500 documents go at once; all hits of filters up to 10,000, of a search
+with words up to 1,000.
+
+## The document view
+
+The head shows the title, the lane and the file, with **Download** (**Download original**,
+**Download archive PDF**), **Move** and **More actions**: **Repeat failed step**,
+**Process again**, **Edit PDF**, **Upload a new version**, **Read with VLM** and **Delete**.
+**Show in stream** shows the stream of its contact. **Previous document** and **Next document**
+go through the list or the inbox it was opened from.
+
+### Document
+
+On the left the **Pages** or the **Text**, on the right the **Details** or the **Facts**. The
+pages show the archive, side by side as **1 page**, **2 pages** or an **Overview**; zoom with
+Ctrl or ⌘ and the mouse wheel, by pinching, or with a double click. What the right side holds is
+marked on the pages: the quote of a field, where a fact stands. On a phone one part shows at a
+time, chosen in a bar below the head.
+
+The details hold the contact, document type, topic, tags, date, title and fields.
+**Review changes** shows **What this change does** before you **Save**: the rules that run and
+who will see the document. Below the fields, **Filing** shows where the document lies and who
+sees it, who uploaded it, and whether a person decided the space; it is yellow at the top when
+Lekto asks where the document belongs ([Spaces and rights](spaces.md#moving-and-handing-over)).
+
+The facts show what backs the contact, what belongs to other contacts, the identifiers without a
+contact and the codes on the pages ([How Lekto decides](deciding.md#facts-and-persons)).
+
+### Properties
+
+The life of the file: its **Milestones** (when it came in, with **Change when it came in**; when
+it was archived and reviewed), the **Original** as it arrived, the **Archive** with its format,
+size, fingerprint and the tools that made it, the **Versions** and the **Metadata of the file**.
+
+### Processing
+
+Every run and each step in it: [The processing log](processing.md#the-processing-log).
+
+## Versions
+
+Lekto never overwrites an original: a document keeps every version of its file, each with who,
+when and why. **Upload a new version** replaces the file; the document is processed again, what
+you confirmed stays, and it waits in the inbox for a review. **Properties** › **Versions** lists
+them all; the earlier ones can be downloaded. A file that is a version of a document counts as a
+duplicate too, and deleting the document deletes all its versions.
+
+## Editing the PDF
+
+**Edit PDF** shows the pages as a stack. Select pages and turn them (**Left**, **Right**),
+**Delete** them or **Split off** them; drag a page to move it, and click the gap between two
+pages to split there. **Add** › **File from this device …** or **Document from Lekto …** puts
+more pages on the stack. Nothing is saved until **Apply**.
+
+**Next** shows the parts: each becomes a **New version** of the document or a **New document**,
+at most one of them a new version. **Apply** asks with **What this change does**. A document
+none of whose parts becomes its new version is deleted once the new ones exist.
+
+Afterwards every part is processed again and waits in the inbox for a review, even when Lekto is
+sure. What a person decided stays: contact, type, title, tags, confirmed fields, space and
+relations; the review shows what was read anew. Pages are copied as they are; an image becomes a
+PDF.
+
+## Merging
+
+Select documents in the list and **More** › **Merge …**, or in **Edit PDF** **Add** ›
+**Document from Lekto …**. The stack holds the pages of all of them, each document with its
+letter. One of them is the target (**New version of**): it keeps its data, and exactly one part
+becomes its new version. The others are deleted, but no original is lost: their versions become
+versions of the target, and their relations point to it. Then the target is processed again and
+waits in the inbox, as after editing.
+
+You edit every space involved, or you are an admin; no document may be being processed, and a
+mail cannot be merged.
+
+## The stream
+
+**Stream** lays the documents out along their relations. A series, such as the monthly
+statements of an account, runs on a line of its own, with the document it refers to at its
+start and the one expected next at its end; documents that refer to the series branch off it,
+and documents that refer only to each other form a chain. The rest stands under **Single**.
+
+On a wide screen the months run from left to right, opened at the newest end; on a phone each
+line runs from top to bottom, newest first. The stream shows the newest 500 documents of the
+filters at most, and folds lines beyond 24 away (**… more lanes**). A search with words shows a
+list.

@@ -1,0 +1,48 @@
+# Inbox
+
+The inbox holds what waits for you: the documents of the spaces you edit that are being
+processed, that Lekto asks you about, or that are new to you. A space you only read never fills
+your inbox. Nothing leaves with time: a document leaves when a person confirms it or when you
+have seen it.
+
+## Tabs
+
+| Tab | Holds |
+| --- | --- |
+| **All** | everything open |
+| **Review** | yellow documents: Lekto is unsure about something |
+| **Action needed** | red documents: a step failed, or something is missing |
+| **New** | green documents you have not opened yet |
+| **Processing** | documents being processed |
+| **Done** | what left your inbox in the last 14 days, and how: confirmed by whom, or seen by whom |
+
+The badge in the navigation counts what is open, in the colour of the worst lane.
+
+## Reviewing a document
+
+A yellow or red document opens with **Some entries need your review** and the number of details
+to check, grouped by what they are about: **Check the contact**, **Check the document type**,
+**Check the fields** and so on. Hover a field, or tap its page on a phone, to see where Lekto
+read it in the document; **Quoted** shows the words it rests on.
+
+Take a suggestion (**Take …**), choose another value or enter one, then **Confirm**. Lekto
+continues the processing from there up to filing, with the rules. A field Lekto could not decide
+stays open until you do: **These fields still need a decision: …** names them. With **Then open
+the next document**, the next document of the inbox opens after confirming.
+
+A red document whose step failed can also be run again: **Repeat failed step** or **Process
+again** ([How a document is processed](processing.md#when-a-step-fails)). A page read poorly
+suggests **Read with VLM**.
+
+What you confirm teaches Lekto: the classifier learns from confirmed documents, and the similar
+documents of later ones are confirmed ones ([How Lekto decides](deciding.md)).
+
+## New and seen
+
+A document is new when its processing ended green without a person deciding in it: the first
+run, or a later one that changed its contact, type, topic, tags, date or fields. Opening it marks
+it as seen, for you alone. **Mark as seen** and **Mark as new** change that by hand, **Mark all as
+seen** for everything new. Reading a document through the API or an assistant marks nothing.
+
+A document moved or handed over into a space is new there for the editors who could not read it
+before; for the others, moving is no seeing.

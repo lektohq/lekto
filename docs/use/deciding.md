@@ -1,0 +1,92 @@
+# How Lekto decides
+
+Lekto files a document green only when it is sure. Four signals propose, the judgement decides
+from all of them, and a value that is not sure enough waits for a person, yellow, with what each
+signal proposed. A person who confirms teaches Lekto for the next documents.
+
+## The signals
+
+| Signal | What it brings |
+| --- | --- |
+| **Language model** | reads the document and proposes the sender and the recipient, the document type, topic, tags, date, title, space, the fields and the facts, each value with the passage it quotes |
+| **Classifier** | the model Lekto trained on the confirmed documents: contact, type, topic, tags and space, each with a probability |
+| **Similar documents** | the confirmed documents most like this one that the uploader may read, and what they carry |
+| **Facts in the text** | the names and aliases of contacts standing in the text, their identifiers (IBAN, VAT ID, customer and personnel numbers, mail domains), the codes on the pages, and the persons the document names |
+
+A signal *names* a value when it is sure of it: the classifier from its threshold on, the similar
+documents when at least two of them, and more than half, carry it. A signal that has nothing to
+go on abstains; without a language model, a person classifies.
+
+The tab **Processing** shows **What the signals propose** for every value: each candidate with
+its sources, **selected** for the one taken, **contradicted** where a signal names another value,
+and **not sure enough to count** for one below its threshold.
+
+## The judgement
+
+| Value | Green when | Otherwise |
+| --- | --- | --- |
+| Contact | hard evidence stands in the text (an identifier of the contact, or its name or alias) and a signal names it; or the name the model read matches the contact closely and the classifier or the similar documents name it | yellow with the candidates, best first; an unknown sender is proposed as a new contact |
+| Document type | two signals name it, or only the language model and no other signal knows the type yet | yellow; a type Lekto lacks is proposed as new |
+| Topic | the contact is green and enables the topic, and two signals or an identifier and a signal name it | suggested; a topic never makes a document yellow |
+| Tags | as a type: two signals, or the model alone where nothing else knows the tag | suggested; tags never make a document yellow |
+| Document date | a valid date that stands in the text, in the passage the model quotes | suggested |
+| Space | as a type, among the spaces the uploader may file into | see below |
+
+A signal that names another value than the one decided contradicts it: the document turns yellow
+with every candidate. Without the model's proposal the judgement is unsure; it fails only when
+nothing at all was recognised.
+
+The space: a space that shows the document to no one new and keeps it with its uploader is taken.
+One that would show it to more people, or hand it over to another user, is only suggested, and
+the document turns yellow ([Spaces and rights](spaces.md#moving-and-handing-over)). The persons
+the document names, by their name, numbers or birth date in their profile, back the suggestion;
+nothing of a profile goes to the language model.
+
+## Fields
+
+The step **Fields** reads the fields of the decided document type and the global ones. Each value
+needs a quote: the passage of the text it stands in, which must show the value itself. Without
+such a quote, a value is only suggested.
+
+| Field | Passes when |
+| --- | --- |
+| required | its value is found and passes |
+| optional | no value, or a value that passes |
+| set by hand | never read from the document; a person or a rule sets it |
+| amount, number | it stands in the text as written; the currency as shown, or `LEKTO_DEFAULT_CURRENCY` |
+| date | as the document date, and not the document date itself |
+| period | as written (`September 2026`, `Q3 2026`, `01.09.–30.09.2026` …), with a year |
+| text, link, choice, yes/no | the value or its quote stands in the text |
+
+A value on a poorly read part of a page, or one the text recognition was unsure of, is only
+suggested too: on a broken scan a number may be anything. In the review, hover a field to see the
+places on the page it was read from.
+
+## The title
+
+The title is the language model's, unless the document type has a title pattern: a template
+from the document's values, such as `{{ contact }} {{ document_type }} {{ document_date }}`
+([Templates](../reference/templates.md)). A rule that sets a title wins over the pattern.
+
+## Facts and persons
+
+What a document shows of its contacts are its facts: identifiers with their role (the contact's
+own, the recipient's, a reference to another document …), and the codes on its pages. The
+document view shows them, and where each stands. Editors can add a fact Lekto missed, correct
+its value or role, or reject it.
+
+The persons a document names are users whose display name, aliases, birth date or identifiers in
+**Settings › Profile** stand in it ([Users and sign-in](../start/sign-in.md#profile)). They back
+the suggestion of a space; what is private about a person shows only to that person and admins.
+
+## Training
+
+The classifier learns from the confirmed documents: those whose values a person confirmed or set.
+Green documents nobody touched teach nothing. Lekto trains by itself once
+`LEKTO_CLASSIFIER_MIN_EXAMPLES` documents are confirmed, and again after
+`LEKTO_CLASSIFIER_RETRAIN_AFTER` more; **Train now** in **System › Classifier** does not wait.
+Training also learns identifiers of contacts: one that stands on at least two confirmed documents,
+all of the same contact.
+
+The thresholds from which the classifier and the similar documents count can be measured on your
+own documents: `lekto calibrate` ([Commands](../run/commands.md)).
