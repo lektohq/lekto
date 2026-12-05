@@ -1,7 +1,7 @@
 # Lekto design system
 
 This document is binding for the web UI. Every page, component and text in `web/` follows it.
-`CLAUDE.md` links it. The notes in `.knowledge/architecture/` describe what the views do. This document says how
+`web/README.md` links it. The notes in `.knowledge/architecture/` describe what the views do. This document says how
 they look and how they are used. Where the two seem to disagree on looks, this document wins.
 
 **Changing a rule:** first a decision (Tobi), then a change of this document, then the code, in
