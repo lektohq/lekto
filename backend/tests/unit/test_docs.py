@@ -1,6 +1,6 @@
 """The documentation in `docs/` against what it names: bold text is a label of the web UI, every
-link to a page finds one, every redirect leads to one, every command of `lekto` has its row
-(`.knowledge/process/one-home-per-knowledge.md`)."""
+link to a page finds one, every redirect leads to one, every command of `lekto` and every event
+of the webhooks has its row (`.knowledge/process/one-home-per-knowledge.md`)."""
 
 import json
 import re
@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 from lekto.composition.__main__ import HELP
+from lekto.core.domain.events import DOCUMENT_EVENT_TYPES
 
 ROOT = Path(__file__).resolve().parents[3]
 DOCS = ROOT / "docs"
@@ -32,6 +33,7 @@ HISTORY = ("web/api-history/",)
 COMMANDS = DOCS / "run" / "commands.md"
 # The commands for developers: the image's services and the evaluations.
 DEVELOPER_COMMANDS = {"api", "worker", "evaluate", "evaluate-search"}
+WEBHOOKS = DOCS / "connect" / "webhooks.md"
 
 
 def _prose(text: str) -> str:
@@ -127,3 +129,9 @@ def test_every_command_has_its_row() -> None:
     rows = set(re.findall(r"^\| `([\w-]+)` \|", COMMANDS.read_text(), re.MULTILINE))
     assert rows == HELP.keys() - DEVELOPER_COMMANDS
 
+
+def test_every_event_of_the_webhooks_has_its_row() -> None:
+    """Every event a webhook subscribes to has a row of its own on `docs/connect/webhooks.md`,
+    and the page names no event that is gone."""
+    rows = set(re.findall(r"^\| `(document\.[a-z_]+)` \|", WEBHOOKS.read_text(), re.MULTILINE))
+    assert rows == DOCUMENT_EVENT_TYPES.keys()

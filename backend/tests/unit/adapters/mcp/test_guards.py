@@ -1,5 +1,5 @@
-"""Guards of the tools as a whole (Tobi, 01.11.2026, `.knowledge/decisions/2026-11-01-mcp.md`):
-their names, the budget of their definitions, and their documentation."""
+"""Guards of the tools as a whole (`.knowledge/decisions/2026-11-01-mcp.md`): their names, the
+budget of their definitions, and their documentation."""
 
 import json
 import re
@@ -14,8 +14,8 @@ BUDGET = 20_000
 loaded into every conversation. Write descriptions short and put what all tools share into the
 instructions before raising it."""
 
-README = Path(__file__).parents[4] / "README.md"
-_SECTION = re.compile(r"^## MCP\n(.*?)(?=^## )", re.MULTILINE | re.DOTALL)
+PAGE = Path(__file__).parents[5] / "docs" / "connect" / "mcp.md"
+_SECTION = re.compile(r"^## Tools\n(.*?)(?=^## )", re.MULTILINE | re.DOTALL)
 _ROW = re.compile(r"^\| `([a-z_]+)` \| ((?:read|write)(?:, admins)?) \| ", re.MULTILINE)
 
 
@@ -35,7 +35,7 @@ async def test_every_name_is_a_domain_and_a_verb(api: Api, scene: Scene) -> None
 
 
 async def test_every_tool_is_documented_with_its_class(api: Api, scene: Scene) -> None:
-    """backend/README.md, section MCP: one row per tool with its class, read or write, and
+    """docs/connect/mcp.md, section Tools: one row per tool with its class, read or write, and
     ", admins" for one only admins see."""
     tools = await listed_tools(api, scene.headers["admin"])
     for_all = {tool["name"] for tool in await listed_tools(api, scene.headers["owner"])}
@@ -44,7 +44,7 @@ async def test_every_tool_is_documented_with_its_class(api: Api, scene: Scene) -
         + ("" if tool["name"] in for_all else ", admins")
         for tool in tools
     }
-    section = _SECTION.search(README.read_text(encoding="utf-8"))
-    assert section is not None, "README.md has no section MCP"
+    section = _SECTION.search(PAGE.read_text(encoding="utf-8"))
+    assert section is not None, f"{PAGE} has no section Tools"
     documented = dict(_ROW.findall(section.group(1)))
     assert documented == expected
