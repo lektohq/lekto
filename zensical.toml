@@ -40,6 +40,12 @@ nav = [
     { "After the migration" = "migration/after.md" },
   ] },
   { "Use Lekto" = [
+    { "Spaces and rights" = "use/spaces.md" },
+    { "Working with documents" = "use/documents.md" },
+    { "Adding documents" = "use/adding.md" },
+    { "How a document is processed" = "use/processing.md" },
+    { "How Lekto decides" = "use/deciding.md" },
+    { "Inbox" = "use/inbox.md" },
     { "Shortcut" = "use/shortcut.md" },
   ] },
   { "Connect" = [
