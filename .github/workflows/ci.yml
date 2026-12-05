@@ -76,15 +76,16 @@ jobs:
           matches() { [ "$files" = ALL ] || echo "$files" | grep -qE "$1"; }
           ci='^\.github/(workflows/ci\.yml|compose\.ci\.yml|scripts/ocr-packages\.sh)$'
           lock='^backend/(pyproject\.toml|uv\.lock)$'
-          # web/openapi.json: a backend test compares it with the API; docs/configuration.md
-          # one with the settings.
-          code="^backend/|^web/openapi\.json$|^docs/configuration\.md$|^\.devcontainer/(compose\.yml|garage)|$ci"
+          # web/openapi.json: a backend test compares it with the API.
+          code="^backend/|^web/openapi\.json$|^\.devcontainer/(compose\.yml|garage)|$ci"
           migration="^migration/|^web/openapi\.json$|$ci"
           # The backend's unit tests run the migration client against the API, too, and read
           # files outside backend/: the pages the core links to (test_core_links), the job kinds'
           # labels (test_job_kind_labels), the web UI's version (test_version), the example
-          # documents' manifest and search queries (test_search_evaluation).
-          read='^web/(src/routes/|src/lib/jobs\.ts$|package\.json$)|^examples/documents/(manifest\.json$|search/)'
+          # documents' manifest and search queries (test_search_evaluation), the documentation with
+          # what it names (test_settings, test_docs: the pages, their redirects, the texts of the web
+          # UI, the links to them from Compose files and READMEs).
+          read='^web/(src/routes/|src/lib/jobs\.ts$|package\.json$|messages/en\.json$)|^examples/documents/(manifest\.json$|search/)|^docs/|^docs-site/_redirects$|^docker/|(^|/)README\.md$'
           backend_tests="$code|^migration/|$read"
           web="^web/|^\.github/workflows/ci\.yml$"
           # The Playwright specs drive the real API and worker: a change of the backend's code can

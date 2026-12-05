@@ -17,12 +17,38 @@ repo_url = "https://github.com/lektohq/lekto"
 repo_name = "lektohq/lekto"
 extra_css = ["assets/stylesheets/lekto.css"]
 
+# One folder of docs/ per section; a page that moves gets a line in docs-site/_redirects.
 nav = [
   { "Overview" = "index.md" },
-  { "Configuration" = "configuration.md" },
-  { "Templates" = "templates.md" },
-  { "API tokens" = "api-tokens.md" },
-  { "Shortcut" = "shortcut.md" },
+  { "Get started" = [
+    { "Install" = "start/install.md" },
+    { "Choose a setup" = "start/setups.md" },
+    { "Language model" = "start/language-model.md" },
+    { "Reverse proxy" = "start/reverse-proxy.md" },
+    { "Users and sign-in" = "start/sign-in.md" },
+  ] },
+  { "Run Lekto" = [
+    { "The container" = "run/container.md" },
+    { "Network" = "run/network.md" },
+    { "Backup and restore" = "run/backup.md" },
+    { "Updating" = "run/updating.md" },
+    { "Commands" = "run/commands.md" },
+  ] },
+  { "Move from Paperless-ngx" = [
+    { "Overview" = "migration/index.md" },
+    { "The migration plan" = "migration/plan.md" },
+    { "After the migration" = "migration/after.md" },
+  ] },
+  { "Use Lekto" = [
+    { "Shortcut" = "use/shortcut.md" },
+  ] },
+  { "Connect" = [
+    { "API tokens" = "connect/api-tokens.md" },
+  ] },
+  { "Reference" = [
+    { "Configuration" = "reference/configuration.md" },
+    { "Templates" = "reference/templates.md" },
+  ] },
 ]
 
 # GitHub's Markdown and no more: no admonitions, tabs or diagrams (a diagram would load

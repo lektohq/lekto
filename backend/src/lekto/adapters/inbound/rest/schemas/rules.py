@@ -196,7 +196,7 @@ class SetTopicAction(BaseModel):
     topic_id: UUID = Field(description="A tag of scope `topic`.")
 
 
-TEMPLATES_GUIDE = "https://github.com/lektohq/lekto/blob/main/docs/templates.md"
+TEMPLATES_GUIDE = "https://docs.lekto.dev/reference/templates/"
 """The documentation of templates, linked from the API and the template editor."""
 
 TEMPLATE_DESCRIPTION = (

@@ -37,7 +37,7 @@ data/
 .devcontainer/*.env
 
 # Settings and secrets of the Compose examples, and what they keep next to them: the migration's
-# working folder, certificates for nginx, backups (deploy/README.md)
+# working folder, certificates for nginx, backups (docs/run/backup.md)
 docker/.env
 docker/migration/
 docker/certs/

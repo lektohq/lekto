@@ -8,7 +8,7 @@ search index. Nothing here is reachable from outside the machine; Lekto speaks p
 
 | Service (`compose.yml`) | Purpose |
 | --- | --- |
-| `dev` | The workspace: target `dev` of the `Dockerfile` (the system packages of the runtime image, Python 3.14 with uv, Node.js with pnpm, Git, GitHub CLI, Claude Code; zsh with Oh My Zsh from the feature `common-utils`) |
+| `dev` | The workspace: target `dev` of the `Dockerfile` (the system packages and the Python of the runtime image, uv, Node.js with pnpm, Git, GitHub CLI, Claude Code; zsh with Oh My Zsh from the feature `common-utils`) |
 | `postgres` | Databases `lekto_dev` (the development instance) and `lekto_test_*` (integration tests, created and dropped per test); `lekto` is only the server's first database |
 | `garage` | S3 object store; `garage-init` creates the key and the buckets `lekto-dev` (the development instance) and `lekto` (tests, below `tests/`) at every start |
 | `meilisearch` | Search; indexes `lekto-dev-documents` (the development instance) and `lekto-test-*` (tests) |
@@ -58,7 +58,7 @@ Once, in the devcontainer (VS Code: Terminal → Run Task):
    `LEKTO_EMBEDDING_BASE_URL` and its API key in `LEKTO_LLM_API_KEY` and
    `LEKTO_EMBEDDING_API_KEY` (or remove the model variables to run without a language model: documents then stop yellow for the
    contact and the type, and the search works with words only). The other values fit the
-   devcontainer. All variables: [docs/configuration.md](../docs/configuration.md).
+   devcontainer. All variables: [docs/reference/configuration.md](../docs/reference/configuration.md).
 3. **Lekto: Start** (below).
 
 Keep `LEKTO_SECRET_KEY` (TOTP and webhook secrets are encrypted with it) and the admin password

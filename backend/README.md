@@ -38,7 +38,7 @@ Rules for the code:
   template renderer (`liquid`).
 - Configuration is environment variables with the prefix `LEKTO_` only, no configuration file;
   a secret also as `LEKTO_<NAME>_FILE`, both set is an error (`composition/settings.py`). Every
-  variable has a row in `docs/configuration.md`; a test checks names, roles, values and secrets.
+  variable has a row in `docs/reference/configuration.md`; a test checks names, roles, values and secrets.
 - Async throughout: FastAPI, SQLAlchemy async, async HTTP clients.
 - A state change, its domain events and follow-up jobs go through one `UnitOfWork` and one commit.
 - A schema change edits `adapters/outbound/sql/tables.py` and adds an Alembic revision (see
@@ -67,6 +67,7 @@ cases on top.
 
 ## Identity
 
+What users see and set: [docs/start/sign-in.md](../docs/start/sign-in.md).
 `core/domain/identity.py` and `core/services/auth.py`; `User` itself only knows its role,
 whether it is active and its display name. A deactivated user has no rights and cannot
 authenticate.
@@ -141,7 +142,7 @@ authenticate.
   admin rights one by one, chosen or from a preset `read`, `read_write` or `upload` (only
   `POST /documents`: a shortcut that sends shared files from a phone); each operation names the
   right it needs (`x-right`), `authenticate` checks it, the core the admin rights
-  ([docs/api-tokens.md](../docs/api-tokens.md)); a name, optional expiry, last use. Revoking one
+  ([docs/connect/api-tokens.md](../docs/connect/api-tokens.md)); a name, optional expiry, last use. Revoking one
   deletes the webhooks created through it. Shown once. They survive a password change unless the
   caller (or the admin resetting it) asks to revoke them, and are refused while the account is
   deactivated.
@@ -935,19 +936,10 @@ is set cost a model little; beginning and end kept, the middle left out); with m
 tags, at most `LEKTO_LLM_MAX_TAGS` are listed, those named in the text first; of the contacts,
 the 20 the text names most (with their aliases).
 
-**Privacy.** The shortened document text, the names of document types, tags and fields, the
-descriptions of types and fields, and the names of the contacts the text names go to the
-endpoint in `LEKTO_LLM_BASE_URL`, with `LEKTO_LLM_PAGE_IMAGES` also the images of the
-document's first pages; the file, other contacts and users do not. Every log entry of the two model nodes names the endpoint host and
-the model. At start, a warning names every
-configured model endpoint outside the local network (not loopback, private, link-local or a
-local name), because document content leaves the system there.
-
-**Ollama.** `LEKTO_LLM_BASE_URL=http://<host>:11434/v1` (with `/v1`). Ollama does not take a
-context size over this API and cuts longer prompts silently (often at 4,096 tokens); start it
-with `OLLAMA_CONTEXT_LENGTH=8192` or more. Local models on a CPU are slow:
-`LEKTO_LLM_TIMEOUT` is per request, and the job lease allows four of them in a row (five with
-page images).
+What goes to the model endpoints, the warning at start about endpoints outside the local
+network, and the settings for Ollama are in
+[docs/start/language-model.md](../docs/start/language-model.md). `LEKTO_LLM_TIMEOUT` is per
+request; the job lease allows four of them in a row (five with page images).
 
 **Classifier.** One model for all users (`core/services/classifier.py`,
 `adapters/outbound/sklearn`). Training examples are the documents whose metadata a person set or
@@ -976,101 +968,6 @@ alone, so a new scikit-learn version cannot break it. It sees about the first 8,
 4,000 characters of a longer text, a run of spaces counted once (12,000 in all, `TEXT_LIMIT`).
 `GET /classifier` tells its state to every user (the page "System"), `GET /classifier/models`
 what every model learned and how well, oldest first; training on request is for admins.
-
-**After the update to 0.2.** Three things, in this order:
-
-1. The search index gets the attribute `confirmed` the neighbours filter on. The migration
-   raises the version of every confirmed document, so the worker's reconciliation at its start
-   writes them again; vectors of unchanged text are kept, so this needs no embedding calls and
-   no `reindex` (which would embed every document anew). Until it is through, the neighbours
-   find fewer documents. Documents taken over before count as confirmed; the first training
-   starts by itself once the worker runs. The same reconciliation writes every entry in the
-   index's layout 2 (fields with a value, the title's sort key, periods in ISO), with the
-   vectors it has.
-2. 0.2 reads the text as it is set instead of Docling's Markdown, which Lekto no longer
-   reads: a document parsed before has no text until `lekto reparse` (or
-   `POST /pipeline/reparse`) has the worker read it again; nodes, lane and metadata stay as
-   they are. The search index then takes up the new texts, which embeds every document anew
-   (with an embedding service elsewhere this takes a while: choose the time), and the
-   classifier is trained on the new texts afterwards (`train`).
-3. 0.2 reads the bar and QR codes on the pages. `lekto read-facts` has
-   the worker read them for the documents from before and keep the identifiers each document
-   shows (`document_facts`, until 0047 `document_identifiers`), so that the warning when attaching an identifier counts
-   every confirmed document. It reads locally and sends nothing out; nodes, lane and metadata
-   stay as they are. Documents taken over get their codes only this way: the signals abstain
-   for them. Run it once `reparse` is through, which changes the text the identifiers are read
-   from.
-4. The node `relate` (issue #145) finds the relations of new documents; documents from before
-   have it skipped. `lekto relate` has the worker find theirs; run it after `read-facts`, and
-   again after marking a document type as a relation target.
-
-**After the update to 0.3.** Revisions 0024 to 0029 run at start; then four things:
-
-1. "Drawer" is "space" everywhere, a break of the API: `/api/v1/spaces`, `space_id` (documents,
-   upload, move, confirm, filters), the rule action `set_space`, the template variable
-   `{{ space }}`. Revision 0024 rewrites what is stored (rule actions, the variable in rule
-   templates and title patterns, open `document.filed` events, the processing log); a template
-   that already uses `space` for something else stops it, and says which (rename it there
-   first). A client that still sends `drawer_id` on upload files into the default space.
-2. The worker's reconciliation at its start writes every entry in the index's layout 5 (the
-   space, tags with their ancestors, the groups of contact and type, the topic), with the
-   vectors it has: no embedding calls and no `reindex`. Until it is through, the search of
-   other users misses documents in spaces they read.
-3. Tags and fields from before are automatic document tags at the top level, shown on the
-   document, and automatic fields. Mark status tags such as "to pay" "by hand only": the
-   classification then never proposes them, and changing them alone confirms no document. Nest
-   tags, put contacts and types into groups, enable topics at contacts and give identifiers
-   their topic; the training learns topics (of documents and of learned identifiers) with its
-   next run (`train` trains at once).
-4. Logos of contacts come by upload. Fetching them from the contacts' websites is off: with
-   `LEKTO_LOGO_FETCH=true` a contact without a logo that gets a domain entered has it fetched, and
-   `lekto fetch-logos` fetches them for the contacts from before
-   (outgoing HTTPS to their domains only).
-
-**After the update to 0.4.** Revision 0030 runs at start. Nothing is new then: the documents
-from before stand in an inbox only while they are processed, yellow or red, and a run that
-started before the update makes no document new unless it is its first. `GET /inbox` lists
-everything open, not only yellow and red documents: a client that wants those asks for
-`tab=review` or `tab=intervene`. Documents taken over by a migration with their metadata
-(`migration`) are not new: the metadata are a person's (see Inbox).
-
-**After the update to 0.5.** The project is called Lekto now, not Papiq: variables, cookies,
-search index, SQLite file and classifier format have new names, and nothing reads the old ones.
-The steps are in [deploy/README.md](../deploy/README.md) ("Upgrading from Papiq").
-
-Rights hang on spaces alone (a break of the API). Revisions 0033 and 0034 run at start:
-
-1. Every user's default space becomes their personal space (`personal_of`, stored name
-   "Personal"; a user without one gets one). The owner of every other space becomes an
-   editor of it, a share `read` a reader, a share `read_write` an editor
-   (`PUT/DELETE /spaces/{id}/members/{user_id}` replace the shares). Spaces of several owners
-   with the same name keep the oldest's; the others get " (username)", shortened to fit and
-   never a name another space keeps. Former sharers with `read_write`, editors now, find no
-   old document new in their inbox (their marks are silent: not under done either).
-2. A document's owner becomes who uploaded it (`uploaded_by`), information only. Every file
-   exists once per installation now: the original is unique, no longer per owner. If two
-   owners hold the same file, the revision stops at the new index; delete one of them first.
-3. A user rule becomes a rule of its owner's personal space (`scope` `space`, `space_id`);
-   `{{ owner }}` in rule templates and title patterns becomes `{{ uploaded_by }}` (a template
-   that uses `uploaded_by` otherwise stops the revision). Global rules may do everything now.
-   Every rule version names the space of its rule (`rule_versions.space_id`), since a rule may
-   move.
-4. The worker's reconciliation writes every entry in the index's layout 6 (no owner), with
-   the vectors it has. Until it is through, the search filters entries of layout 5 by space
-   only: an editor misses nothing, a document whose owner is no member of its space stays
-   hidden from that owner.
-5. Revision 0034: spaces get a description (for the language model), documents the time a
-   person last decided their space (`space_confirmed_at`): a confirmed or taken-over document
-   has it from `confirmed_at`, one a person moved or placed on upload from the latest such
-   log entry; every other document's space is undecided. The classifier learns the space with
-   its next training (`lekto train`, or after `LEKTO_CLASSIFIER_RETRAIN_AFTER` decisions);
-   until then the language model alone suggests spaces where the other signals know none.
-
-The downgrade restores owners and shares where the data allow (a personal space becomes the
-default space, any other space belongs to its oldest editor, a document to who uploaded it
-while they are a member of its space, a space rule is a user rule again). It stops where 0.4
-could not load the data: a shared personal space, a global rule that does more than tag, set
-fields and force a review.
 
 Revision 0035 adds display names (`users.display_name`, unique through `display_name_key`) and
 the profiles (`user_profiles`, `user_aliases` (unique per user only), `user_identifiers`), and
@@ -1223,7 +1120,7 @@ where it is and edits where it goes (global: admins); every version names its sp
   the end, as before. Templates see `steps.<name>` of the steps before them that ask
   (`{{ steps.accounting.beleg }}`). The log shows each step (`steps`: a condition's `holds`,
   a question's task, status and answer).
-- **Templates** (in full, with examples: [docs/templates.md](../docs/templates.md)). A title,
+- **Templates** (in full, with examples: [docs/reference/templates.md](../docs/reference/templates.md)). A title,
   a field's value given as text and a review's reason are Liquid templates (`python-liquid`,
   `adapters/outbound/liquid`): `{{ contact }}`, `{% if field.la_brutto %}`,
   filters with `|`. They see `title`, `filename`, `original_filename`, `contact`, `topic`,
@@ -1235,7 +1132,7 @@ where it is and edits where it goes (global: admins); every version names its sp
   `.amount` and `.currency`, a period `.start` and `.end`), as the rules leave the document,
   and its facts (`facts.<kind>` as written on one line, `facts.refers.<kind>`,
   `facts.girocode.*`, `fact_list`; none a person rejected, none of a person's; see
-  docs/templates.md). A period writes itself in ISO 8601 by what it is (`Period.notation`): `2026-09`, `2026-W38`,
+  docs/reference/templates.md). A period writes itself in ISO 8601 by what it is (`Period.notation`): `2026-09`, `2026-W38`,
   `2026-Q3` (ISO has no short form for a quarter), `2026`, a day as `2026-09-15`, else its
   ends, `2026-09-01/2026-09-14`; `{{ field.x.start | datetime: format: 'MMMM yyyy' }}` writes
   it in words. `datetime`, `currency` and
@@ -1978,7 +1875,7 @@ brings in and for whom.
 
 Web push (RFC 8030) to the devices a person switched notifications on for: the installed app on
 iPhone and iPad (iOS 16.4 and later), browsers elsewhere. Configured with
-`LEKTO_PUSH_VAPID_PRIVATE_KEY` and `LEKTO_PUSH_SUBJECT` (`docs/configuration.md`); without them
+`LEKTO_PUSH_VAPID_PRIVATE_KEY` and `LEKTO_PUSH_SUBJECT` (`docs/reference/configuration.md`); without them
 `GET /push` answers `enabled: false` and devices are refused (`409 push_off`).
 
 - **Devices** (`/push/devices`): a browser's subscription, its address at its push service
@@ -2102,7 +1999,7 @@ handling; requests are plain `POST`s with JSON bodies, limited by `LEKTO_REQUEST
 
 Environment variables with the prefix `LEKTO_` only; there is no configuration file. Every
 variable with its role, default, values and meaning, how secrets come from files and the least a
-production setup sets: [docs/configuration.md](../docs/configuration.md) (a test checks it
+production setup sets: [docs/reference/configuration.md](../docs/reference/configuration.md) (a test checks it
 against `settings.py`). `lekto` (`lekto check`) validates the configuration and prints it
 without secrets; `lekto --env-file FILE` takes the variables from a file, for the development
 instance in the devcontainer (`.devcontainer/dev.local.env`).

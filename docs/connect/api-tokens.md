@@ -1,21 +1,21 @@
 # API tokens
 
 An API token lets a script, a tool or a service such as Home Assistant use Lekto's REST API and
-its MCP server without signing in. It belongs to one user and carries **rights**: what it may do,
+its MCP server without signing in. It belongs to one user and carries rights: what it may do,
 area by area. It never may more than its user.
 
-Create and revoke tokens in **Settings › API-Tokens**. A token is shown only once, when it is
+Create and revoke tokens in **Settings › API tokens**. A token is shown only once, when it is
 created. Every request sends it as `Authorization: Bearer lekto_…`.
 
 ## Presets
 
 | Preset | Rights |
 | --- | --- |
-| **Lesen** (`read`) | reading in every area, and the numbers; for an admin also every admin right |
-| **Lesen und Schreiben** (`read_write`) | reading and changing in every area, uploading; for an admin also every admin right |
-| **Nur hochladen** (`upload`) | only `POST /api/v1/documents`; it reads nothing, not even who it is ([shortcut](shortcut.md)) |
+| **Read** (`read`) | reading in every area, and the numbers; for an admin also every admin right |
+| **Read and write** (`read_write`) | reading and changing in every area, uploading; for an admin also every admin right |
+| **Upload only** (`upload`) | only `POST /api/v1/documents`; it reads nothing, not even who it is ([shortcut](../use/shortcut.md)) |
 
-Choose **Eigene Rechte** to pick the rights one by one.
+Choose **Own rights** to pick the rights one by one.
 
 ## Rights of the areas
 
@@ -60,7 +60,7 @@ fetches the mailboxes and keeps its own webhook at Home Assistant's address take
 
 ## Revoking
 
-Revoking a token in **Settings › API-Tokens** ends it at once, and deletes the webhooks created
+Revoking a token in **Settings › API tokens** ends it at once, and deletes the webhooks created
 through it. Changing the password may revoke every token as well. A deactivated user's tokens
 are refused.
 

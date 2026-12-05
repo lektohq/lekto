@@ -1,0 +1,6 @@
+# The addresses of pages that moved (Cloudflare's _redirects; .github/workflows/docs.yml copies
+# this file into the site). backend/tests/unit/test_docs.py checks that every target is a page.
+/configuration/ /reference/configuration/ 301
+/templates/ /reference/templates/ 301
+/api-tokens/ /connect/api-tokens/ 301
+/shortcut/ /use/shortcut/ 301

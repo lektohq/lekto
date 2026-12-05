@@ -7,14 +7,15 @@
 #
 # Then open http://localhost:8000/ and sign in as `admin` with LEKTO_ADMIN_PASSWORD. The port is
 # open on this machine only, over plain HTTP; for others put a proxy in front (compose.caddy.yml,
-# compose.traefik.yml or compose.nginx.yml). Operation, backup and updates: deploy/README.md.
+# compose.traefik.yml or compose.nginx.yml). Everything else: https://docs.lekto.dev/
 name: lekto
 
 services:
   lekto:
     image: ghcr.io/lektohq/lekto:latest
     restart: unless-stopped
-    # The worker gets 30 s to finish its jobs, s6 waits up to 40 s: see deploy/README.md.
+    # The worker gets 30 s to finish its jobs, s6 waits up to 40 s:
+    # https://docs.lekto.dev/run/container/#stopping
     stop_grace_period: 60s
     ports:
       - 127.0.0.1:${HTTP_PORT:-8000}:8000

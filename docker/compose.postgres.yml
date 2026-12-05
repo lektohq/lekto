@@ -14,7 +14,8 @@ name: lekto
 x-lekto: &lekto
   image: ghcr.io/lektohq/lekto:latest
   restart: unless-stopped
-  # The worker gets 30 s to finish its jobs, s6 waits up to 40 s: see deploy/README.md.
+  # The worker gets 30 s to finish its jobs, s6 waits up to 40 s:
+  # https://docs.lekto.dev/run/container/#stopping
   stop_grace_period: 60s
   extra_hosts:
     # Reaches an Ollama on the host on Linux, too (built in on Docker Desktop and OrbStack).

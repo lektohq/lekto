@@ -13,7 +13,7 @@
 > [!WARNING]
 > Lekto is in beta. Breaking changes can come with any release: in the REST API, the
 > configuration, the database and the stored data. Read the release notes before you update, and
-> keep a backup ([deploy/README.md](deploy/README.md)). Use it in non-production environments
+> keep a backup ([Backup and restore](https://docs.lekto.dev/run/backup/)). Use it in non-production environments
 > only, not yet for documents you cannot afford to lose.
 
 **Lekto DMS** is a self-hosted, headless document management system. It reads every document,
@@ -53,8 +53,8 @@ docker compose up -d
 Open <http://localhost:8000/> and sign in as `admin` with `LEKTO_ADMIN_PASSWORD`. Point
 `LEKTO_LLM_BASE_URL` and `LEKTO_EMBEDDING_BASE_URL` at Ollama or another OpenAI-compatible
 endpoint (or add `compose.ollama.yml`); without one, documents wait yellow for a person and the
-search works with words only. More setups (Postgres, S3, more workers, Caddy, Traefik, nginx):
-[docker/](docker/), operation and backup: [deploy/README.md](deploy/README.md).
+search works with words only. More setups (Postgres, S3, more workers, Caddy, Traefik, nginx), operation, backup and the
+migration from Paperless-ngx: [docs.lekto.dev](https://docs.lekto.dev/).
 
 Development in the devcontainer: [.devcontainer/README.md](.devcontainer/README.md) and
 [CLAUDE.md](CLAUDE.md).
@@ -80,12 +80,12 @@ release.
 
 | Document | Content |
 | --- | --- |
-| [docs/configuration.md](docs/configuration.md) | Every `LEKTO_` variable: default, values, meaning |
-| [docs/templates.md](docs/templates.md) | Templates for titles, rules and webhook bodies |
-| [docs/shortcut.md](docs/shortcut.md) | The shortcut that sends shared files from iPhone, iPad and Mac |
-| [docs/api-tokens.md](docs/api-tokens.md) | API tokens: presets, the rights of each area, admin rights |
+| [docs/reference/configuration.md](docs/reference/configuration.md) | Every `LEKTO_` variable: default, values, meaning |
+| [docs/reference/templates.md](docs/reference/templates.md) | Templates for titles, rules and webhook bodies |
+| [docs/use/shortcut.md](docs/use/shortcut.md) | The shortcut that sends shared files from iPhone, iPad and Mac |
+| [docs/connect/api-tokens.md](docs/connect/api-tokens.md) | API tokens: presets, the rights of each area, admin rights |
 | [backend/README.md](backend/README.md) | Architecture, the REST API, processing, rules, search, webhooks, mail, MCP |
-| [deploy/README.md](deploy/README.md) | The image: roles, volumes, health, reverse proxy, backup, updating |
+| [deploy/README.md](deploy/README.md) | How the image is built, what runs in it, how a release publishes it |
 | [docker/](docker/) | Compose examples with the published images |
 | [web/README.md](web/README.md) | The web UI; its design system in [web/DESIGN.md](web/DESIGN.md) |
 | [examples/](examples/) | Synthetic example documents, an MCP evaluation, a model-call consumer |
