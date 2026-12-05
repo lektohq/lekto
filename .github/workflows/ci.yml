@@ -52,6 +52,7 @@ jobs:
       e2e: ${{ steps.diff.outputs.e2e }}
       migration: ${{ steps.diff.outputs.migration }}
       release: ${{ steps.diff.outputs.release }}
+      examples: ${{ steps.diff.outputs.examples }}
       yaml: ${{ steps.diff.outputs.yaml }}
       docs: ${{ steps.diff.outputs.docs }}
     steps:
@@ -95,6 +96,8 @@ jobs:
           # the devcontainer's scripts the tests run (test_siblings, test_uv_wrapper) and the files
           # that name the repositories beside Lekto as siblings.sh does (test_siblings).
           release="^docker/|^\.github/(scripts|workflows)/|(^|/)Dockerfile$|^renovate\.json$|^web/pnpm-workspace\.yaml$|^\.devcontainer/(siblings\.sh|uv|compose\.yml)$|^lekto\.code-workspace$|^\.claude/settings\.json$"
+          # The examples with their tests.
+          examples="^examples/|^\.github/workflows/ci\.yml$"
           # The YAML files, yamllint's config and what tells it which files are ours.
           yaml='\.ya?ml$|^\.yamllint$|(^|/)\.gitignore$|^backend/(pyproject\.toml|uv\.lock)$'
           # The documentation site: the pages, its setup, Zensical in the backend's dev group.
@@ -122,6 +125,7 @@ jobs:
             matches "$e2e" && echo "e2e=true" >> "$GITHUB_OUTPUT"
             matches "$migration" && echo "migration=true" >> "$GITHUB_OUTPUT"
             matches "$release" && echo "release=true" >> "$GITHUB_OUTPUT"
+            matches "$examples" && echo "examples=true" >> "$GITHUB_OUTPUT"
             matches "$yaml" && echo "yaml=true" >> "$GITHUB_OUTPUT"
             matches "$docs" && echo "docs=true" >> "$GITHUB_OUTPUT"
             if [ "$DRAFT" != true ]; then
@@ -268,6 +272,27 @@ jobs:
           docker run --rm -v "$PWD:/repo" -w /repo
           rhysd/actionlint:1.7.7@sha256:887a259a5a534f3c4f36cb02dca341673c6089431057242cdc931e9f133147e9
           -color
+
+  # The examples' own tests (pull requests only): those of every folder below examples/ that
+  # has some (`test_*.py`), as its README runs them. They need the standard library alone.
+  examples:
+    needs: changes
+    if: needs.changes.outputs.examples == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Tests
+        run: |
+          folders=$(find examples -name 'test_*.py' -printf '%h\n' | sort -u)
+          # No folder with tests means the search is wrong, not that there is nothing to run.
+          test -n "$folders"
+          for folder in $folders; do
+            echo "$folder"
+            python3 -m unittest discover -s "$folder"
+          done
 
   # yamllint over the repository's YAML files (`.yamllint`), from the backend's dev group only.
   yaml:
@@ -639,7 +664,18 @@ jobs:
   passed:
     name: CI passed
     needs:
-      [changes, backend, migration, release, yaml, docs, web, e2e, integration, devcontainer, image]
+      - changes
+      - backend
+      - migration
+      - release
+      - examples
+      - yaml
+      - docs
+      - web
+      - e2e
+      - integration
+      - devcontainer
+      - image
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
