@@ -18,28 +18,28 @@ take and what they do.
 
 ## How the variables are read
 
-- **Checked at start.** Invalid or contradictory values stop the start with a message that names
+- Invalid or contradictory values stop the start with a message that names
   every variable concerned. `lekto check` (in the image: `lekto-run lekto check`) prints the
   effective configuration, secrets masked. A `LEKTO_` variable that matches no setting is logged
   as a warning (usually a typo); a variable that was renamed or split is an error that names
   the new ones (`LEKTO_CLASSIFIER_THRESHOLD` became one per field).
-- **Secrets** (*secret* below) can also come from a file: `LEKTO_<NAME>_FILE=/run/secrets/…`
+- A secret (*secret* below) can also come from a file: `LEKTO_<NAME>_FILE=/run/secrets/…`
   (Docker secrets). The file's content, without one trailing newline, is the value. Setting both
   `LEKTO_<NAME>` and `LEKTO_<NAME>_FILE` is an error. In the image the files must be readable by
   `PUID`:`PGID`.
-- **Blank is unset.** Surrounding whitespace is removed, a blank value counts as not set, and
+- Surrounding whitespace is removed, a blank value counts as not set, and
   choices ignore case (`LEKTO_DB_TYPE=Postgres` works).
-- **Variables of the other variant** (`LEKTO_DB_HOST` with `LEKTO_DB_TYPE=sqlite`) are not
+- Variables of the other variant (`LEKTO_DB_HOST` with `LEKTO_DB_TYPE=sqlite`) are not
   required, but must still be well-formed if set.
-- **From a file on the command line.** `lekto --env-file FILE …` takes the `LEKTO_` variables of
+- `lekto --env-file FILE …` takes the `LEKTO_` variables of
   a file of `KEY=value` lines in place of the environment's (the development instance in the
   devcontainer uses it, see [.devcontainer/README.md](https://github.com/lektohq/lekto/blob/main/.devcontainer/README.md)).
 
-**Role** says which service reads a variable: `API`, `Worker` or `both`. A container with
+The column Role says which service reads a variable: `API`, `Worker` or `both`. A container with
 `LEKTO_ROLE=all` (the default) needs them all; separate API and worker containers need only
 theirs, the connection and storage settings in both.
 
-**Values** names what a variable takes:
+The column Values names what a variable takes:
 
 | Values | Means |
 | --- | --- |

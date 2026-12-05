@@ -1,0 +1,114 @@
+"""The documentation in `docs/` against what it names: bold text is a label of the web UI, every
+link to a page finds one, every redirect leads to one
+(`.knowledge/process/one-home-per-knowledge.md`)."""
+
+import json
+import re
+import subprocess
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+DOCS = ROOT / "docs"
+PAGES = sorted(DOCS.rglob("*.md"))
+MESSAGES = ROOT / "web" / "messages" / "en.json"
+REDIRECTS = ROOT / "docs-site" / "_redirects"
+SITE = "https://docs.lekto.dev/"
+# Between the steps of a path in the web UI, as the pages write it (System, then Classifier).
+STEP = " \N{SINGLE RIGHT-POINTING ANGLE QUOTATION MARK} "
+
+FENCE = re.compile(r"^(```|~~~).*?^\1", re.MULTILINE | re.DOTALL)
+CODE = re.compile(r"`[^`\n]*`")
+BOLD = re.compile(r"\*\*(.+?)\*\*")
+# A page named as a path of the repository (`docs/use/shortcut.md`, `../docs/...`), not inside
+# another word (`mydocs/`).
+PAGE_PATH = re.compile(r"(?<![\w-])docs/([\w/-]+\.md)")
+SITE_URL = re.compile(re.escape(SITE) + r"([\w/-]*)")
+# Released APIs keep the links they had.
+HISTORY = ("web/api-history/",)
+
+
+def _prose(text: str) -> str:
+    """A page without its code: what a reader reads as text."""
+    return CODE.sub("", FENCE.sub("", text))
+
+
+def _labels() -> set[str]:
+    return {value for value in json.loads(MESSAGES.read_text()).values() if isinstance(value, str)}
+
+
+def _page_of(address: str) -> Path | None:
+    """The page an address of the site serves (`reference/templates/`), if there is one."""
+    path = address.strip("/")
+    for candidate in (DOCS / f"{path}.md", DOCS / path / "index.md"):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _redirects() -> dict[str, str]:
+    moved = {}
+    for line in REDIRECTS.read_text().splitlines():
+        if line.strip() and not line.startswith("#"):
+            source, target, status = line.split()
+            assert status == "301", line
+            moved[source] = target
+    return moved
+
+
+def _tracked() -> list[Path]:
+    """The text files the repository tracks, the history of the API left out."""
+    listed = subprocess.run(
+        ["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, check=True
+    ).stdout.decode()
+    files = []
+    for name in listed.split("\0"):
+        path = ROOT / name
+        if name and not name.startswith(HISTORY) and path.is_file():
+            files.append(path)
+    return files
+
+
+def test_bold_is_a_label_of_the_web_ui() -> None:
+    """Bold stands for what the web UI shows, as `web/messages/en.json` writes it, alone or as a
+    path of them (`STEP`); another program's labels stand in quotes, a lead-in is a
+    heading. A label renamed in the web UI fails here until the page follows."""
+    labels = _labels()
+    wrong = [
+        f"{page.relative_to(ROOT)}: **{text}**"
+        for page in PAGES
+        for text in BOLD.findall(_prose(page.read_text()))
+        if not all(part in labels for part in text.split(STEP))
+    ]
+    assert not wrong, "bold names no label of web/messages/en.json:\n" + "\n".join(wrong)
+
+
+def test_every_link_to_a_page_finds_one() -> None:
+    """A page named as `docs/….md` or linked on docs.lekto.dev, anywhere in the repository,
+    exists (or its old address redirects): a page that moves fails here until its links follow."""
+    moved = _redirects()
+    dead = []
+    for path in _tracked():
+        try:
+            text = path.read_text()
+        except UnicodeDecodeError:
+            continue
+        name = path.relative_to(ROOT)
+        dead += [
+            f"{name}: docs/{page}"
+            for page in PAGE_PATH.findall(text)
+            if not (DOCS / page).is_file()
+        ]
+        dead += [
+            f"{name}: {SITE}{address}"
+            for address in SITE_URL.findall(text)
+            if _page_of(address) is None and f"/{address}" not in moved
+        ]
+    assert not dead, "links to no page:\n" + "\n".join(sorted(set(dead)))
+
+
+def test_every_redirect_leads_to_a_page_and_hides_none() -> None:
+    moved = _redirects()
+    assert moved
+    for source, target in moved.items():
+        assert _page_of(target) is not None, f"{source} leads to {target}, which is no page"
+        assert _page_of(source) is None, f"{source} is a page, the redirect would hide it"
