@@ -450,8 +450,10 @@ members of the space it left keep their state, moving is no seeing.
 
 ## Tags
 
-A tag has a scope (`TagScope`, fixed when it is made): `document` (a tag of documents, as before
-0.3), `contact` (a contact group, "insurer"), `document_type` (a type group, "invoice" over
+What users see of it: [docs/use/master-data.md](../docs/use/master-data.md).
+
+A tag has a scope (`TagScope`, fixed when it is made): `document` (a tag of documents),
+`contact` (a contact group, "insurer"), `document_type` (a type group, "invoice" over
 "medical bill") or `topic` (what a document is about with its contact, see Topics). Names are
 unique per scope: a contact group may be named like a document tag.
 Tags nest under a tag of the same scope (`parent_id`), at most five levels, without cycles
@@ -491,6 +493,8 @@ Tags nest under a tag of the same scope (`parent_id`), at most five levels, with
   may enable a topic and one below it.
 
 ## Topics
+
+What users see of it: [docs/use/master-data.md](../docs/use/master-data.md#topics).
 
 A topic is a tag of scope `topic` (a global catalogue, nested like the other tags): what a
 document is about with its contact, "Arbeit" or "Versicherung › Krankenversicherung" at an
@@ -665,7 +669,8 @@ and the space, the fields node reads the fields of the decided type and the titl
   and the kept facts the identifiers do not show (`decided`: for admins all, a found tax ID as
   well; for others those a person decided, none of a person's); each fact names its `state`. The API document names each kind's role
   until a source tells (`x-fact-roles`).
-- **Relations between documents** (`domain/relations.py`,
+- **Relations between documents** (what users see of them:
+  [docs/use/relations.md](../docs/use/relations.md); `domain/relations.py`,
   `services/relations.py`, `GET`/`POST /documents/{id}/relations`,
   `DELETE /documents/{id}/relations/{other_id}`; `.knowledge/decisions/2026-10-25-relations.md`): a document refers to
   another ("bezieht sich auf": the correction to the original, the reminder to the invoice, the
@@ -685,7 +690,7 @@ and the space, the fields node reads the fields of the decided type and the titl
   assistant reads text from outside, an instruction there could relate documents unnoticed).
   Revision 0048 adds the table `document_relations`. An admin marks a document type as a
   relation target (`relation_target` at `/document-types`, revision 0049; the switch
-  "Bezugsziel" in its dialog): a contract or customer number a document shares connects it only
+  "Relation target" in its dialog): a contract or customer number a document shares connects it only
   with documents of such a type (a contract, a policy); without it, such a number connects no
   documents, as it would connect every invoice with every other.
 - **Recognising relations** (`services/relating.py`, node `relate` between
@@ -727,7 +732,7 @@ and the space, the fields node reads the fields of the decided type and the titl
   series has ended after two missed dates, today as it is in `tz`. Derived on each call over the
   documents the caller reads (`all_users`: an admin's, every user's), nothing stored, no events;
   MCP lists the ended ones only with `include_ended`. The web UI shows
-  them under "Erwartet": overdue, next 30 days, later, ended.
+  them on the overview under "Expected": overdue, next 30 days, later, ended.
 - **The stream** (`services/stream.py`, `GET /documents/stream`;
   `.knowledge/decisions/2026-10-25-relations.md` decisions 13–17): the documents the filters of `GET /documents` find, in
   lanes: a series with the relation target its documents refer to at its start (the contract;
@@ -1005,6 +1010,8 @@ tells). Migrated documents get no verdicts: their changes are mostly the migrati
 
 ## Rules
 
+What users see of it: [docs/use/rules.md](../docs/use/rules.md).
+
 Rules are data, not code (`core/domain/rules.py`, `rules_json.py`, `rule_conditions.py`,
 `rule_planner.py`, `core/services/rules`). A rule has a name, a priority (0 to 1000, default
 100, higher first), triggers, a tree of conditions and actions. Changing its content makes a new
@@ -1080,8 +1087,8 @@ where it is and edits where it goes (global: admins); every version names its sp
   | `text` | `contains` (normalised like the classification checks), `matches` (regular expression) |
   | `document_date` | `is`, `gt`, `lt`, `present`, `missing` |
   | `field` (with `field_id`) | by data type: text and link `is`, `in`, `contains`, `matches`; number, amount, date `is`, `gt`, `lt`; yes/no `is`; choice `is`, `in`; period `is`, `overlaps` (shares a day with a period), `gt` (starts after a date), `lt` (ends before a date); all `present`, `missing` |
-  | `fact` (with `fact_kind`, `fact_role` or any role; issue #145) | `present`, `missing`, `is`, `in` (the values as written, kept and compared normalised), `matches` (against each value as the text writes it, `^` and `$` at its ends); facts a person rejected do not count, and a fact condition is never unknown |
-  | `relation` (issue #145) | `present` (refers to any document), `missing` (to none), `is`, `in` (to a document of one of the types); the set relations it refers by (the newer of the pair), not suggestions; never unknown |
+  | `fact` (with `fact_kind`, `fact_role` or any role) | `present`, `missing`, `is`, `in` (the values as written, kept and compared normalised), `matches` (against each value as the text writes it, `^` and `$` at its ends); facts a person rejected do not count, and a fact condition is never unknown |
+  | `relation` | `present` (refers to any document), `missing` (to none), `is`, `in` (to a document of one of the types); the set relations it refers by (the newer of the pair), not suggestions; never unknown |
   | `mail_mailbox`, `mail_sender`, `mail_recipient` (To or Cc), `mail_to`, `mail_cc`, `mail_subject`, `mail_importance`, `mail_keyword`, `mail_flag` (see Mail) | the mail a document came with; for a document no mail brought every one fails (but `mail_mailbox` `missing`): the mailbox `is`, `in`, `present`, `missing`; the texts `contains`, `is`, `starts_with`, `ends_with` (an address or a name, regardless of case); the importance `is` (`high`, `normal`, `low`); a keyword `contains`, `present`, `missing`; the flag `present`, `missing`, `is` (a colour as Apple Mail shows it) |
 
   `matches` takes `case_sensitive` (default false). Patterns run with the `regex` package
@@ -1099,7 +1106,7 @@ where it is and edits where it goes (global: admins); every version names its sp
   enable the topic. `add_tags` and `remove_tags` take document tags (also those set by hand);
   a tag above one the document keeps or gets is not added, a parent gives way to a child
   added. Saving a rule checks the scope of every tag it names (`422`).
-- **Steps** (Tobi, 25.10.2026, `.knowledge/decisions/2026-10-25-webhooks-and-tasks.md`). The actions are an ordered,
+- **Steps** (`.knowledge/decisions/2026-10-25-webhooks-and-tasks.md`). The actions are an ordered,
   linear sequence of at most 20 steps, which may also ask a webhook and check:
   - `ask_webhook` (`name`, `webhook_id`, `timeout_seconds`, default 300, 30 to 86,400;
     `missing`, default `red`): a task through a webhook of whoever saves the rule
@@ -1149,7 +1156,7 @@ where it is and edits where it goes (global: admins); every version names its sp
   document the caller may read, and gives that document's values as a template writes them
   (`values`, for the template editor's list); with `field_id` it reads the result as that
   field (`read`, `unreadable`), without a document too if the template uses no value.
-- **Setting a field** (`set_field`, issue #145). Text is a template for every field type; what
+- **Setting a field** (`set_field`). Text is a template for every field type; what
   it renders is read as the type has it (`fields.read_written`): first the forms templates write
   (`1234.5`, `2026-03-14`, `2026-Q3`, `true`, an amount with or without a currency code), else
   as a person writes it (`2.111,68 €`, `14. März 2026`, `KW 38/2026`, `ja`), an ambiguous
@@ -1218,6 +1225,8 @@ where it is and edits where it goes (global: admins); every version names its sp
 
 ## Search
 
+What users see of it: [docs/use/search.md](../docs/use/search.md).
+
 Hybrid search in Meilisearch: full text and meaning (vectors) in one query. Without
 `LEKTO_MEILISEARCH_URL` there is no search; without `LEKTO_EMBEDDING_BASE_URL` it works on words
 only. `POST /api/v1/documents/search` takes the words in its body (`{"q": …}`: words never stand
@@ -1259,7 +1268,7 @@ evaluate-search` measures it ("The floor of the meaning": for Qwen3-Embedding 4B
   of contact and type with theirs (`contact_group_ids`, `document_type_group_ids` filterable,
   their names searchable); layout 5 the topic with its ancestors (`topic_ids` filterable,
   `topics` searchable, the topic's path in the header of the first section's embedding); layout
-  7 the facts (issue #145 PR 7): `facts` filterable, a token per fact not rejected by its kind,
+  7 the facts: `facts` filterable, a token per fact not rejected by its kind,
   value and role and by each part of them (`kind|value|role`, `*` for any:
   `document_facts.fact_tokens`), and `fact_values` searchable, the values normalised (a search
   for `R20260815` finds "R-2026-0815"; a person's numbers are no words of the search). The
@@ -1337,6 +1346,8 @@ a temporary Meilisearch index and runs the queries of `evaluation/search/queries
 [evaluation/README.md](evaluation/README.md).
 
 ## Icons, colours and logos
+
+What users see of it: [docs/use/master-data.md](../docs/use/master-data.md#logos).
 
 - **Icons.** Tags of every scope and document types carry the name of a Lucide icon
   (`heart-pulse`: lower-case letters and digits in words joined by hyphens, at most 64
@@ -1610,6 +1621,8 @@ decide what a mail brings in and for whom. What users see and set:
 
 ## Notifications
 
+What users see of it: [docs/use/notifications.md](../docs/use/notifications.md).
+
 Web push (RFC 8030) to the devices a person switched notifications on for: the installed app on
 iPhone and iPad (iOS 16.4 and later), browsers elsewhere. Configured with
 `LEKTO_PUSH_VAPID_PRIVATE_KEY` and `LEKTO_PUSH_SUBJECT` (`docs/reference/configuration.md`); without them
@@ -1625,7 +1638,7 @@ iPhone and iPad (iOS 16.4 and later), browsers elsewhere. Configured with
   `aes128gcm`), the request signed with Lekto's key (VAPID, RFC 8292). A push service that no
   longer knows the device (404, 410) or 20 failures in a row make Lekto forget it.
 - **When** (`services.push`, job `push.send`, 60 s of quiet after what caused it, one per person
-  and kind; Tobi, 06.11.2026): a document comes to wait in the person's inbox (yellow or red;
+  and kind): a document comes to wait in the person's inbox (yellow or red;
   the editors of its space, `waiting`: how many wait, how many are new, up to three titles, the
   document itself if it is one, the inbox's count as the badge), one of their webhooks is
   switched off (`webhook_disabled`, to its owner), and for admins a mailbox starts failing to
