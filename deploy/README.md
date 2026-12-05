@@ -23,6 +23,10 @@ docker build --target runtime -t lekto:local .     # in the repository root
 deploy/test-image.sh lekto:local                   # a few minutes: starts, migrates, health, user, web UI, roles, stop
 ```
 
+The `Dockerfile` has the stages `base`, `deps`, `app`, `s6`, `web` (the UI build), `dev` (the
+devcontainer) and `runtime` (the production image); `migration/Dockerfile` builds
+`lekto-migration`.
+
 Each release publishes the image on ghcr.io (`.github/workflows/release.yml`), for `amd64` and
 `arm64`, together with the migration client:
 
@@ -53,6 +57,23 @@ and a release in a fork send nothing. The job needs two secrets: `HOMELAB_DISPAT
 homelab repository as `owner/name`, and `HOMELAB_DISPATCH_TOKEN` (fine-grained, only that
 repository, Actions: Read and write and nothing else; not Contents: write, which would let it push
 code there); a failed call does not mark the release red.
+
+The repository carries the version `0.0.0.dev0`; a release's build takes its version from the
+tag. `.github/workflows/site.yml` asks lekto.dev to rebuild (`repository_dispatch`
+`lekto-release`, organization secret `LEKTO_DEV_DISPATCH_TOKEN`), and `.github/workflows/docs.yml`
+deploys the documentation of the release ([docs-site/README.md](../docs-site/README.md)).
+
+A release whose API changed since the previous one (`API_VERSION`) needs the pylekto of that API
+first, so that `lekto-migration` brings the client of its own API: release pylekto from the
+`openapi.json` of `main` with the version of the release draft, raise `pylekto==` in `migration/`
+and in the backend's dev group, then publish Lekto. `release.yml` warns when the pylekto of
+`migration/uv.lock` speaks another API (`.github/scripts/pylekto_api.py`).
+
+The scripts in `.github/scripts` have their tests beside them
+(`python3 -m unittest discover -s .github/scripts`). Two of the tests fail on a tag alone: every
+action in a workflow is pinned to its commit with the version in a comment
+(`uses: actions/checkout@<sha> # v6.1.0`), and the base images of both Dockerfiles stand with tag
+and digest (`python:3.15.2-slim-trixie@sha256:…`); Renovate updates both.
 
 ## Start an example stack
 
