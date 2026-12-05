@@ -154,7 +154,7 @@ class Target:
         return TAG_SCOPES.get(self.to)
 
 
-# The codes Lekto gives the default reasons of `review: true` (issue #83), by section; Lekto
+# The codes Lekto gives the default reasons of `review: true`, by section; Lekto
 # translates them, a reason the plan writes stays as written.
 REVIEW_CODES: Mapping[str, str] = {
     "users": "paperless_user_review",
