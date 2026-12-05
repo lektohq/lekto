@@ -39,7 +39,7 @@ or the given tag or `main` (nothing else, so no other branch runs with the Cloud
 - **Nothing from other hosts but the GitHub API.** `font = false` keeps Google Fonts out, Geist
   comes from `theme/assets/fonts` (OFL, `Geist-OFL.txt`) and is preloaded, so the text does not
   switch fonts after the first paint. The repository beside the search (`repo_url`) shows its
-  release, stars and forks: the visitor's browser asks `api.github.com` for them (Tobi's choice).
+  release, stars and forks: the visitor's browser asks `api.github.com` for them.
   The CSP allows the site itself, that host for requests only, and the inline scripts Zensical
   writes by their hash; inline styles are allowed, as on lekto.dev.
 - **Cache.** The fonts and the theme's hashed scripts and stylesheets are kept for a year; a
