@@ -5,17 +5,21 @@ node asks again without (Tobi, 04.12.2026,
 `.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`)."""
 
 import json
+import logging
+
+import pytest
 
 from lekto.adapters.outbound.memory import FakeLanguageModel, FakePageRenderer
+from lekto.adapters.outbound.memory.language_model import NO_IMAGES
 from lekto.adapters.outbound.memory.processing import FAKE_JPEG, FAKE_WEBP
 from lekto.core.domain.documents import Document
-from lekto.core.domain.errors import ImagesRefusedError
 from lekto.core.domain.exchanges import SentImage, exchanges_from_json
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.ports.llm import StructuredRequest
 from lekto.core.ports.pages import PAGE_MEDIA_TYPE
+from lekto.core.services.classification import nodes
 from lekto.core.services.classification.nodes import IMAGES, IMAGES_REFUSED, FieldsNode
 from lekto.core.services.classification.prompts import (
     FACTS_SCHEMA,
@@ -37,7 +41,6 @@ from tests.unit.services.classification_support import (
 )
 from tests.unit.services.support import World
 
-REFUSAL = "HTTP 400: image_url is only supported by certain models"
 # An A4 page of 1200 x 1697 pixels at no more than 1.15 megapixels.
 SCALED = {"width": 901, "height": 1275}
 
@@ -70,11 +73,9 @@ def refusing(answer: JsonObject) -> FakeLanguageModel:
     """A model that takes no images; it answers without them."""
 
     def respond(request: StructuredRequest) -> JsonObject | str:
-        if request.images:
-            raise ImagesRefusedError(REFUSAL)
         return {"facts": []} if request.schema_name == FACTS_SCHEMA else answer
 
-    return FakeLanguageModel(respond)
+    return FakeLanguageModel(respond, takes_images=False)
 
 
 async def test_without_page_images_the_requests_stay_as_they_were(world: World) -> None:
@@ -128,21 +129,47 @@ async def test_no_more_pages_than_the_document_has_nor_those_not_rendered(world:
     assert [(request.system, request.images) for request in fake.requests] == [(SYSTEM, ())] * 2
 
 
+async def test_a_page_image_that_cannot_be_read_ends_them(
+    world: World, caplog: pytest.LogCaptureFixture
+) -> None:
+    await seed(world)
+    document = await with_pages(world, await document_with(world), count=3, stored=3)
+    await world.object_store.put(
+        page_key(document.id, 2), b"no image", content_type=PAGE_MEDIA_TYPE
+    )
+    fake = model(proposal())
+    with caplog.at_level(logging.WARNING, logger=nodes.__name__):
+        result = await signal(world, fake, images=3).run(document)
+    # The requests go with the page before it, not with the one after: the first pages.
+    assert result.outcome is Outcome.OK
+    assert [[image.page for image in request.images] for request in fake.requests] == [[1]] * 2
+    assert result.input[IMAGES] == {"prompt": IMAGES_PROMPT, "pages": [{"page": 1, **SCALED}]}
+    (warning,) = caplog.records
+    assert warning.getMessage().startswith("the image of page 2 does not go to the model: ")
+    assert warning.__dict__["document_id"] == str(document.id)
+
+
 async def test_where_the_endpoint_refuses_the_images_the_node_asks_without(
-    world: World,
+    world: World, caplog: pytest.LogCaptureFixture
 ) -> None:
     await seed(world)
     document = await with_pages(world, await document_with(world), count=2, stored=2)
     fake = refusing(proposal())
-    result = await signal(world, fake, images=2).run(document)
+    with caplog.at_level(logging.WARNING, logger=nodes.__name__):
+        result = await signal(world, fake, images=2).run(document)
     assert result.outcome is Outcome.OK
+    # Once for the node, and with the document: an endpoint that takes no images says so for
+    # every document.
+    (warning,) = caplog.records
+    assert warning.getMessage() == f"the endpoint refused the page images: {NO_IMAGES}"
+    assert warning.__dict__["document_id"] == str(document.id)
     refused, propose, facts = fake.requests
     assert len(refused.images) == 2
     # The same request without them, and the facts without trying them again.
     assert (propose.system, propose.images, propose.task) == (SYSTEM, (), refused.task)
     assert (facts.system, facts.images, facts.schema_name) == (SYSTEM, (), FACTS_SCHEMA)
-    assert result.reasons == (because(ReasonCode.PAGE_IMAGES_REFUSED, detail=REFUSAL),)
-    assert result.output[IMAGES_REFUSED] == REFUSAL
+    assert result.reasons == (because(ReasonCode.PAGE_IMAGES_REFUSED, detail=NO_IMAGES),)
+    assert result.output[IMAGES_REFUSED] == NO_IMAGES
     stored = await world.object_store.get(exchanges_key(document.id, Node.SIGNAL_LLM))
     (run,) = exchanges_from_json(json.loads(stored))
     assert [call.images for call in run.calls] == [(), ()]
@@ -173,4 +200,4 @@ async def test_the_fields_node_sends_them_too(world: World) -> None:
     assert isinstance(result, MetadataResult)
     assert [len(request.images) for request in fake.requests] == [1, 0]
     told: NodeResult = result.result
-    assert because(ReasonCode.PAGE_IMAGES_REFUSED, detail=REFUSAL) in told.reasons
+    assert because(ReasonCode.PAGE_IMAGES_REFUSED, detail=NO_IMAGES) in told.reasons

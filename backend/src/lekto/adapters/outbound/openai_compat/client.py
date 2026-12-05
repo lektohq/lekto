@@ -17,14 +17,22 @@ base URL includes the version path; `/chat/completions` and `/embeddings` are ap
   model", llama.cpp "image input is not supported" (load an `mmproj`), Ollama "does not support
   images", "missing data required for image input" or "model does not support multimodal
   requests" (seen through LiteLLM, which passes the provider's words on in a 400). It raises
-  ImagesRefusedError, so that the core asks again without them. No cache marks: a proxy sets
-  them (LiteLLM's `cache_control_injection_points` by role or index), Ollama and Groq cache a
-  shared beginning themselves.
+  ImagesRefusedError, so that the core asks again without them. Only these words count: any
+  other error stays the endpoint's, also one that names a model with "vision" in its name (a
+  provider with words of its own gets them here).
+- A request with images that the endpoint, or a proxy before it, finds too large (HTTP 413)
+  counts as refused in the same way (Tobi, 04.12.2026): the images made it large (nginx takes
+  1 MB unless set otherwise), and every document would fail on it. Without images a 413 is
+  the endpoint's error like any other.
+- No cache marks: a proxy sets them (LiteLLM's `cache_control_injection_points` by role or
+  index), Ollama and Groq cache a shared beginning themselves.
 - Structured output: `response_format` `json_schema` (strict) by default; `json_object` for
   providers that only promise JSON, with the schema as a message after the task (the answer
   must have its form; some providers put a `json_schema` before the system prompt, so a schema
   that differs from call to call shares no beginning). The answer is not checked here (see the
   port).
+- The body of a chat request is made in a thread: the base64 of its page images and its JSON
+  are megabytes with ten of them, and a node sends them with each of its calls.
 - No retries of its own: failures raise, and the pipeline's retry policy repeats the node.
 - Neither the API key nor document content is logged; errors carry the HTTP status and a short
   excerpt of the provider's message.
@@ -61,10 +69,24 @@ SCHEMA_MESSAGE = "The answer is one JSON object with this JSON Schema:\n"
 """Before the schema, in a message of its own, where the endpoint only promises JSON."""
 
 _REFUSES_IMAGES = re.compile(
-    r"^HTTP [45]\d\d: .*(image|vision|multimodal|multi-modal|mmproj|must be a string)",
+    r"^HTTP [45]\d\d: .*(?:"
+    r"image_url is only supported"  # OpenAI
+    r"|messages\.1\.content\W+value must be a string"  # Groq
+    r"|is not a multimodal model"  # vLLM
+    r"|image input is not supported"  # llama.cpp
+    r"|does not support images"  # Ollama
+    r"|required for image input"  # Ollama
+    r"|does not support multimodal"  # Ollama through LiteLLM
+    r")",
     re.IGNORECASE | re.DOTALL,
 )
-"""An error answer to a request with images that names them (module docstring)."""
+"""An error answer to a request with images that refuses them, in the words of the module
+docstring. A word like "image" or "vision" alone says nothing: a rate limit or a missing model
+names the model, and that name may hold it."""
+
+_TOO_LARGE = re.compile(r"^HTTP 413\b")
+"""An error answer to a request the endpoint, or a proxy before it, finds too large: to one
+with images a refusal of them too (module docstring)."""
 
 
 class OpenAiCompatLanguageModel(LanguageModel):
@@ -102,20 +124,11 @@ class OpenAiCompatLanguageModel(LanguageModel):
         await self._client.aclose()
 
     async def complete(self, request: StructuredRequest) -> StructuredAnswer:
-        body: dict[str, Any] = {
-            "model": self._model,
-            "messages": self._messages(request),
-            "stream": False,
-            "response_format": self._response_format(request),
-        }
-        if self._temperature is not None:
-            body["temperature"] = self._temperature
-        if self._seed is not None:
-            body["seed"] = self._seed
+        body = await asyncio.to_thread(self._body, request)
         try:
             data = await self._client.post(body)
         except LanguageModelError as error:
-            if request.images and _REFUSES_IMAGES.match(str(error)):
+            if request.images and _refuses_images(str(error)):
                 raise ImagesRefusedError(str(error)) from None
             raise
         try:
@@ -130,6 +143,20 @@ class OpenAiCompatLanguageModel(LanguageModel):
             fingerprint=_optional_text(data.get("system_fingerprint")),
             usage=usage,
         )
+
+    def _body(self, request: StructuredRequest) -> bytes:
+        """The body of the chat request for `request` (blocking)."""
+        body: dict[str, Any] = {
+            "model": self._model,
+            "messages": self._messages(request),
+            "stream": False,
+            "response_format": self._response_format(request),
+        }
+        if self._temperature is not None:
+            body["temperature"] = self._temperature
+        if self._seed is not None:
+            body["seed"] = self._seed
+        return _json(body)
 
     def _messages(self, request: StructuredRequest) -> list[dict[str, Any]]:
         document: str | list[dict[str, Any]] = request.document
@@ -189,8 +216,7 @@ class OpenAiCompatEmbeddings(Embeddings):
     async def embed(self, texts: Sequence[str]) -> EmbeddingResult:
         if not texts:
             return EmbeddingResult(vectors=[], model=self._model)
-        body = {"model": self._model, "input": list(texts)}
-        data = await self._client.post(body)
+        data = await self._client.post(_json({"model": self._model, "input": list(texts)}))
         try:
             items = sorted(data["data"], key=lambda item: int(item["index"]))
             vectors = [tuple(float(value) for value in item["embedding"]) for item in items]
@@ -204,8 +230,8 @@ class OpenAiCompatEmbeddings(Embeddings):
 
 
 class _Client:
-    """POSTs JSON to one URL of an endpoint and returns the JSON object of the answer; `error`
-    for anything else."""
+    """POSTs JSON (`_json`) to one URL of an endpoint and returns the JSON object of the answer;
+    `error` for anything else."""
 
     def __init__(
         self,
@@ -219,16 +245,18 @@ class _Client:
         self._timeout = timeout
         self._error = error
         self._client = httpx2.AsyncClient(
-            transport=transport, timeout=timeout, headers=auth_headers(api_key)
+            transport=transport,
+            timeout=timeout,
+            headers={"Content-Type": "application/json"} | auth_headers(api_key),
         )
 
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    async def post(self, body: dict[str, Any]) -> dict[str, Any]:
+    async def post(self, body: bytes) -> dict[str, Any]:
         try:
             async with asyncio.timeout(self._timeout):
-                response = await self._client.post(self._url, json=body)
+                response = await self._client.post(self._url, content=body)
         except TimeoutError, httpx2.TimeoutException:
             raise self._error(f"no answer within {self._timeout:g} seconds") from None
         except httpx2.HTTPError as failure:
@@ -238,6 +266,17 @@ class _Client:
             return response_object(response)
         except ProtocolError as problem:
             raise self._error(str(problem)) from None
+
+
+def _refuses_images(error: str) -> bool:
+    """Whether an error answer to a request with images refuses them: in the endpoint's own
+    words, or as too large."""
+    return bool(_REFUSES_IMAGES.match(error) or _TOO_LARGE.match(error))
+
+
+def _json(body: dict[str, Any]) -> bytes:
+    """`body` as the JSON of a request, in the bytes the HTTP client makes of it."""
+    return json.dumps(body, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
 
 
 def _data_url(image: PageImage) -> str:

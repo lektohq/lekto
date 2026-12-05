@@ -54,6 +54,7 @@ function document(outcome: 'ok' | 'failed' = 'ok'): Document {
 
 const NO_TEXT: Reading = {
 	vision: false,
+	asked: false,
 	pages: [{ page: 1, words: 0, unsure: 0, content: 0, content_unsure: 0, poor: false }],
 	advice: 'no_text'
 };
@@ -150,7 +151,10 @@ describe('DocumentHeader', () => {
 	});
 
 	describe('reprocessing from OCR a document the model read', () => {
-		const read = { ...NO_TEXT, vision: true, advice: null };
+		// A person had asked the model for the reading.
+		const read = { ...NO_TEXT, vision: true, asked: true, advice: null };
+		// The model read by itself, as set.
+		const unasked = { ...read, asked: false };
 
 		async function openReprocess(overrides: Record<string, unknown> = {}) {
 			render(DocumentHeader, props({ document: document(), reading: read, ...overrides }));
@@ -199,6 +203,30 @@ describe('DocumentHeader', () => {
 			});
 			expect(within(dialog).getByText(setting)).toBeTruthy();
 			expect(within(dialog).queryByText(m.reprocess_vision_lost())).toBeNull();
+		});
+
+		it('follows the setting where the model read by itself, and says so', async () => {
+			const primary = { ...VISION, read: 'primary' as const };
+			const { user, dialog } = await openReprocess({ vision: primary, reading: unasked });
+			// Nobody asked for every page last time: nothing to ask again.
+			expect(within(dialog).queryByRole('checkbox')).toBeNull();
+			const setting = m.reprocess_vision_primary({
+				endpoint: 'chat.example',
+				model: 'claude-sonnet'
+			});
+			expect(within(dialog).getByText(setting)).toBeTruthy();
+			await user.click(within(dialog).getByRole('button', { name: m.reprocess_title() }));
+			await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+			const [request] = fetchMock.mock.calls[0];
+			expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/reprocess');
+			expect(await request.json()).toEqual({ from_node: 'ocr' });
+		});
+
+		it('asks where the model read by itself and no longer does', async () => {
+			// Set back to reading on request: only the person keeps the model's reading.
+			const { dialog } = await openReprocess({ reading: unasked });
+			const again = within(dialog).getByRole('checkbox', { name: m.reprocess_vision_again() });
+			expect((again as HTMLInputElement).checked).toBe(true);
 		});
 
 		it('says so for a document the model did not read too', async () => {

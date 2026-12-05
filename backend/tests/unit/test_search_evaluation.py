@@ -92,6 +92,26 @@ def test_the_queries_of_the_example_documents_name_documents_of_the_manifest() -
     assert load_queries(EXAMPLES / "search" / "queries.json", known).cases
 
 
+def test_a_query_on_a_contact_s_name_expects_every_document_of_the_contact() -> None:
+    # A new example document of a contact belongs to the query on its name, or a right hit
+    # counts as a wrong one.
+    manifest = json.loads((EXAMPLES / "manifest.json").read_text(encoding="utf-8"))
+    queries = json.loads((EXAMPLES / "search" / "queries.json").read_text(encoding="utf-8"))
+    missing: dict[str, list[str]] = {}
+    for query in queries["queries"]:
+        if query["kind"] != "field":
+            continue
+        name = query["query"].casefold()
+        of_contact = {
+            item["key"]
+            for item in manifest["documents"]
+            if name in (item["contact"] or "").casefold()
+        }
+        if not of_contact <= set(query["expected"]):
+            missing[query["query"]] = sorted(of_contact - set(query["expected"]))
+    assert missing == {}
+
+
 def test_the_queries_are_checked(tmp_path: Path) -> None:
     known = frozenset(case.name for case in load_set(SET).cases)
     assert load_queries(SET / "search" / "queries.json", known).cases

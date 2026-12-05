@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { monthPeriod, NO_FILTERS, yearPeriod } from '#lib/filters.ts';
@@ -7,6 +7,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { QUICK_PICKS } from '#lib/period-label.ts';
 import { phone } from '#lib/phone.svelte.ts';
 import { monthName, panel, section } from '#lib/testing/filter-bar.ts';
+import { tooltipOf } from '#lib/testing/tooltip.ts';
 import PeriodFacet from './PeriodFacet.svelte';
 
 afterEach(() => {
@@ -52,13 +53,7 @@ describe('the name of a year (WF-16)', () => {
 		const bar = screen.getByRole('button', { name: label });
 		expect(bar.hasAttribute('title')).toBe(false);
 		expect(bar.hasAttribute('data-tooltip-trigger')).toBe(true);
-		await user.hover(bar);
-		await waitFor(() =>
-			expect(
-				document.querySelector('[data-slot="tooltip-content"]:not([data-state="closed"])')
-					?.textContent
-			).toContain(label)
-		);
+		expect(await tooltipOf(user, bar)).toContain(label);
 	});
 });
 
@@ -470,16 +465,7 @@ describe('PeriodFacet in the filter bar', () => {
 		}
 		const september = within(months).getByRole('button', { name: monthName(8) });
 		expect(september.hasAttribute('data-tooltip-trigger')).toBe(true);
-		// The pointer moves away from where the clicks of other tests rest (one resting there
-		// opens no tooltip), then onto the month.
-		await user.pointer({ target: document.body, coords: { x: 200, y: 200 } });
-		await user.pointer({ target: september, coords: { x: 50, y: 50 } });
-		await waitFor(() =>
-			expect(
-				document.querySelector('[data-slot="tooltip-content"]:not([data-state="closed"])')
-					?.textContent
-			).toContain(september.getAttribute('aria-label'))
-		);
+		expect(await tooltipOf(user, september)).toContain(september.getAttribute('aria-label'));
 	});
 
 	it('goes back to the year from a chosen month', async () => {

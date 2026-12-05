@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, waitFor } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
+import { shownTooltip, tooltipOf } from '#lib/testing/tooltip.ts';
 import ColorPicker from './ColorPicker.svelte';
 
 describe('ColorPicker', () => {
@@ -37,6 +38,43 @@ describe('ColorPicker', () => {
 		expect(
 			screen.getByRole('radio', { name: m.color_fuchsia() }).getAttribute('aria-checked')
 		).toBe('true');
+	});
+
+	it('names a colour the arrows chose as the pointer comes, and no longer once it left', async () => {
+		const user = userEvent.setup();
+		render(ColorPicker, { id: 'color', value: 'red' });
+		const red = screen.getByRole('radio', { name: m.color_red() });
+		const orange = screen.getByRole('radio', { name: m.color_orange() });
+		await user.click(red);
+		await user.keyboard('{ArrowRight}');
+		// The arrow's focus opens no tooltip: only one that Tab brought does.
+		expect(document.activeElement).toBe(orange);
+		expect(shownTooltip()).toBeNull();
+		expect(await tooltipOf(user, orange)).toBe(m.color_orange());
+		await user.pointer({ target: document.body, coords: { x: 300, y: 300 } });
+		await waitFor(() => expect(shownTooltip()).toBeNull());
+	});
+
+	it('names the colour that Tab reaches', async () => {
+		const user = userEvent.setup();
+		render(ColorPicker, { id: 'color', value: 'red' });
+		await user.tab();
+		expect(document.activeElement).toBe(screen.getByRole('radio', { name: m.color_red() }));
+		await waitFor(() => expect(shownTooltip()).toBe(m.color_red()));
+	});
+
+	it('names the colour its tooltip stands at, not the one the pointer rests on', async () => {
+		const user = userEvent.setup();
+		render(ColorPicker, { id: 'color', value: 'red' });
+		const teal = screen.getByRole('radio', { name: m.color_teal() });
+		expect(await tooltipOf(user, teal)).toBe(m.color_teal());
+		// Tab brings the focus, and the tooltip with it, to the chosen colour ...
+		await user.tab();
+		expect(document.activeElement).toBe(screen.getByRole('radio', { name: m.color_red() }));
+		await waitFor(() => expect(shownTooltip()).toBe(m.color_red()));
+		// ... which it keeps naming while the pointer moves on within the other one.
+		await user.pointer({ target: teal, coords: { x: 55, y: 52 } });
+		expect(shownTooltip()).toBe(m.color_red());
 	});
 
 	it('takes an own colour as #rrggbb behind "More colours"', async () => {

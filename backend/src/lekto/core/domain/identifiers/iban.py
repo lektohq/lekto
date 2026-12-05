@@ -37,12 +37,6 @@ _LENGTHS = {
 }  # fmt: skip
 
 
-def iban_length(country: str) -> int | None:
-    """The length of an IBAN of `country` (two letters, any case); None for a country without
-    IBANs."""
-    return _LENGTHS.get(country.upper())
-
-
 def iban_valid(iban: str) -> bool:
     """A compact IBAN in upper case: its country's length and the ISO 13616 check sum (mod 97)."""
     if len(iban) != _LENGTHS.get(iban[:2]):
@@ -50,6 +44,34 @@ def iban_valid(iban: str) -> bool:
     rearranged = iban[4:] + iban[:4]
     digits = "".join(str(int(char, 36)) for char in rearranged)
     return int(digits) % 97 == 1
+
+
+def ibans_written(text: str) -> Iterator[tuple[tuple[int, int], str | None]]:
+    """What is written as an IBAN in `text` (lower case, whitespace collapsed): where it stands
+    and the IBAN, compact, with each O after its country as a zero if only then its check sum
+    fits; None for one whose check sum fails either way."""
+    for match in _IN_TEXT.finditer(text):
+        # The groups may run into what follows (`DE89 3704 … 3000 Sparkasse`): the IBAN is as
+        # long as its country says.
+        written = match.group()
+        compact = written.replace(" ", "")
+        length = _LENGTHS.get(compact[:2].upper())
+        if length is None or len(compact) < length:
+            continue
+        taken = compact[:length]
+        zeroed = taken[:2] + taken[2:].replace("o", "0")  # a zero read as O
+        iban = next((form for form in (taken, zeroed) if iban_valid(form.upper())), None)
+        yield (match.start(), match.start() + _end(written, length)), iban
+
+
+def _end(written: str, length: int) -> int:
+    """Where the first `length` characters of `written` that are no space end."""
+    characters = 0
+    for end, char in enumerate(written, start=1):
+        characters += char != " "
+        if characters == length:
+            return end
+    return len(written)
 
 
 class Iban(IdentifierType):
@@ -65,19 +87,9 @@ class Iban(IdentifierType):
         return value
 
     def find(self, text: str) -> Iterator[Candidate]:
-        for match in _IN_TEXT.finditer(text):
-            # The groups may run into what follows (`DE89 3704 … 3000 Sparkasse`): the IBAN is
-            # as long as its country says.
-            compact = match.group().replace(" ", "")
-            length = _LENGTHS.get(compact[:2].upper())
-            if length is None or len(compact) < length:
-                continue
-            iban = compact[:length]
-            if not iban_valid(iban.upper()):
-                iban = iban[:2] + iban[2:].replace("o", "0")  # a zero read as O
-                if not iban_valid(iban.upper()):
-                    continue
-            yield Candidate(self.kind, iban)
+        for _, iban in ibans_written(text):
+            if iban is not None:
+                yield Candidate(self.kind, iban)
 
     def written(self, value: str) -> str:
         """Each zero after the country also as the letter O, as `find` takes it: the place of

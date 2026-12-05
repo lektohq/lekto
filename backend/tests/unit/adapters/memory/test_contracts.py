@@ -213,6 +213,13 @@ def vision_ocr() -> FakeOcr:
 
 
 @pytest.fixture
+def failing_vision_ocr() -> FakeOcr:
+    ocr = FakeOcr(vision=FAKE_VISION)
+    ocr.vision_error = LanguageModelError("HTTP 503: the model is down")
+    return ocr
+
+
+@pytest.fixture
 def code_reader() -> FakeCodeReader:
     return FakeCodeReader([FAKE_GIRO_CODE])
 
@@ -358,6 +365,11 @@ def failing_language_model() -> FakeLanguageModel:
         raise LanguageModelError("unreachable")
 
     return FakeLanguageModel(fail)
+
+
+@pytest.fixture
+def imageless_language_model() -> FakeLanguageModel:
+    return FakeLanguageModel(lambda request: {"answer": "ok"}, takes_images=False)
 
 
 class TestFakeLanguageModel(LanguageModelContract):

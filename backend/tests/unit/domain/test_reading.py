@@ -8,7 +8,7 @@ import pytest
 from lekto.adapters.outbound.ocrmypdf.hocr import hocr_words
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.evidence import DocumentText
-from lekto.core.domain.json_value import JsonValue
+from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.locations import Box, Location
 from lekto.core.domain.reading import (
     READING_VERSION,
@@ -18,6 +18,7 @@ from lekto.core.domain.reading import (
     PageWords,
     ReadWord,
     Surroundings,
+    VisionRead,
     beside_leaders,
     content_words,
     gap,
@@ -80,6 +81,18 @@ def test_the_ocr_output_round_trip_and_what_an_old_entry_lacks() -> None:
     plain = OcrOutput(archive="documents/x/archive.pdf", pages=1, pdfa=False)
     assert plain.to_json() == {"archive": "documents/x/archive.pdf", "pages": 1, "pdfa": False}
     assert OcrOutput.from_json({}) == OcrOutput(archive="", pages=0, pdfa=False)
+
+
+def test_the_ocr_output_tells_a_reading_a_person_asked_for() -> None:
+    def read(vision: JsonObject | None) -> OcrOutput:
+        return OcrOutput(archive="documents/x/archive.pdf", pages=1, pdfa=True, vision=vision)
+
+    assert read({"model": "vlm", "why": "vision_read"}).asked
+    assert not read({"model": "vlm", "why": "vision_read_primary"}).asked
+    assert not read({"model": "vlm", "why": "vision_read_poor"}).asked
+    # An entry from before the model read by itself names no reason: a person had asked.
+    assert read({"model": "vlm"}).asked
+    assert not read(None).asked
 
 
 def word(text: str, confidence: int = 93, size: float | None = 0.012) -> ReadWord:
@@ -503,3 +516,13 @@ def test_with_too_few_words_besides_the_value_the_page_decides() -> None:
     flat = [ReadWord(f"Wort{n}", 93, Box(0.03 * n, 0.5, 0.02, 0.0)) for n in range(30)]
     assert surroundings(flat, [flat[3]]) is None
     assert surroundings(words[10:11], words[10:11], count=0) is None  # no other content
+
+
+def test_the_model_reads_unasked_only_as_set_in_a_run_that_may_and_with_a_model() -> None:
+    """One rule for the OCR node, which has the model read, and the pipeline, which holds the
+    job longer for it."""
+    for read in VisionRead:
+        set_so = read is not VisionRead.REQUEST
+        assert read.unasked(model=True, run=True) is set_so
+        assert not read.unasked(model=False, run=True)
+        assert not read.unasked(model=True, run=False)  # the run that migrates a document

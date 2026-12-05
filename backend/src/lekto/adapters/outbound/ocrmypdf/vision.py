@@ -2,16 +2,18 @@
 it as OCR engine (`plugin`) when a person has a document read by the model
 (`OcrmypdfEngine.make_archive`, `vision`).
 
-The image goes to the model at no more than `MAX_PIXELS`, so that the service does not scale it
-once more, and the model gives the box of each line in pixels of the image it sees: boxes in
-thousandths of the image drifted on a dense statement and on a photo, pixel boxes fit every
-line (measured on the synthetic documents of issue #53).
+The image goes to the model at the size `model_image_size` gives, so that the service does not
+scale it once more, and the model gives the box of each line in pixels of the image it sees:
+boxes in thousandths of the image drifted on a dense statement and on a photo, pixel boxes fit
+every line (measured on the synthetic documents of issue #53).
 
 The model answers in JSON (`SCHEMA`); an answer that does not fit is asked for once more. Each
-page leaves a record in the folder the configuration names (`page-<n>.json`): its words, each
-with its share of its line's box (`line_words`), sure except those the model could not read
-(`UNREADABLE`), and what was sent and received. A page the model cannot
-read leaves the reason there (`error.json`, `write_error`). The configuration comes
+page leaves a record in the folder the configuration names (`page-<n>.json`): its lines with
+their boxes, and what was sent and received. Its words follow from the lines, each with its
+share of its line's box (`line_words`), sure except those the model could not read
+(`UNREADABLE`). Where OCRmyPDF runs once more on a document (`engine`), that run takes each
+page from its record (`read_record`): the model is asked once per page. A page the model
+cannot read leaves the reason there (`error.json`, `write_error`). The configuration comes
 in the environment (`CONFIG_ENV`), since the plugin runs in OCRmyPDF's process and its workers.
 The key does not: the environment goes on to Ghostscript, Tesseract and the other programs
 OCRmyPDF starts, which parse the document. It stands in a file of the records folder that only
@@ -25,9 +27,9 @@ import contextlib
 import functools
 import io
 import json
-import math
 import os
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
@@ -43,6 +45,7 @@ from lekto.adapters.outbound.http_client.openai import (
     chat_url,
     response_object,
 )
+from lekto.adapters.outbound.imaging import at_model_size
 from lekto.core.domain.exchanges import ModelCall
 from lekto.core.domain.json_value import loads
 from lekto.core.domain.locations import Box
@@ -53,8 +56,6 @@ PROMPT = "read-1"
 CONFIG_ENV = "LEKTO_OCR_VISION"
 KEY_FILE = "key"
 """The file of the records folder that holds the key."""
-MAX_PIXELS = 1_150_000  # what Claude looks at; larger images are scaled down by the service
-MAX_EDGE = 1568
 MAX_TOKENS = 16_000  # a dense page with its boxes takes about 2,500
 UNREADABLE = "[unreadable]"
 SURE = 100
@@ -123,28 +124,45 @@ class Line:
     text: str
     box: tuple[float, float, float, float]
 
+    def to_json(self) -> dict[str, Any]:
+        return {"text": self.text, "box": list(self.box)}
+
+    @classmethod
+    def from_json(cls, data: Any) -> Line:
+        left, top, right, bottom = (float(value) for value in data["box"])
+        return cls(str(data["text"]), (left, top, right, bottom))
+
 
 @dataclass(frozen=True)
 class PageRecord:
-    """What the plugin leaves of a page: its `words` (`read_words`) and the requests with their
-    answers (two after an answer that did not fit)."""
+    """What the plugin leaves of a page: its `lines` as the model read them, their boxes in
+    pixels of the page image of `size`, and the requests with their answers (two after an
+    answer that did not fit)."""
 
     page: int
-    words: tuple[ReadWord, ...]
+    lines: tuple[Line, ...]
+    size: tuple[int, int]
     calls: tuple[ModelCall, ...]
+
+    @property
+    def words(self) -> tuple[ReadWord, ...]:
+        return read_words(self.lines, self.size)
 
     def to_json(self) -> dict[str, Any]:
         return {
             "page": self.page,
-            "words": [word.to_json() for word in self.words],
+            "lines": [line.to_json() for line in self.lines],
+            "size": list(self.size),
             "calls": [call.to_json() for call in self.calls],
         }
 
     @classmethod
     def from_json(cls, data: Any) -> PageRecord:
+        width, height = (int(value) for value in data["size"])
         return cls(
             page=int(data["page"]),
-            words=tuple(ReadWord.from_json(word) for word in data["words"]),
+            lines=tuple(Line.from_json(line) for line in data["lines"]),
+            size=(width, height),
             calls=tuple(ModelCall.from_json(call) for call in data["calls"]),
         )
 
@@ -163,7 +181,7 @@ def line_words(line: Line) -> list[tuple[str, tuple[float, float, float, float]]
     return words
 
 
-def read_words(lines: list[Line], size: tuple[int, int]) -> tuple[ReadWord, ...]:
+def read_words(lines: Sequence[Line], size: tuple[int, int]) -> tuple[ReadWord, ...]:
     """The words of a page's `lines` within an image of `size`, as Tesseract's are kept: their
     boxes on the page, the height of their line; sure (`SURE`) unless unreadable."""
     width, height = size
@@ -216,8 +234,27 @@ def configuration() -> tuple[VisionSettings, Path]:
         )
 
 
-def record_path(records: Path, page: int) -> Path:
+def _record_path(records: Path, page: int) -> Path:
     return records / f"page-{page}.json"
+
+
+def write_record(records: Path, record: PageRecord) -> None:
+    """Leave `record` in `records`, whole or not at all: a further run reads it."""
+    path = _record_path(records, record.page)
+    partial = path.with_suffix(".part")
+    partial.write_text(json.dumps(record.to_json()), encoding="utf-8")
+    partial.replace(path)
+
+
+def read_record(records: Path, page: int, size: tuple[int, int]) -> PageRecord | None:
+    """The record a run before left of page `page`, read from an image of `size`; None if
+    there is none, and the model is to be asked."""
+    try:
+        data = json.loads(_record_path(records, page).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    record = PageRecord.from_json(data)
+    return record if record.size == size else None
 
 
 def write_error(records: Path, page: int, message: str) -> None:
@@ -254,9 +291,9 @@ def read_page(
     page: int,
     *,
     transport: httpx2.BaseTransport | None = None,
-) -> tuple[list[Line], PageRecord]:
-    """The lines of the page in `image_file` (page `page`, from 1), their boxes in pixels of
-    that image, and its record. VisionError if the model cannot read it."""
+) -> PageRecord:
+    """The record of the page in `image_file` (page `page`, from 1): its lines, their boxes in
+    pixels of that image. VisionError if the model cannot read it."""
     with Image.open(image_file) as opened:
         size = opened.size
         sent = scaled(opened)
@@ -285,23 +322,17 @@ def read_page(
             errors.append(str(error))
             continue
         factor = (size[0] / sent.width, size[1] / sent.height)
-        lines = [_rescaled(line, factor, size) for line in lines]
-        return lines, PageRecord(page=page, words=read_words(lines, size), calls=tuple(calls))
+        read = tuple(_rescaled(line, factor, size) for line in lines)
+        return PageRecord(page=page, lines=read, size=size, calls=tuple(calls))
     raise VisionError(f"page {page}: the vision language model gave no usable answer: {errors[-1]}")
 
 
 def scaled(image: Image.Image) -> Image.Image:
-    """`image` at no more than `MAX_PIXELS` and `MAX_EDGE`, in a mode PNG keeps."""
-    width, height = image.size
-    factor = min(1.0, math.sqrt(MAX_PIXELS / (width * height)), MAX_EDGE / max(width, height))
+    """A copy of `image` at the size a model takes (`at_model_size`), in a mode PNG keeps."""
     if image.mode not in ("1", "L", "RGB"):
         image = image.convert("RGB")
-    if factor >= 1.0:
-        return image.copy()
-    target = (max(1, math.floor(width * factor)), max(1, math.floor(height * factor)))
-    return image.convert("L" if image.mode == "1" else image.mode).resize(
-        target, Image.Resampling.LANCZOS
-    )
+    small = at_model_size(image)
+    return image.copy() if small is image else small
 
 
 def parse_answer(content: str, size: tuple[int, int]) -> list[Line]:

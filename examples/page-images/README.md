@@ -9,14 +9,16 @@ documents per run.
 
 Standard library only; it reuses `Api` and `master_data` of `examples/mcp-eval/seed.py`.
 
-| File        | What it does                                                                                              |
-| ----------- | --------------------------------------------------------------------------------------------------------- |
-| `run.py`    | Uploads the chosen documents as a person does, waits for their processing, writes `results/<label>.json`  |
-| `report.py` | Puts the variants side by side as Markdown: hits, refused images, tokens, time                            |
+| File          | What it does                                                                                             |
+| ------------- | -------------------------------------------------------------------------------------------------------- |
+| `run.py`      | Uploads the chosen documents as a person does, waits for their processing, writes `results/<label>.json` |
+| `report.py`   | Puts the variants side by side as Markdown: hits, refused images, tokens, time                           |
+| `test_run.py` | The checks of both on made-up answers: `python -m unittest discover -s examples/page-images`             |
 
 The default choice is the four documents whose hint only a picture shows (`pictured` in the
-manifest: a sender only its logo names, a ticked box), and eleven of every quality stage:
-whether the images change what the text alone gets right, and what they cost.
+manifest: a sender only its logo names, a ticked box), and eleven across the quality stages
+(eight of the eleven: none of `printout`, `scan-office` and `scanner-ocr`): whether the images
+change what the text alone gets right, and what they cost.
 
 ## One instance per variant
 
@@ -61,10 +63,12 @@ names: the model is to read those from the picture, not pick them from the list.
 the proposal of the last `signal_llm` run (contact, type, date, and for `pictured` the sender
 or the ticked word in the title or the type), the fields as the checks read the proposal
 (`GET /documents/{id}/review`: set, or suggested where unsure) and the facts the model read; a
-contact counts without legal form and case, one name within the other. The facts call asks
-only for what the patterns do not find (an IBAN, a VAT ID), so its hits stay below the
-manifest's facts in every variant: compare the variants, not the share. The tokens and the
-time are those of the nodes that ask the model (`signal_llm`, `fields`); the wall time counts
-in steps of 5 s. `--again` checks the documents of an instance anew after a change of the
-checks, without uploading or asking the model. Remove the instances with
+contact counts without legal form and case, one name within the other, a date as `YYYY-MM-DD`
+or as the document writes it, and where the manifest names no contact, type or date, naming
+none is the hit. The facts call asks only for what the patterns do not find (an IBAN, a VAT
+ID), so its hits stay below the manifest's facts in every variant: compare the variants, not
+the share. The tokens and the time are those of the nodes that ask the model (`signal_llm`,
+`fields`); the wall time counts in steps of 5 s. `--again` checks the documents of an instance
+anew after a change of the checks, without uploading or asking the model. Remove the instances
+with
 `docker rm -f lekto-images-0 lekto-images-2 && docker volume rm lekto-images-0 lekto-images-2`.

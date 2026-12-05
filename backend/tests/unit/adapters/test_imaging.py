@@ -6,6 +6,7 @@ import pytest
 from PIL import Image
 
 from lekto.adapters.outbound.imaging import (
+    at_model_size,
     check_pixels,
     flatten_on_white,
     image_unreadable,
@@ -14,6 +15,7 @@ from lekto.adapters.outbound.imaging import (
 from lekto.core.domain.errors import UnprocessableDocumentError
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.ports.images import MAX_DOCUMENT_PIXELS
+from lekto.core.ports.llm import MODEL_IMAGE_EDGE, MODEL_IMAGE_PIXELS, model_image_size
 from tests.images import stated_png
 
 RED = (200, 0, 0)
@@ -119,3 +121,32 @@ def test_grey_of_more_than_eight_bits_keeps_its_tones(
     plain = in_plain_mode(image)
     assert plain.mode == "L"
     assert [plain.getpixel((x, 0)) for x in range(len(values))] == grey
+
+
+@pytest.mark.parametrize(
+    ("size", "sent"),
+    [
+        ((600, 849), (600, 849)),  # within both limits: as it is
+        ((1200, 1697), (901, 1275)),  # A4 at the page width: its pixels hold it
+        ((2480, 3508), (901, 1275)),  # A4 at 300 dpi
+        ((1200, 6000), (313, 1567)),  # a receipt: its long edge holds it
+        ((6000, 1200), (1567, 313)),
+        ((400, 2400), (261, 1568)),  # few pixels, but too high
+        ((1, 20_000), (1, 1568)),  # never less than a pixel
+    ],
+)
+def test_an_image_goes_to_a_model_within_its_pixels_and_its_long_edge(
+    size: tuple[int, int], sent: tuple[int, int]
+) -> None:
+    assert model_image_size(*size) == sent
+    assert sent[0] * sent[1] <= MODEL_IMAGE_PIXELS and max(sent) <= MODEL_IMAGE_EDGE
+    image = Image.new("RGB", size, "white")
+    small = at_model_size(image)
+    assert small.size == sent
+    assert (small is image) == (size == sent)  # no copy of one that fits
+
+
+def test_a_bilevel_image_is_scaled_down_in_grey() -> None:
+    assert at_model_size(Image.new("1", (2480, 3508), 1)).mode == "L"
+    small = Image.new("1", (400, 300))
+    assert at_model_size(small) is small

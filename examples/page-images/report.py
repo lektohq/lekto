@@ -18,9 +18,10 @@ MARKS = (("contact", "C"), ("document_type", "T"), ("document_date", "D"))
 
 
 def load(labels: list[str]) -> list[dict[str, Any]]:
-    if labels:
-        return [json.loads((RESULTS / f"{label}.json").read_text()) for label in labels]
-    return [json.loads(path.read_text()) for path in sorted(RESULTS.glob("*.json"))]
+    paths = [RESULTS / f"{label}.json" for label in labels] or sorted(RESULTS.glob("*.json"))
+    if missing := [str(path) for path in paths if not path.exists()]:
+        raise SystemExit(f"not measured yet: {', '.join(missing)}")
+    return [json.loads(path.read_text()) for path in paths]
 
 
 def summary(variant: dict[str, Any]) -> list[str]:

@@ -1,6 +1,6 @@
 import json
 from collections.abc import Sequence
-from dataclasses import replace
+from dataclasses import MISSING, fields, replace
 from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -53,7 +53,7 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.templates import TemplateValue
 from lekto.core.domain.users import Role
 from lekto.core.ports.ocr import VisionModel, VisionPages
-from lekto.core.services.classification.nodes import MOST_MODEL_CALLS
+from lekto.core.services.classification.nodes import MOST_MODEL_CALLS, ClassificationPolicy
 from lekto.core.services.indexing import INDEX_ROUNDS
 from lekto.core.services.nodes import OcrNode, ParseNode
 from lekto.core.services.pipeline import PipelineService
@@ -288,6 +288,20 @@ async def test_a_vision_model_reads_pages_when_configured(
     fallback = settings(vlm_base_url="https://chat.example/api", vlm_model="m", vlm_read="fallback")
     assert pipeline_made(monkeypatch, fallback)["vision_read"] is VisionRead.FALLBACK
     assert container.vision_lease(settings()) is None  # no vision model
+
+
+def test_the_ocr_node_has_the_model_read_as_set() -> None:
+    configured = settings(
+        vlm_base_url="https://chat.example/api",
+        vlm_model="m",
+        vlm_read="fallback",
+        poor_reading_threshold="0.2",
+    )
+    node = build_services(build_memory_container(), configured).pipeline.executor(Node.OCR)
+    assert isinstance(node, OcrNode)
+    assert (node._read, node._poor_reading) == (VisionRead.FALLBACK, 0.2)
+    unset = build_services(build_memory_container(), settings()).pipeline.executor(Node.OCR)
+    assert isinstance(unset, OcrNode) and unset._read is VisionRead.REQUEST
 
 
 def pipeline_made(monkeypatch: pytest.MonkeyPatch, configured: Settings) -> dict[str, Any]:
@@ -607,6 +621,15 @@ def test_the_policies_take_each_setting_as_set() -> None:
     assert (thresholds.accept, thresholds.suggest, thresholds.classifier) == (0.95, 0.65, 0.6)
     assert container.search_policy_of(values).meaning_min_score == 0.4
     assert container.separators_of(values) == ("PATCHT", "SEP")
+
+
+def test_the_classification_policy_has_no_default_for_what_a_setting_sets() -> None:
+    # The settings' defaults are the one source: a second one here is taken where the
+    # composition forgets a setting (`.knowledge/process/review-error-classes.md`).
+    with_default = {
+        field.name for field in fields(ClassificationPolicy) if field.default is not MISSING
+    }
+    assert with_default == {"max_contacts"}
 
 
 async def test_the_services_take_each_setting_as_set() -> None:

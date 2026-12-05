@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CURATED, CURATED_NAMES } from '#lib/icons/curated.ts';
 import { iconLabel } from '#lib/icons/labels.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { shownTooltip, tooltipOf } from '#lib/testing/tooltip.ts';
 import IconPicker from './IconPicker.svelte';
 
 /** The tile of the icon `name`, by its name. */
@@ -36,16 +37,9 @@ describe('IconPicker', () => {
 		await screen.findByRole('region', { name: m.icon_area_money() });
 		const piggy = tile('piggy-bank');
 		expect(piggy.hasAttribute('title')).toBe(false);
-		const open = () =>
-			document.querySelector('[data-slot="tooltip-content"]:not([data-state="closed"])')
-				?.textContent;
-		// Away from where the pointer clicked the picker open (a pointer resting there opens no
-		// tooltip), then onto the tile.
-		await user.pointer({ target: document.body, coords: { x: 200, y: 200 } });
-		await user.hover(piggy);
-		await waitFor(() => expect(open()).toBe('piggy-bank'));
+		expect(await tooltipOf(user, piggy)).toBe('piggy-bank');
 		await user.hover(tile('wallet'));
-		await waitFor(() => expect(open()).toBe('wallet'));
+		await waitFor(() => expect(shownTooltip()).toBe('wallet'));
 		expect(document.querySelectorAll('[data-slot="tooltip-content"]')).toHaveLength(1);
 	});
 

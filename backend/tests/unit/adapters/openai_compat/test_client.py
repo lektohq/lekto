@@ -5,6 +5,7 @@ import asyncio
 import base64
 import hashlib
 import json
+import threading
 from collections.abc import Callable
 from dataclasses import replace
 from typing import Any
@@ -16,29 +17,42 @@ from lekto.adapters.outbound.http_client import endpoint_of
 from lekto.adapters.outbound.openai_compat import (
     OpenAiCompatEmbeddings,
     OpenAiCompatLanguageModel,
+    client,
 )
 from lekto.adapters.outbound.openai_compat.client import SCHEMA_MESSAGE
 from lekto.core.domain.errors import EmbeddingsError, ImagesRefusedError, LanguageModelError
-from lekto.core.ports.llm import PageImage
 from tests.builders import DEFAULT_SETTINGS
-from tests.contracts.language_model import REQUEST, EmbeddingsContract, LanguageModelContract
+from tests.contracts.language_model import (
+    PAGE,
+    REQUEST,
+    EmbeddingsContract,
+    LanguageModelContract,
+)
 
 BASE_URL = "http://ollama:11434/v1"
+NO_IMAGES = "Invalid content type. image_url is only supported by certain models."
+"""How OpenAI refuses an image for a model that takes none."""
 
 type Handler = Callable[[httpx2.Request], httpx2.Response]
 
 
 class SimulatedEndpoint:
     """Answers chat completions with `content` and embeddings with hash vectors; records
-    every request."""
+    every request. `images` False: its model takes none, and a chat completion with an image
+    is refused in OpenAI's words."""
 
-    def __init__(self, content: str = '{"answer": "ok"}') -> None:
+    def __init__(self, content: str = '{"answer": "ok"}', *, images: bool = True) -> None:
         self.content = content
+        self.images = images
         self.requests: list[httpx2.Request] = []
 
     def handle(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append(request)
         body = json.loads(request.content)
+        if not self.images and any(
+            isinstance(message["content"], list) for message in body.get("messages", [])
+        ):
+            return httpx2.Response(400, json={"error": {"message": NO_IMAGES}})
         if request.url.path.endswith("/chat/completions"):
             return httpx2.Response(
                 200,
@@ -115,6 +129,11 @@ def language_model_fixture(endpoint: SimulatedEndpoint) -> OpenAiCompatLanguageM
 @pytest.fixture
 def failing_language_model() -> OpenAiCompatLanguageModel:
     return language_model(failing())
+
+
+@pytest.fixture
+def imageless_language_model() -> OpenAiCompatLanguageModel:
+    return language_model(SimulatedEndpoint(images=False).transport)
 
 
 @pytest.fixture
@@ -198,9 +217,6 @@ async def test_a_note_to_answer_again_comes_last(endpoint: SimulatedEndpoint) ->
     assert second[4:] == [{"role": "user", "content": again.retry}]
 
 
-PAGE = PageImage(page=1, data=b"\xff\xd8\xff page", media_type="image/jpeg", width=9, height=12)
-
-
 async def test_page_images_go_after_the_document_s_text(endpoint: SimulatedEndpoint) -> None:
     second = replace(PAGE, page=2, data=b"\xff\xd8\xff two")
     await language_model(endpoint.transport).complete(replace(REQUEST, images=(PAGE, second)))
@@ -218,10 +234,35 @@ async def test_page_images_go_after_the_document_s_text(endpoint: SimulatedEndpo
     }
 
 
+async def test_the_body_of_a_request_is_made_outside_the_event_loop(
+    endpoint: SimulatedEndpoint, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The base64 of the images and the JSON of megabytes are no work for the loop (G-10,
+    # `.knowledge/process/review-error-classes.md`).
+    threads: list[int] = []
+
+    def recorded[**P, T](real: Callable[P, T]) -> Callable[P, T]:
+        def record(*args: P.args, **kwargs: P.kwargs) -> T:
+            threads.append(threading.get_ident())
+            return real(*args, **kwargs)
+
+        return record
+
+    monkeypatch.setattr(client, "_data_url", recorded(client._data_url))
+    monkeypatch.setattr(client, "_json", recorded(client._json))
+    await language_model(endpoint.transport).complete(replace(REQUEST, images=(PAGE,)))
+
+    assert len(threads) == 2 and threading.get_ident() not in threads
+    # The body is the JSON the HTTP client made of it before, and says so.
+    (request,) = endpoint.requests
+    assert request.headers["Content-Type"] == "application/json"
+    assert request.content == httpx2.Request("POST", BASE_URL, json=endpoint.body()).content
+
+
 # What endpoints answer when their model takes no images, as their projects report it (the
 # words change with versions). Only the last was seen: Ollama through LiteLLM (04.12.2026).
 REFUSALS = [
-    (400, "Invalid content type. image_url is only supported by certain models."),
+    (400, NO_IMAGES),
     (
         400,
         "'messages.1' : for 'role:user' the following must be satisfied"
@@ -251,8 +292,36 @@ async def test_an_endpoint_that_takes_no_images_refuses_them(status: int, messag
     assert not isinstance(raised.value, ImagesRefusedError)
 
 
-async def test_another_error_with_images_is_no_refusal_of_them() -> None:
-    transport = failing(503, error={"message": "overloaded"})
+async def test_a_request_with_images_that_is_too_large_is_refused_as_one_with_images() -> None:
+    """Tobi, 04.12.2026: the images made it large, so the core asks again without them. A proxy
+    answers in its own page, not in the endpoint's JSON."""
+    page = "<html><head><title>413 Request Entity Too Large</title></head></html>"
+    transport = httpx2.MockTransport(lambda request: httpx2.Response(413, text=page))
+    with pytest.raises(ImagesRefusedError, match="HTTP 413"):
+        await language_model(transport).complete(replace(REQUEST, images=(PAGE,)))
+    # Without images nothing can be left out: the error is the endpoint's.
+    with pytest.raises(LanguageModelError) as raised:
+        await language_model(transport).complete(REQUEST)
+    assert not isinstance(raised.value, ImagesRefusedError)
+
+
+# Errors that are none of the images, although their words look like it: a model with "vision"
+# or "image" in its name, a text that must be a string elsewhere in the request.
+OTHER_ERRORS = [
+    (503, "overloaded"),
+    (429, "Rate limit reached for model `llama-3.2-90b-vision-preview`. Please try again."),
+    (404, 'model "llama3.2-vision" not found, try pulling it first'),
+    (401, "Incorrect API key provided for deployment qwen-image-understanding"),
+    (503, "No deployments available: model group 'gpt-4-vision' is overloaded"),
+    (400, "Invalid schema for response_format 'answer': 'name' must be a string"),
+    (400, "'messages.3.content' : value must be a string"),
+    (400, "This model's maximum context length is 8192 tokens, images included."),
+]
+
+
+@pytest.mark.parametrize(("status", "message"), OTHER_ERRORS)
+async def test_another_error_with_images_is_no_refusal_of_them(status: int, message: str) -> None:
+    transport = failing(status, error={"message": message})
     with pytest.raises(LanguageModelError) as raised:
         await language_model(transport).complete(replace(REQUEST, images=(PAGE,)))
     assert not isinstance(raised.value, ImagesRefusedError)

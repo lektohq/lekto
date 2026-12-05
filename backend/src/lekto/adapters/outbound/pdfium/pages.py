@@ -3,7 +3,6 @@ child (`child`), those of an image in a thread."""
 
 import asyncio
 import io
-import math
 import shutil
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
@@ -16,6 +15,7 @@ from PIL import ExifTags, Image, ImageSequence
 
 from lekto.adapters.outbound.imaging import (
     DOCUMENT_FORMATS,
+    at_model_size,
     check_pixels,
     flatten_on_white,
     image_unreadable,
@@ -86,26 +86,19 @@ class PdfiumPageRenderer(PageRenderer):
             raise RuntimeError("pages gave no usable answer")
         return RenderedPages(pages=pages, renderer=renderer)
 
-    async def model_image(self, image: bytes, *, page: int, max_pixels: int) -> PageImage:
-        return await asyncio.to_thread(model_image, image, page, max_pixels)
+    async def model_image(self, image: bytes, *, page: int) -> PageImage:
+        return await asyncio.to_thread(model_image, image, page)
 
 
-def model_image(data: bytes, page: int, max_pixels: int) -> PageImage:
-    """A page image (WebP, as `render` wrote it) as a JPEG of at most `max_pixels`, in this
-    process (blocking)."""
+def model_image(data: bytes, page: int) -> PageImage:
+    """A page image (WebP, as `render` wrote it) as a JPEG at the size a model takes
+    (`at_model_size`), in this process (blocking)."""
     try:
         with Image.open(io.BytesIO(data), formats=["WEBP"]) as opened:
             check_pixels(opened)
-            picture = opened.convert("RGB")
+            picture = at_model_size(opened.convert("RGB"))
     except (OSError, Image.DecompressionBombError) as error:
         raise image_unreadable(error) from None
-    factor = math.sqrt(max_pixels / (picture.width * picture.height))
-    if factor < 1:
-        size = (
-            max(1, math.floor(picture.width * factor)),
-            max(1, math.floor(picture.height * factor)),
-        )
-        picture = picture.resize(size, Image.Resampling.LANCZOS)
     buffer = io.BytesIO()
     picture.save(buffer, "JPEG", quality=_MODEL_QUALITY)
     return PageImage(

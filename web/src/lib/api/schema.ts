@@ -1888,7 +1888,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Read the document with the vision language model
-		 * @description Editors of the document's space and admins. Sends every page as an image to the vision language model (`LEKTO_VLM_*`, named in `GET /pipeline`) and processes the document again from `ocr`: the model's text becomes the archive's text layer and is checked like any other OCR. Only a person asks for it; the advice is in `GET /documents/{id}/reading`. 409 without a model, while processing runs, or past a failed node.
+		 * @description Editors of the document's space and admins. Sends every page as an image to the vision language model (`LEKTO_VLM_*`, named in `GET /pipeline`) and processes the document again from `ocr`: the model's text becomes the archive's text layer and is checked like any other OCR. Every page, also one with text of its own, is read only when a person asks so; by itself the model reads what OCR reads, where `LEKTO_VLM_READ` says so (`read` in `GET /pipeline`). The advice is in `GET /documents/{id}/reading`. 409 without a model, while processing runs, or past a failed node.
 		 */
 		post: operations['read_with_vision_api_v1_documents__id__vision_post'];
 		delete?: never;
@@ -2008,7 +2008,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Process again from a node
-		 * @description Editors of the document's space and admins. Discards the results from `from_node` on, e.g. after a model change. Not while processing runs, not past a failed node, and not from `file` while uncertain fields wait for confirmation.
+		 * @description Editors of the document's space and admins. Discards the results from `from_node` on, e.g. after a model change. Not while processing runs, not past a failed node, and not from `file` while uncertain fields wait for confirmation. From `ocr`, the vision language model reads pages by itself where `LEKTO_VLM_READ` says so (`read` in `GET /pipeline`), a migrated document's too; a reading a person had asked for (`asked` in `GET /documents/{id}/reading`) is not made again: ask for it with `POST /documents/{id}/vision` instead.
 		 */
 		post: operations['reprocess_api_v1_documents__id__reprocess_post'];
 		delete?: never;
@@ -3760,7 +3760,7 @@ export interface components {
 			 * @description `move`: the space to move into.
 			 */
 			space_id?: string | null;
-			/** @description `reprocess`: process again from this node on. */
+			/** @description `reprocess`: process again from this node on. From `ocr`, the vision language model reads pages by itself where `LEKTO_VLM_READ` says so (`read` in `GET /pipeline`). */
 			from_node?: components['schemas']['ReprocessNode'] | null;
 		};
 		/**
@@ -6295,7 +6295,7 @@ export interface components {
 			requires: components['schemas']['Node'][];
 			/**
 			 * Waits For
-			 * @description Nodes this node also waits for without needing their results; processing again from one of them leaves this node alone.
+			 * @description Nodes this node also waits for besides those it requires (the model's node for the page images, which go to a webhook as links and with `LEKTO_LLM_PAGE_IMAGES` to the model); processing again from one of them leaves this node alone.
 			 * @default []
 			 */
 			waits_for: components['schemas']['Node'][];
@@ -9703,6 +9703,7 @@ export interface components {
 		 * ReadingOut
 		 * @example {
 		 *       "advice": "poor_page",
+		 *       "asked": false,
 		 *       "pages": [
 		 *         {
 		 *           "content": 42,
@@ -9722,6 +9723,11 @@ export interface components {
 			 * @description The archive's text was read by the vision language model.
 			 */
 			vision: boolean;
+			/**
+			 * Asked
+			 * @description A person asked the model for that reading (`POST /documents/{id}/vision`): it read every page. False where the model read by itself as `LEKTO_VLM_READ` says (`read` in `GET /pipeline`), and where it did not read.
+			 */
+			asked: boolean;
 			/**
 			 * Pages
 			 * @description Each page the reader recognised, by the archive's latest OCR; none for pages with text of their own, and for documents read before the readings were logged.
@@ -9865,6 +9871,7 @@ export interface components {
 			| 'vision_read_poor'
 			| 'vision_failed'
 			| 'vision_disputed'
+			| 'vision_omitted'
 			| 'vision_not_configured'
 			| 'no_text'
 			| 'only_separator_sheets'

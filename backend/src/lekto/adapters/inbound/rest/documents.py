@@ -910,7 +910,9 @@ async def retry(id: UUID, user: CurrentUser, context: Context) -> DocumentDetail
         EDITORS + ". Sends every page as an image to the vision language model "
         "(`LEKTO_VLM_*`, named in `GET /pipeline`) and processes the document again from "
         "`ocr`: the model's text becomes the archive's text layer and is checked like any "
-        "other OCR. Only a person asks for it; the advice is in `GET /documents/{id}/reading`. "
+        "other OCR. Every page, also one with text of its own, is read only when a person asks "
+        "so; by itself the model reads what OCR reads, where `LEKTO_VLM_READ` says so (`read` "
+        "in `GET /pipeline`). The advice is in `GET /documents/{id}/reading`. "
         "409 without a model, while processing runs, or past a failed node."
     ),
     response_model=DocumentDetails,
@@ -1023,7 +1025,11 @@ async def reading(id: UUID, user: CurrentUser, context: Context) -> ReadingOut:
     description=(
         EDITORS + ". Discards the results from `from_node` on, e.g. after a model "
         "change. Not while processing runs, not past a failed node, and not from `file` while "
-        "uncertain fields wait for confirmation."
+        "uncertain fields wait for confirmation. From `ocr`, the vision language model reads "
+        "pages by itself where `LEKTO_VLM_READ` says so (`read` in `GET /pipeline`), a "
+        "migrated document's too; a reading a person had asked for (`asked` in "
+        "`GET /documents/{id}/reading`) is not made again: ask for it with "
+        "`POST /documents/{id}/vision` instead."
     ),
     response_model=DocumentDetails,
     responses=problem_responses(401, 403, 404, 409, 422),

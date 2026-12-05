@@ -15,7 +15,7 @@ Max Mustermann, Erika Musterfrau and their daughter Lena (born 2017) live in Mus
 1 August 2025 they moved from Birkenweg 5 to Lindenallee 12, so letters before and after carry
 different addresses. Max is a design engineer at Brückner Maschinenbau; Erika changed from a
 bookshop to the city library in March 2025. The documents run from January 2024 to October 2026
-and come from 54 senders: utilities, a telephone company, landlords, craftsmen, shops,
+and come from 56 senders: utilities, a telephone company, landlords, craftsmen, shops,
 banks, insurers, authorities, doctors, a club, schools, a few in English.
 
 ## What is in it
@@ -137,7 +137,8 @@ uv run python ../examples/documents/generate.py           # write files/, manife
 
 The output is deterministic: the same code gives the same bytes, so only what changed shows up
 in Git. `--check` finds each identifier of the manifest in the document's text with Lekto's own
-patterns (`identifiers_in`) and reports text that runs off its page; the generator refuses to
+patterns (`identifiers_in`) and reports text that runs off its page, and a sender only a
+picture names (`pictured`) that the text or the file's metadata spell; the generator refuses to
 write while it finds anything. Classes live in `synth/classes/`, the plan of the corpus (what,
 when, which stage, which marks, which relations) in `synth/corpus.py`.
 

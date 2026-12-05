@@ -52,20 +52,20 @@ describe('adviceText', () => {
 		{ page: 3, words: 40, unsure: 8, content: null, content_unsure: null, poor: true }
 	];
 
+	const unread = { vision: false, asked: false };
+
 	it('says why the model is advised', () => {
-		expect(adviceText({ vision: false, pages: [], advice: 'no_text' })).toBe(
-			m.vision_advice_no_text()
-		);
-		expect(adviceText({ vision: false, pages, advice: 'nothing_recognised' })).toBe(
+		expect(adviceText({ ...unread, pages: [], advice: 'no_text' })).toBe(m.vision_advice_no_text());
+		expect(adviceText({ ...unread, pages, advice: 'nothing_recognised' })).toBe(
 			m.vision_advice_nothing_recognised()
 		);
-		expect(adviceText({ vision: false, pages, advice: 'poor_page' })).toBe(
+		expect(adviceText({ ...unread, pages, advice: 'poor_page' })).toBe(
 			m.vision_advice_poor_page({ pages: formatList(['2', '3']) })
 		);
 	});
 
 	it('says nothing without advice', () => {
 		expect(adviceText(null)).toBeNull();
-		expect(adviceText({ vision: true, pages, advice: null })).toBeNull();
+		expect(adviceText({ vision: true, asked: true, pages, advice: null })).toBeNull();
 	});
 });

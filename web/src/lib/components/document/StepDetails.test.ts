@@ -96,7 +96,7 @@ describe('StepDetails', () => {
 		expect(screen.getByText(m.details_reading())).toBeTruthy();
 		// The poorly read page says so, for the eye and for a screen reader.
 		expect(container.textContent).toContain(m.details_poor());
-		const bars = container.querySelectorAll('li[data-tooltip-trigger]');
+		const bars = screen.getByText(m.details_reading()).closest('figure')!.querySelectorAll('li');
 		expect(bars).toHaveLength(2);
 		expect(container.querySelector('[title]')).toBeNull();
 		// What a bar says on hover, a screen reader reads in it, with the poor reading.

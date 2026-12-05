@@ -1,6 +1,7 @@
 """Where document content goes: language model, embedding, vision model and search endpoints
-outside the local network are reported at start, because document text (or the pages, for the
-vision model) leaves the system there; so is a search index used without a key."""
+outside the local network are reported at start, because document text (or the pages: for the
+vision model, and with `LEKTO_LLM_PAGE_IMAGES` for the language model) leaves the system
+there; so is a search index used without a key."""
 
 import ipaddress
 

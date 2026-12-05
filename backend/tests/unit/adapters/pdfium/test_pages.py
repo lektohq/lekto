@@ -10,6 +10,7 @@ from PIL import ExifTags, Image
 from lekto.adapters.outbound.pdfium import PdfiumPageRenderer
 from lekto.adapters.outbound.pdfium.pages import MAX_EDGE, page_scale
 from lekto.core.domain import media_types
+from lekto.core.ports.llm import model_image_size
 from tests.builders import SAMPLES
 from tests.contracts.processing import PageRendererContract
 from tests.images import stated_png, too_large_on_page_two
@@ -183,17 +184,25 @@ async def test_a_bilevel_scan_is_made_small_in_grey(tmp_path: Path) -> None:
     assert size(target / "1.webp") == ("WEBP", 1200, round(3508 * 1200 / 2480))
 
 
-async def test_a_page_image_for_a_model_keeps_a_small_size_and_scales_a_large_one(
-    tmp_path: Path,
+def webp(width: int, height: int) -> bytes:
+    """A page image of this size, as the renderer stores it."""
+    buffer = io.BytesIO()
+    Image.new("RGB", (width, height), "white").save(buffer, "WEBP")
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        (600, 849),  # within a model's limits: as it is
+        (1200, 1697),  # A4 at the page width: held by its pixels
+        (1200, 6000),  # a receipt: held by its long edge
+    ],
+)
+async def test_a_page_image_goes_to_a_model_at_the_size_a_model_takes(
+    page: tuple[int, int],
 ) -> None:
-    renderer = PdfiumPageRenderer()
-    await renderer.render_pages(SAMPLES / "text.pdf", media_type=media_types.PDF, target=tmp_path)
-    page = (tmp_path / "1.webp").read_bytes()
-    _, width, height = size(tmp_path / "1.webp")
-    kept = await renderer.model_image(page, page=2, max_pixels=width * height)
-    assert (kept.page, kept.width, kept.height) == (2, width, height)
-    scaled = await renderer.model_image(page, page=2, max_pixels=1_150_000)
-    assert scaled.width * scaled.height <= 1_150_000 < width * height
-    assert abs(scaled.width / scaled.height - width / height) < 0.01
-    with Image.open(io.BytesIO(scaled.data)) as image:
-        assert (image.format, image.size) == ("JPEG", (scaled.width, scaled.height))
+    image = await PdfiumPageRenderer().model_image(webp(*page), page=2)
+    assert (image.page, image.width, image.height) == (2, *model_image_size(*page))
+    with Image.open(io.BytesIO(image.data)) as picture:
+        assert (picture.format, picture.size) == ("JPEG", (image.width, image.height))

@@ -203,6 +203,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	vision_read_poor: entry(m.reason_vision_read_poor),
 	vision_failed: entry(m.reason_vision_failed),
 	vision_disputed: entry(m.reason_vision_disputed, { numbers: 'number' }),
+	vision_omitted: entry(m.reason_vision_omitted, { numbers: 'number' }),
 	vision_not_configured: entry(m.reason_vision_not_configured),
 	no_text: entry(m.reason_no_text),
 	only_separator_sheets: entry(m.reason_only_separator_sheets),

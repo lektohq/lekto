@@ -642,9 +642,10 @@ class PipelineService:
 
     async def read_with_vision(self, actor: Actor, id: DocumentId) -> DocumentView:
         """Editors and admins: have the vision language model read every page, and process the
-        document again from OCR (`Document.read_with_vision`). Sending the pages out is a
-        person's decision; nothing else asks for it. InvalidTransitionError without a model,
-        and where reprocessing from OCR is not possible."""
+        document again from OCR (`Document.read_with_vision`). Sending every page out is a
+        person's decision; by itself the model reads only what OCR reads, where the setting
+        says so (`VisionRead`, `OcrNode`). InvalidTransitionError without a model, and where
+        reprocessing from OCR is not possible."""
         if self._vision is None:
             raise InvalidTransitionError(because(ReasonCode.NO_VISION_MODEL))
         async with self._uow() as uow:
@@ -657,9 +658,9 @@ class PipelineService:
 
     async def reading(self, actor: Actor, id: DocumentId) -> DocumentReading:
         """Editors and admins, as the log: how the archive's text was read (its latest OCR that
-        made one), and whether reading it with the vision language model is advised: the
-        document waits for a person because no text was found or nothing was recognised in it,
-        or with a poorly read page."""
+        made one, and whether a person had asked the model for it), and whether reading it
+        with the vision language model is advised: the document waits for a person because no
+        text was found or nothing was recognised in it, or with a poorly read page."""
         async with self._uow() as uow:
             document, _ = await controllable_document(
                 uow, await load_actor(uow, actor), id, Action.CONTROL_PROCESSING
@@ -688,6 +689,7 @@ class PipelineService:
         )
         return DocumentReading(
             vision=vision,
+            asked=read is not None and read.asked,
             pages=pages,
             poor=poor,
             advice=vision_advice(
@@ -1341,10 +1343,8 @@ class PipelineService:
     def _vision_may_read(self, document: Document) -> bool:
         """Whether the vision model may read pages in the OCR of the document's run."""
         processing = document.processing
-        return processing.vision or (
-            self._vision is not None
-            and self._vision_read is not VisionRead.REQUEST
-            and processing.vision_by_setting
+        return processing.vision or self._vision_read.unasked(
+            model=self._vision is not None, run=processing.vision_by_setting
         )
 
     async def _record(

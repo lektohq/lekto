@@ -100,6 +100,12 @@ if (!Element.prototype.scrollIntoView) {
 	Element.prototype.scrollIntoView = () => {};
 }
 
+// A range of text has a place as an element has (`CutText` measures its text by one): in
+// jsdom, which lays nothing out, the same empty one.
+if (!Range.prototype.getBoundingClientRect) {
+	Range.prototype.getBoundingClientRect = () => new DOMRect();
+}
+
 // CodeMirror reads the selection in a shadow root through it where `getSelection` is missing.
 if (!document.execCommand) {
 	document.execCommand = () => false;

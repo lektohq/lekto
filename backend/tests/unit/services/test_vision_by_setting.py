@@ -4,6 +4,8 @@ no text; never a digital PDF nor a migration. Tesseract's reading stays when the
 and numbers Tesseract read otherwise count as unsure."""
 
 import json
+import threading
+from collections.abc import Sequence
 from datetime import timedelta
 
 import pytest
@@ -19,6 +21,8 @@ from lekto.core.domain.reading import OcrOutput, PageReading, PageWords, ReadWor
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role, User
+from lekto.core.domain.vision_check import CheckedPage, checked
+from lekto.core.services import nodes
 from lekto.core.services.bulk import BulkService, Selection
 from lekto.core.services.nodes import OcrNode, PagesNode, ParseNode
 from lekto.core.services.objects import reading_key
@@ -67,6 +71,9 @@ async def test_primary_reads_every_scan_but_never_a_digital_pdf(world: World) ->
     logged = OcrOutput.from_json(read.result.output)
     assert logged.vision is not None and logged.vision["why"] == "vision_read_primary"
     assert "vision" not in read.result.input
+    # The reading is the model's, and nobody asked for it: a reprocessing follows the setting.
+    reading = await service.reading(Actor(owner.id), document.id)
+    assert (reading.vision, reading.asked) == (True, False)
 
     await ingest(world, service, "text.pdf")
     assert len(ocr.vision_calls) == 1
@@ -87,6 +94,19 @@ async def test_fallback_reads_where_tesseract_read_a_page_poorly(world: World) -
     ocr.readings = (PageReading(page=1, words=40, unsure=1),)  # read well
     await ingest(world, service, "photo.jpg")
     assert len(ocr.vision_calls) == 1
+
+
+async def test_the_log_keeps_tesseract_s_reading_of_the_pages_the_model_read(world: World) -> None:
+    """Beside the model's reading of a page stands how Tesseract had read that page; a page
+    Tesseract read and the model did not is in the readings of neither."""
+    first, second = PageReading(page=1, words=40, unsure=1), PageReading(page=2, words=40, unsure=9)
+    model = PageWords(2, WELL.words)
+    ocr = FakeOcr(vision=FAKE_VISION, readings=(first, second), vision_words=(model,))
+    service = pipeline(world, ocr, VisionRead.PRIMARY)
+    owner, document = await ingest(world, service)
+    logged = OcrOutput.from_json((await last_ocr(world, owner, document)).result.output)
+    assert [page.page for page in logged.readings] == [2]
+    assert logged.tesseract == (second,)
 
 
 async def test_fallback_reads_where_tesseract_found_no_text(world: World) -> None:
@@ -111,9 +131,19 @@ async def test_request_reads_only_when_a_person_asks(world: World) -> None:
     assert ocr.vision_calls == []
 
 
-@pytest.mark.parametrize("error", [LanguageModelError("HTTP 502: down"), TimeoutError("late")])
+@pytest.mark.parametrize(
+    ("error", "detail"),
+    [
+        (LanguageModelError("HTTP 502: down"), "HTTP 502: down"),
+        (TimeoutError("late"), "late"),
+        (TimeoutError(), "timeout"),
+        # Whatever fails the run with the model: Tesseract's archive is made already.
+        (RuntimeError("ocrmypdf failed with exit code 15"), "ocrmypdf failed with exit code 15"),
+        (KeyError(), "KeyError"),
+    ],
+)
 async def test_tesseract_s_reading_stays_when_the_model_fails(
-    world: World, error: Exception
+    world: World, error: Exception, detail: str
 ) -> None:
     ocr = FakeOcr(vision=FAKE_VISION, words=(WELL,))
     ocr.vision_error = error
@@ -122,7 +152,7 @@ async def test_tesseract_s_reading_stays_when_the_model_fails(
     assert len(ocr.vision_calls) == 1
     read = await last_ocr(world, owner, document)
     assert read.result.outcome is Outcome.OK
-    assert read.result.reasons[0] == because(ReasonCode.VISION_FAILED, detail=str(error))
+    assert read.result.reasons[0] == because(ReasonCode.VISION_FAILED, detail=detail)
     assert "vision" not in read.result.output
     # The run went on with Tesseract's words.
     assert document.processing.outcome(Node.PARSE) is Outcome.OK
@@ -190,7 +220,51 @@ async def test_numbers_tesseract_read_otherwise_count_as_unsure(world: World) ->
     ]
 
 
-async def test_the_ocr_the_model_may_read_holds_its_job_longer(world: World) -> None:
+async def test_numbers_the_model_left_out_are_counted_in_the_log_alone(world: World) -> None:
+    """Tobi, 04.12.2026: counted and logged; the document's state stays as it is."""
+    total = ReadWord("1.234,56", 95, Box(0.6, 0.3, 0.1, 0.02), 0.02)
+    tesseract = PageWords(1, (*WELL.words, total))
+    model = PageWords(1, (ReadWord("Rechnung", 100, WELL.words[0].box, 0.02),))
+    ocr = FakeOcr(vision=FAKE_VISION, words=(tesseract,), vision_words=(model,))
+    service = pipeline(world, ocr, VisionRead.PRIMARY)
+    owner, document = await ingest(world, service)
+    read = await last_ocr(world, owner, document)
+    assert because(ReasonCode.VISION_OMITTED, numbers=1, pages="1") in read.result.reasons
+    logged = OcrOutput.from_json(read.result.output)
+    assert logged.vision is not None
+    assert (logged.vision["disputed"], logged.vision["omitted"]) == (0, 1)
+    # Nothing but the log tells of it: the run is as good as one without, no word is unsure.
+    assert read.result.outcome is Outcome.OK
+    (reading,) = logged.readings
+    assert reading.unsure == 0
+    kept = json.loads(await world.object_store.get(reading_key(document.id)))
+    assert [(word["text"], word["confidence"]) for word in kept["pages"][0]["words"]] == [
+        ("Rechnung", 100)
+    ]
+
+
+async def test_the_model_s_words_are_checked_off_the_event_loop(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The check compares every number of every page with Tesseract's words there: a long
+    document would hold up every other job of the worker."""
+    threads: list[threading.Thread] = []
+
+    def watched(
+        vision: Sequence[PageWords], tesseract: Sequence[PageWords]
+    ) -> tuple[CheckedPage, ...]:
+        threads.append(threading.current_thread())
+        return checked(vision, tesseract)
+
+    monkeypatch.setattr(nodes, "checked", watched)
+    ocr = FakeOcr(vision=FAKE_VISION, words=(WELL,))
+    await ingest(world, pipeline(world, ocr, VisionRead.PRIMARY))
+    assert len(threads) == 1 and threading.current_thread() not in threads
+
+
+def watched(world: World, read: VisionRead) -> tuple[PipelineService, list[timedelta]]:
+    """A pipeline whose vision model reads as `read` says, and how long the worker holds the
+    job of each OCR it runs, where the lease of one the model may read is 42 minutes."""
     held: list[timedelta] = []
 
     class Watched(OcrNode):
@@ -202,14 +276,37 @@ async def test_the_ocr_the_model_may_read_holds_its_job_longer(world: World) -> 
             )
             return await super().run(document)
 
-    for read, sample in ((VisionRead.FALLBACK, "scan.pdf"), (VisionRead.REQUEST, "photo.jpg")):
-        ocr = FakeOcr(vision=FAKE_VISION, words=(WELL,))
-        service = pipeline(world, ocr, read, lease=timedelta(minutes=42))
-        node = Watched(world.object_store, ocr, read=read, poor_reading=0.08)
-        service.replace_executor(Node.OCR, node)
-        await ingest(world, service, sample)
+    ocr = FakeOcr(vision=FAKE_VISION, words=(WELL,))
+    service = pipeline(world, ocr, read, lease=timedelta(minutes=42))
+    node = Watched(world.object_store, ocr, read=read, poor_reading=0.08)
+    service.replace_executor(Node.OCR, node)
+    return service, held
+
+
+async def test_the_ocr_the_model_may_read_holds_its_job_longer(world: World) -> None:
+    fallback, may = watched(world, VisionRead.FALLBACK)
+    await ingest(world, fallback, "scan.pdf")
+    request, asked_only = watched(world, VisionRead.REQUEST)
+    await ingest(world, request, "photo.jpg")
     # Fallback: the model may read, whatever Tesseract does; on request only when a person asks.
-    assert held == [timedelta(minutes=42), timedelta(minutes=10)]
+    assert (may, asked_only) == ([timedelta(minutes=42)], [timedelta(minutes=10)])
+
+
+async def test_the_ocr_of_a_migration_holds_its_job_no_longer(world: World) -> None:
+    """The model never reads in the run that migrates a document, so its OCR waits for none;
+    in a later reprocessing it may."""
+    service, held = watched(world, VisionRead.PRIMARY)
+    admin = await world.user(role=Role.ADMIN)
+    migrated = await service.receive(
+        Actor(admin.id),
+        incoming((SAMPLES / "scan.pdf").read_bytes()),
+        filename="scan.pdf",
+        channel=Channel.MIGRATION,
+    )
+    await world.drain(service)
+    await service.reprocess_from(Actor(admin.id), migrated.id, Node.OCR)
+    await world.drain(service)
+    assert held == [timedelta(minutes=10), timedelta(minutes=42)]
 
 
 def test_fallback_needs_the_threshold_of_a_poor_reading(world: World) -> None:

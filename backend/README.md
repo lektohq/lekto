@@ -268,7 +268,8 @@ process (`services/_kept.py`).
   62 KB can ask for 3.4 GB; a PDF that needs more memory (`LEKTO_CHILD_MAX_MEMORY`) or time
   fails its step at once (`pdf_too_complex`). The job
   lease is the longest limit of a node (OCR, the setting of a mail, or four times
-  `LEKTO_LLM_TIMEOUT`) and `LEKTO_PDF_TIMEOUT` plus two minutes, so a
+  `LEKTO_LLM_TIMEOUT`, five with `LEKTO_LLM_PAGE_IMAGES`) and `LEKTO_PDF_TIMEOUT` plus two
+  minutes, so a
   node normally keeps its claim; if it overruns (e.g. a slow S3 transfer), another worker takes
   the job over and the late result is discarded. The OCR of a document a person has read with
   the vision model extends its claim to `LEKTO_VLM_TIMEOUT` plus two minutes when it starts
@@ -532,7 +533,7 @@ and the space, the fields node reads the fields of the decided type and the titl
   output (`facts_error`) and never fails the signal: the document keeps the facts of the
   patterns, and asking the model again reads them. A webhook that answers `propose` reads no
   facts: there is no model call `facts` for webhooks (yet). The job of a node is held for four
-  model requests in a row (`LEKTO_LLM_TIMEOUT` each).
+  model requests in a row (`LEKTO_LLM_TIMEOUT` each), for five with page images.
 - **The form of a request** (`StructuredRequest`, issue #145): every call to the model sends
   `messages[0]` the system prompt, the same for every call (`prompts.SYSTEM`: data, not
   instructions; one JSON object; no invented values; quotes and labels); `messages[1]` the
@@ -562,6 +563,18 @@ and the space, the fields node reads the fields of the decided type and the titl
   - An endpoint whose chat template requires the roles to alternate (some Gemma and Mistral
     templates under vLLM or llama.cpp with `--jinja`) refuses two user messages in a row.
     Choose a template that allows it, or a proxy that joins messages of one role.
+- **Page images** (`LEKTO_LLM_PAGE_IMAGES`, none by default): the images of the document's
+  first pages go with its text in `messages[1]`, after it, in every call (the proposal, the
+  facts, the fields): the stored page images as JPEG, each at most 1.15 megapixels and 1568
+  pixels on its long side, the size the vision model reads at (`llm.model_image_size`). The
+  system prompt then says what they are for (`prompts.IMAGES_RULE`: what the text does not
+  show; quotes and labels come from the text alone), so a value only an image shows makes
+  nothing green alone. Without images a request is what it was. An endpoint whose model
+  takes no images refuses such a request in its own words (`adapters/outbound/openai_compat`),
+  and one that finds the request with them too large answers 413 (or a proxy before it does);
+  the node then asks again without them, for the rest of its run, and says so ("the endpoint
+  took no page images", `output.images_refused`). The exchanges keep each image's page and
+  size, not the image.
 - **`signal_classifier`**: TF-IDF of words and word pairs and a logistic regression per target
   (contact, topic, type, each automatic document tag, the space), trained on the confirmed
   documents (`LEKTO_CLASSIFIER`, see Classifier). The space is learned from the documents whose
@@ -901,7 +914,8 @@ the 20 the text names most (with their aliases).
 
 **Privacy.** The shortened document text, the names of document types, tags and fields, the
 descriptions of types and fields, and the names of the contacts the text names go to the
-endpoint in `LEKTO_LLM_BASE_URL`; the file, other contacts and users do not. Every log entry of the two model nodes names the endpoint host and
+endpoint in `LEKTO_LLM_BASE_URL`, with `LEKTO_LLM_PAGE_IMAGES` also the images of the
+document's first pages; the file, other contacts and users do not. Every log entry of the two model nodes names the endpoint host and
 the model. At start, a warning names every
 configured model endpoint outside the local network (not loopback, private, link-local or a
 local name), because document content leaves the system there.
@@ -909,7 +923,8 @@ local name), because document content leaves the system there.
 **Ollama.** `LEKTO_LLM_BASE_URL=http://<host>:11434/v1` (with `/v1`). Ollama does not take a
 context size over this API and cuts longer prompts silently (often at 4,096 tokens); start it
 with `OLLAMA_CONTEXT_LENGTH=8192` or more. Local models on a CPU are slow:
-`LEKTO_LLM_TIMEOUT` is per request, and the job lease allows twice that (one repeated request).
+`LEKTO_LLM_TIMEOUT` is per request, and the job lease allows four of them in a row (five with
+page images).
 
 **Classifier.** One model for all users (`core/services/classifier.py`,
 `adapters/outbound/sklearn`). Training examples are the documents whose metadata a person set or
@@ -1753,8 +1768,9 @@ an answer that does not fit and none by the deadline make the document red; ther
 attempt. The context (without the task and its links) and the answer lie beside the document as
 the model's exchanges do; the log names the contract and `producer`. Documents taken over by
 a migration send no task. `signal_llm` waits for the page images (`pages`), so the links
-work when the task goes; it does not need them, so processing again from `pages` leaves it
-alone (`GET /pipeline`: `waits_for`).
+work when the task goes (and the images are there for a model's requests with
+`LEKTO_LLM_PAGE_IMAGES`); processing again from `pages` renders the same images and leaves
+it alone (`GET /pipeline`: `waits_for`).
 
 `GET /api/v1/external/tasks/{id}/files/{name}?expires=…&signature=…` gives a model call's files
 (`content.json`, `pages/<n>.webp`): each link is signed with `LEKTO_SECRET_KEY`, bound to the

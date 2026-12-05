@@ -10,10 +10,11 @@ import pytest
 from lekto.core.domain import media_types
 from lekto.core.domain.codes import giro_code
 from lekto.core.domain.editing import PagePick
-from lekto.core.domain.errors import UnprocessableDocumentError
+from lekto.core.domain.errors import LanguageModelError, UnprocessableDocumentError
 from lekto.core.domain.locations import Location
 from lekto.core.ports.codes import CodeReader
 from lekto.core.ports.composer import PageComposer, PageSource
+from lekto.core.ports.llm import MODEL_IMAGE_EDGE, MODEL_IMAGE_PIXELS
 from lekto.core.ports.locator import TextLocator
 from lekto.core.ports.metadata import MetadataReader
 from lekto.core.ports.ocr import Ocr, VisionPages
@@ -24,8 +25,8 @@ from tests.mails import plain_mail
 
 
 class OcrContract:
-    """Needs the fixtures `ocr` (without a vision language model) and `vision_ocr` (with one
-    that reads every page)."""
+    """Needs the fixtures `ocr` (without a vision language model), `vision_ocr` (with one
+    that reads every page) and `failing_vision_ocr` (with one that cannot read)."""
 
     @pytest.mark.parametrize(
         ("sample", "media_type"),
@@ -135,6 +136,19 @@ class OcrContract:
         assert [page.page for page in scan.words] == [1]
         assert sorted(path.name for path in tmp_path.iterdir()) == ["archive.pdf"]
 
+    @pytest.mark.parametrize("pages", [VisionPages.RECOGNISED, VisionPages.EVERY])
+    async def test_a_vision_model_that_cannot_read_fails_the_archive(
+        self, failing_vision_ocr: Ocr, tmp_path: Path, pages: VisionPages
+    ) -> None:
+        """With LanguageModelError and nothing left behind: who asked decides what follows
+        (`OcrNode`: Tesseract's reading stays, or the run fails)."""
+        target = tmp_path / "archive.pdf"
+        with pytest.raises(LanguageModelError):
+            await failing_vision_ocr.make_archive(
+                SAMPLES / "scan.pdf", target, media_type=media_types.PDF, vision=pages
+            )
+        assert list(tmp_path.iterdir()) == []
+
 
 class ParserContract:
     """Needs the fixture `parser`."""
@@ -189,25 +203,27 @@ class PageRendererContract:
             )
         assert list(tmp_path.iterdir()) == []
 
-    async def test_a_page_image_goes_to_a_model_as_a_jpeg_within_its_pixels(
+    async def test_a_page_image_goes_to_a_model_as_a_jpeg_at_its_size(
         self, page_renderer: PageRenderer, tmp_path: Path
     ) -> None:
         await page_renderer.render_pages(
             SAMPLES / "scan.pdf", media_type=media_types.PDF, target=tmp_path
         )
         page = (tmp_path / "1.webp").read_bytes()
-        image = await page_renderer.model_image(page, page=1, max_pixels=200_000)
+        image = await page_renderer.model_image(page, page=1)
         assert (image.page, image.media_type) == (1, media_types.JPEG)
         assert image.data[:3] == b"\xff\xd8\xff"
-        assert 0 < image.width * image.height <= 200_000
-        # Its proportions stay: a page stands upright.
+        # An A4 page at the page width is larger than a model takes: scaled down to its
+        # pixels, no further, and upright as the page.
+        assert max(image.width, image.height) <= MODEL_IMAGE_EDGE
+        assert 0.99 * MODEL_IMAGE_PIXELS < image.width * image.height <= MODEL_IMAGE_PIXELS
         assert 1.3 < image.height / image.width < 1.5
 
     async def test_what_is_no_page_image_is_unprocessable(
         self, page_renderer: PageRenderer
     ) -> None:
         with pytest.raises(UnprocessableDocumentError):
-            await page_renderer.model_image(b"no image", page=1, max_pixels=200_000)
+            await page_renderer.model_image(b"no image", page=1)
 
 
 class TextLocatorContract:

@@ -22,7 +22,7 @@ from lekto.core.domain.document_facts import (
     HolderSource,
     role_of,
 )
-from lekto.core.domain.documents import Document, DocumentChanges, Sha256
+from lekto.core.domain.documents import Channel, Document, DocumentChanges, Sha256
 from lekto.core.domain.errors import (
     ConcurrencyError,
     ConflictError,
@@ -1157,7 +1157,21 @@ class UnitOfWorkContract:
         confirmed.confirm(Node.APPLY_RULES, NOW)
         confirmed.pull_events()
         assert confirmed.processing.decided
-        documents = (failed, received, in_review, read_again, confirmed)
+        # Taken over from another system: the vision language model does not read by itself
+        # in this run.
+        migrated = Document.receive(
+            uploaded_by=owner.id,
+            space_id=space.id,
+            sha256=builders.sha256(),
+            original_filename="scan.pdf",
+            media_type="application/pdf",
+            result=OK,
+            now=NOW,
+            channel=Channel.MIGRATION,
+        )
+        migrated.pull_events()
+        assert not migrated.processing.vision_by_setting and received.processing.vision_by_setting
+        documents = (failed, received, in_review, read_again, confirmed, migrated)
         # The lane each first run ended in stays, whatever came after it.
         assert [document.first_lane for document in documents] == [
             Lane.RED,
@@ -1165,6 +1179,7 @@ class UnitOfWorkContract:
             Lane.YELLOW,
             Lane.GREEN,
             Lane.YELLOW,
+            None,
         ]
         async with uow_factory() as uow:
             for document in documents:

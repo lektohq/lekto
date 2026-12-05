@@ -11,28 +11,29 @@ from decimal import Decimal
 from PIL import Image, ImageDraw
 
 from synth import contacts as c
-from synth.classes.common import vat
+from synth.classes.common import item_rows, vat
 from synth.document import Doc, doc, money
 from synth.fonts import SANS, SANS_BOLD, Font, truetype
-from synth.household import LENA, MAX, Person, address
+from synth.household import LENA, MAX, address
 from synth.layout import BLACK, GREY, WHITE, Page
 from synth.letter import LEFT, RIGHT, Sender
 from synth.numbers import euro, german
 
 D = Decimal
 _PX_PER_MM = 12
+_MARK_HEIGHT = 24  # millimetres
 
 
-def wordmark(sender: Sender, h: float = 24) -> Image.Image:
-    """The sender's mark with its name and tagline beside it, as one picture `h` millimetres
+def wordmark(sender: Sender) -> Image.Image:
+    """The sender's mark with its name and tagline beside it, as one picture `_MARK_HEIGHT`
     high (`_PX_PER_MM`) and as wide as they need: the name is no text of the page."""
     px = _PX_PER_MM
     family = sender.style.family
     name = truetype(Font(family, bold=True), 8 * px)
     small = truetype(Font(family), 3.6 * px)
-    side = h - 4
+    side = _MARK_HEIGHT - 4
     needed = max(name.getlength(sender.head_name), small.getlength(sender.style.tagline))
-    image = Image.new("RGB", (round((side + 6) * px + needed), round(h * px)), WHITE)
+    image = Image.new("RGB", (round((side + 6) * px + needed), round(_MARK_HEIGHT * px)), WHITE)
     draw = ImageDraw.Draw(image)
     accent = sender.style.accent
     draw.ellipse((0, 2 * px, side * px, (2 + side) * px), fill=accent)
@@ -90,15 +91,13 @@ def logo_invoice(
     ):
         page.text(x, y, label, SANS_BOLD, 9, align)
     page.line((LEFT, y + 2), (RIGHT, y + 2), width=0.4)
-    net = D("0")
-    for text, quantity, unit, price in items:
+    rows, net = item_rows(items)
+    for text, quantity, price, amount in rows:
         y += 7
-        line_total = (quantity * price).quantize(D("0.01"))
-        net += line_total
         page.text(LEFT, y, text, SANS, 9)
-        page.text(130, y, f"{quantity.normalize():f} {unit}", SANS, 9, "right")
-        page.text(160, y, euro(price), SANS, 9, "right")
-        page.text(RIGHT, y, euro(line_total), SANS, 9, "right")
+        page.text(130, y, quantity, SANS, 9, "right")
+        page.text(160, y, price, SANS, 9, "right")
+        page.text(RIGHT, y, amount, SANS, 9, "right")
     tax = vat(net)
     gross = net + tax
     page.line((LEFT, y + 3), (RIGHT, y + 3), width=0.4)
@@ -148,8 +147,6 @@ def ticked_form(
     document_type: str,
     title: str,
     word: str,
-    signer: Person = MAX,
-    note: str = "",
 ) -> Doc:
     """A form of `sender`, filled in on a computer and printed to PDF: what was typed into it,
     and `options` with a box each, of which the one at `ticked` is crossed. `word`: what the
@@ -173,12 +170,9 @@ def ticked_form(
         y += 9
         _box(page, LEFT, y, index == ticked)
         page.text(LEFT + 7, y, option, SANS, 10)
-    if note:
-        y += 14
-        page.text(LEFT, y, note, SANS, 9)
     y += 22
     page.text(LEFT, y, f"Musterstadt, {german(day)}", SANS, 10)
-    page.text(120, y, signer.name, Font("hand"), 13)
+    page.text(120, y, MAX.name, Font("hand"), 13)
     page.line((LEFT, y + 2), (90, y + 2), width=0.3)
     page.line((120, y + 2), (RIGHT, y + 2), width=0.3)
     page.text(LEFT, y + 6, "Ort, Datum", SANS, 7, color=GREY)

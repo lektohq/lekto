@@ -111,7 +111,6 @@ from lekto.core.domain.verdict import (
 )
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.llm import (
-    MODEL_IMAGE_PIXELS,
     LanguageModel,
     PageImage,
     StructuredAnswer,
@@ -244,7 +243,7 @@ class ClassificationPolicy:
     default_currency: str
     poor_reading: float
     naming_language: str
-    page_images: int = 0
+    page_images: int
 
 
 IMAGES = "images"
@@ -356,9 +355,7 @@ class _ModelStep:
             assert self._pages is not None
             try:
                 image = await self._store.get(page_key(document.id, number))
-                images.append(
-                    await self._pages.model_image(image, page=number, max_pixels=MODEL_IMAGE_PIXELS)
-                )
+                images.append(await self._pages.model_image(image, page=number))
             except (NotFoundError, UnprocessableDocumentError) as error:
                 log.warning(
                     "the image of page %d does not go to the model: %s",
@@ -370,11 +367,11 @@ class _ModelStep:
         return _Images(tuple(images))
 
     async def _complete(
-        self, request: StructuredRequest, images: _Images
+        self, document: Document, request: StructuredRequest, images: _Images
     ) -> tuple[StructuredRequest, StructuredAnswer]:
-        """The request as sent, with the page images and their rule, and the model's answer;
-        where the endpoint refuses the images, the same request without them (once for the
-        node: `images` forgets them)."""
+        """The request about `document` as sent, with the page images and their rule, and the
+        model's answer; where the endpoint refuses the images, the same request without them
+        (once for the node: `images` forgets them)."""
         assert self._model is not None
         sent = replace(
             request, system=system_prompt(images=bool(images.images)), images=images.images
@@ -382,7 +379,11 @@ class _ModelStep:
         try:
             return sent, await self._model.complete(sent)
         except ImagesRefusedError as error:
-            log.warning("the endpoint refused the page images: %s", error)
+            log.warning(
+                "the endpoint refused the page images: %s",
+                error,
+                extra={"document_id": str(document.id)},
+            )
             images.images, images.refused = (), str(error)
         sent = replace(request, system=system_prompt(images=False), images=())
         return sent, await self._model.complete(sent)
@@ -397,9 +398,9 @@ class _ModelStep:
         name: str,
         parse: Callable[[str], T],
         *,
+        images: _Images,
         calls: list[ModelCall] | None = None,
         request: str = "",
-        images: _Images | None = None,
     ) -> tuple[T, list[StructuredAnswer]]:
         """The parsed answer and all answers; once more after an unfit one, with the note what
         was wrong after the task (the call begins as the first did). What was sent and received
@@ -408,7 +409,6 @@ class _ModelStep:
         about the document (`ModelCall.request`). `images`: the page images that go with the
         document's text (`_page_images`)."""
         assert self._model is not None
-        pictures = images if images is not None else _Images()
         answers: list[StructuredAnswer] = []
         kept: list[ModelCall] = calls if calls is not None else []
         errors: list[str] = []
@@ -417,6 +417,7 @@ class _ModelStep:
         try:
             for _ in range(ATTEMPTS):
                 asked, answer = await self._complete(
+                    document,
                     StructuredRequest(
                         system="",
                         document=text,
@@ -425,7 +426,7 @@ class _ModelStep:
                         schema_name=name,
                         retry=retry,
                     ),
-                    pictures,
+                    images,
                 )
                 answers.append(answer)
                 kept.append(

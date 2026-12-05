@@ -10,7 +10,7 @@ import pypdfium2
 import pytest
 
 from lekto.adapters.outbound.ocrmypdf import OcrmypdfEngine
-from lekto.adapters.outbound.ocrmypdf.engine import UNREADABLE_NOTE
+from lekto.adapters.outbound.ocrmypdf.engine import COLOUR_NOTE, UNREADABLE_NOTE
 from lekto.adapters.outbound.ocrmypdf.vision import VisionSettings
 from lekto.adapters.outbound.pdfium import PdfiumTextLocator, has_hidden_text
 from lekto.adapters.outbound.pdfium.library import unreadable_share
@@ -20,7 +20,7 @@ from lekto.core.domain.errors import LanguageModelError
 from lekto.core.domain.reading import words_at
 from lekto.core.domain.reasons import text_of as reasons_text
 from lekto.core.ports.ocr import VisionPages
-from tests import probes
+from tests import pdfs, probes
 from tests.builders import DEFAULT_SETTINGS, SAMPLES
 from tests.contracts.processing import OcrContract
 from tests.vision_stub import VisionStub, serve
@@ -61,6 +61,12 @@ def stub() -> Iterator[VisionStub]:
 
 @pytest.fixture
 def vision_ocr(stub: VisionStub) -> OcrmypdfEngine:
+    return engine(vision=stub)
+
+
+@pytest.fixture
+def failing_vision_ocr(stub: VisionStub) -> OcrmypdfEngine:
+    stub.status = 503
     return engine(vision=stub)
 
 
@@ -291,6 +297,24 @@ async def test_the_vision_model_reads_only_the_pages_without_text(
     first, second = (" ".join(text.split()) for text in page_texts(target))
     assert "Rechnung Nummer 4711" in first
     assert second == "Gelesen vom Modell"
+
+
+async def test_a_further_run_does_not_ask_the_model_again(tmp_path: Path, stub: VisionStub) -> None:
+    """A colour space PDF/A cannot hold makes OCRmyPDF run twice, the model's page in both: the
+    second run takes it from the first one's record."""
+    source = pdfs.scan_and_inks(tmp_path / "inks.pdf", SAMPLES / "scan.pdf")
+    stub.pages = [[("Gelesen vom Modell", (0.1, 0.1, 0.5, 0.13))]]
+    target = tmp_path / "archive.pdf"
+    result = await engine(vision=stub).make_archive(
+        source, target, media_type=media_types.PDF, vision=VisionPages.RECOGNISED
+    )
+    assert (result.pdfa, result.rgb, result.notes) == (True, True, (COLOUR_NOTE,))
+    assert len(stub.requests) == 1
+    assert [reading.page for reading in result.readings] == [1]
+    assert result.vision is not None and len(result.vision.calls) == 1
+    first, second = (" ".join(text.split()) for text in page_texts(target))
+    assert first == "Gelesen vom Modell"
+    assert second == "Lekto Testdokument"
 
 
 async def test_a_model_that_cannot_read_fails_the_archive(tmp_path: Path, stub: VisionStub) -> None:

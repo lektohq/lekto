@@ -326,7 +326,8 @@ class Document:
         over the source system's date, a part split off another document that one's).
         `space_chosen`: a person chose its space on upload. `edited`: its file is pages a person
         split off another document (`domain.editing`): its run ends in the inbox, as one of a
-        new version (`Processing.new_version`)."""
+        new version (`Processing.new_version`), and is no run that migrates a document, though
+        it came in as a migrated one did (`Processing.vision_by_setting`)."""
         if result.outcome is Outcome.FAILED:
             raise ValidationError("a document whose receive node failed is not created")
         filename = require_name(original_filename, "original filename", max_length=None)
@@ -345,7 +346,7 @@ class Document:
             updated_at=now,
         )
         document.processing.new_version = edited
-        document.processing.vision_by_setting = channel is not Channel.MIGRATION
+        document.processing.vision_by_setting = edited or channel is not Channel.MIGRATION
         document._record(DocumentReceived(document_id=document.id, occurred_at=now))
         document.record_result(Node.RECEIVE, 1, result, now)
         return document

@@ -73,6 +73,30 @@ def test_the_english_text_writes_each_kind() -> None:
     )
 
 
+def test_the_vision_model_s_reasons_read_for_one_page_as_for_several() -> None:
+    model = {"model": "fake-vlm", "endpoint": "vlm.example:443"}
+    assert because(ReasonCode.VISION_READ_PRIMARY, **model, pages="1").text == (
+        "the vision language model fake-vlm (vlm.example:443) read in Tesseract's place, as set "
+        "for every scan (page 1)"
+    )
+    assert because(ReasonCode.VISION_READ_NO_TEXT, **model, pages="1, 2").text == (
+        "Tesseract recognised no text: the vision language model fake-vlm (vlm.example:443) "
+        "read again (page 1, 2)"
+    )
+    assert because(ReasonCode.VISION_READ_POOR, **model, pages="1, 2", poor="2").text == (
+        "Tesseract read poorly (page 2): the vision language model fake-vlm (vlm.example:443) "
+        "read again (page 1, 2)"
+    )
+    # The count is of words, of an IBAN whose check sum fails too: not only of numbers.
+    assert because(ReasonCode.VISION_DISPUTED, numbers=6).text == (
+        "words of the vision language model count as unsure, where Tesseract read a number "
+        "otherwise or the check sum of an IBAN fails: 6"
+    )
+    assert because(ReasonCode.VISION_OMITTED, numbers=2, pages="1, 3").text == (
+        "numbers Tesseract read are missing in the text of the vision language model (page 1, 3): 2"
+    )
+
+
 def test_a_reason_names_the_field_it_is_about_and_the_rule_it_comes_from() -> None:
     reason = because(ReasonCode.AMOUNT_NOT_IN_TEXT).about("Amount")
     assert reason.text == "'Amount': the amount does not appear in the text"

@@ -16,6 +16,7 @@ from lekto.core.domain.identifiers import (
     IdentifierSource,
     KeyIndex,
     catalog,
+    ibans_written,
     identifiers_from,
     identifiers_in,
     matches,
@@ -160,6 +161,14 @@ def test_an_o_makes_no_iban_whose_check_sum_still_fails_nor_one_typed() -> None:
 
 def test_an_iban_ends_where_its_country_says() -> None:
     assert identifiers_in("IBAN DE89 3704 0044 0532 0130 00 1234 Sparkasse") == {(IBAN, THEIR_IBAN)}
+
+
+def test_what_is_written_as_an_iban_tells_its_place_and_whether_its_check_sum_fits() -> None:
+    """The one whose check sum fails stands there too, without a value: the check of a vision
+    language model's reading looks for it (`vision_check`)."""
+    text = "iban de89 3704 0044 0532 0130 01 1234 bank, de02 12o3 0000 0000 2020 51, de123456789"
+    assert list(ibans_written(text)) == [((5, 32), None), ((44, 71), OWN_IBAN.lower())]
+    assert text[5:32] == "de89 3704 0044 0532 0130 01"
 
 
 @pytest.mark.parametrize(

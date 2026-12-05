@@ -283,10 +283,34 @@ function nodesOf(tree: unknown, pick: (node: Node) => boolean): Node[] {
 	return found;
 }
 
-/** Whether the markup node `node` carries the attribute `name` (`title="…"`, `{title}`). */
-function carries(node: Node, name: string): boolean {
+/** Whether `expression` is an object written out with the key `name` (`{ title: text }`), also
+ * the one a rune holds (`$derived({ title })`). */
+function objectWith(expression: Node | undefined, name: string): boolean {
+	if (expression?.type === 'CallExpression') {
+		return objectWith((expression.arguments as Node[])[0], name);
+	}
+	return (
+		expression?.type === 'ObjectExpression' &&
+		(expression.properties as Node[]).some((property) => {
+			const key = property.key as Node | undefined;
+			return key?.name === name || key?.value === name;
+		})
+	);
+}
+
+/** Whether the markup node `node` carries the attribute `name`: written on it (`title="…"`,
+ * `{title}`), or spread on it with an object that has it, written there (`{...{ title }}`) or in
+ * the script under one of the names `objects` (`{...hover}`). */
+function carries(node: Node, name: string, objects = new Set<string>()): boolean {
 	const attributes = Array.isArray(node.attributes) ? (node.attributes as Node[]) : [];
-	return attributes.some((attribute) => attribute.type === 'Attribute' && attribute.name === name);
+	return attributes.some((attribute) => {
+		if (attribute.type === 'Attribute') return attribute.name === name;
+		if (attribute.type !== 'SpreadAttribute') return false;
+		const spread = attribute.expression as Node | undefined;
+		return (
+			objectWith(spread, name) || (spread?.type === 'Identifier' && objects.has(spread.name ?? ''))
+		);
+	});
 }
 
 /** Whether a component takes a `title` of its own (`let { title } = $props()`), which it shows
@@ -316,14 +340,27 @@ const TITLED = new Set(
 );
 
 /** The native titles of a file's markup: on an element, or on a component that hands it to one
- * (a namespaced one like `Table.Cell` always does). */
+ * (a namespaced one like `Table.Cell` always does, and so may the one `<svelte:component>`
+ * stands for), written as an attribute or spread with an object of the markup or the script;
+ * and the `<title>` of an SVG, which is its tooltip (in `<svelte:head>` it is the page's, and
+ * another kind of node). */
 function nativeTitles(source: string): string[] {
-	return nodesOf(parse(source, { modern: true }).fragment, (node) => {
-		if (node.type === 'RegularElement' || node.type === 'SvelteElement') {
-			return carries(node, 'title');
+	const tree = parse(source, { modern: true });
+	const objects = new Set(
+		nodesOf(
+			[tree.instance, tree.module],
+			(node) => node.type === 'VariableDeclarator' && objectWith(node.init as Node, 'title')
+		).map((node) => (node.id as Node).name ?? '')
+	);
+	return nodesOf(tree.fragment, (node) => {
+		if (node.type === 'RegularElement' && node.name === 'title') return true;
+		if (['RegularElement', 'SvelteElement', 'SvelteComponent'].includes(node.type ?? '')) {
+			return carries(node, 'title', objects);
 		}
-		return node.type === 'Component' && carries(node, 'title') && !TITLED.has(node.name ?? '');
-	}).map((node) => `<${node.name} title>`);
+		return (
+			node.type === 'Component' && carries(node, 'title', objects) && !TITLED.has(node.name ?? '')
+		);
+	}).map((node) => (node.name === 'title' ? '<title>' : `<${node.name} title>`));
 }
 
 /** The opening tags of `name` (`<Button ...>`, across lines). */
@@ -487,13 +524,23 @@ describe('the design system (web/DESIGN.md)', () => {
 		// `Tip`, `CutText`, `TipGroup`) keeps one box at a time and the look of the app; the
 		// browser's does neither, and information is never available only through hover.
 		expect(offenders((source) => nativeTitles(source)[0] ?? null)).toEqual([]);
+		// `PageHeader` shows its title as text; `Chip` hands every prop it does not know to its
+		// element.
 		expect(TITLED.has('PageHeader')).toBe(true);
-		expect(TITLED.has('Badge')).toBe(false);
+		expect(TITLED.has('Chip')).toBe(false);
 		expect(nativeTitles('<span title={name}>{name}</span>')).toEqual(['<span title>']);
 		expect(nativeTitles('<li {title}></li>')).toEqual(['<li title>']);
 		expect(nativeTitles('<Table.Cell title="x" />')).toEqual(['<Table.Cell title>']);
-		expect(nativeTitles('<Badge title="x" /><PageHeader title="x" />')).toEqual(['<Badge title>']);
+		expect(nativeTitles('<Chip title="x" /><PageHeader title="x" />')).toEqual(['<Chip title>']);
+		expect(nativeTitles('<svelte:component this={Part} title="x" />')).toHaveLength(1);
 		expect(nativeTitles('<svelte:head><title>Lekto</title></svelte:head>')).toEqual([]);
+		expect(nativeTitles('<svg><title>Lekto</title></svg>')).toEqual(['<title>']);
+		// Spread, it is as native: the object written in the markup or in the script.
+		expect(nativeTitles('<span {...{ title: name }}>{name}</span>')).toEqual(['<span title>']);
+		const hover = '<script>\n\tconst hover = $derived({ title: name });\n</script>\n\n';
+		expect(nativeTitles(`${hover}<span {...hover}>{name}</span>`)).toEqual(['<span title>']);
+		expect(nativeTitles(`${hover}<Chip {...hover} />`)).toEqual(['<Chip title>']);
+		expect(nativeTitles(`${hover}<PageHeader {...hover} />`)).toEqual([]);
 	});
 
 	it('puts a destructive action of a menu last, behind a line', () => {
@@ -1782,7 +1829,10 @@ describe('the design system (web/DESIGN.md)', () => {
 			'FakeEventSource, streamEvents (lib/testing/events.ts)': /\bevents\.useFactory\(\s*\(\)/,
 			'testPage (lib/testing/app-state.ts)':
 				/vi\.mock\('\$app\/state', \(\) => \(\{\s*page: \{[^}]*\burl\b/,
-			'signIn (lib/testing/session.ts) for a user': /\bsession\.user = \{/
+			'signIn (lib/testing/session.ts) for a user': /\bsession\.user = \{/,
+			// The tooltip that shows, and the wait for it, stood in the tests of two pickers anew.
+			'shownTooltip, tooltipOf (lib/testing/tooltip.ts)':
+				/querySelector\(\s*'\[data-slot="tooltip-content"\]:not\(\[data-state="closed"\]\)'/
 		};
 		expect(
 			Object.entries(tests).flatMap(([path, source]) =>

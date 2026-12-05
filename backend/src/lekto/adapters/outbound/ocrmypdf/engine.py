@@ -43,10 +43,11 @@ as above: with `--skip-text` OCRmyPDF hands it only the pages without text of th
 every page (`VisionPages.EVERY`, a person asked for it): `--force-ocr --deskew`, so that every
 page is read from its image, text of its own or not, and the archive holds the pages as images
 under the model's text. The plugin runs in OCRmyPDF's process; its configuration goes there in
-the environment, and it leaves a record of each page in a folder of our own: its words with
-their boxes, and what was sent. Such a run has a time limit of its own (`vision_timeout`). A
-page the model cannot read fails the run (exit code 15) with the reason the plugin leaves in
-that folder.
+the environment, and it leaves a record of each page in a folder of our own: its lines with
+their boxes, and what was sent. A further run on the document (above) takes the pages from
+those records, so the model is asked once per page. Such a run has a time limit of its own
+(`vision_timeout`). A page the model cannot read fails the run (exit code 15) with the reason
+the plugin leaves in that folder.
 
 How well a page was read comes from Tesseract's hOCR, which OCRmyPDF keeps in its work folder
 with `--keep-temporary-files` (`hocr.read_hocr`): the words with their confidence, box and line

@@ -23,7 +23,7 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.pipeline import Lane, Node, ProcessingHistory
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.users import User
+from lekto.core.domain.users import Role, User
 from lekto.core.domain.versions import VersionKind
 from lekto.core.ports.composer import PageSource
 from lekto.core.services._intake import SPLIT_FROM
@@ -122,6 +122,24 @@ async def test_pages_split_off_a_mailed_document_keep_its_mail(world: World) -> 
     assert new.channel is Channel.MAIL
     async with world.uow() as uow:
         assert await uow.mail_origins.find(new.id) == replace(origin, document_id=new.id)
+
+
+async def test_pages_split_off_a_migrated_document_are_read_as_set(world: World) -> None:
+    """Only the run that migrates a document never has the vision language model read by
+    itself (`Processing.vision_by_setting`): a person's edit starts runs that follow the
+    setting, the new documents' as the edited one's, though they came in as it did."""
+    admin = await world.user(role=Role.ADMIN)
+    migrated = await world.pipeline().receive(
+        Actor(admin.id), incoming(STACK), filename="stack.pdf", channel=Channel.MIGRATION
+    )
+    await world.drain()
+    assert not migrated.processing.vision_by_setting
+    result = await world.editing.edit(
+        Actor(admin.id), migrated.id, [part(1, 2, replaces=True), part(3)]
+    )
+    edited, new = (view.document for view in result.documents)
+    assert new.channel is Channel.MIGRATION
+    assert edited.processing.vision_by_setting and new.processing.vision_by_setting
 
 
 async def test_without_a_part_that_replaces_it_the_document_is_deleted(world: World) -> None:
