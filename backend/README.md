@@ -19,12 +19,30 @@ Dependency rules, enforced by `uv run lint-imports`:
 
 - `core` imports nothing from `adapters` or `composition`.
 - `core.domain` imports nothing from `core.ports` or `core.services`.
-- Inbound and outbound adapters never import each other.
+- Inbound and outbound adapters never import each other, and neither do the inbound adapters
+  (REST, MCP, worker, evaluation) among themselves: what more than one of them needs lives
+  directly in `adapters/inbound`.
 - Only `composition` knows which adapter implements which port.
 
-Every port gets an in-memory adapter for core tests and a contract test suite that every real
-adapter must pass. Two adapters need no service and serve the memory container as well: the
-pattern matcher (`regex`, a search with a time limit) and the template renderer (`liquid`).
+Rules for the code:
+
+- `core` is plain Python: no framework imports (no FastAPI, SQLAlchemy, Pydantic settings,
+  structlog, S3 or HTTP clients). It logs through the standard library `logging`.
+- Ports are Python protocols in `core/ports`. An adapter names its port among its bases
+  (`class S3ObjectStore(ObjectStore)`); a port declares plain attributes, not properties, for
+  what an adapter sets in `__init__`. [`adapters/outbound/README.md`](src/lekto/adapters/outbound/README.md)
+  lists every port with its adapters; a test builds the table from the classes.
+- Every port gets an in-memory adapter for core tests and a contract test suite in
+  `tests/contracts` that every real adapter passes. Two adapters need no service and serve the
+  memory container as well: the pattern matcher (`regex`, a search with a time limit) and the
+  template renderer (`liquid`).
+- Configuration is environment variables with the prefix `LEKTO_` only, no configuration file;
+  a secret also as `LEKTO_<NAME>_FILE`, both set is an error (`composition/settings.py`). Every
+  variable has a row in `docs/configuration.md`; a test checks names, roles, values and secrets.
+- Async throughout: FastAPI, SQLAlchemy async, async HTTP clients.
+- A state change, its domain events and follow-up jobs go through one `UnitOfWork` and one commit.
+- A schema change edits `adapters/outbound/sql/tables.py` and adds an Alembic revision (see
+  [Persistence](#persistence)).
 
 ## Core
 

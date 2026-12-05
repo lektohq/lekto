@@ -1,8 +1,8 @@
 """Every contract suite in `tests/contracts` runs against the in-memory adapter of its port and
 against at least one real adapter, and the SQL adapter runs its suites on SQLite and Postgres
-alike (CLAUDE.md, Architecture rules). The test reads the test modules instead of importing them:
-a class that names a suite, directly or through a class of the same module, among its bases runs
-it."""
+alike (backend/README.md, rules for the code). The test reads the test modules instead of
+importing them: a class that names a suite, directly or through a class of the same module, among
+its bases runs it."""
 
 import ast
 from collections.abc import Iterator
