@@ -419,7 +419,7 @@ def label_outcomes(result: CaseResult) -> dict[str, LabelOutcome]:
 
 
 def _labels_section(run: Run, results: Sequence[CaseResult]) -> list[str]:
-    """The label outcomes per case and in total (issue #55: measured, not enforced)."""
+    """The label outcomes per case and in total (measured, not enforced)."""
     title = _RUN_TITLES[run]
     header = " | ".join(_LABEL_TITLES.values())
     lines = [

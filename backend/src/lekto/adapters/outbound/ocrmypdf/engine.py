@@ -18,7 +18,7 @@ Three things make OCRmyPDF refuse or downgrade a file, and each gets a further r
 - A colour space PDF/A cannot hold (exit code 1, `ColorConversionNeededError`, or exit code 10
   with a colour space as the issue): the next run has Ghostscript convert the colours to RGB
   (`COLOUR_OPTIONS`), which makes such files PDF/A; `notes` say so (`COLOUR_NOTE`). Only if
-  that fails too does the archive become a plain PDF, as below (Tobi, 22.10.2026).
+  that fails too does the archive become a plain PDF, as below.
 - A file whose PDF/A conversion fails outright (exit code 1): the next run writes a plain PDF
   (`--output-type pdf`); `pdfa` is False and `notes` name the reason. Exit code 10 means
   OCRmyPDF itself fell back to a plain PDF (Ghostscript refused a construct of the file); the

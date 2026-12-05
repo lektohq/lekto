@@ -6,14 +6,13 @@ classifier, and for a searcher that the meaning of their query is ready
 with `waiting.dispatch_events`)
 and hands each document event to the open streams of the users who may read the document at
 that moment, and `classifier.trained` to every stream that does not follow one document (every
-user sees the classifier on the page "System", Tobi 24.10.2026; a token with `system:read`);
-`mailbox.fetched` to those streams of the active admins (only they see mailboxes, Tobi
-06.11.2026; a token with `admin:mailboxes`). Events are pushed only
-to connected clients; there is no replay, so a client that reconnects fetches the current
-state. One API instance is assumed: several instances would
+user sees the classifier on the page "System"; a token with `system:read`);
+`mailbox.fetched` to those streams of the active admins (only they see mailboxes; a token with
+`admin:mailboxes`). Events are pushed only to connected clients; there is no replay, so a client
+that reconnects fetches the current state. One API instance is assumed: several instances would
 share the subscription and each would see only part of the events (a broker is the way out).
 
-Admins may read every document, so they get the events of every document (Tobi, 08.10.2026).
+Admins may read every document, so they get the events of every document.
 `document.deleted` goes to the users who had the document within their reach when it was deleted
 (the event carries their ids; a deleted document cannot be checked afterwards) and to the active
 admins. The ids are not sent on.
@@ -50,7 +49,7 @@ SUBSCRIBER = "api.sse"
 QUEUE_SIZE = 100
 MAX_STREAMS = 10
 """Open streams of one user, over all their sessions and tokens: the web UI holds one per visible
-tab (`.knowledge/closed/m13-hardening.md`, Tobi 03.12.2026)."""
+tab (`.knowledge/closed/m13-hardening.md`)."""
 
 _CLOSED = object()
 

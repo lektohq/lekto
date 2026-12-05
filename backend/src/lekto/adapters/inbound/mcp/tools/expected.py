@@ -1,4 +1,4 @@
-"""The tool of the domain `expected`: the documents expected next (#145)."""
+"""The tool of the domain `expected`: the documents expected next."""
 
 from datetime import date
 from typing import Annotated

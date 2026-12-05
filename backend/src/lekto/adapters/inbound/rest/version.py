@@ -1,10 +1,10 @@
-"""The version of the REST API (Tobi, 19.11.2026, `.knowledge/closed/api-version-fas.md`): its own,
+"""The version of the REST API (`.knowledge/closed/api-version-fas.md`): its own,
 apart from Lekto's release, so that a client knows whether it still fits.
 
 `MAJOR.MINOR`, raised once per release: the first change of the API after a release raises it,
-a further one before the next release only sets `FINGERPRINT` (Tobi, 02.12.2026). During the
-beta MAJOR is 0 and a change of the API raises MINOR, whether it breaks a client or only adds
-(Tobi, 19.11.2026): a client takes any other MINOR as possibly breaking. From the first release
+a further one before the next release only sets `FINGERPRINT`. During the
+beta MAJOR is 0 and a change of the API raises MINOR, whether it breaks a client or only adds:
+a client takes any other MINOR as possibly breaking. From the first release
 without beta the version starts at 1.0; then MAJOR rises with a change that breaks a client (a
 pull request with the label `breaking-change`), MINOR with one that only adds. The path stays
 `/api/v1` during the beta.
@@ -12,7 +12,7 @@ pull request with the label `breaking-change`), MINOR with one that only adds. T
 (`tests/unit/test_api_version.py`): a test fails while the API changed and the version did not.
 
 Every released API from 0.16 on stays in `web/api-history`, for pylekto, which speaks all of them
-(Tobi, 03.12.2026, `.knowledge/decisions/2026-12-03-client-compatibility.md`); raising the version
+(`.knowledge/decisions/2026-12-03-client-compatibility.md`); raising the version
 keeps the released one there first, and a test names each break against it
 (`tests/unit/test_api_history.py`).
 """
