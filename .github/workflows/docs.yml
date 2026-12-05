@@ -80,6 +80,9 @@ jobs:
       # The addresses of pages that moved; a release from before the file has none.
       - name: ↪️ Redirects
         run: if [ -f docs-site/_redirects ]; then cp docs-site/_redirects site/_redirects; fi
+      # The release's REST API, for reading it without an instance (docs/connect/rest-api.md).
+      - name: 📄 OpenAPI document
+        run: cp web/openapi.json site/openapi.json
       - name: ⬆️ Deploy to Cloudflare Workers (static assets)
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
