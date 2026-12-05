@@ -2208,7 +2208,7 @@
 	"matrix_chip_unsure": "unsicher",
 	"matrix_chip_by_hand": "von Hand entschieden",
 	"master_identifiers": "Kennungen",
-	"master_identifiers_hint": "IBAN, USt-IdNr., Kunden-, Vertrags- oder Personalnummer (Arbeitgeber), die Domain von E-Mail- und Webadressen. Steht eine im Dokument, belegt sie den Kontakt. Lekto lernt weitere aus bestätigten Dokumenten.",
+	"master_identifiers_hint": "Kunden-, Vertrags- oder Personalnummer (Arbeitgeber), die Domain von E-Mail- und Webadressen. Steht eine im Dokument, belegt sie den Kontakt. Lekto lernt weitere aus bestätigten Dokumenten.",
 	"master_groups": "Gruppen",
 	"master_contact_groups_hint": "Die Dokumente des Kontakts gehören auch zu diesen Gruppen.",
 	"master_contact_topics_hint": "Worum es mit diesem Kontakt geht: Ein Dokument des Kontakts trägt höchstens eines dieser Themen, eine Kennung kann auf eines zeigen.",
