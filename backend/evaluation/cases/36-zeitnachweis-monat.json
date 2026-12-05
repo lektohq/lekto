@@ -1,5 +1,5 @@
 {
-  "description": "Time sheet made in October for September: the period is the month it names, not the date it was made. Trained, the employer's pay slips in the corpus name another type: yellow.",
+  "description": "Time sheet made in October for September: the period is the month it names, not the date it was made. Trained, the employer's pay slips in the corpus carry another type, but the similar documents name no type: green.",
   "expected": {
     "lane": "green",
     "contact": "Nordlicht Software AG",
@@ -13,9 +13,6 @@
         "start": "2026-09-01",
         "end": "2026-09-30"
       }
-    },
-    "lanes": {
-      "trained": "yellow"
     }
   },
   "fake": {

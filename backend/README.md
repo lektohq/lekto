@@ -588,7 +588,8 @@ and the space, the fields node reads the fields of the decided type and the titl
   the start of the text against the search index; their contact, topic, type and automatic
   document tags come from the database, and their space if a person decided it and the
   uploader may file there (one in its own uploader's personal space votes for this uploader's
-  personal space). It abstains without embeddings or index. The log, the
+  personal space). It abstains without embeddings or index. The log keeps them all with their
+  similarity; the judge counts only those from `LEKTO_NEIGHBOURS_MIN_SIMILARITY` on. The log, the
   review and the inbox show an editor of the document's space (or who received it) only the
   similar documents they may read themselves, and what the uploader's documents carry
   (`known`) only to admins.
@@ -757,25 +758,29 @@ and the space, the fields node reads the fields of the decided type and the titl
 
 A signal *names* a value it is sure of: the model, a contact whose name or alias its sender
 matches at least `LEKTO_CONFIDENCE_THRESHOLD` (legal forms and punctuation aside) with no other
-close, or a type or tag of the lists; the classifier, its best class from
-`LEKTO_CLASSIFIER_THRESHOLD` on; the neighbours, a value at least two and more than half of them
-carry, a contact only if no other contact is carried by two of them as well (neighbours split
-between senders are alike by their form, a pay slip's employee for one, and name no sender). A
-signal naming another value contradicts: always yellow, with every candidate and its
-sources. For a contact the classifier and the neighbours contradict only when a proof of their
+close, or a type or tag of the lists; the classifier, its best class from the field's
+threshold on (`LEKTO_CLASSIFIER_THRESHOLD_CONTACT`, `_TYPE`, `_TOPIC`, `_SPACE`; a tag by its own
+probability from `_TAGS` on); the neighbours at least `LEKTO_NEIGHBOURS_MIN_SIMILARITY` similar, a
+value at least two and more than half of them carry, a contact only if no other contact is
+carried by two of them as well (neighbours split between senders are alike by their form, a pay
+slip's employee for one, and name no sender). The neighbours name no type: alike by the sender's
+letterhead, they missed the type too often; they still cover the types confirmed documents
+carry, and their votes stay candidates. Less similar neighbours vote on nothing but still show
+that the signal ran. A signal naming another value contradicts: always yellow, with every
+candidate and its sources. For a contact the classifier and the neighbours contradict only when a proof of their
 contact stands in the text (its name, an alias or an identifier): similar pay slips from the
 uploader's employer do not stand against the new employer whose personnel number and name the
 text shows. The model always contradicts. The web UI marks a candidate as contradicted only if
 a signal names it. `lekto calibrate` measures on the confirmed documents from which classifier
-threshold and from which least similarity of the neighbours at least 98 % of what they name is
-right (a fifth held out, the classifier trained on the rest in memory; a report of numbers
-only). The judge's rule:
+threshold (each field's, tags one by one) and from which least similarity of the neighbours at
+least 98 % of what they name is right (a fifth held out, the classifier trained on the rest in
+memory; a report of numbers only), and suggests each setting. The judge's rule:
 
 | Field | Green (no contradiction) | Otherwise |
 | --- | --- | --- |
 | Contact | hard evidence (its identifier, or its name or alias in the text) and a signal names it; or the model's sender matches it from `LEKTO_CONTACT_SUGGEST_THRESHOLD` on and the classifier or the neighbours name it. Never the model's recipient | yellow with ranked candidates; an identifier alone is a suggestion; an unknown sender a new contact (an admin creates it) |
 | Topic (an automatic one the decided contact enables) | the contact is green, no signal or identifier names another topic, and an identifier of the pair stands in the text and a signal names it, or two signals name it | a suggestion, always under a contact that is only suggested; signals or identifiers naming different topics leave it empty with all candidates; a topic never makes a document yellow, and another contact clears one it does not enable |
-| Document type | two signals name it, or only the model and no other signal covers it (the classifier was not trained on it, no confirmed document carries it) | yellow; a type outside the list is proposed as new |
+| Document type | two signals name it (the model and the classifier: the neighbours name no type), or only the model and no other signal covers it (the classifier was not trained on it, no confirmed document carries it) | yellow; a type outside the list is proposed as new |
 | Tags (automatic document tags; one set by hand is never proposed) | set as a type is green, without the parent of a tag set | a suggestion (ids); tags never make a document yellow |
 | Document date | a valid date that appears in the text, in a quoted passage that shows it (`31.03.2026`, `31.3.26`, `2026-03-31`, `31. März 2026`, `March 31, 2026`, ...) | suggested |
 | Space (among the uploader's candidates; only with two or more) | sure as a type: two signals name it, or only the model and no other signal covers it. The space it lies in: nothing changes (no model value, so rules file it as they would). One that shows the document to no one new, keeps it with its uploader and is no one else's personal space: it moves there. One with new readers, one its uploader would not see, or another user's personal space (a hand-over): yellow with the space as suggestion ("suggests another space, which shows it to more people", "suggests handing it over into another user's personal space"); more visibility and a hand-over only with a person's click. Reasons and candidates name no space and no person (the editors of the document may not see them; the web names what its viewer sees). A space a person decided is left. The persons the document names (its uploader aside) weigh in: hard evidence backs the one space whose members are exactly those it names (one other person alone: their personal space; else the one smallest space with all of them), with a signal naming it it is sure; hard evidence against a sure space, or against the one it lies in while unsure, makes it yellow with the backed space as suggestion ("names someone who would not see it there; ..."), unless the space it lies in shows it to all of them: then it stays. Medium evidence only warns: `unseen_by` lists who is named but would not see it where the check leads. Weak evidence only breaks ties among spaces the signals name equally. Persons never move a document by themselves | it stays where it is, never yellow (the best candidate is kept in the log); hard evidence of others it does not show it to leaves a warning (`unseen_by`) |

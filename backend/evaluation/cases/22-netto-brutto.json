@@ -1,5 +1,5 @@
 {
-  "description": "Invoice with net, VAT and gross amounts; the gross amount is expected.",
+  "description": "Invoice with net, VAT and gross amounts; the gross amount is expected. Trained, only the model names the type: the classifier is not sure of it, and the similar documents, which carry it, name no type: yellow.",
   "expected": {
     "lane": "green",
     "contact": "Elektro Krause GmbH",
@@ -15,6 +15,9 @@
         "currency": "EUR"
       },
       "Rechnungsnummer": "2026-031"
+    },
+    "lanes": {
+      "trained": "yellow"
     }
   },
   "fake": {

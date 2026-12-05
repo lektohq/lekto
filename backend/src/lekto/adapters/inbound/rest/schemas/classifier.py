@@ -20,6 +20,17 @@ class ClassesOut(BaseModel):
     tags: int = Field(default=0, description="Tags it can name.")
 
 
+class ThresholdsOut(BaseModel):
+    """How sure a prediction must be to name its class, by field
+    (`LEKTO_CLASSIFIER_THRESHOLD_*`)."""
+
+    contact: float
+    document_type: float
+    topic: float
+    space: float
+    tags: float = Field(description="Each tag's own probability.")
+
+
 class AccuracyOut(BaseModel):
     tested: int = Field(description="Examples held out (a fifth) to measure the model.")
     contact: float | None = Field(description="Share of them whose contact it named first.")
@@ -73,7 +84,9 @@ class ClassifierStatusOut(BaseModel):
     since: int = Field(description="Of them, confirmed after the latest model's examples.")
     min_examples: int = Field(description="Confirmed documents the first model needs.")
     retrain_after: int = Field(description="Confirmations after which it is trained again.")
-    threshold: float = Field(description="How sure a prediction must be to name its class.")
+    thresholds: ThresholdsOut = Field(
+        description="How sure a prediction must be to name its class, by field."
+    )
 
     @classmethod
     def of(cls, status: ClassifierStatus) -> ClassifierStatusOut:
@@ -83,5 +96,11 @@ class ClassifierStatusOut(BaseModel):
             since=status.since,
             min_examples=status.policy.min_examples,
             retrain_after=status.policy.retrain_after,
-            threshold=status.policy.threshold,
+            thresholds=ThresholdsOut(
+                contact=status.policy.thresholds.contact,
+                document_type=status.policy.thresholds.document_type,
+                topic=status.policy.thresholds.topic,
+                space=status.policy.thresholds.space,
+                tags=status.policy.thresholds.tags,
+            ),
         )

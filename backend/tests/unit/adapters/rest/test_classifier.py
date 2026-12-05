@@ -25,7 +25,13 @@ async def test_status_and_training(api: Api) -> None:
         "since": 0,
         "min_examples": 20,
         "retrain_after": 25,
-        "threshold": 0.8,
+        "thresholds": {
+            "contact": 0.65,
+            "document_type": 0.65,
+            "topic": 0.65,
+            "space": 0.8,
+            "tags": 0.8,
+        },
     }
     train = f"{PREFIX}/classifier/train"
     assert (await api.client.post(train, headers=auth(user))).status_code == 403

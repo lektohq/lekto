@@ -1,5 +1,5 @@
 {
-  "description": "Receipt with the filing number stamped on the paper copy. The field is set by hand: the model is never asked for it, and it is not scored. That a required one keeps the document yellow until a person enters it is the rules node's check, which the evaluation does not run. Trained, the classifier names another type: yellow.",
+  "description": "Receipt with the filing number stamped on the paper copy. The field is set by hand: the model is never asked for it, and it is not scored. That a required one keeps the document yellow until a person enters it is the rules node's check, which the evaluation does not run. Trained, the similar documents carry another type, but name no type: green.",
   "expected": {
     "lane": "green",
     "contact": "Elektro Krause GmbH",
@@ -10,9 +10,6 @@
     "document_date": "2026-09-12",
     "fields": {
       "Ablagenummer": "4711"
-    },
-    "lanes": {
-      "trained": "yellow"
     }
   },
   "fake": {

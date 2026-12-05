@@ -914,6 +914,18 @@ def test_the_file_variant_of_a_renamed_variable_is_refused_too(
     assert message == "LEKTO_STEP_RETRY_DELAY_FILE was renamed to LEKTO_NODE_RETRY_DELAY"
 
 
+@pytest.mark.parametrize("suffix", ["", "_FILE"])
+def test_a_split_variable_is_refused_with_its_new_names(
+    monkeypatch: pytest.MonkeyPatch, suffix: str
+) -> None:
+    message = error_message(monkeypatch, {f"LEKTO_CLASSIFIER_THRESHOLD{suffix}": "0.8"})
+    assert message == (
+        f"LEKTO_CLASSIFIER_THRESHOLD{suffix} was split into LEKTO_CLASSIFIER_THRESHOLD_CONTACT, "
+        "LEKTO_CLASSIFIER_THRESHOLD_TYPE, LEKTO_CLASSIFIER_THRESHOLD_TOPIC, "
+        "LEKTO_CLASSIFIER_THRESHOLD_SPACE, LEKTO_CLASSIFIER_THRESHOLD_TAGS"
+    )
+
+
 def test_push_needs_a_valid_key_and_a_subject(monkeypatch: pytest.MonkeyPatch) -> None:
     key = new_private_key()
     assert "must be set together" in error_message(

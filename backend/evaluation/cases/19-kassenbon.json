@@ -1,5 +1,5 @@
 {
-  "description": "Till receipt with a two-digit year. Trained, the similar documents name a contact and type of the corpus for this new contact: a contradiction.",
+  "description": "Till receipt with a two-digit year. Trained, the similar documents carry a contact and type of the corpus for this new contact: they name no type, and a contact only contradicts with its proof in the text: green.",
   "expected": {
     "lane": "green",
     "contact": "Frischmarkt KG",
@@ -14,9 +14,6 @@
         "currency": "EUR"
       },
       "Zahlungsart": "Karte"
-    },
-    "lanes": {
-      "trained": "yellow"
     }
   },
   "fake": {
