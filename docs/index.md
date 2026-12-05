@@ -11,14 +11,11 @@ repository they follow `main`.
 > database and the stored data. Read the release notes before you update, and keep a backup. Use
 > it in non-production environments only, not yet for documents you cannot afford to lose.
 
-| Page | Content |
+| Section | Pages |
 | --- | --- |
-| [Configuration](reference/configuration.md) | Every `LEKTO_` variable: default, values, meaning |
-| [Templates](reference/templates.md) | Templates for titles, rules and webhook bodies |
-| [API tokens](connect/api-tokens.md) | API tokens: presets, the rights of each area, admin rights |
-| [Shortcut](use/shortcut.md) | The shortcut that sends shared files from iPhone, iPad and Mac |
-
-More in the repository: the image, its roles, volumes, reverse proxy, backup and updating in
-[deploy/README.md](https://github.com/lektohq/lekto/blob/main/deploy/README.md); Compose examples
-in [docker/](https://github.com/lektohq/lekto/tree/main/docker); the migration from Paperless-ngx
-in [migration/README.md](https://github.com/lektohq/lekto/blob/main/migration/README.md).
+| Get started | [Install](start/install.md) Lekto with Docker Compose, [choose a setup](start/setups.md), connect a [language model](start/language-model.md), put it behind a [reverse proxy](start/reverse-proxy.md), set up [users and sign-in](start/sign-in.md) |
+| Run Lekto | [The container](run/container.md), what it reaches on the [network](run/network.md), [backup and restore](run/backup.md), [updating](run/updating.md), the [commands](run/commands.md) |
+| Move from Paperless-ngx | The [migration](migration/index.md), [its plan](migration/plan.md) and [what comes after](migration/after.md) |
+| Use Lekto | The [shortcut](use/shortcut.md) that sends shared files from iPhone, iPad and Mac |
+| Connect | [API tokens](connect/api-tokens.md): presets, the rights of each area, admin rights |
+| Reference | Every variable of the [configuration](reference/configuration.md); the [templates](reference/templates.md) for titles, rules and webhook bodies |
