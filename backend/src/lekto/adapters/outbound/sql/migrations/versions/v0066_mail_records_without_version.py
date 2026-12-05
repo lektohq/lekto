@@ -5,9 +5,8 @@ Revises: 0065
 Create Date: 2026-11-05 22:00:00.000000
 
 The records of fetched mails and the origins of documents are only ever inserted; their
-`version`, which optimistic locking counts on the tables that change, was never read (Tobi,
-05.11.2026). The columns go; the downgrade adds them back at 0. They have no keys, so SQLite
-drops and adds them in place.
+`version`, which optimistic locking counts on the tables that change, was never read. The columns
+go; the downgrade adds them back at 0. They have no keys, so SQLite drops and adds them in place.
 """
 
 from collections.abc import Sequence

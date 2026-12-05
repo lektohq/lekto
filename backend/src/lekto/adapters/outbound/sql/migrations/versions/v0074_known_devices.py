@@ -4,11 +4,10 @@ Revision ID: 0074
 Revises: 0073
 Create Date: 2026-11-08 18:00:00.000000
 
-A browser that signed in with the password keeps a device token (OWASP's device cookies; Tobi,
-08.11.2026); only its SHA-256 hash is stored, with the user and until when the device stays
-known (a year after its last sign-in). Its failed sign-ins count under the device, not the
-account, so guesses from elsewhere that block an account do not lock its owner out. The table
-is new; the downgrade drops it.
+A browser that signed in with the password keeps a device token (OWASP's device cookies); only its
+SHA-256 hash is stored, with the user and until when the device stays known (a year after its last
+sign-in). Its failed sign-ins count under the device, not the account, so guesses from elsewhere
+that block an account do not lock its owner out. The table is new; the downgrade drops it.
 """
 
 from collections.abc import Sequence

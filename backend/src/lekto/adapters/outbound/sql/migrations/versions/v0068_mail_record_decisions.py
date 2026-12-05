@@ -4,7 +4,7 @@ Revision ID: 0068
 Revises: 0067
 Create Date: 2026-11-06 10:00:00.000000
 
-A mail no rule took is taken later by a rule switched on afterwards (Tobi, 06.11.2026), and a
+A mail no rule took is taken later by a rule switched on afterwards, and a
 mailbox's page shows what became of each mail. `mail_records` keeps the rule by id
 (`rule_id`; `rule` stays its name then), when a rule or the fallback decided (`decided_at`, later
 than `fetched_at` for a mail taken afterwards), the steps on the server with why one failed

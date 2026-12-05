@@ -5,7 +5,7 @@ Revises: 0064
 Create Date: 2026-11-05 21:00:00.000000
 
 A mailbox's records beyond its latest 500 let go of what the mail's head said, sender, subject,
-recipients and the rest (Tobi, 05.11.2026): the cleanup clears them and notes when
+recipients and the rest: the cleanup clears them and notes when
 (`forgotten_at`). The rows stay, with their UIDs and Message-IDs, so that no mail is fetched
 twice. The column has no keys, so SQLite adds it in place; the downgrade drops it.
 """

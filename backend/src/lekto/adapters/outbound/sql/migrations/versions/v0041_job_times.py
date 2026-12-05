@@ -4,8 +4,8 @@ Revision ID: 0041
 Revises: 0040
 Create Date: 2026-10-24 21:00:00.000000
 
-The page "System" shows the jobs with their state, how long they waited and how long they ran
-(Tobi, 24.10.2026): a job keeps when its latest claim took it (`jobs.started_at`), when it was
+The page "System" shows the jobs with their state, how long they waited and how long they ran:
+a job keeps when its latest claim took it (`jobs.started_at`), when it was
 done or given up (`jobs.finished_at`) and what a done job reports of its work (`jobs.result`,
 JSON; the search index: how many sections it embedded). The durations of the jobs done lately
 are read by `finished_at` (an index). Existing jobs have none of the three.

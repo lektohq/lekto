@@ -4,9 +4,9 @@ Revision ID: 0083
 Revises: 0082
 Create Date: 2026-11-19 20:00:00.000000
 
-Lekto gets a stable id of its instance (Tobi, 19.11.2026,
-`.knowledge/closed/instance-id-fas.md`): random (UUIDv4, no time in it), made once here and kept
-in the database, so that a restore keeps it. Home Assistant tells instances apart by it.
+Lekto gets a stable id of its instance (`.knowledge/closed/instance-id-fas.md`): random (UUIDv4, no
+time in it), made once here and kept in the database, so that a restore keeps it. Home Assistant
+tells instances apart by it.
 """
 
 import uuid

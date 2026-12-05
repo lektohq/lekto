@@ -5,7 +5,7 @@ Revises: 0031
 Create Date: 2026-10-21 12:00:00.000000
 
 A document's `created_at` is when it came in, and may now be set: a migration takes over the
-source system's date, a person corrects it (Tobi, 21.10.2026). Lists sorted by it page by it
+source system's date, a person corrects it. Lists sorted by it page by it
 and the id, no longer by the id alone, which stays the order documents reached Lekto. The
 downgrade drops the index.
 """

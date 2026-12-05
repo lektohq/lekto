@@ -6,7 +6,7 @@ Create Date: 2026-10-23 00:30:00.000000
 
 A document keeps the lane its first processing run ended in (`documents.first_lane`), whatever
 a person or a later run made of it since: reports can tell how many documents went through
-without a person (Tobi, 22.10.2026).
+without a person.
 
 The backfill reads it back. A document still in its first run has none yet; one whose first
 run stopped has it as its lane, which nothing changes before the next run. For a document

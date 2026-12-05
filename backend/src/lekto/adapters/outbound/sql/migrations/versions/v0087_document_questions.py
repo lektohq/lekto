@@ -4,8 +4,8 @@ Revision ID: 0087
 Revises: 0086
 Create Date: 2026-11-30 12:00:00.000000
 
-The inbox stands in groups by what is to be done (Tobi, 30.11.2026;
-`.knowledge/decisions/2026-11-30-inbox-by-question.md`), sorted and paged by the database. An
+The inbox stands in groups by what is to be done
+(`.knowledge/decisions/2026-11-30-inbox-by-question.md`), sorted and paged by the database. An
 uncertain node keeps the fields it left open in its state (`open_fields`), and the questions of a
 yellow document stand in `document_questions`.
 

@@ -4,13 +4,13 @@ Revision ID: 0081
 Revises: 0080
 Create Date: 2026-11-19 16:00:00.000000
 
-An API token carries the rights it may use, by area and the admin rights one by one (Tobi,
-19.11.2026, `.knowledge/plans/token-rights.md`); its scope (`read`, `read_write`, `upload`)
-becomes a preset. Each token gets the rights of its scope, an admin's token of `read` or
-`read_write` with every admin right, so that it may what it may now. Bulk operations and
-rule applications keep the rights they were started with (none for those started before, which
-work with every right of their user, as they did). The downgrade gives a token the scope whose
-rights it holds, else `read` (a token with rights chosen one by one may only read then).
+An API token carries the rights it may use, by area and the admin rights one by one
+(`.knowledge/plans/token-rights.md`); its scope (`read`, `read_write`, `upload`) becomes a preset.
+Each token gets the rights of its scope, an admin's token of `read` or `read_write` with every admin
+right, so that it may what it may now. Bulk operations and rule applications keep the rights they
+were started with (none for those started before, which work with every right of their user, as they
+did). The downgrade gives a token the scope whose rights it holds, else `read` (a token with rights
+chosen one by one may only read then).
 """
 
 import json

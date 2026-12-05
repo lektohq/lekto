@@ -4,7 +4,7 @@ Revision ID: 0039
 Revises: 0038
 Create Date: 2026-10-24 03:00:00.000000
 
-A rule disabled automatically keeps why with its code (`rules.disabled_reasons`, issue #83)
+A rule disabled automatically keeps why with its code (`rules.disabled_reasons`)
 beside the English text (`disabled_reason`), so clients can give it in their language. Rules
 disabled before have none: their text stays as it is, read as written.
 

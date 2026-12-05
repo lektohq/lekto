@@ -6,7 +6,7 @@ Create Date: 2026-11-05 23:00:00.000000
 
 A JSON column held two kinds of empty: SQL NULL where the code wrote `null()`, and the JSON
 `null`, which the column type wrote for `None`. Both read back as `None`, but only one answers
-`IS NULL`. The type writes `None` as SQL NULL from now on (Tobi, 05.11.2026); this turns the
+`IS NULL`. The type writes `None` as SQL NULL from now on; this turns the
 stored JSON `null` of every JSON column that may be empty into NULL. The downgrade leaves NULL,
 which the type read as `None` before as well.
 """

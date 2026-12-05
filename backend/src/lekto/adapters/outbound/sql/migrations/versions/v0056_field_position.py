@@ -4,7 +4,7 @@ Revision ID: 0056
 Revises: 0055
 Create Date: 2026-11-03 12:00:00.000000
 
-A field carries a position (Tobi, 03.11.2026): fields are listed by it, smaller first, the same
+A field carries a position: fields are listed by it, smaller first, the same
 by name. Fields from before get 0, so they stay in the order of their names.
 
 The column has no keys, so SQLite adds it in place. The downgrade drops it.

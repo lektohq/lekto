@@ -4,7 +4,7 @@ Revision ID: 0069
 Revises: 0068
 Create Date: 2026-11-07 08:00:00.000000
 
-A browser that subscribed to notifications (Tobi, 06.11.2026): its address at its push service
+A browser that subscribed to notifications: its address at its push service
 (unique: whoever signed in there last), its two keys, a name, the language its notifications
 speak, when a message last reached the push service and the failures since. The table is new;
 the downgrade drops it.

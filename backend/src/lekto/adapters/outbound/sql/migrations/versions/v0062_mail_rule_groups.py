@@ -4,7 +4,7 @@ Revision ID: 0062
 Revises: 0061
 Create Date: 2026-11-05 14:00:00.000000
 
-A mail rule's conditions are a tree as a document rule's (Tobi, 05.11.2026): groups of `all` or
+A mail rule's conditions are a tree as a document rule's: groups of `all` or
 `any`, each may be turned around (`not`), in the same JSON form (`{"all": [...]}`); NULL for a
 rule without conditions (every mail). The list and its `any` become the tree's top group;
 `mail_rules.any` goes. Postgres changes the table in place; SQLite builds it anew (nothing

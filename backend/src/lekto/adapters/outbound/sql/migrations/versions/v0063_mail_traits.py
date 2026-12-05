@@ -5,7 +5,7 @@ Revises: 0062
 Create Date: 2026-11-05 16:00:00.000000
 
 Mail rules and document rules look at To and Cc apart, the importance and the marks on the
-server (Tobi, 05.11.2026; `mail_traits`):
+server (`mail_traits`):
 
 - `mail_records`: `to_texts` and `cc_texts` (empty for the mails fetched before, whose
   `recipients` hold both), `importance`, `keywords` and `flag` (NULL: not known).
