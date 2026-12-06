@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
 import { BASE_API } from '#lib/api/base.ts';
 import { BASE as base } from '#lib/base.ts';
 
@@ -24,7 +25,7 @@ export function safeNext(target: string | null | undefined): string {
 		target.startsWith('//') ||
 		target.includes('\\') ||
 		CONTROL.test(target) ||
-		// No dot segments, also encoded: the browser would resolve them out of the app.
+		// No dot segments, also encoded.
 		/(^|\/)\.\.?(\/|$)/.test(path) ||
 		/%2e|%2f|%5c/i.test(path)
 	) {

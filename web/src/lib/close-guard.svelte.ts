@@ -1,12 +1,13 @@
 /**
  * Asks before a dialog with a form closes over what was typed (web/DESIGN.md, "Saving and
- * leaving"). Escape, a click beside the dialog and its X close it by accident as easily as on
- * purpose: they ask first ("Verwerfen" goes on). "Abbrechen" and saving close it at once: the
- * person said what they want.
+ * leaving"). Escape, a click beside the dialog and its X ask first ("Verwerfen" goes on).
+ * "Abbrechen" and saving close it at once.
  *
  * The frame of the dialog holds one guard: it hears what the form's fields are told (`changed`),
  * lets the dialog's own closing pass through `wants`, and shows the question while `asking`. A
  * form that knows better than its events whether anything changed says so itself (`dirty`).
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
 export class CloseGuard {
 	/** Whether something was typed into the form since the dialog opened. */
@@ -14,9 +15,7 @@ export class CloseGuard {
 	/** Whether the question stands. */
 	asking = $state(false);
 
-	/** An `input` event of the form. Typing counts: a text is what cannot be chosen again in a
-	 * moment. A search only narrows what the dialog shows, a tick or a choice is set again in a
-	 * tap; neither asks. */
+	/** An `input` event of the form. Typing counts; a search, a tick or a choice does not. */
 	changed = (event: Event): void => {
 		const field = event.target;
 		if (field instanceof HTMLTextAreaElement) this.touched = true;

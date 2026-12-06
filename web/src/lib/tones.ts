@@ -4,6 +4,8 @@
  * components take a tone and never write the classes themselves. A mark of a tone has its
  * ground, its text in the tone's text colour and an edge in that colour; in the light theme
  * there are no dark fills.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
 export type Tone = 'green' | 'yellow' | 'red' | 'running' | 'muted' | 'note' | 'primary';
 
@@ -21,7 +23,7 @@ export const TONE_FILL: Record<Tone, string> = {
 	primary: 'bg-primary/10 text-brand'
 };
 
-/** The edge of a tone's mark, in its text colour, so a pale ground stands off the card. */
+/** The edge of a tone's mark, in its text colour. */
 export const TONE_EDGE: Record<Tone, string> = {
 	green: 'border-lane-green-foreground/30',
 	yellow: 'border-lane-yellow-foreground/35',
@@ -33,8 +35,7 @@ export const TONE_EDGE: Record<Tone, string> = {
 };
 
 /** A lane as a mark that carries no text (a step of the processing band, the rail of the
- * timeline, a bar): the lane's ground with the edge of its chip, drawn inside (a ring), so the
- * mark keeps its size. */
+ * timeline, a bar): the lane's ground with the edge of its chip, drawn inside (a ring). */
 export const LANE_MARK: Record<Lane, string> = {
 	green: 'bg-lane-green ring-1 ring-inset ring-lane-green-foreground/30',
 	yellow: 'bg-lane-yellow ring-1 ring-inset ring-lane-yellow-foreground/35',
@@ -42,8 +43,7 @@ export const LANE_MARK: Record<Lane, string> = {
 };
 
 /** A small mark (a dot of the timeline, the counts, the matrix): flat, the tone's ground in a
- * full edge of its text colour, 1.5 px wide (`border-dot`; web/DESIGN.md, "Colour roles"). A
- * faint edge or an inner ring looks shaded at that size. */
+ * full edge of its text colour, 1.5 px wide (`border-dot`; web/DESIGN.md, "Colour roles"). */
 export const TONE_DOT: Record<Tone, string> = {
 	green: 'border-dot border-lane-green-foreground bg-lane-green',
 	yellow: 'border-dot border-lane-yellow-foreground bg-lane-yellow',

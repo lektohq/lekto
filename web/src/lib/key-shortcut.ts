@@ -1,15 +1,15 @@
 /**
  * The shortcuts of a single key without a modifier: `/` into the search of the documents, F into
- * the search of the filters (web/DESIGN.md, "Filter bar"). Such a key is also a
- * letter one types and a key a list or a menu takes for itself, so it acts only where it would do
+ * the search of the filters (web/DESIGN.md, "Filter bar"). Such a key acts only where it would do
  * nothing else:
  *
  * - not while one types (a field, a text area, a select, an editable text);
  * - not where a handler before took it (`defaultPrevented`), nor for a `keydown` without a key
  *   (a browser's autofill sends one);
  * - not in a layer over the page (an open dialog or sheet, a list of choices, a menu, or the
- *   trigger of an open one), unless the field it leads to stands in that layer too: there a
- *   letter picks an entry, and the focus would leave the layer for a field behind it.
+ *   trigger of an open one), unless the field it leads to stands in that layer too.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
 
 /** What takes the keys while it is open. */

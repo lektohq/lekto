@@ -2,6 +2,8 @@
  * One `EventSource` on `/api/v1/events` for the signed-in session. Events are thin; pages listen
  * for the types they care about and fetch the state afresh. There is no replay: after a
  * reconnect `generation` grows and pages reload what they show. The stream ends on sign-out.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
  */
 import { BASE_API } from '#lib/api/base.ts';
 
@@ -137,7 +139,7 @@ class EventStream {
 	}
 
 	/** Close the stream for a while (the tab is hidden, `lib/visible.ts`): the next `start` is a
-	 * reconnect, so that the pages read anew what they missed meanwhile. */
+	 * reconnect: the pages read anew what they missed meanwhile. */
 	pause(): void {
 		this.#close();
 	}
@@ -155,7 +157,7 @@ class EventStream {
 	}
 }
 
-/** The event of a message; null for a malformed one (the next reconnect reloads anyway). */
+/** The event of a message; null for a malformed one. */
 function parsed<T>(message: Event): T | null {
 	try {
 		return JSON.parse((message as MessageEvent<string>).data) as T;

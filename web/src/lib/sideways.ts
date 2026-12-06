@@ -3,6 +3,8 @@
  * at the cut edge (web/DESIGN.md, "Tabs and switches"): the `TabBar`, `Segmented`, a row of
  * badges (`SidewaysRow`). `sideways` marks the edges that have more behind them, `SIDEWAYS_FADE`
  * draws the fade from the marks, `centre` brings the chosen one into view.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
 import type { Attachment } from 'svelte/attachments';
 
@@ -44,6 +46,6 @@ export function centre(room: HTMLElement | null, selector: string): void {
 	const chosen = room?.querySelector<HTMLElement>(selector);
 	if (!room || !chosen) return;
 	room.scrollLeft = Math.max(0, chosen.offsetLeft - (room.clientWidth - chosen.offsetWidth) / 2);
-	// A browser says so by itself, a moment later; the marks follow at once.
+	// The marks follow at once.
 	room.dispatchEvent(new Event('scroll'));
 }

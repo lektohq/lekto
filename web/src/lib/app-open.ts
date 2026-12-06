@@ -2,8 +2,10 @@
  * A tap on a notification opens what it is about in the app that is already open (web/DESIGN.md,
  * "App"). The service worker asks the window to go there, and the app moves through its router:
  * nothing loads anew, uploads go on, and unsaved changes ask as they do on every way out. Only
- * a window that does not answer is loaded at the address. Both sides live here; neither needs
- * the framework, so the worker can take its half.
+ * a window that does not answer is loaded at the address. Both sides live here, neither with the
+ * framework.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
  */
 
 /** The message of the worker to a window. */

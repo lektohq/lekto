@@ -1,8 +1,8 @@
 /**
- * Something a tab holds only while it is looked at. Each tab of Lekto holds a connection for
- * its events, and over HTTP/1.1 a browser opens at most six to a host: with six tabs open no
- * request of any tab got an answer any more. A hidden tab shows nothing, so it lets go of
- * what it holds and takes it up again when it is shown.
+ * Something a tab holds only while it is looked at (the connection for its events): a hidden tab
+ * lets go of what it holds and takes it up again when it is shown.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
  */
 
 /** How long a tab is hidden before it lets go: switching to another tab and back is none. */

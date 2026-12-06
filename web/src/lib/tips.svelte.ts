@@ -1,8 +1,10 @@
 // One box of help at a time (web/DESIGN.md, "Help and tooltips"): a tooltip or
 // an info tip that opens closes the one shown before, at once. While one shows, or just showed,
-// the next one shows without its delay, as the tooltips of an operating system do. A focus
-// opens a tooltip only when Tab brought it, not when a dialog or the Beam hands it back to the
-// button that opened them; a pointer resting where it clicked opens none.
+// the next one shows without its delay. A focus opens a tooltip only when Tab brought it, not
+// when a dialog or the Beam hands it back to the button that opened them; a pointer resting where
+// it clicked opens none.
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
 
 /** A box of help, by the way it closes. */
 export interface Tip {
@@ -39,8 +41,8 @@ export function hideTip(tip: Tip): void {
 	cooling = setTimeout(() => (state.warm = false), WARM_MS);
 }
 
-// A focus counts as the keyboard's while Tab moves it: the browser moves the focus within the
-// task of the key, so the mark lasts until the next one. `focusing` marks a focus while its
+// A focus counts as the keyboard's while Tab moves it: the mark lasts until the next task after
+// the key. `focusing` marks a focus while its
 // event runs, for `mayOpenTip` to tell a focus from a pointer. `pressed` is where the pointer
 // pressed, until it moves away: a pointer resting after a click opens no tooltip, also when a
 // dialog it opened closes again beneath it.
