@@ -1,4 +1,5 @@
-"""The numbers of the page "System" about the automation: every user sees them."""
+"""The numbers of the page "System" about the automation: every user sees them
+(`.knowledge/architecture/lekto-reasons-rest.md`)."""
 
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -25,16 +26,16 @@ from lekto.core.ports.repository import DecidedVia
 from lekto.core.services.automation import ALL_MONTHS, DEFAULT_CHANNELS, MAX_CASES, Period
 
 MAX_ZONE = 64
-"""Characters of an IANA time zone name (the longest has about 30)."""
+"""Characters of an IANA time zone name."""
 SYSTEM_AREA = area(TokenRight.SYSTEM_READ, TokenRight.SYSTEM_WRITE)
 router = APIRouter(
     route_class=SYSTEM_AREA, prefix="/automation", tags=["automation"], dependencies=PROTECTED
 )
 
 SCOPE = (
-    "For the documents of the channels given (by default `web` and `api`: migrated documents "
-    "bring the metadata of the source system) and the period (30 days, the current month and "
-    "the eleven before it, or all time; the history by month reaches back "
+    "For the documents of the channels given (by default `web` and `api`) and the period "
+    "(30 days, the current month and the eleven before it, or all time; the history by month "
+    "reaches back "
     f"{in_words(ALL_MONTHS // 12)} years at most); "
     "the whole system's numbers, naming no document. Counted again at most once a minute."
 )

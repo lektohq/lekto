@@ -1,5 +1,5 @@
-"""The `webhooks` of the OpenAPI document: the requests Lekto sends (`schemas.outgoing`), so a
-consumer can be built against the contract. Lekto never serves these routes."""
+"""The `webhooks` of the OpenAPI document: the requests Lekto sends (`schemas.outgoing`), the
+contract for their consumers. Lekto never serves these routes."""
 
 from fastapi import FastAPI
 
@@ -124,7 +124,7 @@ def describe(app: FastAPI) -> None:
 
 
 def delivered(schema: dict[str, object]) -> None:
-    """The answers of the webhooks in `schema`: any 2xx (FastAPI's own are of a route)."""
+    """The answers of the webhooks in `schema`: any 2xx, in place of FastAPI's of a route."""
     webhooks = schema.get("webhooks")
     if not isinstance(webhooks, dict):
         return
