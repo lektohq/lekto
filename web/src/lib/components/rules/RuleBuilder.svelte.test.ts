@@ -61,7 +61,7 @@ describe('the rows of a rule by keyboard (WD-06)', () => {
 		builder();
 		const row = button(m.rule_remove_of({ name: condition(1) })).closest('[data-rule-row]')!;
 		const classes = row.className.split(' ');
-		// `Card` in `sm`, on the page's ground; before: `rounded-xl p-3` by hand.
+		// `Card` in `sm`, on the page's ground, not `rounded-xl` by hand.
 		expect(classes).toEqual(expect.arrayContaining(['rounded-2xl', 'p-3.5', 'bg-background']));
 		expect(classes).not.toContain('rounded-xl');
 	});

@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-rules.md`.
 	import Select from '#lib/components/Select.svelte';
 	import ActionRow from '#lib/components/rules/ActionRow.svelte';
 	import AddActionMenu from '#lib/components/rules/AddActionMenu.svelte';
@@ -30,7 +31,7 @@
 
 	// The form of a rule: name, priority, when it runs, its conditions and actions. The page
 	// saves it; `errors` are by key (see `validate` and `saveErrors`). It does not save while a
-	// period's text cannot be read (`unreadable`, by key): the model then is not what is shown.
+	// period's text cannot be read (`unreadable`, by key).
 	let {
 		model,
 		place = '',

@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-rules.md`.
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -27,8 +28,8 @@
 
 	// The editor of a mail rule, as the document rules': a new
 	// one (`id` null; the mailbox from `?mailbox=`, its type of the mail text proposed) or a
-	// stored one. It is saved switched off, in one request, and the dry run follows: the person
-	// sees what it would do before switching it on (as `rules/save.ts` does). Checking and
+	// stored one. It is saved switched off, in one request, and the dry run follows (as
+	// `rules/save.ts` does). Checking and
 	// saving go the way of every rule (`RuleForm`): a refused save stands next to the field,
 	// the condition or the step the API names.
 	let { id }: { id: string | null } = $props();
