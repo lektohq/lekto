@@ -504,7 +504,8 @@ insurance group that is employer and insurer at once.
 
 ## Understanding
 
-What users see of it: [docs/use/deciding.md](../docs/use/deciding.md).
+What users see of it: [docs/use/deciding.md](../docs/use/deciding.md). Why it is built so:
+`.knowledge/architecture/lekto-reasons-backend-readme-understanding.md`.
 
 Four signals propose, the judge decides contact, topic, document type, tags, document date
 and the space, the fields node reads the fields of the decided type and the title
