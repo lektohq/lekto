@@ -134,7 +134,6 @@ describe('the automation tab', () => {
 	});
 
 	it('says so when another choice could not be read: the figures are the old ones (WE-02)', async () => {
-		// The chip stood at the new choice above the old figures, without a word.
 		let down = false;
 		const api = fakeApi({
 			'GET /api/v1/automation': () => (down ? problem(500, { detail: 'boom' }) : report)
