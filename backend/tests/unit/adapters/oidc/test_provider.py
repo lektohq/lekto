@@ -1,5 +1,5 @@
 """The Authlib adapter against a simulated provider: the contract, and every check of the ID
-token. No network."""
+token. No network (`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
 
 import time
 from typing import Any
@@ -96,7 +96,7 @@ async def test_discovery_and_keys_are_fetched_once(
         {"aud": [CLIENT_ID, "another-client"]},  # several audiences need azp
         {"aud": [CLIENT_ID, "another-client"], "azp": "another-client"},
         {"azp": "another-client"},
-        # Fixed ids: test ids must not change between collections (pytest-xdist).
+        # Fixed ids, the same in every collection (pytest-xdist).
         pytest.param({"exp": int(time.time()) - 120}, id="exp=past"),
         pytest.param({"iat": int(time.time()) + 600}, id="iat=future"),
         {"exp": None},
@@ -163,8 +163,7 @@ async def test_discovery_must_name_the_configured_issuer(idp: SimulatedIdp) -> N
 async def test_discovery_names_https_endpoints_only(
     idp: SimulatedIdp, field: str, caplog: pytest.LogCaptureFixture
 ) -> None:
-    # Behind a proxy that does not pass the scheme on, a provider names http: the code and the
-    # client secret would go in plain text (M13 2-02).
+    # Behind a proxy that does not pass the scheme on, a provider names http.
     idp.announced_endpoints = {field: "http://idp.example/elsewhere"}
     with pytest.raises(IdentityProviderError, match=field):
         await provider_for(idp).authorization_url(state="s", nonce="n", code_verifier=VERIFIER)
@@ -203,7 +202,7 @@ async def test_a_refused_code(oidc_provider: AuthlibOidcProvider, idp: Simulated
     ids=["html", "html-403", "list", "text-500"],
 )
 async def test_an_unusable_token_answer(idp: SimulatedIdp, answer: httpx2.Response) -> None:
-    """The provider answers unusably, not the sign-in refused, and no raw exception (AD-03)."""
+    """The provider answers unusably, not the sign-in refused, and no raw exception."""
     idp.token_answer = answer
     with pytest.raises(IdentityProviderError):
         await sign_in(provider_for(idp), idp)

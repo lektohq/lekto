@@ -1,6 +1,6 @@
 """The second runs of OCRmyPDF (signed PDFs, failed PDF/A conversion) on a stand-in process:
 which arguments go out, and what the result says. The real program runs in the integration
-tests."""
+tests (`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
 
 import json
 from collections.abc import Sequence
@@ -180,7 +180,7 @@ async def test_no_archive_stands_when_the_engine_cannot_be_named(
     runs: Runs, tmp_path: Path
 ) -> None:
     """On error, the target is not created, as the port says: Tesseract is asked for its version
-    before the archive takes its place (AD-K05)."""
+    before the archive takes its place."""
     runs.outcomes = [(0, "")]
     runs.tesseract = TimeoutError()
     with pytest.raises(TimeoutError):
@@ -261,7 +261,7 @@ async def test_a_signed_pdf_is_processed_again_without_its_signature(
 
 async def test_the_time_limit_holds_for_all_runs_together(runs: Runs, tmp_path: Path) -> None:
     """A second run gets what the first left of the minute; with nothing left there is no
-    further run (AD-05)."""
+    further run."""
     runs.took = timedelta(seconds=40)
     runs.outcomes = [(2, SIGNATURE), (0, "")]
     await convert(runs, tmp_path)
@@ -407,7 +407,7 @@ async def test_a_second_failure_is_an_error(runs: Runs, tmp_path: Path) -> None:
 async def test_a_page_the_model_cannot_read_fails_with_the_plugin_s_reason(
     runs: Runs, tmp_path: Path
 ) -> None:
-    """From the plugin's file: the end of OCRmyPDF's output need not hold its exception."""
+    """The reason comes from the plugin's file, not from the end of OCRmyPDF's output."""
     runs.outcomes = [(15, "Traceback (most recent call last):\nBrokenProcessPool: a worker died\n")]
     runs.vision_error = "page 2: the vision language model: HTTP 503: down"
     with pytest.raises(LanguageModelError, match=r"^page 2: the vision language model: HTTP 503"):

@@ -1,4 +1,5 @@
-"""An image on white: what PDFium's page images and OCRmyPDF's input share."""
+"""An image on white: what PDFium's page images and OCRmyPDF's input share
+(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
 
 from pathlib import Path
 
@@ -80,7 +81,7 @@ def test_an_image_over_the_limit_is_refused_from_its_header(tmp_path: Path) -> N
 
 
 def test_an_image_beyond_pillows_limit_is_too_large_as_well(tmp_path: Path) -> None:
-    # Pillow refuses it on opening, before `check_pixels` (XB-03); its message names the size,
+    # Pillow refuses it on opening, before `check_pixels`; its message names the size,
     # and a Pillow that names it otherwise fails here.
     source = stated_png(tmp_path / "huge.png", 20_000, 10_000)
     with pytest.raises(Image.DecompressionBombError) as refused:

@@ -1,5 +1,5 @@
 """The MCP endpoint, with the SDK's own client: tokens, tools, and that the rights of the REST
-API hold here too."""
+API hold here too (`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
 
 import base64
 import json
@@ -78,8 +78,7 @@ async def tools_of(api: Api, headers: dict[str, str]) -> dict[str, Tool]:
 async def test_an_argument_a_tool_does_not_take_is_refused_with_what_it_may_mean(
     api: Api, scene: Scene
 ) -> None:
-    """A name the model guesses or mistypes dropped out silently: a filter counted every
-    document, an update changed nothing and said it had."""
+    """A name the model guesses or mistypes is refused, with the names it may mean."""
     headers = scene.headers["owner"]
     for tool in sorted(READS | WRITES):
         refused = await call(api, headers, tool, nonsense=1)
@@ -209,8 +208,7 @@ async def test_the_server_works_over_a_real_connection() -> None:
 
 
 async def test_documents_list_is_in_rest_s_order(api: Api, scene: Scene) -> None:
-    """Newest first by when they came in, as REST lists them without `sort`, not by arrival: a
-    corrected receipt moves a document (RA-K10)."""
+    """Newest first by when they came in, as REST lists them without `sort`, not by arrival."""
     owner = scene.headers["owner"]
     changed = await api.client.patch(
         f"/api/v1/documents/{scene.yellow}",
@@ -346,7 +344,7 @@ async def test_documents_get_names_what_the_document_refers_to(api: Api, scene: 
     )
     document = data(await call(api, scene.headers["reader"], "documents_get", id=scene.green))
     assert document["access"] == "read"
-    # Master data by name only (as few tokens as possible).
+    # Master data by name only.
     assert document["contact"] == "Stadtwerke" and document["document_type"] == "Rechnung"
     assert document["tags"] == ["Strom"]
     assert document["fields"] == {"Betrag": {"amount": "84.20", "currency": "EUR"}}
@@ -432,7 +430,7 @@ async def test_documents_update_tries_a_change_without_storing_it(api: Api, scen
 async def test_documents_list_refuses_an_offset_beyond_what_the_database_holds(
     api: Api, scene: Scene
 ) -> None:
-    """Not "Error executing tool" from the database (RB-04)."""
+    """Not "Error executing tool" from the database."""
     owner = scene.headers["owner"]
     refused = await call(api, owner, "documents_list", offset=MAX_POSITION + 1)
     assert refused.is_error
@@ -440,7 +438,7 @@ async def test_documents_list_refuses_an_offset_beyond_what_the_database_holds(
 
 
 async def test_a_nul_in_a_tool_s_argument_is_refused(api: Api, scene: Scene) -> None:
-    """As in a REST body (RB-08)."""
+    """As in a REST body."""
     owner = scene.headers["owner"]
     refused = await call(api, owner, "documents_update", id=scene.green, title="a\x00b")
     assert "title holds a NUL character" in error(refused)
@@ -449,7 +447,7 @@ async def test_a_nul_in_a_tool_s_argument_is_refused(api: Api, scene: Scene) -> 
 async def test_documents_update_refuses_a_moment_beyond_the_calendar(
     api: Api, scene: Scene
 ) -> None:
-    """Not "Error executing tool" (RA-13)."""
+    """Not "Error executing tool"."""
     owner = scene.headers["owner"]
     refused = await call(
         api, owner, "documents_update", id=scene.green, created_at="9999-12-31T23:59:59-14:00"
@@ -458,9 +456,9 @@ async def test_documents_update_refuses_a_moment_beyond_the_calendar(
 
 
 async def test_documents_update_names_a_space_a_rule_moves_it_to(api: Api, scene: Scene) -> None:
-    """What changed is what REST reports (`changed_fields`, review 0.12.2 A-01): a rule's move
+    """What changed is what REST reports (`changed_fields`): a rule's move
     to another space the caller reads too, by its name; the rule's report names the spaces and
-    the tag, without ids (decision 7, CO-05)."""
+    the tag, without ids (decision 7)."""
     owner = scene.headers["owner"]
     household = await post(api, "/spaces", {"name": "Household"}, owner)
     strom = await api.services.master_data.create_tag(Actor((await api.admin()).id), "Strom")
@@ -490,8 +488,8 @@ async def test_documents_update_names_a_space_a_rule_moves_it_to(api: Api, scene
 
 async def test_a_suggested_space_is_named_as_the_caller_reads_it(api: Api) -> None:
     """In the review of `documents_get` and in `inbox_list`: a space of the caller's by its name,
-    another person's personal space by that person's name, one the caller does not read as such
-    (CO-05)."""
+    another person's personal space by that person's name, one the caller does not read as
+    such."""
     owner, other = await api.user(), await api.user("Jane Doe")
     household = await post(api, "/spaces", {"name": "Household"}, auth(owner))
     handed = (await api.services.users.personal_spaces(Actor(owner.id)))[other.id]
@@ -637,7 +635,7 @@ async def test_facts_decide_adds_and_rejects_a_fact(api: Api, scene: Scene) -> N
 
 
 async def test_facts_show_an_identifiers_role_and_decision(api: Api, scene: Scene) -> None:
-    """As the web UI shows them: a rejected identifier is no longer shown as found (RA-10)."""
+    """As the web UI shows them: a rejected identifier is no longer shown as found."""
     await api.container.object_store.put(
         text_key(DocumentId(UUID(scene.green))),
         f"{TEXT}Kundennummer 12345678\n".encode(),
@@ -741,7 +739,7 @@ async def test_spaces_and_lenses_are_read_by_name(api: Api, scene: Scene) -> Non
     lenses = data(await call(api, owner, "lenses_list"))["lenses"]
     assert lenses == [{"name": "Neues", "query": "Rechnung"}]
 
-    # Every filter `documents_list lens=` applies, by name (CO-K08).
+    # Every filter `documents_list lens=` applies, by name.
     lens = {"space_ids": [str(scene.shared.id)], "facts": [{"kind": "iban", "role": "own"}]}
     await post(api, "/lenses", {"name": "Geteilt", "filter": lens}, owner)
     (shown,) = [
@@ -816,7 +814,7 @@ async def test_rules_are_read_with_names(api: Api, scene: Scene) -> None:
 
 
 async def test_two_rules_of_one_name_are_told_apart_by_their_space(api: Api, scene: Scene) -> None:
-    """Rule names are not unique, also not in a space: the second of a name hid the first."""
+    """Rule names are not unique, also not in a space."""
     owner = scene.headers["owner"]
     for space in (None, scene.shared.id):
         body = {

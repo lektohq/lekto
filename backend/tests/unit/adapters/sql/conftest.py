@@ -1,3 +1,6 @@
+"""The SQLite databases of the SQL adapter's unit tests
+(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+
 import shutil
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -31,8 +34,7 @@ def sqlite_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 @pytest.fixture
 async def database(sqlite_template: Path, tmp_path: Path) -> AsyncIterator[Database]:
-    """A fresh SQLite file in the test's directory (not `:memory:`: units of work need
-    connections of their own)."""
+    """A fresh SQLite file in the test's directory, not `:memory:`."""
     path = tmp_path / "lekto.db"
     shutil.copyfile(sqlite_template, path)
     database = Database.sqlite(path)

@@ -1,5 +1,6 @@
 """The scikit-learn classifier passes the contract; its own prediction (numpy on the stored
-numbers) is scikit-learn's, and a model is plain arrays."""
+numbers) is scikit-learn's, and a model is plain arrays
+(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
 
 import io
 from dataclasses import replace
@@ -114,7 +115,7 @@ def test_a_model_of_another_format() -> None:
 
 def test_a_model_that_is_no_archive() -> None:
     """A single array (`.npy`) and a broken zip are no model either: the port's error, not
-    numpy's or zipfile's (AD-K06)."""
+    numpy's or zipfile's."""
     single = io.BytesIO()
     np.save(single, np.array([1.0, 2.0]))
     broken = io.BytesIO()

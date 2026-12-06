@@ -1,6 +1,7 @@
 """pikepdf and Pillow put pages together: pass the contract, keep a PDF's pages as they are
 (turning adds to their rotation, also one they inherit), and make pages of images: a JPEG as it
-is with its EXIF orientation as rotation, any other without loss, sized by its resolution."""
+is with its EXIF orientation as rotation, any other without loss, sized by its resolution
+(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
 
 import io
 from pathlib import Path
@@ -70,7 +71,7 @@ async def test_pages_keep_their_rotation_and_turning_adds_to_it(
 async def test_a_page_taken_twice_is_turned_once(
     page_composer: PikepdfPageComposer, tmp_path: Path
 ) -> None:
-    """The second copy of a page does not inherit the turn of the first (AD-K04)."""
+    """The second copy of a page does not inherit the turn of the first."""
     source = three_pages(tmp_path / "three.pdf")
     target = tmp_path / "part.pdf"
     await page_composer.compose([source], [PagePick(0, 1, rotate=90), PagePick(0, 1)], target)
@@ -169,8 +170,7 @@ def _gif() -> bytes:
     [
         ("mail.eml", b"From: a@example.org\r\n\r\nHello\r\n", media_types.EML),
         ("broken.png", b"\x89PNG\r\n\x1a\nbroken", media_types.PNG),
-        # Another format said to be one Lekto takes: Pillow's other decoders are not asked
-        # (XB-K03).
+        # Another format said to be one Lekto takes: Pillow's other decoders are not asked.
         ("picture.png", _gif(), media_types.PNG),
     ],
 )
@@ -202,7 +202,7 @@ async def test_an_image_over_the_limit_is_refused_before_it_is_decoded(
 async def test_an_image_beyond_pillows_limit_is_too_large_as_well(
     page_composer: PikepdfPageComposer, tmp_path: Path
 ) -> None:
-    # Pillow refuses it on opening, before `check_pixels` (XB-03): counting and composing.
+    # Pillow refuses it on opening, before `check_pixels`: counting and composing.
     source = PageSource(stated_png(tmp_path / "huge.png", 20_000, 10_000), media_types.PNG)
     with pytest.raises(UnprocessableDocumentError) as counted:
         await page_composer.count_pages(source)
@@ -217,7 +217,7 @@ async def test_a_pdf_damaged_beyond_opening_is_unprocessable(
     page_composer: PikepdfPageComposer, tmp_path: Path
 ) -> None:
     """qpdf raises `RuntimeError` for a page tree it cannot rebuild: a file that cannot be
-    read, not a raw error (an edit answered 500)."""
+    read, not a raw error."""
     path = tmp_path / "broken.pdf"
     path.write_bytes(broken_pages_tree())
     source = PageSource(path, media_types.PDF)

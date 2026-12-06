@@ -1,4 +1,5 @@
-"""The Liquid renderer passes the contract; its locale shapes dates and amounts."""
+"""The Liquid renderer passes the contract; its locale shapes dates and amounts
+(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
 
 import re
 import tracemalloc
@@ -91,8 +92,7 @@ def test_a_locale_s_language_is_named_in_english(locale: str, name: str) -> None
 
 
 def test_a_language_without_an_english_name_is_refused() -> None:
-    """Babel knows the locale, but not its language's English name: the prompt would name the
-    language "None" (BA-04)."""
+    """Babel knows the locale, but not its language's English name."""
     assert parse_locale("skr") == "skr"
     with pytest.raises(ValueError, match="no English name for the language of 'skr'"):
         language_name("skr")
@@ -121,8 +121,8 @@ def at_most(megabytes: float) -> Iterator[None]:
 
 
 def test_a_chain_of_filters_stops_at_the_first_result_too_large() -> None:
-    """Liquid's limits look at what is assigned and written out: three `replace` made 1.6
-    billion characters of 200 before the output was refused (3 GB)."""
+    """Three `replace` in a chain on 200 characters stop at the first result too large, within
+    a megabyte."""
     renderer = LiquidTemplateRenderer(locale="de", currency="EUR")
     x = "a" * 200
     bomb = '{% assign x = "' + x + '" %}{{ x | replace: "a", x | replace: "a", x }}'

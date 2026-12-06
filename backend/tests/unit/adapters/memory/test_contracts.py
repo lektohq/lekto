@@ -1,4 +1,5 @@
-"""The in-memory adapters pass every contract suite."""
+"""The in-memory adapters pass every contract suite
+(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
 
 import math
 from collections.abc import Sequence
@@ -466,7 +467,7 @@ class TestMemoryReleaseFeed(ReleaseFeedContract):
 
 
 async def test_a_closed_unit_reads_no_inbox_entry(uow_factory: UnitOfWorkFactory) -> None:
-    """Also for a document that is not there: the closed unit, not None (PM-K09)."""
+    """Also for a document that is not there: the closed unit, not None."""
     async with uow_factory() as uow:
         await uow.commit()
         with pytest.raises(RuntimeError, match="closed"):

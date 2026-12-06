@@ -1,6 +1,7 @@
 """What the IMAP session sends for a move and for the trash, against a stand-in for `imaplib`:
 MOVE where the server has it, else COPY and a deletion; one mail expunged alone with UIDPLUS, or
-left marked without it, never the folder's other marked mails."""
+left marked without it, never the folder's other marked mails
+(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
 
 from collections.abc import Sequence
 
@@ -76,7 +77,7 @@ async def test_without_uidplus_the_mail_stays_marked() -> None:
         ("UID", "COPY", "7", '"Archiv"'),
         ("UID", "STORE", "7", "+FLAGS", "(\\Deleted)"),
     ]
-    assert ("EXPUNGE",) not in imap.sent  # that would take every mail anyone marked
+    assert ("EXPUNGE",) not in imap.sent
 
 
 async def test_the_trash_is_the_folder_flagged_as_such() -> None:
@@ -134,7 +135,7 @@ class AnsweringImap(FakeImap):
 
 
 async def test_every_search_of_a_folder_knows_its_uidvalidity() -> None:
-    """The folder stays selected; a second search reads no SELECT answer of its own (AD-K02)."""
+    """The folder stays selected; a second search reads no SELECT answer of its own."""
     session = _session(AnsweringImap())
     first = await session.search("INBOX", MailSearch())
     again = await session.search("INBOX", MailSearch())

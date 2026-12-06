@@ -1,4 +1,5 @@
-"""The SQL adapters on SQLite pass every contract suite and the SQL suites."""
+"""The SQL adapters on SQLite pass every contract suite and the SQL suites
+(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
 
 import asyncio
 from decimal import Decimal
@@ -143,7 +144,7 @@ async def test_decimals_and_timestamps_are_stored_as_exact_text(
 async def test_a_second_writing_unit_in_the_same_task_fails_at_once(
     uow_factory: UnitOfWorkFactory,
 ) -> None:
-    """It would wait for its own write lock until the busy timeout."""
+    """It does not wait for its own write lock."""
     async with uow_factory() as outer:
         await outer.users.add(builders.user("outer"))
         async with uow_factory() as inner:
@@ -190,8 +191,8 @@ async def test_a_failed_unit_releases_the_task(uow_factory: UnitOfWorkFactory) -
 async def test_a_writer_held_up_past_the_busy_timeout_meets_a_concurrent_change(
     database: Database, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Another process holds the write lock past the busy timeout: a ConcurrencyError, which
-    a job tries again, not the driver's OperationalError (SQ-K08)."""
+    """Another process holds the write lock past the busy timeout: a ConcurrencyError, not the
+    driver's OperationalError."""
     assert database.sqlite_path is not None
     short = (*sql_database._SQLITE_PRAGMAS[:-1], "PRAGMA busy_timeout=50")
     monkeypatch.setattr(sql_database, "_SQLITE_PRAGMAS", short)
@@ -213,8 +214,8 @@ async def test_a_writer_held_up_past_the_busy_timeout_meets_a_concurrent_change(
 
 @pytest.fixture
 def one_key_per_query(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Every query that takes its keys a few at a time takes one: two keys already run the
-    second round, which no contract reaches with `KEYS_PER_QUERY` (TA-K05)."""
+    """Every query that takes its keys a few at a time takes one: two keys run the second
+    round."""
     for module in (sql_documents, sql_facts, sql_inbox, sql_relations):
         monkeypatch.setattr(module, "KEYS_PER_QUERY", 1)
 

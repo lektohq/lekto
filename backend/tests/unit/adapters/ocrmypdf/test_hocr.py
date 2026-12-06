@@ -68,7 +68,7 @@ def test_without_a_page_size_words_have_no_box() -> None:
 
 
 def test_the_pay_slip_is_poorly_read_by_all_words_but_not_by_its_content() -> None:
-    """The case it is shaped like: 10 % of all words unsure, the page well read by content."""
+    """10 % of all words unsure, the page well read by content."""
     words = hocr_words(hocr(PAYSLIP))
     reading = PageReading.of(1, words)
     assert (reading.words, reading.unsure) == (237, 23)

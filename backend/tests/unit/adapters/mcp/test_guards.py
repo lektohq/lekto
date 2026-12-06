@@ -1,5 +1,6 @@
 """Guards of the tools as a whole (`.knowledge/decisions/2026-11-01-mcp.md`): their names, the
-budget of their definitions, and their documentation."""
+budget of their definitions, and their documentation
+(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
 
 import json
 import re
@@ -10,9 +11,8 @@ from tests.unit.adapters.mcp.support import listed_tools
 from tests.unit.adapters.rest.support import Api, Scene
 
 BUDGET = 20_000
-"""Characters of all tool definitions as a client receives them (about 5,000 tokens): they are
-loaded into every conversation. Write descriptions short and put what all tools share into the
-instructions before raising it."""
+"""Characters of all tool definitions as a client receives them (about 5,000 tokens). Write
+descriptions short and put what all tools share into the instructions before raising it."""
 
 PAGE = Path(__file__).parents[5] / "docs" / "connect" / "mcp.md"
 _SECTION = re.compile(r"^## Tools\n(.*?)(?=^## )", re.MULTILINE | re.DOTALL)

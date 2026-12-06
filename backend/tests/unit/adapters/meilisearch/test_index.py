@@ -1,6 +1,6 @@
 """The Meilisearch adapter against a simulated Meilisearch: what it sends, how it reads the
 answers, how it treats failures. No network; the real service is covered by the integration
-tests."""
+tests (`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
 
 import json
 import unicodedata
@@ -145,7 +145,7 @@ async def test_a_missing_index_is_created_with_its_settings() -> None:
 
 def test_the_synonyms_are_those_of_the_languages() -> None:
     sim = SimulatedMeilisearch()
-    assert sim.index(locales=["eng"])._settings()["synonyms"] == {}  # no use for others yet
+    assert sim.index(locales=["eng"])._settings()["synonyms"] == {}  # synonyms of German only
     german = sim.index(locales=["deu"])._settings()["synonyms"]
     assert "Einmalzahlung" in german["Weihnachtsgeld"]
     assert "Weihnachtsgeld" in german["Einmalzahlung"]  # both ways
@@ -164,7 +164,7 @@ async def test_synonyms_in_place_in_another_order_are_not_applied_again() -> Non
 
 
 async def test_the_point_of_an_ordinal_leaves_the_query() -> None:
-    """Meilisearch splits a query at the point, so "13. Gehalt" would not meet its synonyms."""
+    """The point of "13. Gehalt" leaves the query."""
     sim = SimulatedMeilisearch()
     sim.settings = wanted_settings(sim)
     sim.search_answer = {"hits": [], "estimatedTotalHits": 1}
@@ -425,7 +425,7 @@ async def test_entries_lekto_did_not_write_do_not_stop_the_states(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     # Someone wrote into Lekto's index: an entry without a version is stale (the reconciliation
-    # writes it anew or removes it), one without a document id is left out (M13 2-01).
+    # writes it anew or removes it), one without a document id is left out.
     sim = SimulatedMeilisearch()
     sim.settings = wanted_settings(sim)
     sim.entries = [
@@ -496,7 +496,7 @@ async def test_the_matches_of_a_document_ask_the_query_and_each_word_alone() -> 
 
 
 async def test_a_query_of_stop_words_alone_finds_nothing_without_asking() -> None:
-    """Meilisearch would answer it with every document, as if nothing were asked."""
+    """No search reaches Meilisearch; the answer is empty."""
     sim = SimulatedMeilisearch()
     sim.settings = wanted_settings(sim)
     visible = Visibility(frozenset({SpaceId(uid(100))}))

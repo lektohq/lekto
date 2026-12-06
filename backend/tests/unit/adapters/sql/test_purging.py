@@ -1,5 +1,4 @@
-"""A purge deletes in batches, so that no statement outlasts the statement timeout after a
-migration left a million rows (SQ-K07)."""
+"""A purge deletes in batches (`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
 
 from collections.abc import Iterator
 from contextlib import contextmanager

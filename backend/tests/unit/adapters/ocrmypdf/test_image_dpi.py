@@ -1,4 +1,5 @@
-"""Images are prepared for OCRmyPDF: a plausible resolution, no transparency, all pages."""
+"""Images are prepared for OCRmyPDF: a plausible resolution, no transparency, all pages
+(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
 
 import subprocess
 import sys
@@ -66,12 +67,12 @@ def test_an_unreadable_image_is_unprocessable(tmp_path: Path) -> None:
 
 
 def bomb_on_page_two(path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A TIFF whose second page is over Pillow's limit (lowered here, so the page stays small)."""
+    """A TIFF whose second page is over Pillow's limit (lowered here)."""
     Image.new("L", (100, 100), 255).save(
         path,
         save_all=True,
         append_images=[Image.new("L", (300, 300), 255)],
-        compression="tiff_lzw",  # an uncompressed page is not checked by Pillow
+        compression="tiff_lzw",  # a compressed page, which Pillow checks
     )
     monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 20_000)
     return path
@@ -81,7 +82,7 @@ def test_a_page_over_the_limit_after_the_first_is_unprocessable(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     source = bomb_on_page_two(tmp_path / "bomb.tiff", monkeypatch)
-    # Beyond Pillow's limit (lowered here): too large, as beyond Lekto's (XB-03).
+    # Beyond Pillow's limit (lowered here): too large, as beyond Lekto's.
     with pytest.raises(UnprocessableDocumentError, match="megapixels"):
         prepare_image(source, tmp_path / "prepared.tiff")
 
@@ -116,7 +117,7 @@ print(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss - before)
 @pytest.mark.skipif(sys.platform != "linux", reason="ru_maxrss counts KiB on Linux")
 def test_the_pages_of_a_fax_are_prepared_one_at_a_time(tmp_path: Path) -> None:
     # 40 pages of A4 at 300 dpi, bilevel and compressed to almost nothing: Pillow holds a page
-    # at a byte per pixel, 8.7 MB, so all of them at once would take some 350 MB.
+    # at a byte per pixel, 8.7 MB, all of them some 350 MB.
     page = Image.new("1", (2480, 3508), 1)
     source = tmp_path / "fax.tiff"
     page.save(

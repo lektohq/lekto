@@ -1,5 +1,6 @@
 """The httpx2 sender against a receiver on the loopback interface: the contracts, and what the
-contract cannot say (the headers it adds, certificate errors)."""
+contract cannot say (the headers it adds, certificate errors)
+(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
 
 import socket
 from collections.abc import AsyncIterator
@@ -139,8 +140,7 @@ async def test_a_target_with_an_address_that_is_not_public_is_refused(
 async def test_a_name_that_does_not_resolve_is_refused_like_one_in_the_own_network(
     failure: OSError | None,
 ) -> None:
-    """Else the log tells someone who may not reach the own network which names exist there
-    (`postgres`, `meilisearch`) and which do not (XB-K02)."""
+    """With the same error as a name of the own network."""
     network = _Network({}, failure=failure)
     response = await _sender(network).send(request("https://hooks.example.org/in", private=False))
     refused = await _sender(_Network({"ollama": ["127.128.129.23"]})).send(
@@ -155,8 +155,7 @@ async def test_a_name_that_does_not_resolve_is_refused_like_one_in_the_own_netwo
 
 
 async def test_a_name_server_that_does_not_answer_for_now_is_a_failure_tried_again() -> None:
-    """Not a refusal: the name may resolve on the next attempt (a name server not up yet), and
-    nobody can make it fail for a name of the own network only."""
+    """Not a refusal."""
     network = _Network(
         {}, failure=socket.gaierror(socket.EAI_AGAIN, "Temporary failure in name resolution")
     )

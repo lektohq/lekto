@@ -1,5 +1,6 @@
 """Signing in, against a stand-in for `imaplib`: the capabilities the session goes by are the
-server's after the login, not those of its greeting."""
+server's after the login, not those of its greeting
+(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
 
 import imaplib
 from collections.abc import Iterator, Sequence
@@ -76,7 +77,7 @@ class Listing:
 
 
 def test_the_folders_of_an_account_keep_names_sent_against_the_standard() -> None:
-    """One name the server sends in UTF-8 or with a bare `&` broke the whole list."""
+    """A name the server sends in UTF-8 or with a bare `&` keeps the whole list."""
     listing = Listing(b"INBOX", b"R&D", "Entwürfe".encode(), b"Best&AOQ-tigungen")
     assert _folders(listing) == ("INBOX", "Bestätigungen", "Entwürfe", "R&D")  # type: ignore[arg-type]
 
@@ -95,7 +96,7 @@ LOGIN = MailLogin(
     [TimeoutError("timed out"), OSError("reset"), imaplib.IMAP4.abort("socket error: EOF")],
 )
 def test_a_silent_or_lost_server_cannot_be_reached(error: Exception) -> None:
-    """Also in `account`: no raw TimeoutError, no "answered with an error" (AD-14)."""
+    """Also in `account`: no raw TimeoutError, no "answered with an error"."""
 
     def work(*_: object) -> None:
         raise error
@@ -138,15 +139,14 @@ class Leaving:
 
 
 def test_a_failed_logout_still_closes_the_connection() -> None:
-    """`imaplib` shuts the socket only after a LOGOUT that worked (AD-K11)."""
+    """The socket is shut also when LOGOUT fails."""
     imap = Leaving()
     _leave(imap)  # type: ignore[arg-type]
     assert imap.closed
 
 
 def test_a_service_that_is_no_imap_server_is_not_quoted(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A test of a mailbox may name any host and port: what answers there is not shown, it may
-    be any service in the network (XB-K01)."""
+    """A test of a mailbox may name any host and port: what answers there is not shown."""
 
     class NotImap(imaplib.IMAP4_SSL):
         def __init__(self, *args: object, **kwargs: object) -> None:

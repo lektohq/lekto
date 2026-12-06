@@ -1,4 +1,5 @@
-"""The PDFium page renderer passes the contract, keeps the widths and reads images."""
+"""The PDFium page renderer passes the contract, keeps the widths and reads images
+(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
 
 import io
 from pathlib import Path
@@ -79,12 +80,12 @@ async def test_a_later_frame_over_the_limit_is_unprocessable(
         source,
         save_all=True,
         append_images=[Image.new("L", (300, 300), 255)],
-        compression="tiff_lzw",  # an uncompressed page is not checked by Pillow
+        compression="tiff_lzw",  # a compressed page, which Pillow checks
     )
     monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 20_000)  # page two is over it
     target = tmp_path / "pages"
     target.mkdir()
-    # Beyond Pillow's limit (lowered here): too large, as beyond Lekto's (XB-03).
+    # Beyond Pillow's limit (lowered here): too large, as beyond Lekto's.
     with pytest.raises(UnprocessableDocumentError, match="megapixels"):
         await PdfiumPageRenderer().render_pages(source, media_type=media_types.TIFF, target=target)
 
@@ -122,8 +123,7 @@ def test_the_scale_follows_the_size_of_the_page(
 
 
 async def test_a_huge_page_renders_at_the_page_width(tmp_path: Path) -> None:
-    """A file of a few hundred bytes with a page of 14 400 points a side: rendered at a fixed
-    scale it asked for 3.3 GB."""
+    """A file of a few hundred bytes with a page of 14 400 points a side."""
     source = tmp_path / "huge.pdf"
     document = pypdfium2.PdfDocument.new()
     document.new_page(14_400, 14_400)
