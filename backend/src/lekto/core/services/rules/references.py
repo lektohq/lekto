@@ -1,18 +1,17 @@
 """Rules whose references go away.
 
 Deleting a contact, type, field or space is not blocked by rules that refer to it: the
-person deleting it would have to change rules they may not see or should not have to look after
-(the editors of a space do not see the rules of other spaces that file into it). Instead the
 affected rules are disabled, with the reason, in the same unit of work. Enabling such a rule
 checks its references again.
 
-Mail rules go the same way (review 0.12.2, C-06): deleting a document type, a space or a
-person, or deactivating a person, pauses the mail rules that name them, with the reason, in the
-same unit of work (`pause_mail_rules`), so that the list shows them paused at once. Intake still
-pauses a rule that cannot take a mail when one comes (a person who lost the right to a space).
+Mail rules go the same way: deleting a document type, a space or a person, or deactivating a
+person, pauses the mail rules that name them, with the reason, in the same unit of work
+(`pause_mail_rules`). Intake still pauses a rule that cannot take a mail when one comes (a person
+who lost the right to a space).
 
-Tags are the exception (0.3): a tag in use, by a rule too, is not deleted. Only admins delete
-tags, and they see every rule.
+Tags are the exception: a tag in use, by a rule too, is not deleted.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 """
 
 from collections.abc import Callable, Mapping

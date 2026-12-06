@@ -11,9 +11,10 @@
   steps and where it ends up; with conflicts also how that goes when they are accepted.
 - The application pins one version. A background job works through the selected documents, one
   transaction each, checks the rights again, takes the rule's value where the person accepted
-  the conflict, skips other conflicts, and logs every document. A forced review does not act
-  (it would change who sees a document). After `BATCH` documents the job hands the worker back
-  and continues in a new job, so processing and indexing do not wait.
+  the conflict, skips other conflicts, and logs every document. A forced review does not act.
+  After `BATCH` documents the job hands the worker back and continues in a new job.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 """
 
 import asyncio
@@ -191,7 +192,7 @@ class ApplyPreview:
 MAX_APPLY_DOCUMENTS = 100_000
 """Documents one retroactive application of a rule names at most: the upper bound of
 `LEKTO_RULES_APPLY_MAX_DOCUMENTS`, which the service takes as its own (`max_documents`). A
-request of `LEKTO_REQUEST_MAX_SIZE` (1 MiB) holds about 26,000 ids (RB-09)."""
+request of `LEKTO_REQUEST_MAX_SIZE` (1 MiB) holds about 26,000 ids."""
 
 
 class RuleApplicationService:
@@ -227,7 +228,7 @@ class RuleApplicationService:
     @property
     def max_documents(self) -> int:
         """Documents one application takes at most (`LEKTO_RULES_APPLY_MAX_DOCUMENTS`); the
-        preview names it, so that a client selects no more."""
+        preview names it."""
         return self._max_documents
 
     # --- preview ---------------------------------------------------------------------------------
@@ -253,7 +254,7 @@ class RuleApplicationService:
                 return ApplyPreview(rule, (), None, 0, 0)
             if not user.may(TokenRight.ADMIN_DOCUMENTS_ALL):
                 # Only the documents of the spaces the caller edits, one by one and in the
-                # counts alike: those they only read are not theirs to change (SC-10).
+                # counts alike.
                 edited = frozenset(await edited_spaces(uow, user.id))
                 spaces = edited if wanted.spaces is None else wanted.spaces & edited
                 if not spaces:
@@ -279,9 +280,8 @@ class RuleApplicationService:
                 last = document.id
                 looked_at += 1
                 continue
-            # The first document of a page has the time of one document, so the dry run goes
-            # on; a later one whose patterns the page's time cut short comes first on the next
-            # page instead of being judged on half its patterns (SC-12).
+            # The first document of a page has the time of one document; a later one whose
+            # patterns the page's time cut short comes first on the next page.
             prepared = await prepare(
                 self._store,
                 self._matcher,
@@ -371,7 +371,6 @@ class RuleApplicationService:
         if not pages:
             return []
         places = await asyncio.to_thread(TextPlaces, text, pages)
-        # Long texts take a while: not in the event loop (SC-05).
         searched = await asyncio.to_thread(pattern_text, text, self._max_text)
         hits = []
         for condition in conditions:
@@ -413,7 +412,7 @@ class RuleApplicationService:
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             rule = await _applicable_rule(uow, user, id)
-            # The version applied, which may be older than the one checked (XA-K02).
+            # The version applied, which may be older than the one checked.
             pinned = (await uow.rules.get_version(rule.id, version)).definition
             _not_asking(pinned)
             check_rule_facts(user, pinned)
@@ -456,16 +455,16 @@ class RuleApplicationService:
             if await self._jobs.claim_lost(job, error):
                 return
             if isinstance(error, ConcurrencyError) and job.tries < CONFLICT_ATTEMPTS:
-                # Only this worker changes the application: a deadlock, gone the next time.
+                # Tried again, as a deadlock.
                 await self._jobs.again(job, reason_of(error), self._clock.now())
                 return
             log.exception("rule application failed", extra={"job_id": str(job.id)})
             await self._abort(job, error)
 
     async def _abort(self, job: Job, error: Exception) -> None:
-        """An unexpected error: end the application, so it does not run again and again, and
-        fail its job as every given up job fails, the admins told (`JobRunner.end`; SB-08). The
-        payload was read before (`_run` ends an unreadable one as invalid)."""
+        """An unexpected error: end the application and fail its job as every given up job
+        fails, the admins told (`JobRunner.end`). The payload was read before (`_run` ends an
+        unreadable one as invalid)."""
         id = _application_id(job)
 
         async def stop(uow: UnitOfWork) -> None:
@@ -525,8 +524,8 @@ class RuleApplicationService:
             prepared = await prepare(
                 self._store, self._matcher, [rule, *following], document, max_text=self._max_text
             )
-        # Another worker may have taken the application over and gone on meanwhile (its lease
-        # ran out): what was prepared for `target` is for no other document (SC-04).
+        # Nothing is applied if another worker took the application over and went on
+        # meanwhile (its lease ran out).
         try:
             async with self._uow() as uow:
                 application = await uow.rule_applications.get(id)

@@ -2,8 +2,10 @@
 where its values came from (model, person), and the facts about spaces and master data.
 
 Loading the text and running the regular expressions on it happens before the unit of work that
-stores the result (`prepare`), so no transaction waits for a slow pattern. Patterns on field
-values (short) run inside it, on the state that is stored.
+stores the result (`prepare`). Patterns on field values run inside it, on the state that is
+stored.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 """
 
 import asyncio
@@ -169,7 +171,7 @@ def back_and_forth(names: Sequence[str]) -> Reason:
 
 async def looped(uow: UnitOfWork, visited: Sequence[SpaceId], target: SpaceId) -> Reason:
     """`back_and_forth` for a chain through `visited` that would come to `target` again, the
-    spaces by how a person reads them (review 0.12.2, C-04)."""
+    spaces by how a person reads them."""
     users = {user.id: user for user in await uow.users.list_all()}
     names = []
     for id in [*visited, target]:
@@ -261,8 +263,8 @@ async def prepare(
 
 
 def _searchable(markdown: str, max_text: int) -> DocumentText:
-    """The text the conditions read, with what `contains` searches: computed in a worker
-    thread, as the patterns run there, not in the transaction of the rules (SC-05)."""
+    """The text the conditions read, with what `contains` searches; computed in a worker
+    thread, outside the transaction of the rules."""
     return DocumentText.searchable(pattern_text(markdown, max_text))
 
 
@@ -690,9 +692,8 @@ def checked_rules(rules: Iterable[Rule]) -> list[JsonValue]:
 class Chain:
     """What a chain of rule runs (each space a document enters runs its rules) carries from one
     space to the next: values its rules set only through unconfirmed model values stay
-    unconfirmed for the next space's rules, as the model's own would. So a rule cannot launder
-    an unconfirmed contact into a type a later rule files on into a wider space; and a later
-    rule that sets another value there disagrees (a conflict, not a silent overwrite)."""
+    unconfirmed for the next space's rules, as the model's own would; a later rule that sets
+    another value there disagrees (a conflict)."""
 
     values: dict[str, JsonValue] = field(default_factory=dict)
     tags: set[TagId] = field(default_factory=set)
@@ -802,7 +803,7 @@ async def refusal(
 ) -> Reason | None:
     """Why the rule `rule` may not send or ask through the webhook now: it is gone, no longer
     its rule's `author`'s, or its owner may not read `document` where it lies now; None if it
-    may. One check for sending and asking alike (SC-07)."""
+    may. One check for sending and asking alike."""
     webhook = await uow.webhooks.find(webhook_id)
     owner = None if webhook is None else await uow.users.find(webhook.owner_id)
     if owner is None or not owner.active or owner.id != author:
