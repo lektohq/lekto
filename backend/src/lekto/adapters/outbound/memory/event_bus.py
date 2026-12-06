@@ -3,6 +3,7 @@
 Events are appended to the outbox at commit, so outbox positions follow commit order and no
 event can be skipped. Delivery state lives in the database; a new bus on the same database
 resumes existing subscriptions. Purged events keep their positions; they are only marked.
+Why it is built so: `.knowledge/architecture/lekto-reasons-memory.md`.
 """
 
 import asyncio
@@ -130,8 +131,8 @@ class MemoryEventBus(EventBus):
                     again.append(Retry(position, tries, retry_at))
             else:
                 delivered += 1
-            # Kept after each event, not before the handlers: a dispatch cancelled in a handler
-            # (the worker stops) leaves that event and the later ones to the next (PM-06).
+            # Kept after each event's handlers: a dispatch cancelled in a handler (the worker
+            # stops) leaves that event and the later ones to the next.
             state.retries = [
                 *(retry for retry in state.retries if retry.position != position),
                 *again,

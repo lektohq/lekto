@@ -1,4 +1,4 @@
-"""The foreign keys of the SQL schema as the in-memory rows hold them (PM-03): which rows of
+"""The foreign keys of the SQL schema as the in-memory rows hold them: which rows of
 which table a row refers to, and what removing one of those does. The unit of work refuses to
 remove a row a `RESTRICT` reference still points to, removes what a `CASCADE` one points from at
 the commit, and refuses a commit that leaves a reference pointing to no row; a `SET_NULL` one
@@ -6,7 +6,8 @@ the repository's `remove` empties (`MemoryUserRepository.remove`).
 
 What a row embeds refers as the row (a space's members, a contact's identifiers, a document's
 tags and fields). The stores outside the tables check theirs where they are written (the inbox's
-marks, the processing facts) or at the commit (the processing log)."""
+marks, the processing facts) or at the commit (the processing log). Why they are built so:
+`.knowledge/architecture/lekto-reasons-memory.md`."""
 
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass

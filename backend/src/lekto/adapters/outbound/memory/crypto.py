@@ -46,7 +46,7 @@ def _digest(salt: str, password: str) -> str:
 
 
 class FakeCipher(SecretCipher):
-    """XOR with a key stream from the context and a MAC; good enough to tell contexts apart."""
+    """XOR with a key stream from the context and a MAC: a value opens in its context only."""
 
     def __init__(self, key: bytes = b"fake key") -> None:
         self._key = key

@@ -69,7 +69,7 @@ class MemoryInboxRepository(InboxRepository):
         return entries
 
     async def entry(self, viewer: UserId, document: DocumentId) -> InboxEntry | None:
-        self._uow._check_open()  # before a document that is not there says None (PM-K09)
+        self._uow._check_open()  # before a document that is not there says None
         row = self._uow._row(DOCUMENTS, document)
         if row is None:
             return None

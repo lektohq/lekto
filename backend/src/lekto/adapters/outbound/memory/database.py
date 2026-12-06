@@ -129,7 +129,7 @@ def _mail_record_keys(record: MailRecord) -> Iterable[Hashable]:
 
 def _rule_keys(rule: Rule) -> Iterable[Hashable]:
     """The rule of a type's title pattern: one per type while it lives, as the primary key of
-    `title_pattern_rules` (PM-08); a deleted rule keeps no type (`Rule.delete`)."""
+    `title_pattern_rules`; a deleted rule keeps no type (`Rule.delete`)."""
     if rule.managed_by is not None and rule.deleted_at is None:
         return [("managed_by", rule.managed_by)]
     return []
@@ -208,7 +208,7 @@ class Retry:
 
 @dataclass
 class SubscriptionState:
-    """Delivery state of one subscriber, kept with the outbox so it survives the bus."""
+    """Delivery state of one subscriber, kept with the outbox: it outlives the bus."""
 
     cursor: int  # outbox position of the next new event
     retries: list[Retry] = field(default_factory=list)  # failed events, in order of failure
