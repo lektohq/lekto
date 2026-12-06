@@ -31,7 +31,7 @@ from lekto.core.domain.identity import hash_token
 from lekto.core.domain.ids import TaskId
 from lekto.core.domain.jobs import Job
 from lekto.core.domain.json_value import loads
-from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.tasks import MAX_ANSWER_BYTES, Task, TaskStatus, parse_answer
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.identity import SecretCipher
@@ -45,18 +45,20 @@ from lekto.core.services.tasks.settling import end_task
 
 log = logging.getLogger(__name__)
 
-UNKNOWN_TOKEN = "unknown task or token, or its time is up"
-STALE = "the task was answered already, or its document was processed again or deleted"
-UNKNOWN_LINK = "unknown or altered link, or its time is up"
+UNKNOWN_TOKEN = because(ReasonCode.TASK_TOKEN_INVALID)
+STALE = because(ReasonCode.TASK_OVER)
+UNKNOWN_LINK = because(ReasonCode.TASK_LINK_INVALID)
 
 
 @dataclass(frozen=True)
 class AnswerReceipt:
     """How an answer was taken: `problem` is None if it was; otherwise why it counts as none
-    (the token is used up), and `too_large` if it was not read for its size."""
+    (the token is used up), `reason` the same as the task failed with, and `too_large` if it
+    was not read for its size."""
 
     problem: str | None = None
     too_large: bool = False
+    reason: Reason | None = None
 
 
 @dataclass(frozen=True)
@@ -177,21 +179,24 @@ async def _take(uow: UnitOfWork, task: Task, body: bytes | None, now: datetime) 
     webhook = await uow.webhooks.find(task.webhook_id)
     name = str(task.webhook_id) if webhook is None else webhook.name
     if body is None:
-        task.fail(because(ReasonCode.TASK_TOO_LARGE, webhook=name, limit=MAX_ANSWER_BYTES), now)
-        return AnswerReceipt(f"the answer is larger than {MAX_ANSWER_BYTES} bytes", True)
+        too_large = because(ReasonCode.TASK_TOO_LARGE, webhook=name, limit=MAX_ANSWER_BYTES)
+        task.fail(too_large, now)
+        detail = f"the answer is larger than {MAX_ANSWER_BYTES} bytes"
+        return AnswerReceipt(detail, too_large=True, reason=too_large)
     try:
         envelope = parse_answer(loads(body))
     except (ValueError, ValidationError) as error:
         detail = str(error) if isinstance(error, ValidationError) else "the answer is not JSON"
-        task.fail(because(ReasonCode.TASK_INVALID, webhook=name, detail=detail), now)
-        return AnswerReceipt(detail)
+        invalid = because(ReasonCode.TASK_INVALID, webhook=name, detail=detail)
+        task.fail(invalid, now)
+        return AnswerReceipt(detail, reason=invalid)
     if envelope.ok:
         try:
             check_answer(task, envelope.answer)
         except ValidationError as error:
             unfit = because(ReasonCode.TASK_INVALID, webhook=name, detail=str(error))
             task.fail(unfit, now, producer=envelope.producer)
-            return AnswerReceipt(str(error))
+            return AnswerReceipt(str(error), reason=unfit)
         task.answered(envelope.answer, envelope.producer, now)
     else:
         failed = because(ReasonCode.TASK_ERROR, webhook=name, reason=envelope.reason)

@@ -1500,7 +1500,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Upload a document
-		 * @description Stores the file and starts processing in the background, in the uploader's personal space unless `space_id` names another. The file is hashed while it is received; every file exists once per installation, so one that lies in Lekto already is rejected with 409, naming the document if the caller may read it (otherwise it lies in a space they cannot see). Follow the progress at `status_url` or with `GET /events`.
+		 * @description Stores the file and starts processing in the background, in the uploader's personal space unless `space_id` names another. The file is hashed while it is received; every file exists once per installation, so one that lies in Lekto already is rejected with 409, naming the document if the caller may read it (otherwise it lies in a space they cannot see). 415 for a type Lekto does not take (`file_type_unsupported`, naming the types it takes), 422 for an empty file (`file_empty`). Follow the progress at `status_url` or with `GET /events`.
 		 */
 		post: operations['upload_api_v1_documents_post'];
 		delete?: never;
@@ -1520,7 +1520,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Replace a document's file with a new version
-		 * @description Editors of the document's space and admins. The file becomes the next version of the document's original; the earlier ones stay (`GET /documents/{id}/files`). Processing runs again from OCR: what a person confirmed stays, what the new version reads differently is suggested, and the document waits in the inbox for a review. 409 for a file in Lekto already (any version of any document) and while the document is processed; 415 for a mail or another type.
+		 * @description Editors of the document's space and admins. The file becomes the next version of the document's original; the earlier ones stay (`GET /documents/{id}/files`). Processing runs again from OCR: what a person confirmed stays, what the new version reads differently is suggested, and the document waits in the inbox for a review. 409 for a file in Lekto already (any version of any document) and while the document is processed; 415 for a mail or another type; 422 for an empty file.
 		 */
 		post: operations['new_version_api_v1_documents__id__versions_post'];
 		delete?: never;
@@ -1540,7 +1540,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Show the pages of a file to add to an edit
-		 * @description Editors of the document's space and admins, before they add a file to an edit of the document's pages (`POST /documents/{id}/edit`): its pages as images, as large as a document's page images (`GET /documents/{id}/pages/{number}`). Nothing is stored. 415 for a file that is no PDF or image; 422 for one whose pages cannot be read, or of more than 200 pages.
+		 * @description Editors of the document's space and admins, before they add a file to an edit of the document's pages (`POST /documents/{id}/edit`): its pages as images, as large as a document's page images (`GET /documents/{id}/pages/{number}`). Nothing is stored. 415 for a file that is no PDF or image; 422 for an empty one, one whose pages cannot be read, or one of more than 200 pages.
 		 */
 		post: operations['preview_pages_api_v1_documents__id__edit_pages_post'];
 		delete?: never;
@@ -1560,7 +1560,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Edit a document's pages
-		 * @description Editors of the document's space and admins. Puts parts together from the pages of the document's original and of the files sent along: turned, in another order, without some, split into several. The part that `replaces` the document becomes its next version (as `POST /documents/{id}/versions`); every other part becomes a new document in its space, with its uploader and receipt; without a part that replaces it, the document is deleted. With `documents`, it merges them: the part that replaces (one must) becomes the next version of the `target`; the other documents are deleted, their versions become the target's, their relations name it. The caller needs to edit every one. All of it happens at once, and each document is processed again and waits in the inbox. 409 while a document is processed or if its file changed meanwhile; 415 for a mail (its pages are no file) and for a file that is no PDF or image; 422 for parts that do not fit the pages (a page twice, one a source does not have, more than one part that replaces the document, none in a merge, no page of a document merged, or no change), a document twice or a target that is none of them.
+		 * @description Editors of the document's space and admins. Puts parts together from the pages of the document's original and of the files sent along: turned, in another order, without some, split into several. The part that `replaces` the document becomes its next version (as `POST /documents/{id}/versions`); every other part becomes a new document in its space, with its uploader and receipt; without a part that replaces it, the document is deleted. With `documents`, it merges them: the part that replaces (one must) becomes the next version of the `target`; the other documents are deleted, their versions become the target's, their relations name it. The caller needs to edit every one. All of it happens at once, and each document is processed again and waits in the inbox. 409 while a document is processed or if its file changed meanwhile; 415 for a mail (its pages are no file) and for a file that is no PDF or image; 422 for an empty file, for parts that do not fit the pages (a page twice, one a source does not have, more than one part that replaces the document, none in a merge, no page of a document merged, or no change), a document twice or a target that is none of them.
 		 */
 		post: operations['edit_pages_api_v1_documents__id__edit_post'];
 		delete?: never;
@@ -2250,7 +2250,7 @@ export interface paths {
 		};
 		/**
 		 * Progress of documents (server-sent events)
-		 * @description A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; an active admin gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended. A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks regularly that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).
+		 * @description A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; an active admin gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended. A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it, and an event from shortly before may still follow, as events reach the streams a moment after they happened. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks every 5 seconds that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).
 		 */
 		get: operations['events_api_v1_events_get'];
 		put?: never;
@@ -8640,7 +8640,7 @@ export interface components {
 			system: string;
 			/**
 			 * User
-			 * @description The one message of a call that sent one: a page the VLM read, the context a webhook got for a model call, a call before `propose-6`; else empty.
+			 * @description The one message of a call that sent one: a page the VLM read, the context a webhook got for a model call (without the task and the links; its `document.page_images` is how many page images were offered), a call before `propose-6`; else empty.
 			 */
 			user: string;
 			/**
@@ -8666,7 +8666,7 @@ export interface components {
 			request: '' | 'facts';
 			/**
 			 * Images
-			 * @description The page images that went in the document's message after its text (`LEKTO_LLM_PAGE_IMAGES`); empty without.
+			 * @description The page images that went in the document's message after its text (`LEKTO_LLM_PAGE_IMAGES`); empty without, and for a webhook, which fetches them itself (see `user`).
 			 */
 			images: components['schemas']['SentImageOut'][];
 			/**
@@ -8700,6 +8700,7 @@ export interface components {
 			callback: string;
 			/**
 			 * Token
+			 * Format: password
 			 * @description One-time token (`lkt_…`).
 			 */
 			token: string;
@@ -9918,6 +9919,14 @@ export interface components {
 			| 'input_unknown'
 			| 'input_pattern'
 			| 'input_invalid'
+			| 'cursor_invalid'
+			| 'body_too_large'
+			| 'upload_too_large'
+			| 'file_empty'
+			| 'file_type_unsupported'
+			| 'mail_pages_not_editable'
+			| 'sign_in_as_json'
+			| 'webhook_tests_too_many'
 			| 'in_use'
 			| 'name_taken'
 			| 'topic_carried'
@@ -10047,6 +10056,9 @@ export interface components {
 			| 'rule_asks_on_arrival'
 			| 'rule_asks_without_public_url'
 			| 'task_no_public_url'
+			| 'task_token_invalid'
+			| 'task_link_invalid'
+			| 'task_over'
 			| 'skip_changed_meanwhile'
 			| 'skip_not_available'
 			| 'bulk_too_many'
@@ -11225,6 +11237,7 @@ export interface components {
 			callback: string;
 			/**
 			 * Token
+			 * Format: password
 			 * @description One-time token (`lkt_…`).
 			 */
 			token: string;
@@ -12084,6 +12097,7 @@ export interface components {
 			last_used_at: string | null;
 			/**
 			 * Token
+			 * Format: password
 			 * @description The token itself; shown only now.
 			 * @example lekto_<token shown once>
 			 */
@@ -12183,11 +12197,14 @@ export interface components {
 		TotpSetupOut: {
 			/**
 			 * Secret
+			 * Format: password
 			 * @example JBSWY3DPEHPK3PXP
 			 */
 			secret: string;
 			/**
 			 * Otpauth Uri
+			 * Format: password
+			 * @description The same secret as an address for an authenticator app.
 			 * @example otpauth://totp/Lekto:alice?secret=JBSWY3DPEHPK3PXP
 			 */
 			otpauth_uri: string;

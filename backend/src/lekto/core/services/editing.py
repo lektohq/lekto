@@ -121,8 +121,8 @@ class EditingService:
     async def preview(self, actor: Actor, id: DocumentId, file: IncomingFile) -> list[bytes]:
         """Editors and admins, before they add `file` to an edit of the document: its pages as
         WebP images as large as a document's page images, in their order; nothing is stored.
-        UnsupportedMediaTypeError unless a PDF or an image; ValidationError if its pages cannot
-        be read (`_readable`) or it has more than `MAX_PREVIEW_PAGES`."""
+        UnsupportedMediaTypeError unless a PDF or an image; ValidationError if it is empty or its
+        pages cannot be read (`_readable`) or it has more than `MAX_PREVIEW_PAGES`."""
         kind = await _kind(file.path)
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
@@ -440,7 +440,7 @@ def _require_editable(document: Document) -> None:
     mail, whose pages are set from it, not a file of pages."""
     document.require_idle()
     if document.media_type not in VERSION_MEDIA_TYPES:
-        raise UnsupportedMediaTypeError("the pages of a mail cannot be edited")
+        raise UnsupportedMediaTypeError(because(ReasonCode.MAIL_PAGES_NOT_EDITABLE))
 
 
 @contextmanager
@@ -455,14 +455,9 @@ def _readable() -> Iterator[None]:
 
 
 async def _kind(path: Path) -> str:
-    """The media type of an added file; UnsupportedMediaTypeError unless a PDF or an image."""
-    head = await asyncio.to_thread(_head, path)
-    kind = media_types.detect(head)
-    if kind is None or kind not in VERSION_MEDIA_TYPES:
-        raise UnsupportedMediaTypeError(
-            f"unsupported file type; supported: {', '.join(VERSION_MEDIA_TYPES)}"
-        )
-    return kind
+    """The media type of an added file; ValidationError if it is empty,
+    UnsupportedMediaTypeError unless a PDF or an image."""
+    return media_types.of_upload(await asyncio.to_thread(_head, path), VERSION_MEDIA_TYPES)
 
 
 def _head(path: Path) -> bytes:

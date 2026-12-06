@@ -13,7 +13,7 @@ from uuid import UUID
 import httpx2
 from fastapi import FastAPI
 
-from lekto.adapters.inbound.context import STREAM_KEEP_ALIVE
+from lekto.adapters.inbound.context import STREAM_KEEP_ALIVE, STREAM_RECHECK
 from lekto.adapters.inbound.mcp import McpEndpoint
 from lekto.adapters.inbound.rest import MCP_PATH, PREFIX, create_app
 from lekto.adapters.inbound.rest.auth import CSRF_HEADER
@@ -48,7 +48,7 @@ def make_app(
     max_upload: int = MAX_UPLOAD,
     poll: timedelta = timedelta(milliseconds=20),
     cookie_secure: bool = True,
-    recheck: timedelta = timedelta(seconds=30),
+    recheck: timedelta = STREAM_RECHECK,
     keep_alive: timedelta = STREAM_KEEP_ALIVE,
     mcp: bool = False,
     ui_directory: Path | None = None,

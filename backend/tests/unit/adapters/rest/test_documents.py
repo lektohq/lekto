@@ -117,6 +117,17 @@ async def test_unsupported_files_are_rejected(api: Api) -> None:
     response = await api.client.post(DOCUMENTS, files=file, headers=auth(owner))
     assert response.status_code == 415
     assert "unsupported file type" in response.json()["detail"]
+    reason = response.json()["reason"]
+    assert reason["code"] == "file_type_unsupported"
+    assert "application/pdf" in reason["params"]["types"]
+
+
+async def test_an_empty_file_is_refused_as_empty(api: Api) -> None:
+    owner = await api.user()
+    file = {"file": ("letter.pdf", b"", "application/pdf")}
+    response = await api.client.post(DOCUMENTS, files=file, headers=auth(owner))
+    assert response.status_code == 422
+    assert response.json()["reason"]["code"] == "file_empty"
 
 
 async def test_a_photo_is_accepted(api: Api) -> None:
@@ -133,6 +144,7 @@ async def test_a_too_large_file_is_rejected(api: Api) -> None:
     response = await api.client.post(DOCUMENTS, files=files, headers=auth(owner))
     assert response.status_code == 413
     assert response.json()["detail"] == f"the file is larger than {MAX_UPLOAD} bytes"
+    assert response.json()["reason"] == {"code": "upload_too_large", "params": {"max": MAX_UPLOAD}}
 
 
 async def test_the_limit_holds_without_content_length(api: Api) -> None:

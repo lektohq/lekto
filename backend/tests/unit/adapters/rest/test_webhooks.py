@@ -359,6 +359,8 @@ async def test_test_requests_answer_429_beyond_the_limit(api: Api) -> None:
     refused = await api.client.post(url, headers=auth(user))
     assert refused.status_code == 429, refused.text
     assert refused.headers["Retry-After"] == "60"
+    reason = refused.json()["reason"]
+    assert reason == {"code": "webhook_tests_too_many", "params": {"max": 10, "seconds": 60}}
     sender = api.container.webhook_sender
     assert isinstance(sender, FakeWebhookSender) and len(sender.requests) == 10
 

@@ -42,6 +42,9 @@ the version of the API (`api_version`). `GET /api/v1/health` answers without sig
 - A document's id is a UUID. Its last 8 characters are its short id, which the MCP server names
   and `GET /documents?ids=` takes.
 - Answers are not cached (`Cache-Control: no-store`), except a contact's logo.
+- Secrets Lekto shows once (a new API token, a webhook's signing secret, the TOTP secret) and a
+  task's token are marked `format: password` in the OpenAPI document, as passwords are: a
+  generated client can keep them out of its logs.
 
 ## Uploads
 
@@ -51,9 +54,11 @@ space. The answer, `202`, has the document's `id` and a `status_url`; Lekto proc
 background.
 
 - The type is recognised from the content: PDF, JPEG, PNG, TIFF or a mail saved as `.eml`;
-  others are `415`.
+  others are `415` (`file_type_unsupported`, naming the types). An empty file is `422`
+  (`file_empty`).
 - An upload is at most `LEKTO_UPLOAD_MAX_SIZE` (100 MiB), every other request body at most
-  `LEKTO_REQUEST_MAX_SIZE` (1 MiB); larger ones are `413`.
+  `LEKTO_REQUEST_MAX_SIZE` (1 MiB); larger ones are `413` (`upload_too_large`,
+  `body_too_large`).
 - Every file exists once: a file that lies in Lekto already is `409`, with
   `existing_document_id` if the caller may read that document.
 
@@ -62,8 +67,10 @@ background.
 `GET /api/v1/events` is a stream of server-sent events about the documents the caller may read,
 as they happen: a document came in, a step of its processing ran, its lane changed, it was filed,
 changed or deleted. `?document_id=` follows one document. The events are thin: fetch the document
-for its state. There is no replay: after reconnecting, fetch the current state. For a service
-that is not connected all the time, [webhooks](webhooks.md) fit better.
+for its state. There is no replay: after reconnecting, fetch the current state. The stream
+starts with the comment `: ready`; every event after it arrives, and one from a moment before may
+still follow. A stream whose token is revoked or whose session ends stops within 5 seconds. For a
+service that is not connected all the time, [webhooks](webhooks.md) fit better.
 
 ## Versions
 

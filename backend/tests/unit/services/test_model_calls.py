@@ -269,6 +269,9 @@ async def test_a_webhook_proposes_and_extracts_and_the_lanes_come_as_with_the_mo
     (call,) = run.calls
     assert json.loads(call.user)["contract"] == "propose-ext-1"
     assert "task" not in json.loads(call.user) and call.model == "agent 1"
+    # How many page images went as links, not the links.
+    kept_document = json.loads(call.user)["document"]
+    assert kept_document["page_images"] == 2 and "structure" not in kept_document
     assert json.loads(call.answer) == answer
 
 

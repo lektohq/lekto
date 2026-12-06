@@ -5,13 +5,18 @@ from datetime import timedelta
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, WithJsonSchema
 
 from lekto.adapters.inbound.schemas import RequestBody
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.validation import MAX_NAME
 
 Name = Annotated[str, Field(min_length=1, max_length=MAX_NAME, examples=["ACME Energy"])]
+
+Secret = Annotated[str, WithJsonSchema({"type": "string", "format": "password"})]
+"""A secret Lekto gives out (a token, a signing secret): text in the answer, marked as a password
+in the OpenAPI document, as the passwords of requests are, so that a generated client keeps it
+out of its logs."""
 
 
 class NameIn(RequestBody):

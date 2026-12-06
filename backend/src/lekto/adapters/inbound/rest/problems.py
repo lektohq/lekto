@@ -33,6 +33,7 @@ from lekto.core.domain.errors import (
     EmbeddingsError,
     IdentityProviderError,
     ImagesRefusedError,
+    InputError,
     InvalidTransitionError,
     LanguageModelError,
     LogoFetchDisabledError,
@@ -50,7 +51,7 @@ from lekto.core.domain.errors import (
     UnsupportedMediaTypeError,
     ValidationError,
 )
-from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.users import UserDeletionBlockedError
 from lekto.core.ports.mail_server import MailServerError
 
@@ -96,12 +97,17 @@ def install(app: FastAPI) -> None:
         if isinstance(error, UserDeletionBlockedError):
             spaces = [blocking_space_out(item) for item in error.spaces]
             return problem(409, detail, reason=coded, blocking_spaces=spaces)
+        if isinstance(error, InputError) and coded is not None:
+            errors = [InputErrorOut(field=error.field, message=detail, reason=coded)]
+            return problem(422, detail, reason=coded, errors=errors)
         if isinstance(error, OpenFieldsError):
             return problem(422, detail, reason=coded, open_fields=list(error.fields))
         if isinstance(error, SecondFactorRequiredError):
             return problem(401, detail, reason=coded, second_factor_required=True)
         if isinstance(error, AuthenticationError):
             return problem(401, detail, reason=coded, headers={"WWW-Authenticate": "Bearer"})
+        if isinstance(error, UploadTooLargeError):
+            return problem(413, detail, reason=ReasonOut.of(error.reason))
         if isinstance(error, TooManyAttemptsError):
             seconds = max(1, math.ceil(error.retry_after.total_seconds()))
             return problem(429, detail, reason=coded, headers={"Retry-After": str(seconds)})
@@ -118,7 +124,9 @@ def install(app: FastAPI) -> None:
 
     async def http_error(request: Request, error: Exception) -> JSONResponse:
         assert isinstance(error, HTTPException)
-        return problem(error.status_code, str(error.detail), headers=error.headers)
+        reason = getattr(error, "reason", None)  # `middleware.RequestTooLargeError` has one
+        coded = ReasonOut.of(reason) if isinstance(reason, Reason) else None
+        return problem(error.status_code, str(error.detail), reason=coded, headers=error.headers)
 
     async def unexpected_error(request: Request, error: Exception) -> JSONResponse:
         # Details stay in the server log; the client learns only that something broke. The

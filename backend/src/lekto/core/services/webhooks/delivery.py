@@ -299,7 +299,9 @@ class WebhookDeliveryService:
         while sent and sent[0] <= now - window:
             sent.popleft()
         if len(sent) >= limit:
-            raise TooManyAttemptsError(sent[0] + window - now)
+            seconds = int(window.total_seconds())
+            too_many = because(ReasonCode.WEBHOOK_TESTS_TOO_MANY, max=limit, seconds=seconds)
+            raise TooManyAttemptsError(sent[0] + window - now, too_many)
         sent.append(now)
 
     async def _run_claimed(self, job: Job) -> None:

@@ -127,8 +127,10 @@ class ModelCallContext:
         return {CONTRACT: self.contract, "task": task, "document": document, **self.lists}
 
     def logged(self) -> str:
-        """The context as the document keeps it (`exchanges`): without the task and the links."""
-        kept = {CONTRACT: self.contract, "document": self.document, **self.lists}
+        """The context as the document keeps it (`exchanges`): without the task and the links;
+        `page_images` says how many pages were offered as images."""
+        document: JsonObject = {**self.document, "page_images": self.pages}
+        kept = {CONTRACT: self.contract, "document": document, **self.lists}
         return json.dumps(kept, ensure_ascii=False, indent=2)
 
 

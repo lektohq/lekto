@@ -1035,6 +1035,7 @@ async def test_json_bodies_are_bounded(api: Api) -> None:
         f"{PREFIX}/auth/login", content=huge, headers={"content-type": "application/json"}
     )
     assert response.status_code == 413, response.status_code
+    assert response.json()["reason"]["code"] == "body_too_large"
 
 
 async def test_the_sign_in_takes_a_small_body(api: Api) -> None:

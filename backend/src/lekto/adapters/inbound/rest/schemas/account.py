@@ -6,6 +6,7 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, SecretStr, model_validator
 
+from lekto.adapters.inbound.rest.schemas.common import Secret
 from lekto.adapters.inbound.schemas import RequestBody
 from lekto.core.domain.identity import (
     MAX_TOKEN_NAME,
@@ -230,8 +231,11 @@ class SessionsEnded(BaseModel):
 class TotpSetupOut(BaseModel):
     """Shown once. Confirm with a code to turn TOTP on."""
 
-    secret: str = Field(examples=["JBSWY3DPEHPK3PXP"])
-    otpauth_uri: str = Field(examples=["otpauth://totp/Lekto:alice?secret=JBSWY3DPEHPK3PXP"])
+    secret: Secret = Field(examples=["JBSWY3DPEHPK3PXP"])
+    otpauth_uri: Secret = Field(
+        description="The same secret as an address for an authenticator app.",
+        examples=["otpauth://totp/Lekto:alice?secret=JBSWY3DPEHPK3PXP"],
+    )
 
 
 class CodeIn(RequestBody):
@@ -343,7 +347,7 @@ class TokenCreated(TokenOut):
         }
     )
 
-    token: str = Field(
+    token: Secret = Field(
         description="The token itself; shown only now.", examples=["lekto_<token shown once>"]
     )
 

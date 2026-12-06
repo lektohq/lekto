@@ -8,6 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from lekto.adapters.inbound.rest.schemas.common import Secret
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.webhooks import RULE_ASK, RULE_SEND, TEST_EVENT, event_type_names
 from lekto.core.services.classification.external import EXTRACT_CONTRACT, PROPOSE_CONTRACT
@@ -64,7 +65,7 @@ class SentTask(Sent):
 
     id: UUID
     callback: str
-    token: str = Field(description="One-time token (`lkt_…`).")
+    token: Secret = Field(description="One-time token (`lkt_…`).")
     deadline: datetime
 
 

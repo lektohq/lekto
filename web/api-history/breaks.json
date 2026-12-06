@@ -1,5 +1,11 @@
 {
   "0.18": {
-    "field removed: ClassifierStatusOut.threshold": "The classifier has a threshold per field now (contact, type, topic, space, tags): `thresholds` holds them."
+    "field removed: ClassifierStatusOut.threshold": "The classifier has a threshold per field now (contact, type, topic, space, tags): `thresholds` holds them.",
+    "field changed: ModelCallTask.token": "A secret Lekto gives out is marked `format: password` now, as the passwords of requests are: a generated client keeps it out of its logs (a `SecretStr` in pylekto).",
+    "field changed: SentTask.token": "A secret Lekto gives out is marked `format: password` now, as the passwords of requests are: a generated client keeps it out of its logs (a `SecretStr` in pylekto).",
+    "field changed: TokenCreated.token": "A secret Lekto gives out is marked `format: password` now, as the passwords of requests are: a generated client keeps it out of its logs (a `SecretStr` in pylekto).",
+    "field changed: TotpSetupOut.otpauth_uri": "A secret Lekto gives out is marked `format: password` now, as the passwords of requests are: a generated client keeps it out of its logs (a `SecretStr` in pylekto).",
+    "field changed: TotpSetupOut.secret": "A secret Lekto gives out is marked `format: password` now, as the passwords of requests are: a generated client keeps it out of its logs (a `SecretStr` in pylekto).",
+    "field changed: WebhookCreated.secret": "A secret Lekto gives out is marked `format: password` now, as the passwords of requests are: a generated client keeps it out of its logs (a `SecretStr` in pylekto)."
   }
 }

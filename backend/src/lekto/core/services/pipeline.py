@@ -34,7 +34,6 @@ from lekto.core.domain.errors import (
     PermissionDeniedError,
     SpaceWriteDeniedError,
     UnprocessableDocumentError,
-    UnsupportedMediaTypeError,
     ValidationError,
 )
 from lekto.core.domain.events import DocumentUpdated
@@ -366,12 +365,13 @@ class PipelineService:
         nodes after receiving in one transaction.
 
         The media type is recognised from the content; an unsupported type raises
-        UnsupportedMediaTypeError and nothing is stored. Without `space` the document goes to
-        the uploader's personal space; otherwise the caller needs to edit `space`. Every file
-        exists once per installation: one that lies in Lekto already is rejected with
-        DuplicateDocumentError (naming the document if the caller may read it), also if the
-        same file arrives twice at the same moment. An original left in the store (its document
-        deleted, its files not removed yet) is not stored again.
+        UnsupportedMediaTypeError, an empty file ValidationError, and nothing is stored.
+        Without `space` the document goes to the uploader's personal space; otherwise the
+        caller needs to edit `space`. Every file exists once per installation: one that lies
+        in Lekto already is rejected with DuplicateDocumentError (naming the document if the
+        caller may read it), also if the same file arrives twice at the same moment. An
+        original left in the store (its document deleted, its files not removed yet) is not
+        stored again.
         `channel`: how the document arrived (for rules).
 
         `uploaded_by`: an active admin may receive the document on behalf of another active
@@ -385,11 +385,7 @@ class PipelineService:
         """
         started = self._clock.now()
         sha256 = file.sha256
-        media_type = media_types.detect(await asyncio.to_thread(_head, file.path))
-        if media_type is None:
-            raise UnsupportedMediaTypeError(
-                f"unsupported file type; supported: {', '.join(media_types.SUPPORTED)}"
-            )
+        media_type = media_types.of_upload(await asyncio.to_thread(_head, file.path))
         async with self._uow() as uow:
             uploader = await self._uploader(uow, actor, uploaded_by, channel, imported)
             target = await self._target_space(uow, actor, uploader, space, sha256)
@@ -587,15 +583,12 @@ class PipelineService:
         version (`domain.versions`, kind `replaced`); the earlier ones stay. Processing runs
         again from OCR, keeps what a person confirmed and ends in the inbox
         (`Document.new_version`). UnsupportedMediaTypeError for a type Lekto does not take,
-        DuplicateDocumentError for a file in Lekto already (any version of any document),
-        InvalidTransitionError while it is processed."""
+        ValidationError for an empty file, DuplicateDocumentError for a file in Lekto already
+        (any version of any document), InvalidTransitionError while it is processed."""
         sha256 = file.sha256
-        media_type = media_types.detect(await asyncio.to_thread(_head, file.path))
         # A mail is a way in, not a version of a document's original.
-        if media_type is None or media_type not in VERSION_MEDIA_TYPES:
-            raise UnsupportedMediaTypeError(
-                f"unsupported file type; supported: {', '.join(VERSION_MEDIA_TYPES)}"
-            )
+        head = await asyncio.to_thread(_head, file.path)
+        media_type = media_types.of_upload(head, VERSION_MEDIA_TYPES)
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             document, _ = await controllable_document(uow, user, id, Action.CONTROL_PROCESSING)

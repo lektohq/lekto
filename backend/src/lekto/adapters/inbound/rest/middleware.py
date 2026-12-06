@@ -11,7 +11,9 @@ from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddle
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from lekto.adapters.inbound.rest.problems import PRIVATE_HEADERS, problem
+from lekto.adapters.inbound.schemas import ReasonOut
 from lekto.core.domain.media_types import EML, PDF
+from lekto.core.domain.reasons import ReasonCode, because
 
 
 class RequestTooLargeError(HTTPException):
@@ -19,7 +21,8 @@ class RequestTooLargeError(HTTPException):
     while it reads a body instead of turning it into 400."""
 
     def __init__(self, limit: int) -> None:
-        super().__init__(413, f"the request body is larger than {limit} bytes")
+        self.reason = because(ReasonCode.BODY_TOO_LARGE, max=limit)
+        super().__init__(413, self.reason.text)
 
 
 def _pattern(path: str) -> re.Pattern[str]:
@@ -68,7 +71,9 @@ class LimitRequestBody:
         length = headers.get(b"content-length", b"").decode("latin-1")
         if length.isdigit() and int(length) > limit:
             error = RequestTooLargeError(limit)
-            await problem(413, error.detail)(scope, receive, send)
+            await problem(413, error.detail, reason=ReasonOut.of(error.reason))(
+                scope, receive, send
+            )
             return
         received = 0
 

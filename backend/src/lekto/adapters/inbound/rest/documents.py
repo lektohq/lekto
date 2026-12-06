@@ -181,7 +181,9 @@ _UPLOAD_BODY = upload_body(
         "space unless `space_id` names another. The file is hashed while it is received; every "
         "file exists once per installation, so one that lies in Lekto already is rejected with "
         "409, naming the document if the caller may read it (otherwise it lies in a space they "
-        "cannot see). Follow the progress at `status_url` or with `GET /events`."
+        "cannot see). 415 for a type Lekto does not take (`file_type_unsupported`, naming the "
+        "types it takes), 422 for an empty file (`file_empty`). Follow the progress at "
+        "`status_url` or with `GET /events`."
     ),
     response_model=DocumentAccepted,
     responses={
@@ -270,7 +272,7 @@ _VERSION_BODY = upload_body("PDF, JPEG, PNG or TIFF; recognised by content.")
         "confirmed stays, what the new version reads differently is suggested, and the "
         "document waits in the inbox for a review. 409 for a file in Lekto already (any "
         "version of any document) and while the document is processed; 415 for a mail or "
-        "another type."
+        "another type; 422 for an empty file."
     ),
     response_model=DocumentDetails,
     responses=problem_responses(400, 401, 403, 404, 409, 413, 415, 422),
@@ -299,8 +301,8 @@ _PREVIEW_BODY = upload_body("PDF, JPEG, PNG or TIFF; recognised by content.")
         EDITORS + ", before they add a file to an edit of the document's pages (`POST "
         "/documents/{id}/edit`): its pages as images, as large as a document's page images "
         "(`GET /documents/{id}/pages/{number}`). Nothing is stored. 415 for a file "
-        "that is no PDF or image; 422 for one whose pages cannot be read, or of more than "
-        f"{MAX_PREVIEW_PAGES} pages."
+        "that is no PDF or image; 422 for an empty one, one whose pages cannot be read, or "
+        f"one of more than {MAX_PREVIEW_PAGES} pages."
     ),
     response_model=PagePreviews,
     responses=problem_responses(400, 401, 403, 404, 413, 415, 422),
@@ -391,10 +393,10 @@ _EDIT_BODY = {
         "become the target's, their relations name it. The caller needs to edit every one. "
         "All of it happens at once, and each document is processed again and waits in the "
         "inbox. 409 while a document is processed or if its file changed meanwhile; 415 for a "
-        "mail (its pages are no file) and for a file that is no PDF or image; 422 for parts "
-        "that do not fit the pages (a page twice, one a source does not have, more than one "
-        "part that replaces the document, none in a merge, no page of a document merged, or "
-        "no change), a document twice or a target that is none of them."
+        "mail (its pages are no file) and for a file that is no PDF or image; 422 for an empty "
+        "file, for parts that do not fit the pages (a page twice, one a source does not have, "
+        "more than one part that replaces the document, none in a merge, no page of a document "
+        "merged, or no change), a document twice or a target that is none of them."
     ),
     response_model=EditedDocuments,
     responses=problem_responses(400, 401, 403, 404, 409, 413, 415, 422),

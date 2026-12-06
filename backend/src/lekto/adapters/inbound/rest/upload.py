@@ -23,6 +23,7 @@ from python_multipart.multipart import MultipartParser, parse_options_header
 from starlette.requests import Request
 
 from lekto.core.domain.documents import Sha256
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.validation import clean_filename
 from lekto.core.services.pipeline import IncomingFile
 
@@ -38,7 +39,8 @@ _OVERHEAD = 64 * 1024
 
 class UploadTooLargeError(Exception):
     def __init__(self, limit: int) -> None:
-        super().__init__(f"the file is larger than {limit} bytes")
+        self.reason = because(ReasonCode.UPLOAD_TOO_LARGE, max=limit)
+        super().__init__(self.reason.text)
         self.limit = limit
 
 

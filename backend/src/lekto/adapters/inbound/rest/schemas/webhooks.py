@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from lekto.adapters.inbound.rest.schemas.common import following_offset
+from lekto.adapters.inbound.rest.schemas.common import Secret, following_offset
 from lekto.adapters.inbound.schemas import DocumentRefOut, ReasonOut, RequestBody
 from lekto.core.domain.changes import UNSET, Unset
 from lekto.core.domain.tasks import DEFAULT_TIMEOUT, MAX_TIMEOUT, MIN_TIMEOUT
@@ -282,7 +282,7 @@ class WebhookOut(BaseModel):
 
 
 class WebhookCreated(WebhookOut):
-    secret: str | None = Field(
+    secret: Secret | None = Field(
         repr=False,
         description=(
             "The signing secret (`whsec_…`); shown only now. Receivers verify the "

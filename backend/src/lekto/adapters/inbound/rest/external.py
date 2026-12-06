@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from lekto.adapters.inbound.bearer import bearer_token
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.problems import problem, problem_responses
+from lekto.adapters.inbound.schemas import ReasonOut
 from lekto.core.domain.errors import AuthenticationError
 from lekto.core.domain.ids import TaskId
 from lekto.core.domain.links import TASK_FILE, TASK_RESULT
@@ -100,10 +101,11 @@ async def answer_task(id: UUID, request: Request, token: TaskToken, context: Con
             break
     body = None if too_large else bytes(received)
     receipt = await context.tasks.answer(TaskId(id), token, body)
+    coded = None if receipt.reason is None else ReasonOut.of(receipt.reason)
     if receipt.too_large:
-        return problem(413, receipt.problem or "too large")
+        return problem(413, receipt.problem or "too large", reason=coded)
     if receipt.problem is not None:
-        return problem(422, receipt.problem)
+        return problem(422, receipt.problem, reason=coded)
     return Response(status_code=204)
 
 
