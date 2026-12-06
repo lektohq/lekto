@@ -1,6 +1,7 @@
 # lekto backend
 
-Python package `lekto`, structured as ports and adapters.
+Python package `lekto`, structured as ports and adapters. Why it is built so:
+`.knowledge/architecture/lekto-reasons-backend-readme.md`.
 
 ```
 src/lekto/
@@ -72,55 +73,49 @@ What users see and set: [docs/start/sign-in.md](../docs/start/sign-in.md).
 whether it is active and its display name. A deactivated user has no rights and cannot
 authenticate.
 
-- Profiles (`core/domain/profiles.py`, `core/services/profiles.py`): the display name is
-  public (`UserOut.display_name`, shown instead of the username where set); the rest is private
-  to the user and admins: aliases (a maiden name), birth date, e-mail and the person's own
-  identifiers (`iban`, `tax_id`, `social_security_number`, `health_insurance_number`,
-  `email_address`, each checked: the tax ID's and the social security number's check digits,
-  the health insurance number's). A display name is unique across users regardless of case and
-  never another user's username, nor a new username another user's display name (`409`; checked
-  under a lock, so that a name shown stands for one person); choices of a user (members,
+- Profiles (`core/domain/profiles.py`, `core/services/profiles.py`): the display name is public
+  (`UserOut.display_name`, shown instead of the username where set); the rest is private to the user
+  and admins: aliases (a maiden name), birth date, e-mail and the person's own identifiers (`iban`,
+  `tax_id`, `social_security_number`, `health_insurance_number`, `email_address`, each checked: the
+  tax ID's and the social security number's check digits, the health insurance number's). A display
+  name is unique across users regardless of case and never another user's username, nor a new
+  username another user's display name (`409`; checked under a lock); choices of a user (members,
   hand-overs, whose number) show the username beside a display name that differs. Aliases are
-  private and need not be unique: a `409` would tell whose alias it is. An identifier may
-  belong to several users (a joint account), never to a user and a contact: one a contact
-  entered by hand is `409`, a learned one gives way, and training never learns a person's
-  identifier as a contact's, nor a customer or personnel number that is one of a person's
-  values or stands in one (a pension fund's "Versicherungsnummer" is the start of the social
-  security number), nor a person's e-mail domain. A contact's customer or personnel number may
-  name the user it belongs to (`IdentifierOut.user_id`); such a number is private like the
-  profile (`.knowledge/decisions/2026-10-24-private-identifiers.md`): the user keeps their numbers at contacts in it (`ProfileOut.numbers`;
-  `numbers` in the `PATCH` replaces those entered by hand, a learned one given is taken over,
-  `declined_numbers` rejects learned ones that are not theirs), and only they and admins see
-  them, here and at the contact. Who sees a contact's identifier (`identifiers.seen_by`, also in
-  `GET /contacts`): admins all; anyone else the ones entered by hand that name nobody, their own
-  numbers, and the learned ones of the spaces they are a member of; rejected ones only admins. A
-  conflict names another contact only to whoever sees the identifier there, others get
-  `identifier_taken`. An identity provider's `name` and
-  `email` fill a new account's display name and e-mail, once, if free and valid. A profile
-  needs a session: the own one at `/auth/me/profile`, anyone's for admins at
-  `/users/{id}/profile`; an admin's API token (a migration) reads and sets only the display
-  name and the e-mail address, a user's own token nothing. Nothing of a profile goes to the
-  language model or the search index; the display name labels the user's personal space in the
-  prompt.
+  private and need not be unique. An identifier may belong to several users (a joint account), never
+  to a user and a contact: one a contact entered by hand is `409`, a learned one gives way, and
+  training never learns a person's identifier as a contact's, nor a customer or personnel number
+  that is one of a person's values or stands in one, nor a person's e-mail domain. A contact's
+  customer or personnel number may name the user it belongs to (`IdentifierOut.user_id`); such a
+  number is private like the profile (`.knowledge/decisions/2026-10-24-private-identifiers.md`): the
+  user keeps their numbers at contacts in it (`ProfileOut.numbers`; `numbers` in the `PATCH`
+  replaces those entered by hand, a learned one given is taken over, `declined_numbers` rejects
+  learned ones that are not theirs), and only they and admins see them, here and at the contact. Who
+  sees a contact's identifier (`identifiers.seen_by`, also in `GET /contacts`): admins all; anyone
+  else the ones entered by hand that name nobody, their own numbers, and the learned ones of the
+  spaces they are a member of; rejected ones only admins. A conflict names another contact only to
+  whoever sees the identifier there, others get `identifier_taken`. An identity provider's `name`
+  and `email` fill a new account's display name and e-mail, once, if free and valid. A profile needs
+  a session: the own one at `/auth/me/profile`, anyone's for admins at `/users/{id}/profile`; an
+  admin's API token (a migration) reads and sets only the display name and the e-mail address, a
+  user's own token nothing. Nothing of a profile goes to the language model or the search index; the
+  display name labels the user's personal space in the prompt.
 
 - Passwords: Argon2id (`adapters/outbound/crypto`, RFC 9106 low-memory profile: 3 passes,
   64 MiB, 4 lanes), at most four hashes at a time, in a worker thread. Normalised to Unicode
   NFKC; 12 to 256 characters, not the username, no rules on character classes. Hashes with
   older parameters are replaced at the next sign-in.
-- Sign-in: unknown and deactivated users are checked against a dummy hash, so all failures take
+- Sign-in: unknown and deactivated users are checked against a dummy hash; all failures take
   the same time and read the same. Failures are counted per account (also for unknown names;
   from the sixth on, the account backs off from 1 second, doubling up to 15 minutes; no hard
   lock) and per source address (30 within 15 minutes block it for 15 minutes; IPv6 addresses
   count per /64 network); the counts are
   in the database. Every attempt is counted atomically before it is checked (an upsert),
-  blocking as if it fails, and taken back if it does not fail, so attempts that arrive
+  blocking as if it fails, and taken back if it does not fail; attempts that arrive
   together cannot pass the throttle at once. A blocked account refuses every attempt (`429`),
-  also a correct password, so TOTP codes cannot be guessed. A blocked source refuses only wrong
-  sign-ins (`429` instead of `401`, not counted for the source again); a correct sign-in from
-  there succeeds, so failures from an address many users share (a proxy, NAT) lock nobody out.
+  also a correct password. A blocked source refuses only wrong sign-ins (`429` instead of
+  `401`, not counted for the source again); a correct sign-in from there succeeds.
 - Known devices (OWASP's [device cookies](https://owasp.org/www-community/Slow_Down_Online_Guessing_Attacks_with_Device_Cookies)):
-  whoever knows a username could keep its account blocked with a wrong password every 15
-  minutes. So a sign-in with the password makes the browser a known device of the user (a
+  a sign-in with the password makes the browser a known device of the user (a
   random token in the cookie `__Secure-lekto_device`, only its SHA-256 hash in
   `known_devices`); its later attempts as that user count under the device, by the same rule,
   not under the account. Guesses from elsewhere block the account but not its owner's
@@ -137,15 +132,14 @@ authenticate.
   without use, after `LEKTO_SESSION_MAX_AGE`, at sign-out, at deactivation and when the password
   changes or is reset (the caller's own session is renewed). Every sign-in starts a new session.
   Last use is written at most once a minute. The CSRF token of a session is derived from its
-  token (HMAC), so nothing more is stored.
-- API tokens: `lekto_` plus 256 random bits, stored as SHA-256; their rights by area and the
-  admin rights one by one, chosen or from a preset `read`, `read_write` or `upload` (only
-  `POST /documents`: a shortcut that sends shared files from a phone); each operation names the
-  right it needs (`x-right`), `authenticate` checks it, the core the admin rights
-  ([docs/connect/api-tokens.md](../docs/connect/api-tokens.md)); a name, optional expiry, last use. Revoking one
-  deletes the webhooks created through it. Shown once. They survive a password change unless the
-  caller (or the admin resetting it) asks to revoke them, and are refused while the account is
-  deactivated.
+  token (HMAC) and not stored.
+- API tokens: `lekto_` plus 256 random bits, stored as SHA-256; their rights by area and the admin
+  rights one by one, chosen or from a preset `read`, `read_write` or `upload` (only `POST
+  /documents`); each operation names the right it needs (`x-right`), `authenticate` checks it, the
+  core the admin rights ([docs/connect/api-tokens.md](../docs/connect/api-tokens.md)); a name,
+  optional expiry, last use. Revoking one deletes the webhooks created through it. Shown once. They
+  survive a password change unless the caller (or the admin resetting it) asks to revoke them, and
+  are refused while the account is deactivated.
 - Accounts: admins create users (optionally with a password), change roles, reset passwords,
   deactivate, turn TOTP off and remove links to identity providers. Deleting a user settles the
   spaces they leave behind in the same request (`GET /users/{id}/removal` names them; one left
@@ -168,9 +162,9 @@ authenticate.
   `LEKTO_OIDC_ISSUER`; keys are fetched again once for an unknown key id. Accounts are linked by
   issuer and subject, never by e-mail; a signed-in user links their account through the same
   flow. Unknown accounts are refused unless `LEKTO_OIDC_AUTO_CREATE` creates a user named by
-  `LEKTO_OIDC_USERNAME_CLAIM` (a taken name is refused). No local TOTP is asked for: the
-  provider handles that. Unlinking needs a local password. The redirect after the callback goes
-  only to a path on this site.
+  `LEKTO_OIDC_USERNAME_CLAIM` (a taken name is refused). No local TOTP is asked for.
+  Unlinking needs a local password. The redirect after the callback goes only to a path on
+  this site.
 - The cleanup job also removes ended sessions and failure counts past their window.
 
 ## Persistence
@@ -183,15 +177,14 @@ SQLAlchemy 2 Core (async; aiosqlite, asyncpg); the domain classes are not ORM-ma
 - Isolation is read committed with optimistic locking (`version` column) on both databases;
   the records of fetched mails and the origins of documents, only ever inserted, have none.
   On SQLite, reads run in autocommit mode and a unit takes the write lock with
-  `BEGIN IMMEDIATE` before its first write; writers are serialized. A task must not open a
-  second writing unit while its first one is still open: it would wait for its own lock until
-  the busy timeout, so the adapter raises RuntimeError at once instead.
+  `BEGIN IMMEDIATE` before its first write; writers are serialized. A task that opens a
+  second writing unit while its first one is still open gets a `RuntimeError` at once.
 - Uniqueness is enforced by the database. Case-insensitive names are stored with a
   `name_key` column (Unicode case folding) under a unique index.
 - Timestamps are UTC (`timestamptz`; on SQLite fixed-width UTC text), decimals exact (`numeric`;
   on SQLite text).
 - Outbox events are written at commit. On Postgres, an advisory lock makes transactions with
-  events commit one at a time, so `outbox.seq` follows commit order and a subscriber's position
+  events commit one at a time: `outbox.seq` follows commit order, and a subscriber's position
   never skips a late commit. The event bus is polled (`dispatch`); handlers run outside of
   transactions; failed deliveries are kept per subscriber in `event_retries` and repeated with
   growing delay (`DeliveryRetry`) until they are given up. `purge` removes events every
@@ -218,7 +211,7 @@ small objects; files of any size go through `upload`/`download`, which work on l
   next to the target, are flushed to disk and renamed over it, so readers never see a partial
   object.
 - S3 (aioboto3): files above 8 MiB are transferred in parts. Checksums are only sent where S3
-  requires them, for compatibility with servers such as Garage. Path-style addressing is the
+  requires them. Path-style addressing is the
   default (`LEKTO_S3_PATH_STYLE`).
 
 `Container.aclose()` closes the database engine and the S3 client.
@@ -227,43 +220,39 @@ small objects; files of any size go through `upload`/`download`, which work on l
 
 What users see of it: [docs/use/processing.md](../docs/use/processing.md).
 
-A document goes through a graph of nodes (`core/domain/pipeline.py`, `GRAPH`; `GET /pipeline`
-lists it), each node a job (`pipeline.node`): receive → OCR and pages side by side; OCR → parse →
-the four signals side by side → judge → fields → apply rules → file; filing waits for the pages
-too. Nodes that do not
-need each other run as soon as their needs are met, so two workers may process one document at
-once. `processing.nodes` of a document holds the state of every node of the current run
+A document goes through a graph of nodes (`core/domain/pipeline.py`, `GRAPH`; `GET /pipeline` lists
+it), each node a job (`pipeline.node`): receive → OCR and pages side by side; OCR → parse → the four
+signals side by side → judge → fields → apply rules → file; filing waits for the pages too. Nodes
+that do not need each other run as soon as their needs are met, so two workers may process one
+document at once. `processing.nodes` of a document holds the state of every node of the current run
 (`waiting`, `running`, `done` with its outcome, `skipped`) with start and end; the events
-`document.node_started`, `document.node_deferred` (an attempt raised; the node waits for the
-next one) and `document.node_completed` follow it. A node that fails stops the
-document (red): nodes still running finish, nothing new starts. A retry repeats the failed
-nodes, a reprocessing from node X repeats X and every node after it (from the judge also the
-signals that ask no model, so new aliases, identifiers or a new model count); both start a new run, so
-jobs of the old run are recognised as stale. A judge that recognised nothing
-(`nothing_recognised`) leaves its checks open for a person to decide and confirm, as an
-uncertain one does: the same signals would fail it again. A document keeps the lane its first run ended in
-(`first_lane`: green went through without a review, yellow needed one, red failed); neither
-a confirmation nor a later run changes it, so reports can tell how many documents went straight
-through. For the page "System", Lekto keeps more as it happens (`core/domain/first_runs.py`,
-port `ProcessingFacts`): the first run (when receiving began, when the run first stopped, how
-long each node worked; `first_runs`), and per field the verdict at a person's first decision on
-it (`field_verdicts`: `taken`, `accepted`, `corrected`, `added`, or `early` before the first run
-stopped), with whether each signal named the person's value. Confirming in the inbox decides
-every field, a confirming change the fields it sets and those the automation had set, a move the
-space; a field keeps its first verdict. A decision through an API token (a script, an assistant
-over MCP) carries the token beside the person (`ViaToken`: its id and a copy of its name; columns
-`via_token_id`, `via_token_name`, revision 0054), so a verdict through a token stays apart from one
-in the web UI (`.knowledge/decisions/2026-11-01-mcp.md`, decision 11): the verdicts, the confirmation and seen marks of
-the inbox (`GET /inbox` names it under done, `via_token`), relations, bulk operations and rule
-applications (which pass it on to each document), and the log entries of a person (`via_token`
-beside `actor` or `confirmed_by`). The web UI writes "John über Token „Claude“" there. The statistics over both are counted live. `GET /automation`
-shows them on the page "System" to every user (`AutomationService`): the documents by the lane of
-their first run, what became of them, the history by month, the times (median and 90th
-percentile, per step too) and the verdicts per field; `GET /automation/signals` the hits of each
-signal per field. Both take the channels (`channel`, by default `web`, `api` and `mail`), the period
-(`period`: `30d`, `12m`, `all`; the history by month of all time reaches back five years at
-most) and the time zone the months begin in (`tz`); a report is kept for a minute per API
-process (`services/_kept.py`).
+`document.node_started`, `document.node_deferred` (an attempt raised; the node waits for the next
+one) and `document.node_completed` follow it. A node that fails stops the document (red): nodes
+still running finish, nothing new starts. A retry repeats the failed nodes, a reprocessing from node
+X repeats X and every node after it (from the judge also the signals that ask no model); both start
+a new run, so jobs of the old run are recognised as stale. A judge that recognised nothing
+(`nothing_recognised`) leaves its checks open for a person to decide and confirm, as an uncertain
+one does. A document keeps the lane its first run ended in (`first_lane`: green went through without
+a review, yellow needed one, red failed); neither a confirmation nor a later run changes it. For the
+page "System", Lekto keeps more as it happens (`core/domain/first_runs.py`, port `ProcessingFacts`):
+the first run (when receiving began, when the run first stopped, how long each node worked;
+`first_runs`), and per field the verdict at a person's first decision on it (`field_verdicts`:
+`taken`, `accepted`, `corrected`, `added`, or `early` before the first run stopped), with whether
+each signal named the person's value. Confirming in the inbox decides every field, a confirming
+change the fields it sets and those the automation had set, a move the space; a field keeps its
+first verdict. A decision through an API token (a script, an assistant over MCP) carries the token
+beside the person (`ViaToken`: its id and a copy of its name; columns `via_token_id`,
+`via_token_name`, revision 0054; `.knowledge/decisions/2026-11-01-mcp.md`, decision 11) in the
+verdicts, the confirmation and seen marks of the inbox (`GET /inbox` names it under done,
+`via_token`), relations, bulk operations and rule applications (which pass it on to each document),
+and the log entries of a person (`via_token` beside `actor` or `confirmed_by`). The web UI writes
+"John über Token „Claude“" there. The statistics over both are counted live. `GET /automation` shows
+them on the page "System" to every user (`AutomationService`): the documents by the lane of their
+first run, what became of them, the history by month, the times (median and 90th percentile, per
+step too) and the verdicts per field; `GET /automation/signals` the hits of each signal per field.
+Both take the channels (`channel`, by default `web`, `api` and `mail`), the period (`period`: `30d`,
+`12m`, `all`; the history by month of all time reaches back five years at most) and the time zone
+the months begin in (`tz`); a report is kept for a minute per API process (`services/_kept.py`).
 
 | Node | Input | Derivatives (object store) | Outcome |
 | --- | --- | --- | --- |
@@ -284,58 +273,53 @@ process (`services/_kept.py`).
 - OCRmyPDF (`adapters/outbound/ocrmypdf`) runs as a child process per document with a time
   limit (`LEKTO_OCR_TIMEOUT`); on timeout or cancellation the process group is killed. So does
   WeasyPrint (`adapters/outbound/weasyprint`), which sets a mail as a PDF
-  (`LEKTO_MAIL_RENDER_TIMEOUT`): a mail's HTML comes from anyone. So does PDFium wherever it
-  reads the pages of a PDF (`adapters/outbound/pdfium/child.py`, `LEKTO_PDF_TIMEOUT`): a PDF of
-  62 KB can ask for 3.4 GB; a PDF that needs more memory (`LEKTO_CHILD_MAX_MEMORY`) or time
+  (`LEKTO_MAIL_RENDER_TIMEOUT`). So does PDFium wherever it
+  reads the pages of a PDF (`adapters/outbound/pdfium/child.py`, `LEKTO_PDF_TIMEOUT`); a PDF
+  that needs more memory (`LEKTO_CHILD_MAX_MEMORY`) or time
   fails its step at once (`pdf_too_complex`). The job
   lease is the longest limit of a node (OCR, the setting of a mail, or four times
   `LEKTO_LLM_TIMEOUT`, five with `LEKTO_LLM_PAGE_IMAGES`) and `LEKTO_PDF_TIMEOUT` plus two
-  minutes, so a
-  node normally keeps its claim; if it overruns (e.g. a slow S3 transfer), another worker takes
+  minutes; if a node overruns it (e.g. a slow S3 transfer), another worker takes
   the job over and the late result is discarded. The OCR of a document a person has read with
   the vision model extends its claim to `LEKTO_VLM_TIMEOUT` plus two minutes when it starts
-  (`JobQueue.extend`): the job of a worker that died runs again after the short lease. A node interrupted by a stopping worker is
+  (`JobQueue.extend`). A node interrupted by a stopping worker is
   released at once (`JobQueue.release`); that does not count against
   `LEKTO_NODE_MAX_ATTEMPTS`.
 - OCRmyPDF: `--skip-text` (pages with text are not recognised again), `--deskew`,
   `--rotate-pages`, `--output-type pdfa`, languages `LEKTO_OCR_LANGUAGES`. A PDF with invisible
-  text carries the layer of another OCR (a scanner's, an older archive's), which may be poor and
-  says nothing of how well it read: it gets `--redo-ocr` instead (that layer is replaced,
-  visible text kept, no deskewing, which OCRmyPDF does not allow then), and the log says
-  `read_again`. A PDF whose text cannot be read gets `--force-ocr`: at least 30 % of a page's
-  characters map to nothing (a font without a character map, as the ecoDMS PDF printer writes
-  it, gives control characters), `--skip-text` would keep them and `--redo-ocr` keeps visible
-  text. Every page is recognised from its image, the archive holds the pages as images (larger),
-  and the log says why. Documents from before take the new reading when processed again from OCR. Images whose stated resolution gives an implausible page
+  text (the layer of another OCR: a scanner's, an older archive's) gets `--redo-ocr` instead
+  (that layer is replaced, visible text kept, no deskewing), and the log says `read_again`. A
+  PDF whose text cannot be read (at least 30 % of a page's characters map to nothing) gets
+  `--force-ocr`: every page is recognised from its image, the archive holds the pages as images
+  (larger), and the log says why. Images whose stated resolution gives an implausible page
   size (none, or 72 dpi from a phone) are scaled to the long edge of A4; transparency is put on
   white, CMYK is converted, all pages of a TIFF are kept. OCRmyPDF shares the CPU cores among
   `LEKTO_WORKER_CONCURRENCY` jobs.
-- A vision language model (`LEKTO_VLM_*`, off without) reads a document only when a person
-  asks for it (`POST /documents/{id}/vision`, editors and admins); nothing asks on its own. Without
-  `LEKTO_VLM_BASE_URL` and `LEKTO_VLM_MODEL` the request answers `409` ("no vision language
-  model is configured"), and a run that asked before the model was taken away fails at `ocr`
-  ("a person asked for the vision language model, but none is configured"). The
-  document is processed again from OCR, and OCRmyPDF runs with `--force-ocr --deskew` and the
-  plugin `ocrmypdf/plugin.py` as OCR engine: Tesseract still tells orientation and skew, every
-  page image goes to the model at no more than 1.15 megapixels (so that the service does not
-  scale it again), and the model answers with each line and its box in pixels of that image
-  (prompt `read-1`, JSON schema; once more after an answer that does not fit). The words of a
-  line share its box by their length; OCRmyPDF writes the text layer from the lines. The archive holds the pages as images under the model's text, and that text
-  counts as OCR: the checks are the usual ones, words the model marks `[unreadable]` count as
-  unsure (`LEKTO_POOR_READING_THRESHOLD`). The run keeps the request (`processing.vision`,
-  revision 0021), so a retry asks the model again; reprocessing from `parse` and `reparse` keep
-  the model's text (it is the archive's), reprocessing from `ocr` reads with Tesseract (the web UI asks first whether the model shall
-  read again, and then calls `POST /documents/{id}/vision`). The archive's metadata names the
-  reader: `/Creator` and `xmp:CreatorTool` say `Lekto, vision language model <model> (read-1)`. A page
-  the model cannot read fails the node like the language model (`LanguageModelError`: retried,
-  then red). The plugin gets its configuration in the environment of OCRmyPDF's process (the
-  key apart, never logged) and leaves a record per page in a folder of ours. The log names
-  model, endpoint and prompt (`output.vision`) and the tokens per call (`output.tokens`); the calls are kept like those of the
-  language model (`exchanges/ocr.json`, the image as a placeholder). `GET
-  /documents/{id}/reading` gives each recognised page and the advice to read with the model:
-  `no_text` (red, the parse found no text), `nothing_recognised` (red, the judge recognised
-  nothing in the text read) or `poor_page` (yellow or red, with a poorly read page); none once
-  the model has read it.
+- A vision language model (`LEKTO_VLM_*`, off without) reads a document only when a person asks for
+  it (`POST /documents/{id}/vision`, editors and admins); nothing asks on its own. Without
+  `LEKTO_VLM_BASE_URL` and `LEKTO_VLM_MODEL` the request answers `409` ("no vision language model is
+  configured"), and a run that asked before the model was taken away fails at `ocr` ("a person asked
+  for the vision language model, but none is configured"). The document is processed again from OCR,
+  and OCRmyPDF runs with `--force-ocr --deskew` and the plugin `ocrmypdf/plugin.py` as OCR engine:
+  Tesseract still tells orientation and skew, every page image goes to the model at no more than
+  1.15 megapixels, and the model answers with each line and its box in pixels of that image (prompt
+  `read-1`, JSON schema; once more after an answer that does not fit). The words of a line share its
+  box by their length; OCRmyPDF writes the text layer from the lines. The archive holds the pages as
+  images under the model's text, and that text counts as OCR: the checks are the usual ones, words
+  the model marks `[unreadable]` count as unsure (`LEKTO_POOR_READING_THRESHOLD`). The run keeps the
+  request (`processing.vision`, revision 0021), so a retry asks the model again; reprocessing from
+  `parse` and `reparse` keep the model's text, reprocessing from `ocr` reads with Tesseract (the web
+  UI asks first whether the model shall read again, and then calls `POST /documents/{id}/vision`).
+  The archive's metadata names the reader: `/Creator` and `xmp:CreatorTool` say `Lekto, vision
+  language model <model> (read-1)`. A page the model cannot read fails the node like the language
+  model (`LanguageModelError`: retried, then red). The plugin gets its configuration in the
+  environment of OCRmyPDF's process (the key apart, never logged) and leaves a record per page in a
+  folder of ours. The log names model, endpoint and prompt (`output.vision`) and the tokens per call
+  (`output.tokens`); the calls are kept like those of the language model (`exchanges/ocr.json`, the
+  image as a placeholder). `GET /documents/{id}/reading` gives each recognised page and the advice
+  to read with the model: `no_text` (red, the parse found no text), `nothing_recognised` (red, the
+  judge recognised nothing in the text read) or `poor_page` (yellow or red, with a poorly read
+  page); none once the model has read it.
 - Three kinds of file get a further OCRmyPDF run. A digitally signed PDF is processed with
   `--invalidate-digital-signatures`: the original keeps its signature (originals never change),
   the archive has none, and the OCR entry of the log says so (outcome OK, `note`). A file with
@@ -347,20 +331,19 @@ process (`services/_kept.py`).
   written as a plain PDF (`--output-type pdf`); the node is uncertain with the reason. When
   Ghostscript itself refuses a construct of the file (overprint mode, a font with CID 0; exit
   code 10), the archive is a plain PDF as well and the reason comes from Ghostscript's
-  messages. Such a document is yellow until an editor of its space confirms it; the file cannot be made
-  PDF/A without changing its content.
+  messages. Such a document is yellow until an editor of its space confirms it.
 - The text is read from the archive's text layer as it is set (`adapters/outbound/pdfium/
   layout.py`, in a child, milliseconds per page): every line as printed, its words in columns
   on the page's grid, so a label keeps its amount and columns of figures line up; a printout
   in a fixed-pitch font keeps its exact columns; a page whose text runs across it (a table
   printed sideways, a scan OCR read sideways) is read that way, text up the margin along its
-  direction. Words end at the gaps between the characters, not at spaces (some PDFs set none).
+  direction. Words end at the gaps between the characters, not at spaces.
   Pages are separated by a form feed on a line of its own. Headers and footers stay in the
-  text (the identifiers of a letter's footer among them). The structure is Lekto's own JSON:
+  text. The structure is Lekto's own JSON:
   the pages with their size, the lines and words with boxes in fractions of the page as shown.
-  Why not Docling: `.knowledge/decisions/2026-10-14-layout-text-not-docling.md`.
-- Previews: PDFium (pypdfium2) renders, in a child, Pillow encodes WebP. PDFium is not
-  thread-safe; all its use in a process shares one lock.
+  Docling is not used (`.knowledge/decisions/2026-10-14-layout-text-not-docling.md`).
+- Previews: PDFium (pypdfium2) renders, in a child, Pillow encodes WebP. All use of
+  PDFium in a process shares one lock.
 - Codes: `CodeReader` (`adapters/outbound/zxing`) renders, in a child, each page of the archive in grey at
   300 dpi (an edge of at most 5000 px, at most 50 pages) and reads every format zxing-cpp knows
   (QR, Data Matrix, Aztec, PDF417, Code 128/39, EAN, ITF): format, text and box in fractions of
@@ -376,7 +359,7 @@ process (`services/_kept.py`).
   line ends and the marks of Markdown do not matter. Each field check keeps up to five places
   (page and one box per line, fractions of the page as shown, its rotation applied) and whether
   the quote shows the value itself or only leads to it (`quote_shows_value`); `/review`
-  returns both. Documents processed before this have none until they are processed again.
+  returns both.
 - What the model nodes (`signal_llm`, `fields`, and `ocr` when the vision model read) send is
   kept beside the document, one file per node with every run
   (`documents/{id}/exchanges/<node>.json`: what each call sent – the system prompt, the
@@ -394,8 +377,7 @@ process (`services/_kept.py`).
   in the inbox of its space's editors; `document.filed` comes only when it is green. Confirming it (see
   Inbox) lets processing continue up to filing.
 - Known gap: an original is stored before its document is created; if creating fails (e.g.
-  the space's rights changed meanwhile), the object stays without a document. Removing such
-  objects is left to a later cleanup of the object store.
+  the space's rights changed meanwhile), the object stays without a document.
 
 ## Inbox
 
@@ -444,7 +426,7 @@ members of the space it left keep their state, moving is no seeing.
   null with nothing open but documents in processing.
 - Lists and search mark what stands open in the caller's inbox (`in_inbox`), with one query
   for the seen marks of a page.
-- Seen sends no event: it is the caller's own, so the web UI refreshes after its own action;
+- Seen sends no event: the web UI refreshes after its own action;
   another tab or device of the same user sees it with its next refresh. The other changes of
   what is open come with a document event (`document.lane_changed`, `document.deleted`).
 
@@ -487,10 +469,8 @@ Tags nest under a tag of the same scope (`parent_id`), at most five levels, with
   anew (`master_data.normalise_tagged`). Documents are changed 200 per step, each an update
   of its own (`document.updated`, which refreshes its search entry), without touching lane or
   confirmation; a step holds the lock of the tag tree, reads the tree as it is then and queues
-  the next step in the same commit (so a lease covers one step, and a tag moved back meanwhile
-  is left alone). For a group the contacts or types (the index holds their groups with
-  ancestors, which stay the same). A topic needs none: a document carries one, and a contact
-  may enable a topic and one below it.
+  the next step in the same commit; a tag moved back meanwhile is left alone. For a group the
+  contacts or types. A topic needs none.
 
 ## Topics
 
@@ -519,7 +499,7 @@ insurance group that is employer and insurer at once.
 - **Filters, counts and deleting** work as for document tags: a topic finds the documents with
   it or one below it, counts each document once, and is deleted only without topics below it
   and while no document, contact, identifier or rule uses it (`409`). `topic_id` repeats in the
-  list and the search: as a document has one topic, several mean one of them, each with the
+  list and the search: several mean one of them, each with the
   topics below it.
 
 ## Understanding
