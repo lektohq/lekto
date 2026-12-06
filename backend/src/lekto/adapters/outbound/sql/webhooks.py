@@ -1,4 +1,5 @@
-"""Webhook repository on SQL tables. Deliveries go with their webhook (ON DELETE CASCADE)."""
+"""Webhook repository on SQL tables. Deliveries go with their webhook (ON DELETE CASCADE).
+Why it is built so: `.knowledge/architecture/lekto-reasons-sql.md`."""
 
 from collections.abc import Collection
 from datetime import datetime, timedelta
@@ -64,7 +65,7 @@ class SqlWebhookRepository(SqlRepository[WebhookId, Webhook], WebhookRepository)
         return int(result.scalar_one())
 
     async def list_active_for(self, event_type: str) -> list[Webhook]:
-        # The types are a JSON list; there are few webhooks, so the match is done here.
+        # The types are a JSON list; the match is done here.
         table = self.table
         rows = await self._tx.read(
             select(table).where(table.c.active).order_by(table.c.created_at, table.c.id)

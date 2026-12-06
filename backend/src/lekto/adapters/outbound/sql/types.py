@@ -1,7 +1,8 @@
 """Column types that behave the same on SQLite and Postgres.
 
-SQLite knows neither time zones nor exact decimals: timestamps are stored as UTC text of fixed
-width (sorts and compares like the instant), decimals as their exact text representation.
+On SQLite, timestamps are stored as UTC text of fixed width (sorts and compares like the
+instant), decimals as their exact text representation. Why they are built so:
+`.knowledge/architecture/lekto-reasons-sql.md`.
 """
 
 from datetime import UTC, datetime
@@ -39,8 +40,7 @@ class UtcDateTime(TypeDecorator[datetime]):
 
 
 class ExactDecimal(TypeDecorator[Decimal]):
-    """Exact decimals with their scale. Postgres: unconstrained `numeric`; SQLite: text, because
-    SQLite's numeric affinity would turn them into binary floating point.
+    """Exact decimals with their scale. Postgres: unconstrained `numeric`; SQLite: text.
 
     Values in exponent notation keep their value but not their notation on Postgres
     (`Decimal("1E+2")` reads back as `Decimal("100")`, which compares equal).
@@ -67,6 +67,5 @@ class ExactDecimal(TypeDecorator[Decimal]):
 
 def json_type() -> TypeEngine[Any]:
     """JSON values: `jsonb` on Postgres, text on SQLite. An empty value (`None` written) is SQL
-    `NULL`, never the JSON `null`, and reads back as `None`: `IS NULL` finds it (revision 0067
-    turned the JSON `null` the type wrote before into `NULL`)."""
+    `NULL`, never the JSON `null`, and reads back as `None`: `IS NULL` finds it."""
     return JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql")

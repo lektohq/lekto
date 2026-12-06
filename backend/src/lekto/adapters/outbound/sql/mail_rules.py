@@ -1,4 +1,4 @@
-"""Mail rule repository on SQL tables."""
+"""Mail rule repository on SQL tables (why: `.knowledge/architecture/lekto-reasons-sql.md`)."""
 
 from typing import Any
 
@@ -36,8 +36,7 @@ class SqlMailRuleRepository(SqlRepository[MailRuleId, MailRule], MailRuleReposit
         query = select(table)
         if where is not None:
             query = query.where(where)
-        # Ordered here, not by the database: its collation would sort names otherwise than
-        # `rule_order`, which decides which rule takes a mail (review 0.12.2, A-10).
+        # Ordered here by `rule_order`, not by the database.
         rules = [self._entity(row) for row in await self._tx.read(query)]
         return sorted(rules, key=lambda rule: (str(rule.mailbox_id), *rule_order(rule)))
 

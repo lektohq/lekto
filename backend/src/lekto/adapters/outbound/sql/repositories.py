@@ -4,7 +4,8 @@ rows; the repositories by area (users, spaces, master data, documents) build on 
 `update` is optimistic: `UPDATE ... WHERE id = :id AND version = :version`. If no row matches,
 the entity is missing (NotFoundError) or was changed by someone else (ConcurrencyError). On
 Postgres, a concurrent update of the same row waits for the other transaction and then finds
-the new version; on SQLite, writers are serialized by the write lock.
+the new version; on SQLite, writers are serialized by the write lock. Why it is built so:
+`.knowledge/architecture/lekto-reasons-sql.md`.
 """
 
 from collections import defaultdict
@@ -42,8 +43,7 @@ def via_columns(via: ViaToken | None) -> Values:
 
 
 KEYS_PER_QUERY = 200
-"""Keys a query takes as parameters at most, so that their number and the statement's length
-stay bounded (SQLite allows 32 766 parameters, asyncpg 32 767)."""
+"""Keys a query takes as parameters at most."""
 
 
 class SqlRepository[K: UUID, E: Entity[UUID]]:
