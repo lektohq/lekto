@@ -1273,9 +1273,9 @@ measures it ("The floor of the meaning"). An unreachable index is `503` with
   Changing the model means a rebuild. Some models want a prefix for queries
   and documents (`LEKTO_EMBEDDING_QUERY_PREFIX`, `LEKTO_EMBEDDING_DOCUMENT_PREFIX`).
 - **Limits.** Meilisearch ranks the documents nearest in meaning even if no word matches, so
-  a hybrid search always returns hits; there is no threshold yet. A rebuild occupies one worker
-  loop for its time. On a CPU the embedding of the sections dominates the indexing cost;
-  `evaluate-search` measures it for a model.
+  a hybrid search always returns hits unless the floor `LEKTO_SEARCH_MEANING_MIN_SCORE` is set
+  (above). A rebuild occupies one worker loop for its time. On a CPU the embedding of the
+  sections dominates the indexing cost; `evaluate-search` measures it for a model.
 - **Health.** `GET /health` includes `search` when it is configured. If only the search is
   down, the status is `degraded` and the answer stays `200`: the API works without it.
 

@@ -861,7 +861,7 @@ modal, over a dialog too.
   or Enter shows the document in the Beam, a double click or a long press (a phone) opens it; a
   click with Ctrl/⌘ or the middle button opens a new tab, as on any link. A mouse's click waits
   250 ms for a second one; a double click never shows the Beam first. From a list, the
-  Beam pages through the list's page; from the stream, through the lane.
+  Beam pages through the list's page; from the stream, through the track.
 - **Without a title:** the similar documents behind a signal (the check of a field) stand as
   their numbers, without the eye in the small chip; a number shows its
   document in the Beam, paging through them all, and the document checked stays where it is. An
