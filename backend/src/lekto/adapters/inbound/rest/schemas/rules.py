@@ -2,7 +2,7 @@
 
 Shape and types are checked here; operators by field and data type, values, patterns and the
 actions a scope allows are checked by the core (`definition_from_json`), references by the
-rule service."""
+rule service. Why it is built so: `.knowledge/architecture/lekto-reasons-rest-schemas.md`."""
 
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
@@ -409,7 +409,7 @@ class RuleDefinitionIn(RequestBody):
 
     def to_json(self) -> JsonValue:
         """The definition as `definition_from_json` reads it: not where the rule stands or
-        whether it is on, which `RuleCreate` and `RuleChange` add (RB-12)."""
+        whether it is on, which `RuleCreate` and `RuleChange` add."""
         data: JsonValue = self.model_dump(
             mode="json",
             by_alias=True,
@@ -437,8 +437,7 @@ class RuleCreate(RuleDefinitionIn):
     )
     enabled: bool = Field(
         default=True,
-        description="false: saved switched off (to try it first); it never runs before it is "
-        "switched on.",
+        description="false: saved switched off; it never runs before it is switched on.",
     )
 
 
@@ -460,8 +459,7 @@ class RuleChange(RuleDefinitionIn):
     )
     enabled: bool | None = Field(
         default=None,
-        description="Switched on or off with the change, in one transaction (the editor saves "
-        "a change switched off, to try it first); left out: as it was.",
+        description="Switched on or off with the change, in one transaction; left out: as it was.",
     )
 
 

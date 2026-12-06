@@ -308,8 +308,8 @@ class DeliveryOut(BaseModel):
     outcome: DeliveryOutcome = Field(
         description=(
             "`delivered`: answered with 2xx. `retrying`: failed, another attempt follows at "
-            "`next_attempt_at`. `gave_up`: failed for good. `dropped`: not sent, because the "
-            "owner may no longer see the document or the webhook is off."
+            "`next_attempt_at`. `gave_up`: failed for good. `dropped`: not sent: the owner may "
+            "no longer see the document, or the webhook is off."
         )
     )
     status_code: int | None = Field(description="The receiver's HTTP status, if it answered.")
