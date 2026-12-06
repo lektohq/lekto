@@ -6,8 +6,10 @@ import { dirname, join } from 'node:path';
 import { BASE } from './src/lib/base.ts';
 
 // The API's documentation (`/api/v1/docs`, Swagger UI) loads its script and style from the app
-// under `swagger/`, not from a CDN: the page runs in the API's origin, where the session cookie
-// holds. The API names these paths (`SWAGGER_PATH` and `_docs` in the REST adapter's `app.py`).
+// under `swagger/`, not from a CDN. The API names these paths (`SWAGGER_PATH` and `_docs` in the
+// REST adapter's `app.py`).
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-build.md`.
 const FILES = ['swagger-ui-bundle.js', 'swagger-ui.css'];
 
 /** @returns {import('vite').Plugin} */

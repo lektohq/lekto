@@ -1,10 +1,12 @@
-// Sets the colour scheme before the app starts, so that a dark page does not flash white.
-// The key and values are those of mode-watcher, which takes over once the app runs; the colour
-// of the browser's bars follows it (`lib/theme-color.ts`, the same values).
+// Sets the colour scheme before the app starts. The key and values are those of mode-watcher,
+// which takes over once the app runs; the colour of the browser's bars follows it
+// (`lib/theme-color.ts`, the same values).
 //
 // Without browser storage (blocked site data, a WebView without DOM storage) it first puts one in
-// memory in its place: mode-watcher and Paraglide read `localStorage` unguarded, and the app would
-// not start at all. What is kept there lasts until the page is loaded again.
+// memory in its place, for mode-watcher and Paraglide. What is kept there lasts until the page is
+// loaded again.
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-build.md`.
 (function () {
 	var storage = null;
 	try {

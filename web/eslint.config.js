@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-build.md`.
 import js from '@eslint/js';
 import prettier from 'eslint-config-prettier';
 import svelte from 'eslint-plugin-svelte';
@@ -25,11 +26,10 @@ export default defineConfig(
 	},
 	{
 		rules: {
-			// Types do the job; ESLint's own check does not know TypeScript's globals.
+			// Undefined names are left to TypeScript.
 			'no-undef': 'off',
 			// The app lives below the fixed base `/ui` (`#lib/base.ts`), and its links and `goto`
-			// calls are built from it (`#lib/navigation.ts`), not by SvelteKit's `resolve()`. The rule
-			// ran only for SvelteKit 1 and 2 until eslint-plugin-svelte 3.24.
+			// calls are built from it (`#lib/navigation.ts`), not by SvelteKit's `resolve()`.
 			'svelte/no-navigation-without-resolve': 'off'
 		}
 	}
