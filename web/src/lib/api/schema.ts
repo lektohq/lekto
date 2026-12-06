@@ -1500,7 +1500,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Upload a document
-		 * @description Stores the file and starts processing in the background, in the uploader's personal space unless `space_id` names another. The file is hashed while it is received; every file exists once per installation, so one that lies in Lekto already is rejected with 409, naming the document if the caller may read it (otherwise it lies in a space they cannot see). Follow the progress at `status_url` or with `GET /events`.
+		 * @description Stores the file and starts processing in the background, in the uploader's personal space unless `space_id` names another. The file is hashed while it is received; every file exists once per installation, so one that lies in Lekto already is rejected with 409, naming the document if the caller may read it (otherwise it lies in a space they cannot see). 415 for a type Lekto does not take (`file_type_unsupported`, naming the types it takes), 422 for an empty file (`file_empty`). Follow the progress at `status_url` or with `GET /events`.
 		 */
 		post: operations['upload_api_v1_documents_post'];
 		delete?: never;
@@ -1520,7 +1520,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Replace a document's file with a new version
-		 * @description Editors of the document's space and admins. The file becomes the next version of the document's original; the earlier ones stay (`GET /documents/{id}/files`). Processing runs again from OCR: what a person confirmed stays, what the new version reads differently is suggested, and the document waits in the inbox for a review. 409 for a file in Lekto already (any version of any document) and while the document is processed; 415 for a mail or another type.
+		 * @description Editors of the document's space and admins. The file becomes the next version of the document's original; the earlier ones stay (`GET /documents/{id}/files`). Processing runs again from OCR: what a person confirmed stays, what the new version reads differently is suggested, and the document waits in the inbox for a review. 409 for a file in Lekto already (any version of any document) and while the document is processed; 415 for a mail or another type; 422 for an empty file.
 		 */
 		post: operations['new_version_api_v1_documents__id__versions_post'];
 		delete?: never;
@@ -1540,7 +1540,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Show the pages of a file to add to an edit
-		 * @description Editors of the document's space and admins, before they add a file to an edit of the document's pages (`POST /documents/{id}/edit`): its pages as images, as large as a document's page images (`GET /documents/{id}/pages/{number}`). Nothing is stored. 415 for a file that is no PDF or image; 422 for one whose pages cannot be read, or of more than 200 pages.
+		 * @description Editors of the document's space and admins, before they add a file to an edit of the document's pages (`POST /documents/{id}/edit`): its pages as images, as large as a document's page images (`GET /documents/{id}/pages/{number}`). Nothing is stored. 415 for a file that is no PDF or image; 422 for an empty one, one whose pages cannot be read, or one of more than 200 pages.
 		 */
 		post: operations['preview_pages_api_v1_documents__id__edit_pages_post'];
 		delete?: never;
@@ -1560,7 +1560,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Edit a document's pages
-		 * @description Editors of the document's space and admins. Puts parts together from the pages of the document's original and of the files sent along: turned, in another order, without some, split into several. The part that `replaces` the document becomes its next version (as `POST /documents/{id}/versions`); every other part becomes a new document in its space, with its uploader and receipt; without a part that replaces it, the document is deleted. With `documents`, it merges them: the part that replaces (one must) becomes the next version of the `target`; the other documents are deleted, their versions become the target's, their relations name it. The caller needs to edit every one. All of it happens at once, and each document is processed again and waits in the inbox. 409 while a document is processed or if its file changed meanwhile; 415 for a mail (its pages are no file) and for a file that is no PDF or image; 422 for parts that do not fit the pages (a page twice, one a source does not have, more than one part that replaces the document, none in a merge, no page of a document merged, or no change), a document twice or a target that is none of them.
+		 * @description Editors of the document's space and admins. Puts parts together from the pages of the document's original and of the files sent along: turned, in another order, without some, split into several. The part that `replaces` the document becomes its next version (as `POST /documents/{id}/versions`); every other part becomes a new document in its space, with its uploader and receipt; without a part that replaces it, the document is deleted. With `documents`, it merges them: the part that replaces (one must) becomes the next version of the `target`; the other documents are deleted, their versions become the target's, their relations name it. The caller needs to edit every one. All of it happens at once, and each document is processed again and waits in the inbox. 409 while a document is processed or if its file changed meanwhile; 415 for a mail (its pages are no file) and for a file that is no PDF or image; 422 for an empty file, for parts that do not fit the pages (a page twice, one a source does not have, more than one part that replaces the document, none in a merge, no page of a document merged, or no change), a document twice or a target that is none of them.
 		 */
 		post: operations['edit_pages_api_v1_documents__id__edit_post'];
 		delete?: never;
@@ -9918,6 +9918,14 @@ export interface components {
 			| 'input_unknown'
 			| 'input_pattern'
 			| 'input_invalid'
+			| 'cursor_invalid'
+			| 'body_too_large'
+			| 'upload_too_large'
+			| 'file_empty'
+			| 'file_type_unsupported'
+			| 'mail_pages_not_editable'
+			| 'sign_in_as_json'
+			| 'webhook_tests_too_many'
 			| 'in_use'
 			| 'name_taken'
 			| 'topic_carried'
@@ -10047,6 +10055,9 @@ export interface components {
 			| 'rule_asks_on_arrival'
 			| 'rule_asks_without_public_url'
 			| 'task_no_public_url'
+			| 'task_token_invalid'
+			| 'task_link_invalid'
+			| 'task_over'
 			| 'skip_changed_meanwhile'
 			| 'skip_not_available'
 			| 'bulk_too_many'

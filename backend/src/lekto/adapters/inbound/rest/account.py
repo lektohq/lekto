@@ -62,6 +62,7 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.identity import TokenScope, csrf_token
 from lekto.core.domain.ids import ApiTokenId
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.validation import MAX_URL_LENGTH, to_utc
 from lekto.core.services.auth import Principal, SignedIn
@@ -90,7 +91,7 @@ async def _json_body(request: Request) -> None:
     """Sign-in only as JSON: a form posted from another site cannot sign anyone in."""
     content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if content_type != "application/json":
-        raise UnsupportedMediaTypeError("send the sign-in as application/json")
+        raise UnsupportedMediaTypeError(because(ReasonCode.SIGN_IN_AS_JSON))
 
 
 # --- password sign-in ---------------------------------------------------------------------------

@@ -9,9 +9,10 @@ from uuid import UUID
 from fastapi import Query
 
 from lekto.core.domain.encoding import base64url, from_base64url
-from lekto.core.domain.errors import ValidationError
+from lekto.core.domain.errors import InputError
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.inbox import InboxGroup
+from lekto.core.domain.reasons import ReasonCode, because
 
 MAX_CURSOR = 64
 """Characters of a `next_cursor` the API takes back."""
@@ -25,13 +26,13 @@ def encode_cursor(id: DocumentId) -> str:
 
 
 def decode_cursor(cursor: str | None) -> DocumentId | None:
-    """The document of `cursor`; None without one. ValidationError if it is not a cursor."""
+    """The document of `cursor`; None without one. InputError if it is not a cursor."""
     if not cursor:
         return None
     try:
         return DocumentId(UUID(bytes=from_base64url(cursor)))
     except ValueError:
-        raise ValidationError("cursor: invalid") from None
+        raise InputError("cursor", because(ReasonCode.CURSOR_INVALID)) from None
 
 
 _GROUPS = tuple(InboxGroup)
@@ -46,7 +47,7 @@ def encode_inbox_cursor(id: DocumentId, group: InboxGroup | None) -> str:
 
 def decode_inbox_cursor(cursor: str | None) -> tuple[DocumentId | None, InboxGroup | None]:
     """The document and the group of an inbox `cursor`; (None, None) without one.
-    ValidationError if it is not a cursor."""
+    InputError if it is not a cursor."""
     if not cursor:
         return None, None
     try:
@@ -56,4 +57,4 @@ def decode_inbox_cursor(cursor: str | None) -> tuple[DocumentId | None, InboxGro
         group = _GROUPS[data[_ID]] if len(data) > _ID else None
         return DocumentId(UUID(bytes=data[:_ID])), group
     except ValueError, IndexError:
-        raise ValidationError("cursor: invalid") from None
+        raise InputError("cursor", because(ReasonCode.CURSOR_INVALID)) from None

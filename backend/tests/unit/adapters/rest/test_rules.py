@@ -475,7 +475,11 @@ async def test_the_preview_pages_with_the_cursor_of_the_document_list(api: Api) 
     for bad in ("!!", first):
         response = await api.client.post(url, json={"cursor": bad}, headers=o)
         assert response.status_code == 422
-        assert response.json()["detail"] == "cursor: invalid"
+        problem = response.json()
+        assert problem["reason"]["code"] == "cursor_invalid"
+        assert [(e["field"], e["reason"]["code"]) for e in problem["errors"]] == [
+            ("cursor", "cursor_invalid")
+        ]
 
 
 async def test_a_dry_run_shows_what_a_change_would_do(api: Api) -> None:

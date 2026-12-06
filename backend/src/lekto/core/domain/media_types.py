@@ -3,6 +3,9 @@
 import re
 from dataclasses import dataclass
 
+from lekto.core.domain.errors import UnsupportedMediaTypeError, ValidationError
+from lekto.core.domain.reasons import ReasonCode, because
+
 PDF = "application/pdf"
 JPEG = "image/jpeg"
 PNG = "image/png"
@@ -129,3 +132,16 @@ def detect(head: bytes) -> str | None:
     if _is_mail(head[:SNIFF_SIZE]):
         return EML
     return None
+
+
+def of_upload(head: bytes, accepted: tuple[str, ...] = SUPPORTED) -> str:
+    """The media type of an uploaded file starting with `head` (`detect`); ValidationError for
+    an empty file, UnsupportedMediaTypeError for one of a type outside `accepted`."""
+    if not head:
+        raise ValidationError(because(ReasonCode.FILE_EMPTY))
+    media_type = detect(head)
+    if media_type is None or media_type not in accepted:
+        raise UnsupportedMediaTypeError(
+            because(ReasonCode.FILE_TYPE_UNSUPPORTED, types=list(accepted))
+        )
+    return media_type

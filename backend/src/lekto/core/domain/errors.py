@@ -58,6 +58,15 @@ class ValidationError(DomainError):
     """A value or a change breaks a rule of the domain model."""
 
 
+class InputError(ValidationError):
+    """One part of a request is not what it may be, as a check of its form finds it: `field`
+    names the part (`cursor`)."""
+
+    def __init__(self, field: str, reason: Reason) -> None:
+        super().__init__(reason)
+        self.field = field
+
+
 class OpenFieldsError(ValidationError):
     """Confirming a document needs a decision on each of its open fields."""
 

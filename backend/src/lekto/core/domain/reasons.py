@@ -215,6 +215,14 @@ class ReasonCode(StrEnum):
     INPUT_UNKNOWN = "input_unknown"
     INPUT_PATTERN = "input_pattern"
     INPUT_INVALID = "input_invalid"
+    CURSOR_INVALID = "cursor_invalid"
+    BODY_TOO_LARGE = "body_too_large"
+    UPLOAD_TOO_LARGE = "upload_too_large"
+    FILE_EMPTY = "file_empty"
+    FILE_TYPE_UNSUPPORTED = "file_type_unsupported"
+    MAIL_PAGES_NOT_EDITABLE = "mail_pages_not_editable"
+    SIGN_IN_AS_JSON = "sign_in_as_json"
+    WEBHOOK_TESTS_TOO_MANY = "webhook_tests_too_many"
     IN_USE = "in_use"
     NAME_TAKEN = "name_taken"
     TOPIC_CARRIED = "topic_carried"
@@ -345,6 +353,9 @@ class ReasonCode(StrEnum):
     RULE_ASKS_ON_ARRIVAL = "rule_asks_on_arrival"
     RULE_ASKS_WITHOUT_PUBLIC_URL = "rule_asks_without_public_url"
     TASK_NO_PUBLIC_URL = "task_no_public_url"
+    TASK_TOKEN_INVALID = "task_token_invalid"
+    TASK_LINK_INVALID = "task_link_invalid"
+    TASK_OVER = "task_over"
     SKIP_CHANGED_MEANWHILE = "skip_changed_meanwhile"
     SKIP_NOT_AVAILABLE = "skip_not_available"
     BULK_TOO_MANY = "bulk_too_many"
@@ -753,6 +764,16 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.INPUT_UNKNOWN: "not allowed here",
     ReasonCode.INPUT_PATTERN: "not in the expected form",
     ReasonCode.INPUT_INVALID: "{detail}",
+    ReasonCode.CURSOR_INVALID: "the cursor is invalid",
+    ReasonCode.BODY_TOO_LARGE: "the request body is larger than {max:number} bytes",
+    ReasonCode.UPLOAD_TOO_LARGE: "the file is larger than {max:number} bytes",
+    ReasonCode.FILE_EMPTY: "the file is empty",
+    ReasonCode.FILE_TYPE_UNSUPPORTED: "unsupported file type; supported: {types:list}",
+    ReasonCode.MAIL_PAGES_NOT_EDITABLE: "the pages of a mail cannot be edited",
+    ReasonCode.SIGN_IN_AS_JSON: "send the sign-in as application/json",
+    ReasonCode.WEBHOOK_TESTS_TOO_MANY: (
+        "at most {max:number} test deliveries per {seconds:number} seconds; try again later"
+    ),
     ReasonCode.IN_USE: "'{name}' is in use",
     ReasonCode.NAME_TAKEN: "'{name}' already exists",
     ReasonCode.TOPIC_CARRIED: (
@@ -936,6 +957,11 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.TASK_NO_PUBLIC_URL: (
         "nothing was sent to webhook '{webhook}': without Lekto's public URL its consumer "
         "would not know where to answer"
+    ),
+    ReasonCode.TASK_TOKEN_INVALID: "unknown task or token, or its time is up",
+    ReasonCode.TASK_LINK_INVALID: "unknown or altered link, or its time is up",
+    ReasonCode.TASK_OVER: (
+        "the task was answered already, or its document was processed again or deleted"
     ),
     ReasonCode.SKIP_CHANGED_MEANWHILE: "changed meanwhile; not applied",
     ReasonCode.SKIP_NOT_AVAILABLE: "not available",
