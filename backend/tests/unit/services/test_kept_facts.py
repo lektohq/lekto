@@ -1,6 +1,8 @@
 """Keeping a document's facts (`kept_facts`): where each fact stands is found once, when the
 text is read outside the event loop; the facts are merged outside it too, with the text
-normalised once (SA-02)."""
+normalised once.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judging.md`."""
 
 import asyncio
 import threading
@@ -106,7 +108,7 @@ async def test_the_facts_signal_waits_for_the_model_s_half_before_it_reads_it(
 ) -> None:
     """The model's signal keeps its facts holding the lock, not committed yet; the facts signal
     stores meanwhile. It reads the model's facts from the log after the lock, so both halves
-    stay (SA-14): read before, it wrote the patterns' alone over the model's."""
+    stay."""
     owner = await world.user()
     document = await stored(world, owner, TEXT)
     patterns = await FactsSignal(world.uow, world.object_store, FakeCodeReader([])).run(document)

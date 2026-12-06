@@ -1,3 +1,7 @@
+"""Master data: contacts with their names and identifiers, document types, fields and tags.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
+
 import threading
 
 import pytest
@@ -161,7 +165,7 @@ async def test_contact_identifiers(world: World) -> None:
 async def test_a_customer_number_from_before_145_is_the_same_as_a_contract_number(
     world: World,
 ) -> None:
-    """A contract number was once a customer number: one entered by hand on another
+    """A customer number is a contract number of its value: one entered by hand on another
     contact is a conflict, a learned one moves."""
     admin = await world.user(role=Role.ADMIN)
     service = world.master_data
@@ -264,8 +268,7 @@ async def test_required_fields_and_title_patterns(world: World) -> None:
 async def test_names_are_compared_outside_the_event_loop_and_only_when_they_change(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Every contact's names against each other take a while with thousands; an identifier
-    changes no name (SB-07)."""
+    """An identifier changes no name."""
     threads: list[int] = []
     key = names.match_key
 
@@ -738,7 +741,7 @@ async def test_a_document_type_comes_with_its_fields_or_not_at_all(world: World)
 
 
 async def test_holders_of_an_identifier_are_those_the_caller_sees(world: World) -> None:
-    """Whose an identifier is, in the service for REST and MCP alike (review 0.12.2, A-12): a
+    """Whose an identifier is, in the service for REST and MCP alike: a
     value as written finds its normal form; a person's number only for admins and the person."""
     admin, erika, bob = (
         await world.user(role=Role.ADMIN),

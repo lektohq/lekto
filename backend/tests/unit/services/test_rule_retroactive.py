@@ -1,4 +1,6 @@
-"""Applying a rule to existing documents: the preview and the background job."""
+"""Applying a rule to existing documents: the preview and the background job.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judging.md`."""
 
 import threading
 from types import SimpleNamespace
@@ -170,7 +172,7 @@ async def test_the_dry_run_looks_only_at_documents_the_conditions_leave(
 
 async def test_a_dry_run_counts_only_the_documents_the_caller_may_edit(world: World) -> None:
     """A global rule, applied by someone who only reads a shared space: its documents are
-    neither listed nor counted (SC-10)."""
+    neither listed nor counted."""
     r = await rule_world(world)
     owner, reader = await world.user(), await world.user()
     tax = await r.tag("tax")
@@ -299,7 +301,7 @@ async def test_a_user_rule_is_applied_by_its_owner_to_their_own_documents(world:
 
 async def test_the_version_applied_is_the_one_checked(world: World) -> None:
     """A person's facts in the version applied, not only in the current one: an older version of
-    an admin's rule with a condition on a tax ID is the admin's to apply (XA-K02)."""
+    an admin's rule with a condition on a tax ID is the admin's to apply."""
     r = await rule_world(world)
     owner = await world.user()
     mine = await r.arrive(owner)
@@ -394,7 +396,7 @@ async def test_a_worker_overtaken_applies_what_it_prepared_to_no_other_document(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Another worker took the application over (the lease ran out) and went on while the
-    first prepared a document: the first applies nothing to the next one (SC-04)."""
+    first prepared a document: the first applies nothing to the next one."""
     r = await rule_world(world)
     owner = await world.user()
     tax = await r.tag("tax")
@@ -428,8 +430,8 @@ async def test_a_worker_overtaken_applies_what_it_prepared_to_no_other_document(
 async def test_the_text_is_read_for_the_rules_outside_the_event_loop(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Cutting and folding a long text take a while: done once per document in a worker
-    thread, not again for each condition in the event loop (SC-05)."""
+    """Cutting and folding the text are done once per document in a worker thread, not again
+    for each condition in the event loop."""
     folds: list[int] = []
     cuts: list[int] = []
     fold, cut = evidence.fold_umlauts, rule_conditions.pattern_text
@@ -493,8 +495,8 @@ async def pages(r: RuleWorld, owner: User, rule: Rule) -> list[list[DocumentId]]
 async def test_the_first_document_of_a_page_has_the_time_of_one(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Shorter than two patterns, the page's time judged each document on half of them: none
-    was shown (SC-12)."""
+    """A page's time shorter than two patterns: its first document is judged on all of them
+    and shown."""
     r = await rule_world(world)
     owner = await world.user()
     tax = await r.tag("tax")
@@ -510,7 +512,7 @@ async def test_the_first_document_of_a_page_has_the_time_of_one(
 async def test_a_document_the_page_s_time_cuts_short_comes_first_on_the_next(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Not judged on half its patterns, and not left behind (SC-12)."""
+    """Not judged on half its patterns, and not left behind."""
     r = await rule_world(world)
     owner = await world.user()
     tax = await r.tag("tax")
@@ -544,15 +546,15 @@ async def test_an_unexpected_error_ends_the_application(world: World) -> None:
     done = await r.applications.get(Actor(owner.id), application.id)
     assert (done.status, done.error) == (ProgressStatus.FAILED, "stopped by an internal error")
     assert (await r.stored(document)).tag_ids == set()
-    # Given up as every job is: the admins hear of it (SB-08).
+    # Given up as every job is: the admins hear of it.
     assert failed_jobs_told(world) == [{"kind": retroactive.APPLY_JOB}]
 
 
 async def test_a_concurrent_change_while_the_job_is_held_runs_it_again_at_once(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A deadlock is gone the next time: the application goes on, not stopped and not left
-    waiting for its lease to run out (SC-K10)."""
+    """The application goes on at once, not stopped and not left waiting for its lease to run
+    out."""
     r = await rule_world(world)
     owner = await world.user()
     tax = await r.tag("tax")

@@ -1,4 +1,6 @@
-"""The inbox: open fields, the review, and confirming."""
+"""The inbox: open fields, the review, and confirming.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -527,8 +529,7 @@ def recognised_nothing() -> NodeResult:
 async def test_a_document_nothing_was_recognised_in_is_classified_by_a_person(
     world: World,
 ) -> None:
-    # Red stays red, but its checks are open as an uncertain judge's: repeating the judge with
-    # the same signals would fail again.
+    # Red stays red, but its checks are open as an uncertain judge's.
     owner = await world.user()
     contact = Contact.create(name="Muster Bäckerei", now=NOW)
     async with world.uow() as uow:

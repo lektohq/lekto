@@ -1,4 +1,6 @@
-"""Limits the services check before anything else (RA-03, RB-09)."""
+"""Limits the services check before anything else.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 import pytest
 

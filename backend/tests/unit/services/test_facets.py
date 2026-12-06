@@ -1,5 +1,7 @@
 """Counts of the document view's filters: what each contact, type, topic, tag and month of the
-documents of a filter adds."""
+documents of a filter adds.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 from dataclasses import dataclass
 from datetime import date
@@ -179,6 +181,5 @@ async def test_groups_count_the_documents_of_their_contacts_and_types(scene: Sce
         scene.bank.id: 1,
     }
     assert facets.document_type_groups == {scene.bills.id: 1}
-    # The group's contacts count as without it, so the rows of the filter's dialog never move
-    # under a choice (web/DESIGN.md, "Filter bar").
+    # The group's contacts count as without it.
     assert facets.contacts == {scene.sued.id: 1}

@@ -1,5 +1,7 @@
 """The rules of the spaces a document enters: on arrival in the pipeline, after a person's
-move, after a rule applied to existing documents; each space at most once in a chain."""
+move, after a rule applied to existing documents; each space at most once in a chain.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judging.md`."""
 
 from typing import Any
 
@@ -185,8 +187,7 @@ async def test_a_chain_keeps_values_set_on_unconfirmed_values_unconfirmed(world:
 async def test_the_loop_guard_remembers_the_chain_across_a_click(world: World) -> None:
     """Personal → Archiv by itself, Archiv → Haushalt waits for a click (an unconfirmed
     contact), Haushalt → Personal: after the click the chain still stops at going back, and,
-    the person having decided, that is only reported: the document stays and turns green
-    (as SC-11)."""
+    the person having decided, that is only reported: the document stays and turns green."""
     rules = await rule_world(world)
     john, _, shared = await household(rules)
     archive = await world.spaces.create(Actor(john.id), "Archiv")
@@ -219,7 +220,6 @@ async def test_the_loop_guard_remembers_the_chain_across_a_click(world: World) -
 
 
 async def test_a_chain_back_and_forth_ends_when_the_person_confirms(world: World) -> None:
-    # Before, every confirming ran the rules again and left it yellow again (audit, SC).
     rules = await rule_world(world)
     john, _, shared = await household(rules)
     home = await world.personal_space(john)

@@ -1,6 +1,8 @@
 """Model calls a webhook takes over: `signal_llm` and `fields` send the context as a task and
 wait; the answer counts as the model's and is checked as it is; without one the document is
-red. The files of the document go by signed links."""
+red. The files of the document go by signed links.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judging.md`."""
 
 import json
 from dataclasses import dataclass
@@ -569,7 +571,7 @@ async def test_a_run_that_failed_meanwhile_sends_nothing_and_frees_the_queue(
     for document in (second, third):  # another signal failed meanwhile
         async with world.uow() as uow:
             stored = await uow.documents.get(document.id)
-            # As the domain allows it: the run failed with a failed node (TD-05).
+            # As the domain allows it: the run failed with a failed node.
             facts = stored.processing.nodes[Node.SIGNAL_FACTS]
             assert facts.status is NodeStatus.DONE  # the other signals are done by now
             facts.outcome = Outcome.FAILED

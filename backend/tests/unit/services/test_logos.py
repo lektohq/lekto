@@ -1,5 +1,7 @@
 """Logos of contacts: uploaded by admins, read by everyone, gone with their contact; the file
-and the contact always tell the same logo."""
+and the contact always tell the same logo.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 import asyncio
 from datetime import timedelta
@@ -202,7 +204,7 @@ async def test_a_fetch_queued_before_fetching_was_switched_off_ends_at_once(
     (job,) = [job for job in world.database.jobs.values() if job.kind == LOGO_JOB]
     assert await world.logos.run_next_job() is True  # without fetching now
     ended = world.database.jobs[job.id]
-    # Switched off on purpose: done, not failed, and no notice to the admins (SB-K06).
+    # Switched off on purpose: done, not failed, and no notice to the admins.
     assert (ended.status, ended.result, ended.attempts) == (
         JobStatus.DONE,
         {"skipped": FETCHING_OFF},

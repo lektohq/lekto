@@ -1,3 +1,7 @@
+"""Users and spaces: who creates, shares, manages, leaves and lists them.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
+
 import pytest
 
 from lekto.core.domain.errors import (
@@ -74,7 +78,7 @@ async def test_a_space_is_created_with_members(world: World) -> None:
         Actor(creator.id), "Household", members={reader.id: SpaceRole.READ}
     )
     assert space.members == {creator.id: SpaceRole.EDIT, reader.id: SpaceRole.READ}
-    # An admin gives the members alone (the migration client creates spaces so).
+    # An admin gives the members alone.
     theirs = await world.spaces.create(
         Actor(admin.id), "Theirs", members={editor.id: SpaceRole.EDIT, reader.id: SpaceRole.READ}
     )
@@ -169,7 +173,6 @@ async def test_spaces_are_read_and_deleted(world: World) -> None:
 
 
 async def test_deactivated_users_become_no_members(world: World) -> None:
-    """M4-10: a membership would take effect unnoticed when the user is activated again."""
     admin, owner, gone = await world.user(role=Role.ADMIN), await world.user(), await world.user()
     space = await world.spaces.create(Actor(owner.id), "Household")
     await world.users.update(Actor(admin.id), gone.id, active=False)
@@ -206,7 +209,7 @@ async def test_members_leave_a_space_themselves(world: World) -> None:
 
 async def test_spaces_are_listed_as_they_read(world: World) -> None:
     """By how they read, a personal space by its person's name, umlauts as their letters: for
-    REST and MCP alike (review 0.12.2, A-12)."""
+    REST and MCP alike."""
     zoe = await world.user("zoe")
     for name in ("öko", "Bank", "Ärzte"):
         await world.spaces.create(Actor(zoe.id), name)

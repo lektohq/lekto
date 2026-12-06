@@ -1,5 +1,7 @@
 """Mailboxes: only admins set them up, the password is kept encrypted, a connection is tested
-with the folders as its answer."""
+with the folders as its answer.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 from datetime import date, timedelta
 from typing import Any
@@ -43,7 +45,7 @@ async def _create(world: World, admin: User, name: str = "Household", **changes:
 
 
 async def test_mailboxes_are_listed_as_every_list_sorts_names(world: World) -> None:
-    """`Ärzte` beside `Arzt`, not behind `Zahnarzt`, in every database alike (SQ-08)."""
+    """`Ärzte` beside `Arzt`, not behind `Zahnarzt`, in every database alike."""
     admin = await _admin(world)
     for name in ("Zahnarzt", "Ärzte", "Bank"):
         await _create(world, admin, name)
@@ -197,7 +199,7 @@ async def test_the_stored_password_goes_only_where_it_was_given_for(
     world: World, target: dict[str, Any]
 ) -> None:
     """The password is never shown again: another server, port, encryption or user gets it only
-    when given anew, in a test as in a change (else an admin token could send it anywhere)."""
+    when given anew, in a test as in a change."""
     admin = await _admin(world)
     mailbox = await _create(world, admin)
     login: dict[str, Any] = {

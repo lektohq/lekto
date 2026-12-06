@@ -1,4 +1,6 @@
-"""Changing many documents at once: the selection, the job and what it reports."""
+"""Changing many documents at once: the selection, the job and what it reports.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 from dataclasses import dataclass, field
 
@@ -185,7 +187,7 @@ async def test_what_an_action_names_is_checked_once_when_it_starts(world: World)
         with pytest.raises(NotFoundError):
             await bulk_service.start(Actor(owner.id), ids(document), action)
     # A space the person neither sees nor hands over to is none, one they only read is refused,
-    # as when moving one document: at the start, not skipped with every document (XA-K01).
+    # as when moving one document: at the start, not skipped with every document.
     stranger = await world.user()
     theirs = await world.spaces.create(Actor(stranger.id), "Theirs")
     with pytest.raises(NotFoundError):
@@ -224,7 +226,7 @@ async def test_a_selection_by_filter_takes_what_the_person_reaches(world: World)
         Actor(r.admin.id), Selection(all_users=True), BulkAction(BulkKind.CONFIRM)
     )
     assert len(everyone.documents) == 4
-    # With ids too, every user's documents are an admin's to name (RA-09).
+    # With ids too, every user's documents are an admin's to name.
     with pytest.raises(PermissionDeniedError):
         await bulk_service.start(
             Actor(owner.id),
@@ -240,7 +242,6 @@ async def test_a_selection_by_filter_takes_what_the_person_reaches(world: World)
 
 
 def test_a_selection_takes_ids_or_a_filter_and_words_not_both() -> None:
-    """Neither would be dropped silently (RA-09)."""
     ids = (DocumentId(new_id()),)
     for selection in (
         {"text": "Rechnung"},
@@ -254,7 +255,7 @@ def test_a_selection_takes_ids_or_a_filter_and_words_not_both() -> None:
 async def test_an_unexpected_error_ends_the_operation_and_tells_the_admins(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """As every job given up (`JobRunner.end`; SB-08)."""
+    """As every job given up (`JobRunner.end`)."""
     r = await rule_world(world)
     owner = await world.user()
     document = await r.arrive(owner)
@@ -281,8 +282,8 @@ async def test_an_unexpected_error_ends_the_operation_and_tells_the_admins(
 async def test_a_concurrent_change_while_the_job_is_held_runs_it_again_at_once(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A deadlock is gone the next time: the operation goes on, not stopped and not left
-    waiting for its lease to run out (SC-K10); the fifth in a row stops it."""
+    """The operation goes on at once, not stopped and not left waiting for its lease to run
+    out; the fifth in a row stops it."""
     r = await rule_world(world)
     owner = await world.user()
     document = await r.arrive(owner)

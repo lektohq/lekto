@@ -1,6 +1,8 @@
 """A person's decisions about the facts of a document: adding, correcting,
 rejecting and withdrawing, who may, what outlasts a new run of the facts signal, the verdict on
-the facts, and an admin's correction at the contact too."""
+the facts, and an admin's correction at the contact too.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 import pytest
 
@@ -105,7 +107,7 @@ async def test_a_person_adds_corrects_rejects_and_withdraws(world: World) -> Non
         ),
         (K.ORDER_NUMBER, "A77881"): (FactRole.OWN, FactState.ADDED, person),
     }
-    # The report shows the identifier found as the fact kept for it tells (RA-10).
+    # The report shows the identifier found as the fact kept for it tells.
     report = await service.facts(Actor(owner.id), document.id)
     (customer,) = [item for item in report.identifiers if item.found.kind is K.CUSTOMER_NUMBER]
     assert (customer.role, customer.state, customer.origins, customer.kept) == (
@@ -142,7 +144,7 @@ async def test_a_person_adds_corrects_rejects_and_withdraws(world: World) -> Non
 
 def test_an_identifier_shows_the_fact_kept_for_it() -> None:
     """Role and state as kept, else the kind's and found; the text's patterns and a code as
-    found now, other sources as kept (RA-10)."""
+    found now, other sources as kept."""
     found = FoundIdentifier(
         kind=K.CUSTOMER_NUMBER, value="12345678", contact_id=None, in_text=True, in_code=False
     )

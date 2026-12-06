@@ -1,5 +1,7 @@
 """The language model's signal, the judge and the fields node with a fake language model:
-every check, the answer handling, and the way through the pipeline."""
+every check, the answer handling, and the way through the pipeline.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judging.md`."""
 
 import json
 import threading
@@ -158,7 +160,7 @@ async def test_the_signal_asks_for_the_proposal_and_the_facts(world: World) -> N
         "Stromrechnung März 2026",
         "de",
     )
-    # Fields by id, so that a renamed field or a new key order does not mix them up.
+    # Fields by id.
     assert kept["fields"][str(fields["Rechnungsbetrag"].id)] == {
         "value": "84,20 €",
         "evidence": "Gesamtbetrag | 84,20 €",
@@ -168,7 +170,7 @@ async def test_the_signal_asks_for_the_proposal_and_the_facts(world: World) -> N
     request, facts = fake.requests
     assert request.schema_name == "proposal"
     assert request.system == SYSTEM
-    # The facts on the same beginning: system prompt and document (prompt caching).
+    # The facts on the same beginning: system prompt and document.
     assert (facts.schema_name, facts.system, facts.document) == (
         "facts",
         SYSTEM,
@@ -230,7 +232,7 @@ async def test_the_signal_asks_the_model_at_most_as_often_as_a_node_lease_allows
     world: World,
 ) -> None:
     """The proposal and the facts, each once more after an unfit answer: `MOST_MODEL_CALLS`,
-    which the lease of a node's job counts (CO-06)."""
+    which the lease of a node's job counts."""
     await seed(world)
     fake = model("Sure! Here is the JSON.", proposal(), facts="not json")
     result = await signal_step(world, fake).run(await document_with(world))
@@ -841,7 +843,6 @@ async def test_uncertain_fields(
 
 
 async def test_a_date_equal_to_the_document_date_is_only_suggested(world: World) -> None:
-    """Models put the document date into a due date the text does not give."""
     seeded = await seed(world)
     document = await document_with(world, type=seeded.types["Rechnung"])
     document.document_date = date(2026, 3, 31)
@@ -947,7 +948,7 @@ Netto-Verdienst 310,00 EUR
 @pytest.mark.parametrize(
     ("value", "evidence", "reason"),
     [
-        # The label alone, the value from a fragment ten lines below (a real false green).
+        # The label alone, the value from a fragment ten lines below.
         ("620,00 EUR", "Gesamt-Brutto", "the quoted passage does not show the value"),
         ("620,00 EUR", "620", "the quoted passage does not show the value"),
         ("620,00 EUR", None, "no quoted passage"),
@@ -1356,7 +1357,7 @@ async def test_an_amount_read_sure_in_a_badly_read_table_is_only_suggested(world
 
 async def test_an_amount_read_sure_is_applied_also_when_it_is_misread(world: World) -> None:
     """Tesseract is sure of some misreadings (2.255,81 read as 2.235,81 at 79 %): the reading
-    cannot tell them, which is why a poorly read page still counts."""
+    cannot tell them."""
     seeded, document = await scanned(world)
     result = await extracted(world, document, "2235.81", "Netto-Verdienst 2.235,81")
     check = field_check(seeded, result, "Rechnungsbetrag")
@@ -1526,7 +1527,7 @@ async def test_a_new_version_leaves_a_field_set_by_hand_as_it_is(world: World) -
 
 def test_a_value_a_person_confirmed_stays_sure_when_read_again() -> None:
     """A new version reads the confirmed value only as a suggestion: it is OK again, and as sure
-    as a person's (SA-K09), not OK with the uncertain check's confidence."""
+    as a person's, not OK with the uncertain check's confidence."""
     document = builders.received()
     document.confirmed_at = NOW
     document.processing.new_version = True
@@ -1553,8 +1554,8 @@ async def signalled(
 
 
 async def test_the_calls_about_a_document_begin_alike(world: World) -> None:
-    """For prompt caching: the signal and the fields node send the same system prompt and the
-    same document, and differ only in their tasks after it."""
+    """The signal and the fields node send the same system prompt and the same document, and
+    differ only in their tasks after it."""
     seeded = await seed(world)
     document = await document_with(world, type=seeded.types["Rechnung"])
     proposing = model(proposal(document_type="Vertrag"))
@@ -2177,8 +2178,6 @@ def test_the_facts_signal_does_not_wait_for_the_model() -> None:
 async def test_the_names_and_patterns_are_matched_outside_the_event_loop(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Matching the names the model read with every contact's, and every kind's patterns over
-    the text sent, take a while with many contacts or a long text (SA-03)."""
     threads: dict[str, list[int]] = {"contact": [], "identifiers": []}
     contact, identifiers = judge_contact, identifiers_in
 
@@ -2203,8 +2202,6 @@ async def test_the_names_and_patterns_are_matched_outside_the_event_loop(
 async def test_a_text_with_a_byte_that_is_no_utf_8_is_read_with_a_replacement(
     world: World,
 ) -> None:
-    """The model's signal read the text strictly: one such byte failed the node, while every
-    other reader took a replacement character (SA-12)."""
     await seed(world)
     document = await document_with(world)
     await world.object_store.put(

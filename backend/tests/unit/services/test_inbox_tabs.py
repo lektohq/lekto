@@ -1,5 +1,7 @@
 """The inbox's tabs, summary and seen through the services: what becomes
-new, who sees what, how a document leaves the inbox."""
+new, who sees what, how a document leaves the inbox.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 import itertools
 from datetime import timedelta
@@ -390,7 +392,7 @@ async def test_done_goes_by_when_documents_left(world: World) -> None:
 
 async def test_a_cursor_of_done_tells_nothing_about_others_documents(world: World) -> None:
     """Another's confirmed document is refused like one that does not exist, as `GET
-    /documents` refuses it; an admin of every inbox may name any (SB-04)."""
+    /documents` refuses it; an admin of every inbox may name any."""
     owner, other = await world.user(), await world.user()
     admin = await world.user(role=Role.ADMIN)
     mine = await arrive(world, owner)

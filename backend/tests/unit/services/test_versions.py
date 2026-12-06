@@ -1,5 +1,7 @@
 """Versions of a document's original (`domain.versions`): the first comes with the document,
-every version's file counts for duplicates, and all their originals go with the document."""
+every version's file counts for duplicates, and all their originals go with the document.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 import asyncio
 from dataclasses import replace
@@ -137,8 +139,7 @@ async def test_the_files_name_the_versions_and_give_an_earlier_one(
 async def test_the_files_are_read_from_a_copy_not_held_in_memory(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """An original may be as large as an upload, and every reader may look: copied to a file,
-    hashed and read from there (SB-09)."""
+    """Copied to a file, hashed and read from there."""
     owner = await world.user()
     document = await world.pipeline().receive(
         Actor(owner.id), incoming(STACK), filename="stack.pdf"

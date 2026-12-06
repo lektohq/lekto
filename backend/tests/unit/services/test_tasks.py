@@ -1,5 +1,7 @@
 """Tasks: a node asks a webhook and waits ("running externally"); the answer, its absence, the
-room of a webhook, and the end of a run."""
+room of a webhook, and the end of a run.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 import json
 from dataclasses import dataclass
@@ -202,7 +204,7 @@ async def test_the_token_holds_for_one_answer_until_the_deadline(world: World) -
 
 
 async def test_an_answer_nested_deeper_than_the_parser_goes_is_none(world: World) -> None:
-    """No answer either, not an error of Lekto's that left the task open (XB-08)."""
+    """No answer either; the task is closed."""
     f = await flow(world)
     await f.arrive()
     (request,) = f.asked()
@@ -213,8 +215,7 @@ async def test_an_answer_nested_deeper_than_the_parser_goes_is_none(world: World
 
 
 async def test_an_answer_with_a_number_that_is_not_finite_is_none(world: World) -> None:
-    """A consumer in Python writes `NaN` by default: refused as JSON, not a node that fails on
-    comparing it or a database that does not store it (DB-04)."""
+    """`NaN`, as a consumer in Python writes it by default, is refused as JSON."""
     f = await flow(world)
     await f.arrive()
     (request,) = f.asked()

@@ -1,6 +1,8 @@
 """Merging documents (`EditingService` with `documents`, `domain.editing`): the part that
 replaces makes the next version of the target; the other documents go, their versions become
-the target's, their relations name it; a merge without that part is refused."""
+the target's, their relations name it; a merge without that part is refused.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 import pytest
 
@@ -136,7 +138,6 @@ async def test_the_target_may_be_another_of_them(world: World) -> None:
 
 
 async def test_a_merge_needs_a_part_that_continues_the_target(world: World) -> None:
-    """Without it, both documents would go, their originals with them."""
     owner, stack, scan = await two(world)
     before = world.object_store.keys()
     with pytest.raises(ValidationError, match="continues the target"):
@@ -171,7 +172,7 @@ async def test_a_merge_that_fails_leaves_the_target_s_derivatives(
 
 
 async def test_a_merge_takes_a_page_of_every_document(world: World) -> None:
-    """One whose pages all left the stack is no part of the merge: it would go for nothing."""
+    """One whose pages all left the stack is no part of the merge."""
     owner, stack, scan = await two(world)
     with pytest.raises(ValidationError, match="none of source 1"):
         await world.editing.edit(

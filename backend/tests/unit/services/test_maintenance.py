@@ -1,5 +1,7 @@
 """The cleanup job removes old finished jobs, delivered events, ended sessions, stale counts
-of failed sign-ins and what only the inbox's done needs, and schedules itself."""
+of failed sign-ins and what only the inbox's done needs, and schedules itself.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 import asyncio
 from datetime import datetime, timedelta
@@ -60,7 +62,7 @@ async def test_a_concurrent_change_while_the_cleanup_is_held_runs_it_again(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A deadlock fails the attempt like any error: the cleanup runs again, not left running
-    until its lease runs out (SC-K10)."""
+    until its lease runs out."""
     service = world.maintenance()
     await service.schedule()
 

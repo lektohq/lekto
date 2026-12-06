@@ -1,5 +1,7 @@
 """RuleService: who may read and change which rules, references, deleting rules, and rules whose
-references go away."""
+references go away.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judging.md`."""
 
 import pytest
 
@@ -551,7 +553,7 @@ async def test_a_rule_moves_between_spaces_and_global(world: World) -> None:
 
 
 async def test_a_rule_is_saved_switched_off_in_one_go(world: World) -> None:
-    """The editor saves new and changed rules switched off, to try them first; one
+    """The editor saves new and changed rules switched off; one
     transaction, so a rule never runs in between."""
     r = await rule_world(world)
     owner = await world.user()

@@ -1,6 +1,8 @@
 """The node `separate` (`services.separating`, `domain.separating`): a stack that comes in is
 split at its separator sheets; the stack stays version 1, the first part becomes version 2 and
-every other part a new document as the stack came in, each processed as any new one."""
+every other part a new document as the stack came in, each processed as any new one.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 import asyncio
 from collections.abc import Sequence
@@ -263,7 +265,6 @@ async def test_no_sheets_are_looked_for_without_codes_or_in_a_migration(world: W
 
 
 async def test_a_file_longer_than_a_stack_is_not_looked_through(world: World) -> None:
-    """Reading the codes of each of its pages would hold its processing up for minutes."""
     reader = sheets(3)
     _, book = await received(world, reader, fake_pdf(MAX_STACK_PAGES + 1, "a book"))
     assert reader.calls == []
@@ -277,7 +278,6 @@ async def test_a_file_longer_than_a_stack_is_not_looked_through(world: World) ->
 async def test_a_file_of_more_pages_than_lekto_reads_fails_before_they_are_read(
     world: World,
 ) -> None:
-    """A file of 100 MB may hold 430 000 empty pages: OCR and the page images would read each."""
     reader = sheets(3)
     pages = MAX_DOCUMENT_PAGES + 1
     for separators, channel in ((("PATCHT",), Channel.WEB), ((), Channel.MIGRATION)):
@@ -448,7 +448,6 @@ class FailsToStore:
 
 
 async def test_the_parts_files_go_if_the_result_is_not_stored(world: World) -> None:
-    """The node runs again later and makes new ones: these would stay for good."""
     owner = await world.user(role=Role.ADMIN)
     node = SeparateNode(
         world.uow,

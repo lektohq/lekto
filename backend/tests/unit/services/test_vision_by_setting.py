@@ -1,7 +1,9 @@
 """The vision language model reading pages without being asked, as `LEKTO_VLM_READ` says
 (`OcrNode`): `primary` wherever Tesseract read, `fallback` where it read a page poorly or found
 no text; never a digital PDF nor a migration. Tesseract's reading stays when the model fails,
-and numbers Tesseract read otherwise count as unsure."""
+and numbers Tesseract read otherwise count as unsure.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judging.md`."""
 
 import json
 import threading
@@ -246,8 +248,7 @@ async def test_numbers_the_model_left_out_are_counted_in_the_log_alone(world: Wo
 async def test_the_model_s_words_are_checked_off_the_event_loop(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The check compares every number of every page with Tesseract's words there: a long
-    document would hold up every other job of the worker."""
+    """The check compares every number of every page with Tesseract's words there."""
     threads: list[threading.Thread] = []
 
     def watched(

@@ -1,4 +1,6 @@
-"""Account management by admins and the first admin from configuration."""
+"""Account management by admins and the first admin from configuration.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 import pytest
 
@@ -46,8 +48,8 @@ async def test_admins_create_users_with_password(world: World) -> None:
 
 
 async def test_an_api_token_creates_only_plain_users(world: World) -> None:
-    """Without a session (an API token, as a migration uses) a password or the role admin
-    would turn a leaked token into a sign-in with more rights than the token gives."""
+    """Without a session (an API token, as a migration uses) an admin creates no admin and
+    gives no password."""
     admin = await world.account("root", Role.ADMIN)
     created = await world.users.create_user(Actor(admin.id), "alice", Role.USER, session=False)
     assert created.role is Role.USER
@@ -57,9 +59,8 @@ async def test_an_api_token_creates_only_plain_users(world: World) -> None:
 
 
 async def test_a_non_admin_is_refused_before_any_work(world: World) -> None:
-    """Creating and deleting users check the admin first: a hash costs a place the sign-in
-    shares, and preparing a deletion reads the documents of the spaces named and runs rules on
-    their texts, so how long a refusal takes would tell a non-admin what they contain."""
+    """Creating and deleting users check the admin first, before a hash or preparing a
+    deletion."""
     user = await world.account("alice")
     other = await world.account("bob")
     async with world.uow() as uow:
@@ -123,7 +124,7 @@ async def test_users_see_active_users_and_admins_all(world: World) -> None:
     await world.users.update(Actor(admin.id), bob.id, active=False)
     seen = await world.users.list_users(Actor(alice.id))
     assert [u.username for u in seen] == ["alice", "root"]
-    # Others see names alone, admins also role, state and creation (RB-11).
+    # Others see names alone, admins also role, state and creation.
     assert {(u.role, u.active, u.created_at) for u in seen} == {(None, None, None)}
     every = await world.users.list_users(Actor(admin.id))
     assert [u.username for u in every] == ["alice", "Bob", "root"]
@@ -152,7 +153,6 @@ async def test_the_last_active_admin_stays(world: World) -> None:
 
 
 async def test_taking_admin_rights_writes_the_remaining_admins(world: World) -> None:
-    """So that a concurrent change relying on them fails its version check."""
     admin = await world.account("root", Role.ADMIN)
     second = await world.account("second", Role.ADMIN)
     await world.users.update(Actor(admin.id), admin.id, role=Role.USER)
@@ -206,7 +206,7 @@ async def test_password_reset_by_an_admin(world: World) -> None:
     await world.auth.authenticate_token(token)
     await world.auth.login("alice", NEW_PASSWORD)
 
-    # What a token made goes with it, also here (XA-K04): its push devices and webhooks.
+    # What a token made goes with it, also here: its push devices and webhooks.
     issued = (await world.auth.list_api_tokens(Actor(user.id)))[0]
     async with world.uow() as uow:
         device = a_device(user.id, api_token_id=issued.id)
@@ -417,7 +417,7 @@ async def test_the_first_admin_is_created_once(world: World) -> None:
 
 
 async def test_the_first_admin_is_created_while_all_admins_are_inactive(world: World) -> None:
-    """A token that deactivated the admins (1-01) must not lock the operator out for good."""
+    """While every admin is inactive, the configuration creates the first admin."""
     locked = await world.account("root", Role.ADMIN)
     assert await world.users.bootstrap_admin("rescue", NEW_PASSWORD) is None
     locked.active = False
@@ -440,8 +440,8 @@ async def test_the_first_admin_does_not_take_over_a_user(world: World) -> None:
 
 
 async def test_admins_do_not_reset_their_own_sign_in_here(world: World) -> None:
-    """M4-03: the own password and TOTP are changed through AuthService, which needs the
-    current password or a code."""
+    """The own password and TOTP are changed through AuthService, which needs the current
+    password or a code."""
     admin = await world.account("root", Role.ADMIN)
     with pytest.raises(PermissionDeniedError):
         await world.users.reset_password(Actor(admin.id), admin.id, NEW_PASSWORD)
@@ -451,8 +451,7 @@ async def test_admins_do_not_reset_their_own_sign_in_here(world: World) -> None:
 
 
 async def test_a_token_changes_no_role_and_no_admins_state(world: World) -> None:
-    """1-01: a leaked admin token must not make an account an admin (that account then signs in
-    with a session) nor lock the admins out."""
+    """Without a session an admin makes no account an admin and deactivates no admin."""
     admin, other, second = (
         await world.user(role=Role.ADMIN),
         await world.user(),

@@ -1,4 +1,6 @@
-"""The search index follows the documents: events lead to jobs, jobs write the index."""
+"""The search index follows the documents: events lead to jobs, jobs write the index.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judging.md`."""
 
 import re
 from collections.abc import Awaitable, Sequence
@@ -718,7 +720,7 @@ async def test_the_reconciliation_repeats_itself(setup: Setup) -> None:
     await setup.indexing.schedule()
     jobs = setup.world.database.jobs.values()
     # One that recurs, and one that runs once: a start of a worker while one waits adds none,
-    # however often a worker starts again (SA-K02).
+    # however often a worker starts again.
     assert sorted(j.payload.get("once") is True for j in jobs) == [False, True]
     assert all(j.kind == RECONCILE_JOB for j in jobs)
     await builders.drain(setup.indexing)
@@ -962,7 +964,7 @@ async def test_a_conflict_while_indexing_fails_the_attempt_not_the_claim(
     setup: Setup, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A deadlock or a row changed meanwhile is no lost claim while the job is still this
-    worker's: the job runs again later, not left running until its lease ran out (SA-08)."""
+    worker's: the job runs again later, not left running until its lease ran out."""
     document = DocumentId(new_id())
     await setup.indexing.on_event(
         NodeCompleted(document_id=document, occurred_at=NOW, node=Node.JUDGE, run=1, outcome=OK)
@@ -1002,9 +1004,7 @@ class _CountedBreaks:
 
 
 def test_the_sections_stop_at_their_limit(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A long text without a paragraph break was cut up to its end whatever the limit: three
-    million characters took half a second for one section (SA-K06). Counted, not timed (a
-    loaded machine is slow too): one section is one cut, its piece and the rest."""
+    """Counted, not timed: one section is one cut, its piece and the rest."""
     monkeypatch.setattr(indexing, "_PARAGRAPH_BREAK", _CountedBreaks(indexing._PARAGRAPH_BREAK))
     _Counted.cuts[0] = 0
     text = "wort " * 600_000

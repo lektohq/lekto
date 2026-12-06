@@ -1,5 +1,7 @@
 """Relations between documents: from the newer to the older, who sees, sets,
-accepts and removes them, and the verdict on them."""
+accepts and removes them, and the verdict on them.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judging.md`."""
 
 from datetime import date, datetime
 
@@ -57,7 +59,7 @@ def test_the_newer_refers_to_the_older() -> None:
 
 
 async def test_relating_before_the_first_run_stopped_is_early(world: World) -> None:
-    """Nothing the automation decided is judged yet: the verdict is early (SA-05)."""
+    """Nothing the automation decided is judged yet: the verdict is early."""
     owner = await world.user()
     space = await world.personal_space(owner)
     original = await stored(world, owner, space, date(2026, 1, 31))

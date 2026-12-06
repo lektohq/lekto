@@ -1,3 +1,7 @@
+"""The pipeline: receiving, its nodes and runs, retries, leases, duplicates and maintenance.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
+
 import asyncio
 import dataclasses
 from dataclasses import dataclass, field
@@ -826,7 +830,7 @@ async def test_a_stored_original_is_not_uploaded_again(world: World) -> None:
 
 async def test_an_original_stored_for_a_document_not_made_goes_again(world: World) -> None:
     """As with a new version: the file stored for the upload goes when the document is not
-    created; one that was there already stays (SA-K01)."""
+    created; one that was there already stays."""
     owner = await world.user()
 
     async def failing(uow: object, document: object) -> None:

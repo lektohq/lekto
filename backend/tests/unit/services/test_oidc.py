@@ -1,3 +1,7 @@
+"""Signing in through an OpenID Connect provider, and linking accounts to it.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
+
 from datetime import timedelta
 
 import pytest
@@ -166,7 +170,7 @@ async def test_linking_an_account(world: World) -> None:
 
 
 async def test_linking_needs_the_password(world: World) -> None:
-    # Who only holds a session (a browser left open) links no account of their own (M13 1-02).
+    # Who only holds a session (a browser left open) links no account of their own.
     alice, nopass = await world.account("alice"), await world.user("nopass")
     service = world.oidc()
     with pytest.raises(PermissionDeniedError) as wrong:
