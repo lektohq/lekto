@@ -408,7 +408,8 @@ are pills, topics included. The field a chip stands in names its kind. `TagChips
 `ContactAvatar` (`xs`) in the place of the icon (the filter bar). A chosen value of the filters is
 one `ChosenFilterChip`, in the rows of the filter bar and above the list alike. A filter's value (`FacetChips`) is a toggle (`pressed`):
 a plain one a `Chip`, a tag, topic or group a `TagChip` in its colour, chosen with a 2 px ring of
-`primary` around it (its colour stays readable) and a bolder name; 24 px (`sm`) on a desktop,
+`primary` at its edge and 2 px of the card inside it, nothing beyond the pill (its colour stays
+readable) and a bolder name; 24 px (`sm`) on a desktop,
 32 px (`md`) with a finger's 44 px on a phone, the rows `gap-y-3` apart. One
 that holds no documents in the choice stays where it stands, greyed and not to choose
 (`disabled`), so that nothing moves ("Steady layout").
