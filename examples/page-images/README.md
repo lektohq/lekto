@@ -4,8 +4,7 @@
 language model. This measures what that changes, as an ablation: the same documents in one
 fresh instance per variant, without images and with them, and compares the model's proposals
 with the manifest of `examples/documents` (`.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`,
-decision 15). It costs what the calls cost, so it runs by hand, not in CI, with at most 15
-documents per run.
+decision 15). It runs by hand, not in CI, with at most 15 documents per run.
 
 Standard library only; it reuses `Api` and `master_data` of `examples/mcp-eval/seed.py`.
 
@@ -23,8 +22,8 @@ change what the text alone gets right, and what they cost.
 ## One instance per variant
 
 Never point it at an instance with real documents. A container with SQLite per variant (from
-the repository root; build the image from the branch to try), with the model in an env file of
-its own so that no key lands in the shell's history:
+the repository root; build the image from the branch to try), with the model and its key in an
+env file of its own:
 
 ```sh
 docker build --target runtime -t lekto:local .
@@ -59,9 +58,9 @@ python report.py images-0 images-2
 ```
 
 `run.py` creates the manifest's contacts, types and fields, but not the contacts only a logo
-names: the model is to read those from the picture, not pick them from the list. It checks
-the proposal of the last `signal_llm` run (contact, type, date, and for `pictured` the sender
-or the ticked word in the title or the type), the fields as the checks read the proposal
+names. It checks the proposal of the last `signal_llm` run (contact, type, date, and for
+`pictured` the sender or the ticked word in the title or the type), the fields as the checks read
+the proposal
 (`GET /documents/{id}/review`: set, or suggested where unsure) and the facts the model read; a
 contact counts without legal form and case, one name within the other, a date as `YYYY-MM-DD`
 or as the document writes it, and where the manifest names no contact, type or date, naming

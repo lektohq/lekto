@@ -10,6 +10,8 @@ The output is deterministic: the same code gives the same bytes. `--check` lays 
 out and checks that each identifier of the manifest is found in its text by Lekto's own
 patterns (where it has any) and that no text runs off its page. `--search-set` writes the
 documents as an evaluation set for `lekto evaluate-search` to DIR (see `README.md`).
+
+Why it is built so: `.knowledge/architecture/facts-and-codes.md`.
 """
 
 import argparse
@@ -173,7 +175,7 @@ def check(documents: list[tuple[Entry, Doc]]) -> int:
     """Each identifier found by Lekto's patterns, no text off its page, and a sender only a
     picture names (`pictured`) neither in the text nor in what the file says of itself; the
     number of findings. A value the patterns read on into the next line ("R-2024-0277" and the
-    "12347" of the line below) is Lekto's to fix, not the corpus's: reported, not counted."""
+    "12347" of the line below) is reported, not counted."""
     from lekto.core.domain.identifiers import IdentifierKind, identifiers_in, normalise_identifier
 
     model_only = {"credit_note_number", "letter_date"}
