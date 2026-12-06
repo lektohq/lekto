@@ -1269,7 +1269,7 @@ requires-dist = [
 dev = [
     { name = "import-linter", specifier = "==2.17" },
     { name = "mypy", specifier = "==2.4.1" },
-    { name = "pylekto", specifier = "==0.17.0" },
+    { name = "pylekto", specifier = "==0.18.0" },
     { name = "pytest", specifier = "==9.2.0" },
     { name = "pytest-asyncio", specifier = "==1.5.0" },
     { name = "pytest-xdist", specifier = "==3.8.0" },
@@ -2173,15 +2173,15 @@ crypto = [
 
 [[package]]
 name = "pylekto"
-version = "0.17.0"
+version = "0.18.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx2" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/55/ff/ab571bcb761b6fe558ef083f351784abe6f90b63bba2b82c6aa4624c97d6/pylekto-0.17.0.tar.gz", hash = "sha256:fb5bad3c2bba6b29f1e988255e96a542bbaf4c4bc1b581bb1af61d5ab559a798", size = 110724, upload-time = "2026-12-05T10:38:32.73Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/74/30/f6f06cbddeb668e045a506b31474e0fc6206af377e8504529be32a371875/pylekto-0.18.0.tar.gz", hash = "sha256:b15348f86b4dea435eaad3dea2cb194e605db3ef29ff40d67cf420529165cc2e", size = 115932, upload-time = "2026-12-06T12:13:01.829Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7a/4b/c9c7a88744af79af4d92660bd832011c45fc88f07b9fba96097f21713a2b/pylekto-0.17.0-py3-none-any.whl", hash = "sha256:6eabd78ba1895138727179197b3d8cf3951aea47f7f95c58b75a1686e24ebc4e", size = 122737, upload-time = "2026-12-05T10:38:31.424Z" },
+    { url = "https://files.pythonhosted.org/packages/e0/9e/5f6d735d546da737066ac915fa1a72ccbbc6a655bf163ec8987e8d99adaf/pylekto-0.18.0-py3-none-any.whl", hash = "sha256:201c1205425e3bdfb53cf40d089908f3d7171b4259d7af1f8a02059feef35da9", size = 128495, upload-time = "2026-12-06T12:13:00.67Z" },
 ]
 
 [[package]]
