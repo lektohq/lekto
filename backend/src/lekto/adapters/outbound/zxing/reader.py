@@ -8,7 +8,7 @@ every page is asked for (separator sheets). The PDF is read in a child
 PDFium lock; the copy of the pixels and decoding do not need it. A result zxing-cpp marks
 invalid, or with no text, is left out; the same code twice on a page counts once.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-files.md`.
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`.
 """
 
 import importlib.metadata

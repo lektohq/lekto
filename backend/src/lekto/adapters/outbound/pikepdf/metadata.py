@@ -6,7 +6,7 @@ long one cut at `MAX_VALUE` characters. Of an image's tags, those that only desc
 pixels are stored (strips, compression, bits) are left out; the camera's (the EXIF directory)
 are in. A file that cannot be read, or an encrypted PDF, is unprocessable.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-files.md`.
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`.
 """
 
 import asyncio

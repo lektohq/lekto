@@ -8,7 +8,7 @@ declared smaller than the least a logo needs. The rest are ranked by the size th
 largest first (an apple-touch-icon without sizes counts as `APPLE_TOUCH_SIZE`); those without a
 size follow, `/favicon.ico` last.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-files.md`.
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-images.md`.
 """
 
 import re

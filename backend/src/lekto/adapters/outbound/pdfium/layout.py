@@ -18,7 +18,7 @@ Pages are separated by a form feed on a line of its own (`PAGE_BREAK`). The stru
 own JSON: the pages with their size in points, their lines with text, box and words, each word
 with its box; a box is `[x1, y1, x2, y2]` in fractions of the page as shown, from its top left.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-files.md`.
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`.
 """
 
 import asyncio

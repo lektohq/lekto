@@ -13,7 +13,7 @@
 - Whatever Pillow raises for such a file is an ImageError; EXIF it cannot apply leaves the
   picture as it is.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-files.md`.
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-images.md`.
 """
 
 import asyncio

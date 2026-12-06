@@ -17,7 +17,7 @@ The key does not: it stands in a file of the records folder that only Lekto's us
 (`KEY_FILE`), which the environment names, and goes with the folder. Neither the key nor the
 page's text is logged.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-files.md`.
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`.
 """
 
 import base64

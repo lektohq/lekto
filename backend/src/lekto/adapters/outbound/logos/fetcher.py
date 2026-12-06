@@ -19,7 +19,7 @@ as UTF-8 whatever charset the server names. An icon's size comes from its header
 thread (of an ICO from its directory). Failures are LogoFetchError with a short reason; no other
 error leaves.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-files.md`.
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-images.md`.
 """
 
 import asyncio

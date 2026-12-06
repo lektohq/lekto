@@ -11,7 +11,7 @@ parse node reads them (`layout`).
 
 The PDF is read in a child (`child`); a page PDFium cannot read has no places.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-files.md`.
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`.
 """
 
 import logging

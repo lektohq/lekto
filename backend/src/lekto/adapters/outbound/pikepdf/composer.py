@@ -11,7 +11,7 @@ grey or RGB.
 
 Every PDF written gets a random file identifier: the same pages make two different files.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-files.md`.
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`.
 """
 
 import asyncio

@@ -1,7 +1,7 @@
 """Page images with PDFium (PDFs) and Pillow (images). The pages of a PDF are rendered in a
 child (`child`), those of an image in a thread.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-files.md`."""
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`."""
 
 import asyncio
 import io

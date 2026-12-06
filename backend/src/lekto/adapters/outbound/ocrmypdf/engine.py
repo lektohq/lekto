@@ -48,7 +48,7 @@ with `--keep-temporary-files` (`hocr.read_hocr`): the words with their confidenc
 size, and the counts of all, content and unsure words; of a page the model read, from its
 record. The work folder is one of our own (`TMPDIR`), removed afterwards.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-files.md`.
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`.
 """
 
 import asyncio

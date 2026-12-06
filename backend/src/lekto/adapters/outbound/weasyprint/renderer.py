@@ -1,6 +1,6 @@
 """The WeasyPrint adapter of `MailRenderer`.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-files.md`."""
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`."""
 
 import html
 import json

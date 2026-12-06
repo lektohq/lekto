@@ -10,7 +10,7 @@ language is a new folder. Shared infrastructure of the search adapters, not an a
 Meilisearch adapter hands the words to its index, the in-memory one leaves the stop words out
 itself (`words`).
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-files.md`.
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-images.md`.
 """
 
 import re

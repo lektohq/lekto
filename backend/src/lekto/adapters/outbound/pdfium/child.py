@@ -11,7 +11,7 @@ JSON from its standard input. The ends of a child:
 - Ended by another signal: PDFium crashed on the file, which cannot be read.
 - Any other end is an error of Lekto's (RuntimeError), which the node tries again.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-files.md`.
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`.
 """
 
 import json

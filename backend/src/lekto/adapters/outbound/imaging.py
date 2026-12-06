@@ -3,7 +3,7 @@
 input, the PDF pages of an edit), and an image at the size a model takes (the language model's
 page images, the vision model's).
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-files.md`."""
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-images.md`."""
 
 import re
 

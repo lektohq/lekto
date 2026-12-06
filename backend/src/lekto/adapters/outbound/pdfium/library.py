@@ -1,7 +1,7 @@
 """Every use of the PDFium library in this process goes through `LOCK`, for any document. What
 reads the pages of a PDF runs in a child (`child`); in the worker itself it only counts pages.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-files.md`."""
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`."""
 
 import threading
 import unicodedata

@@ -6,7 +6,7 @@ image, `ocr_page`); each line (`ocr_line`, or a heading, caption or floating tex
 (`x_size`). Boxes and heights become shares of the page, like the places of quotes: the image
 Tesseract read is the page as the archive shows it (rotated and deskewed as there).
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-files.md`.
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`.
 """
 
 import logging

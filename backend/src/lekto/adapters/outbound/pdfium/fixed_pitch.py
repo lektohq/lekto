@@ -10,7 +10,7 @@ the FixedPitch flag of its font descriptor decides, as long as the advances agre
 OCR puts on a scan is set in a proportional font: a scan has no blocks. The characters are those
 of `chars`, on the page as shown and turned the way most of its text runs.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-files.md`.
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`.
 """
 
 import itertools
