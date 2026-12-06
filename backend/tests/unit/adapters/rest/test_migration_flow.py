@@ -1,5 +1,6 @@
 """The migration client against the real API (in memory), with a stand-in for Paperless: the two
-sides agree on every endpoint, field and rule the client relies on."""
+sides agree on every endpoint, field and rule the client relies on
+(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
 
 import asyncio
 from collections.abc import AsyncIterator
@@ -86,8 +87,7 @@ class Migrating:
 @asynccontextmanager
 async def migrating(api: Api, directory: Path) -> AsyncIterator[Migrating]:
     """The API with its worker running, an admin to migrate with, and the real signals, judge
-    and fields node of a migration around nodes that do nothing (there is no language
-    model)."""
+    and fields node of a migration around nodes that do nothing."""
     imported_nodes(api)
     admin = await api.admin()
 
@@ -131,7 +131,7 @@ async def test_the_whole_migration_runs_against_the_api(api: Api, tmp_path: Path
         assert by_title["Document 14"]["uploaded_by"] == str(m.admin.id)  # no owner in Paperless
         assert by_title["Document 15"]["uploaded_by"] == str(m.admin.id)  # an owner who is gone
         assert by_title["Document 10"]["document_date"] == "2024-05-01"
-        assert len(by_title["Document 10"]["fields"]) == 11  # notes are no longer taken over
+        assert len(by_title["Document 10"]["fields"]) == 11  # notes are not taken over
 
         spaces = (
             await api.client.get(

@@ -1,4 +1,5 @@
-"""Search over HTTP: who finds what, the parameters, the errors, the rebuild."""
+"""Search over HTTP: who finds what, the parameters, the errors, the rebuild
+(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
 
 import json
 from dataclasses import replace
@@ -222,7 +223,7 @@ async def test_only_admins_rebuild_the_index(api: Api) -> None:
 
 async def test_hits_by_relevance_or_sorted(api: Api) -> None:
     """As the owner, who finds the three documents (an admin without `all_users` finds none):
-    by title, not in the order they came (TC-03)."""
+    by title, not in the order they came."""
     scene = await indexed_scene(api)
     by_title = await scene.api.client.post(
         SEARCH,

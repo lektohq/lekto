@@ -1,4 +1,5 @@
-"""OpenID Connect over HTTP, with the fake provider."""
+"""OpenID Connect over HTTP, with the fake provider
+(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
 
 from collections.abc import AsyncIterator
 
@@ -90,7 +91,7 @@ async def test_the_callback_needs_the_browser_that_started(
 async def test_a_state_that_is_not_ascii_fails_as_a_wrong_one(
     oidc_api: tuple[Api, FakeOidcProvider],
 ) -> None:
-    """Not a 500 (RB-02)."""
+    """Not a 500."""
     api, provider = oidc_api
     user = await api.user("alice")
     await link(api, "sub-alice", user.id)
@@ -103,7 +104,7 @@ async def test_a_state_that_is_not_ascii_fails_as_a_wrong_one(
 
 async def test_a_user_name_lekto_refuses_fails_back_to_the_web_ui() -> None:
     """With accounts made on the first sign-in: a provider's user name Lekto refuses ends as
-    `failed` in the web UI, not as a problem document (RB-07)."""
+    `failed` in the web UI, not as a problem document."""
     provider = FakeOidcProvider()
     settings = Settings.model_construct(oidc_auto_create=True)
     async with api_with(adapters={"oidc": provider}, settings=settings) as api:
@@ -120,7 +121,7 @@ async def test_a_user_name_lekto_refuses_fails_back_to_the_web_ui() -> None:
 async def test_a_denied_callback_clears_the_flow_cookie(
     oidc_api: tuple[Api, FakeOidcProvider],
 ) -> None:
-    """1-07 (M13): the sealed flow (state, nonce, verifier) is gone after the provider said no,
+    """The sealed flow (state, nonce, verifier) is gone after the provider said no,
     as after every other failure."""
     api, _ = oidc_api
     start = await api.client.get(f"{OIDC}/login")
@@ -204,7 +205,7 @@ async def test_without_a_provider(api: Api) -> None:
 async def test_signing_in_ends_the_session_the_browser_had(
     oidc_api: tuple[Api, FakeOidcProvider],
 ) -> None:
-    """M4-06: a session the browser can no longer see must not stay valid."""
+    """A session the browser can no longer see does not stay valid."""
     api, provider = oidc_api
     alice, bob = await api.user("alice"), await api.user("bob")
     await link(api, "sub-bob", bob.id)

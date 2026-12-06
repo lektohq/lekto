@@ -1,4 +1,5 @@
-"""Health endpoint and the OpenAPI contract."""
+"""Health endpoint and the OpenAPI contract
+(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
 
 import base64
 import hashlib
@@ -128,8 +129,7 @@ async def openapi(api: Api) -> dict[str, Any]:
 
 
 async def test_every_list_in_a_request_body_has_a_limit(api: Api) -> None:
-    """Pydantic finds an error for every bad item of a list: a list without `maxItems` would let
-    a body of a megabyte make a hundred thousand of them."""
+    """Every list in a request body has `maxItems`."""
     schema = await openapi(api)
     components = schema["components"]["schemas"]
     unbounded: set[str] = set()
@@ -161,8 +161,8 @@ async def test_every_list_in_a_request_body_has_a_limit(api: Api) -> None:
 
 
 async def test_every_object_in_a_request_body_refuses_unknown_keys(api: Api) -> None:
-    """`extra="forbid"` ([[security-baseline]]): a mistyped key is refused (422), not dropped,
-    also in an object within a body (RA-02, RB-06)."""
+    """`extra="forbid"`: a mistyped key is refused (422), not dropped, also in an object within
+    a body."""
     schema = await openapi(api)
     components = schema["components"]["schemas"]
     lenient: set[str] = set()
@@ -194,8 +194,8 @@ async def test_every_object_in_a_request_body_refuses_unknown_keys(api: Api) -> 
 
 
 async def test_one_response_model_per_shape(api: Api) -> None:
-    """Two answers of the same fields share one model, so the generated client has one type
-    for them; what a copy would describe goes to the field that uses it (RA-12)."""
+    """Two answers of the same fields share one model; what a copy would describe goes to the
+    field that uses it."""
     components = (await openapi(api))["components"]["schemas"]
     loose = {"description", "title", "examples", "default"}
     shapes: dict[str, list[str]] = {}
@@ -225,7 +225,7 @@ def _models() -> dict[str, list[type[BaseModel]]]:
 
 
 async def test_every_json_body_of_the_api_is_a_request_body(api: Api) -> None:
-    """So no route's body is left without the checks of `RequestBody` (RB-08)."""
+    """Every JSON body of a route is a `RequestBody`, with its checks."""
     models = _models()
     names: set[str] = set()
     for methods in (await openapi(api))["paths"].values():

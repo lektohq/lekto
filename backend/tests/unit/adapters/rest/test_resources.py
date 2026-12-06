@@ -1,4 +1,5 @@
-"""Endpoints for users, master data, spaces and document metadata: they do what they say."""
+"""Endpoints for users, master data, spaces and document metadata: they do what they say
+(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
 
 import json
 from collections.abc import AsyncIterator
@@ -23,7 +24,7 @@ from tests.unit.adapters.rest.support import Api, post, unique_pdf, upload
 
 async def test_an_amount_given_names_an_active_currency(api: Api) -> None:
     """Three capitals that are no currency are refused where they come in: a document's field
-    and a rule saved (DA-K09)."""
+    and a rule saved."""
     admin, owner = await api.admin(), await api.user()
     a, o = auth(admin), auth(owner)
     amount = await post(api, "/fields", {"name": "Amount", "data_type": "amount"}, a)
@@ -1019,17 +1020,17 @@ async def test_a_contact_changes_only_as_read_when_its_version_is_given(api: Api
     }
     current = (await api.client.get(path, headers=a)).json()
     assert current["aliases"] == ["MW", "Muster AG"] and current["version"] == read + 1
-    # Without a version, as before: no check.
+    # Without a version: no check.
     response = await api.client.patch(path, json={"name": "Muster Werke AG"}, headers=a)
     assert response.status_code == 200 and response.json()["version"] == read + 2
 
 
-# --- M4-04: request sizes ----------------------------------------------------------
+# --- request sizes -----------------------------------------------------------------
 
 
 async def test_json_bodies_are_bounded(api: Api) -> None:
-    """M4-04: only multipart uploads have a size limit (`LEKTO_UPLOAD_MAX_SIZE`). A JSON body of
-    any size is read into memory before validation, also at the public sign-in."""
+    """A JSON body has a size limit too, not only a multipart upload (`LEKTO_UPLOAD_MAX_SIZE`),
+    also at the public sign-in."""
     huge = '{"username": "' + "a" * (16 * 1024 * 1024) + '", "password": "x"}'
     response = await api.client.post(
         f"{PREFIX}/auth/login", content=huge, headers={"content-type": "application/json"}
@@ -1039,8 +1040,8 @@ async def test_json_bodies_are_bounded(api: Api) -> None:
 
 
 async def test_the_sign_in_takes_a_small_body(api: Api) -> None:
-    """The sign-in is public: it reads at most `LOGIN_MAX_BODY`, not the megabyte of other
-    requests, so unknown keys cannot make FastAPI validate a hundred thousand errors."""
+    """The public sign-in reads at most `LOGIN_MAX_BODY`, not the megabyte of other
+    requests."""
     body = json.dumps({"username": "a", "password": "x", **{f"k{i}": 0 for i in range(2000)}})
     assert LOGIN_MAX_BODY < len(body) < 1024 * 1024
     response = await api.client.post(

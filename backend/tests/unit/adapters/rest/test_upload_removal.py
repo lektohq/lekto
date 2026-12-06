@@ -1,4 +1,5 @@
-"""Removing the temporary files of an upload (RA-05)."""
+"""Removing the temporary files of an upload
+(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
 
 import asyncio
 import hashlib

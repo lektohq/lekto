@@ -1,4 +1,5 @@
-"""`/automation`: the numbers of the page "System" about the automation, for every user."""
+"""`/automation`: the numbers of the page "System" about the automation, for every user
+(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
 
 from datetime import timedelta
 
@@ -139,7 +140,7 @@ async def test_admins_see_the_holders_against_their_decisions(api: Api) -> None:
     assert response.status_code == 200, response.text
     body = response.json()
     zero = {"right": 0, "learned_rejected": 0, "refused_confirmed": 0, "unclear": 0, "unread": 0}
-    # The kinds a contact carries with a holder: no IBAN (DA-06).
+    # The kinds a contact carries with a holder: no IBAN.
     assert [item["kind"] for item in body["kinds"]] == ["email_domain"]
     assert body["recommendation"] == zero  # nothing decided yet
     cases = f"{PREFIX}/automation/holders/cases"

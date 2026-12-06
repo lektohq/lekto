@@ -1,5 +1,6 @@
 """What the REST tests share: the app and its client, requests, uploads and the scene of the
-permission matrix (its actors and documents: `test_permission_matrix`). The MCP tests use them too.
+permission matrix (its actors and documents: `test_permission_matrix`). The MCP tests use them too
+(`.knowledge/architecture/lekto-reasons-tests-rest.md`).
 """
 
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
@@ -135,7 +136,7 @@ async def api_with(
 ) -> AsyncIterator[Api]:
     """The API as the fixture `api` builds it, with what a test changes: the container's
     `adapters`, the `settings` of the services, services `replaced`, and the options of
-    `make_app`. Its client speaks HTTPS, plain HTTP with insecure cookies (TC-09)."""
+    `make_app`. Its client speaks HTTPS, plain HTTP with insecure cookies."""
     clock = ManualClock(builders.NOW)
     container = replace(build_memory_container(clock), **(adapters or {}))
     services = replace(build_services(container, settings), **(replaced or {}))
@@ -166,7 +167,7 @@ async def read_profile(api: Api, user: User, path: str = OWN_PROFILE) -> httpx2.
 
 def imported_nodes(api: Api) -> None:
     """The signals, the judge and the fields node of a migration as the container builds them,
-    around nodes that do nothing (there is no language model)."""
+    around nodes that do nothing."""
     uow = api.container.unit_of_work
     pipeline = api.services.pipeline
     for signal in SIGNALS:

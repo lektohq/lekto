@@ -1,5 +1,5 @@
-"""Every domain error a request can raise answers with a status of its own, not 500 (M13 review
-A-06)."""
+"""Every domain error a request can raise answers with a status of its own, not 500
+(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
 
 import importlib
 import pkgutil
@@ -21,7 +21,7 @@ from tests.unit.adapters.rest.support import Api, post, upload
 
 def _domain_errors() -> set[type[DomainError]]:
     """Every domain error of Lekto, wherever it is defined: the core and the adapters are
-    imported first (the migrations aside, which run on import)."""
+    imported first (the migrations aside)."""
     for package in (lekto.core, lekto.adapters):
         for info in pkgutil.walk_packages(package.__path__, f"{package.__name__}."):
             if ".migrations" not in info.name:
@@ -38,7 +38,7 @@ def _domain_errors() -> set[type[DomainError]]:
 
 def test_every_domain_error_has_a_status_or_never_reaches_a_route() -> None:
     """Not only those of `errors.py`: one defined in a port or an adapter reaches a route as
-    well (TC-01)."""
+    well."""
     every = _domain_errors()
     assert {MailServerError, UserDeletionBlockedError} <= every
     mapped = [kind for kind, _ in STATUSES]
@@ -56,7 +56,7 @@ EDGES = ("9999-12-31T23:59:59-14:00", "0001-01-01T00:00:00+14:00")
 
 
 async def test_a_moment_beyond_the_calendar_is_a_422(api: Api) -> None:
-    """An API token's `expires_at`, a document's `created_at` (RB-01, RA-13)."""
+    """An API token's `expires_at`, a document's `created_at`."""
     owner = await api.user()
     id = await upload(api, auth(owner))
     for edge in EDGES:
@@ -77,7 +77,7 @@ async def test_a_moment_beyond_the_calendar_is_a_422(api: Api) -> None:
 
 
 async def test_an_unexpected_error_is_marked_like_every_answer(api: Api) -> None:
-    """Not cached, not sniffed, no referrer: also a 500, which passes no middleware (RB-03)."""
+    """Not cached, not sniffed, no referrer: also a 500, which passes no middleware."""
 
     async def broken() -> None:
         raise RuntimeError("broken")
@@ -94,7 +94,7 @@ async def test_an_unexpected_error_is_marked_like_every_answer(api: Api) -> None
 async def test_an_unexpected_error_is_logged_with_its_request(
     api: Api, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Method and path, without the query: which request broke (RB-K08)."""
+    """Method and path, without the query: which request broke."""
 
     async def broken() -> None:
         raise RuntimeError("broken")
@@ -107,8 +107,7 @@ async def test_an_unexpected_error_is_logged_with_its_request(
 
 
 async def test_a_number_beyond_what_the_database_holds_is_a_422(api: Api) -> None:
-    """Offsets and version numbers end at `MAX_POSITION`: beyond, they failed in the database
-    with a 500 (RB-04)."""
+    """Offsets and version numbers end at `MAX_POSITION`."""
     admin = await api.admin()
     missing = uuid4()
     paths = [
@@ -135,7 +134,7 @@ async def test_a_number_beyond_what_the_database_holds_is_a_422(api: Api) -> Non
 
 async def test_a_nul_in_a_text_of_a_body_is_a_422(api: Api) -> None:
     """Postgres takes no NUL: it is refused where it comes in, in a name, in a document's title,
-    deep in a rule (RB-08)."""
+    deep in a rule."""
     admin = await api.admin()
     id = await upload(api, auth(admin))
     rule = {

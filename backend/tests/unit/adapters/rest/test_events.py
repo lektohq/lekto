@@ -1,5 +1,5 @@
 """Server-sent events through a real Uvicorn server: each user receives only events of
-documents they may read."""
+documents they may read (`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
 
 import asyncio
 import itertools
@@ -34,7 +34,7 @@ EVENTS = f"{PREFIX}/events"
 async def listening(
     client: httpx2.AsyncClient, users: Sequence[User]
 ) -> tuple[dict[UserId, Stream], list[asyncio.Task[None]]]:
-    """A stream of events for each of `users`, each open (TC-09)."""
+    """A stream of events for each of `users`, each open."""
     streams = {user.id: Stream() for user in users}
     tasks = [asyncio.create_task(listen(client, user, streams[user.id])) for user in users]
     for stream in streams.values():
@@ -172,7 +172,7 @@ async def test_a_user_holds_a_bounded_number_of_streams(api: Api) -> None:
 
 
 async def test_simultaneous_streams_keep_to_the_bound(api: Api) -> None:
-    """The place is taken when the request is checked, not once the stream listens (BA-02):
+    """The place is taken when the request is checked, not once the stream listens:
     forty requests at once open ten streams; a check that fails before the stream frees its
     place."""
     user = await api.user()
@@ -210,8 +210,7 @@ async def test_a_stream_ends_when_its_token_is_revoked() -> None:
 
 
 async def test_a_quiet_stream_pings() -> None:
-    # Lekto's own keep-alive, not FastAPI's (which waits 15 seconds): pylekto takes 30 seconds
-    # of silence as a broken connection (`.knowledge/closed/events-keep-alive.md`).
+    # Lekto's own keep-alive, not FastAPI's (`.knowledge/closed/events-keep-alive.md`).
     async with api_with(keep_alive=timedelta(milliseconds=100)) as api:
         user = await api.user()
         async with serving(api.app) as url, httpx2.AsyncClient(base_url=url, timeout=10) as client:
@@ -224,8 +223,7 @@ async def test_a_quiet_stream_pings() -> None:
 
 async def test_a_listener_pings_only_after_a_silence() -> None:
     """Events keep a listener from pinging, a silence of `keep_alive` makes it ping. Checked by
-    the times the items came (the listener's clock), not by their order: a process held up
-    between two events is silent too, and its ping is right (BT-11)."""
+    the times the items came (the listener's clock), not by their order."""
     listener = Listener(Actor(UserId(new_id())), None)
     keep_alive = timedelta(milliseconds=100)
     event = MailboxFetched(occurred_at=NOW, mailbox_id=MailboxId(new_id()), mails=1, later=0)

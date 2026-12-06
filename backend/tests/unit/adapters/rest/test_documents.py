@@ -1,4 +1,5 @@
-"""Upload, status, processing log, retry and reprocessing over HTTP."""
+"""Upload, status, processing log, retry and reprocessing over HTTP
+(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
 
 import json
 import tempfile
@@ -209,8 +210,7 @@ async def test_fields_count_against_the_limit(api: Api) -> None:
             "multipart",
         ),
         ({"files": sample_file(), "data": {"space_id": "no-uuid"}}, 422, "space_id"),
-        # A field the form does not know, as `extra="forbid"` says: `space` instead of
-        # `space_id` would put the document into the personal space unnoticed (RA-K05).
+        # A field the form does not know is refused, as `extra="forbid"` says.
         ({"files": sample_file(), "data": {"space": "Haushalt"}}, 422, "space"),
     ],
 )
@@ -226,7 +226,7 @@ async def test_malformed_uploads(
 
 async def test_upload_into_a_space(api: Api) -> None:
     owner, writer, reader = await api.user(), await api.user(), await api.user()
-    spaces = api.services  # space service lives in the services, not in the API (M4)
+    spaces = api.services  # the space service lives in the services, not in the API
     shared = await spaces.spaces.create(Actor(owner.id), "Household")
     await spaces.spaces.set_member(Actor(owner.id), shared.id, writer.id, SpaceRole.EDIT)
     await spaces.spaces.set_member(Actor(owner.id), shared.id, reader.id, SpaceRole.READ)
@@ -582,7 +582,7 @@ async def test_unexpected_errors_are_problems_without_details(
 
 
 async def test_uploads_have_their_own_limit() -> None:
-    """M4-04: the general limit for request bodies (1 MiB) does not apply to uploads."""
+    """The general limit for request bodies (1 MiB) does not apply to uploads."""
     content = b"%PDF-1.7\n%" + b"0" * (2 * 1024 * 1024 - 64 * 1024) + b"\n%%EOF\n"
     async with api_with(max_upload=2 * 1024 * 1024) as api:
         owner = await api.admin()
