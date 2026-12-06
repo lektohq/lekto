@@ -1,6 +1,7 @@
 """The httpx2 sender against a receiver on the loopback interface: the contracts, and what the
-contract cannot say (the headers it adds, certificate errors)
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+contract cannot say (the headers it adds, certificate errors).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import socket
 from collections.abc import AsyncIterator

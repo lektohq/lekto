@@ -8,8 +8,9 @@ expired token; a revoked token; a deactivated user who was an editor; a deactiva
 Documents in the shared space: green (its readers see it), yellow and in processing (its
 editors and admins only). Who uploaded a document has no rights for it. Admins have every
 right and see everything; lists show their reach unless they ask for all
-users. Hidden documents and spaces are "not found" (404), exactly as missing ones
-(`.knowledge/architecture/lekto-reasons-tests-rest.md`).
+users. Hidden documents and spaces are "not found" (404), exactly as missing ones.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`.
 """
 
 import json

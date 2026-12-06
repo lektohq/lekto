@@ -1,5 +1,6 @@
-"""Child processes: their environment, their memory limit and their output
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+"""Child processes: their environment, their memory limit and their output.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import asyncio
 import json

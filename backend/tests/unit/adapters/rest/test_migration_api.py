@@ -1,6 +1,8 @@
 """What a migration needs from the API: uploading in another user's name with the metadata of
 the source system, spaces with their members and users created by an admin's token, the
-original's hash (`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
+original's hash.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 import hashlib
 import json

@@ -1,5 +1,7 @@
 """The web UI offers each condition the comparisons the core takes (`web/src/lib/rules/model.ts`,
-`web/src/lib/mail-traits.ts`) (`.knowledge/architecture/lekto-reasons-tests.md`)."""
+`web/src/lib/mail-traits.ts`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import re
 from pathlib import Path

@@ -1,5 +1,6 @@
-"""The settings from the `LEKTO_` variables, and their page in the documentation
-(`.knowledge/architecture/lekto-reasons-tests.md`)."""
+"""The settings from the `LEKTO_` variables, and their page in the documentation.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import re
 from collections.abc import Iterable

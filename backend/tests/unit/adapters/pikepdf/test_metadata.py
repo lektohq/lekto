@@ -1,6 +1,7 @@
 """pikepdf and Pillow: pass the contract, and read what a PDF and an image say about
-themselves (document information, XMP, PDF/A level; EXIF without how the pixels are stored)
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+themselves (document information, XMP, PDF/A level; EXIF without how the pixels are stored).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import io
 from pathlib import Path

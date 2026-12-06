@@ -1,8 +1,7 @@
 """What breaks a client between two OpenAPI documents of Lekto (`web/api-history`,
-`.knowledge/decisions/2026-12-03-client-compatibility.md`,
-`.knowledge/architecture/lekto-reasons-tests.md`): the guard does not forbid a break, it names
-it. Each break is a key (`"field removed: Document.title"`) that `web/api-history/breaks.json`
-must list for the API version that brings it.
+`.knowledge/decisions/2026-12-03-client-compatibility.md`): the guard does not forbid a break,
+it names it. Each break is a key (`"field removed: Document.title"`) that
+`web/api-history/breaks.json` must list for the API version that brings it.
 
 A break, for a client that speaks the older API:
 
@@ -26,6 +25,8 @@ for a consumer of the older API:
 
 Additions are no breaks: new operations, webhooks, parameters, headers, media types, fields,
 values. Bounds (lengths, numbers) are not compared.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`.
 """
 
 from collections.abc import Iterator

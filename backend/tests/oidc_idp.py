@@ -1,7 +1,8 @@
 """A simulated OpenID Connect provider for tests, served through `httpx2.MockTransport`: no
 network. It checks what a real provider checks (client authentication, redirect URI, PKCE,
-single-use codes) and can be told to misbehave (wrong issuer, audience, nonce, expiry, key)
-(`.knowledge/architecture/lekto-reasons-tests.md`)."""
+single-use codes) and can be told to misbehave (wrong issuer, audience, nonce, expiry, key).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import base64
 import time

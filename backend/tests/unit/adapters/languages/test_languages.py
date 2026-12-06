@@ -1,5 +1,6 @@
-"""The language files of the search: lists Meilisearch takes as they are
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+"""The language files of the search: lists Meilisearch takes as they are.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 from collections import Counter
 from importlib.resources import files

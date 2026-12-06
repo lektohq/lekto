@@ -1,6 +1,7 @@
 """The migration client against the real API (in memory), with a stand-in for Paperless: the two
-sides agree on every endpoint, field and rule the client relies on
-(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
+sides agree on every endpoint, field and rule the client relies on.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 import asyncio
 from collections.abc import AsyncIterator

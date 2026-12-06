@@ -1,5 +1,6 @@
-"""Mails for the tests, built with `email` of the standard library
-(`.knowledge/architecture/lekto-reasons-tests.md`)."""
+"""Mails for the tests, built with `email` of the standard library.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import base64
 import hashlib

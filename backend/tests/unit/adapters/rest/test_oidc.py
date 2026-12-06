@@ -1,5 +1,6 @@
-"""OpenID Connect over HTTP, with the fake provider
-(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
+"""OpenID Connect over HTTP, with the fake provider.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 from collections.abc import AsyncIterator
 

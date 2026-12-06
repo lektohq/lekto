@@ -1,5 +1,6 @@
-"""A document's files over HTTP: size, SHA-256 and what they say about themselves
-(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
+"""A document's files over HTTP: size, SHA-256 and what they say about themselves.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 import hashlib
 import tempfile

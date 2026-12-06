@@ -1,5 +1,6 @@
-"""What the composition builds from the settings: the container's adapters and the services
-(`.knowledge/architecture/lekto-reasons-tests.md`)."""
+"""What the composition builds from the settings: the container's adapters and the services.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import json
 from collections.abc import Sequence

@@ -1,5 +1,7 @@
 """Profiles over HTTP: display names, private data, identifiers of persons, and the persons a
-document names (`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
+document names.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 from collections.abc import AsyncIterator
 from uuid import UUID

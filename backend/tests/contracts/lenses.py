@@ -1,5 +1,6 @@
-"""Contract suite for `LensRepository` in the unit of work: a user's lenses
-(`.knowledge/architecture/lekto-reasons-tests-contracts.md`)."""
+"""Contract suite for `LensRepository` in the unit of work: a user's lenses.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
 from datetime import date
 from typing import Any

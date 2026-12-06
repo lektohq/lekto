@@ -1,8 +1,9 @@
 """Tests of the SQL adapter beyond the port contracts, run on SQLite and on Postgres.
 
 Test modules subclass the suites and provide the fixtures `database` (migrated, empty),
-`uow_factory`, `event_bus_factory` and, for the migration suite, `empty_database`
-(`.knowledge/architecture/lekto-reasons-tests.md`).
+`uow_factory`, `event_bus_factory` and, for the migration suite, `empty_database`.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`.
 """
 
 import asyncio

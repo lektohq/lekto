@@ -1,5 +1,6 @@
-"""Argon2id, AES-256-GCM, AES-SIV and pyotp pass the contract suites; TOTP matches RFC 6238
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+"""Argon2id, AES-256-GCM, AES-SIV and pyotp pass the contract suites; TOTP matches RFC 6238.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import base64
 from datetime import UTC, datetime

@@ -1,7 +1,8 @@
 """The WeasyPrint adapter passes the contract suite and sets what a mail holds: the head with
 "E-Mail", sender, recipients, date, subject and attachments, then the HTML or the text. It
-loads nothing from the network or the file system
-(`.knowledge/architecture/lekto-reasons-tests.md`)."""
+loads nothing from the network or the file system.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 from datetime import timedelta
 from email.message import EmailMessage

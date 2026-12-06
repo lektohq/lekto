@@ -1,6 +1,7 @@
 """The scikit-learn classifier passes the contract; its own prediction (numpy on the stored
-numbers) is scikit-learn's, and a model is plain arrays
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+numbers) is scikit-learn's, and a model is plain arrays.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import io
 from dataclasses import replace

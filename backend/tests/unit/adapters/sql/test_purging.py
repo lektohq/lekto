@@ -1,4 +1,6 @@
-"""A purge deletes in batches (`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+"""A purge deletes in batches.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 from collections.abc import Iterator
 from contextlib import contextmanager

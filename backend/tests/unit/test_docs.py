@@ -1,8 +1,9 @@
 """The documentation in `docs/` against what it names: bold text is a label of the web UI, every
 link to a page finds one, every redirect leads to one, every command of `lekto`, every event of
 the webhooks, every step of the processing and every action of the rules has its row
-(`.knowledge/process/one-home-per-knowledge.md`,
-`.knowledge/architecture/lekto-reasons-tests.md`)."""
+(`.knowledge/process/one-home-per-knowledge.md`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import json
 import re

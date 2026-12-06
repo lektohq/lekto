@@ -1,5 +1,6 @@
-"""Every domain error a request can raise answers with a status of its own, not 500
-(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
+"""Every domain error a request can raise answers with a status of its own, not 500.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 import importlib
 import pkgutil

@@ -1,5 +1,7 @@
 """The vision language model's reading of a page: the request, the answer and its boxes, the
-OCR tree OCRmyPDF gets (`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+OCR tree OCRmyPDF gets.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import base64
 import io

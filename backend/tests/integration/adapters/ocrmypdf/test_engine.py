@@ -1,6 +1,7 @@
 """OCRmyPDF with Tesseract and Ghostscript: passes the contract and recognises text. Skips if
-the programs are not installed (the devcontainer has them)
-(`.knowledge/architecture/lekto-reasons-tests.md`)."""
+the programs are not installed (the devcontainer has them).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import asyncio
 from collections.abc import Iterator

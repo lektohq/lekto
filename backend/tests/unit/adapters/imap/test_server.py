@@ -1,6 +1,7 @@
 """Signing in, against a stand-in for `imaplib`: the capabilities the session goes by are the
-server's after the login, not those of its greeting
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+server's after the login, not those of its greeting.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import imaplib
 from collections.abc import Iterator, Sequence

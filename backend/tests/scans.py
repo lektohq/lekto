@@ -1,6 +1,5 @@
 """Synthetic scans as Tesseract's hOCR, for the rules about how sure a reading is: a pay slip
-whose unsure words are mostly noise; no real document is used
-(`.knowledge/architecture/lekto-reasons-tests.md`).
+whose unsure words are mostly noise; no real document is used.
 
 The noise: the dot leaders after the labels read as `«oso:` and `see` on the date's own line,
 the tiny letterhead, stray marks read as `gy`, `TI`, `j`, `cae`, the table rules as `en EEE`.
@@ -12,6 +11,8 @@ the header above it well.
 `hocr` places the lines as `FakeTextLocator` places text: line `n` of `L` at the height
 `n / L`, a character at `column / length of its line`; the boxes of the words and those of a
 quote the locator finds agree.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`.
 """
 
 import html

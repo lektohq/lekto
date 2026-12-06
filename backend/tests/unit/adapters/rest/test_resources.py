@@ -1,5 +1,6 @@
-"""Endpoints for users, master data, spaces and document metadata: they do what they say
-(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
+"""Endpoints for users, master data, spaces and document metadata: they do what they say.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 import json
 from collections.abc import AsyncIterator

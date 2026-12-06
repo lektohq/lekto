@@ -1,6 +1,8 @@
 """What the end-to-end tests share: the running system, a real API server (Uvicorn) and worker
 as the commands start them over a database and an object store, and fakes for OCR and parsing
-that bring the text of a test (`.knowledge/architecture/lekto-reasons-tests.md`)."""
+that bring the text of a test.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import asyncio
 import json

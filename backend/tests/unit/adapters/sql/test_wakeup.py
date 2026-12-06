@@ -1,5 +1,6 @@
-"""The listener for the notifications of Postgres: how long it waits before connecting again
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+"""The listener for the notifications of Postgres: how long it waits before connecting again.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import contextlib
 from typing import Any

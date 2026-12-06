@@ -1,5 +1,6 @@
-"""Inbox, review and confirmation over HTTP
-(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
+"""Inbox, review and confirmation over HTTP.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 from datetime import datetime, timedelta
 from typing import Any

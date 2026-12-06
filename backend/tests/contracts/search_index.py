@@ -1,6 +1,8 @@
-"""Contract of the search index (`.knowledge/architecture/lekto-reasons-tests-contracts.md`).
+"""Contract of the search index.
 Needs the fixture `search_index`: an empty index that takes vectors of three numbers
-(`DIMENSIONS`)."""
+(`DIMENSIONS`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
 from collections.abc import Iterable
 from dataclasses import replace

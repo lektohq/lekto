@@ -1,5 +1,6 @@
-"""JSON forms of field values; enums of the API
-(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
+"""JSON forms of field values; enums of the API.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 from datetime import date
 from decimal import Decimal

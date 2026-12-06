@@ -1,5 +1,7 @@
 """Every service runs the kinds of jobs it names (`job_kinds`, by which the worker wakes it),
-and no other (`.knowledge/architecture/lekto-reasons-tests.md`)."""
+and no other.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 from collections.abc import Sequence
 from dataclasses import fields

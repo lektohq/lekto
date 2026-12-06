@@ -1,5 +1,6 @@
-"""Images are prepared for OCRmyPDF: a plausible resolution, no transparency, all pages
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+"""Images are prepared for OCRmyPDF: a plausible resolution, no transparency, all pages.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import subprocess
 import sys

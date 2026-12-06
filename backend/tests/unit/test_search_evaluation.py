@@ -1,5 +1,6 @@
-"""The search evaluation: queries on the evaluation set, run with fake embeddings
-(`.knowledge/architecture/lekto-reasons-tests.md`)."""
+"""The search evaluation: queries on the evaluation set, run with fake embeddings.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import json
 import shutil

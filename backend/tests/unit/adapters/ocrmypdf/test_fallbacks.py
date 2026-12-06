@@ -1,6 +1,8 @@
 """The second runs of OCRmyPDF (signed PDFs, failed PDF/A conversion) on a stand-in process:
 which arguments go out, and what the result says. The real program runs in the integration
-tests (`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+tests.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import json
 from collections.abc import Sequence

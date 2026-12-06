@@ -1,5 +1,6 @@
-"""What the tests of the MCP endpoint share: running the app, calling tools, reading results
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+"""What the tests of the MCP endpoint share: running the app, calling tools, reading results.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import asyncio
 import json

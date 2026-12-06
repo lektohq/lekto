@@ -1,5 +1,6 @@
-"""`/identifiers/open`: the open identifiers, where one stands, decisions
-(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
+"""`/identifiers/open`: the open identifiers, where one stands, decisions.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 import json
 

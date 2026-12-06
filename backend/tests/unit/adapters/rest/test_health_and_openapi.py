@@ -1,5 +1,6 @@
-"""Health endpoint and the OpenAPI contract
-(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
+"""Health endpoint and the OpenAPI contract.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 import base64
 import hashlib

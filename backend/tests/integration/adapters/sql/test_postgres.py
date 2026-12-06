@@ -1,5 +1,6 @@
-"""The SQL adapters on Postgres pass every contract suite and the SQL suites
-(`.knowledge/architecture/lekto-reasons-tests.md`)."""
+"""The SQL adapters on Postgres pass every contract suite and the SQL suites.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import asyncio
 import random

@@ -1,6 +1,7 @@
 """PDFium reads the pages of a PDF in a child: a PDF that needs too much memory or time fails its
-step, not the worker; a page PDFium cannot load is a file it cannot read
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+step, not the worker; a page PDFium cannot load is a file it cannot read.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import io
 import json

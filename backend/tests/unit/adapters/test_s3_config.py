@@ -1,5 +1,6 @@
-"""The S3 adapter's limits, without a store (the store itself in the integration tests)
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+"""The S3 adapter's limits, without a store (the store itself in the integration tests).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 from datetime import timedelta
 

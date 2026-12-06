@@ -1,6 +1,7 @@
 """The text of a PDF as it is set: lines with their words in columns, printouts as printed,
-text across the page read along its direction, and Lekto's own structure
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+text across the page read along its direction, and Lekto's own structure.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import json
 from pathlib import Path

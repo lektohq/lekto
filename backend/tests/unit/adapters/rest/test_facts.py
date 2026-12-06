@@ -1,5 +1,6 @@
-"""What a document shows of its contact, over HTTP, and attaching an identifier to a contact
-(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
+"""What a document shows of its contact, over HTTP, and attaching an identifier to a contact.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 import dataclasses
 from collections.abc import AsyncIterator, Mapping

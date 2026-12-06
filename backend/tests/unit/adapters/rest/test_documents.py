@@ -1,5 +1,6 @@
-"""Upload, status, processing log, retry and reprocessing over HTTP
-(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
+"""Upload, status, processing log, retry and reprocessing over HTTP.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 import json
 import tempfile

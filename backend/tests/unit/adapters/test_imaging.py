@@ -1,5 +1,6 @@
-"""An image on white: what PDFium's page images and OCRmyPDF's input share
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+"""An image on white: what PDFium's page images and OCRmyPDF's input share.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 from pathlib import Path
 

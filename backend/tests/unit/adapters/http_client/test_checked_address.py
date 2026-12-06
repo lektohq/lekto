@@ -1,5 +1,6 @@
-"""The address check against DNS rebinding the logo fetcher and the webhook sender share
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+"""The address check against DNS rebinding the logo fetcher and the webhook sender share.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 from collections.abc import Sequence
 

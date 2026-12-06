@@ -1,5 +1,6 @@
-"""gzip for the answers that shrink (`Compress`): the web UI's files and the API's JSON
-(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
+"""gzip for the answers that shrink (`Compress`): the web UI's files and the API's JSON.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 from collections.abc import AsyncIterator
 from pathlib import Path

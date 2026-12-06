@@ -1,5 +1,6 @@
-"""What the running API refuses before it reaches the database, on SQLite and on Postgres
-(`.knowledge/architecture/lekto-reasons-tests.md`)."""
+"""What the running API refuses before it reaches the database, on SQLite and on Postgres.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 from collections.abc import AsyncIterator
 

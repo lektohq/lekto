@@ -1,6 +1,7 @@
 """`POST /documents/{id}/edit`: parts of the document's pages and of added files; the part that
-replaces it is its next version, the others new documents, the document gone without one
-(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
+replaces it is its next version, the others new documents, the document gone without one.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 import json
 from pathlib import Path

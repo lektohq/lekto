@@ -1,5 +1,7 @@
 """Authentication over HTTP: no endpoint without it, sessions and their cookie, CSRF, API tokens
-and their scope, the own account (`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
+and their scope, the own account.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 import re
 from datetime import timedelta

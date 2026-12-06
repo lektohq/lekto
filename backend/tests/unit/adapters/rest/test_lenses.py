@@ -1,5 +1,6 @@
-"""`/lenses`: a user's saved looks at the documents over the API
-(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
+"""`/lenses`: a user's saved looks at the documents over the API.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 from uuid import uuid4
 

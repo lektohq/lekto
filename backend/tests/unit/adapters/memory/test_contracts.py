@@ -1,5 +1,6 @@
-"""The in-memory adapters pass every contract suite
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+"""The in-memory adapters pass every contract suite.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import math
 from collections.abc import Sequence

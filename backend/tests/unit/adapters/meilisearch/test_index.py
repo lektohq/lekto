@@ -1,6 +1,8 @@
 """The Meilisearch adapter against a simulated Meilisearch: what it sends, how it reads the
 answers, how it treats failures. No network; the real service is covered by the integration
-tests (`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+tests.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import json
 import unicodedata

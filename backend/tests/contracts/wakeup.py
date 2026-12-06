@@ -1,5 +1,6 @@
-"""Contract of `Wakeup`: what a commit signals, and nothing before it
-(`.knowledge/architecture/lekto-reasons-tests-contracts.md`)."""
+"""Contract of `Wakeup`: what a commit signals, and nothing before it.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
 from collections.abc import AsyncIterator
 from datetime import timedelta

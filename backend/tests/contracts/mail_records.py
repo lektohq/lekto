@@ -1,5 +1,6 @@
-"""Contract suite for `MailRecordRepository` and `MailOriginRepository` in the unit of work
-(`.knowledge/architecture/lekto-reasons-tests-contracts.md`)."""
+"""Contract suite for `MailRecordRepository` and `MailOriginRepository` in the unit of work.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
 from dataclasses import replace
 

@@ -1,5 +1,7 @@
 """The MCP endpoint, with the SDK's own client: tokens, tools, and that the rights of the REST
-API hold here too (`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+API hold here too.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import base64
 import json

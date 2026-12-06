@@ -1,5 +1,7 @@
 """Contract suite for the `TemplateRenderer` port: templates of rules, title patterns and webhook
-bodies, from users, in Liquid (`.knowledge/architecture/lekto-reasons-tests-contracts.md`)."""
+bodies, from users, in Liquid.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
 from datetime import UTC, date, datetime
 from decimal import Decimal

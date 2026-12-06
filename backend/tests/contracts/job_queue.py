@@ -1,4 +1,6 @@
-"""Contract of the job queue (`.knowledge/architecture/lekto-reasons-tests-contracts.md`)."""
+"""Contract of the job queue.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
 import asyncio
 from datetime import datetime, timedelta

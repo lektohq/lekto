@@ -1,5 +1,7 @@
 """Server-sent events through a real Uvicorn server: each user receives only events of
-documents they may read (`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
+documents they may read.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 import asyncio
 import itertools

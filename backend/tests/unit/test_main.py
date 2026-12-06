@@ -1,5 +1,6 @@
-"""The command `lekto`: its commands, and how the API and the worker start and stop
-(`.knowledge/architecture/lekto-reasons-tests.md`)."""
+"""The command `lekto`: its commands, and how the API and the worker start and stop.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import asyncio
 import json

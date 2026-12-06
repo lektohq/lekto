@@ -1,5 +1,6 @@
-"""Contracts of the language model and the embeddings
-(`.knowledge/architecture/lekto-reasons-tests-contracts.md`)."""
+"""Contracts of the language model and the embeddings.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
 import json
 from dataclasses import replace

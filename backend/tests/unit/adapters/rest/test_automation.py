@@ -1,5 +1,6 @@
-"""`/automation`: the numbers of the page "System" about the automation, for every user
-(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
+"""`/automation`: the numbers of the page "System" about the automation, for every user.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 from datetime import timedelta
 

@@ -1,5 +1,7 @@
 """Contract of the facts of processing (`ProcessingFacts`): the first runs and verdicts, kept
-once, and the statistics over them (`.knowledge/architecture/lekto-reasons-tests-contracts.md`)."""
+once, and the statistics over them.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
 from dataclasses import replace
 from datetime import timedelta

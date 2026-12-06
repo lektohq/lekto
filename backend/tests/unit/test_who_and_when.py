@@ -1,6 +1,7 @@
 """The repository tells what the code does; who decided, when and in which issue stand in the
-vault (`.knowledge/process/one-home-per-knowledge.md`,
-`.knowledge/architecture/lekto-reasons-tests.md`)."""
+vault (`.knowledge/process/one-home-per-knowledge.md`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import codecs
 import re

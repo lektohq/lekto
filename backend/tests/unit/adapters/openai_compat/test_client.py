@@ -1,6 +1,7 @@
 """The OpenAI-compatible adapter against a simulated endpoint: the contracts, the requests it
-sends and how it handles errors. No network
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+sends and how it handles errors. No network.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import asyncio
 import base64

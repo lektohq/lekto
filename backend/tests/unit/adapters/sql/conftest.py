@@ -1,5 +1,6 @@
-"""The SQLite databases of the SQL adapter's unit tests
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+"""The SQLite databases of the SQL adapter's unit tests.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import shutil
 from collections.abc import AsyncIterator

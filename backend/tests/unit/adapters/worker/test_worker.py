@@ -1,5 +1,6 @@
-"""The worker service on in-memory adapters: runs jobs, delivers events, stops cleanly
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+"""The worker service on in-memory adapters: runs jobs, delivers events, stops cleanly.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable

@@ -1,6 +1,7 @@
 """Guards of the tools as a whole (`.knowledge/decisions/2026-11-01-mcp.md`): their names, the
-budget of their definitions, and their documentation
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+budget of their definitions, and their documentation.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import json
 import re

@@ -1,5 +1,6 @@
-"""The PDFium page renderer passes the contract, keeps the widths and reads images
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+"""The PDFium page renderer passes the contract, keeps the widths and reads images.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import io
 from pathlib import Path

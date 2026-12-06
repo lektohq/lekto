@@ -1,6 +1,7 @@
 """What the REST tests share: the app and its client, requests, uploads and the scene of the
-permission matrix (its actors and documents: `test_permission_matrix`). The MCP tests use them too
-(`.knowledge/architecture/lekto-reasons-tests-rest.md`).
+permission matrix (its actors and documents: `test_permission_matrix`). The MCP tests use them too.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`.
 """
 
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping

@@ -1,6 +1,8 @@
 """Tests of services that depend on how the persistence handles concurrent units and stored
 references: run on the in-memory adapters, SQLite and Postgres alike (each needs the fixture
-`uow_factory`) (`.knowledge/architecture/lekto-reasons-tests.md`)."""
+`uow_factory`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import asyncio
 

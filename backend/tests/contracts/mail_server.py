@@ -1,6 +1,7 @@
 """Contract suite for `MailServer`. The adapter test provides a `world`: a server where it can
-make a new account for a test, and an address where nobody listens
-(`.knowledge/architecture/lekto-reasons-tests-contracts.md`)."""
+make a new account for a test, and an address where nobody listens.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
 from collections.abc import Sequence
 from dataclasses import replace

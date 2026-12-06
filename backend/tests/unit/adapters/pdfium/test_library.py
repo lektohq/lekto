@@ -1,5 +1,6 @@
-"""What the text layer of a PDF tells before OCR
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+"""What the text layer of a PDF tells before OCR.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import gc
 from pathlib import Path

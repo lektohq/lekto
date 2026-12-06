@@ -1,5 +1,7 @@
 """The evaluation set with its fixed answers, cold and trained: the checks must catch every
-wrong answer (`.knowledge/architecture/lekto-reasons-tests.md`)."""
+wrong answer.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import json
 import shutil

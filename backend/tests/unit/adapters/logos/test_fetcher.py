@@ -1,7 +1,8 @@
 """The logo fetcher over httpx2 against a stand-in for the web (`web.py`), with a fixed
 resolver: it passes the contract, takes the largest icon a website declares, and keeps to
-public addresses, HTTPS, few redirects, small and quick answers. No request leaves
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+public addresses, HTTPS, few redirects, small and quick answers. No request leaves.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import asyncio
 import gzip

@@ -1,6 +1,7 @@
 """Contract suite for the rule repositories in the unit of work: `RuleRepository` (rules with
-their versions) and `RuleApplicationRepository`
-(`.knowledge/architecture/lekto-reasons-tests-contracts.md`)."""
+their versions) and `RuleApplicationRepository`.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
 from dataclasses import replace
 from datetime import timedelta

@@ -1,5 +1,6 @@
-"""Contract suites for web push: the repository of devices and the sender
-(`.knowledge/architecture/lekto-reasons-tests-contracts.md`)."""
+"""Contract suites for web push: the repository of devices and the sender.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
 import base64
 

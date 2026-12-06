@@ -1,5 +1,6 @@
-"""The web UI below `/ui`: files of the build, the page fallback, caching and the API's paths
-(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
+"""The web UI below `/ui`: files of the build, the page fallback, caching and the API's paths.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 from collections.abc import AsyncIterator
 from pathlib import Path

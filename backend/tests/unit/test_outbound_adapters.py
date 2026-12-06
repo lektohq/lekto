@@ -1,7 +1,9 @@
 """Every adapter class names its port among its bases (`class S3ObjectStore(ObjectStore)`), and
 `adapters/outbound/README.md` lists every port with its adapters as the classes declare them
 (.knowledge/decisions/2026-11-26-explicit-ports.md). The test imports the modules and lists what
-Python sees (`.knowledge/architecture/lekto-reasons-tests.md`)."""
+Python sees.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import importlib
 import inspect

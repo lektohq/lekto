@@ -1,5 +1,6 @@
-"""The Liquid renderer passes the contract; its locale shapes dates and amounts
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+"""The Liquid renderer passes the contract; its locale shapes dates and amounts.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import re
 import tracemalloc

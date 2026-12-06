@@ -1,5 +1,7 @@
 """The Authlib adapter against a simulated provider: the contract, and every check of the ID
-token. No network (`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+token. No network.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import time
 from typing import Any

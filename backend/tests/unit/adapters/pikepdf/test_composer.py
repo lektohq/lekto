@@ -1,7 +1,8 @@
 """pikepdf and Pillow put pages together: pass the contract, keep a PDF's pages as they are
 (turning adds to their rotation, also one they inherit), and make pages of images: a JPEG as it
-is with its EXIF orientation as rotation, any other without loss, sized by its resolution
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+is with its EXIF orientation as rotation, any other without loss, sized by its resolution.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import io
 from pathlib import Path

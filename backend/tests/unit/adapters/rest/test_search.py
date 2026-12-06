@@ -1,5 +1,6 @@
-"""Search over HTTP: who finds what, the parameters, the errors, the rebuild
-(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
+"""Search over HTTP: who finds what, the parameters, the errors, the rebuild.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 import json
 from dataclasses import replace

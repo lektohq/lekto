@@ -1,7 +1,9 @@
 """The shape of an OpenAPI document: what a client relies on, without the texts and examples that
-only explain (`.knowledge/architecture/lekto-reasons-tests.md`). `API_VERSION` rises with it
+only explain. `API_VERSION` rises with it
 (`test_api_version`), and a released API kept in `web/api-history` stays the current one while it
-is the same (`test_api_history`)."""
+is the same (`test_api_history`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import hashlib
 import json

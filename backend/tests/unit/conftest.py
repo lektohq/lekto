@@ -1,5 +1,6 @@
-"""Fixtures of every unit test: a clean environment and the logging as it was
-(`.knowledge/architecture/lekto-reasons-tests.md`)."""
+"""Fixtures of every unit test: a clean environment and the logging as it was.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import logging
 import os

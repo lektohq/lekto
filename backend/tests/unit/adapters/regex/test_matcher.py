@@ -1,5 +1,7 @@
 """The `regex` pattern matcher passes the contract; its patterns behave like Python's `re`
-(with which the domain checks them) (`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+(with which the domain checks them).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import re
 

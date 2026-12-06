@@ -1,5 +1,6 @@
-"""Removing the temporary files of an upload
-(`.knowledge/architecture/lekto-reasons-tests-rest.md`)."""
+"""Removing the temporary files of an upload.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 import asyncio
 import hashlib

@@ -1,5 +1,7 @@
 """Contract suites for identity: the repositories in the unit of work and the cryptography
-ports (`.knowledge/architecture/lekto-reasons-tests-contracts.md`)."""
+ports.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
 import asyncio
 import re

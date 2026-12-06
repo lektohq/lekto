@@ -1,7 +1,8 @@
 """What the IMAP session sends for a move and for the trash, against a stand-in for `imaplib`:
 MOVE where the server has it, else COPY and a deletion; one mail expunged alone with UIDPLUS, or
-left marked without it, never the folder's other marked mails
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+left marked without it, never the folder's other marked mails.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 from collections.abc import Sequence
 

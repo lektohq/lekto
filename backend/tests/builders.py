@@ -1,5 +1,6 @@
-"""Test data builders shared by unit tests and contract suites
-(`.knowledge/architecture/lekto-reasons-tests.md`)."""
+"""Test data builders shared by unit tests and contract suites.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import itertools
 import tempfile

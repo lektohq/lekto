@@ -1,5 +1,6 @@
-"""The SQL adapters on SQLite pass every contract suite and the SQL suites
-(`.knowledge/architecture/lekto-reasons-tests-adapters.md`)."""
+"""The SQL adapters on SQLite pass every contract suite and the SQL suites.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import asyncio
 from decimal import Decimal
