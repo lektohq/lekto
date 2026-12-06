@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
 	import Scissors from '@lucide/svelte/icons/scissors';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
@@ -6,8 +7,8 @@
 
 	// The gap between two pages of a stack (web/DESIGN.md, "Page cut"): a toggle "Nach Seite n
 	// trennen", 24 px wide (44 px on a phone). Set, a line in `primary` with the scissors; unset,
-	// the scissors faintly (nothing depends on hover), the line under the pointer. `target`: a page being moved would
-	// land here. The keyboard cuts with Enter on a page (the grid), so the gap is no tab stop.
+	// the scissors faintly, the line under the pointer. `target`: a page being moved would land
+	// here. The gap is no tab stop; the keyboard cuts with Enter on a page (the grid).
 	let {
 		after,
 		cut,

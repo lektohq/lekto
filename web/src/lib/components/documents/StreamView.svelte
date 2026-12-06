@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-lists.md`.
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import CalendarClock from '@lucide/svelte/icons/calendar-clock';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -37,7 +38,7 @@
 	import { cardVariants } from '#lib/components/ui/card/index.ts';
 	import Loading from '#lib/components/Loading.svelte';
 
-	// The documents of the filters in lanes (#145): a series with its relation target at the
+	// The documents of the filters in lanes: a series with its relation target at the
 	// start and its expected document at the end, branches off it, chains, and the rest. On the
 	// desktop the months run from left to right, opened at the newest end; on a phone each lane
 	// runs down, newest first. Lanes beyond the limit come folded and open on demand. `version`
@@ -105,8 +106,7 @@
 		});
 	});
 	// The lane names, then one column per month (a narrow one per gap). The grid is at least
-	// as wide as its columns, so that the sticky lane names stay while it scrolls; wider, the
-	// months share the room.
+	// as wide as its columns; wider, the months share the room.
 	const columns = $derived(
 		`13rem ${axis.map((column) => (column.kind === 'gap' ? '3rem' : 'minmax(7.5rem, 1fr)')).join(' ')}`
 	);

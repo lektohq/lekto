@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
 	import type { HTMLLabelAttributes } from 'svelte/elements';
 	import BeamTitle from '#lib/components/BeamTitle.svelte';
 	import PageImage from '#lib/components/pages/PageImage.svelte';
@@ -52,7 +53,7 @@
 	// A click on the tile reaches the box as a click of its own, without the keys held.
 	let shift = false;
 
-	// Spelled out, for Tailwind to find them.
+	// The class names in full.
 	const TURNED = { 0: '', 90: 'rotate-90', 180: 'rotate-180', 270: '-rotate-90' } as const;
 </script>
 
@@ -83,8 +84,8 @@
 			{tabindex}
 			class="absolute top-0 left-0"
 			onclick={(event) => {
-				// The grid decides what is chosen (a range with Shift), not the box itself. The
-				// browser puts a cancelled box back after the event, so it is set again then.
+				// The grid decides what is chosen (a range with Shift), not the box itself; the box
+				// is set again after the event.
 				event.preventDefault();
 				const box = event.currentTarget;
 				onchoose(event.shiftKey || shift);
