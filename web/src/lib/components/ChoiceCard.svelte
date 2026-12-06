@@ -1,5 +1,5 @@
 <script lang="ts" generics="T">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-fields.md`.
 	import type { Snippet } from 'svelte';
 	import { ChoiceBox } from '#lib/components/ui/choice/index.ts';
 	import { cn } from '#lib/utils.ts';

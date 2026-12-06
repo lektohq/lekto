@@ -49,7 +49,7 @@ describe('SearchSelect', () => {
 		const { trigger } = field();
 		await user.click(trigger);
 		const search = await screen.findByLabelText(m.assignment_search());
-		// The list stands in a popover that jsdom does not lay out: read from the document.
+		// The list stands in a popover: read from the document.
 		const list = document.querySelector('[role="listbox"]') as HTMLElement;
 		expect(list.getAttribute('aria-label')).toBe('Choose a contact');
 		expect(list.id).toBeTruthy();
@@ -77,7 +77,7 @@ describe('SearchSelect', () => {
 		expect(trigger.textContent).toContain('Nord Muster Versicherung');
 		await fireEvent.click(trigger);
 		await user.type(await screen.findByLabelText(m.assignment_search()), 'swm');
-		// The popover is placed by measuring, which jsdom does not: it counts as hidden.
+		// The popover counts as hidden here.
 		const options = await screen.findAllByRole('option', { hidden: true });
 		expect(options.map((option) => option.textContent?.trim())).toEqual(['Stadtwerke']);
 		await user.click(options[0]);

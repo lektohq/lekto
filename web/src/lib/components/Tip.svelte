@@ -1,8 +1,8 @@
 <script lang="ts" module>
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-fields.md`.
 	/** The trigger's props without what makes a control of it: a tab stop, `disabled` and the
-	 * `type` of a button. Every other stays, the one under a symbol too (a spread copies it,
-	 * `Object.entries` does not): it is the attachment by which the tooltip learns its element,
-	 * and without it the box opens but stands nowhere. */
+	 * `type` of a button. Every other stays, the one under a symbol too: the attachment by
+	 * which the tooltip learns its element. */
 	export function quiet(props: Record<string, unknown>): Record<string, unknown> {
 		const rest = { ...props };
 		for (const control of ['tabindex', 'disabled', 'type']) delete rest[control];
@@ -18,13 +18,12 @@
 	// The app's tooltip on an element that is no control of its own: a name, a count, a bar, a
 	// chip (web/DESIGN.md, "Help and tooltips": no tooltip of the browser, no
 	// native `title`). Render the element in `children` and spread the props it gets on it: they
-	// open the tooltip on hover. It stays out of the tab order, as a native title kept it; what
+	// open the tooltip on hover. It stays out of the tab order; what
 	// the tooltip says is also there for a screen reader or a phone in another way. `disabled`
 	// keeps it closed (`CutText`: the text is not cut off). Without `text` the element alone.
 	//
 	// The tooltip itself (its provider, root, trigger and box) comes with the first pointer, not
-	// with the element: a list shows hundreds of chips and names, and a tooltip for each took
-	// longer to build than the list. The element is one and the same throughout: it waits for
+	// with the element. The element is one and the same throughout: it waits for
 	// the pointer, then takes the trigger's props (`TipProps`), and the trigger learns of the
 	// pointer that brought it, so the tooltip opens on that very hover.
 	let {

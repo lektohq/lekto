@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-fields.md`.
 	import { untrack } from 'svelte';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import type { Period } from '#lib/fields.ts';

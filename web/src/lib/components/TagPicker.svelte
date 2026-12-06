@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-fields.md`.
 	import { FIELD_FRAME } from '#lib/components/ui/field-look.ts';
 	import { tick } from 'svelte';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -202,11 +203,8 @@
 						if (single && field?.contains(event.target as Node)) event.preventDefault();
 					}}
 					onCloseAutoFocus={(event) => {
-						// bits-ui also ends the focus scope while the popover stays open: it attaches the
-						// content anew once it has measured it. Its own way back then went to the opener
-						// for a moment and, afterwards, to the search that had the focus (gone when the
-						// popover closes). So the picker leads the focus back itself, once closed, and
-						// only where it would be lost with the popover (not taken by a click elsewhere).
+						// The picker leads the focus back itself, once closed, and only where it would be
+						// lost with the popover (not taken by a click elsewhere).
 						event.preventDefault();
 						void tick().then(() => {
 							if (open) return;

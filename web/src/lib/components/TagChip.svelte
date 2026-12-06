@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-fields.md`.
 	import { chipStyle, isHex } from '#lib/colors.ts';
 	import { cn } from '#lib/utils.ts';
 
@@ -55,7 +56,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	// A tag as a chip: its icon and own name in its colour, the path as tooltip and, where
-	// `interactive`, on a tap (a phone has no hover); a group outlined, a topic with an edge;
+	// `interactive`, on a tap; a group outlined, a topic with an edge;
 	// `onremove` adds a button that removes it; `onpick` makes the name a button that opens a
 	// choice (the one topic of a `TagPicker`). On a phone both take a finger's tap
 	// beyond their edges (44 pixels high; the button also to its right, never over the name).
