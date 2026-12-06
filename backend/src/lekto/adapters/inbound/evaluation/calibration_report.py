@@ -1,5 +1,6 @@
 """The Markdown report of `lekto calibrate`: numbers only, no names of contacts, types or
-documents (`.knowledge/plans/calibration.md`)."""
+documents (`.knowledge/plans/calibration.md`,
+`.knowledge/architecture/lekto-reasons-inbound.md`)."""
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
