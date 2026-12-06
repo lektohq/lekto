@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import Check from '@lucide/svelte/icons/check';
 	import Copy from '@lucide/svelte/icons/copy';
 	import type { Snippet } from 'svelte';
@@ -22,8 +23,7 @@
 		title: string;
 		description: string;
 		onclose: () => void;
-		/** Where the focus goes when the dialog closes. It opens after another dialog (the one
-		 * that made the secret), so nothing it could return to by itself is left. */
+		/** Where the focus goes when the dialog closes. */
 		returnTo?: HTMLElement | null;
 		extra?: Snippet;
 	} = $props();

@@ -32,8 +32,8 @@
 	let value = $state('');
 	let role = $state<FactRole>('contact');
 	let atContact = $state(false);
-	// Anew for another fact only: the facts reload with every event of the document, and what
-	// the person typed stays.
+	// Anew for another fact only; what the person typed stays when the facts reload (with
+	// every event of the document).
 	const key = $derived(`${fact.kind}:${fact.value}`);
 	$effect.pre(() => {
 		void key;

@@ -10,7 +10,7 @@ describe('what a Tip hands to its element', () => {
 	});
 
 	it('keeps the attachment under its symbol, by which the tooltip learns its element', () => {
-		// As bits-ui hands it over (`attachRef`); without it the box opens but stands nowhere.
+		// As bits-ui hands it over (`attachRef`).
 		const attachment = Symbol('attachment');
 		const props = { id: 'tip', tabindex: 0, [attachment]: () => {} };
 		expect(Object.getOwnPropertySymbols(quiet(props))).toEqual([attachment]);

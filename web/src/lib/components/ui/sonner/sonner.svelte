@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-ui.md`.
 	import { mode } from 'mode-watcher';
 	import { Toaster as Sonner, type ToasterProps as SonnerProps } from 'svelte-sonner';
 	import Loader2Icon from '@lucide/svelte/icons/loader-2';
@@ -12,7 +13,7 @@
 	let { ...restProps }: SonnerProps = $props();
 </script>
 
-<!-- The names of the region and of a toast's ✕ come from the messages: the library's are English. -->
+<!-- The names of the region and of a toast's ✕ come from the messages. -->
 <Sonner
 	containerAriaLabel={m.toast_region()}
 	closeButtonAriaLabel={m.toast_close()}

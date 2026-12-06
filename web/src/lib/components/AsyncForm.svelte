@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import { tick, type Snippet } from 'svelte';
 	import { describeError, FormIncomplete } from '#lib/errors.ts';
 
@@ -7,7 +8,7 @@
 	// throws. `children` get both, for the buttons and the error line. In a dialog the form is
 	// made anew each time the dialog opens, so nothing is left over from the last time. The
 	// dialog around it binds `busy`: while the action runs it does not close (web/DESIGN.md,
-	// "Footers"), since the request goes on and takes effect all the same.
+	// "Footers").
 	let {
 		action,
 		ondone,

@@ -1,7 +1,9 @@
 /**
- * Dialogs, menus and lists close as bits-ui closes them: it leaves them on the page until their
- * exit animations end, and since 2.20 it looks for those a frame later even where the browser
- * has none (jsdom). A test that goes on right after closing one waits until it left.
+ * Dialogs, menus and lists close as bits-ui closes them: they stay on the page until their exit
+ * animations end, at least a frame. A test that goes on right after closing one waits until it
+ * left.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
  */
 import { screen, waitFor, type ByRoleMatcher } from '@testing-library/svelte';
 import { expect } from 'vitest';

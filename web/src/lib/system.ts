@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
 import { formatDate } from '#lib/i18n.ts';
 
 /** The tabs of the page "System"; the first is shown without `?tab=` and for an unknown one.
@@ -21,8 +22,7 @@ export function systemTab(params: Pick<URLSearchParams, 'get'>, admin: boolean):
 
 /**
  * The label of a month on the history (`start`: its first day as ISO date): the short month name,
- * with the year when the history spans more than one (`withYear`): the charts tell months apart
- * by their label, and "Oct" alone names two in twenty months.
+ * with the year when the history spans more than one (`withYear`).
  */
 export function monthLabel(start: string, withYear: boolean): string {
 	return formatDate(start, withYear ? { month: 'short', year: '2-digit' } : { month: 'short' });

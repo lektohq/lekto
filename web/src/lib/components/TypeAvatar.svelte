@@ -4,7 +4,7 @@
 	import { cn } from '#lib/utils.ts';
 
 	// A document type at the start of its row: its icon round on the ground of a contact's
-	// initials, so that the row of a type looks as a contact's; without an
+	// initials: the row of a type looks as a contact's; without an
 	// icon the shapes every type has, muted. Decorative: the type's name is next to it.
 	let { icon, class: className }: { icon: string | null | undefined; class?: string } = $props();
 </script>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-fields.md`.
 	import { BAR_ACTION } from '#lib/components/PhoneEditorBar.svelte';
 	import type { Snippet } from 'svelte';
 	import X from '@lucide/svelte/icons/x';
@@ -43,8 +44,8 @@
 	let search = $state<HTMLInputElement | null>(null);
 </script>
 
-<!-- However it closes, the next time it opens with an empty search: bits-ui reports only its own
-     closes (Escape, outside), "Fertig" clears it itself. -->
+<!-- However it closes, the next time it opens with an empty search; "Fertig" clears it
+     itself. -->
 {#snippet done()}
 	{#if single}
 		<IconButton

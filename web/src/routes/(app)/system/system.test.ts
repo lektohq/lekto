@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { render } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
@@ -19,12 +20,11 @@ vi.mock('#lib/components/system/ClassifierTab.svelte', () => stub('classifier'))
 vi.mock('#lib/components/system/JobsTab.svelte', () => stub('jobs'));
 vi.mock('#lib/components/system/SearchTab.svelte', () => stub('search'));
 vi.mock('#lib/components/system/IntakeTab.svelte', () => stub('intake'));
-// It asks the API for the version; not this test's matter.
+// The update notice, which asks the API for the version, stands in by a stub.
 vi.mock('#lib/components/system/UpdateNotice.svelte', () => import('#lib/testing/Stub.svelte'));
 
 describe('the page "System"', () => {
-	// The page opens on the jobs; the charts of automation and classifier (LayerChart, d3: some
-	// 300 KB) came with it all the same (WP-06).
+	// The page opens on the jobs.
 	it('loads the code of the tabs with charts when they are shown', async () => {
 		signIn('admin');
 		goTo('/ui/system');

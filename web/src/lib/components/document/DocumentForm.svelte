@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import FileText from '@lucide/svelte/icons/file-text';
@@ -156,8 +157,8 @@
 	let preview = $state<Preview | null>(null);
 	let patch = $state<Patch>({});
 	let fieldErrors = $state<Record<string, string>>({});
-	// Period fields whose text cannot be read (by field id): their value is not what they show,
-	// so the form does not save or confirm while there is one (`PeriodInput`).
+	// Period fields whose text cannot be read (by field id); the form does not save or confirm
+	// while there is one (`PeriodInput`).
 	let unreadable = $state<Record<string, boolean>>({});
 	const blocked = $derived(Object.values(unreadable).some(Boolean));
 	let formError = $state<string | null>(null);
@@ -246,8 +247,7 @@
 	}
 
 	// The form starts from the stored state (and, for open fields, the model's suggestions),
-	// and again after the document changed, unless the user has changed something meanwhile:
-	// an event must not wipe their input.
+	// and again after the document changed, unless the user has changed something meanwhile.
 	function fromDocument() {
 		title = document.title;
 		date = document.document_date ?? '';
@@ -286,7 +286,7 @@
 	const enabledTopics = $derived(
 		lookup.contacts.find((entry) => entry.id === contact)?.topic_ids ?? []
 	);
-	// The tags above those set: not offered, the tag set says more.
+	// The tags above those set: not offered.
 	const tagsAbove = $derived(above(lookup.tags, tags));
 	const topicChoices = $derived(
 		ofScope(lookup.tags, 'topic').filter(
@@ -295,7 +295,7 @@
 	);
 	const enablesTopic = $derived(topic !== '' && contact !== '' && !enabledTopics.includes(topic));
 	// Only a contact with topics has the field: it appears when such a
-	// contact is chosen. A topic the document has stays in view, to be seen and removed.
+	// contact is chosen. A topic the document has stays in view.
 	const showsTopic = $derived(enabledTopics.length > 0 || topic !== '');
 	const topicCheck = $derived(evidence.get('topic')?.check);
 	// Lekto suggests a topic it did not set (a topic never waits): a card with the candidates.
@@ -446,8 +446,8 @@
 			const id = fieldId(check.field);
 			if (id !== null) {
 				const field = lookup.fields.find((entry) => entry.id === id);
-				// Extracted again for the new type: a suggestion must not count as the owner's.
-				// A field set by hand is never extracted: what the owner entered stays.
+				// Extracted again for the new type: not sent. A field set by hand is never
+				// extracted: what the owner entered is sent.
 				if (typeChanged && field?.assignment !== 'manual') delete fields[id];
 				else if (field) fields[id] = toApi(field.data_type, values[id]);
 			} else if (check.field === 'contact') changes.contact_id = contact || null;
@@ -472,12 +472,12 @@
 	}
 
 	const dirty = $derived(Object.keys(buildPatch()).length > 0);
-	// What the person changed since the form started: the suggestions it starts with in the
-	// inbox differ from the stored document, but leaving loses nothing of theirs.
+	// What the person changed since the form started, not what differs from the stored
+	// document.
 	const edited = $derived(
 		baseline !== null && baseline.id === document.id && snapshot() !== baseline.form
 	);
-	// Confirmed: what follows (a reload, the next document) is no loss to ask about.
+	// Confirmed: what follows (a reload, the next document) asks nothing.
 	let settled = $state(false);
 
 	function readProblem(error: unknown): void {
@@ -721,7 +721,7 @@
 					{#if failedNode.reason}
 						<p>{reasonsText(failedNode.reasons, failedNode.reason, labelled(lookup))}</p>
 					{/if}
-					<!-- Repeating a node that left fields to decide fails again: those are decided. -->
+					<!-- Repeated only where the node left no fields to decide; those are decided. -->
 					{#if editable && failedNode.fields.length === 0}
 						<Button type="button" variant="outline" {busy} onclick={retry}>
 							<RotateCcw aria-hidden="true" />

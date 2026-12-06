@@ -31,8 +31,7 @@ describe('TagPickerList', () => {
 	});
 
 	it('tells nothing for the change of the topic chosen already', async () => {
-		// A browser runs the microtasks of a click before its radio's change: the click told the
-		// topic and the caller chose it before the change arrives.
+		// The click told the topic and the caller chose it before the change arrives.
 		const onchange = vi.fn();
 		render(TagPickerList, {
 			title: 'Themen',

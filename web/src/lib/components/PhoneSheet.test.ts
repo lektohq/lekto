@@ -36,8 +36,6 @@ afterEach(() => vi.useRealTimers());
 
 describe('PhoneSheet', () => {
 	it('stands 85 % high whatever it shows', () => {
-		// The sheet's own `data-[side=bottom]:h-auto` beat a plain `h-[85dvh]`: the filters'
-		// sheet shrank and grew with every letter of their search.
 		const { dialog } = sheet();
 		const classes = dialog.className.split(' ');
 		expect(classes).toContain('data-[side=bottom]:h-[85dvh]');
@@ -52,8 +50,6 @@ describe('PhoneSheet', () => {
 	});
 
 	it('takes the focus itself when it opens: no field, and not left behind it (WZ-02)', async () => {
-		// The focus stayed on the button behind the modal sheet: Tab went over covered buttons
-		// of the page first, and a screen reader did not start in the dialog.
 		const field = createRawSnippet(() => ({ render: () => '<input aria-label="Suche" />' }));
 		const opener = document.createElement('button');
 		document.body.append(opener);
@@ -61,7 +57,7 @@ describe('PhoneSheet', () => {
 		render(PhoneSheet, { open: true, title: 'Kontakt wählen', close, children: field });
 		const dialog = screen.getByRole('dialog', { name: 'Kontakt wählen' });
 		await waitFor(() => expect(document.activeElement).toBe(dialog));
-		// Not the field: the keyboard of a phone waits for a tap.
+		// Not the field.
 		expect(document.activeElement).not.toBe(screen.getByLabelText('Suche'));
 		expect(dialog.getAttribute('tabindex')).toBe('-1');
 		opener.remove();
@@ -70,7 +66,7 @@ describe('PhoneSheet', () => {
 	it('closes when its head is pulled down far enough', async () => {
 		const { onOpenChange, dialog, head } = sheet();
 		pull(head, 160);
-		// It slides out on its own; the closing animation would carry it back up.
+		// It slides out on its own; the closing animation is off.
 		await waitFor(() => expect(dialog.getAttribute('style')).toContain('animation: none'));
 		await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

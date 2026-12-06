@@ -11,8 +11,8 @@
 
 	// The steps of a run on a narrower screen: the phases one
 	// below the other on a line that tells how the run went (green, yellow where something is
-	// uncertain, red where something failed, dashed from what still waits on), the steps as the
-	// cards of the log before, the four signals two by two. A card opens its details below it.
+	// uncertain, red where something failed, dashed from what still waits on), the steps as
+	// cards, the four signals two by two. A card opens its details below it.
 	let {
 		groups,
 		run,

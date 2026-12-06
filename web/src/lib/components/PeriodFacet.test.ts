@@ -190,8 +190,8 @@ describe('the bar "Früher" before a long gap (WF-04)', () => {
 			phone.override(onPhone);
 			const view = facet(ARCHIVE);
 			const word = screen.getByText(m.facet_earlier_mark());
-			// The first year of the axis follows the word in its row, so that a word wider than
-			// its bar and the gap after it moves the year on instead of standing over it.
+			// The first year of the axis follows the word in its row: a word wider than its bar
+			// and the gap after it moves the year on.
 			expect(word.nextElementSibling?.textContent).toBe(String(now - 19));
 			expect(word.getAttribute('style')).toContain('min-width');
 			view.unmount();
@@ -328,7 +328,7 @@ describe('the handles of a phone (WF-03)', () => {
 		period: null | 'last_year';
 	}) {
 		phone.override(true);
-		// jsdom captures no pointer and measures nothing.
+		// Pointer capture and the size of the bars by hand.
 		Object.defineProperty(Element.prototype, 'setPointerCapture', {
 			configurable: true,
 			value: () => {}

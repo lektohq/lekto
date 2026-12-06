@@ -56,7 +56,7 @@ describe('DocumentText', () => {
 			'Gesamtbrutto (EBeschV)      6.767,00\nSteuer-Brutto, EZ           3.544,50'
 		);
 		expect(within(second).getByText('Seite zwei')).toBeTruthy();
-		// The text alone: no switch to its structure any more.
+		// The text alone: no switch to its structure.
 		expect(screen.queryByRole('group')).toBeNull();
 	});
 
@@ -70,7 +70,7 @@ describe('DocumentText', () => {
 
 	it('marks what it is given, and scrolls there when asked', async () => {
 		const scrolled = vi.fn();
-		// jsdom has none: given for this test, gone after it however it ends.
+		// Given for this test, gone after it however it ends.
 		Element.prototype.scrollIntoView = scrolled;
 		onTestFinished(() => {
 			delete (Element.prototype as Partial<Element>).scrollIntoView;

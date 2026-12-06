@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import '../app.css';
 	import { ModeWatcher, mode } from 'mode-watcher';
 	import { onMount } from 'svelte';
@@ -8,7 +9,7 @@
 	import { Toaster } from '#lib/components/ui/sonner/index.ts';
 	import { BASE } from '#lib/base.ts';
 	import { getLocale } from '#lib/i18n.ts';
-	// Heard from the start: the browser's offer to install may come before a page asks for it.
+	// Listens from the start for the browser's offer to install.
 	import '#lib/install.svelte.ts';
 	import { setThemeColor } from '#lib/theme-color.ts';
 
@@ -29,15 +30,14 @@
 	});
 </script>
 
-<!-- No transition-blocking <style> element: the CSP allows no inline style elements. -->
+<!-- No transition-blocking <style> element. -->
 <ModeWatcher disableHeadScriptInjection disableTransitions={false} />
 {@render children()}
-<!-- After the page: not the first stop of Tab. -->
-<!-- At the top in the middle, just below the header (its 64 px and its line), where no action
-     stands: footers, a selection bar and sheets keep theirs at the right and at the bottom
-     (web/DESIGN.md, "Alerts"). Beside the notch and above the home indicator of the installed
-     app ("App"): the library takes `mobileOffset` up to 600 px of width only, a phone held
-     sideways is wider and takes `offset`. -->
+<!-- After the page: Tab reaches the page first. -->
+<!-- At the top in the middle, just below the header (its 64 px and its line; web/DESIGN.md,
+     "Alerts"). Beside the notch and above the home indicator of the installed app ("App"): the
+     library takes `mobileOffset` up to 600 px of width only, `offset` wider (a phone held
+     sideways). -->
 <Toaster
 	position="top-center"
 	richColors={false}

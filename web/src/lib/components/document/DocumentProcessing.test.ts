@@ -151,7 +151,7 @@ const exchange = {
 };
 
 /** The log of doc-1, the exchanges with a model of every node (none where not given) and its
- * files; how it was read comes with the page, never asked for here (WA-K02). */
+ * files; how it was read comes with the page, never asked for here. */
 function serve(log: unknown[], exchanges: Record<string, unknown[]> = {}) {
 	const nodes = Object.keys(NODE_LABELS);
 	fetchMock = fakeApi({
@@ -234,7 +234,7 @@ describe('DocumentProcessing', () => {
 		).toBeTruthy();
 		const judge = card(container, 'judge');
 		expect(judge.getAttribute('aria-expanded')).toBe('true');
-		// A card without a finding is one line: still a finger tall on a phone (WA-05).
+		// A card without a finding is one line: still a finger tall on a phone.
 		expect(judge.className.split(' ')).toContain('max-sm:min-h-11');
 		const panel = container.querySelector('#step-details') as HTMLElement;
 		expect(await within(panel).findByText('contact: the name is only similar')).toBeTruthy();
@@ -328,8 +328,8 @@ describe('DocumentProcessing', () => {
 				name: (name) => name.startsWith(`${m.node_signal_llm()}: ${m.matrix_suggests()} – `)
 			})
 		).toBeTruthy();
-		// The neighbours name MUSTERVEREIN without a proof in the text: another value, not against it
-		// (the 0.5.0 contact rule).
+		// The neighbours name MUSTERVEREIN without a proof in the text: another value, not against
+		// it.
 		expect(
 			within(matrix).getByRole('button', {
 				name: (name) => name.startsWith(`${m.node_signal_neighbours()}: ${m.matrix_other()} – `)
@@ -461,7 +461,7 @@ describe('DocumentProcessing', () => {
 		const clocks = () => ticking.mock.calls.filter(([, delay]) => delay === 1000).length;
 		const finished = show();
 		await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-		expect(clocks()).toBe(0); // nothing runs: no clock (WA-K01)
+		expect(clocks()).toBe(0); // nothing runs: no clock
 		finished.unmount();
 		show({
 			document: documentAt(1, 'processing', [state('receive', 'ok'), state('ocr', null, 'running')])

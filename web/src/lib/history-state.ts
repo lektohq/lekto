@@ -1,9 +1,9 @@
 /**
  * What a page opens over itself (the Beam, a dialog) lives in its history entry
- * (`page.state`), so that the back button closes it, a reload brings it back (`persistState`)
- * and the way back from a jump returns to it open (web/DESIGN.md, "No plain data in
- * addresses"). Opening pushes an entry, a change replaces it, closing goes back to the entry
- * before it, or, where this page did not push it (a reload restored it), replaces it.
+ * (`page.state`): the back button closes it, a reload brings it back (`persistState`) and the
+ * way back from a jump returns to it open (web/DESIGN.md, "No plain data in addresses").
+ * Opening pushes an entry, a change replaces it, closing goes back to the entry before it, or,
+ * where this page did not push it (a reload restored it), replaces it.
  */
 import { goto } from '$app/navigation';
 import { page } from '$app/state';

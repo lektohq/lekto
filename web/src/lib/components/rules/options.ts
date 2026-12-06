@@ -14,7 +14,7 @@ export function namedOptions(list: readonly { id: string; name: string }[]): Opt
 /**
  * The options of a choice: "Choose…" first, then `options`, and after them the current
  * `value` when it is none of them (deleted since, or not the caller's to pick), labelled
- * `unknown`, so that it is kept and shown rather than silently replaced.
+ * `unknown`: it is kept and shown, not replaced.
  */
 export function withChoice(
 	options: readonly Option[],

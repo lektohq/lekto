@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-rules.md`.
 	import InfoTip from '#lib/components/InfoTip.svelte';
 	import RuleRow from '#lib/components/rules/RuleRow.svelte';
 	import X from '@lucide/svelte/icons/x';
@@ -70,8 +71,8 @@
 	} = $props();
 
 	const field = $derived(lookup.fields.find((entry) => entry.id === condition.fieldId) ?? null);
-	// A person's numbers (by kind or role) only for admins, as only they find documents by
-	// them; a kind saved otherwise (over the API) is shown all the same.
+	// A person's numbers (by kind or role) only for admins; a kind saved otherwise (over the
+	// API) is shown all the same.
 	const factKindOptions = $derived(
 		[
 			...new Set<string>([

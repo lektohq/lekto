@@ -1,5 +1,7 @@
 /**
  * Values written as chips (a contact's other spellings): what typing or pasting adds.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import { nameKey } from '#lib/name-key.ts';
 
@@ -11,7 +13,7 @@ export interface ChipLimits {
 
 /** `values` with the lines of `text` after them: trimmed, empty lines and values there already
  * (the same name, `nameKey`) left out. A line longer than `maxlength`, or beyond `max` values,
- * is not added but comes back in `left` (joined by spaces), so nothing pasted is lost unseen. */
+ * is not added but comes back in `left` (joined by spaces). */
 export function addChips(
 	values: readonly string[],
 	text: string,

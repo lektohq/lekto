@@ -1,5 +1,7 @@
 // The webhook pages against a real API: a webhook is created on its own page (the secret shown
 // once), opened, tested from its page, changed on its edit page and deleted from the list.
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { watch } from './watch.ts';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -84,8 +86,8 @@ test('a webhook is created, tested, changed and deleted', async ({ page }) => {
 	await expect(page.getByText('No deliveries yet.')).toBeVisible();
 	await page.getByRole('button', { name: 'Send test' }).click();
 	await expect(page.getByText(/^Test failed/)).toBeVisible();
-	// A test is sent once: its row says what came of it, the next row why. The webhook takes
-	// every event, so what else happens in the instance meanwhile has rows of its own here.
+	// A test is sent once: its row says what came of it, the next row why. The rows of other events
+	// are not counted.
 	const sent = page
 		.getByRole('row')
 		.filter({ has: page.getByRole('cell', { name: 'Test', exact: true }) });

@@ -4,7 +4,7 @@
 
 	// A dot beside a label that something there needs a look (web/DESIGN.md, "Tabs and switches":
 	// counts and dots sit beside the label): 8 px, red for an error, yellow for something to
-	// check, with its words for a screen reader, since state is never colour alone.
+	// check, with its words for a screen reader.
 	let {
 		tone = 'red',
 		label,

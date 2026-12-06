@@ -3,8 +3,9 @@
  * whether the meaning of the query is still being made and when it is ready
  * (`search.meaning_ready`), and whether the answer takes long. A search that went by words
  * while its meaning is still being made stays by words for the same query (more pages, a
- * refresh after events) until the person asks for the meaning: the list does not change under
- * their hands.
+ * refresh after events) until the person asks for the meaning.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import type { Reason } from '#lib/reasons.ts';
 
@@ -47,7 +48,7 @@ export class SearchNote {
 	answered(query: string, answer: SearchAnswer): void {
 		if (this.#pinned === query) return; // by words as asked: the hint stays as it was
 		clearTimeout(this.#pendingTimer);
-		// Without embeddings there is no meaning to speak of.
+		// No hint without embeddings either.
 		if (
 			answer.mode !== 'words' ||
 			!answer.reason ||

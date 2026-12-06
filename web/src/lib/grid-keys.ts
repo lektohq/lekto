@@ -1,7 +1,9 @@
 /**
  * Moving the focus with the keyboard in a grid of tiles that wraps into rows (the icon picker):
- * one tab stop for the whole grid (roving tabindex), the arrows, Home and End move it. Where the
- * rows break follows from the layout, so the boxes of the tiles decide.
+ * one tab stop for the whole grid (roving tabindex), the arrows, Home and End move it. The boxes
+ * of the tiles decide where the rows break.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
 
 /** A tile's box, as `getBoundingClientRect` gives it. */

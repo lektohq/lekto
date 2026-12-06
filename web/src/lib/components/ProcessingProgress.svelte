@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/web-ui.md`.
 	import { formatNumber } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { NODE_LABELS } from '#lib/node-labels.ts';
@@ -6,9 +7,8 @@
 	import { cn } from '#lib/utils.ts';
 
 	// How far the processing of a document is: a segment per node of the graph, in its order,
-	// done (by outcome), running (pulsing), waiting or skipped. Nodes run side by side, so the
-	// segments say what happens; a percentage would pretend a precision there is none. With
-	// `href`, the bar leads to the log.
+	// done (by outcome), running (pulsing), waiting or skipped; no percentage. With `href`, the
+	// bar leads to the log.
 	let {
 		processing,
 		href = null,

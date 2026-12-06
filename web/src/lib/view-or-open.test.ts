@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DOUBLE_MS, LONG_MS, viewOrOpen } from './view-or-open.ts';
 
@@ -6,8 +7,8 @@ let detach: () => void;
 const view = vi.fn();
 const open = vi.fn();
 
-/** A click on the link; whether the app kept it. One the app leaves to the link would make
- * jsdom navigate ("Not implemented"): above the link it is noted and then stopped (WT3-K01). */
+/** A click on the link; whether the app kept it. One the app leaves to the link is noted above
+ * the link and then stopped. */
 function click(detail: number, init: MouseEventInit = {}): { defaultPrevented: boolean } {
 	const event = new MouseEvent('click', { bubbles: true, cancelable: true, detail, ...init });
 	let kept = false;

@@ -1,6 +1,7 @@
 /**
- * Whether the window's main pointer is a finger (`pointer: coarse`): there a field that takes the
- * focus brings up the keyboard of the screen, which covers what a tap just changed.
+ * Whether the window's main pointer is a finger (`pointer: coarse`).
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
 import { ScreenQuery } from '#lib/screen-query.svelte.ts';
 

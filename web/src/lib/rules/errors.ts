@@ -4,6 +4,8 @@
  * in between), the missing id in a 404 (`tag <id> not found`) and the space in a 403. A 422
  * that names no place gives its reason with a code (an invalid pattern, a tag of the wrong
  * kind): it stands in the user's language, an invalid pattern at the conditions that hold it.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-rules.md`.
  */
 import { ApiError } from '#lib/api/problem.ts';
 import { describeError } from '#lib/errors.ts';
@@ -21,15 +23,15 @@ export interface SaveErrors {
 /**
  * What the editor of a kind of rule (a document's, a mail's) tells the errors of a save about
  * its form: where the API's places lie in it. One way for every rule (web/DESIGN.md, "Mail
- * rules"), so that a refused save reads the same in both editors.
+ * rules").
  */
 export interface Places {
 	/** The first parts of the places the API names for this kind of rule. */
 	heads: readonly string[];
 	/** The key of the block at a place, or null. */
 	keyAt(path: string): string | null;
-	/** Whether the schema parts on a place are the kinds of the blocks there (request
-	 * validation reports one error for every kind it tried); without it every place fits. */
+	/** Whether the schema parts on a place are the kinds of the blocks there; without it every
+	 * place fits. */
 	fits?(path: string): boolean;
 	/** The keys of the conditions that match by `pattern`. */
 	matching?(pattern: string): string[];
@@ -163,9 +165,8 @@ function unplacedReason(
 	if (blocks.length === 0) result.general = message;
 }
 
-/** Each error at its block, the rest together. Request validation tries every kind of a
- * condition or group: the kinds that are not the block's are dropped, unless nothing else is
- * left. */
+/** Each error at its block, the rest together. The errors about a kind of condition or group
+ * that is not the block's are dropped, unless nothing else is left. */
 function byPlace(errors: DetailPart[], places: Places, result: SaveErrors): void {
 	const fitting = errors.filter(
 		(error) => error.path === null || (places.fits?.(error.path) ?? true)
@@ -186,7 +187,7 @@ export function partsOf(path: string): string[] {
 }
 
 /** Whether the schema parts on `path` (`AllGroup[ConditionSchema]`, `ConditionSchema`) are the
- * kinds of the blocks there; request validation reports one error for every kind it tried. */
+ * kinds of the blocks there. */
 function fits(path: string, model: RuleModel): boolean {
 	const [head, ...rest] = partsOf(path);
 	if (head !== 'conditions') return true;

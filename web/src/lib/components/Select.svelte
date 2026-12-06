@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-fields.md`.
 	export interface Option {
 		value: string;
 		label: string;
@@ -15,8 +16,8 @@
 	import { FIELD as FIELD_LOOK, FIELD_HEIGHT } from '#lib/components/ui/field-look.ts';
 
 	// A choice from a short, fixed list, styled like the inputs. On a phone the system's own
-	// picker (the most comfortable with a thumb); wider, a list in the look of
-	// the other pickers, by keyboard too (arrows, typing the first letters, Enter).
+	// picker; wider, a list in the look of the other pickers, by keyboard too (arrows, typing
+	// the first letters, Enter).
 	//
 	// The field shows `value`, never a choice of its own: a caller that saves a choice at once
 	// (`bind:value` with a getter and a setter) may refuse it, and the field then stands at
@@ -47,7 +48,7 @@
 
 	const FIELD = cn(FIELD_LOOK, FIELD_HEIGHT);
 	// The field controls its list, and the list carries the field's name: given here, or the
-	// field itself where a visible label names it (WCAG 4.1.2). bits-ui sets neither.
+	// field itself where a visible label names it (WCAG 4.1.2).
 	const uid = $props.id();
 	const fieldId = $derived(id ?? `${uid}-field`);
 	const listId = `${uid}-list`;

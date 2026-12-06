@@ -1,4 +1,6 @@
 // Reasons with codes in the user's language; the API's English where a code is unknown here.
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { afterEach, describe, expect, it } from 'vitest';
 import openapi from '../../openapi.json';
 import de from '../../messages/de.json';
@@ -33,8 +35,7 @@ describe('the actions of the API', () => {
 
 describe('the things of the API', () => {
 	it('each have a word, and no word is left without its thing (WH-03)', () => {
-		// The nouns a reason names come from the core; one without a word here would stand in
-		// English in a German sentence.
+		// The nouns a reason names come from the core; each has a word here.
 		const things = (openapi as unknown as { 'x-things': string[] })['x-things'];
 		expect(Object.keys(THINGS).sort()).toEqual([...things].sort());
 	});
@@ -83,7 +84,7 @@ describe('a reason in the user language', () => {
 		expect(reasonText(reason('rules_disagree', { values }))).toBe(
 			'Regeln setzen verschiedene Werte („Bezahlt“: Ja, „Offen“: „offen“)'
 		);
-		// A value the API sends with its type is written as the language writes it (WH-07).
+		// A value the API sends with its type is written as the language writes it.
 		const typed = (type: string, value: unknown, text: string) => ({ type, value, text });
 		const other = (value: unknown) => reasonText(reason('model_value_other', { value }));
 		expect(other(typed('date', '2026-03-31', '2026-03-31'))).toBe(
@@ -184,7 +185,7 @@ describe('a reason in the user language', () => {
 		expect(reasonText(reason('name_too_long', { what: 'title', max: 300 }))).toBe(
 			'Der Titel darf höchstens 300 Zeichen haben.'
 		);
-		// The nouns of the pages and cards that name what is gone (WF-04, WH-03).
+		// The nouns of the pages and cards that name what is gone.
 		expect(reasonText(reason('not_found', { kind: 'mailbox', id: 'x3' }))).toBe(
 			'Postfach x3 wurde nicht gefunden.'
 		);

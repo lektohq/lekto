@@ -1,6 +1,8 @@
 /**
  * One line per step of the processing view: what the step found, read from its entry in the
- * log, so the list of steps tells the run at a glance; the step's details tell the rest.
+ * log; the step's details tell the rest.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import type { components } from '#lib/api/schema.ts';
 import { describeValue, fieldLabel } from '#lib/describe.ts';
@@ -292,7 +294,7 @@ function read(output: Json): string {
 	return m.summary_fields_partly({ read: formatNumber(found), count: formatNumber(checks.length) });
 }
 
-/** How many relations the step set and suggested (#145). */
+/** How many relations the step set and suggested. */
 function related(output: Json): string {
 	const found = list(output.relations).map(object);
 	if (found.length === 0) return m.summary_relations_none();

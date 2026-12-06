@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import type { Snippet } from 'svelte';
 
 	/** A row: a label and its text, or a label and a snippet with what it shows (chips, before
@@ -16,7 +17,7 @@
 </script>
 
 <dl class={cn('grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm', className)}>
-	<!-- By place: two rows may carry one label (a field named like a built-in one). -->
+	<!-- Keyed by place. -->
 	{#each rows as row, index (index)}
 		<dt class="text-muted-foreground">{row[0]}</dt>
 		<dd class="break-words">

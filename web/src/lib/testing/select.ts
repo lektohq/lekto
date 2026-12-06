@@ -2,6 +2,8 @@
  * Choosing from a `Select` in tests, whichever form it has: the native select of a phone, or
  * the list of a wider screen; and from a searchable choice (`SearchSelect`). The triggers of
  * the lists carry their value as `data-value`, their options it as `data-value` too.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
  */
 import { fireEvent, screen, within } from '@testing-library/svelte';
 import type { UserEvent } from '@testing-library/user-event';
@@ -26,7 +28,7 @@ type User = Pick<UserEvent, 'click' | 'selectOptions'>;
 async function open(field: HTMLElement): Promise<HTMLElement> {
 	await fireEvent.pointerDown(field, { button: 0, pointerType: 'mouse' });
 	if (!screen.queryByRole('listbox', { hidden: true })) await fireEvent.click(field);
-	// A popover is placed by measuring, which jsdom does not: it may count as hidden.
+	// Also while it counts as hidden.
 	return screen.findByRole('listbox', { hidden: true });
 }
 

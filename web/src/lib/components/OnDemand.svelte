@@ -1,12 +1,12 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import { onMount, type Component } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { m } from '#lib/paraglide/messages.js';
 
-	// A part every page may open but few do (the Beam, the dialogs of the master data): its
-	// code is loaded when it is first wanted, not with every page before its first picture.
-	// Once the page stands and the browser is idle it is loaded ahead, so that the first
-	// opening does not wait. A tab from before an update no longer finds the file of a part it
+	// A part every page may open (the Beam, the dialogs of the master data): its code is loaded
+	// when it is first wanted, not with every page before its first picture. Once the page
+	// stands and the browser is idle it is loaded ahead. A tab from before an update no longer finds the file of a part it
 	// never loaded: it says so, and a reload brings the new app.
 	let {
 		load,

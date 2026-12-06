@@ -1,9 +1,10 @@
 /**
  * The icons offered first (`CURATED_NAMES`), each its own file loaded when it is shown, in a map
  * of their own: chips and type icons draw them without the map of every Lucide icon
- * (`lucide.ts`, about 50 KB gzip), which loads only with the icon picker or for an icon beyond
- * these (`load.ts`). Vite takes the list as written, so it repeats `curated.ts`; a test keeps
- * both the same.
+ * (`lucide.ts`), which loads only with the icon picker or for an icon beyond these (`load.ts`).
+ * The list repeats `curated.ts`; a test keeps both the same.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-masterdata.md`.
  */
 import type { Component } from 'svelte';
 

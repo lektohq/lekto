@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import FileText from '@lucide/svelte/icons/file-text';
 	import { BASE } from '#lib/base.ts';
 	import { buttonVariants } from '#lib/components/ui/button/index.ts';
@@ -14,11 +15,10 @@
 	import { describeError } from '#lib/errors.ts';
 	import { type OpenCounts, openCounts } from '#lib/open-identifiers.ts';
 
-	// The overview, the start page under the logo: what waits for someone, each
-	// with the way there. The inbox, the suggested identifiers (admins: they keep the master
-	// data), the jobs, and below what is expected. The
-	// way to the documents stands in the head; the tiles two to a row below `lg`, also on a
-	// phone, and an odd last one takes the whole row.
+	// The overview, the start page under the logo: what waits for someone, each with the way
+	// there. The inbox, the suggested identifiers (admins only), the jobs, and below what is
+	// expected. The way to the documents stands in the head; the tiles two to a row below `lg`,
+	// also on a phone, and an odd last one takes the whole row.
 	let counts = $state<OpenCounts | null>(null);
 	let problem = $state<string | null>(null);
 

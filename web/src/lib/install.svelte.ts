@@ -2,6 +2,8 @@
  * Installing the app from within it (web/DESIGN.md, "App"). Chrome and Edge offer it through
  * `beforeinstallprompt`, which this keeps for a button of Lekto's own; Safari has no such event
  * (there it is the share menu's "Zum Home-Bildschirm").
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
  */
 
 interface InstallPromptEvent extends Event {
@@ -12,7 +14,7 @@ interface InstallPromptEvent extends Event {
 class Install {
 	#prompt = $state<InstallPromptEvent | null>(null);
 
-	// The browser's offer may come before the app is drawn: heard from the start.
+	// The browser's offer is heard from the start, before the app is drawn.
 	constructor() {
 		if (typeof window === 'undefined') return;
 		window.addEventListener('beforeinstallprompt', (event) => {
@@ -45,8 +47,8 @@ export function isAndroid(): boolean {
 
 export type AppleDevice = 'iPhone' | 'iPad' | 'Mac';
 
-/** iPhone, iPad or Mac: the share sheet takes a shortcut there (web/DESIGN.md, "App"). An iPad
- * names itself a Mac; its touch screen tells it apart. */
+/** iPhone, iPad or Mac: the share sheet takes a shortcut there (web/DESIGN.md, "App"). A
+ * "Macintosh" with a touch screen is an iPad. */
 export function appleDevice(): AppleDevice | null {
 	const agent = navigator.userAgent;
 	if (/iPhone|iPod/.test(agent)) return 'iPhone';

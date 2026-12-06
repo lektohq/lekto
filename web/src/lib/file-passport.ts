@@ -3,7 +3,9 @@
  * in words a person reads. Its dates (a PDF's `D:20261001164215+02'00'`, XMP's ISO dates,
  * EXIF's `2026:10:01 16:42:15`), what made it, what it says about itself, the steps of its life
  * from the sender to Lekto, and a fingerprint of its SHA-256 to tell files apart at a glance.
- * Metadata is someone else's text: whatever cannot be read is left out.
+ * Whatever cannot be read is left out.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import type { components } from '#lib/api/schema.ts';
 import { isIsoDay, isoDayLocal, localDay, pad2 } from '#lib/dates.ts';

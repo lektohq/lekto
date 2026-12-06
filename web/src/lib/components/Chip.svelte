@@ -7,9 +7,8 @@
 	/** On a phone it also reaches over the end of a name that is only text: 44 px wide, a
 	 * finger's (web/DESIGN.md, "Touch targets"). */
 	export const CHIP_REMOVE_BESIDE_TEXT = `${CHIP_REMOVE} max-sm:after:-left-2.5`;
-	/** In a small chip (24 px) the circle is 16 px, 3 px clear of the pill's edge all round, so
-	 * that it never lies on the edge; its tap reaches as far as the larger one's, 44 px on a
-	 * phone (web/DESIGN.md, "Chips"). */
+	/** In a small chip (24 px) the circle is 16 px, 3 px clear of the pill's edge all round; its
+	 * tap reaches as far as the larger one's, 44 px on a phone (web/DESIGN.md, "Chips"). */
 	const CHIP_REMOVE_SMALL =
 		'relative grid size-4 shrink-0 place-items-center rounded-full opacity-70 hover:bg-background hover:opacity-100 after:absolute after:-inset-y-3.5 after:-right-3.5 after:left-0 max-sm:after:-left-3.5';
 </script>
@@ -24,7 +23,7 @@
 	// for free values and search words, `outline` for a group or a quiet value, `selected` for
 	// what is chosen (an active filter), `add` the dashed "+ …" that opens a picker. With
 	// `pressed` it is a toggle (`aria-pressed`): on, it takes the selected look and a bolder name
-	// at the width it has off, so that the chips beside it stay (web/DESIGN.md, "Steady layout");
+	// at the width it has off, and the chips beside it stay (web/DESIGN.md, "Steady layout");
 	// with `onremove` it has a ✕. With `href` it is a link in the look of a toggle, `current` the
 	// chosen one (`aria-current`): the lenses on a phone.
 	// Tags and topics in their colours are `TagChip`, drawn in the same shape.

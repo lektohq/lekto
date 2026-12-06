@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import { cardVariants } from '#lib/components/ui/card/index.ts';
 	import { cn } from '#lib/utils.ts';
 	import Check from '@lucide/svelte/icons/check';
@@ -62,8 +63,7 @@
 	}
 </script>
 
-<!-- The action under the text, not beside the title: its words are long ("Weiteres Gerät
-     einrichten") and would squeeze the title on a phone. -->
+<!-- The action under the text, not beside the title. -->
 <Card.Root>
 	<Card.Header>
 		<Card.Title class="flex flex-wrap items-center gap-2">

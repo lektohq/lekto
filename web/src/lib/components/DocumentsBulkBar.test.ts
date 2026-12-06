@@ -33,8 +33,7 @@ function renderBar(
 	all = false
 ) {
 	const run = new BulkRun(vi.fn());
-	// The page stops its run when it is left; here the test ends it. Else an action a test started
-	// asks for its state a second later, in whichever test runs then.
+	// The page stops its run when it is left; here the test ends it.
 	onTestFinished(() => run.stop());
 	const rendered = render(DocumentsBulkBar, {
 		merge,

@@ -1,6 +1,8 @@
 /**
  * The processing graph (`GET /pipeline`, asked once) and what it says about a document's nodes
  * (`processing.nodes`): which nodes a reprocessing may start from, and what comes after a node.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';
@@ -52,8 +54,7 @@ export function descendants(graph: readonly GraphNode[], node: Node): Set<Node> 
 	return found;
 }
 
-/** Whether processing may start again from `node`: not from receiving or separating, which
- * happen only when a document comes in. */
+/** Whether processing may start again from `node`: not from receiving or separating. */
 export function isReprocessNode(node: Node): node is ReprocessNode {
 	return node !== 'receive' && node !== 'separate';
 }

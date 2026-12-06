@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
 	import { apiError } from '#lib/api/problem.ts';
@@ -63,7 +64,7 @@
 	}}
 />
 
-<!-- The current file stays as a version: nothing is lost, so no destructive look. -->
+<!-- The current file stays as a version; no destructive look. -->
 <ConfirmDialog
 	bind:open={asking}
 	destructive={false}

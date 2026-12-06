@@ -22,8 +22,7 @@ function props(onchange = vi.fn(), assigned = [{ id: 'invoice', required: true }
 	};
 }
 
-// The popover is placed by measuring, which jsdom does not: its options count as hidden and
-// have no accessible name there, so they are found by their text.
+// The popover's options are found by their text.
 const option = async (name: string) =>
 	(await screen.findByText(name, { selector: '[role="option"] span' })).closest('[role="option"]')!;
 

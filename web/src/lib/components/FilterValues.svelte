@@ -24,7 +24,7 @@
 	// The values of a kind of the filters in its dialog (web/DESIGN.md, "Filter bar"): a row each
 	// with its box, its avatar, its name, its count and a bar behind the row for how many it
 	// holds, most first, in two columns from `sm`. Those without documents in the choice fold
-	// away at the end (`FoldedGroup`), so that what counts stands first; a chosen one stays. A
+	// away at the end (`FoldedGroup`), and what counts stands first; a chosen one stays. A
 	// search finds every value, folded or not. Without counts (while searching by words) all
 	// stand by name. Choices apply at once.
 	let {

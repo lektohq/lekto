@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
@@ -596,8 +597,7 @@ describe('the document tab', () => {
 	});
 
 	it('keeps the document and what is typed when reading it anew fails', async () => {
-		// WF-01: every event of the open document reads it anew; one failed attempt took the
-		// page away, with the form and what was typed into it.
+		// Every event of the open document reads it anew.
 		const failed = vi.spyOn(toast, 'error').mockImplementation(() => '');
 		let down = false;
 		goTo('/ui/documents/doc-1?left=text&right=form', { id: 'doc-1' });

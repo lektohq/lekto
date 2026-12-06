@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-master-data.md`.
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
@@ -47,8 +48,8 @@
 	let ready = $state(false);
 	let fetching = $state(false);
 
-	// What the dialog shows, loaded where only an id is given. It returns before it is assigned:
-	// the effect below must not read the state it sets.
+	// What the dialog shows, loaded where only an id is given. It returns before it is assigned;
+	// the effect below does not read the state it sets.
 	async function loaded(wanted: MasterDataRequest) {
 		if (wanted.kind === 'fields') {
 			const [kinds, definition] = await Promise.all([
@@ -63,9 +64,8 @@
 			const every = await unwrap(api.GET('/api/v1/tags'));
 			return { kinds: null, definition: null, entry: null, rule: null, all: null, every };
 		}
-		// A contact is read afresh, also where a list gives it: saving sends its version, and the
-		// list's may be older (a logo fetched, an alias learned meanwhile;
-		// `.knowledge/closed/contact-patch-version.md`).
+		// A contact is read afresh, also where a list gives it; saving sends its version
+		// (`.knowledge/closed/contact-patch-version.md`).
 		const given = wanted.item as Item | string | null;
 		const id =
 			typeof given === 'string' ? given : wanted.kind === 'contacts' && given ? given.id : null;
@@ -185,7 +185,7 @@
 		if (!id) await ops.create(values);
 		else {
 			await ops.change(id, values, version).catch((failure: unknown) => {
-				// Refused as changed meanwhile: the list that opened it holds the old one too.
+				// Refused as changed meanwhile: the lists load again.
 				if (changedMeanwhile(failure)) masterDataDialogs.saved();
 				throw failure;
 			});

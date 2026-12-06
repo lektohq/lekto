@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
 import { unwrap } from '#lib/api/call.ts';
 import { api } from '#lib/api/client.ts';
 import type { components } from '#lib/api/schema.ts';
@@ -11,8 +12,8 @@ export const TYPING_PAUSE_MS = 250;
  * The documents a picker shows for what was typed: the words of all documents (no meaning, at
  * most 20), and where the search does not answer, those of the newest ones whose title holds
  * the text. For an effect that reads the text: it returns the effect's cleanup. What was found
- * before stays until the answer is there, so the list does not fall back to the newest ones at
- * every key; without a text nothing is found (`null`: show the newest).
+ * before stays until the answer is there; without a text nothing is found (`null`: show the
+ * newest).
  */
 export function searchTyped<T extends { title: string }>(
 	typed: string,

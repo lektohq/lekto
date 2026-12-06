@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/pwa-and-push.md`.
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -18,16 +19,14 @@
 	import { forgetShared, forgetSharedFile, readShared } from '#lib/shared-files.ts';
 	import { uploads } from '#lib/upload.svelte.ts';
 
-	// Files another app shared with the installed one (web/DESIGN.md, "App"). Any website can post
-	// files to the share target, with no click of the person, so nothing is uploaded here by
-	// itself: the page shows the files, and only "Hochladen" hands them to the upload (into the
-	// personal space; the inbox shows what came of them). The share's id stands in the address
+	// Files another app shared with the installed one (web/DESIGN.md, "App"). Nothing is uploaded
+	// here by itself: the page shows the files, and only "Hochladen" hands them to the upload (into
+	// the personal space; the inbox shows what came of them). The share's id stands in the address
 	// until the person has decided. A file stays on the device until its upload has a result;
 	// one that failed stays, and the inbox's list leads back here to try again. What the limits
 	// of the device left out of the share, the page names (`left` of its address).
 
-	/** How long the page must have been in front before "Hochladen" counts: a website that asks
-	 * for a double click and brings this page up between the two must not get the second one. */
+	/** How long the page must have been in front before "Hochladen" counts. */
 	const HELD_FOR_MS = 1000;
 
 	let id: string | null = null;

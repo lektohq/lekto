@@ -1,9 +1,11 @@
 /**
  * A rule as the builder edits it: the API's definition with a key on every group, condition
- * and action, so that errors and focus find their block. Values keep the API's JSON form, so
- * that `toApi(fromApi(definition))` gives the definition back unchanged.
+ * and action, by which errors and focus find their block. Values keep the API's JSON form:
+ * `toApi(fromApi(definition))` gives the definition back unchanged.
  *
  * The tables and limits mirror `lekto.core.domain.rules`; the API checks everything again.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-rules.md`.
  */
 import type { components } from '#lib/api/schema.ts';
 import {
@@ -526,8 +528,7 @@ export function canAddGroup(model: RuleModel, group: GroupNode): boolean {
 	return canAddCondition(model) && level < LIMITS.depth;
 }
 
-/** The field an action sets alone; two such actions contradict each other (a webhook twice
- * would send twice). */
+/** The field an action sets alone; two such actions contradict each other. */
 function singleKey(action: ApiAction | ActionNode): string | null {
 	if (action.type === 'set_field') return `field:${action.field_id}`;
 	if (action.type === 'send_webhook') return `send_webhook:${action.webhook_id}`;

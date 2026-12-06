@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import Check from '@lucide/svelte/icons/check';
 	import { switchRule } from '#lib/rules/switch.ts';
 	import { untrack } from 'svelte';
@@ -72,8 +73,7 @@
 		untrack(() => void load());
 	});
 
-	// Again after a master data dialog saved: a title pattern's rule follows its type, and the
-	// types, tags and contacts the rule names may have been renamed.
+	// Again after a master data dialog saved, with the names the rule shows.
 	onChange(
 		() => masterDataDialogs.changed,
 		() => void load(true)

@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-build.md`.
 import { paraglideVitePlugin } from '@inlang/paraglide-js';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
@@ -33,7 +34,7 @@ export default defineConfig({
 				directives: {
 					'default-src': ['self'],
 					'script-src': ['self'],
-					// bits-ui, Svelte and the PDF pages set style attributes; no inline <style> elements.
+					// Style attributes, no inline <style> elements.
 					'style-src': ['self'],
 					'style-src-attr': ['unsafe-inline'],
 					// PDF.js runs in a worker from this site.
@@ -58,23 +59,22 @@ export default defineConfig({
 	server: {
 		port: 5173,
 		strictPort: true,
-		// The API runs beside Vite in the devcontainer; through the proxy, cookies stay same-origin.
+		// The API beside Vite in the devcontainer, on the same origin through the proxy.
 		proxy: { '/api': 'http://localhost:8000' }
 	},
 	test: {
 		environment: 'jsdom',
 		include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
 		setupFiles: ['./tests/setup.ts'],
-		// One zone on every machine, and not UTC: east of it and with summer time, a test that
-		// takes the local time for UTC fails everywhere. A test that needs another one stubs it
-		// (`vi.stubEnv('TZ', …)`), and gets this one back.
+		// One zone on every machine. A test that needs another one stubs it (`vi.stubEnv('TZ', …)`),
+		// and gets this one back.
 		env: { TZ: 'Europe/Berlin' },
 		unstubEnvs: true,
 		// What a test puts in the place of a global (`fetch`, `EventSource`) is gone before the next.
 		unstubGlobals: true,
 		// The colour tests read the palette's tokens from it (`?raw`).
 		css: { include: [/app\.css/] },
-		// Room for several waits of `asyncUtilTimeout` (tests/setup.ts) in one test on a busy runner.
+		// Room for several waits of `asyncUtilTimeout` (tests/setup.ts) in one test.
 		testTimeout: 30_000
 	}
 });

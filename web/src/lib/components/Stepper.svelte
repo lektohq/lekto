@@ -11,8 +11,8 @@
 
 	// Previous and next through a row of things, with where one stands ("Dokument 2 von 31"):
 	// web/DESIGN.md, "Stepper". The two arrows stand together at the edge the stepper stands at,
-	// the text on the other side (`start`: "‹ › Text", `end`: "Text ‹ ›"), so that they stay
-	// where they are however long the text grows while one pages; at the first and the last
+	// the text on the other side (`start`: "‹ › Text", `end`: "Text ‹ ›"): they stay where
+	// they are however long the text grows while one pages; at the first and the last
 	// the arrow is disabled, never gone.
 	let {
 		label,

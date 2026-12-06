@@ -1,8 +1,10 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
+
 import { goto } from '$app/navigation';
 import { home, loginHref } from '#lib/navigation.ts';
 import { connectSession } from '#lib/session.svelte.ts';
 
-// A single-page app: no server rendering, no prerendering; the API delivers all data.
+// A single-page app: no server rendering, no prerendering.
 export const ssr = false;
 export const prerender = false;
 
@@ -12,6 +14,6 @@ connectSession({
 		const here = window.location.pathname + window.location.search;
 		void goto(loginHref(here), { replace: true });
 	},
-	// Someone else signed in in another tab: reload, so nothing of the previous user stays.
+	// Someone else signed in in another tab: the app loads anew at its start.
 	replaced: () => window.location.assign(home())
 });

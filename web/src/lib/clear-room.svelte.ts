@@ -1,9 +1,10 @@
 /**
  * The room the bars of a page take that stick to its top and bottom (the header, the tools of
- * the documents, a selection bar). The browser scrolls what the keyboard reaches just into
- * view, which is under such a bar: the focus is there and cannot be seen (WCAG 2.4.11). So the
- * page tells how much room they take, and the document scrolls a target clear of it
- * (`scroll-padding` in `app.css`, from `--clear-top` and `--clear-bottom`).
+ * the documents, a selection bar). The page tells how much room they take, and the document
+ * scrolls what the keyboard reaches clear of it (`scroll-padding` in `app.css`, from
+ * `--clear-top` and `--clear-bottom`).
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
 
 type Edge = 'top' | 'bottom';

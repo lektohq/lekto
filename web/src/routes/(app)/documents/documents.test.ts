@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -99,13 +100,10 @@ afterEach(() => {
 	localStorage.clear();
 	session.clear();
 	vi.useRealTimers();
-	// A menu open while the clock was faked leaves this behind.
 });
 
 describe('the archive page', () => {
 	it('asks for its numbers only when an event may change them (WP-03)', async () => {
-		// Every event of any document read the page, its count, the facets and a count for
-		// each lens anew: a dozen times while one document was processed.
 		const api = archiveApi({
 			'GET /api/v1/documents': () => ({
 				items: [listedOf({ id: 'd1', title: 'Eins' })],
@@ -159,8 +157,7 @@ describe('the archive page', () => {
 	});
 
 	describe('comes back to the place it was left at (WF-03)', () => {
-		// SvelteKit restores the scroll position while the list is still empty and lands at
-		// its top: the page goes to its place itself, once the list stands.
+		// The page goes to its place itself, once the list stands.
 		const listed = () => ({
 			items: [listedOf({ id: 'd1', title: 'Eins' }), listedOf({ id: 'd2', title: 'Zwei' })],
 			next_cursor: null
@@ -380,15 +377,14 @@ describe('the archive page', () => {
 		await screen.findByText('Strom');
 		const listed = () => calls(api).filter((call) => call.startsWith('GET /api/v1/documents?'));
 		expect(listed()).toHaveLength(1);
-		// The stream opens again after a break: the data shown may be stale.
+		// The stream opens again after a break.
 		FakeEventSource.last.onopen?.();
 		await vi.waitFor(() => expect(listed()).toHaveLength(2));
 		expect(listed().at(-1)).toContain('offset=50');
 		expect(goto).not.toHaveBeenCalled();
 	});
 
-	// Opens two menus and a dialog and follows a poll: the longest test of the page, longer
-	// while every worker runs one beside it.
+	// Opens two menus and a dialog and follows a poll.
 	it('chooses in the selection mode: the page, then every hit, and confirms them all', async () => {
 		// The clock is faked so the poll that follows the action comes at once.
 		vi.useFakeTimers({ shouldAdvanceTime: true });

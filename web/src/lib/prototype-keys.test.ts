@@ -1,6 +1,7 @@
 // A key from outside a table (an address, the API of a newer Lekto) that names a member every
-// object has (`toString`, `__proto__`) is unknown like any other, never the prototype's member
-// (WT3-04; WG-01 broke the document list with one).
+// object has (`toString`, `__proto__`) is unknown like any other, never the prototype's member.
+//
+// Why it is built so: `.knowledge/closed/audit-frontend-lib-a.md`.
 import { describe, expect, it } from 'vitest';
 import { holderLabel, type Holder } from './facts.ts';
 import { flagLabel, importanceLabel } from './mail-traits.ts';

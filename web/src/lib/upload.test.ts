@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { intakeOf } from '#lib/intake.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -133,7 +134,7 @@ describe('uploads', () => {
 	it('sends only the file: the document lands in the personal space', async () => {
 		const api = held();
 		vi.stubGlobal('fetch', api.fetchMock);
-		// The forms as built (jsdom's files do not pass through the fetch of Node).
+		// The forms as built.
 		const append = vi.spyOn(FormData.prototype, 'append');
 		try {
 			const uploads = new Uploads();

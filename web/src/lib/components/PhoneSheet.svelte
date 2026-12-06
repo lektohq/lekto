@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import type { Snippet } from 'svelte';
 	import { reducedMotion } from '#lib/motion.ts';
 	import * as Sheet from '#lib/components/ui/sheet/index.ts';
@@ -10,10 +11,9 @@
 	// A grab handle, then a row fixed on top with its `title` and the way out (`close`: an X,
 	// "Fertig"), then what it offers (`children`), which scrolls on its own, and `footer` fixed at
 	// the bottom. Pulled down by the handle or the title it follows the finger, and closes once it
-	// went far enough or was flicked; else it springs back. No field takes the focus when it opens:
-	// the keyboard waits for a tap, and a close button shows no tooltip. The sheet itself takes
-	// it, so that the keyboard and a screen reader start inside it, not at the buttons of the
-	// page it covers. A choice closes it: the caller sets `open` false.
+	// went far enough or was flicked; else it springs back. Neither a field nor the close button
+	// takes the focus when it opens: the sheet itself takes it. A choice closes it: the caller
+	// sets `open` false.
 	let {
 		open = $bindable(false),
 		title,
@@ -46,8 +46,8 @@
 	let sheet = $state<HTMLElement | null>(null);
 	let offset = $state(0);
 	let pulling = $state(false);
-	// Pulled out: it leaves by its own slide. The closing animation of `ui/sheet` would start
-	// from there and carry it back up while it fades, so it is switched off on the element.
+	// Pulled out: it leaves by its own slide; the closing animation of `ui/sheet` is switched
+	// off on the element.
 	let gone = $state(false);
 	const style = $derived(
 		[offset > 0 && `transform: translateY(${offset}px)`, gone && 'animation: none']
@@ -115,7 +115,7 @@
 		{style}
 		class={cn(
 			'gap-0 overflow-hidden rounded-t-2xl p-0 text-base',
-			// The height in the sheet's own variant: a plain `h-*` loses to its `h-auto` there.
+			// The height in the sheet's own variant.
 			fit ? 'max-h-[85dvh]' : 'max-h-[85dvh] data-[side=bottom]:h-[85dvh]',
 			pulling && 'transition-none'
 		)}

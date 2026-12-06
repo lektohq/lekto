@@ -9,6 +9,8 @@ import { m } from '#lib/paraglide/messages.js';
  * Notifications on this device (web/DESIGN.md, "App"): whether it can have them, its
  * subscription at its push service and a name for it. The server keeps the devices
  * (`/push/devices`); the service worker shows what comes (`src/service-worker/`).
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
  */
 
 /** `ready`: the browser can subscribe; `install-first`: an iPhone or iPad in Safari, where only
@@ -35,8 +37,8 @@ async function registration(): Promise<ServiceWorkerRegistration | null> {
 }
 
 /** This browser's subscription, if it has one. With `publicKey` (the server's key now): only
- * one made with that key. A subscription of an earlier key gets nothing from this server any
- * more, so the device counts as off (docs/reference/configuration.md, `LEKTO_PUSH_VAPID_PRIVATE_KEY`). */
+ * one made with that key; one of an earlier key counts as off (docs/reference/configuration.md,
+ * `LEKTO_PUSH_VAPID_PRIVATE_KEY`). */
 export async function currentSubscription(
 	publicKey: string | null = null
 ): Promise<PushSubscription | null> {
@@ -61,7 +63,7 @@ export function madeWith(subscription: PushSubscription, publicKey: string): boo
 	return own.length === wanted.length && own.every((byte, index) => byte === wanted[index]);
 }
 
-/** Ask the person (from a tap: browsers allow it only then) and subscribe; `denied` if they
+/** Ask the person (from a tap) and subscribe; `denied` if they
  * said no or blocked it before, `unavailable` without a service worker (`pnpm dev`). */
 export async function subscribe(
 	publicKey: string
@@ -69,8 +71,7 @@ export async function subscribe(
 	if ((await Notification.requestPermission()) !== 'granted') return 'denied';
 	const found = await registration();
 	if (!found) return 'unavailable';
-	// The browser refuses a second subscription with another key (`InvalidStateError`): one of
-	// an earlier server key ends first, and the server forgets its device.
+	// A subscription of an earlier server key ends first, and the server forgets its device.
 	const held = await found.pushManager.getSubscription();
 	if (held && !madeWith(held, publicKey)) {
 		await forget(held);
@@ -82,7 +83,7 @@ export async function subscribe(
 	});
 }
 
-/** How long signing out waits for the device to be given up; the push service may not answer. */
+/** How long signing out waits for the device to be given up. */
 const LEAVE_WITHIN_MS = 3000;
 
 /** End this browser's subscription and close the notifications it still shows. */
@@ -116,9 +117,8 @@ async function leave(): Promise<void> {
 
 /**
  * Give this device up, before the person signs out (the session must still hold): it gets no
- * more notifications of theirs, shows none any more, and the app's icon loses its number. On a
- * device others use too, the next person would read the titles of this one's documents
- * otherwise. Never throws and never holds signing out up for long.
+ * more notifications of theirs, shows none any more, and the app's icon loses its number. Never
+ * throws and never holds signing out up for long.
  */
 export async function leaveDevice(): Promise<void> {
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -138,8 +138,7 @@ const WAITING_TAG = 'lekto-waiting';
 
 /**
  * Close the notification "… wait for you" this device still shows: the app is open and nothing
- * waits any more. The server cannot take it back (a push must show something), so it would
- * stand until someone taps it. Never throws.
+ * waits any more. Never throws.
  */
 export async function closeWaiting(): Promise<void> {
 	try {
@@ -175,7 +174,7 @@ function browserName(agent: string): string {
 	if (/Firefox\//.test(agent)) return 'Firefox';
 	if (/Chrome\//.test(agent)) return 'Chrome';
 	if (/Safari\//.test(agent)) return 'Safari';
-	return m.device_browser(); // the same word in both languages, but a text a person reads
+	return m.device_browser();
 }
 
 function systemName(agent: string): string {
@@ -220,8 +219,8 @@ export function notificationsBlocked(): boolean {
 
 /**
  * Tell `changed` whenever the person may have changed that outside the app: they come back
- * from the settings (the tab or the app shows again, the window gets the focus). No reload is
- * needed then, which the installed app has no button for. Returns what ends the watching.
+ * from the settings (the tab or the app shows again, the window gets the focus). Returns what
+ * ends the watching.
  */
 export function watchPermission(changed: () => void): () => void {
 	const back = () => {

@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-master-data.md`.
 	import FolderTree from '@lucide/svelte/icons/folder-tree';
 	import Layers from '@lucide/svelte/icons/layers';
 	import TagIcon from '@lucide/svelte/icons/tag';
@@ -70,7 +71,7 @@
 	const kinds = $derived(filter ? [filter] : TAG_KIND_ORDER);
 	const searching = $derived(query.trim() !== '');
 	// A search or a filter by kind shows its sections open, whatever this browser keeps
-	// collapsed (a lone collapsed section would show nothing).
+	// collapsed.
 	const forcedOpen = $derived(searching || filter !== null);
 	const childCount = $derived(childCounts(tags ?? []));
 	// Each kind's tags the search finds (every one without words): its section and its count.

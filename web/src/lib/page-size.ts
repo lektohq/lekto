@@ -1,15 +1,16 @@
 /**
  * How many rows a table shows per page (`Pagination`), chosen from a few sizes and remembered
  * per table in this browser: wherever that table shows, the same choice
- * holds. Remembering is a convenience: without storage the default holds.
+ * holds. Without storage the default holds.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 
 /** The tables that offer a choice of page size. */
 export type PagedTable =
 	'jobs' | 'deliveries' | 'documents' | 'mails' | 'contacts' | 'document-types' | 'fields';
 
-/** The sizes a table offers: the jobs at most 100, as the API gives no more; the documents
- * too, as a search by words gives no more (200 was weighed and left out). */
+/** The sizes a table offers, at most 100. */
 export const PAGE_SIZES: Record<PagedTable, readonly number[]> = {
 	jobs: [25, 50, 100],
 	deliveries: [25, 50, 100],
@@ -21,8 +22,7 @@ export const PAGE_SIZES: Record<PagedTable, readonly number[]> = {
 };
 
 /** The size of a table until one is chosen: the jobs and the deliveries 25, the documents 50,
- * the mails of a mailbox 25 as the deliveries, the lists of the master data 25, as their rows
- * are high. */
+ * the mails of a mailbox 25 as the deliveries, the lists of the master data 25. */
 export const DEFAULT_PAGE_SIZES: Record<PagedTable, number> = {
 	jobs: 25,
 	deliveries: 25,

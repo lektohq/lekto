@@ -17,7 +17,7 @@ const FIELD_LABELS: Record<string, () => string> = {
 	document_date: m.field_date,
 	space: m.field_space,
 	correspondent: m.field_contact,
-	// A person's verdict on a document's facts (#145).
+	// A person's verdict on a document's facts.
 	facts: m.facts_title,
 	relations: m.relations_title
 };

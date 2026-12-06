@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-system.md`.
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import { BarChart } from 'layerchart';
@@ -35,9 +36,8 @@
 	// The tab "Automation" of the page "System": how the documents went
 	// through their first run, what became of them, how long it took, and how people judged what
 	// the automation set at their first decision on a field. For the channels and the period
-	// chosen (by default every channel but the migration, 12 months: migrated documents bring
-	// the metadata of the source system); the numbers are the whole system's and name no
-	// document.
+	// chosen (by default every channel but the migration, 12 months); the numbers are the whole
+	// system's and name no document.
 	type Report = components['schemas']['AutomationOut'];
 	type Channel = components['schemas']['Channel'];
 	type Period = components['schemas']['Period'];
@@ -182,8 +182,8 @@
 		return m.automation_flow_failed({ count: formatNumber(count) });
 	}
 
-	// The months by their first day (unique: a month name alone names two in twenty months),
-	// labelled with the year once the history spans more than one.
+	// The months by their first day, labelled with the year once the history spans more than
+	// one.
 	const months = $derived.by(() => {
 		const found = report?.months ?? [];
 		const years = new Set(found.map((month) => month.start.slice(0, 4)));
@@ -456,11 +456,11 @@
 							color: chartConfig[lane].color
 						}))}
 						props={{
-							// A line of the card between the lanes: green and yellow are about as light.
+							// A line of the card between the lanes.
 							bars: { stroke: 'var(--card)', strokeWidth: 1 },
 							xAxis: { format: labelOf },
 							yAxis: { ticks: 4, format: formatNumber },
-							// Its sum is labelled in English only.
+							// Without its sum.
 							tooltip: { hideTotal: true, header: { format: labelOf } }
 						}}
 					/>

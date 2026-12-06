@@ -196,7 +196,7 @@ describe('the classifier tab', () => {
 		expect(llm.textContent).toContain(m.classifier_signal_best()); // the date: it alone
 		const facts = rows.find((row) => row.textContent?.includes(m.node_signal_facts()))!;
 		expect(facts.textContent).toContain(m.classifier_signal_best()); // the contact: all hits
-		// A screen reader reads the words, not "–" (WE-K02).
+		// A screen reader reads the words, not "–".
 		expect(within(facts as HTMLElement).getAllByText(m.classifier_signal_none())).toHaveLength(4);
 	});
 

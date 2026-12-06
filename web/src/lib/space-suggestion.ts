@@ -2,6 +2,8 @@
  * The space Lekto suggests for a document (the judge's open `space` check): which one, its
  * name, who sees the document there that does not see it now, and whom the document names who
  * would not see it there (`unseen_by`).
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import { formatList } from '#lib/i18n.ts';
 import type { components } from '#lib/api/schema.ts';
@@ -106,7 +108,7 @@ export function unseenText(ids: readonly string[], lookup: Lookup | null): strin
 
 /** "Vorschlag: Haushalt (sichtbar für erika)": the suggested space and who sees it there anew;
  * another user's personal space as a hand-over ("Vorschlag: Übergeben an Erika"); a space the
- * caller cannot see is not named (its id says nothing to them). */
+ * caller cannot see is not named. */
 export function suggestionText(target: string, current: string, lookup: Lookup | null): string {
 	if (!knownSpace(target, lookup)) return m.space_suggestion({ space: m.space_unseen() });
 	const receiver = handedTo(target, current, lookup);

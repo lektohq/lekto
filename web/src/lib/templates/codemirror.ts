@@ -3,11 +3,10 @@
  * values, fields, filters and tags, undo and the usual keys. Loaded on demand (`import()`), only
  * where a template is edited; tests replace it with a plain text area (`tests/setup.ts`).
  *
- * It sits in a shadow root: CodeMirror brings its styles as a constructed style sheet there,
- * which the CSP (`style-src 'self'`, no inline `<style>`) lets through; in the document it would
- * write a `<style>` element. The page's style sheet does not reach in, so the theme holds the
- * colours, and ids from outside cannot be referenced (the reason of an error is the field's
- * `aria-description`).
+ * It sits in a shadow root, where CodeMirror brings its styles as a constructed style sheet. The
+ * theme holds the colours; the reason of an error is the field's `aria-description`.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-rules.md`.
  */
 import {
 	autocompletion,
@@ -119,7 +118,7 @@ const colours = ViewPlugin.fromClass(
 const MONO = "'Geist Mono Variable', ui-monospace, monospace";
 const SANS = "'Geist Variable', ui-sans-serif, system-ui, sans-serif";
 
-// The colours of `app.css` (`.tpl-*`), which does not reach into the shadow root.
+// The colours of `app.css` (`.tpl-*`), inside the shadow root.
 const COLOURS = {
 	'.tpl-delimiter, .tpl-operator': { color: 'var(--tpl-delimiter)' },
 	'.tpl-tag': { color: 'var(--tpl-tag)', fontWeight: '600' },
@@ -239,9 +238,8 @@ export function completionSource(lists: () => Completions) {
 	};
 }
 
-// The focus trap of bits-ui's dialogs and sheets takes focus in a shadow root for focus that left
-// them (`Node.contains` does not look into it) and pulls it back. Focus that goes into an editor
-// does not reach it: this listener on the window runs before the trap's on the document.
+// Focus that goes into an editor does not reach the focus trap of bits-ui's dialogs and sheets:
+// this listener on the window runs before the trap's on the document.
 const roots = new WeakSet<Node>();
 window.addEventListener(
 	'focusin',
@@ -252,8 +250,8 @@ window.addEventListener(
 	{ capture: true }
 );
 
-/** Where a completion list may go: within the dialog the editor is in (it cuts off what reaches
- * past it), so the list opens above where there is no room below. */
+/** Where a completion list may go: within the dialog the editor is in; the list opens above
+ * where there is no room below. */
 function tooltipSpace(host: HTMLElement) {
 	const dialog = host.closest('[role="dialog"]')?.getBoundingClientRect();
 	return {

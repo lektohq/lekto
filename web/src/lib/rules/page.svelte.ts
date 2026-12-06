@@ -4,6 +4,8 @@
  * (`loadRuleLookup` with the webhooks, or the mail rules' `loadMailRuleLookup`), which is kept
  * while the page moves to another rule, and an answer that arrives after a later load started is
  * dropped (another rule in the URL meanwhile, or a reload after a master data dialog saved).
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-rules.md`.
  */
 import { untrack } from 'svelte';
 import { describeLoad } from '#lib/errors.ts';
@@ -44,7 +46,7 @@ export class RuleLoader<L = Lookup> {
 	/**
 	 * Load `data` beside the master data and hand both to `then`, unless a later load overtook
 	 * this one; a failure sets `problem`. The master data of the load before is kept unless
-	 * `fresh` asks for it anew (a master data dialog saved: the names shown may have changed).
+	 * `fresh` asks for it anew (a master data dialog saved).
 	 */
 	async load<T>(
 		data: () => Promise<T>,

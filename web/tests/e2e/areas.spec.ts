@@ -1,5 +1,7 @@
 // Smoke test of every area of the built UI against a real API: each page opens without a console
 // error (CSP violations included), and one create-and-remove round trip per kind of dialog.
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { watch } from './watch.ts';
 import { expect, test } from '@playwright/test';
 
@@ -33,7 +35,7 @@ test('every area opens, and the dialogs create things', async ({ page }) => {
 	for (const [path, heading] of headings) {
 		await page.goto(path);
 		await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
-		// The heading stands above a load problem too: the area loaded only without one (WT2-10).
+		// The area loaded: no load problem stands below the heading.
 		await page.waitForLoadState('networkidle');
 		await expect(page.getByRole('button', { name: 'Try again' }), path).toHaveCount(0);
 	}

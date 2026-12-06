@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
@@ -24,7 +25,7 @@
 	type Role = components['schemas']['Role'];
 
 	// Everything an admin does with one account. Own account: no password reset, no removal of the
-	// second factor (the API refuses both; there are the settings for that). In parts as the
+	// second factor; the settings have them. In parts as the
 	// settings have them: the account, the profile, the identifiers at
 	// contacts; each keeps what was typed while another shows. The frame is `EditorShell` without
 	// an action of its own (each part saves itself): the body scrolls, title and parts stay, and on

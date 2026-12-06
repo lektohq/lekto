@@ -6,12 +6,13 @@ import { dirname, join } from 'node:path';
 import { BASE } from './src/lib/base.ts';
 
 // PDF.js loads decoders (JBIG2, JPEG 2000, colour profiles), the standard fonts, the character
-// maps and the CMYK profile (`iccs`: without it, CMYK colours are reckoned roughly and shift) at
-// run time. They are served from the app itself under `pdfjs/`; nothing comes from a CDN.
+// maps and the CMYK profile (`iccs`) at run time. They are served from the app itself under
+// `pdfjs/`; nothing comes from a CDN.
+//
+// Why it is built so: `.knowledge/closed/audit-frontend-build.md`.
 const FOLDERS = ['wasm', 'standard_fonts', 'cmaps', 'iccs'];
 
-// The sandbox of PDF.js (its JavaScript in forms) runs on QuickJS; the viewer runs no script of a
-// PDF, so its half a megabyte stays out.
+// The sandbox of PDF.js (its JavaScript in forms, on QuickJS) stays out.
 const LEFT_OUT = /^(?:quickjs|LICENSE.*QUICKJS)/i;
 
 /** @returns {import('vite').Plugin} */

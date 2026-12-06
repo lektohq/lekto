@@ -4,6 +4,8 @@
  * the tags and the master data lists alike: every word of the query stands somewhere in what
  * an option is about, regardless of case and of the order of the words ("Bäckerei Muster"
  * finds "Muster Bäckerei").
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 
 /** `selected` with `value` in it (`on`) or without it. */
@@ -94,14 +96,14 @@ export function matchesAllWords(
 /**
  * `items` by name under their first letter, as `locale` sorts them. Letters the language files
  * as one (A, a and Ä in German; not Ä in Swedish, which comes after Z) share a group under the
- * plain one, so that no letter comes twice: sorting and grouping follow the same rule.
+ * plain one: sorting and grouping follow the same rule.
  */
 export function byLetter<T extends { label: string }>(
 	items: readonly T[],
 	locale: string
 ): { letter: string; items: T[] }[] {
 	const collator = new Intl.Collator(locale, { sensitivity: 'base' });
-	// Space around a name counts for neither, or the two would disagree.
+	// Space around a name counts for neither.
 	const name = (item: T) => item.label.trim();
 	const first = (item: T) => (Array.from(name(item))[0] ?? '').toLocaleUpperCase(locale);
 	const groups: { letter: string; items: T[] }[] = [];

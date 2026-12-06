@@ -120,7 +120,7 @@ describe('headlineOf', () => {
 		);
 		expect(headline).toMatchObject({ tone: 'running', action: null });
 		expect(headline.title).toBe(m.run_running_at({ run: 1, steps: m.node_ocr() }));
-		// A step waiting for the answers to its tasks is at work as well (WH-K01).
+		// A step waiting for the answers to its tasks is at work as well.
 		const asking = steps(
 			[state('receive', 'ok'), state('signal_llm', null, 'delegated')],
 			[entry('receive', 1)],

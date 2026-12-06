@@ -5,7 +5,7 @@ import Table from './table.svelte';
 
 const rows = createRawSnippet(() => ({ render: () => '<tbody><tr><td>x</td></tr></tbody>' }));
 
-/** jsdom lays nothing out: the container is as wide as it is told. */
+/** Every element reports these widths: the container is as wide as it is told. */
 function widths(scrollWidth: number, clientWidth: number) {
 	vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(scrollWidth);
 	vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(clientWidth);

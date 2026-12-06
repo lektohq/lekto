@@ -1,10 +1,10 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
 	import { cn } from '#lib/utils.ts';
 
 	// The image of a page: a page image of the API as an `<img>`; the page of a file about to be
-	// added (a `data:` URL, `POST /documents/{id}/edit/pages`) drawn on a canvas, which the
-	// site's Content Security Policy (`img-src 'self'`) leaves alone. Either scales like an image
-	// and says its size once it has one (`onsize`).
+	// added (a `data:` URL, `POST /documents/{id}/edit/pages`) drawn on a canvas. Either scales
+	// like an image and says its size once it has one (`onsize`).
 	let {
 		src,
 		class: className,
@@ -41,7 +41,7 @@
 		};
 	});
 
-	/** The bytes of a `data:` URL, without a request (`connect-src` stays as it is). */
+	/** The bytes of a `data:` URL, read without a request. */
 	async function fetchless(url: string): Promise<Response> {
 		const [head, data] = url.split(',', 2);
 		const type = head.slice('data:'.length).split(';')[0];

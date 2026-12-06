@@ -1,5 +1,7 @@
 // Smoke test of the built UI against a real API: sign in with password and TOTP, navigate,
 // reload, sign out, and the return to the page after signing in again.
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { code, step } from './totp.ts';
 
@@ -46,7 +48,7 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 	await user.dispose();
 });
 
-// The user goes again, with an empty personal space (WT2-10: each run left one behind).
+// The user goes again, with an empty personal space.
 test.afterAll(async ({ playwright, baseURL }) => {
 	if (!userId) return;
 	const admin = await playwright.request.newContext({ baseURL });

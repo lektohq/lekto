@@ -17,7 +17,7 @@
 
 	// Second factor: set up with the password and a QR code (the secret as text next to it),
 	// confirm with a code, recovery codes shown once, new codes, turn off. The API checks every
-	// code. The password first: a session alone sets up no factor of its own (XA-K03); an account
+	// code. The password first: a session alone sets up no factor of its own; an account
 	// without one signs in through its provider, which asks for no code of Lekto's.
 	let {
 		enabled,

@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-rules.md`.
 	import { untrack } from 'svelte';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
@@ -40,7 +41,7 @@
 	// The template editor, from the right: the template large, shown with a reference document;
 	// its values and fields to insert with a click, each with what the document has; filters as
 	// chips; the result below. "Apply" hands the template back, closing it drops the draft. The
-	// editor takes the focus itself once loaded (the sheet's own would go to the first chip).
+	// editor takes the focus itself once loaded.
 	let {
 		open = $bindable(false),
 		value,
@@ -172,7 +173,7 @@
 					large
 					autofocus
 				/>
-				<!-- Wrapped rows stand apart on a phone, where each button's hit area is taller than it. -->
+				<!-- Wrapped rows stand apart on a phone. -->
 				<div class="flex flex-wrap items-center gap-1 max-sm:gap-y-3">
 					<span class="mr-1 text-xs text-muted-foreground">{m.template_filters()}</span>
 					{#each chips as chip (chip.name)}

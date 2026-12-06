@@ -1,8 +1,8 @@
 /**
- * Toasts above a dialog or a sheet (web/DESIGN.md, "Alerts"). An open layer takes the pointer
- * from everything outside it, and a tap outside closes it. A toast is outside, and it may wait
- * for an answer (a new version of the app): it takes the pointer back (`TOAST_CLASS`), and a
- * tap on it is none on the page behind the layer (`inToast`).
+ * Toasts above a dialog or a sheet (web/DESIGN.md, "Alerts"): a toast takes the pointer back from
+ * an open layer (`TOAST_CLASS`), and a tap on it is none on the page behind the layer (`inToast`).
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
 
 /** The class of every toast: reachable above an open layer. */

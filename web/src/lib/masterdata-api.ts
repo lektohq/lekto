@@ -1,5 +1,7 @@
 /** Create, change and delete for the simple kinds of master data: contacts, document types
- * and the tags of each scope (document tags, contact groups, type groups, topics). */
+ * and the tags of each scope (document tags, contact groups, type groups, topics).
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-masterdata.md`. */
 import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';
 import type { IdentifierIn, IdentifierOut } from '#lib/identifiers.ts';
@@ -217,7 +219,7 @@ export const KINDS: Record<SimpleKind, KindOps> = {
 	topics: tagOps('topics', m.master_topics, m.master_add_topic, 'topic')
 };
 
-/** The tags of one scope: groups are always set by hand, so their assignment is not sent. */
+/** The tags of one scope; the assignment is sent for document tags and topics only. */
 function tagOps(
 	kind: TagKind,
 	title: () => string,

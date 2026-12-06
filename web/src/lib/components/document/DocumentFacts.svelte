@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
 	import type { Snippet } from 'svelte';
 	import FactsPanel from '#lib/components/document/FactsPanel.svelte';
 	import PaneHead from '#lib/components/document/PaneHead.svelte';
@@ -18,8 +19,7 @@
 
 	// The facts of the document as a pane of the document tab: what it shows of its contact
 	// and its codes, counted in the head, on the inner surface below. Facts and codes wait for
-	// the text; where the document came from and what it is related with do not hang on it
-	// (a document whose OCR failed never gets one).
+	// the text; where the document came from and what it is related with do not hang on it.
 	let {
 		facts = null,
 		documentId,

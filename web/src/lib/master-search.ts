@@ -1,8 +1,10 @@
 /**
- * The search of the master data lists, in this browser (a household's master data are few):
- * every word of the query must stand in what a row is about, regardless of case. A contact is
- * found by its name, aliases and identifiers (an IBAN with or without spaces), a document type
- * by its name and description, a field by its name, key and description.
+ * The search of the master data lists, in this browser: every word of the query must stand in
+ * what a row is about, regardless of case. A contact is found by its name, aliases and
+ * identifiers (an IBAN with or without spaces), a document type by its name and description, a
+ * field by its name, key and description.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-masterdata.md`.
  */
 import type { Contact, DocumentType, FieldDefinition } from '#lib/masterdata.svelte.ts';
 import { matchesAllWords } from '#lib/picking.ts';

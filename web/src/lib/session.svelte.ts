@@ -2,6 +2,8 @@
  * The signed-in user, in memory only. The session cookie is HTTP-only and never visible here; the
  * CSRF token comes from `GET /auth/me` or the sign-in answer and is lost on reload, when
  * `load()` fetches it again.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
  */
 import { api } from '#lib/api/client.ts';
 import { apiError, ApiError } from '#lib/api/problem.ts';
@@ -20,14 +22,13 @@ class Session {
 	 * offers none, and the web UI shows nothing of it. */
 	shortcutUrl = $state<string | null>(null);
 	#csrf: string | null = null;
-	/** The user this tab last knew; kept when the session ends, since another person may sign in
-	 * next. */
+	/** The user this tab last knew; kept when the session ends. */
 	#known: string | null = null;
 	#another = false;
 
-	/** Whether the user who signed in is another one than this tab knew before. What the tab
-	 * still holds in memory (the way back to a list, values it looked up) is not theirs: the
-	 * sign-in page then starts the app afresh. */
+	/** Whether the user who signed in is another one than this tab knew before: the sign-in page
+	 * then starts the app afresh, without what the tab holds in memory (the way back to a list,
+	 * values it looked up). */
 	get another(): boolean {
 		return this.#another;
 	}
@@ -43,8 +44,7 @@ class Session {
 	/**
 	 * Who is signed in, from the server; false without a session. Called when the app starts and
 	 * whenever it asks anew (`recheckSession`): the user object is replaced only when something
-	 * about the user changed, so that effects reading `session.user` (the event stream, the
-	 * uploads) do not run again for nothing. Only the API's own "no session" (401) ends the
+	 * about the user changed. Only the API's own "no session" (401) ends the
 	 * session here: any other failure (a proxy answering 502 while Lekto restarts) leaves user and
 	 * token as they are and is thrown, like no answer at all.
 	 */
@@ -79,8 +79,7 @@ class Session {
 	}
 
 	/** Sign out on the server, then forget the session; also when the server says it has gone.
-	 * While the server did not sign out (no answer, a 502 of a proxy) the session stays: the
-	 * cookie still holds, and the app must not look signed out. */
+	 * While the server did not sign out (no answer, a 502 of a proxy) the session stays. */
 	async logout(): Promise<void> {
 		const { error, response } = await api.POST('/api/v1/auth/logout');
 		if (!response.ok && response.status !== 401) throw await apiError(response, error);
@@ -101,12 +100,10 @@ let connected: SessionEvents | null = null;
 let rechecking: Promise<void> | null = null;
 
 /**
- * Ask the server anew who is signed in. All tabs of a browser share the session cookie: someone
- * may have signed out in another tab, and another person signed in. The app asks when the tab
- * comes to the front again and when the event stream reconnects (the API closes a stream whose
- * session ended). Another user than before: start afresh (`replaced`); no session any more: sign
- * in again (`unauthorized`); the same user with another role or name: the app follows. Without
- * an answer nothing changes; the next occasion asks again.
+ * Ask the server anew who is signed in. The app asks when the tab comes to the front again and
+ * when the event stream reconnects. Another user than before: start afresh (`replaced`); no
+ * session any more: sign in again (`unauthorized`); the same user with another role or name: the
+ * app follows. Without an answer nothing changes; the next occasion asks again.
  */
 export function recheckSession(): Promise<void> {
 	rechecking ??= (async () => {
@@ -138,7 +135,7 @@ export function connectSession({ unauthorized, replaced }: SessionEvents): void 
 				if (error instanceof ApiError) return null;
 				throw error;
 			}
-			// The cookie is shared by all tabs: never repeat a change as someone else.
+			// Another user than before: the change is not repeated.
 			if (before === null || session.user?.id !== before) {
 				if (before !== null) replaced();
 				return null;

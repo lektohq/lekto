@@ -124,8 +124,7 @@ afterEach(() => {
 	session.clear();
 });
 
-/** The choice of a tag field, wider than a phone a popover: placed by measuring, which jsdom
- * does not, it counts as hidden and has no computed name; its title names it. */
+/** The choice of a tag field, wider than a phone a popover: its title names it. */
 async function pickerNamed(name: string): Promise<HTMLElement> {
 	let found: HTMLElement | undefined;
 	await waitFor(() => {
@@ -245,7 +244,7 @@ describe('saving', () => {
 		render(WithDialogs);
 		masterDataDialogs.open('document-types');
 		await user.type(await screen.findByLabelText(m.field_name()), 'Rechnung');
-		// A type others refer to by a number (#145).
+		// A type others refer to by a number.
 		await user.click(screen.getByRole('checkbox', { name: m.master_relation_target() }));
 		await user.click(screen.getByRole('button', { name: m.create() }));
 		await waitFor(() => expect(fetchMock.mock.calls.some(([r]) => r.method === 'POST')).toBe(true));
@@ -643,7 +642,7 @@ describe('looks', () => {
 		const fetchButton = within(below).getByRole('button', { name: m.logo_fetch() });
 		expect(fetchButton.textContent?.trim()).toBe(m.logo_fetch_short());
 		expect(within(below).getByText(/nord\.example/, { selector: 'span' })).toBeTruthy();
-		// Nothing of the logo under its own label any more.
+		// Nothing of the logo under its own label.
 		expect(screen.queryByText(m.logo_title())).toBeNull();
 		masterDataDialogs.close();
 		await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

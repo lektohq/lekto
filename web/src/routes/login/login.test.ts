@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { render, screen } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,7 +19,7 @@ const signedIn = {
 	csrf_token: 'token'
 };
 
-// Fresh each time: a response body can be read once.
+// Fresh each time.
 const secondFactor = () =>
 	problem(401, {
 		detail: 'a one-time code is required',
@@ -54,7 +55,7 @@ describe('sign-in page', () => {
 	it('signs in and returns to the page the user came from', async () => {
 		fetchMock.mockResolvedValueOnce(json(signedIn));
 		render(Page, { data: { next: '/ui/inbox', oidc: null, error: null } });
-		// The language and the look at the top are the page's banner (WZ-K08).
+		// The language and the look at the top are the page's banner.
 		expect(screen.getByRole('banner')).toBeTruthy();
 
 		await enterPassword();
@@ -76,7 +77,7 @@ describe('sign-in page', () => {
 
 		await enterPassword();
 
-		// A full load, so that nothing the tab holds in memory of the one before stays.
+		// A full load.
 		expect(replace).toHaveBeenCalledWith('/ui/inbox');
 		expect(goto).not.toHaveBeenCalled();
 	});

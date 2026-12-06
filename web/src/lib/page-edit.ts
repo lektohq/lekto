@@ -2,7 +2,7 @@
  * The stack of pages in the dialog "PDF bearbeiten" (web/DESIGN.md, "Page tile"; the API's
  * `POST /documents/{id}/edit`): the pages of the document's original and of added files in
  * their order, each turned or not, and where the stack is cut into parts. Every change makes
- * a new stack, so that undoing is going back to an earlier one (`History`).
+ * a new stack; undoing goes back to an earlier one (`History`).
  */
 
 export type Turn = 0 | 90 | 180 | 270;

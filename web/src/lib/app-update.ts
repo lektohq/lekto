@@ -6,6 +6,8 @@ import { m } from '#lib/paraglide/messages.js';
 // The service worker (`src/service-worker/index.ts`) and the way to a new version (web/DESIGN.md,
 // "App"): a new worker waits until the person taps "Neu laden" in a toast that stays; the X puts
 // it off until the app starts the next time.
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
 
 /** How often a running app asks whether there is a new version, besides when it comes back to
  * the front. */
@@ -23,8 +25,7 @@ export function startAppUpdates(): void {
 	});
 	container.register(`${BASE}/service-worker.js`, { scope: `${BASE}/` }).then(
 		(registration: ServiceWorkerRegistration | undefined) => {
-			// A browser that blocks workers may answer with nothing (Firefox driven by
-			// Playwright with `serviceWorkers: 'block'`): the app works without one.
+			// A browser that blocks workers may answer with nothing: the app works without one.
 			if (!registration) return;
 			watch(registration);
 			// What the page loaded before the worker was in control is kept, too.

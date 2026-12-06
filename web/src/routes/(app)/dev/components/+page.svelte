@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import InboxIcon from '@lucide/svelte/icons/inbox';
 	import LayoutGrid from '@lucide/svelte/icons/layout-grid';
@@ -297,7 +298,7 @@
 	let formOpen = $state(false);
 	let asking = $state(false);
 	let via = $state<DecidedVia>('all');
-	// The parts the pages build on, each for itself (WF-08).
+	// The parts the pages build on, each for itself.
 	let ruleOn = $state(true);
 	let changing = $state(false);
 	let cut = $state(true);
@@ -389,7 +390,7 @@
 			<StatusBadge tone="green" label={m.jobs_state_done()} icon={CircleCheck} />
 			<StatusBadge tone="muted" label={m.jobs_state_due()} />
 		</div>
-		<!-- A recommendation goes without an icon: its words tell. -->
+		<!-- A recommendation goes without an icon. -->
 		<div class="flex flex-wrap items-center gap-2">
 			<Badge variant="green">{m.open_advise_confirm()}</Badge>
 			<Badge variant="muted">{m.open_advise_reject()}</Badge>

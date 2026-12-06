@@ -1,6 +1,8 @@
 /**
- * The stream of documents (#145): lanes of a filter's documents, laid out on months. Pure
- * helpers for `StreamView`.
+ * The stream of documents: lanes of a filter's documents, laid out on months. Pure helpers for
+ * `StreamView`.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
 import type { components } from '#lib/api/schema.ts';
 import { formatDate } from '#lib/i18n.ts';
@@ -48,8 +50,7 @@ function occupiedMonths(stream: StreamOut): Set<string> {
 }
 
 /** The axis from the oldest to the newest month of the stream (expected dates included),
- * oldest first; a stretch of `GAP_FROM` or more months without documents is one gap column,
- * so the contract at the start of a lane stays in sight however old it is. */
+ * oldest first; a stretch of `GAP_FROM` or more months without documents is one gap column. */
 export function axisOf(stream: StreamOut): AxisColumn[] {
 	const occupied = occupiedMonths(stream);
 	if (occupied.size === 0) return [];

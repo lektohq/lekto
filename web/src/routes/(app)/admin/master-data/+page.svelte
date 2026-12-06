@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import Plus from '@lucide/svelte/icons/plus';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -30,11 +31,11 @@
 	} from '#lib/master-pages.ts';
 
 	// Five tabs: contacts, document types, every kind of tag, fields, and the identifiers no
-	// person has confirmed. The tab stands in the URL (an unknown one is the
-	// first); the API refuses everyone but admins. Each tab has its own search (in the state of the page);
-	// all but the identifiers add with the button level with the title (on a phone an icon
-	// button). The contacts and the types sort beside the search: by name or
-	// by most documents, in the URL and remembered per list.
+	// person has confirmed. The tab stands in the URL (an unknown one is the first); the API
+	// refuses everyone but admins. Each tab has its own search (in the state of the page); all
+	// but the identifiers add with the button level with the title (on a phone an icon button).
+	// The contacts and the types sort beside the search: by name or by most documents, in the
+	// URL and remembered per list.
 	const tab = $derived(masterTabOf(page.url.searchParams));
 	const sorted = $derived<SortedList | null>(
 		tab === 'contacts' || tab === 'document-types' ? tab : null
@@ -109,14 +110,14 @@
 	</PageHeader>
 
 	{#if !session.isAdmin}
-		<!-- No retry: it stays so; the way back is the overview. -->
+		<!-- No retry; the way back is the overview. -->
 		<LoadProblem problem={m.admin_only()}>
 			<Button variant="outline" href={home()}>{m.error_home()}</Button>
 		</LoadProblem>
 	{:else}
 		<div>
-			<!-- On a phone a shorter name for the types; five tabs are wider than a phone, so they
-			     scroll sideways with the cut edge faded (web/DESIGN.md, "Tabs and switches"). -->
+			<!-- On a phone a shorter name for the types; the tabs scroll sideways with the cut edge
+			     faded (web/DESIGN.md, "Tabs and switches"). -->
 			<TabBar
 				label={m.nav_master_data()}
 				tabs={TABS.map((value) => ({

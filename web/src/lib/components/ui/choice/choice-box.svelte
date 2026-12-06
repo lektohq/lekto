@@ -1,6 +1,6 @@
 <script lang="ts" generics="T">
-	// The one checkbox or radio button of the UI: a native input (keyboard, forms), drawn from the
-	// tokens. Alone it sits in a row or card that is itself the label; with a text beside it, use
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-ui.md`.
+	// The one checkbox or radio button of the UI: a native input, drawn from the tokens. Alone it sits in a row or card that is itself the label; with a text beside it, use
 	// `Choice`. A test forbids raw inputs elsewhere.
 	import type { HTMLInputAttributes } from 'svelte/elements';
 	import { cn } from '#lib/utils.ts';
@@ -61,7 +61,7 @@
 		// fields, filled with the primary colour when chosen, a tick or a dot drawn by CSS.
 		'relative grid size-4 shrink-0 cursor-pointer appearance-none place-content-center border border-input bg-card transition-colors after:absolute after:-inset-1 checked:border-primary checked:bg-primary focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-hidden disabled:cursor-not-allowed disabled:opacity-50 max-sm:after:-inset-3.5 dark:bg-input/30 dark:checked:bg-primary',
 		type === 'radio'
-			? // The dot is an edge, not a ground: a contrast theme drops grounds and keeps edges.
+			? // The dot is an edge, not a ground.
 				'rounded-full checked:before:size-0 checked:before:rounded-full checked:before:border-3 checked:before:border-primary-foreground'
 			: 'rounded-xs checked:before:h-[9px] checked:before:w-[5px] checked:before:-translate-y-px checked:before:rotate-45 checked:before:border-r-2 checked:before:border-b-2 checked:before:border-primary-foreground',
 		className

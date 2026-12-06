@@ -9,7 +9,7 @@
 		/** A tag's colour (palette name or `#rrggbb`), as its chip shows it elsewhere. */
 		color?: string | null;
 		icon?: string | null;
-		/** Holds no documents in the choice: it stays, greyed, so that nothing moves. */
+		/** Holds no documents in the choice: it stays, greyed, and nothing moves. */
 		disabled?: boolean;
 	}
 </script>

@@ -12,6 +12,8 @@ texts). Read it before changing the UI. A change it does not cover, or a deviati
 `DESIGN.md` in the same pull request, never a component alone; a decided pattern gets a guard test
 (`tests/design-system.test.ts`). Every text a user reads is in `messages/{en,de}.json`.
 
+Why it is built so: `.knowledge/architecture/lekto-reasons-web-build.md`.
+
 ## Commands
 
 Run in `web/` (Node 24, pnpm as pinned in `package.json`):
@@ -26,9 +28,9 @@ pnpm build           # static app in build/
 pnpm e2e             # Playwright specs against a running API (CI runs them all)
 ```
 
-`pnpm lint` checks only files whose content changed since its last run. Its rules read types, so a
-change of a type can make another, unchanged file wrong without ESLint noticing: CI starts without
-the cache and checks everything; locally `rm -rf node_modules/.cache/eslint` does the same.
+`pnpm lint` checks only files whose content changed since its last run; an error that a changed
+type causes in an unchanged file shows only without the cache. CI starts without it and checks
+everything; locally `rm -rf node_modules/.cache/eslint` does the same.
 
 The specs (`tests/e2e`) run against the API serving the built UI. `smoke.spec.ts` creates a
 user through the admin of the environment, signs in with password and TOTP, navigates, reloads and
@@ -41,7 +43,8 @@ of its own; a worker beside the API takes its document out of processing; `texts
 what the libraries say on a German page (a date field with its calendar, a toast) and fails on
 their English defaults. CI runs them all, in Chromium and in Firefox (there without the service
 worker, `playwright.config.ts`), for every pull request that touches `web/` or the backend's code
-(`backend/src/`, whose API and worker they drive; job `e2e`, one per browser); locally (`--project chromium` or `firefox` for one of them):
+(`backend/src/`; job `e2e`, one per browser); locally (`--project chromium` or `firefox` for one of
+them):
 
 ```sh
 pnpm build
@@ -59,35 +62,30 @@ For `pnpm dev`, start the API in `backend/` with `uv run lekto api` and
 
 ## PDF viewer and CSP
 
-The viewer uses the legacy build of `pdfjs-dist` (the normal one needs `Map.getOrInsertComputed`,
-missing in older browsers). The worker is bundled; the plugin `vite-pdfjs.js` serves and emits
-wasm, standard fonts and CMaps under `/ui/pdfjs/`.
+The viewer uses the legacy build of `pdfjs-dist`. The worker is bundled; the plugin `vite-pdfjs.js`
+serves and emits wasm, standard fonts and CMaps under `/ui/pdfjs/`.
 
 The API's documentation (`/api/v1/docs`) is Swagger UI from `swagger-ui-dist`: the plugin
-`vite-swagger.js` emits its script and style under `/ui/swagger/`, so the page loads nothing from
-a CDN; the API serves the page with a Content-Security-Policy of its own.
-The Content-Security-Policy (`vite.config.ts`) allows `worker-src 'self'` and `style-src-attr 'unsafe-inline'` (pdf.js sets style attributes);
-scripts, style elements and images stay `'self'` only: pdf.js draws on a canvas and creates no
-blob or data URLs, previews come from the API, the TOTP QR code is inline SVG (checked in the
-browser with a PDF holding a JPX image, M13).
+`vite-swagger.js` emits its script and style under `/ui/swagger/`; the page loads nothing from a
+CDN, and the API serves it with a Content-Security-Policy of its own. The Content-Security-Policy
+of the app (`vite.config.ts`) allows `worker-src 'self'` and `style-src-attr 'unsafe-inline'`;
+scripts, style elements and images stay `'self'` only.
 
 ## Template editor
 
 Templates of rules and title patterns are edited with CodeMirror (`src/lib/templates/codemirror.ts`),
 loaded with `import()` where a template is shown. The colours, the place of a completion and
 where a value or filter goes are plain functions in `liquid.ts`, which the rule view uses too.
-The editor sits in a shadow root: there CodeMirror adopts a constructed style sheet, which the
-CSP lets through, instead of a `<style>` element, which it blocks. The page's styles do not reach
-in (the editor's theme holds its colours), and bits-ui's focus trap does not see focus inside, so
-a listener keeps `focusin` from the editor away from it. Component tests get a plain text area in
+The editor sits in a shadow root, where CodeMirror adopts a constructed style sheet. The page's
+styles do not reach in (the editor's theme holds its colours); a listener keeps `focusin` from the
+editor away from bits-ui's focus trap. Component tests get a plain text area in
 place of the editor (`tests/setup.ts`); `codemirror.test.ts` runs the real one.
 
 ## Overview
 
 `/` is the overview, reached by the logo (it has no menu entry): tiles with what waits for
 someone, each with the way there (`lib/components/overview`): the inbox by its lanes, for admins
-the open identifiers, and the jobs; below them the documents expected next (`ExpectedSection`;
-the area "Expected" went into it).
+the open identifiers, and the jobs; below them the documents expected next (`ExpectedSection`).
 
 ## Inbox
 
@@ -97,7 +95,7 @@ until a person saw it or decided.
 - **Upload:** the button opens `UploadDialog` (files chosen, on a phone through the system's
   picker with camera and photos, or dropped there); it asks for no space and no uploader:
   every upload lands in the uploader's personal space, and Lekto suggests where it belongs
-  (the API keeps `space_id` and `uploaded_by` for scripts and the migration). Dropping files on
+  (the API also takes `space_id` and `uploaded_by`, which the UI does not send). Dropping files on
   the page uploads them at once as well; an overlay shows
   while files are dragged over it (not on a phone). A drop may hold folders, read in full
   and recursively through the browser's entries (`lib/intake.ts`, batched `readEntries`),
@@ -139,7 +137,7 @@ user menu (`lib/scope.svelte.ts`), kept in this browser too and shown at the ava
 search, the inbox with its counter, rules and the counts at the master data follow it. Every
 `localStorage` access is guarded: without storage the defaults hold. Where the browser has none
 (blocked site data, a WebView without DOM storage), `static/theme.js` puts one in memory in its
-place before the app starts, for mode-watcher and Paraglide, which read it unguarded.
+place before the app starts, for mode-watcher and Paraglide.
 
 The list shows one page at a time (`Pagination`, with the page in `?page=`; 25, 50 or 100 to a
 page, 50 at first, remembered in this browser). A button beside the sort turns on a selection
@@ -236,7 +234,7 @@ The document's head names its space and who else sees it. Moving goes into a spa
 edits, or hands the document over into another user's personal space ("Hand over to Erika",
 `spaceOptions`); the same choice stands where a document is confirmed into a space and in a
 rule's "File into space". The hand-overs come from the users list (`personal_space_id` of
-`GET /users`), as a hand-over needs no membership. A rule belongs to
+`GET /users`). A rule belongs to
 a space the caller edits (their personal one by default) or, for admins, is global; it files
 where whoever saves it may file, and a space's rules run when a document arrives there. Editing
 a rule may move it ("Applies to", `lib/rules/places.ts`): the save sends `scope` and `space_id`

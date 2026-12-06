@@ -2,8 +2,8 @@
 	import { Tooltip as TooltipPrimitive } from 'bits-ui';
 	import { hideTip, mayOpenTip, showTip, warm } from '#lib/tips.svelte.ts';
 
-	// A tooltip with its own provider, so that it works wherever it stands (a page, a dialog, a
-	// component test). One box of help at a time (`tips.svelte.ts`): opening closes the one shown
+	// A tooltip with its own provider: it works wherever it stands (a page, a dialog, a component
+	// test). One box of help at a time (`tips.svelte.ts`): opening closes the one shown
 	// before; while one shows or just showed, this one skips its delay. A focus opens it only
 	// when Tab brought it, not when a dialog or the Beam hands it back.
 	let {

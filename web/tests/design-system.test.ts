@@ -8,6 +8,8 @@
 // described switch as `SwitchRow`, one height for fields, dates and times through `DateInput`,
 // "Abbrechen" before the primary action, the owl only at its places. An exception needs its line
 // in DESIGN.md ("Exceptions") and here; the lists of exceptions may only shrink.
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { parse } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
 import de from '../messages/de.json';
@@ -30,11 +32,11 @@ const scripts = import.meta.glob<string>(
 	}
 );
 
-/** Files whose markup may break a rule, by rule, each for the reason DESIGN.md gives. */
+/** Files whose markup may break a rule, by rule, as DESIGN.md ("Exceptions") lists them. */
 const EXCEPTIONS = {
-	// The wordmark's size on the sign-in and the error page: the logo scales with its font size.
+	// The wordmark's size on the sign-in and the error page.
 	fontSize: new Set(['/src/routes/login/+page.svelte', '/src/routes/+error.svelte']),
-	// The sign-in page's fields: larger, alone on the page, the code to type in large digits.
+	// The sign-in page's fields: larger, the code to type in large digits.
 	fieldHeight: new Set(['/src/routes/login/+page.svelte']),
 	// Frames whose rows or buttons pad themselves top and bottom; the frame pads the sides.
 	flushPadding: new Set(['/src/lib/components/SelectionBar.svelte']),
@@ -67,7 +69,7 @@ const EXCEPTIONS = {
 		'/src/lib/colors.ts',
 		'/src/lib/theme-color.ts'
 	]),
-	// Paper, logos and the QR code are drawn for white; the overlays of shadcn's dialogs.
+	// Paper, logos and the QR code on white; the overlays of shadcn's dialogs.
 	palette: new Set([
 		'/src/lib/components/document/CodeThumb.svelte',
 		'/src/lib/components/DocumentThumb.svelte',
@@ -90,8 +92,8 @@ const EYE = new Set([
 
 /** Where a link to one document stands (DESIGN.md, "Beam"): the cards and rows of the lists and
  * the stream's chips build it for `DocumentLink`; "Dokument öffnen" of the Beam; the mark "Im
- * Eingang" and the paging through the inbox, which are navigation. Elsewhere a document's title
- * opens the Beam (`BeamTitle`). */
+ * Eingang" and the paging through the inbox. Elsewhere a document's title opens the Beam
+ * (`BeamTitle`). */
 const DOCUMENT_LINKS = new Set([
 	'/src/lib/components/DocumentCard.svelte',
 	'/src/lib/components/DocumentRow.svelte',
@@ -146,9 +148,9 @@ const PROGRESS = new Set([
 	'/src/routes/(app)/dev/components/+page.svelte'
 ]);
 /** Components DESIGN.md names that the living style guide does not show for themselves: parts
- * of one feature (the document view, the rule editor, the system page, the app's frame), which
- * need that feature's data, and parts it shows inside another. This list may only shrink; a new
- * component is added to `/dev/components` first (DESIGN.md, "Enforcement"). */
+ * of one feature (the document view, the rule editor, the system page, the app's frame), and
+ * parts it shows inside another. This list may only shrink; a new component is added to
+ * `/dev/components` first (DESIGN.md, "Enforcement"). */
 const NOT_IN_STYLE_GUIDE = [
 	'AppShell',
 	'AssignmentList',
@@ -414,7 +416,6 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('uses only the radii DESIGN.md gives a role (WY-04)', async () => {
-		// `rounded-lg` stood fifty times and had no row: the most used radius after `full`.
 		const design = (await import('../DESIGN.md?raw')).default;
 		const table = design.slice(
 			design.indexOf('## Radius, borders, shadows'),
@@ -520,9 +521,8 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('shows no tooltip of the browser: no native title anywhere', () => {
-		// DESIGN.md, "Help and tooltips": the app's tooltip (`ui/tooltip`,
-		// `Tip`, `CutText`, `TipGroup`) keeps one box at a time and the look of the app; the
-		// browser's does neither, and information is never available only through hover.
+		// DESIGN.md, "Help and tooltips": every tooltip is the app's (`ui/tooltip`, `Tip`, `CutText`,
+		// `TipGroup`).
 		expect(offenders((source) => nativeTitles(source)[0] ?? null)).toEqual([]);
 		// `PageHeader` shows its title as text; `Chip` hands every prop it does not know to its
 		// element.
@@ -738,7 +738,7 @@ describe('the design system (web/DESIGN.md)', () => {
 
 	it('searches in SearchField only, as high as every field', () => {
 		// The header, the documents page, pickers and lists alike (DESIGN.md, "Fields"): one look,
-		// one height, the text size that keeps iOS from zooming.
+		// one height, one text size.
 		expect(
 			offenders((source, path) =>
 				!path.endsWith('/SearchField.svelte') && /\stype="search"/.test(source)
@@ -913,9 +913,9 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('hands a message the number it counts with through formatNumber', () => {
-		// "Formats": numbers follow the language ("12.345 Mails"). Paraglide puts in what it
-		// gets, so the call formats: `count: formatNumber(n)`, never the number, a shorthand or
-		// `String(n)`. A quoted text is a sample.
+		// "Formats": numbers follow the language ("12.345 Mails"); the call formats:
+		// `count: formatNumber(n)`, never the number, a shorthand or `String(n)`. A quoted text is a
+		// sample.
 		const counted = new Set([
 			'count',
 			'total',
@@ -979,9 +979,8 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('leaves the checking of a form to the API, not to the browser', () => {
-		// The browser words what it refuses in its own language, not in the UI's ("Texts"), in a
-		// bubble of its own ("Help and tooltips"): every form says `novalidate`, also one without
-		// a field the browser would check yet, and the API's reason shows.
+		// Every form says `novalidate`, also one without a field the browser would check yet, and the
+		// API's reason shows.
 		const unchecked = (source: string) =>
 			nodesOf(
 				parse(source, { modern: true }).fragment,
@@ -994,9 +993,7 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('names every list of a picker, which its search field controls', () => {
-		// WCAG 4.1.2: bits-ui calls a command's list "Suggestions..." in every language and
-		// links the search to it only through a viewport nobody uses. `ui/command` links them;
-		// each list says what it offers.
+		// `ui/command` links the search to its list; each list says what it offers.
 		expect(
 			offenders((source, path) =>
 				path.includes('/components/ui/')
@@ -1011,10 +1008,9 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('keeps state and focus visible in a contrast theme, by edges and outlines', () => {
-		// "Principles" 4, with `forced-colors` (a contrast theme of the system): grounds and
-		// shadows are dropped there, edges and outlines stay, also transparent ones. So what
-		// tells a state by its ground alone has an edge, and what shows the focus by a ring
-		// (a shadow) keeps the outline for that theme (`outline-hidden`, never `outline-none`).
+		// "Principles" 4, with `forced-colors` (a contrast theme of the system): what tells a state
+		// by its ground alone has an edge, also a transparent one, and what shows the focus by a
+		// ring keeps the outline for that theme (`outline-hidden`, never `outline-none`).
 		const knob = sources['/src/lib/components/ui/switch/switch.svelte'];
 		expect(knob).toMatch(/block rounded-full border border-transparent bg-background/);
 		const box = sources['/src/lib/components/ui/choice/choice-box.svelte'];
@@ -1104,9 +1100,9 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('says on every detail page that its address names nothing, without a retry', () => {
-		// "States": not found is a `LoadProblem` with the way back, in the page's words; trying
-		// again would change nothing. A page below a parameter loads through `describeLoad`
-		// (the rule pages through `RuleLoader`), the document's page says it itself.
+		// "States": not found is a `LoadProblem` with the way back, in the page's words. A page below
+		// a parameter loads through `describeLoad` (the rule pages through `RuleLoader`), the
+		// document's page says it itself.
 		const own = new Set(['/src/routes/(app)/documents/[id]/+page.svelte']);
 		const through = /\bdescribeLoad\(|\bnew RuleLoader\b|<MailRulePage\b/;
 		expect(
@@ -1419,8 +1415,8 @@ describe('the design system (web/DESIGN.md)', () => {
 
 	it('names its error at every field it marks as invalid', () => {
 		// "Fields": the error below a field is tied to it with `aria-describedby` (`describedby`
-		// at `DateInput` and `PeriodInput`), so that who lands on the field hears it. Not yet
-		// where the error stands at a row of a rule or is the form's own. This list may only shrink.
+		// at `DateInput` and `PeriodInput`). Not yet where the error stands at a row of a rule or is
+		// the form's own. This list may only shrink.
 		const NOT_YET = new Set([
 			'/src/lib/components/ColorPicker.svelte',
 			'/src/lib/components/SearchSelect.svelte',
@@ -1694,7 +1690,7 @@ describe('the design system (web/DESIGN.md)', () => {
 	it("gives the date picker's arrows and days and the rows of choice lists a finger's size", () => {
 		const picker = sources['/src/lib/components/DateInput.svelte'];
 		expect(picker).toMatch(/<DatePicker\.Day\b[^>]*\bmax-sm:size-11\b/);
-		// The arrows are drawn by the field itself, inside the library's part (their names, WY-03).
+		// The arrows are drawn by the field itself, inside the library's part.
 		for (const part of ['PrevButton', 'NextButton']) {
 			const [, inside = ''] =
 				new RegExp(`<DatePicker\\.${part}>([\\s\\S]*?)</DatePicker\\.${part}>`).exec(picker) ?? [];
@@ -1718,8 +1714,7 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('waits in tests for a signal or on fake time, never a fixed while (WT1-K16)', () => {
-		// `lib/testing/time.ts`: a wait too short passes a check that proves nothing, one long
-		// enough slows every run. A turn of the event loop (`setTimeout(…, 0)`) is no while.
+		// `lib/testing/time.ts`. A turn of the event loop (`setTimeout(…, 0)`) is no while.
 		const fixed = /setTimeout\([^,()]+,\s*[1-9]/;
 		expect(fixed.test('await new Promise((resolve) => setTimeout(resolve, 20));')).toBe(true);
 		expect(fixed.test('await new Promise((resolve) => setTimeout(resolve, 0));')).toBe(false);
@@ -1753,14 +1748,12 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('builds a problem in tests as the API does, through lib/testing/api.ts (WT2-02)', () => {
-		// By hand they lacked what the API sends: the reason with its code, the parts of a 422;
-		// so no test saw the words a person reads.
 		const tests = import.meta.glob<string>('/src/**/*.test.ts', {
 			query: '?raw',
 			import: 'default',
 			eager: true
 		});
-		// The fakes of a stale CSRF token, which WG-08 gives their reason; the builder's own test.
+		// The fakes of a stale CSRF token; the builder's own test.
 		const byHand = new Set([
 			'/src/lib/session.test.ts',
 			'/src/lib/api/fetch.test.ts',
@@ -1779,7 +1772,6 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('answers in a fake API only what a test routes, never everything (WT1-05)', () => {
-		// An answer to everything gave a wrong path or method a plausible answer.
 		const tests = import.meta.glob<string>('/src/**/*.test.ts', {
 			query: '?raw',
 			import: 'default',
@@ -1800,8 +1792,8 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('takes what every test needs from lib/testing and the setup, never from a copy', () => {
-		// The sign-in, the stand-ins for `$app`, the globals a test replaced and the pointer a
-		// dialog took stood in every file anew and had drifted apart (`web/README.md`, "Layout").
+		// What stands once in `lib/testing` and the setup (`web/README.md`, "Layout"), by the trace a
+		// copy of it leaves.
 		const tests = import.meta.glob<string>('/src/**/*.test.ts', {
 			query: '?raw',
 			import: 'default',
@@ -1816,12 +1808,12 @@ describe('the design system (web/DESIGN.md)', () => {
 			'unstubGlobals (vite.config.ts)':
 				/(?:after|before)Each\((?:async )?\(\) => (?:\{[^}]*)?vi\.unstubAllGlobals\(\)/,
 			'the pointer (tests/setup.ts)': /pointerEventsCheck|body\.style\.pointerEvents = /,
-			// WT3-08: the master data, the log and the browser stood in many files anew.
+			// The master data, the log and the browser.
 			'lookupOf (lib/testing/master-data.ts)': /as unknown as Lookup\b/,
 			'logEntry (lib/testing/pipeline.ts)': /\bpipeline_version: 'test'/,
 			'withoutStorage (lib/testing/browser.ts)': /throw new Error\('blocked'\)/,
 			'deviceOf (lib/testing/browser.ts)': /defineProperty\(navigator, 'maxTouchPoints'/,
-			// WT2-11: a mailbox, a webhook, a lens, the jobs, the event stream, the page, a user.
+			// A mailbox, a webhook, a lens, the jobs, the event stream, the page, a user.
 			'mailboxOf (lib/testing/system.ts)': /\bstep_failed_at: null,\s*step_failed: null,/,
 			'webhookOf (lib/testing/system.ts)': /\bmax_open_tasks: \d+,\s*model_call:/,
 			'jobsSummaryOf (lib/testing/system.ts)': /\bkinds: \[\s*\{ kind: '[a-z_.]+', running:/,
@@ -1830,7 +1822,7 @@ describe('the design system (web/DESIGN.md)', () => {
 			'testPage (lib/testing/app-state.ts)':
 				/vi\.mock\('\$app\/state', \(\) => \(\{\s*page: \{[^}]*\burl\b/,
 			'signIn (lib/testing/session.ts) for a user': /\bsession\.user = \{/,
-			// The tooltip that shows, and the wait for it, stood in the tests of two pickers anew.
+			// The tooltip that shows, and the wait for it.
 			'shownTooltip, tooltipOf (lib/testing/tooltip.ts)':
 				/querySelector\(\s*'\[data-slot="tooltip-content"\]:not\(\[data-state="closed"\]\)'/
 		};
@@ -1844,8 +1836,7 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('writes the API prefix once, beside the typed calls that need it as their type', () => {
-		// `BASE_API` in `lib/api/base.ts`; `api.GET('/api/v1/…')` keeps the literal, which
-		// openapi-fetch reads as the path's type.
+		// `BASE_API` in `lib/api/base.ts`; `api.GET('/api/v1/…')` keeps the literal.
 		const found = [...Object.entries(sources), ...Object.entries(scripts)].flatMap(
 			([path, source]) => {
 				if (path === '/src/lib/api/base.ts' || path === '/src/lib/api/schema.ts') return [];

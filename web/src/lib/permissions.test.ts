@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { describe, expect, it } from 'vitest';
 import {
 	canApplyRule,
@@ -89,8 +90,7 @@ describe('spaces', () => {
 		expect(canDescribeSpace(spaces[1], me)).toBe(true);
 		expect(canDescribeSpace(spaces[2], me)).toBe(false);
 		expect(canDescribeSpace(spaces[1], null)).toBe(false);
-		// WH-02: who edits another's personal space along is refused by the API
-		// (403 `personal_space_describe`), so the editor is not offered.
+		// Who edits another's personal space along is not offered its editor.
 		const lent = { ...spaces[3], role: 'edit' as const };
 		expect(canDescribeSpace(lent, me)).toBe(false);
 		expect(canDescribeSpace(lent, other)).toBe(true);
@@ -145,7 +145,7 @@ describe('rules', () => {
 		expect(canApplyRule(tax, me, spaces)).toBe(false);
 		expect(canApplyRule(tax, admin, [])).toBe(true);
 		expect(canApplyRule(global, null, [])).toBe(false);
-		// A rule that asks a webhook runs on arrival only: no dry run for it (WH-K02).
+		// A rule that asks a webhook has no dry run.
 		const asking = { ...global, actions: [{ type: 'ask_webhook' as const }] };
 		expect(canApplyRule(asking, admin, [])).toBe(false);
 		expect(canApplyRule({ ...global, actions: [{ type: 'add_tags' as const }] }, me, [])).toBe(

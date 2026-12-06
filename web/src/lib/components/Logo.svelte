@@ -1,10 +1,11 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
 
 	// The owl's head of `static/favicon.svg` before the wordmark (web/DESIGN.md,
 	// "Logo and owl"): one eye is the magnifier, the other reads. In the brand colour (lighter in
-	// the dark theme, the strokes then dark for contrast) and sized by the writing, wherever the
+	// the dark theme, the strokes then dark) and sized by the writing, wherever the
 	// logo stands: the header, the navigation sheet, the sign-in and the error page. Screen readers
 	// hear the name.
 	let { class: className = '' }: { class?: string } = $props();

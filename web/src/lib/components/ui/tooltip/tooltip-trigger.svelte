@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-ui.md`.
 	type T = unknown;
 </script>
 
@@ -8,8 +9,7 @@
 
 	// The trigger of a tooltip. A focus that may not open it (a script set it, as the arrow keys
 	// of a picker do, or a dialog or the Beam handed it back: `tips.svelte.ts`) never reaches
-	// bits-ui: it would note the tooltip as opened by the focus though it stayed closed, and a
-	// pointer that opened it later could no longer close it by leaving.
+	// bits-ui.
 	let {
 		ref = $bindable(null),
 		onfocus,

@@ -28,7 +28,7 @@ describe('LoadProblem', () => {
 	});
 
 	it('tries again by itself while the server cannot be reached, each time later', () => {
-		// Lekto restarts after an update: nobody should have to press "Erneut versuchen".
+		// Lekto restarts after an update: it tries again by itself.
 		const onretry = vi.fn();
 		const { unmount } = render(LoadProblem, { problem: m.error_network(), onretry });
 		expect(screen.getByText(m.error_retrying())).toBeTruthy();

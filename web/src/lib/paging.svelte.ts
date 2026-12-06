@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
 import { pageCount } from '#lib/pagination.ts';
 
 /** A list that loads page by page ("load more"), with loading, empty and error states. */
@@ -124,7 +125,7 @@ export class Pager<T> {
 		return this.loaded && !this.loading && this.error === null && this.items.length === 0;
 	}
 
-	/** Show `page` (kept within the pages there are; a whole one, as an address may say 1.5). */
+	/** Show `page` (kept within the pages there are, a whole one). */
 	async go(page: number): Promise<void> {
 		this.page = Math.max(1, Math.floor(page));
 		await this.#fetch(true);

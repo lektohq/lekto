@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	/** The longest code the API takes (`CodeIn`, `tests/api-limits.test.ts`). */
 	export const CODE_MAX = 64;
 </script>
@@ -13,7 +14,7 @@
 	// A dialog that asks for one code from the authenticator (or a recovery code). The API decides
 	// whether it is right; its answer shows under the field, which names it (`aria-describedby`).
 	// The code goes once the dialog closes, after the step as after "Abbrechen", as the password of
-	// `PasswordDialog` does. Its id is the instance's own: `TotpCard` holds three.
+	// `PasswordDialog` does. Its id is the instance's own.
 	let {
 		open = $bindable(false),
 		title,

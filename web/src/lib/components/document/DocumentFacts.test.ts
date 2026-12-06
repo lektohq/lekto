@@ -9,7 +9,7 @@ vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
 describe('DocumentFacts', () => {
 	it('shows origin and relations of a document without text (WA-03)', async () => {
-		// Neither hangs on the text; a document whose OCR failed never gets one.
+		// Neither hangs on the text.
 		const api = fakeApi({
 			'GET /api/v1/documents/d1/relations': () => ({
 				refers_to: [],

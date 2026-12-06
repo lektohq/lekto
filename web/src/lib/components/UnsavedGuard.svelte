@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import { gotoWithState, heldState } from '#lib/held-state.ts';
@@ -9,9 +10,8 @@
 	// goes on, anything else stays. The form clears `dirty` once it saved or the person cancelled.
 	// `keeps`: a move within the page that keeps the form (a pane shown instead of another) asks
 	// nothing. "Discard" goes on the way the person went: back or forward in the history where the
-	// browser's buttons led (no new entry, which a second "back" would return from into the
-	// discarded form), else to the address with the state the navigation carried (the words of a
-	// search, `lib/held-state.ts`).
+	// browser's buttons led (no new entry), else to the address with the state the navigation
+	// carried (the words of a search, `lib/held-state.ts`).
 	let { dirty, keeps }: { dirty: boolean; keeps?: (from: URL, to: URL) => boolean } = $props();
 
 	let asking = $state(false);
@@ -22,7 +22,7 @@
 
 	beforeNavigate((navigation) => {
 		if (!dirty || leaving) return;
-		// Closing the window or leaving the app: only the browser's own question is possible.
+		// Closing the window or leaving the app: the browser's own question.
 		if (navigation.type === 'leave') {
 			navigation.cancel();
 			return;

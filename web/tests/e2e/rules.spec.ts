@@ -2,6 +2,8 @@
 // switched off, dry-run on an existing document, switched on and applied (the link keeps the
 // application), changed and left paused, read in an earlier version, opened and saved again
 // unchanged (no new version), and deleted.
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { watch } from './watch.ts';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
@@ -34,7 +36,6 @@ async function call(method: 'post' | 'patch' | 'delete', path: string, data?: ob
 }
 
 test.beforeAll(async ({ playwright, baseURL }) => {
-	// Without OCR programs the document turns red only after the node's retries.
 	test.setTimeout(240_000);
 	api = await playwright.request.newContext({ baseURL });
 	const login = await api.post('/api/v1/auth/login', {
@@ -64,7 +65,7 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 
 test.afterAll(async () => {
 	if (!api) return;
-	// The rule too, where the test stopped before deleting it (WT2-10).
+	// The rule too, where the test stopped before deleting it.
 	if (created.rule) {
 		await api.delete(`/api/v1/rules/${created.rule}`, { headers: { 'X-CSRF-Token': csrf } });
 	}
@@ -88,8 +89,7 @@ async function chooseLabel(field: Locator, label: string) {
 	await closed(field.page());
 }
 
-/** Until the chosen popover has left: while it fades out its options are still there, and the
- * next `Select` would find two of the same value. */
+/** Until the chosen popover has left. */
 async function closed(page: Page) {
 	await expect(page.getByRole('listbox')).toHaveCount(0);
 }
@@ -183,8 +183,8 @@ test('a rule is built, dry-run, applied, changed and deleted', async ({ page }) 
 	await expect(page.getByRole('switch', { name: `Activate ${NAME} v2` })).not.toBeChecked();
 	await expect(page.getByRole('link', { name: 'Version 2' })).toBeVisible();
 
-	// A refused switch stays as the rule is; the refusal reads in the user's words, as the API
-	// sends it with its reason (WT2-02).
+	// A refused switch stays as the rule is; the refusal reads in the user's words, from the reason
+	// the API sends.
 	await page.route('**/api/v1/rules/*', (route) =>
 		route.request().method() === 'PATCH'
 			? route.fulfill({

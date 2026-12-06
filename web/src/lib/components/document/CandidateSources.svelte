@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
 	import Chip from '#lib/components/Chip.svelte';
 	import Tip from '#lib/components/Tip.svelte';
 	import { openBeam } from '#lib/beam.svelte.ts';
@@ -9,7 +10,7 @@
 
 	// What each signal said about a value: a chip per signal (web/DESIGN.md, "Chips"), selected
 	// where it counts for the judge, neutral where the signal was not sure enough (said in words
-	// for a screen reader; dashed means "empty" or "add"). The similar documents stand as their
+	// for a screen reader). The similar documents stand as their
 	// numbers (web/DESIGN.md, "Beam"): a number shows its document in the Beam, paging through
 	// them all; the document checked stays where it is.
 	let { candidate, inverted = false }: { candidate: Candidate; inverted?: boolean } = $props();
@@ -21,8 +22,7 @@
 	{#each chips as chip, index (index)}
 		<Tip text={[chip.note, chip.quote && quoted(chip.quote)].filter(Boolean).join(' ')}>
 			{#snippet children(props)}
-				<!-- The tooltip's props on a span around the chip, not on the chip: with their
-				     `onclick` it would be a button that does nothing, and a tab stop. -->
+				<!-- The tooltip's props on a span around the chip, not on the chip. -->
 				<span {...props} class="inline-flex max-w-full min-w-0">
 					<Chip
 						size="sm"

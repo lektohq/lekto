@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -230,7 +231,6 @@ describe('spaces', () => {
 
 	it('lets a reader leave a space, after asking', async () => {
 		signIn('user', { id: 'u2', username: 'erika' });
-		// A dialog of an earlier test may still leave the body without pointer events.
 		const user = userEvent.setup();
 		const api = start([{ ...HOUSE, role: 'read' }, ERIKA]);
 		// Not their own personal space.

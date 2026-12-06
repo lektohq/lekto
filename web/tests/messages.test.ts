@@ -1,4 +1,6 @@
 // Every text exists in every language, with the same placeholders.
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { describe, expect, it } from 'vitest';
 import de from '../messages/de.json';
 import en from '../messages/en.json';
@@ -145,8 +147,8 @@ const NO_SINGULAR: ReadonlySet<string> = new Set([
 	'webhook_volume_total_exact'
 ]);
 
-// Help opens beside a label and is read in passing (DESIGN.md, "Help and tooltips"): about 200
-// characters, and none above this. The one text that is longer describes a dialog.
+// A help text (DESIGN.md, "Help and tooltips") has about 200 characters, and none more than this.
+// The one text that is longer describes a dialog.
 const HELP_LIMIT = 220;
 const NO_HELP: ReadonlySet<string> = new Set(['open_confirm_recommended_hint']);
 

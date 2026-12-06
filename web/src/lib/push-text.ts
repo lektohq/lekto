@@ -5,6 +5,8 @@ import { m } from '#lib/paraglide/messages.js';
  * The words of a notification (web/DESIGN.md, "App"). The server sends data only (its kind and
  * parameters, `services.push`); the service worker words it here in the device's language, the
  * one the web UI spoke when the device subscribed.
+ *
+ * Why it is built so: `.knowledge/references/2026-11-06-ios-web-apps.md`.
  */
 export interface PushPayload {
 	kind: string;
@@ -16,7 +18,7 @@ export interface PushPayload {
 }
 
 /** The data of a push (`event.data`), or the test notification's words where it has none or
- * none that is JSON: every push must show a notification (iPhone and iPad). */
+ * none that is JSON. */
 export function pushPayload(data: { json(): unknown } | null, base: string): PushPayload {
 	try {
 		const payload = data?.json();

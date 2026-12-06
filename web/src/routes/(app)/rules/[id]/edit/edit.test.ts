@@ -1,4 +1,6 @@
-// The page that edits a rule: its editor only for who may change the rule (WF-05).
+// The page that edits a rule: its editor only for who may change the rule.
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
@@ -53,7 +55,7 @@ describe('the page that edits a rule', () => {
 			m.reason_admins_only({ action: m.action_change_global_rules() })
 		);
 		expect(screen.queryByDisplayValue('Muster Versicherung')).toBeNull();
-		// Trying again changes nothing; the way back is the rule.
+		// No "Try again"; the way back is the rule.
 		expect(screen.queryByRole('button', { name: m.retry() })).toBeNull();
 		expect(screen.getByRole('link', { name: /Muster Versicherung/ }).getAttribute('href')).toBe(
 			'/ui/rules/r1'

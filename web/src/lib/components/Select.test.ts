@@ -38,7 +38,7 @@ describe('Select', () => {
 		const controls = field.getAttribute('aria-controls');
 		expect(controls).toBeTruthy();
 		await user.click(field);
-		// The list stands in a popover that jsdom does not lay out: read from the document.
+		// The list stands in a popover: read from the document.
 		const list = await vi.waitFor(() => {
 			const found = document.querySelector('[role="listbox"]');
 			expect(found).not.toBeNull();

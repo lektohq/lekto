@@ -4,6 +4,8 @@
  * makes a contact, type or tag in a dialog over the page or the dialog it is in (`create`),
  * the name it searched for filled in, and gets back what was made; these dialogs stack (a
  * contact made from a document may make a group of its own).
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-masterdata.md`.
  */
 import type { FieldDefinition, Tag, TagScope } from '#lib/masterdata.svelte.ts';
 import { kindOfScope, type Item, type SimpleKind } from '#lib/masterdata-api.ts';
@@ -13,8 +15,7 @@ export type MasterDataKind = SimpleKind | 'fields' | 'any-tag';
 
 export interface MasterDataRequest {
 	kind: MasterDataKind;
-	/** The item to change, or its id (it is loaded; a contact always is, for its version); null
-	 * adds one. */
+	/** The item to change, or its id (it is loaded; a contact always is); null adds one. */
 	item: Item | FieldDefinition | string | null;
 	/** Opened from this rule (the rule of a type's title pattern): no link back to it. */
 	fromRule: string | null;

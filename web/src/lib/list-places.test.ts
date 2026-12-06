@@ -48,7 +48,7 @@ describe('the documents of the list a document was opened from', () => {
 		const ids = await listPlaces('/ui/documents?tag=t1', 'Strom', false);
 		expect(ids).toHaveLength(200);
 		expect(ids[150]).toBe('d150');
-		// The filters and the sort of the list, page by page (WT3-06: the request was not read).
+		// The filters and the sort of the list, page by page.
 		expect(calls(api)).toEqual([
 			'POST /api/v1/documents/search?tag_id=t1&sort=relevance&offset=0&limit=100',
 			'POST /api/v1/documents/search?tag_id=t1&sort=relevance&offset=100&limit=100'

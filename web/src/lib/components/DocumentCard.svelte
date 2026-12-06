@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-lists.md`.
 	import type { Snippet } from 'svelte';
 	import type { components } from '#lib/api/schema.ts';
 	import { BASE } from '#lib/base.ts';
@@ -23,7 +24,7 @@
 	import { ChoiceBox } from '#lib/components/ui/choice/index.ts';
 
 	// One document as a card of the grid, "sender on top" (web/DESIGN.md, "Document card"): its
-	// contact (logo or initials) in a head of one line, so that the first pages of a row stand
+	// contact (logo or initials) in a head of one line, and the first pages of a row stand
 	// level, with "in the inbox" at its end while it stands open there; the first page, cut to
 	// 4:3 from the top, with only the page count on it (as glass); then the title, bold, type
 	// (with its icon) and date, and the shown topic, tags and groups of contact and type in one
@@ -82,7 +83,7 @@
 			chosen && 'border-primary bg-panel'
 		)}
 	>
-		<!-- Named by its title, then contact, type and date, not by what stands first (WZ-K03). -->
+		<!-- Named by its title, then contact, type and date, not by what stands first. -->
 		<DocumentLink
 			{href}
 			labelledby="{uid}-title {uid}-contact {uid}-type {uid}-date"

@@ -8,8 +8,8 @@
 	// Where the open document stands among those of the place it was opened from, the inbox or
 	// the document list, with the ones before and after it (web/DESIGN.md, "Navigation between
 	// list and detail"): at the end of the head's first row, the arrows at the edge; on a phone
-	// only "2 von 135", so that the row never breaks. Also where the document cannot be shown
-	// (gone), so that one steps on from it.
+	// only "2 von 135", and the row never breaks. Also where the document cannot be shown
+	// (gone): one steps on from it.
 	let { inbox, list }: { inbox: Neighbours | null; list: Neighbours | null } = $props();
 </script>
 

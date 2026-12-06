@@ -26,8 +26,8 @@
 	import PickerShell from '#lib/components/PickerShell.svelte';
 
 	// What belongs to an item of master data, out of many: the assigned ones as rows (name,
-	// required, remove), more added through a search, so that the list stays short however
-	// many there are. A field's document types, a document type's fields. The rows stand in
+	// required, remove), more added through a search; the list stays short however many there
+	// are. A field's document types, a document type's fields. The rows stand in
 	// the order of `candidates`, which is the API's: fields by their position, types by name
 	// (web/DESIGN.md, "Master data tabs": never sorted by name again).
 	let {

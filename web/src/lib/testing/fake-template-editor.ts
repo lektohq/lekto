@@ -1,6 +1,8 @@
 /**
- * The template editor for tests: a plain text area in place of CodeMirror, which jsdom cannot
- * lay out. Same options and handle as `#lib/templates/codemirror.ts`; `tests/setup.ts` puts it in.
+ * The template editor for tests: a plain text area in place of CodeMirror. Same options and
+ * handle as `#lib/templates/codemirror.ts`; `tests/setup.ts` puts it in.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
  */
 import type { EditorHandle, EditorOptions } from '#lib/templates/codemirror.ts';
 

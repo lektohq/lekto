@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -64,8 +65,8 @@
 				() => unwrap(api.GET('/api/v1/rules/{id}', { params: { path: { id: wanted } } })),
 				(found, loaded) => {
 					rule = found;
-					// Only who may change the rule gets its editor (the API refuses the others when
-					// they save); the page of the rule offers "Edit" by the same rule.
+					// Only who may change the rule gets its editor; the page of the rule offers
+					// "Edit" by the same rule.
 					if (!canChangeRule(found, session.user, loaded.spaces)) {
 						model = null;
 						loader.refuse(whyNot(found));

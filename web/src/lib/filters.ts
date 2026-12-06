@@ -1,6 +1,8 @@
 /**
- * The filters of the document view (list and search), as they stand in the page's URL. No lane:
- * where a document stands is the inbox's matter (the API keeps the filter).
+ * The filters of the document view (list and search), as they stand in the page's URL. No lane
+ * (the API keeps the filter).
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import { isIsoDay, isoDayLocal, lastDayOfMonth, pad2 } from '#lib/dates.ts';
 
@@ -189,15 +191,14 @@ export function isFiltered(filters: Filters): boolean {
 
 /** The filters with `field` as their field (null: none). The period of a field's values belongs
  * to that field: another field, or none, lets it go, also where it comes from the search of the
- * bar or a chip (the API refuses a period for a field without dates, `field_filter_not_dated`).
- * Every way of choosing a field goes through here. */
+ * bar or a chip. Every way of choosing a field goes through here. */
 export function withField(filters: Filters, field: string | null): Filters {
 	if (field !== null && field === filters.field) return filters;
 	return { ...filters, field, fieldFrom: null, fieldTo: null };
 }
 
 /** The period of a field's values from what a `PeriodInput` gives: an empty day is open, days
- * the wrong way round are taken the right way (the API refuses a start after the end). */
+ * the wrong way round are taken the right way. */
 export function fieldValues(start: string, end: string): Pick<Filters, 'fieldFrom' | 'fieldTo'> {
 	const from = day(start);
 	const to = day(end);
@@ -238,8 +239,8 @@ export function relativePeriod(
 		case 'last_year':
 			return yearPeriod(year - 1);
 		case 'last_12_months': {
-			// The day after the same day a year before, the 28th of February for the 29th: as the
-			// core reckons it (`RelativePeriod.period`), which a lens's numbers and MCP use (WT3-05).
+			// The day after the same day a year before, the 28th of February for the 29th, as the
+			// core reckons it (`RelativePeriod.period`).
 			const day = Math.min(today.getDate(), lastDayOfMonth(year - 1, today.getMonth() + 1));
 			const start = new Date(year - 1, today.getMonth(), day + 1);
 			return { dateFrom: isoDayLocal(start), dateTo: null };

@@ -1,10 +1,9 @@
 /**
  * Which pages of a long PDF stay drawn (`PdfViewer`). A page is drawn when it comes near the
- * view, and its canvas holds every pixel of it: one page up to 64 MB after a zoom. Keeping
- * every page ever shown cost a 40-page document 2.6 GB in the browser, and Safari on a phone
- * leaves canvases blank beyond its limit. So only the pages near the view and the last few
- * beside them stay, as pdf.js's own viewer keeps them (its `DEFAULT_CACHE_SIZE` is 10); a
- * page that comes back is drawn again.
+ * view. Only the pages near the view and the last few beside them stay drawn; a page that comes
+ * back is drawn again.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 
 /** Pages kept drawn, those near the view among them. */

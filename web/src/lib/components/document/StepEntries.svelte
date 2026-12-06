@@ -23,7 +23,7 @@
 	type LogEntry = components['schemas']['LogEntry'];
 	type Outcome = components['schemas']['Outcome'];
 
-	// What a step did in the run shown, as the log told it before: per entry when, in which run,
+	// What a step did in the run shown: per entry when, in which run,
 	// with which model, the tokens and the prompt, how it ended and how long it took, why, and
 	// what it said (drawn where a picture tells it better, `StepDetails`); for a step a person or
 	// the rules overruled, how that came; for the verdict whose space waits, the way to the

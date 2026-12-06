@@ -1,5 +1,7 @@
 // The page of a mailbox: its log page by page, the tip of its log names how many mails Lekto
 // keeps, as the API says; a mailbox that is not there has one problem on the page.
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -133,7 +135,6 @@ describe('the page of a mailbox', () => {
 	});
 
 	it('loads the log too when trying again brought the mailbox (WF-02)', async () => {
-		// The retry read only the mailbox: its log stood at "loading" and asked for nothing.
 		let down = true;
 		const api = fakeApi({
 			'GET /api/v1/mailboxes/m1': () => (down ? problem(503) : MAILBOX),
@@ -164,7 +165,7 @@ describe('the page of a mailbox', () => {
 		render(Page);
 		expect(await screen.findByRole('alert')).toBeTruthy();
 		expect(screen.getAllByRole('alert')).toHaveLength(1);
-		// In the page's own words, and no "Try again": it would change nothing (WF-04).
+		// In the page's own words, and no "Try again".
 		expect(screen.getByText(m.mailbox_not_found())).toBeTruthy();
 		expect(screen.queryByRole('button', { name: m.retry() })).toBeNull();
 		expect(screen.queryByText(m.mailbox_log())).toBeNull();

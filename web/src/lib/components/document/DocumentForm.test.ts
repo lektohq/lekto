@@ -164,11 +164,8 @@ function serve(more: Routes = {}) {
 	vi.stubGlobal('fetch', fetchMock);
 }
 
-// A popover moves the focus into itself a moment after it opened (in jsdom onto its frame, as
-// jsdom lays nothing out), and one that closed leaves a moment later, its focus trap holding the
-// focus until then. Keys typed before either happened are lost: a test starts once the popovers
-// of the test before are gone, and types into a picker's search once its popover is the only one
-// and has taken the focus.
+// A test starts once the popovers of the test before are gone, and types into a picker's search
+// once its popover is the only one and has taken the focus.
 const popovers = () => globalThis.document.querySelectorAll('[data-slot="popover-content"]');
 
 async function typeInSearch(label: string, text: string) {
@@ -208,7 +205,7 @@ afterEach(() => {
 describe('DocumentForm', () => {
 	it('groups the fields: basics, global ones and those of the type', () => {
 		render(DocumentForm, props());
-		// Below the page's h1 they are the next level, none skipped (WA-06).
+		// Below the page's h1 they are the next level, none skipped.
 		const level = 2;
 		expect(screen.getByRole('heading', { name: m.group_basics(), level })).toBeTruthy();
 		expect(screen.getByRole('heading', { name: m.group_global(), level })).toBeTruthy();
@@ -401,7 +398,7 @@ describe('DocumentForm', () => {
 				[m.field_document_type(), 'document-types', 'Fahrkarte', TICKET]
 			] as const) {
 				const card = screen.getByRole('group', { name: label });
-				// The offer says it is new; the line that only told so is gone.
+				// The offer says it is new; no line of its own tells so.
 				expect(within(card).queryByText(`${m.review_new_name()}:`)).toBeNull();
 				expect(within(card).queryByText(m.candidate_new())).toBeNull();
 				await userEvent.click(within(card).getByRole('button', { name: m.create_named({ name }) }));
@@ -1110,7 +1107,7 @@ describe('the topic', () => {
 	};
 	// The field's card, around the picker (named alike).
 	const topicCard = () => screen.getAllByRole('group', { name: m.field_topic() })[0];
-	// The popover is placed by measuring, which jsdom does not: its radios are found as elements.
+	// The popover's radios, found as elements.
 	const options = () => [
 		...globalThis.document.querySelectorAll<HTMLInputElement>('input[type="radio"]')
 	];
@@ -1172,7 +1169,7 @@ describe('the topic', () => {
 		await choose(userEvent, select(m.field_contact()), BANK);
 		expect(field()).not.toBeNull();
 		view.unmount();
-		// A topic its contact no longer has stays in view, to be removed.
+		// A topic its contact no longer has stays in view.
 		const left = { ...filed, contact_id: PLAIN, topic_id: WORK } as Document;
 		render(DocumentForm, props({ document: left, lookup: plain, review: null }));
 		expect(topicName()).toBe('Arbeit');
@@ -1294,7 +1291,7 @@ describe('the topic', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.edit_review() }));
 		await userEvent.click(await screen.findByRole('button', { name: m.edit_save() }));
 		await waitFor(() => expect(onleave).toHaveBeenCalledOnce());
-		// Not to the list without its place, as before.
+		// Not to the list without its place.
 		expect(goto).not.toHaveBeenCalled();
 		expect(onsaved).not.toHaveBeenCalled();
 	});
