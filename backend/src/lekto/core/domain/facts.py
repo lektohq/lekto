@@ -9,18 +9,18 @@ rejected one is known, but neither evidence nor unknown.
 
 Persons: a user is found by their identifiers (hard evidence: one of their
 own, or a contact's customer, contract or personnel number that names them), their birth date
-(medium) and their display name or aliases (weak: an address block names everyone in a
-household). Only
-the persons given are found: a deactivated user, or one not given, never (also not by a
-contact's number); a person given in their public form (`Person.public`) only by their display
-name. A person's own numbers are no contact's: they never show as unknown identifiers (of a
-person in public form they do: that they are someone's is private). Only user ids and the kinds
-of evidence leave this module's results for the log, never the values.
+(medium) and their display name or aliases (weak). Only the persons given are found: a
+deactivated user, or one not given, never (also not by a contact's number); a person given in
+their public form (`Person.public`) only by their display name. A person's own numbers are no
+contact's: they never show as unknown identifiers (of a person in public form they do). Only
+user ids and the kinds of evidence leave this module's results for the log, never the values.
 
 Where it stands: character spans of the text (`spans`), found with the written forms a value
 has (an IBAN in groups of four, a customer number with dashes, a name with any spaces and
 punctuation between its words, umlauts or not). A name broken over two columns has none. Where
 the words of the text have their boxes, a span also has its places on the pages (`on_pages`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-facts.md`.
 """
 
 import re
@@ -140,11 +140,11 @@ def facts_in(
 ) -> Facts:
     """The facts of `text` and of the `codes` on its pages, the `persons` among them; with
     `places`, their spans. Up to `most` names, identifiers of contacts and unknown ones each
-    (None: all of them: a bank statement shows dozens of IBANs). An identifier rejected at a
-    contact is no evidence: left out, or with `rejected` among the unknown ones, marked
-    (`FoundIdentifier.rejected_at`). `read`: identifiers the document's kept facts hold that
-    the patterns may not find (the language model read them, checked, or a person added
-    them): they count as found (`.knowledge/decisions/2026-12-02-model-read-identifiers.md`)."""
+    (None: all of them). An identifier rejected at a contact is no evidence: left out, or with
+    `rejected` among the unknown ones, marked (`FoundIdentifier.rejected_at`). `read`:
+    identifiers the document's kept facts hold that the patterns may not find (the language
+    model read them, checked, or a person added them): they count as found
+    (`.knowledge/decisions/2026-12-02-model-read-identifiers.md`)."""
     text_key = match_key(text)
     payees = [match_key(giro.name) for code in codes if (giro := giro_code(code.text))]
     named: list[NamedContact] = []
@@ -170,7 +170,7 @@ def facts_in(
     in_codes: set[Key] = set()
     for code in codes:
         in_codes |= code_identifiers(code)
-    keys = in_text | in_codes | set(read)  # once, not per identifier of every contact (DA-K06)
+    keys = in_text | in_codes | set(read)  # once, not per identifier of every contact
     owners, topics, refused = owners_of(keys, contacts)
     numbers = [item for contact in contacts for item in contact.evidence() if item.user_id]
     found_persons = _persons(text, text_key, keys, numbers, persons, places=places)
@@ -234,8 +234,7 @@ def persons_in(
     numbers: Sequence[Identifier] = (),
 ) -> tuple[FoundPerson, ...]:
     """The `persons` a text names, the surest first, without its contacts: `keys` the
-    identifiers in it, `numbers` the contacts' customer and personnel numbers that name a user
-    (training asks whose a document is)."""
+    identifiers in it, `numbers` the contacts' customer and personnel numbers that name a user."""
     return _persons(text, match_key(text), keys, numbers, persons, places=False)
 
 

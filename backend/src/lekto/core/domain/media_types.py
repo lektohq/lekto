@@ -1,4 +1,7 @@
-"""File types Lekto accepts, recognised by their content, not by name or declared type."""
+"""File types Lekto accepts, recognised by their content, not by name or declared type.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-pipeline.md`.
+"""
 
 import re
 from dataclasses import dataclass
@@ -31,7 +34,7 @@ _SIGNATURES = (
 
 
 LOGO_UPLOADS: tuple[str, ...] = (PNG, JPEG, WEBP)
-"""Images an admin uploads as a contact's logo; SVG is none of them (it can carry scripts)."""
+"""Images an admin uploads as a contact's logo; SVG is none of them."""
 LOGO_IMAGES: tuple[str, ...] = (*LOGO_UPLOADS, ICO)
 """Images a logo is made from: the uploads and the icons of websites (`favicon.ico`)."""
 
@@ -106,7 +109,7 @@ def _is_mail(head: bytes) -> bool:
     as it goes, two of them names a mail has, and the first one a header."""
     lines = head.replace(b"\r\n", b"\n").split(b"\n")
     if len(lines) > 1:
-        lines = lines[:-1]  # the last may be cut off
+        lines = lines[:-1]
     names: set[bytes] = set()
     for number, line in enumerate(lines):
         if line == b"":
@@ -122,8 +125,8 @@ def _is_mail(head: bytes) -> bool:
 
 def detect(head: bytes) -> str | None:
     """The supported media type of a file starting with `head` (its first `SNIFF_SIZE`
-    bytes), or None. PDF readers accept the `%PDF-` header anywhere in the first kilobyte; a
-    mail is recognised by its header lines."""
+    bytes), or None. A PDF is recognised by its `%PDF-` header anywhere in the first kilobyte,
+    a mail by its header lines."""
     for signature, media_type in _SIGNATURES:
         if head.startswith(signature):
             return media_type

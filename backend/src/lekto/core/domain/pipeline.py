@@ -1,4 +1,7 @@
-"""Ingest graph: nodes and their dependencies, node results, the state of each node, lanes."""
+"""Ingest graph: nodes and their dependencies, node results, the state of each node, lanes.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-pipeline.md`.
+"""
 
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -102,8 +105,7 @@ model call goes to a webhook with links to them
 (`.knowledge/decisions/2026-10-25-webhooks-and-tasks.md`) and when the requests to the language
 model carry them (`LEKTO_LLM_PAGE_IMAGES`,
 `.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`; `fields` runs after both).
-Processing again from one of them leaves the node alone: the pages are rendered from the same
-file again, so the model would see what it saw."""
+Processing again from one of them leaves the node alone."""
 
 NODES: tuple[Node, ...] = tuple(Node)
 """All nodes in topological order (the order of the enum)."""
@@ -170,9 +172,8 @@ class NodeUnavailableError[R](Exception):
     """A service the node needs did not answer (the embedding model, the search index, the
     language model for the facts). The attempt counts as failed and runs again like one that
     raised; after the last attempt the node ends with `fallback` instead of failing (a signal
-    abstains, the model's proposal stands without its facts), so a short outage does not
-    decide the document with a signal less. `fallback`: a `NodeResult`, or a result the
-    pipeline completes when it stores it (`services.pipeline.DeferredResult`)."""
+    abstains, the model's proposal stands without its facts). `fallback`: a `NodeResult`, or a
+    result the pipeline completes when it stores it (`services.pipeline.DeferredResult`)."""
 
     def __init__(self, fallback: R) -> None:
         reason = fallback.reason if isinstance(fallback, NodeResult) else None
@@ -421,7 +422,7 @@ class Processing:
         missing = [node.value for node in NODES if node not in self.nodes]
         if missing:
             raise ValidationError(f"processing state without nodes: {', '.join(missing)}")
-        # In graph order, whatever order the store returned them in (JSONB sorts keys).
+        # In graph order, whatever order the store returned them in.
         self.nodes = {node: self.nodes[node] for node in NODES}
         if self.run < 1:
             raise ValidationError("run starts at 1")

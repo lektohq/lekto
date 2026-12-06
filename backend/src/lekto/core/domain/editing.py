@@ -7,13 +7,14 @@ are there.
 
 Pages of other documents make a merge ("Trennblatt und Zusammenführen"): one of the documents is
 the target, the part that replaces it its next version (`VersionKind.MERGED`); the others are
-deleted, their versions go to the target. A merge needs that part: without
-it, every document would go, their originals with them.
+deleted, their versions go to the target. A merge needs that part.
 
 A page is picked from a source: `ORIGINAL`, the document's current original, an added file
 (1, 2, … in the order they were given), then the other documents' originals in theirs. Each
 page of a source goes into one part at most; a page left out is removed. An image's pages are
-its frames (a TIFF may have several); every part is a PDF."""
+its frames (a TIFF may have several); every part is a PDF.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-documents.md`."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -30,9 +31,8 @@ MAX_ADDED = 20
 MAX_MERGED = 20
 """Other documents one edit takes the pages of at most."""
 MAX_PREVIEW_PAGES = 200
-"""Pages of a file the preview of an edit shows at most (`EditingService.preview`): it renders
-them in the API and sends them in one answer, some 75 KB each; as many as a stack has
-(`separating.MAX_STACK_PAGES`)."""
+"""Pages of a file the preview of an edit shows at most (`EditingService.preview`), as many as
+a stack has (`separating.MAX_STACK_PAGES`)."""
 
 
 @dataclass(frozen=True)
@@ -71,10 +71,8 @@ def check_parts(parts: Sequence[EditPart], counts: Sequence[int], *, merged: int
     """ValidationError unless `parts` edit sources of `counts` pages each (the original first,
     the `merged` other documents of a merge last): at least one part, at most one that replaces
     the document (in a merge, exactly one), every page one its source has and in one place only,
-    a page of every other document (one none is taken of is no part of the merge, and would go
-    for nothing), and a change: the one part that replaces the document with the original's
-    pages in their order, unturned, changes nothing (a merge always changes, its other
-    documents go)."""
+    a page of every other document, and outside a merge a change: the one part that replaces the
+    document with the original's pages in their order, unturned, changes nothing."""
     merging = merged > 0
     if not parts:
         raise ValidationError("parts: at least one")

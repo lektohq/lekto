@@ -4,13 +4,14 @@ correction to the original, an invoice to its contract). Two documents stay two 
 are n:m and have no kind of their own, the types at both ends give their sense.
 
 A relation is set (sure), suggested (unsure: shown at the document, never yellow), or rejected
-by a person (so recognition does not suggest it again). It comes from a person or from Lekto,
+by a person (recognition does not suggest it again). It comes from a person or from Lekto,
 with the evidence Lekto had (a shared number, a period). Only who reads both documents sees it;
 who edits the newer and reads the older sets or removes it by hand.
 
-The pair is stored in the order of when it was made; a document date set or changed since may
-turn it, so the direction is read from the documents' dates now (`services.relations`), and a
-pair is looked up in either order."""
+The pair is stored in the order of when it was made; the direction is read from the documents'
+dates now (`services.relations`), and a pair is looked up in either order.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-relations.md`."""
 
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -27,7 +28,7 @@ class EvidenceKind(StrEnum):
     """What a relation Lekto made rests on (`Relation.evidence`, its `kind`; the web UI words
     each, revision 0071 reads them)."""
 
-    MAIL = "mail"  # one mail brought both: it holds once made, as the mail did
+    MAIL = "mail"  # one mail brought both: it holds once made
     FACT = "fact"  # one refers to a number the other carries as its own
     TARGET = "target"  # both are about the same contract, policy, meter or account
     PERIOD = "period"  # both cover the same period of a field
@@ -80,8 +81,8 @@ class Relation:
 
 def age(item: tuple[DocumentId, date | None, datetime]) -> tuple[date, datetime, str]:
     """Where a document (its id, document date and when it came in) stands in time: by the
-    document date, else the day it came in; then when it came in and its id, so that no two
-    stand at the same place."""
+    document date, else the day it came in; then when it came in and its id: no two stand at
+    the same place."""
     id, dated, came = item
     return (dated or came.date(), came, str(id))
 

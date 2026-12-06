@@ -1,5 +1,5 @@
-"""Lenses: a user's saved looks at the documents ("Lens" in German and English,
-like "Space"; a space is where documents lie, a lens how one looks at them).
+"""Lenses: a user's saved looks at the documents (a space is where documents lie, a lens how
+one looks at them).
 
 A lens holds the filters, the words of a search, the sort, the grouping, the layout, up to three
 fields its cards show and the date field that is their deadline. It contains nothing: a document
@@ -8,6 +8,8 @@ events, no webhooks.
 
 Master data a lens names may be deleted after; the services drop what is gone when they hand a
 lens out, so a lens never fails for it.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-search.md`.
 """
 
 from dataclasses import dataclass, field
@@ -37,10 +39,8 @@ MAX_QUERY_LENGTH = 500  # as the search takes it
 MAX_FILTER_FACTS = 5
 """Facts a lens's filter names at most."""
 MAX_FILTER_VALUES = 50
-"""Values of one kind (contacts, types, tags, spaces) a filter names at most: the documents list
-takes them as query parameters (`rest.params`, the MCP tools), and 200 ids would burst the 8 KiB
-nginx allows the request line. A lens holds no more (`Lens.change`); one stored with more before
-is read as it is, to be shortened."""
+"""Values of one kind (contacts, types, tags, spaces) a filter names at most. A lens holds no
+more (`Lens.change`); one stored with more before is read as it is, to be shortened."""
 
 
 class Grouping(StrEnum):
@@ -89,8 +89,7 @@ def _a_year_before(day: date) -> date:
 
 class LensSort(StrEnum):
     """The sort of a lens: by relevance (only with words), or a key of the documents list,
-    descending with a `-`; `field` sorts by `Lens.sort_field_id` (not with words: the search
-    index holds no field values)."""
+    descending with a `-`; `field` sorts by `Lens.sort_field_id` (not with words)."""
 
     RELEVANCE = "relevance"
     CREATED = "created_at"
@@ -232,7 +231,7 @@ class Lens:
             raise ValidationError("grouping: by when it is due only with a due_field_id")
 
     def change(self, changes: LensChanges, *, now: datetime) -> None:
-        """Apply what `changes` sets, normalised as a new lens is (`apply_changes`, DB-07);
+        """Apply what `changes` sets, normalised as a new lens is (`apply_changes`);
         ValidationError (and nothing changed) if the result does not fit together, or a filter
         it sets names too many values (`check_values`)."""
         if not isinstance(changes.filter, Unset):

@@ -1,6 +1,9 @@
 """The values a template sees: plain data, nested in mappings and lists. A value a document
 does not have is left out, not given as None: the template tests it with `{% if %}` or
-`| default`, and writing it is a missing value (`MissingValueError`)."""
+`| default`, and writing it is a missing value (`MissingValueError`).
+
+Why it is built so: `.knowledge/architecture/templates.md`.
+"""
 
 import dataclasses
 import re
@@ -135,8 +138,7 @@ def facts_values(
     kept_facts: Iterable[DocumentFact], codes: Iterable[Code] = ()
 ) -> dict[str, TemplateValue | None]:
     """What templates see of the document's facts (`.knowledge/decisions/2026-10-25-facts.md`,
-    decision 13), none a person rejected and none of a person's, by kind or role (a rule's
-    template writes into what others read):
+    decision 13), none a person rejected and none of a person's, by kind or role:
 
     - `facts.<kind>`: the document's own value of the kind (no reference), the first as the
       text reads, as the text writes it on one line (`DocumentFact.shown`,
@@ -200,7 +202,7 @@ def writing_templates(values: Mapping[str, TemplateValue]) -> dict[str, str]:
         elif name == FACTS and isinstance(value, Mapping):
             paths.extend(_flat(FACTS, value))
         elif name == FACT_LIST:
-            continue  # a list of facts: the template filters it (`where`, `map`)
+            continue  # no template writes the list of facts as a whole
         else:
             paths.append((name, value))
     return {

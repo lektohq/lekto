@@ -1,4 +1,7 @@
-"""Field definitions and the values they accept."""
+"""Field definitions and the values they accept.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-facts.md`.
+"""
 
 import re
 import unicodedata
@@ -101,11 +104,11 @@ def sort_value(value: FieldValue | None) -> date | Decimal | None:
 
 
 MAX_CHOICES = 200
-"""Choices of a `choice` field at most; each is a name (`MAX_NAME` characters; RB-09)."""
+"""Choices of a `choice` field at most; each is a name (`MAX_NAME` characters)."""
 MAX_FIELD_POSITION = 9999
-"""How far from 0 a field's `position` lies at most, either way (RB-09)."""
+"""How far from 0 a field's `position` lies at most, either way."""
 MAX_TYPE_FIELDS = 500
-"""Fields that belong to a document type besides the global ones at most (RB-09)."""
+"""Fields that belong to a document type besides the global ones at most."""
 
 
 @dataclass(kw_only=True)
@@ -119,8 +122,7 @@ class FieldDefinition(MasterData):
     typed one for the types in `required_types` (a part of its types). Extraction must find
     a required field; an optional one may stay empty.
 
-    `description` tells the language model what belongs in the field (its name is often an
-    internal one no document shows): it goes into the prompts.
+    `description` tells the language model what belongs in the field: it goes into the prompts.
 
     `assignment`: a `manual` field is never asked of the language model; a person or a rule
     sets it. Required, it keeps the document open until a person has set it
@@ -296,7 +298,7 @@ class FieldDefinition(MasterData):
         raise self.refusal(value)
 
     def refusal(self, value: object) -> ValidationError:
-        """The error for a value that does not fit (shortened: it may come from anyone)."""
+        """The error for a value that does not fit, the value shortened."""
         return ValidationError(
             f"field '{self.name}' ({self.data_type}) does not accept {value!r:.100}"
         )
@@ -317,8 +319,7 @@ def holds_dates(field: FieldDefinition | None) -> bool:
 
 
 def decimal_text(value: Decimal) -> str:
-    """A decimal in plain notation (`53350000`, `12.50`), never `5.335E+7`: `str(Decimal)` keeps
-    the exponent a value arrived with."""
+    """A decimal in plain notation (`53350000`, `12.50`), never `5.335E+7`."""
     return format(value, "f")
 
 
@@ -369,8 +370,8 @@ def field_from_json(definition: FieldDefinition, data: object) -> FieldValue:
 def field_from_input(definition: FieldDefinition, data: object) -> FieldValue:
     """`field_from_json` for a value given now (the API, MCP, a rule saved): an amount's
     currency is an active ISO 4217 code, as reading a text takes it, not any three capitals
-    (`PCS`, DA-K09). What is stored is read with `field_from_json`, which takes those as `Money`
-    does: a value saved before still loads, in a suggestion, a rule and imported metadata."""
+    (`PCS`). What is stored (a suggestion, a rule, imported metadata) is read with
+    `field_from_json`, which takes any three capitals as `Money` does."""
     value = field_from_json(definition, data)
     require_known_currency(definition, value, data)
     return value
@@ -397,8 +398,7 @@ def _numeric(value: object) -> bool:
 class Writing:
     """How templates write values (`TemplateRenderer.writing`): `language` (ISO 639-1, of
     `LEKTO_TEMPLATE_LOCALE`) the way an ambiguous number is meant, `currency` the one an amount
-    without its own has (`LEKTO_DEFAULT_CURRENCY`). No defaults: the settings hold them, and
-    whoever reads a value takes the renderer's (DA-15)."""
+    without its own has (`LEKTO_DEFAULT_CURRENCY`). No defaults."""
 
     language: str
     currency: str
@@ -427,9 +427,9 @@ def read_written(
     `writing.language` means it, an amount without a currency in `writing.currency`, a two-digit
     year the reading nearest to `received` (the day the document came in). A number or an amount
     is only the value: no words but a currency's (`Fällig in 14 Tagen` is no amount, `7 Stück`
-    no number). A period without a year (`September`) is not read: a rule does not guess it. A
-    choice must be one of the options as written; text and links are taken without the spaces
-    around them; nothing is empty."""
+    no number). A period without a year (`September`) is not read. A choice must be one of the
+    options as written; text and links are taken without the spaces around them; nothing is
+    empty."""
     raw = " ".join(text.split())
     if not raw:
         return None

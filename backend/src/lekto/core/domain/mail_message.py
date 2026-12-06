@@ -6,9 +6,9 @@ part and the plain one, as far as there are), its attachments, the pictures its 
 attachment (`.eml`). A part that cannot be decoded is read with replacement characters rather
 than failing the mail.
 
-A header is read from its raw value, at most `MAX_RAW_HEADER` characters of it (`_raw`): the
-standard library parses a list of addresses in a time that grows with its square, 16 000
-recipients took 19 s.
+A header is read from its raw value, at most `MAX_RAW_HEADER` characters of it (`_raw`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-mail.md`.
 """
 
 import email
@@ -34,7 +34,7 @@ log = logging.getLogger(__name__)
 MAX_FORWARDS = 5
 """Levels of attached mails read (`mail_intake.letters` unwraps them); a mail attached deeper
 stays an attachment of the last (`.eml`). Each level is written again as the file of its mail
-(`MailMessage.raw`): a hundred levels of 16 MB took 91 s and 1.6 GB."""
+(`MailMessage.raw`)."""
 MAX_HEADER = 1000
 """Characters of a header value kept (a subject, a Message-ID)."""
 MAX_RAW_HEADER = 10_000
@@ -44,7 +44,7 @@ MAX_ADDRESS = 254
 """Characters of an address at most (RFC 5321); a longer one is left out. A name is cut to
 `MAX_NAME`."""
 _SMTP = email.policy.SMTP.clone(refold_source="none")
-"""Writes an attached mail's headers as they are: folding them again would parse them."""
+"""Writes an attached mail's headers as they are, without folding them again."""
 
 _SPACE = re.compile(r"\s+")
 
@@ -100,8 +100,8 @@ class MailMessage:
     html: str | None
     text: str | None
     attachments: tuple[MailPart, ...]
-    """Parts given as attachments, or inline with a file name and shown nowhere by `cid:` (as
-    Apple Mail sends a PDF); attached mails aside (`messages`)."""
+    """Parts given as attachments, or inline with a file name and shown nowhere by `cid:`;
+    attached mails aside (`messages`)."""
     pictures: tuple[MailPart, ...]
     """Parts the HTML can show by `cid:`."""
     messages: tuple[MailMessage, ...]
@@ -114,15 +114,13 @@ class MailMessage:
     @cached_property
     def raw(self) -> bytes:
         """The mail as a file (`.eml`): as received, or an attached one as it stands in it,
-        written when first asked for: a mail that only wraps another needs none."""
+        written when first asked for."""
         return self.source if isinstance(self.source, bytes) else self.source()
 
 
 def read_mail(data: bytes) -> MailMessage:
     """The mail `data`; UnprocessableDocumentError if it has no header of a mail at all, or if
-    reading it fails in any other way: a mail comes from anyone, and the mail intake records a
-    mail it cannot read as failed and goes on with the next (mails attached a hundred deep make
-    the standard library recurse too deep, for one)."""
+    reading it fails in any other way."""
     try:
         message = email.message_from_bytes(data, policy=email.policy.default)
         if not isinstance(message, EmailMessage) or not (
@@ -225,8 +223,8 @@ def _body(message: EmailMessage, kind: str) -> tuple[Message, str] | None:
 
 
 def _html_of(message: EmailMessage) -> str:
-    """The HTML of all the mail's own text parts, in lower case: Apple Mail splits its text
-    around what it shows inline, so the part `get_body` takes need not hold every `cid:`."""
+    """The HTML of all the mail's own text parts, in lower case, not only the part `get_body`
+    takes."""
     return "\n".join(
         content.casefold()
         for part in _leaves(message)
@@ -238,8 +236,8 @@ def _html_of(message: EmailMessage) -> str:
 
 def _embedded(piece: MailPart, html: str) -> bool:
     """Whether a part is shown inside the mail's text (`cid:` in its HTML): a logo, a picture of
-    the signature. A part sent inline but shown nowhere by reference is an attachment, as Apple
-    Mail sends a PDF or a photo (Content-Disposition `inline` with a file name)."""
+    the signature. A part sent inline but shown nowhere by reference is an attachment
+    (Content-Disposition `inline` with a file name)."""
     return (
         piece.inline
         and piece.content_id is not None

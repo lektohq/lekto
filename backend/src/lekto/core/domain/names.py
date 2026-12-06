@@ -4,6 +4,8 @@ Names are compared by a key: normalised (see `evidence.normalise`), umlauts as `
 `&` as `und`, punctuation removed and legal forms (`GmbH`, `AG`, `e. V.`, ...) dropped. Equal
 keys match exactly; otherwise the similarity is the best of difflib's ratio on the keys and on
 their words sorted (word order does not matter).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-master-data.md`.
 """
 
 import re
@@ -49,9 +51,8 @@ def similarity(a: str, b: str) -> float:
 
 
 def mentions(text_key: str, key: str) -> bool:
-    """Whether the name key appears as whole words in a text turned into a key. The plain
-    substring test first: it rules out almost every name at C speed, where the pattern's
-    lookbehind would scan the whole text in Python's regex engine."""
+    """Whether the name key appears as whole words in a text turned into a key; a plain
+    substring test comes before the pattern."""
     if not key or key not in text_key:
         return False
     return re.search(rf"(?<!\w){re.escape(key)}(?!\w)", text_key) is not None
@@ -89,18 +90,16 @@ _SHORTEST_WORD = 3  # letters of a word that counts for `named_share` and `relat
 
 def related(a: str, b: str, *, threshold: float) -> bool:
     """Whether two name keys belong together: they share a word of at least three letters, or
-    are at least `threshold` similar (the model read "Nord Krankenversicherung AG" for "Nord
-    Versicherungsgruppe"; "Max Mustermann" is something else). The threshold is the one from
-    which a name suggests a contact (`LEKTO_CONTACT_SUGGEST_THRESHOLD`), so a related name is
-    one that would have been suggested."""
+    are at least `threshold` similar ("Nord Krankenversicherung AG" and "Nord
+    Versicherungsgruppe" are; "Max Mustermann" and either are not). The threshold is the one from
+    which a name suggests a contact (`LEKTO_CONTACT_SUGGEST_THRESHOLD`)."""
     words = {word for word in a.split() if len(word) >= _SHORTEST_WORD}
     return bool(words & set(b.split())) or similarity(a, b) >= threshold
 
 
 def named_share(text_key: str, text_words: Collection[str], key: str) -> float:
     """How much of a name key the text shows: 1 if it appears as a whole, otherwise the share
-    of its words (of at least three letters) among `text_words` (the words of `text_key`).
-    Cheap enough to rank all contacts for a prompt."""
+    of its words (of at least three letters) among `text_words` (the words of `text_key`)."""
     if mentions(text_key, key):
         return 1.0
     words = [word for word in key.split() if len(word) >= _SHORTEST_WORD]

@@ -1,7 +1,6 @@
 """Why a check came out as it did, or a rule's action did not act: a code with parameters
- (`.knowledge/architecture/reasons-with-codes.md`). Clients translate the code (the web UI with its
- messages); the English text stays
-for the API, the processing log and the language model.
+(`.knowledge/architecture/reasons-with-codes.md`). Clients translate the code (the web UI with its
+messages); the English text stays for the API, the processing log and the language model.
 
 Every code has an English template (`TEMPLATES`) that names its parameters as `{name}`; a
 parameter may name its kind after a colon (`KINDS`), which says how it is written: `{names:or}`
@@ -16,6 +15,8 @@ appear in the text"), come from a rule (`rule`, its name), or, among a node's re
 one of the built-in check fields (`field`: "contact: no contact recognised"). `TEXT` is a
 reason as written: by a person (a review a rule forces, a migration plan's), or stored before
 reasons had codes.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-domain.md`.
 """
 
 import json
@@ -1197,9 +1198,9 @@ TEMPLATES: Mapping[ReasonCode, str] = {
 class Thing(StrEnum):
     """What a reason names (`NOT_FOUND`, `NAME_EMPTY`, `RULE_DISABLED_DELETED` and the others
     with a parameter of the kind `thing`): the nouns the core writes, in English as they stand
-    in the text. Clients word them in their language and need to know every one (`x-things` of
-    the OpenAPI document), so a noun is added here when the core starts to name something; a
-    test reads the code for nouns that are missing."""
+    in the text. Clients word them in their language (`x-things` of the OpenAPI document). A
+    noun is added here when the core starts to name something; a test reads the code for nouns
+    that are missing."""
 
     API_TOKEN = "API token"
     ALIAS = "alias"
@@ -1442,8 +1443,7 @@ _FIELD_TYPES = {
     "link": "a link",
     "period": "a period",
 }
-"""A field's data type as a reason writes it (`FieldType`; the domain of the reasons does not
-import the fields)."""
+"""A field's data type as a reason writes it (`FieldType`)."""
 
 
 def _items(value: object) -> list[object]:

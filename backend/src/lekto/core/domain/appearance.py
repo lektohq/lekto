@@ -4,13 +4,14 @@ of a contact.
 An icon is named after a Lucide icon (`house`, `heart-pulse`); the core checks only the form of
 the name, a client shows a stand-in for one it does not know. A colour is one of the twelve of
 the palette, which clients tune for light and dark themes, or one of the person's own as
-`#rrggbb` (clients mix it with their background and text colours so that the text stays
-readable).
+`#rrggbb`, which clients mix with their background and text colours.
 
 A contact's logo is an image stored by the core at `objects.logo_key`: uploaded by an admin, or
 fetched from the website at one of the contact's domains. An uploaded logo always wins: it is
-never replaced by a fetched one. The domains whose fetch found nothing are noted, so that a
-fetch is tried again only for another domain or when a person asks.
+never replaced by a fetched one. The domains whose fetch found nothing are noted; a fetch is
+tried again only for another domain or when a person asks.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-master-data.md`.
 """
 
 import re

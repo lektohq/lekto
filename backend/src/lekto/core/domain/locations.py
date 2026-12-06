@@ -2,7 +2,9 @@
 of a field on the page it came from.
 
 Boxes are fractions of the page as it is shown (its rotation applied), measured from the top
-left corner, so they fit any rendering of the page whatever its size.
+left corner.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-domain.md`.
 """
 
 from collections.abc import Sequence
@@ -88,7 +90,7 @@ def locations_to_json(locations: Sequence[Location]) -> list[JsonValue]:
 
 
 def locations_from_json(data: JsonValue) -> tuple[Location, ...]:
-    """Locations of stored JSON; none if there are none (entries from before they existed)."""
+    """Locations of stored JSON; none for `None`."""
     if data is None:
         return ()
     if not isinstance(data, list):
@@ -97,10 +99,9 @@ def locations_from_json(data: JsonValue) -> tuple[Location, ...]:
 
 
 def line_boxes(boxes: Sequence[Box]) -> tuple[Box, ...]:
-    """One box per line of `boxes` (of words or characters, an OCR text layer places every word
-    on its own): boxes whose middles lie within `SAME_LINE` of a height of each other form a
-    line (top to bottom); in a line, boxes that stand close are joined (left to right), a wide
-    gap (another column) keeps them apart."""
+    """One box per line of `boxes` (of words or characters): boxes whose middles lie within
+    `SAME_LINE` of a height of each other form a line (top to bottom); in a line, boxes that
+    stand close are joined (left to right), a wide gap (another column) keeps them apart."""
     rows: list[list[Box]] = []
     for box in sorted(boxes, key=_middle):
         row = rows[-1] if rows else None

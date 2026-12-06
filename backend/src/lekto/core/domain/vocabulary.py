@@ -68,7 +68,7 @@ DATE_MONTH_WORDS: tuple[str, ...] = (
 )
 """A month before a year that makes a value a date and no number (`März 2019`, `Nov. 2023`),
 lower case, each optionally with a full stop (`identifiers.base.is_date`). Narrowed only, never
-widened: a rule's stored value that is no date now was none before either (DA-01)."""
+widened."""
 
 SPAN_WORDS: tuple[str, ...] = (
     "bis",

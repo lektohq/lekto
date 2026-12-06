@@ -12,7 +12,9 @@ a longer history the worst step aside); a spread over a third of the step (a fif
 documents or a rhythm of days) is no series, and neither are many missed steps or one-offs. The
 next document is expected one step after the last; it is overdue once the spread is over, and
 the series ended after two missed dates. Two documents of one day or of one period (a correction
-and its original) count once."""
+and its original) count once.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-relations.md`."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -27,16 +29,13 @@ from lekto.core.domain.periods import Period, PeriodKind
 
 MIN_DOCUMENTS = 3
 MIN_DAYS_DOCUMENTS = 4
-"""A rhythm of days that is no calendar step needs a fourth document: three random dates often
-look steady."""
+"""A rhythm of days that is no calendar step needs a fourth document."""
 MAX_DAYS = 60
-"""The longest rhythm of days that is no calendar step (every four or six weeks): a longer one
-is a calendar step or chance."""
+"""The longest rhythm of days that is no calendar step (every four or six weeks)."""
 LONG = 5
-"""From this many steps on, the worst step does not set the spread (one late document)."""
+"""From this many steps on, the worst step does not set the spread."""
 MIN_SPREAD = 2
-"""Days a document may come off its step without being late: payslips of the last working day
-move over a weekend."""
+"""Days a document may come off its step without being late."""
 SOON = timedelta(days=30)
 """Expected within this: in the next 30 days."""
 
@@ -61,7 +60,7 @@ _MONTHS = {
 _RANGES = (
     (Cadence.WEEKLY, 6, 8),
     (Cadence.MONTHLY, 26, 35),
-    # Two calendar months are 59 to 62 days; a rhythm of eight weeks (56 days) stays one of days.
+    # A rhythm of eight weeks (56 days) stays one of days.
     (Cadence.BIMONTHLY, 58, 64),
     (Cadence.QUARTERLY, 80, 100),
     (Cadence.HALF_YEARLY, 170, 195),
@@ -139,7 +138,7 @@ class Series:
 
 def series_of(key: SeriesKey, documents: Sequence[Dated]) -> Series | None:
     """The series the documents make, or None: too few, no steady interval, or one whose next
-    step lies beyond the calendar (year 9999; DB-10)."""
+    step lies beyond the calendar (year 9999)."""
     try:
         return _series_of(key, documents)
     except ValueError, OverflowError:

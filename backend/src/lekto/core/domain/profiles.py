@@ -8,14 +8,14 @@ document, they tell whose it is (`facts.FoundPerson`); none of it ever goes to t
 model, the search index or the processing log.
 
 Display names are unique across users regardless of case, and no display name is another user's
-username, so that a name shown stands for one person (the services check it under a lock, the
-repositories keep the rule among display names for two requests at once). Aliases are private
-and need not be unique: a 409 for an alias would tell that it is someone's (they are only weak
-or medium evidence, and a recipient that matches two people names neither). An identifier may
-belong to several users (the IBAN of a joint account), never to a user and a contact
-(`ProfileService`, `MasterDataService`). `declined`: identifiers Lekto suggested as the
-person's (the open identifiers) that a person said are not; they find nobody and are not
-suggested again.
+username (the services check it under a lock, the repositories keep the rule among display names
+for two requests at once). Aliases are private and need not be unique; a recipient that matches
+two people names neither. An identifier may belong to several users (the IBAN of a joint
+account), never to a user and a contact (`ProfileService`, `MasterDataService`). `declined`:
+identifiers Lekto suggested as the person's (the open identifiers) that a person said are not;
+they find nobody and are not suggested again.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-auth.md`.
 """
 
 from collections.abc import Iterable

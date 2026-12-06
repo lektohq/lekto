@@ -1,7 +1,7 @@
 """How far work through documents a person selected has come, in the background: a rule
 applied to them (`rules.RuleApplication`) or a bulk action (`bulk.BulkOperation`). Both go
 through the same steps: one document after the other, each done, unchanged or skipped with
-why, until they finish or fail ([[rule-dry-run]]: "the same machinery"; DB-06)."""
+why, until they finish or fail (`.knowledge/architecture/rule-dry-run.md`)."""
 
 from dataclasses import dataclass, field
 from datetime import datetime

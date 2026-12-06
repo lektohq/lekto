@@ -9,9 +9,7 @@ A signal *names* a value when it is sure of it:
   probability (a tag: its own);
 - the similar documents at least `similarity` similar (`voting`): at least two of them, and more
   than half of those, carry it; a contact only if no other contact is carried by two of them as
-  well (similar documents split between senders are alike by their form, a pay slip's employee
-  for one, not by their sender). They name no type: alike by the sender's letterhead, they
-  missed the type too often (`.knowledge/decisions/2026-12-05-calibrated-thresholds.md`).
+  well. They name no type (`.knowledge/decisions/2026-12-05-calibrated-thresholds.md`).
 
 Facts in the text name nothing on their own; they are evidence: an identifier of the contact,
 or its name (or alias) standing whole in the text, is *hard* evidence. An identifier of a
@@ -32,8 +30,7 @@ carries the value; a type too, though they never name it.
   if the model's sender matches it at least `suggest` and the classifier or the similar
   documents name it.
 - A type is green without contradiction if two signals name it, or if only the model names it
-  and no other signal covers it: the rule from before the signals, per value, until the
-  others know it.
+  and no other signal covers it (per value, until the others know it).
 - A tag is set as a type is green; one only a single signal names is a suggestion. Tags never
   make a document uncertain. Only the tags the classification sets are judged (document tags
   set `auto`); a tag set by hand is never proposed.
@@ -60,6 +57,8 @@ carries the value; a type too, though they never name it.
   named but would not see the document there (`unseen_by`). *Weak* evidence (a name) only
   breaks ties between spaces the signals name equally. Persons never move a document by
   themselves.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-judge.md`.
 """
 
 from collections import Counter
@@ -211,7 +210,7 @@ def known_space(
     """The decided space of a confirmed document as a candidate of the reader
     (`KnownLabels.spaces`): one in its uploader's personal space (`personal_of`, the space's
     person) counts as the reader's personal space (`reader_space`), if they have one; a shared
-    space, also of a document whose uploader is gone, as itself (PM-01)."""
+    space, also of a document whose uploader is gone, as itself."""
     if reader_space is not None and personal_of is not None and personal_of == uploaded_by:
         return reader_space
     return space
@@ -279,7 +278,7 @@ class _Ranking[K]:
         probabilities, best first; `carried`: the value a similar document carries;
         `undivided`: as for `majority`; `neighbours_name`: whether the similar documents name
         a value at all, or only point to candidates (the type)."""
-        # A model trained before a value was deleted (two merged) still knows it: leave it out.
+        # Leave out the values the model knows that no longer exist (deleted, or two merged).
         ranking = [(id, p) for id, p in classified if id in names]
         neighbours = voting(signals.neighbours or (), similarity)
         votes = Counter(
@@ -414,8 +413,7 @@ class _ContactView:
     def opposes(self, other: ContactId) -> bool:
         """Whether the signals naming `other` speak against another contact: the model always;
         the classifier and the similar documents only with a proof of `other` in the text, its
-        name, an alias or an identifier (similar payslips name the
-        uploader's employer, the text shows Erika's; hard evidence rules the employer out)."""
+        name, an alias or an identifier."""
         return LLM in self.ranking.namers.get(other, ()) or self.hard(other)
 
     def green(self, id: ContactId) -> bool:
@@ -602,9 +600,9 @@ def judge_type(
         proposed if proposed and by_model is None else None
     )
     classifier = signals.classifier
-    # The similar documents name no type, nor speak against one: they share the sender's
-    # letterhead more than the type (`.knowledge/decisions/2026-12-05-calibrated-thresholds.md`).
-    # They still cover the types they know, and point to candidates.
+    # The similar documents name no type, nor speak against one
+    # (`.knowledge/decisions/2026-12-05-calibrated-thresholds.md`). They still cover the types
+    # they know, and point to candidates.
     ranking = _Ranking.of(
         names,
         signals,
@@ -855,8 +853,8 @@ def judge_topic(
 @dataclass(frozen=True)
 class SpaceOption:
     """A space as the judge weighs it: how the check's candidates name it (`name`: what kind of
-    space it is, never its name: those who read the check may not see it), who may see what
-    lies in it, and whose personal space it is."""
+    space it is, never its name), who may see what lies in it, and whose personal space it
+    is."""
 
     name: str
     members: frozenset[UserId]
@@ -890,8 +888,7 @@ def recipient_persons(
     or an alias stands whole in it ("John und Jane Doe" names both), else the one whose
     name matches it at least `accept`, unless another user's name matches it nearly as well
     (within `ambiguity`, as for contacts: "Jane Doe" and "Jana Doe" name neither).
-    `people`: the users with their display name and aliases (never the username: what the user
-    called themselves)."""
+    `people`: the users with their display name and aliases (never the username)."""
     if recipient is None or not recipient.strip():
         return {}
     named = [(user, tuple(name for name in names if match_key(name))) for user, names in people]
@@ -937,9 +934,9 @@ def judge_space(
     recipient names by their display name (what anyone may know). The model proposing the
     personal space of a user its recipient names suggests handing it over to them, whatever
     the other signals say (a payslip for Erika among the uploader's payslips).
-    Reasons and candidates name no space and no person (the editors of the document may not
-    see them): the suggestion is the space's id, `unseen_by` the ids of those named (medium or
-    hard) who would not see the document where the check leads."""
+    Reasons and candidates name no space and no person: the suggestion is the space's id,
+    `unseen_by` the ids of those named (medium or hard) who would not see the document where the
+    check leads."""
     current = choice.current
     names = choice.options
     if choice.locked:
@@ -1035,13 +1032,13 @@ def judge_space(
             return suggested(chosen, (_NAMED_UNSEEN,), 1.0)
     if addressed and chosen is None and by_model is not None and by_model != current:
         # The model and its recipient name the same person: a hand-over to suggest, even
-        # against similar documents that all stayed with the uploader (there was no one else).
+        # against similar documents that all stayed with the uploader.
         why = _moving_why(names[by_model], here, choice.uploader)
         return suggested(by_model, (why or _HANDING_OVER,), thresholds.accept)
     if chosen is None or chosen == current:
         top = next((id for id in ranked if id != current), None)
         return leading(
-            FieldCheck(  # it stays: nothing to doubt (as an unsure topic), no model value
+            FieldCheck(  # it stays
                 field=SPACE,
                 outcome=Outcome.OK,
                 confidence=1.0,
@@ -1196,14 +1193,14 @@ def _top[K](ranking: Sequence[tuple[K, float]], threshold: float) -> K | None:
 def _settled(naming: Sequence[str], covered: bool) -> bool:
     """Whether the signals `naming` a value settle it: two of them, or the language model alone
     where no other signal could have named it (`covered`: one that knows the value had the
-    chance). A type, a tag and a space alike (DA-11)."""
+    chance). A type, a tag and a space alike."""
     return len(naming) >= 2 or (tuple(naming) == (LLM,) and not covered)
 
 
 def voting(neighbours: Iterable[Neighbour], similarity: float) -> tuple[Neighbour, ...]:
     """The similar documents that vote: those at least `similarity` similar (calibrated,
     `.knowledge/decisions/2026-12-05-calibrated-thresholds.md`); one without a similarity (an
-    older entry) votes as before. Those less similar still show that the signal ran: what
+    older entry) votes. Those less similar still show that the signal ran: what
     confirmed documents carry stays covered. `lekto calibrate` counts by it too."""
     return tuple(
         item for item in neighbours if item.similarity is None or item.similarity >= similarity

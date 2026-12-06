@@ -11,7 +11,9 @@ confirmed, or foreign and rejected; the two ways wrong are kept apart: the conta
 rejected (training would have learned it), foreign but confirmed. The recommendation of the
 open list is measured the same way, over every kind of a contact: as if training had learned
 each decided identifier at its contact. Each decision measured is kept as a case, with the
-documents it was measured in, to show what stands behind a number.
+documents it was measured in.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-facts.md`.
 """
 
 from collections import defaultdict
@@ -100,9 +102,7 @@ def evaluate(contacts: Iterable[Contact], sightings: Iterable[Sighting]) -> Hold
         by_key[sighting.fact.key].append(sighting)
     names = {contact.id: contact.names() for contact in contacts}
     labels = {contact.id: contact.name for contact in contacts}
-    # The kinds a contact carries (no IBAN, which the row would always leave
-    # empty), but the customer number: its holder is told only in bookings, nothing to measure
-    # the rule by (DA-06).
+    # The kinds with a holder a contact carries, without the customer number.
     measured = (HOLDER_KINDS & CONTACT_KINDS) - BOOKED_HOLDER_KINDS
     evaluation = HolderEvaluation({kind: Tally() for kind in sorted(measured)})
     for contact in contacts:

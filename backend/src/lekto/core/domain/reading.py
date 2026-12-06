@@ -1,19 +1,18 @@
 """How well the OCR read a page: the words it recognised there and how many of them it was
 unsure of. A page with a text layer of its own is not read again and has no reading.
 
-A value on a poorly read page is only suggested (the fields node, the judge's document date):
-the engine is often sure of a misread word, but where many words are unsure, the page is a
-broken scan, and a number read there may be anything. Only content counts (`is_noise`): the
-dot leaders after labels, table rules, stray marks and the small print of a letterhead are read
-unsure on any scan and say nothing about whether a value was read right.
+A value on a poorly read page is only suggested (the fields node, the judge's document date).
+Only content counts (`is_noise`), not the dot leaders after labels, table rules, stray marks and
+the small print of a letterhead.
 
 Tesseract also tells how sure it was of each word (`ReadWord`): a value whose own words were
 read unsure is only suggested on a well read page too (`value_words`). Where the value's words
 are found, not the whole page but the content around them decides whether its place was read
-poorly (`surroundings`): a well read header above a badly read table keeps a date there. The
-words of a document are kept beside its archive (`reading_to_json`). The vision language model
-gives no confidences: its words are sure but those it could not read and those Tesseract read
-otherwise (`vision_check`).
+poorly (`surroundings`). The words of a document are kept beside its archive
+(`reading_to_json`). The vision language model gives no confidences: its words are sure but
+those it could not read and those Tesseract read otherwise (`vision_check`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-reading.md`.
 """
 
 import math
@@ -39,7 +38,7 @@ from lekto.core.domain.json_value import (
 from lekto.core.domain.locations import Box, Location
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 
-# Fewer words say too little about a page: a blank back side, a page number.
+# The fewest words that tell whether a page was read poorly.
 MIN_WORDS = 10
 
 UNSURE_BELOW = 60
@@ -47,23 +46,17 @@ UNSURE_BELOW = 60
 
 SMALL_LINE = 0.6
 """A line whose height (hOCR `x_size`) is under this share of the page's typical one is small
-print, not content. Tesseract measures the lines of one font up to a fifth apart (a line of
-digits or capitals has no descenders), so the cut lies well below: it takes a letterhead's or a
-sender line's 6 pt beside 11 pt body text, and keeps 8 pt footnotes and every table row."""
+print, not content."""
 
 FLAT_WORD = 0.35
-"""A word whose box is under this share of its line's height is no word: Tesseract reads the
-dots of a leader, a dash or a table rule as letters (`«oso:`, `see`, `cence`, `EEE`), and their
-box stays as low as the dots (0.1 to 0.2 of the line on a test scan), while a word of small
-letters only (`nur`, `an`) still has the x-height (0.55 and more)."""
+"""A word whose box is under this share of its line's height is no word: the dots of a leader,
+a dash or a table rule Tesseract read as letters (`«oso:`, `see`, `cence`, `EEE`)."""
 
 SURROUNDING = 20
 """The content words nearest to a value that tell whether its place was read poorly."""
 
 SURROUNDING_POOR = 3
-"""Unsure words among the `SURROUNDING` that make a value's place poorly read (15 %, not the page's
-8 %): among 20 words one stray reading is already 5 %, and two (a label beside its leader, a speck
-in a table) turned a date read sure yellow; the value's own words must be read sure in any case."""
+"""Unsure words among the `SURROUNDING` that make a value's place poorly read."""
 
 LEADER_GAP = 1.0
 """How close, in heights of its line, a word stands to a leader beside it on the line to be
@@ -173,7 +166,7 @@ def read_from_dots(word: ReadWord) -> bool:
 def content_words(words: Sequence[ReadWord]) -> list[ReadWord]:
     """The words of a page (in reading order) that are content (`is_noise`), without those
     standing right beside a leader on their line (`beside_leaders`). The typical line size is
-    the median over the words, so that the body text sets it, not a few headings or marks."""
+    the median over the words."""
     sizes = [word.size for word in words if word.size is not None and not is_noise(word)]
     typical = statistics.median(sizes) if sizes else None
     beside = beside_leaders(words)
@@ -186,11 +179,9 @@ def content_words(words: Sequence[ReadWord]) -> list[ReadWord]:
 
 def beside_leaders(words: Sequence[ReadWord]) -> set[int]:
     """The indexes of the words (in reading order) that stand right before or after a leader on
-    their line, within `LEADER_GAP` of a line's height: Tesseract reads a
-    label beside its dots unsure (`Krankenkasse` 38 % before `................`) though the
-    label is clean, so such a word is neither content nor unsure. A leader is a word that is
-    one (`Datum...........`, `—............`) or was read from one (a flat box, `FLAT_WORD`;
-    digits, `read_from_dots`)."""
+    their line, within `LEADER_GAP` of a line's height; such a word is neither content nor
+    unsure. A leader is a word that is one (`Datum...........`, `—............`) or was read
+    from one (a flat box, `FLAT_WORD`; digits, `read_from_dots`)."""
     beside: set[int] = set()
     for index, word in enumerate(words):
         if not _is_leader(word):
@@ -338,8 +329,7 @@ class PageWords:
 
 
 def reading_to_json(pages: Sequence[PageWords]) -> JsonObject:
-    """The content of `reading.json`: the words of the pages OCR read, those with a box (the
-    others cannot be found by a quote)."""
+    """The content of `reading.json`: the words of the pages OCR read that have a box."""
     return {
         "version": READING_VERSION,
         "pages": [
@@ -382,8 +372,7 @@ class Placed(Protocol):
 
 def words_at[W: Placed](location: Location, words: Sequence[W]) -> list[W]:
     """The words that stand in one of the location's boxes, in reading order: those whose
-    middle lies in a box, given half its height up and down (the text layer's boxes follow its
-    font and differ from Tesseract's)."""
+    middle lies in a box, given half its height up and down."""
     found = []
     for word in words:
         if word.box is None:
@@ -450,7 +439,7 @@ def value_on_pages[W: Placed](
 ) -> tuple[int, tuple[W, ...]] | None:
     """Where a value stands among the words read on the pages, for one whose quote was not
     found on them (`value_runs`): its page and words if it stands at exactly one place, else
-    None (nowhere, or more than once: which one the quote meant is not known)."""
+    None (nowhere, or more than once)."""
     found = value_runs(pages, shows)
     return found[0] if len(found) == 1 else None
 
@@ -458,11 +447,9 @@ def value_on_pages[W: Placed](
 def gap(first: Box, second: Box, *, line: float, character: float) -> float:
     """How far apart two boxes on a page are, in line heights: Euclidean between their nearest
     edges, 0 where they overlap. The vertical gap is measured in lines (`line`, a line's height
-    as a share of the page's height), so that a row is a row whatever the leading; the
-    horizontal one in characters (`character`, a character's width as a share of the page's
-    width), at `CHARACTER` of a line each. Boxes are shares of a page whose shape the reading
-    does not keep; the line and the character are measured on the page itself, so a receipt or
-    a landscape page is measured as truly as a letter."""
+    as a share of the page's height), the horizontal one in characters (`character`, a
+    character's width as a share of the page's width), at `CHARACTER` of a line each; both are
+    measured on the page itself."""
     across = max(0.0, second.x - (first.x + first.width), first.x - (second.x + second.width))
     down = max(0.0, second.y - (first.y + first.height), first.y - (second.y + second.height))
     return math.hypot(across / character * CHARACTER, down / line)
@@ -495,12 +482,11 @@ def surroundings(
 ) -> Surroundings | None:
     """The `count` content words of a page (`words`, `content_words`) nearest to the value's
     words (`value`, from `value_words`, which are among them), not counting those: by `gap` to
-    the nearest of them, rounded to a millionth of a line so that equal gaps are equal however
-    the boxes were rounded, a tie by reading order. The line is the median line height of the
-    content (without sizes, of its boxes), the character the median width of one in its boxes.
-    No layout is assumed: a table, a header or a form are words at a distance like any other.
-    None where the page has fewer than `count` content words besides the value's (or none):
-    the whole page decides then."""
+    the nearest of them, rounded to a millionth of a line, a tie by reading order. The line is
+    the median line height of the content (without sizes, of its boxes), the character the
+    median width of one in its boxes. No layout is assumed: a table, a header or a form are
+    words at a distance like any other. None where the page has fewer than `count` content
+    words besides the value's (or none): the whole page decides then."""
     content = [(word, word.box) for word in content_words(words) if word.box is not None]
     places = [word.box for word in value if word.box is not None]
     own = set(value)
@@ -570,9 +556,8 @@ def vision_advice(
     nothing_recognised: bool = False,
 ) -> VisionAdvice | None:
     """The advice for a document that waits for a person (`needs_person`: yellow or red, not
-    being processed): its parse found no text, the judge recognised nothing in the text read
-    (most often too little of a photo or a faint scan), or a page was read
-    poorly. None once the model has read it: reading again would cost and change nothing."""
+    being processed): its parse found no text, the judge recognised nothing in the text read,
+    or a page was read poorly. None once the model has read it."""
     if vision or not needs_person:
         return None
     if no_text:

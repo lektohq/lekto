@@ -1,10 +1,12 @@
 """Where Lekto's own pages and endpoints are, for what the core hands out: the answer address
 and the file links of a task, the link to a document in a template, where a notification
-leads (review 0.12.2, C-05).
+leads.
 
 The core knows the paths below the two prefixes; the prefixes and the public address come from
-the composition (the REST adapter's `PREFIX`, the web UI's `UI_PREFIX`, `LEKTO_PUBLIC_URL`),
-so that a renamed prefix reaches every link at once."""
+the composition (the REST adapter's `PREFIX`, the web UI's `UI_PREFIX`, `LEKTO_PUBLIC_URL`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-domain.md`.
+"""
 
 from dataclasses import dataclass
 

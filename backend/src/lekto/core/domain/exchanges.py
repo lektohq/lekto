@@ -1,9 +1,10 @@
 """What a node sent to the language model and what came back, per processing run.
 
-The processing log names the prompt only by its version (`classify-2`): the rendered messages
-hold the document's text and the master data of the moment, so they are kept beside the
-document instead, one file per node with every run. A person checking a document reads them
-there; nothing in the pipeline reads them back.
+The processing log names the prompt only by its version (`classify-2`); the rendered messages
+are kept beside the document, one file per node with every run. A person checking a document
+reads them there; nothing in the pipeline reads them back.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-events.md`.
 """
 
 import re
@@ -37,10 +38,8 @@ class AnswerJson:
 
 def answer_json(content: str) -> AnswerJson | None:
     """The JSON a model's answer holds. The whole answer, without a Markdown fence around it;
-    if that is no JSON, its last JSON object, with words around or between: a model that
-    corrects itself (`{…} Wait — … Corrected answer: {…}`) writes the correction last, and
-    `json_object` lets it. None if it holds none, or the last one is cut off: an earlier one
-    was withdrawn."""
+    if that is no JSON, its last JSON object, with words around or between. None if it holds
+    none, or the last one is cut off."""
     fenced = _FENCE.match(content)
     start, end = fenced.span(1) if fenced else (0, len(content))
     text = content[start:end]
@@ -87,9 +86,9 @@ class ModelCall:
     (since `propose-6`, `extract-6`) sent the system prompt, the `document`, the `task` and,
     once more after an unfit answer, the note to answer again (`retry`); a call of one message
     has it as `user`: a page the VLM read, the context a webhook got for a model call, a call
-    before `propose-6`. `request`: a node's further request about the document (`facts`), so
-    a reader tells it from another attempt of the first; empty for the first. `images`: the page
-    images that went in the document's message after its text."""
+    before `propose-6`. `request`: a node's further request about the document (`facts`);
+    empty for the first. `images`: the page images that went in the document's message after
+    its text."""
 
     system: str
     answer: str
@@ -217,9 +216,8 @@ def tokens_of(usages: Iterable[JsonObject], *, request: str | None = None) -> li
 
 
 def cached_tokens(usage: JsonObject) -> int | None:
-    """The prompt's tokens an endpoint read from its cache: OpenAI, Groq and LiteLLM report
-    `prompt_tokens_details.cached_tokens`; Anthropic's counts through LiteLLM also come as
-    `cache_read_input_tokens`. None where the report says nothing (Ollama)."""
+    """The prompt's tokens an endpoint read from its cache: `prompt_tokens_details.cached_tokens`,
+    else `cache_read_input_tokens`. None where the report has neither."""
     details = as_object(usage.get("prompt_tokens_details")) or {}
     found = as_int(details.get("cached_tokens"))
     return found if found is not None else as_int(usage.get("cache_read_input_tokens"))

@@ -12,12 +12,12 @@ How the actions of all matching rules come together (`plan`):
   replaced: the rule is overruled and that is logged.
 - A value the model set and no person confirmed is not replaced either: a conflict.
 - Tags added and removed by rules are combined; a tag added by one rule and removed by another
-  is a conflict. Removing a tag the model set is no conflict (tags are unchecked proposals). Only
-  document tags are added (also those set by hand); the result is normalised: a tag above one
-  the document keeps is not added, and a parent gives way to its child.
+  is a conflict. Removing a tag the model set is no conflict. Only document tags are added
+  (also those set by hand); the result is normalised: a tag above one the document keeps is not
+  added, and a parent gives way to its child.
 - On arrival (`ingest`) conflicts, refused actions and forced reviews make the node uncertain:
-  the document waits in the inbox. On a change by a person (`change`) nothing turns yellow (a
-  filed document would disappear for everyone else): what cannot be applied is only reported.
+  the document waits in the inbox. On a change by a person (`change`) nothing turns yellow: what
+  cannot be applied is only reported.
 - Applied to existing documents on request (`retroactive`), one rule: a field that has another
   value already is a conflict, applied only where the person accepted it.
 
@@ -25,6 +25,8 @@ Reasons name what they are about as a person reads it: contacts, types, topics, 
 and fields by their names, a field's value as written (`_Planner._shown`); the ids stay in the
 structured parts (values, suggestions, effects). Only something that no longer exists is named
 by its id.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 """
 
 from collections.abc import Mapping, Sequence
@@ -496,7 +498,7 @@ class _Planner:
             reason = because(ReasonCode.SPACE_NO_RIGHT, space=target.name)
             report.notes.append(Note(SPACE, NoteKind.REFUSED, reason))
         elif target.widens and not match.trusted and s.mode is Mode.RETROACTIVE:
-            # The person sees the move in the preview and may accept it, as any conflict.
+            # A conflict the person may accept, as any other.
             if s.accept_conflicts:
                 self._candidates.setdefault(SPACE, []).append(_Candidate(report, str(space), match))
             else:
@@ -682,7 +684,7 @@ class _Planner:
                 report.applied.append(Effect(TAGS, str(tag), None))
         if not added and not removed:
             return None
-        # A tag above one the document keeps or gets says nothing more: it is not added.
+        # A tag above one the document keeps or gets is not added.
         result = s.taxonomy.tree.normalise((current | added) - removed)
         for tag in sorted(added):
             for report in self._adds[tag]:
