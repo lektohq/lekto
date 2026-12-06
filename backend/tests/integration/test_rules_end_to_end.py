@@ -1,7 +1,9 @@
-"""Milestone M7 end to end: a user rule made over the REST API files arriving documents into
+"""End to end: a user rule made over the REST API files arriving documents into
 another space of the owner and tags them; the processing log names the rule and its version.
 Real API server (Uvicorn) and worker; OCR and parser are fakes that bring the text of the test.
-Two set-ups: SQLite with the filesystem, Postgres with S3 (Garage)."""
+Two set-ups: SQLite with the filesystem, Postgres with S3 (Garage).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
 from collections.abc import AsyncIterator
 from typing import Any

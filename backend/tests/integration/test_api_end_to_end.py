@@ -1,4 +1,4 @@
-"""Milestone M3 end to end: documents arrive through the REST API, the worker processes them
+"""End to end: documents arrive through the REST API, the worker processes them
 with OCRmyPDF and the layout text, progress arrives as server-sent events. Real API server
 (Uvicorn) and worker, in two set-ups: SQLite with the filesystem, Postgres with S3 (Garage).
 

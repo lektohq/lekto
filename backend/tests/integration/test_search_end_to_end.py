@@ -1,4 +1,4 @@
-"""Milestone M6 end to end: documents arrive through the REST API, the worker processes and
+"""End to end: documents arrive through the REST API, the worker processes and
 indexes them, the search finds them for those who may read them. Real API server (Uvicorn),
 worker and Meilisearch; fake embeddings (vectors of 16 numbers); OCR and parser are fakes that
 bring the text of the test. Two set-ups: SQLite with the filesystem, Postgres with S3 (Garage).
