@@ -1,17 +1,18 @@
 """Synthetic scans as Tesseract's hOCR, for the rules about how sure a reading is: a pay slip
-shaped like a real one whose correct date stayed yellow (no real document is used).
+whose unsure words are mostly noise; no real document is used.
 
-On that scan almost every unsure word was noise: the dot leaders after the labels read as
-`«oso:` and `see` on the date's own line, the tiny letterhead, stray marks read as `gy`, `TI`,
-`j`, `cae`, the table rules as `en EEE`. Two amounts were truly unsure (31 % and 32 %), and one
-was misread with 79 %. Counting every word, 10 % of them are unsure; counting content only,
-fewer than 8 %. Leaders and rules read as letters keep the low box of the dots (`flat`), as
-Tesseract gave them on a scan made for the test. On the real pay slip the table of amounts was
-also read badly, the header above it well (`BAD_TABLE`).
+The noise: the dot leaders after the labels read as `«oso:` and `see` on the date's own line,
+the tiny letterhead, stray marks read as `gy`, `TI`, `j`, `cae`, the table rules as `en EEE`.
+Two amounts are truly unsure (31 % and 32 %), and one is misread with 79 %. Counting every word,
+10 % of them are unsure; counting content only, fewer than 8 %. Leaders and rules read as
+letters keep the low box of the dots (`flat`). `BAD_TABLE` has the table of amounts read badly,
+the header above it well.
 
 `hocr` places the lines as `FakeTextLocator` places text: line `n` of `L` at the height
-`n / L`, a character at `column / length of its line`, so that the boxes of the words and those
-of a quote the locator finds agree.
+`n / L`, a character at `column / length of its line`; the boxes of the words and those of a
+quote the locator finds agree.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`.
 """
 
 import html
@@ -159,6 +160,5 @@ BAD_TABLE: tuple[ScanLine, ...] = scan(
         "52,02": 55,
     },
 )
-"""The pay slip with its table of amounts read badly, as on the real one after the noise was
-left out: none of the header's content words unsure, but 9 % of the page's, nearly all of
-them in the table (`317,22` stays sure there)."""
+"""The pay slip with its table of amounts read badly: none of the header's content words
+unsure, but 9 % of the page's, nearly all of them in the table (`317,22` stays sure there)."""

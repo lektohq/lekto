@@ -1,5 +1,7 @@
 """Rules that send through webhooks (`SendWebhook`): on arrival once the document is filed,
-after a change at once, applied to existing documents per document; and who may send what."""
+after a change at once, applied to existing documents per document; and who may send what.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judging.md`."""
 
 import pytest
 
@@ -207,7 +209,7 @@ async def test_an_admin_s_global_rule_sends_for_documents_the_admin_reaches(worl
 
 
 async def test_a_move_whose_rules_change_does_not_fit_sends_nothing(world: World) -> None:
-    """As after a change: what is not applied does not send either (SC-02)."""
+    """As after a change: what is not applied does not send either."""
     r = await rule_world(world)
     owner, other = await world.user(), await world.user()
     shared = await world.spaces.create(Actor(owner.id), "Haushalt")
@@ -228,7 +230,7 @@ async def test_a_move_whose_rules_change_does_not_fit_sends_nothing(world: World
 
 
 async def test_rules_that_move_it_back_send_nothing(world: World) -> None:
-    """The chain stops where rules would move it back; that space's requests stay (SC-02)."""
+    """The chain stops where rules would move it back; that space's requests stay."""
     r = await rule_world(world)
     owner, other = await world.user(), await world.user()
     shared = await world.spaces.create(Actor(owner.id), "Haushalt")
@@ -270,7 +272,7 @@ async def test_rules_that_move_it_back_send_nothing(world: World) -> None:
 
 
 async def test_one_check_tells_whether_a_rule_may_send_or_ask(world: World) -> None:
-    """The webhook is there, its owner wrote the rule and reaches the document (SC-07)."""
+    """The webhook is there, its owner wrote the rule and reaches the document."""
     r = await rule_world(world)
     owner, other = await world.user(), await world.user()
     webhook = await hook(world, owner)
@@ -291,7 +293,7 @@ async def test_a_rule_whose_change_does_not_fit_waits_once_and_sends_nothing(
     world: World,
 ) -> None:
     """Confirmed, the rules run again and their change does not fit again: only reported then,
-    the document leaves the inbox (SC-11); nothing of the change applied, nothing is sent."""
+    the document leaves the inbox; nothing of the change applied, nothing is sent."""
     r = await rule_world(world)
     owner = await world.user()
     webhook = await hook(world, owner)

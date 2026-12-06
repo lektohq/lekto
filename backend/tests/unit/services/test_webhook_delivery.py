@@ -1,4 +1,6 @@
-"""Delivering events to webhooks: who is told, signing, answers, repetition, switching off."""
+"""Delivering events to webhooks: who is told, signing, answers, repetition, switching off.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 import base64
 import hashlib
@@ -282,7 +284,7 @@ async def test_events_without_a_document_or_for_a_vanished_one_queue_nothing(
     await hook(world, user)
     service = world.webhook_delivery()
     await service.on_event(DocumentReceived(occurred_at=NOW, document_id=DocumentId(new_id())))
-    # An event of no document (for the admins' streams) is none for webhooks (TD-K02).
+    # An event of no document (for the admins' streams) is none for webhooks.
     await service.on_event(ClassifierTrained(occurred_at=NOW, number=1, examples=3))
     assert deliveries(world) == []
 
@@ -307,7 +309,7 @@ async def test_a_concurrent_change_while_the_job_is_held_runs_it_again_later(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A deadlock fails the attempt like any error: the delivery runs again by the retry, not
-    left running until its lease runs out (SC-K10)."""
+    left running until its lease runs out."""
     user = await world.user()
     document = await seed(world, user)
     await hook(world, user)
@@ -353,9 +355,7 @@ async def test_a_delivery_is_signed_sent_and_logged(world: World) -> None:
 async def test_the_result_is_stored_however_often_the_webhook_changed_meanwhile(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """As every job's result (`JobRunner.storing`): read again while the claim holds. Three
-    conflicts in a row lost the result, and the request went out again after the lease
-    (SC-08)."""
+    """As every job's result (`JobRunner.storing`): read again while the claim holds."""
     user = await world.user()
     document = await seed(world, user)
     webhook, _ = await hook(world, user)
@@ -667,7 +667,7 @@ async def test_a_template_body_is_what_the_template_makes(world: World) -> None:
 
 async def test_a_template_body_writes_the_codes_on_the_pages(world: World) -> None:
     """`facts.girocode` in a webhook's template, read from the store before the delivery's
-    transaction, not within it (SC-K07)."""
+    transaction, not within it."""
     user = await world.user()
     document = await described(world, user)
     giro = Code(
@@ -861,7 +861,7 @@ async def test_a_switched_off_webhook_or_deactivated_owner_or_vanished_document_
         "the owner's account is not active",
         "the document is not available to the owner",
     ]
-    # With their codes, for clients that say them in their language (review 0.12.2, C-07).
+    # With their codes, for clients that say them in their language.
     assert [row.reason for row in rows] == [
         because(ReasonCode.DELIVERY_WEBHOOK_OFF),
         because(ReasonCode.DELIVERY_OWNER_INACTIVE),
@@ -992,7 +992,7 @@ async def test_the_test_request_is_sent_once_and_logged(world: World) -> None:
 
 
 async def test_a_test_request_with_an_unusable_secret_is_logged_as_given_up(world: World) -> None:
-    """2-04 (M13): like a delivery, not a 500."""
+    """Like a delivery, not a 500."""
     user = await world.user()
     webhook, _ = await hook(world, user)
     async with world.uow() as uow:

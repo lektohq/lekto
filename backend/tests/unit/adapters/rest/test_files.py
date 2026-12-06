@@ -1,4 +1,6 @@
-"""A document's files over HTTP: size, SHA-256 and what they say about themselves."""
+"""A document's files over HTTP: size, SHA-256 and what they say about themselves.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 import hashlib
 import tempfile
@@ -103,7 +105,7 @@ async def test_a_download_leaves_no_copy_whatever_its_range(
     api: Api, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Every download goes through a temporary copy; a broken or unsatisfiable `Range` (400,
-    416) must not leave it on the disk, as a background task that never runs would."""
+    416) leaves it not on the disk."""
     owner = await api.user()
     id = await upload(api, auth(owner))
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))

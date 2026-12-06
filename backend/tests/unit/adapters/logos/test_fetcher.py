@@ -1,6 +1,8 @@
 """The logo fetcher over httpx2 against a stand-in for the web (`web.py`), with a fixed
 resolver: it passes the contract, takes the largest icon a website declares, and keeps to
-public addresses, HTTPS, few redirects, small and quick answers. No request leaves."""
+public addresses, HTTPS, few redirects, small and quick answers. No request leaves.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import asyncio
 import gzip
@@ -390,7 +392,7 @@ async def test_a_name_that_does_not_resolve_and_a_failing_server(web: Web) -> No
 
 
 async def test_reads_pages_as_utf8_whatever_charset_they_name(web: Web) -> None:
-    """A codec the server names could be slow (punycode) or fail (idna)."""
+    """Also when the server names punycode or idna."""
     web.site("nord.example")
     for charset in ("punycode", "idna", "undefined"):
         web.serve(

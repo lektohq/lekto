@@ -1,6 +1,8 @@
 """What the end-to-end tests share: the running system, a real API server (Uvicorn) and worker
 as the commands start them over a database and an object store, and fakes for OCR and parsing
-that bring the text of a test."""
+that bring the text of a test.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import asyncio
 import json
@@ -103,9 +105,8 @@ class System:
 
     async def settled(self, user: User, id: str, *, idle: bool = False) -> dict[str, Any]:
         """The document once processing has ended (it has a lane); with `idle`, also once no
-        node is running any more: a node that fails ends the run red while the nodes beside
-        it (the page images beside OCR) still finish, and a retry meanwhile races their
-        result."""
+        node is running any more, the nodes beside a failed one (the page images beside OCR)
+        included."""
         document: dict[str, Any] = {}
 
         async def ended() -> bool:
@@ -133,7 +134,7 @@ async def running_system[S: System](
         build_memory_container(),
         unit_of_work=SqlUnitOfWorkFactory(database),
         event_bus=SqlEventBus(database, retry=builders.EVENT_RETRY),
-        wakeup=wakeup,  # the memory container's would signal commits of another database
+        wakeup=wakeup,  # the wakeup of the SQL database
         object_store=object_store,
         **adapters,
     )

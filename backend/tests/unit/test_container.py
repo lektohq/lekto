@@ -1,3 +1,7 @@
+"""What the composition builds from the settings: the container's adapters and the services.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
+
 import json
 from collections.abc import Sequence
 from dataclasses import MISSING, fields, replace
@@ -179,7 +183,7 @@ def timeout_of(request: httpx2.Request) -> float:
 
 
 def test_a_missing_adapter_is_a_key_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Only a test takes one out of a table: the settings allow no other name (CO-07)."""
+    """An adapter missing from its table raises KeyError with its name."""
     monkeypatch.setitem(container.PERSISTENCE, "sqlite", fake_persistence)
     monkeypatch.delitem(container.OBJECT_STORES, "filesystem")
     with pytest.raises(KeyError, match="filesystem"):
@@ -442,7 +446,7 @@ async def test_language_model_and_embeddings_from_settings(network: Network) -> 
     )
     assert keyed.embeddings is not None
     await keyed.embeddings.embed(["Rechnung"])
-    assert network.requests[-1].headers["Authorization"] == "Bearer sk-2"  # TC-06
+    assert network.requests[-1].headers["Authorization"] == "Bearer sk-2"
     await keyed.aclose()
 
 
@@ -460,7 +464,7 @@ def test_templates_from_settings() -> None:
 
 @pytest.mark.usefixtures("offline_adapters")
 def test_the_head_of_a_mail_speaks_the_language_of_the_locale() -> None:
-    """`de_AT` makes a German head, not an English one (AD-04)."""
+    """`de_AT` makes a German head, not an English one."""
     built = build_container(settings(template_locale="de_AT"))
     assert isinstance(built.mail_renderer, WeasyPrintMailRenderer)
     assert built.mail_renderer.language == "de"
@@ -570,8 +574,7 @@ def test_the_services_are_tuned_by_the_settings() -> None:
 
 
 def test_the_policies_take_each_setting_as_set() -> None:
-    """A value that is no default for each, so a policy that took another setting or the
-    default would fail ([[review-error-classes]] G-03; TC-06)."""
+    """Each policy takes its setting, given a value that is no default for each."""
     values = settings(
         session_idle_timeout=timedelta(hours=5),
         session_max_age=timedelta(days=9),
@@ -634,8 +637,7 @@ def test_the_policies_take_each_setting_as_set() -> None:
 
 
 def test_the_classification_policy_has_no_default_for_what_a_setting_sets() -> None:
-    # The settings' defaults are the one source: a second one here is taken where the
-    # composition forgets a setting (`.knowledge/process/review-error-classes.md`).
+    # The settings' defaults are the one source.
     with_default = {
         field.name for field in fields(ClassificationPolicy) if field.default is not MISSING
     }
@@ -644,7 +646,7 @@ def test_the_classification_policy_has_no_default_for_what_a_setting_sets() -> N
 
 async def test_the_services_take_each_setting_as_set() -> None:
     """The rules, the sign-in through a provider, the worker, the MCP endpoint, push and the
-    patterns' time limit (TC-06)."""
+    patterns' time limit."""
     key = new_private_key()
     values = settings(
         rules_max_text=5000,

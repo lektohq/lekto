@@ -1,4 +1,6 @@
-"""What a document shows of its contact, over HTTP, and attaching an identifier to a contact."""
+"""What a document shows of its contact, over HTTP, and attaching an identifier to a contact.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 import dataclasses
 from collections.abc import AsyncIterator, Mapping
@@ -278,7 +280,7 @@ async def test_documents_are_found_by_their_facts(facts_api: Api) -> None:
     assert await listed("letter_date:15.08.2026 10:30:") == []  # a value may hold colons
     unknown = await api.client.get(DOCUMENTS, params={"fact": "bogus::"}, headers=auth(owner))
     assert (unknown.status_code, unknown.json()["reason"]["code"]) == (422, "fact_kind_unknown")
-    # A role it does not know is no kind either (RB-K06).
+    # A role it does not know is no kind either.
     role = await api.client.get(DOCUMENTS, params={"fact": "::boss"}, headers=auth(owner))
     assert (role.status_code, role.json()["reason"]) == (
         422,

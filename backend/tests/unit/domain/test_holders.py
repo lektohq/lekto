@@ -1,6 +1,8 @@
 """Whose an IBAN is where it stands, whose an e-mail domain is by its name and whose a customer
 number is in bookings (`domain.holders`; creditor IDs and VAT IDs have none), on
-invented documents."""
+invented documents.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
 import pytest
 
@@ -138,7 +140,7 @@ def test_bank_details_tell_the_sender_on_their_line() -> None:
 
 def test_an_iban_read_with_the_letter_o_stands_where_it_was_read() -> None:
     """OCR reads a zero as O; the IBAN is taken with zeros (`iban-letter-o`), and its places
-    are where it stands as read, so the rule finds its holder (BA-03)."""
+    are where it stands as read, and the rule finds its holder."""
     read = "DE89 37O4 OO44 O532 O13O OO"
     text = f"Unsere Bankverbindung: IBAN {read}\n"
     (span,) = identifier_spans(text, IBAN, UTILITY)

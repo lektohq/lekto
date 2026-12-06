@@ -1,4 +1,6 @@
-"""`/lenses`: a user's saved looks at the documents over the API."""
+"""`/lenses`: a user's saved looks at the documents over the API.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 from uuid import uuid4
 
@@ -101,7 +103,7 @@ async def test_lenses_that_do_not_fit_are_refused(api: Api) -> None:
         assert response.status_code == status, (body, response.text)
     order = await api.client.put(f"{PREFIX}/lenses/order", json={"ids": []}, headers=auth(user))
     assert order.status_code == 422
-    # A null for what a lens always has is refused, not taken as "unchanged" (RA-K06).
+    # A null for what a lens always has is refused, not taken as "unchanged".
     taken = await api.client.get(f"{PREFIX}/lenses", headers=auth(user))
     lens = taken.json()[0]["id"]
     for name in ("name", "filter", "grouping", "layout", "card_field_ids"):
@@ -114,7 +116,7 @@ async def test_lenses_that_do_not_fit_are_refused(api: Api) -> None:
 
 async def test_a_lens_keeps_the_dates_of_a_field(api: Api) -> None:
     """`field_from` and `field_to` with a date field are kept and read back, on creating and
-    changing (BT-08); with a text field they are refused."""
+    changing; with a text field they are refused."""
     admin, user = await api.admin(), await api.user()
     due = await post(
         api, "/fields", {"name": "Due", "data_type": "date", "document_type_ids": None}, auth(admin)
@@ -147,10 +149,10 @@ async def test_a_lens_keeps_the_dates_of_a_field(api: Api) -> None:
 
 
 async def test_a_lens_takes_only_a_value_its_owner_finds_elsewhere(api: Api) -> None:
-    """A reference from another user's address tells nothing, as `GET /identifiers/refs`
-    (BA-01): a lens refuses one whose value the caller finds nowhere, as a reference that names
-    nothing, and gives it back to whoever finds it (here: a contact's number entered by hand).
-    A value the lens has already stays when its filter changes."""
+    """As `GET /identifiers/refs`, a lens refuses a reference whose value the caller finds
+    nowhere, as a reference that names nothing, and gives it back to whoever finds it (here: a
+    contact's number entered by hand). A value the lens has already stays when its filter
+    changes."""
     admin, jane, john = await api.admin(), await api.user(), await api.user()
     value = "12345"
     ref = api.container.refs.seal(value, context="customer_number")

@@ -1,5 +1,7 @@
 """The vision language model's reading of a page: the request, the answer and its boxes, the
-OCR tree OCRmyPDF gets."""
+OCR tree OCRmyPDF gets.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import base64
 import io
@@ -220,8 +222,7 @@ def test_the_configuration_goes_through_the_environment(
 
 
 def test_the_key_stays_out_of_the_environment_of_what_ocrmypdf_starts(tmp_path: Path) -> None:
-    """Ghostscript and Tesseract inherit OCRmyPDF's environment and parse the document: the key
-    stands in a file only Lekto's user may read, which the environment names."""
+    """The key stands in a file only Lekto's user may read, which the environment names."""
     secret = "sk-vision-0123456789"
     settings = VisionSettings(
         base_url="https://vlm.example/v1",

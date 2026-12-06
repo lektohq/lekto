@@ -1,4 +1,6 @@
-"""gzip for the answers that shrink (`Compress`): the web UI's files and the API's JSON."""
+"""gzip for the answers that shrink (`Compress`): the web UI's files and the API's JSON.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -52,7 +54,7 @@ async def test_json_and_text_shrink_for_a_client_that_takes_gzip(
 
 
 async def test_the_sign_in_and_the_session_stay_plain(client: httpx2.AsyncClient) -> None:
-    # Their answers carry the CSRF token: no secret in a compressed answer (BREACH).
+    # Their answers carry the CSRF token: no secret in a compressed answer.
     for path in ("/auth/me", "/auth/login", "/auth/oidc/callback"):
         response = await client.get(PREFIX + path, headers=GZIP)
         assert "content-encoding" not in response.headers, path
@@ -96,7 +98,7 @@ async def test_lekto_compresses_its_api_and_its_web_ui(tmp_path: Path) -> None:
         file = await api.client.get("/ui/_app/immutable/start.Bx1y2z.js", headers=GZIP)
         assert file.headers["content-encoding"] == "gzip"
         assert file.text == script
-        # Its cache headers stay: compressed or not, the hashed file never changes.
+        # Its cache headers stay, compressed or not.
         assert "immutable" in file.headers["cache-control"]
 
         user = await api.user()

@@ -1,6 +1,8 @@
 """What is private about a person found them only for admins and that person: in the
 processing log and the review, another user shows only as far as the text names them by their
-display name."""
+display name.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 from functools import partial
 from typing import Any
@@ -79,7 +81,7 @@ async def test_another_editor_sees_a_person_only_by_their_display_name(world: Wo
         {"user_id": str(erika.id), "strength": "weak"},
         {"user_id": str(bob.id), "strength": "medium", "public": "medium"},
     ]
-    # Erika is named weakly in public: that she is unseen would tell her tax ID stands there.
+    # Erika is named weakly in public.
     assert _unseen(log) == [str(bob.id)]
     review = await world.documents.review(Actor(bob.id), document.id)
     (judge,) = [node for node in review.nodes if node.node is Node.JUDGE]

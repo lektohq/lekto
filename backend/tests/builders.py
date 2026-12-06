@@ -1,4 +1,6 @@
-"""Test data builders shared by unit tests and contract suites."""
+"""Test data builders shared by unit tests and contract suites.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import itertools
 import tempfile
@@ -114,7 +116,7 @@ SAMPLES = Path(__file__).parent / "samples"
 # LEKTO_SECRET_KEY for tests (32 bytes, base64); never use it elsewhere.
 SECRET_KEY = "dGVzdC1rZXktdGVzdC1rZXktdGVzdC1rZXktdGVzdC0="
 PASSWORD = "correct horse battery"
-# LEKTO_FORWARDED_ALLOW_IPS for tests: required with secure cookies.
+# LEKTO_FORWARDED_ALLOW_IPS for tests.
 TRUSTED_PROXY = "127.0.0.1"
 
 OK = NodeResult(outcome=Outcome.OK)
@@ -286,8 +288,7 @@ def incoming(data: bytes) -> IncomingFile:
 
 
 def skip_classification(pipeline: PipelineService) -> PipelineService:
-    """Let classification and field extraction pass as OK, for tests about other things
-    (without a language model, they would make every document yellow)."""
+    """Let classification and field extraction pass as OK, for tests about other things."""
     for node in (Node.JUDGE, Node.FIELDS):
         pipeline.replace_executor(node, PlaceholderNode())
     return pipeline

@@ -1,4 +1,6 @@
-"""JSON forms of field values; enums of the API."""
+"""JSON forms of field values; enums of the API.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 from datetime import date
 from decimal import Decimal
@@ -55,7 +57,7 @@ def test_periods_are_their_start_and_end() -> None:
 
 
 def test_the_enums_of_the_api_are_built_from_the_core() -> None:
-    """A value the core adds reaches the API, not a 500 (RA-06, RB-10)."""
+    """A value the core adds reaches the API, not a 500."""
     assert [signal.value for signal in Signal] == [node.value for node in Node if node in SIGNALS]
     assert [node.value for node in ReprocessNode] == [node.value for node in REPROCESSABLE_NODES]
     assert [node.value for node in ResumeNode] == [node.value for node in RESUMABLE_NODES]
@@ -66,7 +68,7 @@ def test_the_enums_of_the_api_are_built_from_the_core() -> None:
 
 
 def test_the_sorts_of_list_and_search_are_a_lens_s() -> None:
-    """Built from `LensSort`: a key the lenses gain reaches the list and the search (RA-08)."""
+    """Built from `LensSort`: a key the lenses gain reaches the list and the search."""
     lens = [sort.value for sort in LensSort if sort is not LensSort.RELEVANCE]
     assert [sort.value for sort in DocumentListSort] == lens
     assert [sort.value for sort in DocumentSort] == [key for key in lens if "field" not in key]

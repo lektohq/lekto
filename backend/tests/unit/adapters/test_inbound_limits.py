@@ -1,8 +1,8 @@
-"""The limits of the inbound adapters are named (review 0.3.0, G-05,
-`.knowledge/process/review-error-classes.md`): a bound of the REST API or the MCP server is the
-core's constant where the core has one, else a constant of the adapter with a docstring. A number
-written beside a constant drifted from it once and came back; a name is looked up, a number is
-not."""
+"""The limits of the inbound adapters are named
+(`.knowledge/process/review-error-classes.md`): a bound of the REST API or the MCP server is the
+core's constant where the core has one, else a constant of the adapter with a docstring.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import ast
 import operator

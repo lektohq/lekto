@@ -1,5 +1,7 @@
 """The fields of a mail, alike in mail rules and document rules: the same operators, the same
-values, the same limits, and one priority (review 0.12.2, C-02 and C-06)."""
+values, the same limits, and one priority.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
 from collections.abc import Callable
 

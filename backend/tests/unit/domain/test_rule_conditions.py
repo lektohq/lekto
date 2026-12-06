@@ -1,3 +1,7 @@
+"""Evaluating rule conditions on a document: three-valued, on text, fields, tags and topics.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
+
 from datetime import date
 from decimal import Decimal
 from uuid import UUID
@@ -162,7 +166,7 @@ def test_match_says_which_unconfirmed_values_it_relies_on() -> None:
 
 def test_a_condition_on_a_confirmed_tag_does_not_rely_on_another_unconfirmed_one() -> None:
     """The contact is unconfirmed, PAID confirmed, OPEN not: the rule relies on the contact
-    alone; naming the tags made their check uncertain on arrival (DB-05)."""
+    alone."""
     filing = rule(
         SetSpace(SHARED),
         when=all_(*FROM_ACME.items, cond(ConditionField.TAGS, Operator.CONTAINS, str(PAID))),

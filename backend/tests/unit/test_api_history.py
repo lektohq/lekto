@@ -1,7 +1,7 @@
 """The history of the released APIs (`web/api-history`) and the guard against breaks: every break
 from the newest released API to the current one is listed in `breaks.json` for the current
 version (`.knowledge/decisions/2026-12-03-client-compatibility.md`). During the beta a break is
-allowed at any time; the list tells pylekto, which carries a variant for it."""
+allowed at any time."""
 
 import itertools
 import json

@@ -2,6 +2,8 @@
 
 Test modules subclass the suites and provide the fixtures `database` (migrated, empty),
 `uow_factory`, `event_bus_factory` and, for the migration suite, `empty_database`.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`.
 """
 
 import asyncio
@@ -88,7 +90,7 @@ SQL_SUITES = frozenset(
 )
 """The suites the SQL adapter runs, on SQLite (`tests/unit/adapters/sql/test_sqlite.py`) and on
 Postgres (`tests/integration/adapters/sql/test_postgres.py`) alike; `test_contract_coverage`
-checks that both run each (TA-01)."""
+checks that both run each."""
 
 
 class SqlAdapterSuite(ServicesOverPersistence):
@@ -430,7 +432,7 @@ class SqlAdapterSuite(ServicesOverPersistence):
         event_bus_factory: EventBusFactory,
         caplog: pytest.LogCaptureFixture,
     ) -> None:
-        """Log records must not use reserved field names (`name` raised KeyError)."""
+        """Log records do not use reserved field names."""
         caplog.set_level(logging.INFO)
         bus = event_bus_factory()
         recorder = Recorder()
@@ -565,7 +567,7 @@ class MigrationSuite:
 
         await downgrade(empty_database, "0006")
         restored = await _stored(empty_database, old=True)
-        # The answer's key stays `fields`: checks were stored under `fields` before as well.
+        # The answer's key stays `fields`.
         before["log"][1]["answer"] = {"fields": {"a1": "attributes"}}
         assert restored == before
 
@@ -1896,7 +1898,7 @@ class MigrationSuite:
         }
         assert (rule.scope, rule.space_id) == (RuleScope.SPACE, ids["bob_home"])
         assert (everyone.scope, everyone.space_id) == (RuleScope.GLOBAL, None)
-        # Every version names the space its rule belongs to (a rule may move since 0.5).
+        # Every version names the space its rule belongs to.
         assert (rule.current.space_id, everyone.current.space_id) == (ids["bob_home"], None)
         assert rule.definition.actions == (ForceReview("From {{ uploaded_by }}"),)
         assert kind.title_pattern == "{{ uploaded_by }}: {{ title }}"
@@ -3979,7 +3981,7 @@ class MigrationSuite:
         self, empty_database: Database
     ) -> None:
         """Revision 0075: the word `failing` of a webhook Lekto switched off becomes a reason
-        with its code (review 0.12.2, C-07); one switched by a person keeps none. The downgrade
+        with its code; one switched by a person keeps none. The downgrade
         writes the word back and restores the schema."""
         await migrate(empty_database, "0074")
         async with empty_database.reading() as connection:
@@ -4044,7 +4046,7 @@ class MigrationSuite:
     ) -> None:
         """Revision 0077: every document gets its first version, its original as it came in,
         by who uploaded it (none for a document without uploader); the downgrade forgets the
-        versions and keeps the documents (TA-02)."""
+        versions and keeps the documents."""
         await migrate(empty_database, "0076")
         ids = {name: new_id() for name in ("user", "space", "uploaded", "mailed")}
         documents = _before_0077(t.documents)
@@ -4129,7 +4131,7 @@ class MigrationSuite:
         """Revision 0078: every document gets `separate` skipped. The downgrade drops the node
         from the states, the log, the jobs and the undelivered events; a document whose
         `separate` had not run gets jobs for OCR and the page images (not a second one it has);
-        a version of a stack's first part counts as edited (TA-02)."""
+        a version of a stack's first part counts as edited."""
         await migrate(empty_database, "0077")
         ids = {name: new_id() for name in ("user", "space", "before", "stack", "queued", "event")}
 
@@ -4253,7 +4255,7 @@ class MigrationSuite:
     ) -> None:
         """Revision 0079: sessions, API tokens, known devices, external identities and failed
         sign-ins lose their `version`, keeping their rows; the downgrade gives it back at 1, on
-        SQLite by copying the table, as the earlier revisions made it (SQ-04)."""
+        SQLite by copying the table, as the earlier revisions made it."""
         await migrate(empty_database, "0078")
         async with empty_database.reading() as connection:
             schema = await connection.run_sync(_schema)
@@ -4698,8 +4700,8 @@ class MigrationSuite:
     async def test_migrations_match_the_table_definitions(
         self, empty_database: Database, model_database: Database
     ) -> None:
-        """Alembic's comparison, plus the DDL as the database reports it: Alembic does not
-        compare partial-index predicates or SQLite's AUTOINCREMENT."""
+        """Alembic's comparison, plus the DDL as the database reports it, with the predicates
+        of partial indexes and SQLite's AUTOINCREMENT."""
         await migrate(empty_database)
         async with empty_database.reading() as connection:
             differences = await connection.run_sync(_compare)
@@ -5231,8 +5233,7 @@ def _before_0009(table: sa.Table) -> sa.TableClause:
 
 def _current_and_outcomes(nodes: dict[str, Any]) -> tuple[str | None, dict[str, str]]:
     """The current node and the outcomes as the revisions before 0010 stored them, derived
-    from the state of every node (the way the downgrade does it). In graph order: Postgres
-    keeps the keys of a JSONB object shortest first, not as they were written."""
+    from the state of every node (the way the downgrade does it), in graph order."""
     waiting = [node.value for node in NODES if nodes.get(node.value, {}).get("status") == "waiting"]
     outcomes = {
         name: state["outcome"]
@@ -5260,8 +5261,7 @@ def _schema(connection: Connection) -> set[tuple[Any, ...]]:
         }
     queries = [
         "SELECT 'index', indexname, indexdef FROM pg_indexes WHERE schemaname = 'public'",
-        # Postgres 18 keeps NOT NULL as constraints too, named after the table and column when
-        # they were made, so a renamed one differs by name alone; the columns say it already.
+        # The constraints but NOT NULL, which the columns hold.
         "SELECT 'constraint', conname, pg_get_constraintdef(oid) FROM pg_constraint "
         "WHERE connamespace = 'public'::regnamespace AND contype <> 'n'",
         "SELECT 'column', table_name || '.' || column_name, "
@@ -5279,8 +5279,7 @@ def _schema(connection: Connection) -> set[tuple[Any, ...]]:
 
 def _table_clauses(sql: str) -> tuple[str, frozenset[str]]:
     """CREATE TABLE as its head and its clauses (split at top-level commas), order ignored;
-    the table's name without quotes, which SQLite writes for a table copied and renamed (a
-    downgrade that copies the table, revision 0079)."""
+    the table's name without quotes."""
     head, body = " ".join(sql.split()).split("(", 1)
     head = head.replace('"', "")
     clauses, depth, current = [], 0, ""

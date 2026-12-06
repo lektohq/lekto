@@ -1,5 +1,7 @@
 """The OpenAI-compatible adapter against a simulated endpoint: the contracts, the requests it
-sends and how it handles errors. No network."""
+sends and how it handles errors. No network.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import asyncio
 import base64
@@ -163,7 +165,7 @@ async def test_sends_a_strict_json_schema_request(endpoint: SimulatedEndpoint) -
     assert request.headers["authorization"] == "Bearer sk-secret"
     body = endpoint.body()
     assert body["model"] == "qwen3"
-    # The fixed form a proxy relies on: system, document, task.
+    # The fixed form: system, document, task.
     assert body["messages"] == [
         {"role": "system", "content": REQUEST.system},
         {"role": "user", "content": REQUEST.document},
@@ -237,8 +239,8 @@ async def test_page_images_go_after_the_document_s_text(endpoint: SimulatedEndpo
 async def test_the_body_of_a_request_is_made_outside_the_event_loop(
     endpoint: SimulatedEndpoint, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # The base64 of the images and the JSON of megabytes are no work for the loop (G-10,
-    # `.knowledge/process/review-error-classes.md`).
+    # The base64 of the images and the JSON of megabytes are no work for the loop
+    # (`.knowledge/process/review-error-classes.md`).
     threads: list[int] = []
 
     def recorded[**P, T](real: Callable[P, T]) -> Callable[P, T]:
@@ -259,8 +261,8 @@ async def test_the_body_of_a_request_is_made_outside_the_event_loop(
     assert request.content == httpx2.Request("POST", BASE_URL, json=endpoint.body()).content
 
 
-# What endpoints answer when their model takes no images, as their projects report it (the
-# words change with versions). Only the last was seen: Ollama through LiteLLM (04.12.2026).
+# What endpoints answer when their model takes no images, as their projects report it; the last
+# is Ollama's through LiteLLM.
 REFUSALS = [
     (400, NO_IMAGES),
     (
@@ -293,13 +295,12 @@ async def test_an_endpoint_that_takes_no_images_refuses_them(status: int, messag
 
 
 async def test_a_request_with_images_that_is_too_large_is_refused_as_one_with_images() -> None:
-    """The images made it large, so the core asks again without them. A proxy
-    answers in its own page, not in the endpoint's JSON."""
+    """A proxy answers in its own page, not in the endpoint's JSON."""
     page = "<html><head><title>413 Request Entity Too Large</title></head></html>"
     transport = httpx2.MockTransport(lambda request: httpx2.Response(413, text=page))
     with pytest.raises(ImagesRefusedError, match="HTTP 413"):
         await language_model(transport).complete(replace(REQUEST, images=(PAGE,)))
-    # Without images nothing can be left out: the error is the endpoint's.
+    # Without images, the error is the endpoint's.
     with pytest.raises(LanguageModelError) as raised:
         await language_model(transport).complete(REQUEST)
     assert not isinstance(raised.value, ImagesRefusedError)

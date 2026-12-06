@@ -1,5 +1,7 @@
 """Contract suite for `MailServer`. The adapter test provides a `world`: a server where it can
-make a new account for a test, and an address where nobody listens."""
+make a new account for a test, and an address where nobody listens.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
 from collections.abc import Sequence
 from dataclasses import replace
@@ -143,7 +145,7 @@ class MailServerContract:
             flagged, plain = await session.info("INBOX", [one, two])
             assert {"\\Flagged", "$MailFlagBit1", "Lekto"} <= flagged.flags
             assert "\\Seen" in plain.flags and "Lekto" not in plain.flags
-            assert "Lekto" in found.keywords  # $Forwarded is a client's own: not offered
+            assert "Lekto" in found.keywords  # $Forwarded is not offered
             assert "$Forwarded" not in found.keywords and "$MailFlagBit1" not in found.keywords
             assert found.own_keywords
             await session.mark("INBOX", two, add=["\\Flagged", "Erledigt"], remove=["\\Seen"])

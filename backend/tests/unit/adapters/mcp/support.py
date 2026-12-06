@@ -1,4 +1,6 @@
-"""What the tests of the MCP endpoint share: running the app, calling tools, reading results."""
+"""What the tests of the MCP endpoint share: running the app, calling tools, reading results.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import asyncio
 import json
@@ -21,8 +23,7 @@ TEXT = "Strom Rechnung März\n" + "Zeile mit Inhalt\n" * 20
 
 @asynccontextmanager
 async def running(app: FastAPI) -> AsyncIterator[None]:
-    """Run the app's lifespan in one task of its own (the SDK's task group must be entered and
-    left in the same task, which a fixture's setup and teardown are not)."""
+    """Run the app's lifespan in one task of its own."""
     ready, stop = asyncio.Event(), asyncio.Event()
 
     async def lifespan() -> None:

@@ -1,3 +1,7 @@
+"""Fixtures of every unit test: a clean environment and the logging as it was.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
+
 import logging
 import os
 from collections.abc import Iterator
@@ -19,8 +23,8 @@ def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     # Required for the API; tests that check the requirement remove it.
     monkeypatch.setenv("LEKTO_SECRET_KEY", SECRET_KEY)
     monkeypatch.setenv("LEKTO_FORWARDED_ALLOW_IPS", TRUSTED_PROXY)
-    # `lekto` stops as root unless `PUID=0` means it: whoever runs pytest, it runs as a user
-    # here (TC-05); the test of that check sets the uid itself.
+    # Whoever runs pytest, `lekto` runs as a user here; the test of the check for root sets
+    # the uid itself.
     monkeypatch.delenv("PUID", raising=False)
     monkeypatch.setattr(os, "geteuid", lambda: NOT_ROOT)
 

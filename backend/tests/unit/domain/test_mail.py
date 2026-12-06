@@ -1,4 +1,6 @@
-"""A mailbox's settings: checked as a whole, a failed change leaves it as it was."""
+"""A mailbox's settings: checked as a whole, a failed change leaves it as it was.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
 from datetime import date, timedelta
 
@@ -58,7 +60,7 @@ def test_create_trims_and_keeps_the_defaults() -> None:
         MailboxChanges(folders=()),
         MailboxChanges(folders=("INBOX", " ")),
         MailboxChanges(folders=tuple(f"f{index}" for index in range(21))),
-        MailboxChanges(folders=("INBOX", "x" * 1001)),  # also in the core, not only REST (DB-K06)
+        MailboxChanges(folders=("INBOX", "x" * 1001)),  # also in the core, not only REST
         MailboxChanges(interval=timedelta(seconds=30)),
         MailboxChanges(interval=timedelta(days=2)),
         MailboxChanges(start=FetchStart.SINCE_DATE),

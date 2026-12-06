@@ -1,5 +1,7 @@
 """pikepdf and Pillow: pass the contract, and read what a PDF and an image say about
-themselves (document information, XMP, PDF/A level; EXIF without how the pixels are stored)."""
+themselves (document information, XMP, PDF/A level; EXIF without how the pixels are stored).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import io
 from pathlib import Path
@@ -45,7 +47,7 @@ def pdf_a(*, encrypted: bool = False) -> bytes:
 
 
 def at(directory: Path, data: bytes, name: str = "file") -> Path:
-    """`data` as a file: the reader takes a path (SB-09)."""
+    """`data` as a file: the reader takes a path."""
     path = directory / name
     path.write_bytes(data)
     return path

@@ -1,5 +1,6 @@
-"""Every kind of job the worker runs has a name in the web UI (`web/src/lib/jobs.ts`), so the
-jobs page never shows a bare key such as `mail.fetch`."""
+"""Every kind of job the worker runs has a name in the web UI (`web/src/lib/jobs.ts`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import re
 from dataclasses import fields

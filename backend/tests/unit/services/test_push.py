@@ -1,5 +1,7 @@
 """Notifications (web push): a document that comes to wait is told after a
-quiet, many in one; what a person switched off is not told; a job given up reaches the admins."""
+quiet, many in one; what a person switched off is not told; a job given up reaches the admins.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 import itertools
 from typing import Any
@@ -121,7 +123,7 @@ async def test_a_document_seen_and_deleted_meanwhile_is_not_told(world: World) -
 
 
 async def test_a_document_confirmed_meanwhile_is_not_told(world: World) -> None:
-    """Confirmed before the quiet ends, it no longer waits in the inbox (TD-K01)."""
+    """Confirmed before the quiet ends, it no longer waits in the inbox."""
     sender = FakePushSender()
     service = push(world, sender)
     owner = await world.user()
@@ -134,8 +136,7 @@ async def test_a_document_confirmed_meanwhile_is_not_told(world: World) -> None:
 async def test_a_document_noted_while_the_notification_is_made_is_told_with_it(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Noting it changes the preferences the notification empties: read again, both are told;
-    the job ran into the worker's loop and stayed running for its lease (SC-09)."""
+    """Noting it changes the preferences the notification empties: read again, both are told."""
     sender = FakePushSender()
     service = push(world, sender)
     owner = await world.user()
@@ -167,7 +168,7 @@ async def test_a_document_noted_while_the_notification_is_made_is_told_with_it(
 
 
 async def test_a_notification_that_fails_runs_again_later(world: World) -> None:
-    """Not in the worker's loop, running until its lease ends (SC-09)."""
+    """Not in the worker's loop, running until its lease ends."""
 
     def broken(device: object, message: object) -> PushOutcome:
         raise RuntimeError("broken")
@@ -239,7 +240,7 @@ async def test_a_notice_names_what_it_is_about(world: World) -> None:
 
 
 async def test_a_device_registered_through_a_token_goes_with_the_token(world: World) -> None:
-    """Revoking the token deletes it, as its webhooks; the others stay (XA-K04)."""
+    """Revoking the token deletes it, as its webhooks; the others stay."""
     owner = await world.user()
     service = push(world, FakePushSender())
     token, _ = await world.auth.create_api_token(

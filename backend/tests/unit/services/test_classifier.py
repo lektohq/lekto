@@ -1,4 +1,6 @@
-"""Training the classifier from confirmed documents, its jobs, its status and its prediction."""
+"""Training the classifier from confirmed documents, its jobs, its status and its prediction.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judging.md`."""
 
 import asyncio
 from collections.abc import Mapping, Sequence
@@ -165,8 +167,7 @@ async def keep_fact(world: World, document: Document, key: Key, holder: Holder) 
 
 async def test_a_number_counts_only_where_it_is_its_contact_s(world: World) -> None:
     """The bank's statements list the utility's customer number in their bookings: it is a
-    third party's there and does not count for the bank, so training learns it at the utility.
-    Without the holder it stood at two contacts and was never learned."""
+    third party's there and does not count for the bank, so training learns it at the utility."""
     owner, utility, bank = await corpus(world)
     customer = (IdentifierKind.CUSTOMER_NUMBER, "K4711")
     payee = Holder(HolderKind.THIRD_PARTY, HolderSource.RULE)
@@ -191,7 +192,7 @@ async def test_training_follows_a_person_s_decisions_about_facts(
 ) -> None:
     """The utility's customer number rejected on its documents is not learned; one a person
     added (the text writes it so no pattern reads it) is. The facts of all documents are read
-    at once, not one query each (SA-04)."""
+    at once, not one query each."""
 
     inside: list[bool] = []
     many, one = MemoryDocumentFactRepository.of_documents, MemoryDocumentFactRepository.of_document

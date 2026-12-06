@@ -1,5 +1,5 @@
-"""The core names no setting in what it says (review 0.3.0, S-15,
-`.knowledge/process/review-error-classes.md`): the composition knows the `LEKTO_` variables, the
+"""The core names no setting in what it says
+(`.knowledge/process/review-error-classes.md`): the composition knows the `LEKTO_` variables, the
 core only what it is given. A message, a reason's text or an assertion that names one is found
 here; a docstring may name the variable that sets what it describes."""
 

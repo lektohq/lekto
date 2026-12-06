@@ -1,3 +1,7 @@
+"""Reading JSON values: of the expected type, compared by content, within the parser's limits.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
+
 from collections.abc import Callable
 from datetime import date
 from uuid import UUID
@@ -77,7 +81,6 @@ def test_input_that_must_fit_names_its_place(
 
 
 def test_the_same_json_is_the_same_whatever_the_order_of_its_keys() -> None:
-    """Postgres gives `jsonb` back with its keys sorted."""
     period: JsonObject = {"start": "2026-01-01", "end": "2026-01-31"}
     sorted_back: JsonObject = {"end": "2026-01-31", "start": "2026-01-01"}
     assert same_json(period, sorted_back)
@@ -88,7 +91,6 @@ def test_the_same_json_is_the_same_whatever_the_order_of_its_keys() -> None:
 
 
 def test_json_nested_deeper_than_the_parser_goes_is_none() -> None:
-    """A RecursionError otherwise, which no caller of foreign JSON expects (XB-08)."""
     assert loads('{"a": [1]}') == {"a": [1]}
     for deep in ("[" * 500_000, b"[" * 500_000):
         with pytest.raises(ValueError, match="nested too deeply"):
@@ -96,7 +98,6 @@ def test_json_nested_deeper_than_the_parser_goes_is_none() -> None:
 
 
 def test_a_number_that_is_not_finite_is_no_json() -> None:
-    """Python writes `NaN` by default; no comparison, template or `jsonb` takes it (DB-04)."""
     assert loads('{"paid": 1.5, "big": 1e300}') == {"paid": 1.5, "big": 1e300}
     for text in ('{"paid": NaN}', "[Infinity]", "[-Infinity]", '{"big": 1e999}'):
         with pytest.raises(ValueError):

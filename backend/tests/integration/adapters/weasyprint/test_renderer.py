@@ -1,6 +1,8 @@
 """The WeasyPrint adapter passes the contract suite and sets what a mail holds: the head with
 "E-Mail", sender, recipients, date, subject and attachments, then the HTML or the text. It
-loads nothing from the network or the file system."""
+loads nothing from the network or the file system.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 from datetime import timedelta
 from email.message import EmailMessage
@@ -96,7 +98,7 @@ async def test_what_is_not_taken_is_named(tmp_path: Path) -> None:
 
 
 async def test_a_mail_that_takes_too_long_to_set_is_stopped(tmp_path: Path) -> None:
-    """The child process is killed after the time limit: a mail's HTML comes from anyone."""
+    """The child process is killed after the time limit."""
     mail, target = tmp_path / "mail.eml", tmp_path / "mail.pdf"
     mail.write_bytes(plain_mail())
     renderer = WeasyPrintMailRenderer("de", timeout=timedelta(milliseconds=20))

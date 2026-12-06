@@ -92,7 +92,7 @@ def test_the_client_limits_names_and_review_reasons_as_lekto_does() -> None:
 
 def test_the_client_keeps_lektos_other_limits_codes_and_names() -> None:
     """The copies the tests above leave out: a title, the reasons of a review, the kinds of
-    fields, the metadata of an upload, the personal space, a page of documents (MI-08)."""
+    fields, the metadata of an upload, the personal space, a page of documents."""
     assert mapping.TITLE_LIMIT == documents.MAX_TITLE
     assert plan.MAX_REVIEWS == imports.MAX_REVIEWS
     assert {kind.value for kind in FieldType} == plan.DATA_TYPES

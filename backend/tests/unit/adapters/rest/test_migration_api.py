@@ -1,6 +1,8 @@
 """What a migration needs from the API: uploading in another user's name with the metadata of
 the source system, spaces with their members and users created by an admin's token, the
-original's hash."""
+original's hash.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 import hashlib
 import json
@@ -145,7 +147,7 @@ class FailsOnce:
 
 async def test_a_red_document_keeps_the_metadata_and_gets_them_when_retried(api: Api) -> None:
     """The metadata is applied by the classification nodes, so a document whose OCR fails is
-    red without it; the receive entry keeps it, and a retry applies it (decision 8, M13)."""
+    red without it; the receive entry keeps it, and a retry applies it."""
     pipeline = api.services.pipeline
     pipeline.replace_executor(Node.OCR, FailsOnce(pipeline.executor(Node.OCR)))
     admin, owner = await api.admin(), await api.user()
@@ -246,9 +248,8 @@ async def test_only_admins_upload_through_the_channel_migration(api: Api) -> Non
 
 
 async def test_an_upload_token_uploads_for_its_own_user_alone(api: Api) -> None:
-    """An admin's upload token, lost with the phone, would put documents in anyone's name, as a
-    migration, in any space: it names no uploader, no channel and no metadata (XA-07), as an
-    upload token of a user does not either."""
+    """An admin's upload token names no uploader, no channel and no metadata, as an upload
+    token of a user does not either."""
     admin, user, owner = await api.admin(), await api.user(), await api.user()
     data = await master_data(api, admin)
     for who in (admin, user):

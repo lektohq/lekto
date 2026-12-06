@@ -1,4 +1,6 @@
-"""The SQL adapters on Postgres pass every contract suite and the SQL suites."""
+"""The SQL adapters on Postgres pass every contract suite and the SQL suites.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import asyncio
 import random
@@ -128,7 +130,7 @@ async def test_a_connection_the_database_dropped_is_replaced_before_use(
     database: Database, uow_factory: UnitOfWorkFactory
 ) -> None:
     """After a restart of Postgres the pool holds dead connections: the next request gets a
-    new one, not an error (SQ-K07)."""
+    new one, not an error."""
     async with database.engine.connect() as pooled:  # back in the pool afterwards
         pid = (await pooled.execute(select(func.pg_backend_pid()))).scalar_one()
     killer = await database.connect_raw()  # outside the pool
@@ -144,7 +146,7 @@ async def test_a_statement_longer_than_the_command_timeout_stops(
     postgres_settings: Settings,
 ) -> None:
     """A statement may take `command_timeout` at most, then it fails rather than waits for
-    ever (SQ-K07); a short one runs."""
+    ever; a short one runs."""
     assert postgres_settings.db_host and postgres_settings.db_name
     assert postgres_settings.db_user and postgres_settings.db_password
     limited = Database.postgres(
@@ -170,12 +172,11 @@ async def test_an_event_written_first_but_committed_last_is_not_skipped(
     database: Database,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The case a plain position per subscriber loses events: the slow transaction writes its
-    event (drawing the lower `seq`), then a fast transaction writes and commits, a dispatch
-    delivers the fast event and moves the position past the slow one, which commits last.
+    """The slow transaction writes its event (drawing the lower `seq`), then a fast transaction
+    writes and commits, and a dispatch runs before the slow one commits last.
 
-    The slow transaction is held between writing its outbox rows and COMMIT. The fast one must
-    wait for it (advisory lock), so the slow event is committed first and nothing is skipped.
+    The slow transaction is held between writing its outbox rows and COMMIT. The fast one waits
+    for it (advisory lock), so the slow event is committed first and nothing is skipped.
     """
     bus = event_bus_factory()
     recorder = Recorder()
@@ -204,7 +205,7 @@ async def test_an_event_written_first_but_committed_last_is_not_skipped(
     fast_task = asyncio.create_task(publish(uow_factory, late))
     await asyncio.wait([fast_task], timeout=0.3)
     fast_waited = not fast_task.done()
-    await bus.dispatch()  # without the lock: delivers `late` and moves past `early`
+    await bus.dispatch()
     release.set()
     await asyncio.gather(slow_task, fast_task)
     while await bus.dispatch():
@@ -297,7 +298,7 @@ async def test_the_listener_connects_again_and_misses_nothing(
         terminated = await connection.execute(
             select(func.pg_terminate_backend(pg_stat_activity.c.pid)).where(
                 pg_stat_activity.c.application_name == "lekto listener",
-                # Only this test's listener: other test processes have their own databases.
+                # Only this test's listener, by its database.
                 pg_stat_activity.c.datname == func.current_database(),
             )
         )

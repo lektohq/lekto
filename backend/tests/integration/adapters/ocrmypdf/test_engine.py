@@ -1,5 +1,7 @@
 """OCRmyPDF with Tesseract and Ghostscript: passes the contract and recognises text. Skips if
-the programs are not installed (the devcontainer has them)."""
+the programs are not installed (the devcontainer has them).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import asyncio
 from collections.abc import Iterator
@@ -156,7 +158,7 @@ async def test_another_ocr_s_layer_is_read_again(tmp_path: Path) -> None:
 async def test_text_in_a_font_without_a_character_map_is_read_from_the_image(
     tmp_path: Path,
 ) -> None:
-    """Its codes come out as control characters; `--skip-text` would keep them."""
+    """Its codes come out as control characters."""
     assert unreadable_share(text_of(SAMPLES / "unmapped.pdf")) == 1.0
     target = tmp_path / "archive.pdf"
     result = await engine().make_archive(

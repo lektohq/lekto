@@ -1,5 +1,7 @@
 """`POST /documents/{id}/edit`: parts of the document's pages and of added files; the part that
-replaces it is its next version, the others new documents, the document gone without one."""
+replaces it is its next version, the others new documents, the document gone without one.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 import json
 from pathlib import Path
@@ -190,7 +192,7 @@ async def test_the_pages_of_a_file_to_add_are_shown_not_stored(api: Api) -> None
 
 
 async def test_the_pages_of_a_longer_file_are_not_shown(api: Api) -> None:
-    """They are rendered in the API and sent in one answer, some 75 KB each."""
+    """Up to `MAX_PREVIEW_PAGES`: a file of more pages is refused."""
     owner = await api.user()
     id = await upload(api, auth(owner))
     url = f"{DOCUMENTS}/{id}/edit/pages"

@@ -1,4 +1,6 @@
-"""The Meilisearch adapter against a real Meilisearch (the devcontainer service)."""
+"""The Meilisearch adapter against a real Meilisearch (the devcontainer service).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import secrets
 
@@ -62,8 +64,8 @@ async def test_a_query_of_stop_words_alone_finds_nothing(search_index: Meilisear
 async def test_every_word_of_a_synonym_group_finds_the_others(
     search_index: MeilisearchIndex,
 ) -> None:
-    """The list is only worth what works: each word, as a query, finds a document in each of
-    the group's words, also where the splitting of compounds is in the way."""
+    """Each word, as a query, finds a document in each of the group's words, also where the
+    splitting of compounds is in the way."""
     groups = synonym_groups("deu")
     documents: dict[str, IndexDocument] = {}
     spaces = []
@@ -97,8 +99,7 @@ async def test_matches_name_the_parts_of_compounds_and_the_synonyms(
 
 
 async def test_the_settings_are_applied_once(meilisearch_settings: Settings) -> None:
-    """A second adapter on the same index finds the settings in place and changes nothing, so a
-    restart does not index again."""
+    """A second adapter on the same index finds the settings in place and changes nothing."""
     name = f"lekto-test-{secrets.token_hex(6)}"
     first, again = new_index(meilisearch_settings, name), new_index(meilisearch_settings, name)
     try:

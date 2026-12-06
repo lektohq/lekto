@@ -1,4 +1,6 @@
-"""Managing webhooks: who sees and changes what, the secret, the limit."""
+"""Managing webhooks: who sees and changes what, the secret, the limit.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 from dataclasses import replace
 from datetime import timedelta
@@ -438,7 +440,7 @@ async def test_an_admin_makes_an_admins_webhook_serve_as_a_model_call(world: Wor
 
 
 async def test_without_a_public_url_no_webhook_serves_a_model_call(world: World) -> None:
-    # Its consumer answers at Lekto's public URL: without one, every task would fail.
+    # Its consumer answers at Lekto's public URL.
     admin = await world.user(role=Role.ADMIN)
     service = WebhookService(
         world.uow,

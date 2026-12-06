@@ -1,3 +1,7 @@
+"""Identifiers: normalised, found in a text after their labels, learned at contacts.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
+
 from datetime import UTC, datetime
 
 import pytest
@@ -304,7 +308,7 @@ def test_what_only_looks_like_a_date_is_a_number() -> None:
     contract = IdentifierKind.CONTRACT_NUMBER
     assert normalise_identifier(contract, "12.345.678/9") == "123456789"
     assert normalise_identifier(contract, "12.34.5678") == "12345678"  # no month 34
-    # A word that begins like a month is none, nor a number after it a year (DA-01).
+    # A word that begins like a month is none, nor a number after it a year.
     assert normalise_identifier(CUSTOMER, "MAR1234") == "MAR1234"
     assert normalise_identifier(CUSTOMER, "Mark 2024") == "MARK2024"
     assert identifiers_in("Mandatsreferenz: SEPA 1234\nKundennummer: MAIN 4711") == {
@@ -328,7 +332,7 @@ def test_what_only_looks_like_a_date_is_a_number() -> None:
         "Zählernummer 1.8.0 (Bezug) kWh 2.8.0 (Lieferung) kWh",
         "Vertragsnummer 332",
         "Vertragskonto bei Muster",
-        # A label that is no whole word (DA-02).
+        # A label that is no whole word.
         "Ihre Kundennummern 2024 bis 2025",
         "Customer notes 2024",
         "Personalnummern 00123 und 00124",
@@ -511,8 +515,7 @@ def test_a_learned_number_belongs_to_whom_all_its_documents_surely_belong() -> N
 
 
 def test_a_tax_number_is_not_learned() -> None:
-    """A company's tax number stands on all its letters; it is no contact's
-    identifier and training learns none (before, a learned one named nobody)."""
+    """A company's tax number is no contact's identifier, and training learns none."""
     insurer = ContactId(new_id())
     erika = UserId(new_id())
     own = SpaceId(new_id())

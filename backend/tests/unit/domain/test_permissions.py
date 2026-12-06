@@ -1,3 +1,7 @@
+"""Who may read, edit, file and move documents, and manage spaces.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
+
 import pytest
 
 from lekto.core.domain.permissions import (
@@ -150,7 +154,7 @@ def test_moving_needs_edit_rights_on_both_spaces_or_hands_over(
     read_only = builders.space(stranger, readers=[editor])
 
     # As `_moves.move_target` and the services ask: edit the document, and file into the
-    # target or hand it over (DB-08).
+    # target or hand it over.
     def may_move(user: User, target: Space) -> bool:
         return can_edit_document(user, document, shared) and (
             can_file_into(user, target) or can_hand_over(user, target)

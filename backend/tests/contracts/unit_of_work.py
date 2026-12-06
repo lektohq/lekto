@@ -1,3 +1,7 @@
+"""Contract of the unit of work and its repositories.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
+
 import asyncio
 import hashlib
 from collections.abc import Awaitable, Callable, Collection
@@ -102,7 +106,7 @@ async def seed(
 
 
 async def users(uow_factory: UnitOfWorkFactory, count: int) -> list[User]:
-    """Users without spaces (so they can be removed again), stored directly."""
+    """Users without spaces, stored directly."""
     created = [builders.user() for _ in range(count)]
     await seed(uow_factory, *created)
     return created
@@ -406,8 +410,8 @@ class UnitOfWorkContract:
     async def test_a_failed_write_leaves_only_rollback(
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
-        """A write that breaks a constraint fails the unit: on Postgres the transaction is
-        aborted anyway, so with every adapter only rollback remains (PM-04, TA-03)."""
+        """A write that breaks a constraint fails the unit: with every adapter only rollback
+        remains."""
         user = builders.user()
         await seed(uow_factory, user)
         async with uow_factory() as uow:
@@ -421,7 +425,7 @@ class UnitOfWorkContract:
 
     async def test_a_failed_commit_closes_the_unit(self, uow_factory: UnitOfWorkFactory) -> None:
         """Two units add users of the same name; the one refused, at its write or its commit,
-        is closed or failed after it: committing again is an error (PM-04)."""
+        is closed or failed after it: committing again is an error."""
 
         async def add(name: str) -> str:
             async with uow_factory() as uow:
@@ -962,7 +966,7 @@ class UnitOfWorkContract:
 
     async def test_numbers_of_users(self, uow_factory: UnitOfWorkFactory) -> None:
         """A learned identifier keeps the user it belongs to and the spaces it was learned in;
-        the numbers that name a user go with them (nobody else's to see then)."""
+        the numbers that name a user go with them."""
         erika, bob = builders.user(), builders.user()
         await seed(uow_factory, erika, bob)
         spaces = frozenset({SpaceId(new_id()), SpaceId(new_id())})
@@ -1465,7 +1469,7 @@ class UnitOfWorkContract:
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
         """What a unit hands over or gets back is its own: changing it after the write or the
-        read changes nothing stored (PM-07)."""
+        read changes nothing stored."""
         owner, space = await owner_with_space(uow_factory)
         newer, older = builders.processed(owner, space), builders.processed(owner, space)
         version = DocumentVersion(
@@ -1711,8 +1715,7 @@ class UnitOfWorkContract:
             assert await uow.documents.count_all() == 3
 
     async def test_dated_documents(self, uow_factory: UnitOfWorkFactory) -> None:
-        """`dated`: contact, type and document date are set, the documents a series can have
-        (review 0.12.2, C-11)."""
+        """`dated`: contact, type and document date are set, the documents a series can have."""
         owner, home = await owner_with_space(uow_factory)
         contact = Contact.create(name="Stadtwerke", now=NOW)
         kind = DocumentType.create(name="Rechnung", now=NOW)
@@ -1777,7 +1780,7 @@ class UnitOfWorkContract:
         self, uow_factory: UnitOfWorkFactory, write: Dangling
     ) -> None:
         """A row that refers to a row that does not exist is refused, at the commit at the
-        latest, as the SQL schema's foreign keys refuse it (PM-03)."""
+        latest, as the SQL schema's foreign keys refuse it."""
         owner, space = await owner_with_space(uow_factory)
         document = builders.processed(owner, space)
         async with uow_factory() as uow:
@@ -1792,7 +1795,7 @@ class UnitOfWorkContract:
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
         """One unit removes a contact while another files a document to it: one of them is
-        refused, and no document is left with a contact that is gone (PM-03)."""
+        refused, and no document is left with a contact that is gone."""
         owner, space = await owner_with_space(uow_factory)
         contact = Contact.create(name="Muster Versicherung", now=NOW)
         async with uow_factory() as uow:
@@ -1826,7 +1829,7 @@ class UnitOfWorkContract:
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
         """A confirmed document in a shared space whose uploader is gone (deleted, the column
-        emptied) is known in that space, not in the reader's personal space (PM-01)."""
+        emptied) is known in that space, not in the reader's personal space."""
         owner, _ = await owner_with_space(uow_factory)
         shared = builders.space(owner, "Haushalt")
         orphan = builders.processed(None, shared)
@@ -2762,7 +2765,7 @@ class UnitOfWorkContract:
             await uow.commit()
         async with uow_factory() as uow:
             assert await uow.profiles.find(erika.id) is None
-            # Her number at the contact went with her: nobody else's to see.
+            # Her number at the contact went with her.
             assert (await uow.contacts.get(contact.id)).identifiers == []
             assert [item.id for item in await uow.profiles.list_all()] == [bob.id]
 
@@ -2777,7 +2780,7 @@ class UnitOfWorkContract:
             with pytest.raises(ConflictError):
                 await uow.users.update(bob)
                 await uow.commit()
-        # Aliases are private: two users may have the same (a conflict would tell whose it is).
+        # Aliases are private: two users may have the same.
         async with uow_factory() as uow:
             await uow.profiles.add(Profile(id=erika.id, aliases=["Ann"], version=1))
             await uow.profiles.add(Profile(id=bob.id, aliases=["ann"], version=1))

@@ -1,5 +1,7 @@
 """The text of a PDF as it is set: lines with their words in columns, printouts as printed,
-text across the page read along its direction, and Lekto's own structure."""
+text across the page read along its direction, and Lekto's own structure.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import json
 from pathlib import Path
@@ -129,7 +131,7 @@ async def test_the_structure_has_pages_lines_and_words_with_boxes(tmp_path: Path
 
 
 async def test_a_page_without_area_keeps_its_text_without_boxes(tmp_path: Path) -> None:
-    """A box is a fraction of the page: a page of no width has none (AD-K03)."""
+    """A box is a fraction of the page: a page of no width has none."""
     data = pdf(at(60, 700, "Rechnung 4711")).replace(
         b"/MediaBox [0 0 595 842]", b"/MediaBox [0 0 0 842]"
     )

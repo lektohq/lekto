@@ -1,4 +1,6 @@
-"""Contracts of the language model and the embeddings."""
+"""Contracts of the language model and the embeddings.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
 import json
 from dataclasses import replace
@@ -67,14 +69,14 @@ class LanguageModelContract:
     ) -> None:
         with pytest.raises(ImagesRefusedError):
             await imageless_language_model.complete(WITH_IMAGES)
-        # The same request without them is answered: so the core asks again.
+        # The same request without them is answered.
         answer = await imageless_language_model.complete(REQUEST)
         assert json.loads(answer.content) == {"answer": "ok"}
 
     async def test_a_failing_endpoint_refuses_no_images(
         self, failing_language_model: LanguageModel
     ) -> None:
-        # Asking again without them would not help: the error stays the endpoint's.
+        # The error stays the endpoint's.
         with pytest.raises(LanguageModelError) as raised:
             await failing_language_model.complete(WITH_IMAGES)
         assert not isinstance(raised.value, ImagesRefusedError)

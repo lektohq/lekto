@@ -1,4 +1,6 @@
-"""Inbox, review and confirmation over HTTP."""
+"""Inbox, review and confirmation over HTTP.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 from datetime import datetime, timedelta
 from typing import Any
@@ -30,8 +32,8 @@ NEIGHBOUR = UUID("01999d5e-3333-7c1e-b6a3-2f4d5e6f7a8b")
 
 
 def test_a_check_names_the_question_it_asks() -> None:
-    """A check carries the inbox's question for its field (`domain.inbox.question_of`), so a
-    client groups the checks as the API groups the documents: a custom field asks the fields,
+    """A check carries the inbox's question for its field (`domain.inbox.question_of`), as the
+    API groups the documents: a custom field asks the fields,
     a field no group names (the tags) other. The API's questions are the core's, in order."""
 
     def asked(field: str) -> str:
@@ -98,7 +100,7 @@ def uncertain(contact: Contact) -> NodeResult:
 
 async def test_the_inbox_pages_through_its_groups(api: Api) -> None:
     """A yellow document with two questions stands in both groups; a page goes on in the group
-    its cursor names, and a cursor without one (from before the groups) asks for the first
+    its cursor names, and a cursor without one asks for the first
     page. The summary counts the groups."""
     owner = await api.user()
     contact = Contact.create(name="Stadtwerke", now=NOW)

@@ -9,6 +9,8 @@ Documents in the shared space: green (its readers see it), yellow and in process
 editors and admins only). Who uploaded a document has no rights for it. Admins have every
 right and see everything; lists show their reach unless they ask for all
 users. Hidden documents and spaces are "not found" (404), exactly as missing ones.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`.
 """
 
 import json
@@ -40,8 +42,7 @@ from tests.unit.adapters.rest.support import (
 
 @pytest.fixture
 def api(vision_api: Api) -> Api:
-    """With a vision language model: without one, `POST /vision` answers 409 before it asks who
-    may (`conftest.vision_api`)."""
+    """With a vision language model (`conftest.vision_api`)."""
     return vision_api
 
 
@@ -320,8 +321,7 @@ ELSEWHERE = {
 
 
 def test_every_route_on_a_document_is_in_the_matrix(api: Api) -> None:
-    """A route on a document whose rights no case here checks fails (TC-07): a check lowered
-    from editing to reading went unnoticed for five of them."""
+    """A route on a document whose rights no case here checks fails."""
     tried = [(call.method, call.suffix.format(before="x")) for call, _ in GREEN.values()]
     tried += list(ELSEWHERE)
     prefix = f"{PREFIX}/documents/{{id}}"

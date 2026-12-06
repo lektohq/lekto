@@ -1,3 +1,7 @@
+"""Child processes: their environment, their memory limit and their output.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
+
 import asyncio
 import json
 import subprocess
@@ -18,8 +22,8 @@ SHOW_ENVIRONMENT = (
 async def test_a_child_gets_no_lekto_settings_but_what_the_caller_adds(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """OCRmyPDF, Ghostscript and Tesseract process documents of unknown origin; the secret key
-    and the credentials stay out of their reach."""
+    """The secret key and the credentials stay out of the reach of OCRmyPDF, Ghostscript and
+    Tesseract."""
     monkeypatch.setenv("LEKTO_SECRET_KEY", "the-key")
     monkeypatch.setenv("LEKTO_DB_PASSWORD_FILE", "/run/secrets/db")
     completed = await run_process(
@@ -93,8 +97,8 @@ async def test_the_programs_a_child_starts_inherit_its_limit() -> None:
 
 
 async def test_every_child_is_limited_from_its_first_instruction() -> None:
-    """Many children at once on a busy machine, each allocating at once: a limit set from the
-    parent after the start came too late for some of them."""
+    """Many children at once on a busy machine, each allocating at once: each is limited from
+    its start."""
     children = [
         run_process(
             [sys.executable, "-I", "-c", ALLOCATE, "300"],
@@ -127,8 +131,7 @@ asyncio.run(main())
 
 
 def test_a_lower_hard_limit_of_the_process_is_the_childs() -> None:
-    """A container's `--ulimit as=` below `LEKTO_CHILD_MAX_MEMORY`: the child gets that one
-    (raising it failed, and the child ran on without a limit, unsupervised)."""
+    """A container's `--ulimit as=` below `LEKTO_CHILD_MAX_MEMORY`: the child gets that one."""
     hard, wanted = 2048 * MiB, 4096 * MiB
     ran = subprocess.run(
         [sys.executable, "-c", LOWER_HARD_LIMIT, str(hard), str(wanted)],
@@ -169,8 +172,8 @@ asyncio.run(main())
 
 
 def test_what_a_child_writes_to_its_error_output_is_not_held_in_full() -> None:
-    """Only the end is kept, and only the end is held while it runs: 200 MB of messages took
-    as much in the worker before (XB-07). In a process of its own, to measure it."""
+    """Only the end is kept, and only the end is held while it runs. In a process of its own,
+    to measure it."""
     ran = subprocess.run(
         [sys.executable, "-c", NOISY], capture_output=True, text=True, timeout=120, check=False
     )

@@ -1,5 +1,7 @@
 """The jobs on the page "System": counts by kind and state, the jobs as their viewer may see
-them, the durations of the jobs done lately, and a failed job queued again by an admin."""
+them, the durations of the jobs done lately, and a failed job queued again by an admin.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 from datetime import timedelta
 
@@ -235,7 +237,7 @@ async def test_durations_come_from_the_latest_jobs_of_a_kind_and_are_kept_a_minu
 async def test_a_failed_attempt_runs_again_as_its_policy_says_then_is_given_up(
     world: World, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """`JobRunner.failed`: what each service did by itself (SA-16)."""
+    """`JobRunner.failed`: what each service did by itself."""
     runner = JobRunner(world.uow, world.clock)
     policy = RetryPolicy(max_attempts=2, delay=timedelta(seconds=10))
     async with world.uow() as uow:

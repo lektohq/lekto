@@ -1,4 +1,6 @@
-"""Contract suite for `LensRepository` in the unit of work: a user's lenses."""
+"""Contract suite for `LensRepository` in the unit of work: a user's lenses.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
 from datetime import date
 from typing import Any
@@ -91,8 +93,8 @@ class LensRepositoryContract:
     async def test_a_lens_stored_with_more_values_than_it_takes_now_is_read(
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
-        """Lenses held up to 200 values of a kind before; they are read as they are, to be
-        shortened, while a lens takes no more than `MAX_FILTER_VALUES` now."""
+        """A lens stored with more values of a kind than `MAX_FILTER_VALUES` (up to 200) is
+        read as it is, to be shortened."""
         owner = await a_user(uow_factory)
         many = tuple(ContactId(new_id()) for _ in range(MAX_FILTER_VALUES + 10))
         lens = a_lens(owner)

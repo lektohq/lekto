@@ -1,3 +1,7 @@
+"""The document service: who sees, changes and moves documents, their text and their ids.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
+
 import json
 from datetime import date
 from pathlib import Path
@@ -139,7 +143,7 @@ async def test_writer_updates_metadata(world: World, scene: Scene) -> None:
 
 
 async def test_reader_cannot_update(world: World, scene: Scene) -> None:
-    # One code for a reader who changes a document, the action says which (review 0.12.2, C-13).
+    # One code for a reader who changes a document, the action says which.
     with pytest.raises(PermissionDeniedError) as refused:
         await world.documents.change_metadata(
             Actor(scene.reader.id), scene.document.id, DocumentChanges(title="Mine")
@@ -419,7 +423,7 @@ async def test_the_text_is_read_in_pieces(world: World, scene: Scene) -> None:
 async def test_a_piece_of_text_holds_at_most_what_the_service_allows(
     world: World, scene: Scene
 ) -> None:
-    """None or a larger limit give a whole piece, for REST and MCP alike (review 0.12.2, A-04)."""
+    """None or a larger limit give a whole piece, for REST and MCP alike."""
     await world.object_store.put(
         text_key(scene.document.id), b"0123456789", content_type="text/markdown"
     )

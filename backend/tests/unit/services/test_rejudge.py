@@ -1,7 +1,9 @@
 """Judging again what waits for a person once a name it proposed, or an identifier it shows, is
 known (`services._rejudge`): a contact or document type made, renamed or given an alias processes
 the documents whose open check proposed that name again from the judge; a contact given an
-identifier those whose open check of the contact stands beside a fact that is it."""
+identifier those whose open check of the contact stands beside a fact that is it.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judging.md`."""
 
 import json
 from collections import Counter
@@ -229,8 +231,8 @@ async def test_a_name_learned_on_confirming_judges_the_others_again(
 
 
 async def test_judging_again_keeps_the_answers_of_a_rule_s_webhook(world: World) -> None:
-    # As after a confirmation, whoever operates the webhook answers each question once
-    # (provisional, 03.12.2026): also when a person confirms after judging again.
+    # As after a confirmation, whoever operates the webhook answers each question once:
+    # also when a person confirms after judging again.
     url = "http://node-red.lan:1880/lekto"
     r = await rule_world(world)
     owner = await world.user()
@@ -506,7 +508,7 @@ async def test_an_identifier_learned_by_training_judges_again(world: World) -> N
 
 
 async def test_a_number_entered_in_a_profile_judges_again(world: World) -> None:
-    # A user's number at a contact counts for it as one entered there (provisional, 03.12.2026).
+    # A user's number at a contact counts for it as one entered there.
     judge = Proposes({"number.pdf": {CONTACT: "Muster Absender"}})
     admin, pipeline, documents = await received(world, judge)
     await showing(world, documents, number=(NUMBER,))

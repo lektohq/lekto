@@ -1,4 +1,6 @@
-"""Contract of `Wakeup`: what a commit signals, and nothing before it."""
+"""Contract of `Wakeup`: what a commit signals, and nothing before it.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
 
 from collections.abc import AsyncIterator
 from datetime import timedelta
@@ -39,8 +41,8 @@ class WakeupContract:
 
     @pytest.fixture
     async def wakeup(self, wakeup_factory: WakeupFactory) -> AsyncIterator[Wakeup]:
-        """Closed after the test also when it fails before its own `aclose` (a Postgres
-        listener stays open otherwise); `aclose` again is nothing."""
+        """Closed after the test also when it fails before its own `aclose`; `aclose` again is
+        nothing."""
         wakeup = wakeup_factory()
         yield wakeup
         await wakeup.aclose()

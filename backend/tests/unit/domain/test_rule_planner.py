@@ -1,3 +1,7 @@
+"""Planning what matched rules change: conflicts, tags, spaces, titles, fields and topics.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
+
 from collections.abc import Sequence
 from datetime import date
 from decimal import Decimal
@@ -1172,5 +1176,5 @@ def test_the_rules_that_forced_a_review_read_back_from_the_log() -> None:
 
 def test_a_type_s_title_pattern_fits_into_its_rule() -> None:
     """`title_rule` writes the pattern into a rule's `set_title`: the type takes no longer one than
-    a rule (DB-K10)."""
+    a rule."""
     assert MAX_TITLE_PATTERN <= MAX_TEXT

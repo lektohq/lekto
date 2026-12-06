@@ -1,5 +1,7 @@
 """Recognising relations (`services.relating`): the sources, how sure each is, both
-directions, and what a person decided stays."""
+directions, and what a person decided stays.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judging.md`."""
 
 from dataclasses import replace
 from datetime import date, timedelta
@@ -717,8 +719,7 @@ async def test_a_rule_sees_only_relations_its_author_may_read(world: World) -> N
 async def test_the_log_names_no_removed_relation_to_a_document_the_reader_does_not_read(
     world: World,
 ) -> None:
-    """Made or removed, a relation to a document the reader may not read is none of theirs:
-    the relations `relate` removed were shown with the other document's id."""
+    """Made or removed, a relation to a document the reader may not read is none of theirs."""
     owner, other = await world.user(), await world.user()
     space = await world.personal_space(owner)
     reminder = builders.processed(owner, space)
@@ -755,7 +756,7 @@ async def test_a_conflict_while_relating_aside_is_tried_again(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A deadlock or a row changed meanwhile is no lost claim while the job is still this
-    worker's: it was left running until its lease ran out (SA-08)."""
+    worker's: it is tried again."""
     r = await rule_world(world)
     owner = await world.user()
     facts = FactsSignal(world.uow, world.object_store)

@@ -1,5 +1,7 @@
 """Lekto suggests the space: what the language model is asked, what the judge does with its
-answer, and how a person accepts or keeps a suggestion in the inbox."""
+answer, and how a person accepts or keeps a suggestion in the inbox.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judging.md`."""
 
 from typing import Any
 
@@ -90,9 +92,8 @@ NAMES = ("Haushalt", "Wohnung", "Erikas Arbeit", "john", "erika", "Jane Doe")
 
 
 def named_by_kind(check: Any) -> None:
-    """Who reads the check may not see the spaces it names or their members: its candidates
-    name a space by its kind, its reason no one (`SpaceCandidates._kind`); the web names what
-    its viewer sees."""
+    """The check's candidates name a space by its kind, its reason no one
+    (`SpaceCandidates._kind`); the web names what its viewer sees."""
     assert check.candidates and {c.label for c in check.candidates} <= KINDS
     said = " ".join([str(check.reason), *(c.label for c in check.candidates)]).lower()
     assert not [name for name in NAMES if name.lower() in said]

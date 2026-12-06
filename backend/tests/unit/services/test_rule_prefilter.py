@@ -1,4 +1,6 @@
-"""What a rule's conditions demand of a document before its text is read (`prefilter`)."""
+"""What a rule's conditions demand of a document before its text is read (`prefilter`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judging.md`."""
 
 from datetime import UTC, datetime
 
@@ -97,7 +99,7 @@ def test_it_keeps_what_the_base_asks_and_finds_when_nothing_can_hold() -> None:
 
 
 def test_every_condition_on_tags_narrows() -> None:
-    """A new condition on tags (`TAG_FIELDS`) narrows too, or this fails (SC-K02)."""
+    """A new condition on tags (`TAG_FIELDS`) narrows too, or this fails."""
     for field in TAG_FIELDS:
         op = Operator.IS if field is ConditionField.TOPIC else Operator.CONTAINS
         assert prefilter(all_of(ask(field, op, str(BILLS.id))), TREE, BASE) != BASE, field

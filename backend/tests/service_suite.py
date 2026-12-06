@@ -1,6 +1,8 @@
 """Tests of services that depend on how the persistence handles concurrent units and stored
 references: run on the in-memory adapters, SQLite and Postgres alike (each needs the fixture
-`uow_factory`)."""
+`uow_factory`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import asyncio
 
@@ -33,7 +35,7 @@ class ServicesOverPersistence:
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
         """Three uploads of the same file at once: one document, the others refused as
-        duplicates (TA-03)."""
+        duplicates."""
         owner, _ = await owner_with_space(uow_factory)
         pipeline = builders.pipeline_service(
             uow_factory,
@@ -213,8 +215,7 @@ class ServicesOverPersistence:
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
         """In one change a number leaves one contact and comes to another, a learned one of
-        hers gives way at a third: kind and value are unique across contacts, so what is given
-        up is stored first."""
+        hers gives way at a third: what is given up is stored first."""
         owner, _ = await owner_with_space(uow_factory)
         admin = await _admin(uow_factory)
         master = MasterDataService(uow_factory, ManualClock(NOW), builders.TEMPLATES)

@@ -1,5 +1,7 @@
 """Authentication over HTTP: no endpoint without it, sessions and their cookie, CSRF, API tokens
-and their scope, the own account."""
+and their scope, the own account.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 import re
 from datetime import timedelta
@@ -78,8 +80,7 @@ async def test_every_other_route_needs_authentication(api: Api) -> None:
 
 async def test_a_route_beside_the_api_is_known_or_needs_authentication(api: Api) -> None:
     """A route added with `add_route` below the prefix is no `APIRoute` and no part of the
-    OpenAPI document: it is one of the known public ones, or it asks for authentication too
-    (TC-K01)."""
+    OpenAPI document: it is one of the known public ones, or it asks for authentication too."""
     beside = {
         context.path_format or ""
         for context in iter_route_contexts(api.app.routes)
@@ -199,7 +200,7 @@ async def test_changes_with_a_session_need_the_csrf_token(api: Api) -> None:
         wrong = await client.post(url, json={"name": "A"}, headers={CSRF_HEADER: "x" * 64})
         assert wrong.status_code == 403
         latin = await client.post(url, json={"name": "A"}, headers={CSRF_HEADER.encode(): b"\xe4"})
-        assert latin.status_code == 403  # not a 500 (RB-02)
+        assert latin.status_code == 403  # not a 500
         right = await client.post(url, json={"name": "A"}, headers=session.headers)
         assert right.status_code == 201
         # Another session's CSRF token does not fit.
@@ -282,7 +283,7 @@ async def test_password_change_over_http(api: Api) -> None:
         )
         assert response.status_code == 200
         assert "__Host-lekto_session=" in response.headers["set-cookie"]
-        # The known devices are forgotten; this browser is known again by a new cookie (XA-05).
+        # The known devices are forgotten; this browser is known again by a new cookie.
         devices = [c for c in response.headers.get_list("set-cookie") if "lekto_device" in c]
         assert [c.split("=")[0] for c in devices] == ["__Secure-lekto_device"]
         new_csrf = response.json()["csrf_token"]
@@ -293,7 +294,7 @@ async def test_password_change_over_http(api: Api) -> None:
 
 
 async def test_the_core_bounds_a_new_password_after_nfkc(api: Api) -> None:
-    """The API takes a longer password than the core (`MAX_ACCOUNT_PASSWORD`, BA-05): a new one
+    """The API takes a longer password than the core (`MAX_ACCOUNT_PASSWORD`): a new one
     too long gets the core's reason with its bound, one that NFKC makes short enough is taken."""
     user = await api.user()
     async with api.sign_in(user) as session:
@@ -378,7 +379,7 @@ async def test_expired_tokens_are_refused(api: Api) -> None:
         ("DELETE", f"/auth/tokens/{UUID(int=1)}", None),
         ("POST", "/auth/oidc/link", None),
         ("DELETE", "/auth/oidc/link", None),
-        # M4-03: admin endpoints that change sign-in data
+        # admin endpoints that change sign-in data
         ("POST", "/users", {"username": "new", "password": NEW_PASSWORD}),
         ("POST", f"/users/{UUID(int=1)}/password", {"password": NEW_PASSWORD}),
         ("DELETE", f"/users/{UUID(int=1)}/totp", None),
@@ -406,14 +407,12 @@ async def test_deactivated_accounts_are_refused(api: Api) -> None:
     assert (await api.client.get(f"{PREFIX}/auth/me", headers=auth(user))).status_code == 401
 
 
-# --- M4-03: an admin's API token takes over the admin's account ---------------------------------
+# --- an admin's API token and the admin's own account -------------------------------------------
 
 
 async def test_an_admin_token_cannot_reset_the_admins_own_password(api: Api) -> None:
-    """M4-03: managing the own sign-in needs a session (`/auth/*`), but the admin endpoints
-    accept a `read_write` token and do not exclude the caller's own account. A leaked admin
-    token resets the admin's password, turns TOTP off and signs in with a session: full,
-    persistent control, which the token alone was not meant to give."""
+    """Managing the own sign-in needs a session (`/auth/*`): an admin's `read_write` token
+    neither resets the admin's own password nor turns TOTP off."""
     admin = await api.admin("root")
     headers = auth(admin)  # a `read_write` API token
     reset = await api.client.post(
@@ -425,8 +424,8 @@ async def test_an_admin_token_cannot_reset_the_admins_own_password(api: Api) -> 
 
 
 async def test_an_admin_token_promotes_nobody_and_keeps_the_admins_active(api: Api) -> None:
-    """1-01 (M13 review): promoting another account with a token, then signing in with that
-    account's password, would be the admin session M4-03 denies the token."""
+    """A token neither promotes another account to admin nor deactivates an admin; a session
+    does."""
     admin, other, second = await api.admin("root"), await api.user("bob"), await api.admin("eve")
     promoted = await api.client.patch(
         f"{PREFIX}/users/{other.id}", json={"role": "admin"}, headers=auth(admin)
@@ -454,7 +453,7 @@ async def test_an_admin_token_promotes_nobody_and_keeps_the_admins_active(api: A
 
 
 async def test_an_admin_token_does_not_lead_to_a_session(api: Api) -> None:
-    """M4-03, the chain: token -> password reset -> session -> new tokens, TOTP, everything."""
+    """The chain token -> password reset -> session breaks at the reset."""
     admin = await api.admin("root")
     await api.client.post(
         f"{PREFIX}/users/{admin.id}/password", json={"password": NEW_PASSWORD}, headers=auth(admin)
@@ -466,9 +465,8 @@ async def test_an_admin_token_does_not_lead_to_a_session(api: Api) -> None:
 
 
 async def test_auth_answers_are_not_stored(api: Api) -> None:
-    """M4-08 and 1-04 (M13): answers below /auth carry tokens and secrets, the other answers
-    of the API are personal; caches must not keep them, also errors, and browsers must not
-    sniff their type. Health and the API description are public."""
+    """Caches keep no answer below /auth nor any other answer of the API, errors included, and
+    browsers sniff no type. Health and the API description are public."""
     user = await api.user("alice")
     answers = [
         await api.client.post(
@@ -494,7 +492,7 @@ async def test_auth_answers_are_not_stored(api: Api) -> None:
         public = await api.client.get(PREFIX + path)
         assert public.status_code == 200
         assert "cache-control" not in public.headers, path
-        # Not personal, but not sniffed either (RB-K09).
+        # Not personal, but not sniffed either.
         assert public.headers["x-content-type-options"] == "nosniff", path
 
 

@@ -2,7 +2,9 @@
 against at least one real adapter, and the SQL adapter runs its suites on SQLite and Postgres
 alike (backend/README.md, rules for the code). The test reads the test modules instead of
 importing them: a class that names a suite, directly or through a class of the same module, among
-its bases runs it."""
+its bases runs it.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import ast
 from collections.abc import Iterator
@@ -19,8 +21,7 @@ ADAPTER_TESTS = (TESTS / "unit" / "adapters", TESTS / "integration" / "adapters"
 SQLITE = TESTS / "unit" / "adapters" / "sql" / "test_sqlite.py"
 POSTGRES = TESTS / "integration" / "adapters" / "sql" / "test_postgres.py"
 
-# The ports without an in-memory adapter: their real adapters need no service and serve the
-# memory container too (architektur.md, Ports und Adapter).
+# The ports without an in-memory adapter: their real adapters serve the memory container too.
 WITHOUT_MEMORY_ADAPTER = {"PatternMatcherContract", "TemplateRendererContract"}
 
 
@@ -91,6 +92,6 @@ def test_every_suite_runs_against_a_real_adapter() -> None:
 
 @pytest.mark.parametrize("module", [SQLITE, POSTGRES], ids=lambda path: path.stem)
 def test_the_sql_adapter_runs_its_suites_on_sqlite_and_postgres(module: Path) -> None:
-    """Without it a suite missing on Postgres would run nowhere there, and nothing would fail."""
+    """Each suite of the SQL adapter runs on SQLite and on Postgres."""
     every = contracts() | {"SqlAdapterSuite", "MigrationSuite"}
     assert sorted(suites_run_by(module, every)) == sorted(SQL_SUITES)

@@ -1,4 +1,6 @@
-"""No NUL in a text of a request (RB-08)."""
+"""No NUL in a text of a request.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import pytest
 from pydantic import ValidationError as PydanticError

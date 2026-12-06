@@ -1,3 +1,7 @@
+"""Sign-in: passwords, recovery codes, TOTP, sessions, CSRF tokens, throttles, redirects.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
+
 from datetime import timedelta
 
 import pytest
@@ -80,7 +84,7 @@ def test_csrf_tokens_belong_to_their_session() -> None:
     assert csrf_matches("session-a", csrf_token("session-a"))
     assert not csrf_matches("session-b", csrf_token("session-a"))
     assert not csrf_matches("session-a", "")
-    assert not csrf_matches("session-a", "ä")  # not ASCII: no TypeError (RB-02)
+    assert not csrf_matches("session-a", "ä")  # not ASCII: no TypeError
     assert not csrf_matches("session-a", "\udce4")  # a lone surrogate either
 
 
@@ -97,7 +101,7 @@ def test_source_throttle_blocks_after_thirty_failures() -> None:
 
 
 def test_sources_are_ipv4_addresses_and_ipv6_networks() -> None:
-    """M4-09: one subscriber usually has a whole IPv6 /64."""
+    """An IPv4 source is its address, an IPv6 source its /64 network."""
     assert source_key("192.0.2.7") == "source:192.0.2.7"
     assert source_key("2001:db8:1:2:aaaa::1") == "source:2001:db8:1:2::/64"
     assert source_key("2001:db8:1:2:ffff::9") == source_key("2001:db8:1:2:aaaa::1")

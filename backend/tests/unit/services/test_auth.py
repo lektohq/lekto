@@ -1,3 +1,7 @@
+"""Signing in (`AuthService`): sessions, throttles, known devices, TOTP and API tokens.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
+
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
@@ -228,7 +232,7 @@ async def test_a_device_known_for_another_user_counts_under_the_account(world: W
 
 async def test_a_user_keeps_their_newest_known_devices(world: World) -> None:
     """Each known device counts its failed sign-ins by itself: a user has at most
-    `KNOWN_DEVICES_PER_USER`, a new one replaces the oldest (XA-05)."""
+    `KNOWN_DEVICES_PER_USER`, a new one replaces the oldest."""
     await world.account("alice")
     signed = []
     for _ in range(KNOWN_DEVICES_PER_USER + 1):
@@ -242,7 +246,7 @@ async def test_a_user_keeps_their_newest_known_devices(world: World) -> None:
 
 async def test_changing_the_password_forgets_the_known_devices(world: World) -> None:
     """Who knew the old password keeps no device that counts their guesses by itself; the
-    browser the password is changed in is known again, by a new token (XA-05)."""
+    browser the password is changed in is known again, by a new token."""
     user = await world.account("alice")
     here = await world.auth.login("alice", PASSWORD)
     elsewhere = (await world.auth.login("alice", PASSWORD)).devices
@@ -301,8 +305,8 @@ async def test_a_device_unused_for_its_lifetime_is_known_no_longer(world: World)
 
 
 async def test_a_blocked_source_refuses_only_wrong_sign_ins(world: World) -> None:
-    """M4-01: thirty failures block the address for wrong sign-ins only (429 instead of 401,
-    not counted for the address again); a correct sign-in from there still works."""
+    """Thirty failures block the address for wrong sign-ins only (429 instead of 401, not
+    counted for the address again); a correct sign-in from there still works."""
     alice = await world.account("alice")
     await world.account("bob")
     for number in range(30):
@@ -325,8 +329,8 @@ async def test_a_blocked_source_refuses_only_wrong_sign_ins(world: World) -> Non
 
 
 async def test_failures_from_one_address_do_not_refuse_other_accounts(world: World) -> None:
-    """M4-01: thirty wrong guesses from one address must not refuse a correct sign-in to an
-    account without failures. Behind a proxy or NAT the address is shared by everyone."""
+    """Thirty wrong guesses from one address refuse no correct sign-in to an account without
+    failures."""
     await world.account("alice")
     for number in range(30):
         with pytest.raises(AuthenticationError):
@@ -390,13 +394,12 @@ async def _burst(world: World, attempts: int) -> tuple[list[object], GatedHasher
     return list(await asyncio.gather(*tasks, return_exceptions=True)), gate
 
 
-# --- M4-02: attempts that arrive together ---------------------------------------------------------
+# --- attempts that arrive together ----------------------------------------------------------------
 
 
 async def test_a_concurrent_burst_does_not_bypass_the_throttle(world: World) -> None:
-    """M4-02: the throttle is checked before the hash and counted after it. Attempts that
-    arrive together all pass the check. Of 60 concurrent attempts against one account from
-    one address, at least 60 - 30 (source cap) must be refused."""
+    """Of 60 concurrent attempts against one account from one address, at least 60 - 30
+    (source cap) are refused."""
     await world.account("alice")
     attempts = 60
     results, _ = await _burst(world, attempts)
@@ -407,8 +410,6 @@ async def test_a_concurrent_burst_does_not_bypass_the_throttle(world: World) -> 
 async def test_failed_sign_ins_do_not_log_the_typed_username(
     world: World, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """M4-07: `sign-in failed` logs the account key, i.e. the username as typed. A password
-    typed into the username field (a common slip) ends up in the log."""
     typed_into_the_wrong_field = "my secret passphrase 42"
     with (
         caplog.at_level(logging.INFO, logger="lekto.core.services.auth"),
@@ -417,7 +418,7 @@ async def test_failed_sign_ins_do_not_log_the_typed_username(
         await world.auth.login(typed_into_the_wrong_field, "x", source=SOURCE)
     [record] = [r for r in caplog.records if r.getMessage() == "sign-in failed"]
     assert record.__dict__["account_known"] is False
-    # In no record, under no field (TD-01: one field alone was looked at, which was gone).
+    # In no record, under no field.
     for record in caplog.records:
         logged = record.getMessage() + repr(record.__dict__)
         assert typed_into_the_wrong_field.casefold() not in logged.casefold(), logged
@@ -715,8 +716,8 @@ async def test_another_setup_replaces_an_unconfirmed_one(world: World) -> None:
 
 
 async def test_totp_is_set_up_with_the_password_alone(world: World) -> None:
-    """Who only holds the session (a browser left open) sets up no factor of their own and locks
-    the owner out; a wrong password counts as a failed sign-in (XA-K03)."""
+    """Who only holds the session (a browser left open) sets up no factor of their own; a
+    wrong password counts as a failed sign-in."""
     user = await world.account("alice")
     with pytest.raises(PermissionDeniedError) as wrong:
         await world.auth.begin_totp(Actor(user.id), "not the password")
@@ -724,8 +725,7 @@ async def test_totp_is_set_up_with_the_password_alone(world: World) -> None:
     async with world.uow() as uow:
         stored = await uow.credentials.get(user.id)
         assert stored.totp is None
-    # An account without a password signs in through its provider, which asks for no code of
-    # Lekto's: nothing to guard.
+    # An account without a password signs in through its provider: it sets up no TOTP.
     linked = await world.user()
     with pytest.raises(ConflictError) as none:
         await world.auth.begin_totp(Actor(linked.id), PASSWORD)

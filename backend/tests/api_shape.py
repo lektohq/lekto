@@ -1,6 +1,9 @@
 """The shape of an OpenAPI document: what a client relies on, without the texts and examples that
-only explain. `API_VERSION` rises with it (`test_api_version`), and a released API kept in
-`web/api-history` stays the current one while it is the same (`test_api_history`)."""
+only explain. `API_VERSION` rises with it
+(`test_api_version`), and a released API kept in `web/api-history` stays the current one while it
+is the same (`test_api_history`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import hashlib
 import json
@@ -11,7 +14,7 @@ TEXTS = frozenset({"description", "summary", "example", "examples", "title"})
 
 def shape(value: Any, *, names: bool = False) -> Any:
     """`value` without the keys that only explain (texts, examples). The keys of `properties` are
-    names of fields (a field may be called `title`), kept all."""
+    names of fields, kept all."""
     if isinstance(value, dict):
         return {
             key: shape(item, names=key == "properties" and not names)

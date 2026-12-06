@@ -1,7 +1,9 @@
 """Every adapter class names its port among its bases (`class S3ObjectStore(ObjectStore)`), and
 `adapters/outbound/README.md` lists every port with its adapters as the classes declare them
-(.knowledge/decisions/2026-11-26-explicit-ports.md). The test imports the modules: what it lists
-is what Python sees, not what the source text suggests."""
+(.knowledge/decisions/2026-11-26-explicit-ports.md). The test imports the modules and lists what
+Python sees.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import importlib
 import inspect
@@ -21,7 +23,7 @@ START, END = "<!-- ports:start -->", "<!-- ports:end -->"
 
 def _modules(package: ModuleType) -> Iterator[ModuleType]:
     """The modules of `package`, without the entry points of child processes and the Alembic
-    revisions (importing those runs them)."""
+    revisions."""
     for info in pkgutil.walk_packages(package.__path__, f"{package.__name__}."):
         if info.name.endswith(".__main__") or ".sql.migrations" in info.name:
             continue

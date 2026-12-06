@@ -1,6 +1,7 @@
 """The web UI offers each condition the comparisons the core takes (`web/src/lib/rules/model.ts`,
-`web/src/lib/mail-traits.ts`): a table that differs offers what saving refuses, or hides what it
-takes. The OpenAPI document names only all operators, not those of each field (WT2-09)."""
+`web/src/lib/mail-traits.ts`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import re
 from pathlib import Path

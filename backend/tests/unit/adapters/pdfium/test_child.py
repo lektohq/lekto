@@ -1,5 +1,7 @@
 """PDFium reads the pages of a PDF in a child: a PDF that needs too much memory or time fails its
-step, not the worker; a page PDFium cannot load is a file it cannot read (AD-06)."""
+step, not the worker; a page PDFium cannot load is a file it cannot read.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import io
 import json
@@ -67,7 +69,7 @@ def _readings(memory: int | None) -> dict[str, Reading]:
 async def test_a_pdf_that_needs_too_much_memory_fails_its_step_not_the_worker(
     tmp_path: Path, reading: str
 ) -> None:
-    bomb = text_bomb(tmp_path / "bomb.pdf", 6_000_000)  # 62 KB, 3.4 GB in the worker before
+    bomb = text_bomb(tmp_path / "bomb.pdf", 6_000_000)  # 62 KB
     work = tmp_path / "work"
     work.mkdir()
     before = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss

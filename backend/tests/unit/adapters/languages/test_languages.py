@@ -1,4 +1,6 @@
-"""The language files of the search: lists Meilisearch takes as they are."""
+"""The language files of the search: lists Meilisearch takes as they are.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 from collections import Counter
 from importlib.resources import files
@@ -42,8 +44,8 @@ def test_the_synonym_groups_hold_each_word_once(locale: str) -> None:
     groups = synonym_groups(locale)
     assert all(len(group) >= 2 for group in groups)
     words = Counter(word for group in groups for word in group)
-    assert [word for word, count in words.items() if count > 1] == []  # it would join groups
-    assert not any("." in word for word in words)  # Meilisearch splits a phrase at a point
+    assert [word for word, count in words.items() if count > 1] == []  # each word in one group
+    assert not any("." in word for word in words)  # no word with a point
     assert max(len(others) for others in synonyms([locale]).values()) <= MAX_SYNONYMS
 
 

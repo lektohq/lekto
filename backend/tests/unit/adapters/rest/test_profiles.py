@@ -1,5 +1,7 @@
 """Profiles over HTTP: display names, private data, identifiers of persons, and the persons a
-document names."""
+document names.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 from collections.abc import AsyncIterator
 from uuid import UUID
@@ -105,7 +107,7 @@ async def test_a_profile_needs_a_session_and_an_admin_token_fills_name_email_and
     erika, admin = await api.user("erika"), await api.admin()
     private = {"aliases": ["E. Mustermann"], "birth_date": "1980-06-15", "email": "a@x.example"}
     assert (await change_profile(api, erika, private)).status_code == 200
-    # Her own token reads and changes nothing of it: a leaked token is no sign-in.
+    # Her own token reads and changes nothing of it.
     assert (await get(api, OWN_PROFILE, auth(erika))).status_code == 403
     assert (await patch(api, OWN_PROFILE, {"display_name": "A"}, auth(erika))).status_code == 403
     path = f"/users/{erika.id}/profile"
@@ -133,14 +135,13 @@ async def test_display_names_are_unique_and_never_another_users_username(api: Ap
     assert (
         await change_profile(api, erika, {"display_name": "Erika B", "aliases": ["Ann"]})
     ).is_success
-    # Another user's display name, or username: shown, it would stand for two people.
+    # Another user's display name, or username, is taken.
     for body in ({"display_name": "erika b"}, {"display_name": "ERIKA"}):
         taken = await change_profile(api, bob, body)
         assert taken.status_code == 409, body
     # Her own username she may take.
     assert (await change_profile(api, erika, {"display_name": "erika"})).status_code == 200
-    # Aliases are private: another user's alias, or display name, is no conflict (a 409 would
-    # tell whose alias it is).
+    # Aliases are private: another user's alias, or display name, is no conflict.
     assert (await change_profile(api, bob, {"aliases": ["ERIKA B"]})).status_code == 200
     assert (await change_profile(api, bob, {"display_name": "Ann"})).status_code == 200
     twice = await change_profile(api, bob, {"display_name": "Bobby", "aliases": ["bobby"]})

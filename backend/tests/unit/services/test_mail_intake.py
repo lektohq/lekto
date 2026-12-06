@@ -1,5 +1,7 @@
 """Fetching mail: a job per mailbox, what each mail brings in by the mailbox's fallback, what is
-not fetched twice, and what shows at the mailbox."""
+not fetched twice, and what shows at the mailbox.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 import asyncio
 import threading
@@ -162,7 +164,7 @@ async def test_names_and_header_values_from_a_sender_lose_paths_and_control_char
     world: World,
 ) -> None:
     """A sender writes the names of the attachments and the subject as they like: path parts,
-    NUL (which Postgres refuses) and names longer than a title may be. Every part still comes in,
+    NUL and names longer than a title may be. Every part still comes in,
     under the name an upload would get."""
     _, person, mailbox = await _setup(world)
     _deliver(
@@ -245,8 +247,7 @@ async def test_a_mail_attached_deeper_than_five_levels_is_a_document_of_its_own(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Five levels of forwards are unwrapped; the mail attached to the fifth is an attachment of
-    its letter (DB-01). The mail is read and its letter written outside the event loop
-    (SB-02)."""
+    its letter. The mail is read and its letter written outside the event loop."""
     _, _, mailbox = await _setup(world)
     reading, writing = mail_message.read_mail, mail_message._bytes
     threads: dict[str, list[int]] = {"read": [], "written": []}
@@ -288,7 +289,7 @@ async def test_a_mail_is_fetched_once_across_mailboxes(world: World) -> None:
     )
     _deliver(world, mails.plain_mail())
     # The second mailbox's fetch is queued a second later: the first one's runs first, not the
-    # one whose id happens to be smaller (TD-02).
+    # one whose id happens to be smaller.
     world.clock.advance(timedelta(seconds=1))
     second = await world.mailboxes.create(
         Actor(admin.id),
@@ -1207,7 +1208,7 @@ async def test_a_mail_that_cannot_be_taken_is_recorded_as_failed_with_its_rule(
 
 async def test_a_type_a_mailbox_files_mail_texts_as_stays(world: World) -> None:
     """The mailbox's type for the mail text is a use like a field's: deleting the type is
-    refused, not left to the database's foreign key (SB-K09)."""
+    refused, not left to the database's foreign key."""
     letter = DocumentType.create(name="E-Mail", now=world.clock.now())
     async with world.uow() as uow:
         await uow.document_types.add(letter)
@@ -1252,7 +1253,7 @@ async def test_a_rule_whose_space_or_type_is_gone_pauses_with_the_reason(world: 
 
 async def test_deleting_what_a_rule_names_pauses_it_at_once(world: World) -> None:
     """Without a mail coming: a deleted space, type or person, or a deactivated person, pauses
-    the mail rules that name them in the same transaction (review 0.12.2, C-06)."""
+    the mail rules that name them in the same transaction."""
     admin, person, mailbox = await _setup(world)
     leaving, gone = await world.user(), await world.user()
     household = await world.spaces.create(
@@ -1327,7 +1328,7 @@ async def test_a_fetch_whose_claim_was_lost_stores_nothing(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Another worker took the job after its lease ran out: what this one found is not stored,
-    and no ConcurrencyError reaches the worker's loop after five tries (SB-K05)."""
+    and no ConcurrencyError reaches the worker's loop after five tries."""
     await _setup(world)
     service = world.mail_intake()
     finish = MailIntakeService._finish
@@ -1406,8 +1407,8 @@ async def test_a_missing_folder_ends_the_fetch_after_the_others(world: World) ->
 async def test_attachments_beyond_the_limit_are_left_and_noted_at_the_record(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The others are named in the head of the cover letter; the record says how many
-    (SB-K10). A limit of two stands in for the hundred."""
+    """The others are named in the head of the cover letter; the record says how many. A limit
+    of two stands in for the hundred."""
     monkeypatch.setattr(intake_domain, "MAX_ATTACHMENTS", 2)
     _, person, mailbox = await _setup(world)
     message = EmailMessage()

@@ -399,10 +399,9 @@ def test_the_type_needs_two_signals_once_others_know_it(signals: Signals, outcom
 
 
 def test_the_neighbours_name_no_type_but_cover_it_and_point_to_it() -> None:
-    """Alike by the sender's letterhead, similar documents missed the type too often
-    (`.knowledge/decisions/2026-12-05-calibrated-thresholds.md`): they neither back the
-    model's type nor speak against it, but having had the chance, they keep the model alone
-    from settling it; their type stays a candidate."""
+    """Similar documents neither back the model's type nor speak against it
+    (`.knowledge/decisions/2026-12-05-calibrated-thresholds.md`), but having had the chance,
+    they keep the model alone from settling it; their type stays a candidate."""
     statements = neighbours((None, STATEMENT.id), (None, STATEMENT.id), (None, STATEMENT.id))
     against = Signals(
         model=model(document_type="Rechnung"),

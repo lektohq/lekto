@@ -1,4 +1,6 @@
-"""`/identifiers/open`: the open identifiers, where one stands, decisions."""
+"""`/identifiers/open`: the open identifiers, where one stands, decisions.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 import json
 
@@ -172,7 +174,7 @@ async def test_refs_name_a_value_without_showing_it(api: Api) -> None:
 
 
 async def test_a_reference_opens_only_for_a_value_found_elsewhere(api: Api) -> None:
-    """A reference in another user's address tells nothing (WX-02): anyone but an admin learns
+    """A reference in another user's address tells nothing: anyone but an admin learns
     only a value they find elsewhere, a fact of a document within their reach, an identifier
     of a contact as they see it, or one of their profile."""
     admin, jane, john = await api.admin(), await api.user(), await api.user()
@@ -213,7 +215,7 @@ async def test_a_reference_is_checked_once_without_reading_every_contact(
     api: Api, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The value is looked up at the contact that carries it, not in every contact, and a
-    person's kind is refused before the reference is opened, in one check (BS-11)."""
+    person's kind is refused before the reference is opened, in one check."""
     user = await api.user()
     number = Identifier(IdentifierKind.CUSTOMER_NUMBER, "12345")
     async with api.container.unit_of_work() as uow:
@@ -312,8 +314,8 @@ async def test_the_recommended_are_confirmed_at_once(api: Api) -> None:
 async def test_more_recommended_than_a_request_may_name_are_confirmed_all(
     api: Api, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The limit of a request's decisions does not hold back the button, which names none:
-    it refused every time once more than 200 were recommended."""
+    """The limit of a request's decisions does not hold back the button, which names none,
+    also with more than 200 recommended."""
     monkeypatch.setattr(open_identifiers, "MAX_DECISIONS", 1)
     await seeded(api)
     admin = await api.admin()
@@ -366,8 +368,8 @@ async def test_where_an_identifier_stands_in_one_document(api: Api) -> None:
 async def test_a_value_a_document_lacks_is_named_only_to_who_finds_it_elsewhere(
     api: Api,
 ) -> None:
-    """A reference from another user's address tells nothing, as `GET /identifiers/refs`
-    (BA-01): the place of a value the own document lacks is refused as a reference that names
+    """A reference from another user's address tells nothing, as `GET /identifiers/refs`: the
+    place of a value the own document lacks is refused as a reference that names
     nothing, unless the caller finds the value elsewhere (here: a contact's number entered by
     hand); then the document has no such fact."""
     owner = await api.user()

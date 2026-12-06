@@ -1,3 +1,7 @@
+"""Contract of the event bus.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-contracts.md`."""
+
 import asyncio
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
@@ -32,7 +36,7 @@ from lekto.core.ports.event_bus import EventBus
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from tests.builders import EVENT_RETRY, NOW
 
-# Failed deliveries are due again at once: most tests are about what is delivered, not when.
+# Failed deliveries are due again at once.
 IMMEDIATE = replace(EVENT_RETRY, delay=timedelta(0))
 FAR_FUTURE = datetime(2100, 1, 1, tzinfo=UTC)
 
@@ -215,7 +219,7 @@ class EventBusContract:
         self, uow_factory: UnitOfWorkFactory, event_bus: EventBus
     ) -> None:
         """A handler cancelled (the worker stops) leaves its event and the later ones to the next
-        dispatch: no committed event is skipped (PM-06)."""
+        dispatch: no committed event is skipped."""
         delivered: list[DomainEvent] = []
         cancel = True
 

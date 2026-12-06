@@ -1,3 +1,7 @@
+"""How well a page was read: unsure words, noise, content, and the words around a value.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
+
 import json
 from collections.abc import Sequence
 from datetime import date
@@ -386,7 +390,7 @@ def grid(
     """Words of five characters in rows and columns, in reading order. A line is a 32nd of the
     page high, a line's slot a 16th, so a line's height lies between two lines; a word is 3/64
     of the page wide, a column 1/16, so a word's character is 3/320 and a gap between words
-    1/64, that is 5/3 characters. Fractions of two, so that equal gaps are equal."""
+    1/64, that is 5/3 characters. All are binary fractions."""
     return [
         ReadWord(
             f"w{row:02d}{column:02d}",

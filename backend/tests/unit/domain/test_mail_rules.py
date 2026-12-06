@@ -1,4 +1,6 @@
-"""Mail rules: conditions on the mail, the first that matches, and what a rule must name."""
+"""Mail rules: conditions on the mail, the first that matches, and what a rule must name.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
 from dataclasses import replace
 
@@ -142,7 +144,7 @@ def test_the_tree_in_json() -> None:
     assert conditions_to_json(None) is None and conditions_from_json(None) is None
     with pytest.raises(ValidationError, match="unknown key"):
         conditions_from_json({"all": [{"field": "subject", "op": "is", "value": "x", "y": 1}]})
-    # Every refusal names where it is, in Lekto's words, not Python's (DB-K05).
+    # Every refusal names where it is, in Lekto's words, not Python's.
     with pytest.raises(ValidationError, match=r"^conditions\.all\[0\]\.field: no field 'nope'"):
         conditions_from_json({"all": [{"field": "nope", "op": "is", "value": "x"}]})
     with pytest.raises(ValidationError, match=r"^conditions\.all\[0\]\.op: no operator 'has'"):
@@ -158,7 +160,7 @@ def test_the_first_by_priority_then_name_decides() -> None:
     paused.pause(because(ReasonCode.MAIL_RULE_PERSON_GONE), now=NOW)
     assert first_match([late, paused, early], FACTS) is early
     assert first_match([], FACTS) is None
-    # An umlaut sorts as its letter, as every list shows names (DIN 5007, A-10).
+    # An umlaut sorts as its letter, as every list shows names (DIN 5007).
     bank, doctors = rule("Bank", priority=5), rule("Ärzte", priority=5)
     assert first_match([bank, doctors], FACTS) is doctors
 
@@ -278,7 +280,7 @@ def test_the_facts_of_a_mail() -> None:
 
 
 def test_a_rule_is_unfit_for_a_person_gone_a_space_out_of_reach_or_a_type_gone() -> None:
-    """One check for saving a rule and for fetching with it (SB-11)."""
+    """One check for saving a rule and for fetching with it."""
     person = builders.user()
     other = builders.user()
     own, read_only = builders.space(person), builders.space(other, readers=[person])

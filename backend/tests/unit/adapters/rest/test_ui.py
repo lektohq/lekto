@@ -1,4 +1,6 @@
-"""The web UI below `/ui`: files of the build, the page fallback, caching and the API's paths."""
+"""The web UI below `/ui`: files of the build, the page fallback, caching and the API's paths.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -86,8 +88,8 @@ async def test_other_files_are_revalidated(client: httpx2.AsyncClient, path: str
 
 
 async def test_the_app_is_installable(client: httpx2.AsyncClient) -> None:
-    """The manifest with its own type, the service worker always asked again: a browser takes a
-    new version only when it sees the worker changed (web/DESIGN.md, "App")."""
+    """The manifest with its own type, the service worker always asked again (web/DESIGN.md,
+    "App")."""
     manifest = await client.get("/ui/manifest.webmanifest")
     assert manifest.headers["content-type"].startswith("application/manifest+json")
     assert manifest.headers["cache-control"] == REVALIDATE

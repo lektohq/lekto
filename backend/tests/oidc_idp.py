@@ -1,6 +1,8 @@
 """A simulated OpenID Connect provider for tests, served through `httpx2.MockTransport`: no
 network. It checks what a real provider checks (client authentication, redirect URI, PKCE,
-single-use codes) and can be told to misbehave (wrong issuer, audience, nonce, expiry, key)."""
+single-use codes) and can be told to misbehave (wrong issuer, audience, nonce, expiry, key).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import base64
 import time
@@ -23,7 +25,7 @@ _KEYS: dict[str, RSAKey] = {}
 
 
 def key(kid: str) -> RSAKey:
-    """RSA keys are slow to make; one per id for the whole test run."""
+    """One RSA key per id for the whole test run."""
     if kid not in _KEYS:
         _KEYS[kid] = RSAKey.generate_key(2048, parameters={"kid": kid, "use": "sig"})
     return _KEYS[kid]

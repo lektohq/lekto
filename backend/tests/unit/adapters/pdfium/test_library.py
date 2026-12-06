@@ -1,4 +1,6 @@
-"""What the text layer of a PDF tells before OCR."""
+"""What the text layer of a PDF tells before OCR.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import gc
 from pathlib import Path
@@ -39,7 +41,7 @@ def test_bitmaps_are_released_under_the_lock(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Every use of PDFium goes through `LOCK`, releasing a page's bitmap too, by the page
-    renderer and by the code reader (AD-07)."""
+    renderer and by the code reader."""
     held: list[bool] = []
     destroy = pypdfium2.raw.FPDFBitmap_Destroy
 

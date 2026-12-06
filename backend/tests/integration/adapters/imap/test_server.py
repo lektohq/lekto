@@ -1,5 +1,7 @@
 """The IMAP adapter passes the contract suite against GreenMail: each test gets its own account
-through GreenMail's API, so tests in parallel do not see each other's folders."""
+through GreenMail's API.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import imaplib
 import json

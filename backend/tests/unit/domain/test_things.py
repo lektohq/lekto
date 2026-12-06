@@ -1,9 +1,10 @@
 """The nouns a reason names are the ones `Thing` lists (`x-things` for the clients).
 
-A client words a reason's `thing` in its language from that list. A noun the core writes
-without listing it stands in English in a translated sentence, so the code is read for them:
-what a `NotFoundError` is of, what a repository keeps, what a name is the name of, and the
-families that come from other enumerations.
+A client words a reason's `thing` in its language from that list. The code is read for the
+nouns: what a `NotFoundError` is of, what a repository keeps, what a name is the name of, and
+the families that come from other enumerations.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`.
 """
 
 import ast

@@ -1,3 +1,7 @@
+"""The document aggregate: receiving, its moments, metadata changes, field values and moves.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
+
 from copy import deepcopy
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta, timezone
@@ -99,7 +103,7 @@ def test_receive_takes_over_when_it_came_in_but_never_a_moment_ahead() -> None:
 
 
 def test_every_moment_of_a_document_is_utc() -> None:
-    """When it was confirmed too, as the other four moments (DA-K04)."""
+    """When it was confirmed too, as the other four moments."""
     document = builders.received()
     berlin = timezone(timedelta(hours=2))
     for wrong in (datetime(2026, 9, 30, 18, 0), datetime(2026, 9, 30, 18, 0, tzinfo=berlin)):
@@ -295,8 +299,8 @@ def test_delete_records_deleted() -> None:
 
 
 def test_a_change_names_what_it_set_and_removed_in_one_order() -> None:
-    """What REST and MCP report of a change (review 0.12.2, A-01): the fields in their order,
-    the space, then the custom fields."""
+    """What REST and MCP report of a change: the fields in their order, the space,
+    then the custom fields."""
     owner = builders.user()
     before = builders.document(owner, builders.space(owner))
     amount, note = FieldId(new_id()), FieldId(new_id())

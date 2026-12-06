@@ -1,4 +1,6 @@
-"""The worker service on in-memory adapters: runs jobs, delivers events, stops cleanly."""
+"""The worker service on in-memory adapters: runs jobs, delivers events, stops cleanly.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -368,8 +370,7 @@ async def test_a_job_due_later_runs_on_time_without_polling(
 
 
 async def test_an_expired_lease_is_taken_up_again() -> None:
-    # The clock moves only when told: the lease holds however slow the runner is (with the
-    # system clock, a busy runner let it run out before the first look, 08.11.2026).
+    # The clock moves only when told: the lease holds however slow the runner is.
     clock = ManualClock()
     container = build_memory_container(clock=clock)
     job = await enqueue_removal(container, timedelta(0))

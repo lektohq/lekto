@@ -2,7 +2,8 @@
 
 Synthetic German documents (no real personal data) with the metadata expected of them. They run
 through the same signals, judge and fields node as the pipeline, to compare language models and
-to check that the checks catch wrong answers.
+to check that the checks catch wrong answers. Why it is built so:
+`.knowledge/architecture/lekto-reasons-evaluation.md`.
 
 - `master_data.json`: contacts, document types, tags and fields the documents are matched
   against (a field's `required`: true for a global one, else the types it is required for;
@@ -14,12 +15,11 @@ to check that the checks catch wrong answers.
   titles, `{{ contact }}`), `users` (the household's users and their profiles: display name,
   aliases, birth date, identifiers, synthetic only; one named `evaluation` is the uploader).
 - `training/<name>.md` and `.json`: the training corpus, 57 earlier letters of eleven contacts
-  of the set with their metadata, in the style of their cases (as a sender's letters look
-  alike), with IBANs, VAT IDs, customer numbers and mail domains, and a `topic` where the
-  contact has topics (a person sets it after the takeover: a migration brings none). The
-  household's IBAN stands on letters of several contacts and the utility's also on the bank
-  statements: training learns no IBAN, VAT ID or mail domain (only customer,
-  contract and personnel numbers). The insurance group (Hanse Versicherung AG) is also the
+  of the set with their metadata, in the style of their cases, with IBANs, VAT IDs, customer
+  numbers and mail domains, and a `topic` where the contact has topics. The household's IBAN
+  stands on letters of several contacts and the utility's also on the bank statements: training
+  learns no IBAN, VAT ID or mail domain (only customer, contract and personnel numbers). The
+  insurance group (Hanse Versicherung AG) is also the
   household's employer: its topics are work and three insurances, its personnel number and the
   number of the health insurance policy point to two of them.
 - `cases/<name>.md`: the document text, as the parse step would produce it (OCR and parsing are
@@ -31,10 +31,10 @@ to check that the checks catch wrong answers.
   answer for runs without a model. Some fixed answers are wrong on purpose (`fake.lane` then
   names the lane they must lead to); two cases carry instructions to the model in the text
   (`injection`). `lanes` gives a lane by run where the runs differ; `runs` limits a case to
-  some (the pay slip whose employee the model takes for the sender belongs to the trained run:
-  before training nothing could catch it). Cases 39 to 42 are about topics: an identifier of
-  the pair and the model set it (the employer's pay slip, the health insurance policy), two
-  identifiers of different topics leave it empty with both as candidates, and under a contact
+  some (the pay slip whose employee the model takes for the sender belongs to the trained run).
+  Cases 39 to 42 are about topics: an identifier of the pair and the model set it (the
+  employer's pay slip, the health insurance policy), two identifiers of different topics leave
+  it empty with both as candidates, and under a contact
   that is only suggested the topic is only suggested. The fixed answers give each field's
   `label`; cases 43 to 45 are about labels (`.knowledge/architecture/label-check.md`): a pay slip whose answer takes the base
   salary's line for the gross total and a premium notice whose answer takes a total far below
@@ -117,14 +117,14 @@ Each model gets a temporary Meilisearch index (`lekto-eval-…`, removed afterwa
 documents of the set, indexed by the real indexing service; the queries run through the real
 search service at each semantic ratio. A real run needs `LEKTO_MEILISEARCH_URL`,
 `LEKTO_EMBEDDING_BASE_URL` and `LEKTO_EMBEDDING_MODEL` (the default for `--models`), and
-`LEKTO_EMBEDDING_DIMENSIONS` with any value, because the configuration is checked first (the
-real length is measured). Prefixes, section size and the rest come from the `LEKTO_` settings, so
-a model that needs other prefixes gets a run of its own. `--fake` uses bag-of-words vectors and
+`LEKTO_EMBEDDING_DIMENSIONS` with any value (the real length is measured). Prefixes, section
+size and the rest come from the `LEKTO_` settings, so a model that needs other prefixes gets a
+run of its own. `--fake` uses bag-of-words vectors and
 the in-memory index: it shows that the flow works, not how good a model is. `--words-only`
 indexes without embeddings and runs the queries by words alone, on Meilisearch without an
 embedding endpoint: for changes to the word search.
 
-The documents carry a number as title and file name, so a query cannot find a case by its name.
+The documents carry a number as title and file name.
 The report goes to `search/reports/<date>-<models>.md`: Hit@1/3/5 (the share of queries whose
 answer is among the first 1, 3 or 5 hits), mean reciprocal rank, R-precision (the share of the
 expected cases among the first n hits, n the number expected: whether all pay slips come before

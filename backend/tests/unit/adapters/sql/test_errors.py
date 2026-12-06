@@ -1,5 +1,7 @@
-"""What an error of the database tells: not the values of the statement, which may be private
-(a token's hash, an alias, an IBAN), in no message, chain or traceback (SQ-05)."""
+"""What an error of the database tells: not the values of the statement (a token's hash, an
+alias, an IBAN), in no message, chain or traceback.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import traceback
 from dataclasses import replace

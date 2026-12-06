@@ -1,4 +1,6 @@
-"""The limits REST and MCP take from the core, which the core checks itself (RA-03, RB-09)."""
+"""The limits REST and MCP take from the core, which the core checks itself.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
 import pytest
 

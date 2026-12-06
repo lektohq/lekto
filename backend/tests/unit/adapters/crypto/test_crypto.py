@@ -1,4 +1,6 @@
-"""Argon2id, AES-256-GCM, AES-SIV and pyotp pass the contract suites; TOTP matches RFC 6238."""
+"""Argon2id, AES-256-GCM, AES-SIV and pyotp pass the contract suites; TOTP matches RFC 6238.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
 import base64
 from datetime import UTC, datetime
@@ -21,7 +23,7 @@ from tests.contracts.identity import (
     TotpContract,
 )
 
-# Low cost, so the tests stay fast; production uses the RFC 9106 low-memory profile.
+# Low cost; production uses the RFC 9106 low-memory profile.
 FAST = {"time_cost": 1, "memory_cost": 8, "parallelism": 1}
 
 

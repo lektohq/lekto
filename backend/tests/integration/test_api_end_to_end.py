@@ -1,6 +1,8 @@
-"""Milestone M3 end to end: documents arrive through the REST API, the worker processes them
+"""End to end: documents arrive through the REST API, the worker processes them
 with OCRmyPDF and the layout text, progress arrives as server-sent events. Real API server
-(Uvicorn) and worker, in two set-ups: SQLite with the filesystem, Postgres with S3 (Garage)."""
+(Uvicorn) and worker, in two set-ups: SQLite with the filesystem, Postgres with S3 (Garage).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import asyncio
 from collections.abc import AsyncIterator
@@ -47,7 +49,7 @@ class Interruptible:
 
 
 class ApiSystem(System):
-    processing = 180.0  # OCRmyPDF takes its time
+    processing = 180.0  # seconds a document may take, with OCRmyPDF
 
     async def upload_sample(self, user: User, sample: str, **data: str) -> httpx2.Response:
         files = {"file": (sample, (SAMPLES / sample).read_bytes(), "application/octet-stream")}

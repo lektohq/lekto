@@ -1,5 +1,7 @@
 """Reading a mail: what it says about itself, its text, attachments, pictures and the mails
-attached to it; and telling a mail from other files by its first bytes."""
+attached to it; and telling a mail from other files by its first bytes.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
 from datetime import UTC, datetime
 from email.message import EmailMessage
@@ -142,7 +144,7 @@ def test_a_mail_that_breaks_reading_is_a_damaged_file() -> None:
 def test_a_mail_attached_deeper_than_five_levels_stays_an_attachment() -> None:
     """Five levels of attached mails are read; the mail attached to the fifth stays its
     attachment (`.eml`): one letter of the fifth with five forwarders, not a letter more for
-    each five levels below (DB-01, SB-02)."""
+    each five levels below."""
     mail = read_mail(nested_mail(8))
     (letter,) = letters(mail)
     assert letter.message.subject == "Weitergeleitet 2"
@@ -156,8 +158,7 @@ def test_a_mail_attached_deeper_than_five_levels_stays_an_attachment() -> None:
 def test_an_attached_mail_is_written_as_a_file_only_when_asked_for(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Each level would write all below it again: a hundred levels of 16 MB took 91 s and
-    1.6 GB. Only the mail attached below the last level read is written while reading."""
+    """Only the mail attached below the last level read is written while reading."""
     writing = mail_message._bytes
     written: list[str] = []
 
@@ -194,9 +195,8 @@ def many(count: int, start: int = 0) -> str:
 def test_a_long_list_of_recipients_is_parsed_only_as_far_as_the_limit(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The standard library parses a list of addresses in a time growing with its square
-    (16 000 recipients took 19 s): it is given at most `MAX_RAW_HEADER` characters of the list,
-    also of a mail attached to one. Counted, not timed: a clock fails under load."""
+    """The standard library is given at most `MAX_RAW_HEADER` characters of a list of
+    addresses, also of a mail attached to one; counted, not timed."""
     parse = EmailPolicy.header_fetch_parse
     given: list[int] = []
 
