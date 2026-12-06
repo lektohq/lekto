@@ -4,8 +4,8 @@ The adapters the core calls through its ports, the protocols in [`core/ports`](.
 A folder holds one technology, a library or a service. One technology can serve several ports
 (`sql`, `pdfium`, `pikepdf`) and one port can have several adapters (`ObjectStore`: S3, the file
 system, memory), so the folders do not show the ports. The classes do: every adapter names its
-port among its bases (`class S3ObjectStore(ObjectStore)`), so "Go to Implementations" on a port
-lists its adapters and mypy checks an adapter where it is defined. Only `composition` decides
+port among its bases (`class S3ObjectStore(ObjectStore)`); "Go to Implementations" on a port
+lists its adapters, and mypy checks an adapter where it is defined. Only `composition` decides
 which adapter runs.
 
 `memory` holds the in-memory adapters for the tests and the memory container; the pattern matcher
@@ -16,8 +16,8 @@ adapters.
 ## Ports and their adapters
 
 `tests/unit/test_outbound_adapters.py` builds this table from the classes and fails when it
-differs; its message holds the table to paste. `Repository` and `NamedRepository` are missing
-on purpose: they are the bases of the repository ports below.
+differs; its message holds the table to paste. `Repository` and `NamedRepository` are not
+listed: they are the bases of the repository ports below.
 
 <!-- ports:start -->
 | Port | Adapters |
