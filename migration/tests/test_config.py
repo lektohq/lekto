@@ -69,7 +69,7 @@ def test_a_key_may_come_from_a_file(tmp_path: Path) -> None:
             {"concurrency": 0},
             "concurrency",
         ),
-        # Not the last two cut off, nor a pipeline that is never waited for (MI-K07).
+        # A negative limit and a pipeline timeout of 0 are refused.
         (
             {"LEKTO_MIGRATION_PAPERLESS_URL": "http://p", "LEKTO_MIGRATION_PAPERLESS_TOKEN": "k"},
             {"limit": -2},
@@ -146,14 +146,14 @@ def test_the_env_file_goes_before_or_after_the_command(
 
 
 def test_an_ipv6_address_keeps_its_brackets() -> None:
-    """Without them the port runs into the address (MI-K05)."""
+    """The port stays apart from the address."""
     assert public("http://[::1]:8000/x") == "http://[::1]:8000/x"
     assert public("https://user:secret@[2001:db8::1]/") == "https://[2001:db8::1]/"
 
 
 def test_a_state_or_plan_of_the_form_before_the_brackets_goes_on(tmp_path: Path) -> None:
-    """A migration begun with an IPv6 address before MI-K05 wrote it without brackets; the
-    same address goes on with its state file and plan, the state then holds the new form."""
+    """A state file or plan that holds an IPv6 address without brackets goes on with the same
+    address; the state then holds the new form."""
     url = "http://[::1]:8000"
     assert forms(url) == ("http://[::1]:8000", "http://::1:8000")
     assert forms("https://user:secret@host:8000/base") == ("https://host:8000/base",)

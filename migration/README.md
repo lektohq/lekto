@@ -5,10 +5,10 @@ what it does, how to run it with its image and how the migration plan works is o
 [docs.lekto.dev](https://docs.lekto.dev/migration/) ([docs/migration/](../docs/migration/)).
 
 It reads Paperless through its REST API and writes into Lekto through the Lekto API with
-[pylekto](https://github.com/lektohq/pylekto), with an admin's API token. It uses no back doors,
-so a complete migration also proves the API is complete. It is a uv project of its own
-(`lekto_migration`, Python 3.14 or newer; dependencies `pylekto`, `httpx2` and `ruamel.yaml`),
-not part of the Lekto image; `Dockerfile` builds its image `lekto-migration`.
+[pylekto](https://github.com/lektohq/pylekto), with an admin's API token. It uses no back doors.
+It is a uv project of its own (`lekto_migration`, Python 3.14 or newer; dependencies `pylekto`,
+`httpx2` and `ruamel.yaml`), not part of the Lekto image; `Dockerfile` builds its image
+`lekto-migration`.
 
 The client speaks the APIs of its pylekto (`pylekto.APIS`) and compares them with the
 `api_version` of `GET /auth/me` before it reads or writes anything; a request the connected Lekto

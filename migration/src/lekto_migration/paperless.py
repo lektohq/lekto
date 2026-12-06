@@ -1,5 +1,7 @@
 """Reading Paperless-ngx through its REST API. Only GET requests, nothing is written. Server
-errors and a dropped connection are repeated a few times, as towards Lekto."""
+errors and a dropped connection are repeated a few times, as towards Lekto.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-migration.md`."""
 
 import asyncio
 import hashlib
@@ -157,7 +159,7 @@ class Paperless:
             raise PaperlessError(f"Paperless refused the API key ({response.status_code})")
         if response.status_code >= 400:
             raise _refused(response, f"GET {path}: HTTP {response.status_code}")
-        if response.is_redirect:  # the client follows none: another address is meant (MI-07)
+        if response.is_redirect:  # the client follows none
             raise PaperlessError(
                 f"GET {path}: HTTP {response.status_code}, sent on to "
                 f"{response.headers.get('location', '?')}: set the address it leads to"
@@ -167,7 +169,7 @@ class Paperless:
 
     async def _json(self, path: str, **params: Any) -> Any:
         """The JSON Paperless answers; a page that is none (a proxy's sign-in, say) is a
-        PaperlessError, not a traceback (MI-07)."""
+        PaperlessError, not a traceback."""
         response = await self._get(path, **params)
         try:
             return response.json()

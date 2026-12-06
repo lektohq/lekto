@@ -84,7 +84,7 @@ class Run:
             if not self._stop.is_set():
                 await self._deactivate()
         finally:
-            # However the run ends, stopped or failed: inactive in Lekto as in Paperless (MI-05).
+            # However the run ends, stopped or failed: inactive in Lekto as in Paperless.
             await self._put_to_sleep()
         self.totals.seconds["total"] = self._clock() - started
         return self.totals

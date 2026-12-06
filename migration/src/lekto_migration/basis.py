@@ -1,6 +1,8 @@
-"""What aligning a migrated document stands on, the same for `check` and `run` (MI-09): Lekto's
-tags with their parents and fields with their types, what the plan wants of a document, what
-the migration set on it last, and whether a document a duplicate upload hit is this one's."""
+"""What aligning a migrated document stands on, the same for `check` and `run`: Lekto's tags
+with their parents and fields with their types, what the plan wants of a document, what the
+migration set on it last, and whether a document a duplicate upload hit is this one's.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-migration.md`."""
 
 from typing import Any
 
@@ -39,8 +41,8 @@ class Basis:
         self, lekto_id: str, applied: dict[str, Any] | None, details: dict[str, Any]
     ) -> dict[str, Any]:
         """What the migration set last: the state's, else the upload's from the log (its
-        space taken as it is now: the migration never moved documents then), else Lekto's
-        values now. An error reading the log goes on (ApiError)."""
+        space taken as it is now), else Lekto's values now. An error reading the log goes on
+        (ApiError)."""
         if applied is not None:
             return applied
         if self._target is None:

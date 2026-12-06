@@ -1,5 +1,7 @@
 """Which Paperless documents the plan takes over (`documents:` with `include` and `exclude`).
-Pure functions over a document and the names of what it references."""
+Pure functions over a document and the names of what it references.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-migration.md`."""
 
 import re
 from collections.abc import Callable, Mapping
@@ -192,8 +194,8 @@ def _custom_field(name: str, wanted: Any, document: dict[str, Any], names: Names
 
 def mismatches(selection: Selection, names: Names) -> list[str]:
     """The bounds of custom fields in `selection` that do not fit their field: a day for a
-    date field, a number for the others. The plan checks the form of a criterion
-    (`plan._criterion`); which type a field has, only Paperless knows."""
+    date field, a number for the others, by the type Paperless gives the field. The plan
+    checks the form of a criterion (`plan._criterion`)."""
     problems = []
     for part, criteria in (("include", selection.include), ("exclude", selection.exclude)):
         fields = criteria.get("custom_fields")

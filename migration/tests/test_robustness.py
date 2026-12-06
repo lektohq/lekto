@@ -1,5 +1,5 @@
-"""Edge cases found in review: inactive uploaders, the executing admin among the members, spaces
-that cannot be made, lost answers, big values, documents moved in Lekto."""
+"""Edge cases: inactive uploaders, the executing admin among the members, spaces that cannot be
+made, lost answers, big values, documents moved in Lekto."""
 
 import asyncio
 import json
@@ -74,7 +74,7 @@ async def test_a_run_that_failed_for_an_inactive_uploader_wakes_the_user_for_the
 
 
 async def test_a_stopped_run_puts_the_users_it_woke_to_sleep_again(setup: Setup) -> None:
-    """Inactive in Lekto as in Paperless, not active until the next whole run (MI-05)."""
+    """Inactive in Lekto as in Paperless, not active until the next whole run."""
     assert await setup.migrate() == 0
     for id in (30, 31):
         add_document(setup, id, 4)
@@ -218,8 +218,7 @@ async def test_a_duplicate_gets_its_lane_too(setup: Setup) -> None:
 async def test_a_state_binds_only_the_addresses_given(
     setup: Setup, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """A check without Lekto reads a state another check or run made; a plan needs no state
-    (MI-K03)."""
+    """A check without Lekto reads a state another check or run made; a plan needs no state."""
     assert await setup.migrate() == 0
     capsys.readouterr()
     assert await setup.run("check", lekto_url=None, lekto_token=None) != 2

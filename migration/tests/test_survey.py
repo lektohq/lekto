@@ -108,7 +108,7 @@ def test_adding_what_is_new_keeps_what_a_person_wrote(tmp_path: Path) -> None:
 
 
 def test_an_object_that_comes_back_loses_its_mark(tmp_path: Path) -> None:
-    """Paperless has it again: the entry no longer says it is gone (MI-K08)."""
+    """Paperless has it again: the entry no longer says it is gone."""
     source = snapshot()
     document = draft(source, lekto(), source="http://p", target="http://l")
     types = list(source.document_types)

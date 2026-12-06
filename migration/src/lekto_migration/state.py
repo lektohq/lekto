@@ -1,7 +1,9 @@
 """The local state of a migration: which Paperless object became which Lekto object, how far
 each document got, and what the migration set on it last (`applied`, the base of the next
-alignment). A SQLite file next to the run, so an interrupted migration continues where it
-stopped and a second run creates nothing twice. It holds no secrets."""
+alignment). A SQLite file next to the run: an interrupted migration continues where it stopped,
+and a second run creates nothing twice. It holds no secrets.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-migration.md`."""
 
 import json
 import sqlite3
@@ -72,9 +74,9 @@ class State:
         self._db.close()
 
     def bind(self, **identity: Sequence[str]) -> None:
-        """Remember what the state belongs to; a different source or target is refused, so two
-        migrations never mix. Each value as its forms (`config.forms`): the one of now, then
-        those an earlier version wrote, which the state then holds as the one of now."""
+        """Remember what the state belongs to; a different source or target is refused. Each
+        value as its forms (`config.forms`): the one of now, then those an earlier version
+        wrote, which the state then holds as the one of now."""
         for key, (value, *earlier) in identity.items():
             row = self._db.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
             if row is None:

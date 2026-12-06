@@ -1,4 +1,6 @@
-"""How Paperless-ngx objects map to Lekto: pure functions, no I/O."""
+"""How Paperless-ngx objects map to Lekto: pure functions, no I/O.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-migration.md`."""
 
 import re
 from dataclasses import dataclass
@@ -193,8 +195,7 @@ def access_of(
     """Readers and writers of a document with groups resolved to their members: writers edit,
     readers read. The owner is left out of the shares; users that are gone cannot be members.
     A user deactivated in Paperless is a member as their owner would be: the migration
-    creates them, and the run deactivates them at its end (`deactivate_inactive_users`), so
-    they get back what Paperless allowed them if they are let in again."""
+    creates them, and the run deactivates them at its end (`deactivate_inactive_users`)."""
     notes: list[str] = []
     owner_id = document.get("owner")
     owner = None
