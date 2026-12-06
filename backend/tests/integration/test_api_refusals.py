@@ -1,4 +1,5 @@
-"""What the running API refuses before it reaches the database, on SQLite and on Postgres."""
+"""What the running API refuses before it reaches the database, on SQLite and on Postgres
+(`.knowledge/architecture/lekto-reasons-tests.md`)."""
 
 from collections.abc import AsyncIterator
 
@@ -19,7 +20,7 @@ async def system(stores: tuple[Database, ObjectStore]) -> AsyncIterator[System]:
 
 
 async def test_a_nul_in_a_text_is_a_422_not_a_500(system: System) -> None:
-    """Postgres takes no NUL in `text` nor in `jsonb`: its driver's error was a 500 (RB-08)."""
+    """Postgres takes no NUL in `text` nor in `jsonb`: the API refuses it with 422."""
     admin = await system.user(Role.ADMIN)
     id = await system.upload(admin, "Invoice")
     for method, path, body in (

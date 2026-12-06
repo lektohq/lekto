@@ -1,7 +1,8 @@
 """Milestone M6 end to end: documents arrive through the REST API, the worker processes and
 indexes them, the search finds them for those who may read them. Real API server (Uvicorn),
 worker and Meilisearch; fake embeddings (vectors of 16 numbers); OCR and parser are fakes that
-bring the text of the test. Two set-ups: SQLite with the filesystem, Postgres with S3 (Garage)."""
+bring the text of the test. Two set-ups: SQLite with the filesystem, Postgres with S3 (Garage)
+(`.knowledge/architecture/lekto-reasons-tests.md`)."""
 
 import asyncio
 import secrets
@@ -32,8 +33,7 @@ TIMEOUT = 60.0  # seconds a document may take here
 
 class SearchSystem(System):
     async def search(self, user: User, text: str, **params: Any) -> dict[str, Any]:
-        """By words unless the test asks for more: a search by meaning ranks every document, so
-        it would find documents that are not about the text."""
+        """By words unless the test asks for more."""
         response = await self.client.post(
             SEARCH,
             json={"q": text},
@@ -72,8 +72,7 @@ class SearchSystem(System):
         await until(idle, TIMEOUT, every=0.2, what="the worker is idle")
 
     async def processed(self, user: User, id: str) -> None:
-        """Wait until the pipeline is done with the document: the search finds it earlier, and
-        a change while nodes still run meets their writes (409)."""
+        """Wait until the pipeline is done with the document."""
 
         async def done() -> bool:
             response = await self.client.get(f"{DOCUMENTS}/{id}", headers=auth(user))
@@ -82,7 +81,7 @@ class SearchSystem(System):
         await until(done, TIMEOUT, every=0.2, what=f"{id} processed")
 
     async def found(self, user: User, text: str, expected: set[str], **params: Any) -> None:
-        """Wait until the search finds exactly `expected` (the index follows a moment later)."""
+        """Wait until the search finds exactly `expected`."""
 
         async def condition() -> bool:
             return await self.ids(user, text, **params) == expected

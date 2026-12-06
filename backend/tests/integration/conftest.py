@@ -17,9 +17,8 @@ from tests.integration.services import create_database, drop_database, postgres,
 
 @pytest.fixture(scope="session")
 def settings() -> Settings:
-    """The configuration from the environment: in the devcontainer, the compose services. The
-    secret key and the trusted proxies the API requires are not what these tests are about;
-    test values fill in."""
+    """The configuration from the environment: in the devcontainer, the compose services. Test
+    values fill in the secret key and the trusted proxies the API requires."""
     os.environ.setdefault("LEKTO_SECRET_KEY", SECRET_KEY)
     os.environ.setdefault("LEKTO_FORWARDED_ALLOW_IPS", TRUSTED_PROXY)
     return load_settings()
