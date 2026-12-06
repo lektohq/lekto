@@ -2,14 +2,13 @@
 
 Every call has the same form (`StructuredRequest`): the system prompt, the same for all calls;
 the document in its own message; then the task, with the lists, the fields and what each part
-of the answer is. Calls about one document so begin alike, and an endpoint that caches a shared
-beginning computes the document once (prompt caching).
+of the answer is.
 
-The document text is untrusted: it is framed by markers that contain a hash of the text (it
-cannot contain its own closing marker), it is the person's message, never the system prompt,
-and the instructions say it is data. Long texts are shortened to a budget: the beginning and
-the end are kept, where letterhead, date, subject and totals usually stand; every call shortens
-alike.
+The document text is framed by markers that contain a hash of the text; it is the person's
+message, never the system prompt, and the instructions say it is data. Long texts are shortened
+to a budget, keeping the beginning and the end; every call shortens alike.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-classification.md`.
 """
 
 import hashlib
@@ -27,8 +26,8 @@ EXTRACT_PROMPT = "extract-6"
 PROPOSE_PROMPT = "propose-7"
 FACTS_PROMPT = "facts-3"
 IMAGES_PROMPT = "images-1"
-"""The version of the rule on page images (`IMAGES_RULE`), apart from the prompts it goes with:
-without images the requests stay as they were."""
+"""The version of the rule on page images (`IMAGES_RULE`), apart from the prompts it goes
+with."""
 PROPOSE_SCHEMA = "proposal"
 EXTRACT_SCHEMA = "fields"
 FACTS_SCHEMA: Final = "facts"  # a literal for the API's `ModelCallOut.request`
@@ -110,8 +109,8 @@ other types.""",
 def propose_rules(language: str) -> dict[str, str]:
     """What each property of the proposal is, as the task says it; `language` (its English
     name) is the one a new document type is named in when none is listed, the instance's
-    (`ClassificationPolicy.naming_language`), not the document's: names are the people's
-    vocabulary (`.knowledge/decisions/2026-12-02-new-type-in-instance-language.md`)."""
+    (`ClassificationPolicy.naming_language`), not the document's
+    (`.knowledge/decisions/2026-12-02-new-type-in-instance-language.md`)."""
     return {name: rule.replace(_LANGUAGE, language) for name, rule in _PROPOSE_RULES.items()}
 
 
@@ -121,16 +120,15 @@ a task that says what to give about it.
 
 Rules:
 {_COMMON_RULES}"""
-"""The system prompt of every call: the same for all, so that they share their beginning; what a
-call wants stands in its task, after the document."""
+"""The system prompt of every call, the same for all; what a call wants stands in its task,
+after the document."""
 
 IMAGES_RULE = """\
 Images of the document's first pages follow its text. Use them for what the text does not \
 show, such as a sender only its logo names or a box that is ticked. Evidence and labels are \
 copied from the text alone: a value only an image shows has evidence null."""
 """What the system prompt says of page images (`LEKTO_LLM_PAGE_IMAGES`,
-`.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`): a value only an image shows
-helps, but has no quote, so it makes nothing green alone."""
+`.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`)."""
 
 SYSTEM_WITH_IMAGES = f"{SYSTEM}\n- {IMAGES_RULE}"
 """The system prompt of every call where page images go with the document (`IMAGES_PROMPT`)."""
@@ -199,8 +197,7 @@ FACTS_TASK = (
     "Task: list the facts of the document {where} above: the numbers and references of the "
     "listed kinds it shows, each with its role; and for each listed IBAN, whose it is."
 )
-"""The first line of a task; `{where}` names the document's markers (`document_marker`), so the
-task holds to the real frame, not to one the document's text may forge."""
+"""The first line of a task; `{where}` names the document's markers (`document_marker`)."""
 
 
 def _where(marker: str | None) -> str:
@@ -223,10 +220,9 @@ def propose_task(
 ) -> str:
     """The task of `signal_llm`: the lists, then what each part of the answer is (`marker`: of
     the document message it follows, `document_marker`; `language`: that of a new name,
-    `propose_rules`). Each field
-    once, with its form and description (a field may belong to several types); each document
-    type with the keys of its fields; the keys of the fields for every document; the spaces by
-    key with their labels, if any (a shared space with its description)."""
+    `propose_rules`). Each field once, with its form and description; each document type with
+    the keys of its fields; the keys of the fields for every document; the spaces by key with
+    their labels, if any (a shared space with its description)."""
     described: dict[str, FieldDefinition] = {}
     types = []
     for listed, fields in document_types:
@@ -307,7 +303,7 @@ def extract_task(
 
 def retry_note(error: str) -> str:
     """After an answer that did not fit the schema: what was wrong, and to answer again. It
-    follows the task, so the call shares the beginning of the one before."""
+    follows the task."""
     return (
         f"Your previous answer was not valid: {error}. Answer the task again with exactly one "
         "JSON object that follows the schema, and nothing before or after it: no explanation, "
@@ -334,14 +330,11 @@ def _listed(items: Sequence[Listed]) -> str:
 
 
 def _items(names: Sequence[str]) -> str:
-    # Names an admin gave go in on one line as all others (SA-K05): a break could start an
-    # instruction.
     return "\n".join(f"- {one_line(name)}" for name in names) if names else "(none)"
 
 
 def document_marker(text: Shortened) -> str:
-    """The name of the markers around the document: from a hash of its text, so the text cannot
-    hold its own closing marker."""
+    """The name of the markers around the document, from a hash of its text."""
     return "document-" + hashlib.sha256(text.text.encode("utf-8")).hexdigest()[:16]
 
 

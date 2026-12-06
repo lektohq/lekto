@@ -8,6 +8,8 @@ confidence comes from what the text shows, what the master data holds and what t
 signals say, never from the model's own judgement. Values that pass are applied to the
 document; uncertain ones are only proposed, and the node is uncertain (the document waits in
 the inbox).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-classification.md`.
 """
 
 import asyncio
@@ -219,8 +221,7 @@ it (`node_lease` of the composition)."""
 _NO_WORDS: Mapping[int, tuple[ReadWord, ...]] = MappingProxyType({})
 
 MAX_CONTACTS = 20
-"""Contacts a prompt lists, those the text names most: enough for every sender a letter
-names, few enough that the list does not crowd out the document
+"""Contacts a prompt lists, those the text names most
 (`.knowledge/architecture/contacts-and-aliases.md`)."""
 
 
@@ -255,8 +256,8 @@ IMAGES_REFUSED = "images_refused"
 
 @dataclass
 class _Images:
-    """The page images a node's requests carry, the same in each (they share their beginning);
-    once the endpoint refused them (`refused`, its error), none in the node's further ones."""
+    """The page images a node's requests carry, the same in each; once the endpoint refused
+    them (`refused`, its error), none in the node's further ones."""
 
     images: tuple[PageImage, ...] = ()
     refused: str | None = None
@@ -300,8 +301,7 @@ async def _locate_quotes(
     store: ObjectStore, locator: TextLocator | None, document: Document, checks: list[FieldCheck]
 ) -> list[FieldCheck]:
     """Each quote's page and boxes in the archive PDF. Without a locator, an archive or a
-    readable PDF the checks stay as they are: the places help a person find the passage, they
-    are not part of the check."""
+    readable PDF the checks stay as they are; the places are not part of the check."""
     quotes = sorted({(check.evidence or "").strip() for check in checks} - {""})
     if locator is None or not quotes:
         return checks
@@ -534,7 +534,6 @@ class LlmSignal(_ModelStep):
 
             async def context() -> ModelCallContext:
                 offer = await self._offer(document, text)
-                # Every kind's patterns over the text: not in the loop (SA-03).
                 found = await asyncio.to_thread(identifiers_in, text)
                 return propose_context(
                     document,
@@ -659,7 +658,6 @@ class LlmSignal(_ModelStep):
                 key=lambda item: item.name,
             )
             spaces = _listed_spaces(await space_candidates(uow, document.uploaded_by))
-        # Matching every name against a long text takes a while: not in the loop.
         facts = await asyncio.to_thread(DocumentText.read, text)
         listed = await asyncio.to_thread(_listed_tags, tags, facts, self._policy.max_tags)
         candidates = await asyncio.to_thread(
@@ -718,12 +716,11 @@ class LlmSignal(_ModelStep):
     async def _facts(
         self, document: Document, sent: Shortened, calls: list[ModelCall], images: _Images
     ) -> _Facts:
-        """The facts with their role the model reads, and whose the IBANs the
-        patterns read in the text sent are (`facts-3`): a second request on the beginning the
-        first shared (system prompt and document: prompt caching). What goes wrong is in the
-        output and never fails the signal; a model that cannot be reached is an `outage`, for
-        the node to be run again (the proposal stands without facts after the last attempt)."""
-        # Every kind's patterns over the text: not in the loop (SA-03).
+        """The facts with their role the model reads, and whose the IBANs the patterns read in
+        the text sent are (`facts-3`): a second request that begins as the first (system prompt
+        and document). What goes wrong is in the output and never fails the signal; a model that
+        cannot be reached is an `outage`, for the node to be run again (the proposal stands
+        without facts after the last attempt)."""
         found = await asyncio.to_thread(identifiers_in, sent.text)
         numbers = _holder_numbers(found)
         try:
@@ -775,8 +772,8 @@ def _holder_numbers(found: Iterable[Key]) -> list[Key]:
 def _listed_spaces(candidates: SpaceCandidates | None) -> dict[str, ListedSpace]:
     """The spaces for the prompt by key (`s1`, ...), with their labels: the uploader's own
     personal space first (with what the uploader wrote about it), then the shared ones with
-    their descriptions, then the personal spaces of the other users by their user only (what
-    they wrote is theirs). None with fewer than two: nothing to choose."""
+    their descriptions, then the personal spaces of the other users by their user only. None
+    with fewer than two: nothing to choose."""
     if candidates is None or len(candidates.spaces) < 2:
         return {}
     own = candidates.personal
@@ -907,8 +904,6 @@ class JudgeNode:
                 recipient_persons(recipient, shown, thresholds),
             )
 
-        # Matching the names the model read with every contact's and every person's takes a
-        # while with many of them: not in the loop (SA-03).
         contact, kind, topic, tagged, named, addressed = await asyncio.to_thread(judged)
         active = {person.user_id for person in matched}
         persons = named_persons(
@@ -950,8 +945,8 @@ class JudgeNode:
         )
         recognised = contact.candidates or kind.candidates or date_check.value
         if proposal is not None and not (recognised or date_check.suggestion):
-            # The model answered, and no signal recognised anything: as before the signals.
-            # Without its proposal the judge is uncertain, and a person classifies.
+            # The model answered, and no signal recognised anything: red. Without its proposal
+            # the judge is uncertain, and a person classifies.
             return NodeResult(
                 outcome=Outcome.FAILED,
                 reasons=(because(ReasonCode.NOTHING_RECOGNISED),),
@@ -1382,9 +1377,7 @@ def _check_field(
     received: date | None = None,
 ) -> FieldCheck:
     """A required field must be found, an optional one may stay empty; a value given must
-    pass the checks either way. A date equal to the document date is only suggested: models
-    put the document date into date fields the text does not show (a due date "within 30
-    days")."""
+    pass the checks either way. A date equal to the document date is only suggested."""
     field = field_key(definition.id)
     common = _common(field, proposal)
     if proposal.value is None:
@@ -1474,7 +1467,7 @@ def _check_period(
     """A period as the model gives it: `{start, end}` (extract-5) or as written (propose-4:
     `September 2026`, `KW 38/2026`, `01.09.-30.09.2026`). Its quoted passage must show it. One
     without a year takes that of the document date and is only suggested, as is a single day
-    equal to the document date (models put the document date where the text shows none)."""
+    equal to the document date."""
     common = _common(field_key(definition.id), proposal)
     read = _read_period(proposal.value, document_date, received)
     if read is None:
@@ -1616,7 +1609,7 @@ async def _ocr_reading(
     """How the OCR read the pages, by its latest entry that made a text (as
     `PipelineService.reading` tells it); nothing for a document recognised before readings, or
     with text of its own. The words it kept beside the archive only where one of `checks`
-    passed: no other check looks at them."""
+    passed."""
     entry = ProcessingHistory(history).latest(Node.OCR, made=True)
     pages = () if entry is None else OcrOutput.from_json(entry.result.output).readings
     if not pages or not any(check.ok and check.value is not None for check in checks):
@@ -1671,15 +1664,14 @@ def _readable(
     name: str | None = None,
 ) -> FieldCheck:
     """A checked value is only suggested where it was not read sure: in a poorly read place
-    (counting content only), as on a broken scan a number may be anything, however sure the
-    engine was of it; or where a word of the value itself was read unsure. The value's words
-    are those in its quote's boxes that show it (`shows`); its place, the content words around
-    them (`surroundings`). A quote without a place (its words not one run on the page, or put
-    together by the model) leaves the value itself to be found among the words of the pages
-    (`value_on_pages`), where it stands just once. Where the value's words are not found (no
-    words kept, a value not written as such, or not just once), or too few words stand around
-    them, the place is the page of the quote, or any recognised page if the quote was not found
-    on one."""
+    (counting content only), or where a word of the value itself was read unsure. The value's
+    words are those in its quote's boxes that show it (`shows`); its place, the content words
+    around them (`surroundings`). A quote without a place (its words not one run on the page,
+    or put together by the model) leaves the value itself to be found among the words of the
+    pages (`value_on_pages`), where it stands just once. Where the value's words are not found
+    (no words kept, a value not written as such, or not just once), or too few words stand
+    around them, the place is the page of the quote, or any recognised page if the quote was
+    not found on one."""
     if not check.ok or check.value is None:
         return check
     places: list[_Place] = []
@@ -1709,9 +1701,7 @@ def _readable(
 
 
 _LABELLED = frozenset({FieldType.AMOUNT, FieldType.NUMBER, FieldType.DATE, FieldType.PERIOD})
-"""The types whose label is checked (`.knowledge/architecture/label-check.md`): values a pay slip or
-a form lists among others of their kind, where the quote of the wrong line passes every other
-check."""
+"""The types whose label is checked (`.knowledge/architecture/label-check.md`)."""
 
 
 async def _labelled(
@@ -1722,11 +1712,11 @@ async def _labelled(
     given: Mapping[FieldId, Proposal],
 ) -> list[FieldCheck]:
     """Each check of a field the model gave a value for, with its label check (`check_label`).
-    A value that does not stand by its label (`apart`) is only suggested, uncertain: the quote
-    of the wrong line passes every other check (`.knowledge/closed/label-enforcement.md`); the other
-    outcomes are recorded only. The value is the checked one, or else the suggestion; a type other
-    than `_LABELLED` is not checked (unknown). The words of the parsed text are loaded only where a
-    field of such a type has a label."""
+    A value that does not stand by its label (`apart`) is only suggested, uncertain
+    (`.knowledge/closed/label-enforcement.md`); the other outcomes are recorded only. The value
+    is the checked one, or else the suggestion; a type other than `_LABELLED` is not checked
+    (unknown). The words of the parsed text are loaded only where a field of such a type has a
+    label."""
     read = [
         definition.id in given and given[definition.id].value is not None
         for definition in definitions
@@ -1789,8 +1779,7 @@ def _poorly_read(
     does not. A place is the content around the value's words there, or, without them or with
     too few words around, the page; without places, any recognised page. A page whose
     surroundings were judged at one place is not judged as a whole for another place on it
-    where the value's words were not found: the boxes of the text layer and Tesseract's differ
-    at a line's edge, and the whole page would undo its surroundings."""
+    where the value's words were not found."""
     if not places:
         poor = next((page for page in pages if page.poor(threshold)), None)
         return None if poor is None else poor.describe()
@@ -1838,9 +1827,7 @@ def _verified(
 ) -> FieldCheck:
     """The check of a value read from the text: the quoted passage must appear in it, and the
     text must show the value (`shown`; why not: `unshown`). A `literal` value (an amount,
-    number, date, text or link) also needs a quoted passage that shows it: elsewhere in the
-    text the same digits may stand for anything, on a broken scan a lone fragment (`620` for
-    620,00 €)."""
+    number, date, text or link) also needs a quoted passage that shows it."""
     if proposal.evidence is not None and not facts.contains(proposal.evidence):
         reason = because(ReasonCode.QUOTE_NOT_IN_TEXT)
     elif literal and common["quote_shows_value"] is None:
@@ -1943,16 +1930,16 @@ def _by_id[T: Contact | DocumentType | Tag](items: Sequence[T], id: JsonValue) -
 
 def _kept(check: FieldCheck, document: Document, current: JsonValue | None) -> FieldCheck:
     """In a run that reads a new version of the original (`Processing.new_version`), what a
-    person confirmed stays: a value read the same is OK, also where its check
-    was uncertain (its reasons stay, as remarks: the person confirmed that value); one read
-    differently or not at all is not applied but suggested, uncertain, for the inbox to decide.
-    A value nobody confirmed, or no value, goes as in any run."""
+    person confirmed stays: a value read the same is OK, also where its check was uncertain
+    (its reasons stay, as remarks); one read differently or not at all is not applied but
+    suggested, uncertain, for the inbox to decide. A value nobody confirmed, or no value, goes
+    as in any run."""
     if not document.processing.new_version or document.confirmed_at is None or current is None:
         return check
     if check.ok and check.value == current:
         return check
     if not check.ok and check.suggestion == current:
-        # As sure as the person who confirmed it (SA-K09).
+        # As sure as the person who confirmed it.
         return replace(check, outcome=Outcome.OK, value=current, suggestion=None, confidence=1.0)
     return replace(
         check,
