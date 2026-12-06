@@ -5,9 +5,9 @@ Revises: 0057
 Create Date: 2026-11-04 18:00:00.000000
 
 `mail_records`: every mail Lekto fetched from a mailbox (folder, UIDVALIDITY and UID, the
-Message-ID, what became of it), so it is not fetched again; they go with their mailbox.
-`mail_origins`: the mail, mailbox and rule a document came from; they go with the document and
-stay when the mailbox goes. Nobody has any after the update. The downgrade drops both.
+Message-ID, what became of it); a mail with a record is not fetched again. They go with their
+mailbox. `mail_origins`: the mail, mailbox and rule a document came from; they go with the document
+and stay when the mailbox goes. Nobody has any after the update. The downgrade drops both.
 """
 
 from collections.abc import Sequence

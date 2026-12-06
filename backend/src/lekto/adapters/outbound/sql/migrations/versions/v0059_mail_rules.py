@@ -57,5 +57,5 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_table("mail_rules")
-    # Not a batch operation: on SQLite, it would copy the table.
+    # Dropped in place, not as a batch operation.
     op.drop_column("mail_origins", "body_type_id")

@@ -11,10 +11,11 @@ yellow document stand in `document_questions`.
 
 The upgrade fills both for the documents that are yellow now, from the latest log entry of each
 uncertain node that processing wrote: its checks that are not OK. The entries written beside
-processing (a change by a person, a rule applied on request, a space chosen by hand) stand under
-a node too and say nothing about its state (`ProcessingHistory.latest` leaves them out as well).
-The mapping of a check to its question is the one of `domain.inbox.question_of` at this
-revision. The downgrade drops the table and the open fields.
+processing (a change by a person, a rule applied on request, a space chosen by hand) are left out,
+as `ProcessingHistory.latest` leaves them out. The mapping of a check to its question is the one of
+`domain.inbox.question_of` at this revision. The downgrade drops the table and the open fields.
+
+Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
 """
 
 from collections.abc import Sequence

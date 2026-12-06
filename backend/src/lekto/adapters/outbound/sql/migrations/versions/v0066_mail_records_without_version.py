@@ -4,9 +4,10 @@ Revision ID: 0066
 Revises: 0065
 Create Date: 2026-11-05 22:00:00.000000
 
-The records of fetched mails and the origins of documents are only ever inserted; their
-`version`, which optimistic locking counts on the tables that change, was never read. The columns
-go; the downgrade adds them back at 0. They have no keys, so SQLite drops and adds them in place.
+The columns `version` of `mail_records` and `mail_origins` go; the downgrade adds them back at 0.
+SQLite drops and adds them in place.
+
+Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
 """
 
 from collections.abc import Sequence
@@ -30,5 +31,5 @@ def upgrade() -> None:
 def downgrade() -> None:
     for table in _TABLES:
         op.add_column(table, sa.Column("version", sa.Integer(), nullable=False, server_default="0"))
-        if op.get_bind().dialect.name != "sqlite":  # SQLite keeps the default; harmless
+        if op.get_bind().dialect.name != "sqlite":  # SQLite keeps the default.
             op.alter_column(table, "version", existing_type=sa.Integer(), server_default=None)

@@ -10,9 +10,10 @@ A webhook may set headers of its own (`Authorization`, ...) and may go without a
 `webhooks.secret` may be NULL. Existing webhooks keep their secret and have no headers.
 
 Postgres changes the table in place; SQLite builds `webhooks` anew, keeping its rows (migrations
-run with foreign keys off, so the deliveries that refer to it stay). The downgrade drops the
-headers; a webhook without a secret cannot get one back without the secret key, so it goes, with
-its deliveries.
+run with foreign keys off; the deliveries that refer to it stay). The downgrade drops the
+headers; a webhook without a secret goes, with its deliveries.
+
+Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
 """
 
 from collections.abc import Sequence

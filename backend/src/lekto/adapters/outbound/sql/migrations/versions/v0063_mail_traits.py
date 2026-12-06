@@ -14,7 +14,7 @@ server (`mail_traits`):
 - `mailboxes`: `keywords` its folders knew at the last fetch (none yet) and `own_keywords`,
   whether the server stores Lekto's own (NULL: not known before the next fetch).
 
-The columns have no keys, so SQLite adds them in place; the downgrade drops them.
+SQLite adds the columns in place; the downgrade drops them.
 """
 
 from collections.abc import Sequence
@@ -55,7 +55,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Not batch operations: on SQLite, they would copy the tables.
+    # Dropped in place, not as batch operations.
     op.drop_column("mailboxes", "own_keywords")
     op.drop_column("mailboxes", "keywords")
     for table in ("mail_origins", "mail_records"):

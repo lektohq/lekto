@@ -41,5 +41,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Not a batch operation: on SQLite, it would copy the table.
+    # Dropped in place, not as a batch operation.
     op.drop_column("documents", "processing_vision_by_setting")

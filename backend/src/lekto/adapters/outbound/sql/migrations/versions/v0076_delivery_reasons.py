@@ -6,10 +6,10 @@ Create Date: 2026-11-09 14:00:00.000000
 
 A delivery Lekto did not send (the webhook switched off, the owner inactive, the document out of
 reach, the webhook deleted, the secret unusable) keeps why with its code
-(`webhook_deliveries.reason`, review 0.12.2, C-07) beside the English text in `error`, so that
-clients can give it in their language. Deliveries before have none: their text stays.
+(`webhook_deliveries.reason`) beside the English text in `error`. Deliveries before have none:
+their text stays.
 
-The column has no keys, so SQLite adds it in place. The downgrade drops it.
+SQLite adds the column in place. The downgrade drops it.
 """
 
 from collections.abc import Sequence
@@ -30,5 +30,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Not a batch operation: on SQLite, it would copy the table.
+    # Dropped in place, not as a batch operation.
     op.drop_column("webhook_deliveries", "reason")
