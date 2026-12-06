@@ -1,5 +1,5 @@
-"""Synthetic identifiers with computed check digits, so that Lekto recognises them: never real
-ones (`tests/person_numbers.py` computes them the same way)."""
+"""Synthetic identifiers with computed check digits, which Lekto recognises; never real ones
+(`tests/person_numbers.py` computes them the same way)."""
 
 from synth.numbers import iban
 

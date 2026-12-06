@@ -3,11 +3,11 @@
 
 It runs on the host before every start. A clone that failed (the private vault without access)
 leaves nothing, and Compose's bind mount then creates the missing source as an empty directory;
-the next start must try again instead of taking that directory for a checkout (review 0.19,
-OP-01). A fake `git` stands in for the network.
+the next start must try again instead of taking that directory for a checkout. A fake `git`
+stands in for the network.
 
 Its list of the repositories beside Lekto is the one the other files that must name them agree
-with: Compose's mounts, the code workspace, Claude Code's directories (OP-14).
+with: Compose's mounts, the code workspace, Claude Code's directories.
 """
 
 import json

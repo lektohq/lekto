@@ -21,13 +21,14 @@ Settings (environment):
 - `AGENT_SECRET`: if set (`whsec_…`, the webhook's secret), a request must carry Lekto's
   signature (`webhook-signature`, Standard Webhooks).
 
-  At least one of the two must be set; without, the consumer does not start: anyone who reaches
-  its port could make the model work and have the answer posted where they like.
+  At least one of the two must be set; without, the consumer does not start.
 - `LEKTO_URL`: if set, the callback goes there instead of `LEKTO_PUBLIC_URL` (e.g.
   `http://lekto:8000` inside a Compose network).
 - `AGENT_MAX_CHARACTERS`: the text is cut to this many characters, its beginning and end kept
   (default 24000): Lekto sends it in full, the budget is the consumer's.
 - `AGENT_TIMEOUT`: seconds for one answer of Ollama (default 600).
+
+Why it is built so: `.knowledge/architecture/model-calls-via-tasks.md`.
 """
 
 import base64
@@ -270,7 +271,7 @@ def signed(headers: Any, body: bytes) -> bool:
 
 
 class Handler(BaseHTTPRequestHandler):
-    def do_POST(self) -> None:  # noqa: N802 (the name http.server calls)
+    def do_POST(self) -> None:  # noqa: N802
         if TOKEN and not hmac.compare_digest(
             self.headers.get("Authorization", ""), f"Bearer {TOKEN}"
         ):

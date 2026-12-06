@@ -1,5 +1,7 @@
 """The command line: `plan` (the migration plan), `check` (cold run), `prepare` (master data in
-Lekto) and `run` (the migration, resumable)."""
+Lekto) and `run` (the migration, resumable).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-migration.md`."""
 
 import argparse
 import asyncio
@@ -191,7 +193,7 @@ async def execute(
             raise MigrationError("the Lekto URL and API key are needed (LEKTO_MIGRATION_LEKTO_*)")
         state = State(config.state if existed or writes else Path(":memory:"))
         if existed or writes:
-            # Only the addresses given: a check without Lekto reads a state a run made.
+            # Binds only the addresses given.
             given = {"paperless": config.paperless_url, "lekto": config.lekto_url}
             state.bind(**{key: forms(url) for key, url in given.items() if url})
         loaded = await load(

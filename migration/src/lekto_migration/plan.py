@@ -4,6 +4,8 @@ A person edits it; `plan` writes the first one and adds to it later. It is YAML,
 written with ruamel.yaml, which keeps comments and order. Every Paperless object has an entry
 under its name: one target, a list of targets, `drop`, or, for a custom field, a table of its
 values. Names are compared without case, as Lekto does.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-migration.md`.
 """
 
 import os
@@ -103,14 +105,14 @@ CRITERIA = frozenset(
 )
 _TOP_KEYS = frozenset({"source", "target", "settings", "documents", ASN, *SECTIONS})
 MEMBERS = "{members}"  # in `space_name`: every member of a shared space with their role
-SHARES = "{shares}"  # before 0.5, when a space had an owner; now an error
+SHARES = "{shares}"  # no longer taken: an error that names `MEMBERS`
 
 
 MAX_REVIEW_REASON = 500
 """The longest reason for a review, as Lekto takes it (`imports.MAX_REVIEW_REASON`)."""
 MAX_REVIEWS = 50
 """Reasons for a review of one document at most, as Lekto takes them (`imports.MAX_REVIEWS`):
-more refuse the document's upload (MI-08)."""
+more refuse the document's upload."""
 
 
 def norm(name: str) -> str:
@@ -135,7 +137,7 @@ class Target:
     - `value`: what a field gets from a source without a value of its own (a tag, ...).
     - `type`, `parent`: the data type of a field and the tag above a tag, for `prepare`.
     - `create`: `prepare` creates the object if Lekto lacks it; without, a missing one is an
-      error, so that a typing error creates nothing.
+      error.
     - `override`: a reinterpretation that wins over the natural value of the document.
     """
 
@@ -259,7 +261,7 @@ def load(path: Path) -> tuple[Plan, CommentedMap]:
 
 def read_yaml(path: Path) -> CommentedMap:
     """The YAML of the plan in `path`, unchecked but for being a mapping; PlanError saying what
-    is wrong. For every command, `plan` too (MI-06)."""
+    is wrong. For every command, `plan` too."""
     try:
         data = yaml().load(path.read_text(encoding="utf-8"))
     except OSError as error:
@@ -391,9 +393,9 @@ _TEXT_FORM = "a text, {contains: <text>} or {matches: <regular expression>}"
 
 
 def _criterion(where: str, key: str, condition: Any, problems: list[str]) -> None:
-    """The problems of a criterion of `documents` whose form is none `select` reads (the
-    README, "Selection"): a typo in a key would drop it, so it held for every document, and a
-    regular expression that does not compile would hold for none."""
+    """The problems of a criterion of `documents` whose form is none `select` reads
+    (`docs/migration/plan.md`, "Selection"): an unknown key, a regular expression that does not
+    compile."""
     match key:
         case "id" | "asn":
             if isinstance(condition, Mapping):

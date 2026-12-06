@@ -2,7 +2,9 @@
 set last (the state file; for a document migrated before, the metadata of its upload in
 Lekto's log), what Lekto has now, and what the plan gives now. A value changes only where
 Lekto still has the migration's; what a person or a rule changed since stays and is reported.
-Fields and tags the migration never set are not touched."""
+Fields and tags the migration never set are not touched.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-migration.md`."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -87,8 +89,7 @@ def align(
     types: Mapping[str, str],
 ) -> Alignment:
     """What to change so that Lekto has the plan's values where it still has the migration's.
-    `parents`: the tag above each tag (Lekto keeps a child set with its parent as the child
-    alone); `types`: the data type of each field."""
+    `parents`: the tag above each tag; `types`: the data type of each field."""
     result = Alignment(applied={**base, "fields": dict(base.get("fields") or {})})
     for key in SCALARS:
         wanted = want.get(key)

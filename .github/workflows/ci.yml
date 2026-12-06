@@ -10,35 +10,32 @@ permissions:
   contents: read
 
 # A new push to a pull request cancels its running checks; every push to main is checked.
+# Why it is built so: `.knowledge/architecture/lekto-reasons-ci-release.md`.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# pytest runs with `-n logical`: `-n auto` counts physical cores, half of a runner's vCPUs, so
-# the tests ran in half as many processes.
+# pytest runs with `-n logical`, one process per vCPU.
 
 # Caches: only pushes to main write them, one entry per content (lock file; the OCR programs'
-# packages per runner image); pull requests read main's entries. The uv cache is off:
-# downloading the wheels is as fast as restoring them.
+# packages per runner image); pull requests read main's entries. The uv cache is off.
 env:
   WRITE_CACHE: ${{ github.event_name == 'push' }}
 
 jobs:
-  # Which jobs the change needs. Jobs are skipped by `if`, not by `paths`, so that a skipped
-  # job counts as passed for required checks.
+  # Which jobs the change needs. Jobs are skipped by `if`, not by `paths`.
   #
   # A pull request runs what its files touch; `integration`, `devcontainer` and `image` (the long
   # ones) wait until it is no draft, and `devcontainer` ignores lock files there. A push to main
   # runs the checks again only where they write a cache: `backend` (mypy) when the lock file
-  # changed, `devcontainer` (layers) when its inputs or the lock file changed. Everything else was
-  # checked in the pull request, `image` too (it writes no cache).
+  # changed, `devcontainer` (layers) when its inputs or the lock file changed; nothing else, `image`
+  # neither (it writes no cache).
   # `image` looks at what goes into the runtime image besides the code (Dockerfile, deploy/
   # without the Markdown files, the lock file, the web UI without its tests) and at the backend's
   # parts that work with the image's Debian programs (settings and startup, OCR, PDF, pictures,
-  # system checks); the rest of the backend's code its tests cover. The release tests the image it
-  # publishes once more (release.yml). `web` runs for changes below web/; on main only when its
-  # lock file changed (to write the pnpm cache). `e2e` runs for changes below web/ and of the
-  # backend's code (backend/src/), whose API and worker the Playwright specs drive; pull
+  # system checks). The release tests the image it publishes once more (release.yml). `web` runs
+  # for changes below web/; on main only when its lock file changed, and then writes the pnpm
+  # cache. `e2e` runs for changes below web/ and of the backend's code (backend/src/); pull
   # requests only.
   changes:
     runs-on: ubuntu-latest
@@ -88,8 +85,7 @@ jobs:
           read='^web/(src/routes/|src/lib/jobs\.ts$|package\.json$|messages/en\.json$)|^examples/documents/(manifest\.json$|search/)|^docs/|^docs-site/_redirects$|^docker/|(^|/)README\.md$'
           backend_tests="$code|^migration/|$read"
           web="^web/|^\.github/workflows/ci\.yml$"
-          # The Playwright specs drive the real API and worker: a change of the backend's code can
-          # break what they walk through as well as one of the UI.
+          # The Playwright specs drive the real API and worker.
           e2e="$web|^backend/src/"
           # The Compose examples, the scripts and their tests, the workflows, every Dockerfile
           # (test_pinned_images; test_ocr_packages compares the main one's packages with
@@ -105,11 +101,11 @@ jobs:
           docs="^docs/|^docs-site/|^zensical\.toml$|^\.github/scripts/docs_headers\.py$|$lock|$ci"
           image="^(Dockerfile|\.dockerignore)$|^\.devcontainer/|$ci"
           # The backend's parts that shape how the image behaves with its Debian programs: settings
-          # and startup, OCR, PDF and pictures, the system checks (review 0.12.2, O-13).
+          # and startup, OCR, PDF and pictures, the system checks.
           image_backend='^backend/src/lekto/(composition|adapters/outbound/(ocrmypdf|weasyprint|pdfium|pikepdf|pillow|zxing|system))/'
           runtime="^(Dockerfile|\.dockerignore)$|^deploy/|^web/|^\.github/workflows/ci\.yml$|$image_backend"
-          # The runtime image's inputs. Documentation, the UI's tests and the API description (the
-          # web job builds the client; its types leave nothing in the build) do not change it.
+          # The runtime image's inputs. Documentation, the UI's tests and the API description do
+          # not change it.
           not_in_image='^web/tests/|\.test\.ts$|^web/(openapi\.json|src/lib/api/schema\.ts|playwright\.config\.ts)$'
           runtime_changed() {
             [ "$files" = ALL ] || echo "$files" | grep -v '\.md$' \
@@ -170,7 +166,7 @@ jobs:
         with:
           enable-cache: false
       - run: uv sync --locked
-      # mypy's cache: most of its work are the dependencies, so one entry per lock file.
+      # mypy's cache: one entry per lock file.
       - id: mypy-cache
         if: matrix.part == 'checks'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -187,8 +183,7 @@ jobs:
           key: ${{ steps.mypy-cache.outputs.cache-primary-key }}
 
   # The migration client: lint, types and tests against stand-ins for both APIs, then its
-  # image. Fast on purpose (httpx2 is its only dependency); its tests against the
-  # real API run in `backend`.
+  # image. Its tests against the real API run in `backend`.
   migration:
     needs: changes
     if: needs.changes.outputs.migration == 'true'
@@ -213,7 +208,7 @@ jobs:
       - run: docker build -t lekto-migration:ci .
       - run: docker run --rm lekto-migration:ci --help
       # As deploy/test-image.sh checks Lekto's image: no setuid or setgid program, nothing of the
-      # client writable for others (as root, so that find reads every folder).
+      # client writable for others (as root).
       - name: No setuid program, nothing writable for others
         run: >-
           docker run --rm --user 0 --entrypoint sh lekto-migration:ci -c
@@ -250,8 +245,8 @@ jobs:
             check -f compose.postgres.yml -f "compose.$extension.yml"
           done
           check -f compose.yml -f compose.migration.yml --profile migration
-      # The S3 example's Garage bootstrap is a copy of the dev container's (review 0.12.2, O-05):
-      # it runs here, twice, as a user's `up` would run it on every start.
+      # The S3 example's Garage bootstrap, a copy of the dev container's, runs here twice, as on
+      # every `up`.
       - name: Garage of the S3 example
         working-directory: docker
         run: |
@@ -288,7 +283,7 @@ jobs:
       - name: Tests
         run: |
           folders=$(find examples -name 'test_*.py' -printf '%h\n' | sort -u)
-          # No folder with tests means the search is wrong, not that there is nothing to run.
+          # No folder with tests fails the job.
           test -n "$folders"
           for folder in $folders; do
             echo "$folder"
@@ -390,12 +385,10 @@ jobs:
   # libraries say on a German page, every area and its dialogs, sign-in with TOTP, the rule
   # builder and the webhook pages, each with data it creates. The built UI behind an API and a
   # worker of its own, with SQLite and the filesystem and secrets made here; the worker takes
-  # the specs' documents out of processing (without the OCR programs it fails, which is a state
-  # as any). In Chromium and in Firefox side by side, each with an instance of its own, the
-  # browsers of the Playwright version the lock file pins; WebKit not: Playwright's build of it
-  # for Linux stops the page after the sign-in, which Safari does not
-  # (web/playwright.config.ts). Only for a pull request that changes the web UI or the backend's
-  # code (`changes`): main was checked in it.
+  # the specs' documents out of processing (without the OCR programs it fails them). In Chromium
+  # and in Firefox side by side, each with an instance of its own, the browsers of the Playwright
+  # version the lock file pins; WebKit not (web/playwright.config.ts). Only for a pull request
+  # that changes the web UI or the backend's code (`changes`).
   e2e:
     needs: changes
     if: needs.changes.outputs.e2e == 'true'
@@ -451,7 +444,7 @@ jobs:
             echo "LEKTO_ADMIN_PASSWORD=$password"
           } >> "$GITHUB_ENV"
           export LEKTO_SECRET_KEY=$secret LEKTO_ADMIN_PASSWORD=$password
-          # The `runner` context is not known where a job sets its `env`.
+          # Paths in the runner's temporary folder.
           export LEKTO_DB_SQLITE_PATH="$RUNNER_TEMP/lekto/lekto.db"
           export LEKTO_STORAGE_PATH="$RUNNER_TEMP/lekto/objects"
           uv sync --locked
@@ -471,7 +464,7 @@ jobs:
   # with services of its own. No test may skip. The OCR programs come from
   # the cache `ocr-packages` fills, without the network; else from the Ubuntu archive, within time
   # limits (.github/scripts/ocr-packages.sh). The step that sets them up fails within 5 minutes
-  # and shows why, instead of waiting for a mirror until the job's limit.
+  # and shows why.
   integration:
     needs: changes
     if: needs.changes.outputs.integration == 'true'
@@ -523,7 +516,7 @@ jobs:
           set -o pipefail
           uv run pytest -m integration -n logical --shard ${{ matrix.shard }} -v -rs --durations=20 \
             | tee pytest.log
-          # pytest marks skipped tests as SKIPPED; test names may contain "skipped".
+          # Fails on a test pytest marked SKIPPED.
           if grep -q SKIPPED pytest.log; then
             echo "Integration tests were skipped: a service or program is missing" >&2
             exit 1
@@ -561,8 +554,7 @@ jobs:
   # The dev image, only when its inputs change. First amd64: the devcontainer's services start
   # like "Reopen in Container", Garage's init is repeatable, and the image's own OCR programs
   # work (`integration` tests the code). The build also writes the layer
-  # cache: one scope, only from main. arm64 (Apple Silicon) is not built here: emulated, it was
-  # slow and filled the runner's disk.
+  # cache: one scope, only from main. arm64 (Apple Silicon) is not built here.
   devcontainer:
     needs: changes
     if: needs.changes.outputs.devcontainer == 'true'
@@ -593,7 +585,7 @@ jobs:
       - name: Run Garage init a second time
         run: $COMPOSE run --rm garage-init
       - name: Check the tools in the dev container
-        # As root: the checkout belongs to the runner user, not to the container's `vscode` user.
+        # As root.
         run: |
           $COMPOSE exec -T -u root dev bash -e -o pipefail -c '
             uv sync --locked --project backend
@@ -601,7 +593,7 @@ jobs:
             uv run pytest -n logical -v -rs tests/integration/test_services_reachable.py \
               tests/integration/adapters/ocrmypdf tests/integration/adapters/pdfium \
               | tee /tmp/pytest.log
-            # pytest marks skipped tests as SKIPPED; test names may contain "skipped".
+            # Fails on a test pytest marked SKIPPED.
             if grep -q SKIPPED /tmp/pytest.log; then
               echo "Tests were skipped: a service or program is missing" >&2
               exit 1
@@ -616,13 +608,9 @@ jobs:
         run: $COMPOSE logs
 
   # The runtime image, only when its inputs change, natively on each architecture (amd64 and
-  # arm64 side by side; the arm64 runner replaces the emulation that was slow and filled the
-  # disk). Builds the image without pushing it, then `deploy/test-image.sh` starts it with
-  # SQLite: migration, health, user (never root), roles, a PDF through OCR and parsing, stop.
-  # No layer cache: measured, a cold build takes 2.5 minutes, while restoring the cache takes
-  # about one minute and writing it two more, and it would take space from the 10 GB of the
-  # repository's caches. The image goes into the runner's Docker with zstd layers: packing them
-  # took a third of gzip's time (locally 18 instead of 41 seconds), the image is as large.
+  # arm64 side by side). Builds the image without pushing it, then `deploy/test-image.sh` starts
+  # it with SQLite: migration, health, user (never root), roles, a PDF through OCR and parsing,
+  # stop. No layer cache. The image goes into the runner's Docker with zstd layers.
   image:
     needs: changes
     if: needs.changes.outputs.image == 'true'
@@ -659,9 +647,7 @@ jobs:
         run: deploy/test-image.sh lekto:ci
 
   # The one check the ruleset of main requires: every job above passed or was skipped, as the
-  # change asked (`ocr-packages` runs only on main). Naming the jobs themselves in the ruleset
-  # would not do: a job the change skips by its `if` reports under a name of its matrix only when
-  # it runs.
+  # change asked (`ocr-packages` runs only on main).
   passed:
     name: CI passed
     needs:

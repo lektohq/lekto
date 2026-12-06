@@ -6,8 +6,8 @@ and the tokens (`.knowledge/decisions/2026-11-01-mcp.md`, decision 13).
 Runs `claude -p` once per task, with only Lekto's tools (`--strict-mcp-config`), and checks
 whether the answer contains one of the task's `expect` as a whole (case and spaces aside):
 `30` is not in `300`, `Rechnung` not in `Lohnabrechnung`, `693,61` not in `1.693,61`.
-Writes `results.json` beside it and prints a table. Costs what the calls cost: run it by hand,
-not in CI. Standard library only.
+Writes `results.json` beside it and prints a table. Run it by hand, not in CI. Standard library
+only.
 """
 
 import argparse

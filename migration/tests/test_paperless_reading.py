@@ -1,4 +1,4 @@
-"""Reading Paperless: only what is asked for (review 0.12.2, O-10)."""
+"""Reading Paperless: only what is asked for."""
 
 from pathlib import Path
 
@@ -30,7 +30,7 @@ async def test_the_texts_of_a_few_documents_are_asked_for_by_their_ids(setup: Se
 async def test_too_many_requests_waits_as_paperless_asks_and_tries_again(
     setup: Setup, tmp_path: Path
 ) -> None:
-    """A 429 passes like a server error, after `Retry-After` (as Lekto's; MI-K04)."""
+    """A 429 passes like a server error, after `Retry-After` (as Lekto's)."""
     inner = setup.paperless.transport()
     refused: list[str] = []
 

@@ -1,7 +1,6 @@
-{#- The fonts load with the page, before the stylesheet asks for them, so the text does not switch
-    from a fallback to Geist after the first paint (lekto.dev does the same). The browser's title
-    names "Lekto DMS" (extra.title), not the name in the header (site_name); the start page, whose
-    URL is empty (Zensical 0.1 has no `page.is_homepage`), bears it alone. -#}
+{#- The fonts load with the page, before the stylesheet asks for them, as on lekto.dev. The
+    browser's title names "Lekto DMS" (extra.title), not the name in the header (site_name); the
+    start page, whose URL is empty, bears it alone. -#}
 {% extends "base.html" %}
 {% block htmltitle %}
   {% if page.meta and page.meta.title %}

@@ -90,7 +90,7 @@ async def test_a_server_error_that_will_not_pass_is_not_repeated() -> None:
 
 
 async def test_a_request_lekto_does_not_take_yet_stops(monkeypatch: pytest.MonkeyPatch) -> None:
-    """pylekto refuses it before sending: no refusal of one object, so no `ApiError`."""
+    """pylekto refuses it before sending: a `TooOldError`, no `ApiError`."""
     transport, sent = answering()
     lekto = calling(transport)
     message = "GET /users needs Lekto 0.99.0 or newer; this is Lekto 0.19.0"
@@ -106,7 +106,7 @@ async def test_a_request_lekto_does_not_take_yet_stops(monkeypatch: pytest.Monke
 
 
 async def test_an_answer_pylekto_cannot_read_names_the_lekto_this_client_knows() -> None:
-    """Most likely another API: said in Lekto versions, not in the API's (OP-12)."""
+    """Most likely another API: said in Lekto versions, not in the API's."""
     transport, _ = answering(lambda request: httpx2.Response(200, json=[{"no": "user"}]))
     lekto = calling(transport)
     with pytest.raises(UnreadableAnswerError) as raised:

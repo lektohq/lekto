@@ -2,9 +2,10 @@
 .github/scripts`.
 
 The stage `base` of the Dockerfile installs the packages of OCRmyPDF and WeasyPrint; the job
-`integration` installs them on the runner through `ocr-packages.sh` (`PACKAGES`). A package added
-to only one of them lets the tests pass on something the image does not have, or the other way
-round. `ca-certificates` is the image's alone (the runner has it)."""
+`integration` installs them on the runner through `ocr-packages.sh` (`PACKAGES`); both name the
+same packages. `ca-certificates` is the image's alone (the runner has it).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-ci-release.md`."""
 
 import re
 import shlex

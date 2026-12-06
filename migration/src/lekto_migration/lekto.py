@@ -3,7 +3,9 @@ used.
 
 pylekto repeats nothing (.knowledge/decisions/2026-11-18-pylekto-architecture.md, point 4): a
 server error, a dropped connection and too many requests are repeated here, a few times. The
-answers go on as JSON values, as Lekto wrote them; every refusal is an `ApiError`."""
+answers go on as JSON values, as Lekto wrote them; every refusal is an `ApiError`.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-migration.md`."""
 
 import asyncio
 import warnings
@@ -68,8 +70,8 @@ class UnreadableAnswerError(ApiError):
 
 
 class TooOldError(Exception):
-    """A request the connected Lekto does not take yet, refused by pylekto before sending: no
-    refusal of one object, so it stops the command (its message names the Lekto it needs)."""
+    """A request the connected Lekto does not take yet, refused by pylekto before sending: it
+    stops the command (its message names the Lekto it needs)."""
 
 
 class _Model(Protocol):
@@ -107,10 +109,8 @@ def unfit(api_version: str | None, lekto_version: str | None = None) -> Unfit | 
     """Why this client may not work with a Lekto that speaks the API `api_version`; None if it
     fits (`pylekto.api_fit`: pylekto speaks every API in `APIS`). Only an older Lekto, one that
     names no version (a Lekto before its API had one) or one whose version this client cannot
-    read stops it: a newer one meets the client of an earlier release, and Lekto's own tests run
-    this client against it between a change of its API and the pylekto release that speaks it
-    (released before Lekto's, .knowledge/decisions/2026-11-24-pylekto-before-lekto.md). The
-    reason names Lekto versions only (.knowledge/decisions/2026-12-03-client-compatibility.md)."""
+    read stops it; a newer one does not. The reason names Lekto versions only
+    (.knowledge/decisions/2026-12-03-client-compatibility.md)."""
     theirs = f"Lekto {lekto_version}" if lekto_version else "this Lekto"
     match api_fit(api_version):
         case "fits":
@@ -139,7 +139,7 @@ class Lekto:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         delays: tuple[float, ...] = DELAYS,
     ) -> None:
-        # pylekto keeps the settings of a client passed in, and leaves closing it to us.
+        # The client pylekto sends with; `close` closes it.
         self._http = httpx2.AsyncClient(
             timeout=httpx2.Timeout(300.0, connect=10.0),
             transport=transport,
@@ -356,7 +356,7 @@ class Lekto:
 
 async def _plain(response: httpx2.Response) -> None:
     """An answer that is sent on to another address (the client follows none) or that holds no
-    JSON (a proxy's page, say) is refused as such, not as a model it does not fit (MI-07)."""
+    JSON (a proxy's page, say) is refused as such, not as a model it does not fit."""
     if response.is_redirect:
         location = response.headers.get("location", "?")
         raise ApiError(response.status_code, f"sent on to {location}: set that address")

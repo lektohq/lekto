@@ -42,7 +42,7 @@ docker/.env
 docker/migration/
 docker/certs/
 docker/backup/
-# Left from the examples before 0.6 (deploy/create-secrets.sh): keep them out of the repository.
+# Secrets and backups of older examples: keep them out of the repository.
 deploy/secrets/
 deploy/backup/
 

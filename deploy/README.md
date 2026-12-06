@@ -42,17 +42,15 @@ The stages of the `Dockerfile` are listed at its top; `migration/Dockerfile` bui
   `lekto check-schema --wait 600`, then looks again; `docker stop` ends the wait at once.
 - `init-lekto` makes `PUID`:`PGID` the owner of `/data` and of the paths in
   `LEKTO_DB_SQLITE_PATH` and `LEKTO_STORAGE_PATH`: recursively only if the folder itself belongs
-  to someone else, otherwise only the database files, so a large object store is not walked at
-  each start. The image sets `LEKTO_DB_SQLITE_PATH=/data/lekto.db` and
-  `LEKTO_STORAGE_PATH=/data/objects`. The caches of the libraries go to a `HOME`
-  (`/run/lekto-home`) that disappears with the container.
+  to someone else, otherwise only the database files. The image sets
+  `LEKTO_DB_SQLITE_PATH=/data/lekto.db` and `LEKTO_STORAGE_PATH=/data/objects`. The caches of
+  the libraries go to a `HOME` (`/run/lekto-home`) that disappears with the container.
 - Every Lekto process starts through `lekto-run`, which runs it as `PUID`:`PGID`. `lekto` as
-  root warns and stops, because what it wrote would belong to root; with `PUID=0`, root is meant.
+  root warns and stops; with `PUID=0`, root is meant.
 - The health check asks the API through `GET /api/v1/health`, on loopback when it listens on
   every address (`0.0.0.0`, `::`, the default), else on the address set; the worker through its
-  s6 service (up for at least ten seconds, so a crash loop shows, and past its wait for the
-  schema). The worker has no endpoint of its own. s6's own messages (`s6-rc: info: …`) are in the
-  log as well.
+  s6 service (up for at least ten seconds and past its wait for the schema). The worker has no
+  endpoint of its own. s6's own messages (`s6-rc: info: …`) are in the log as well.
 - Worker and API do not poll the database for work. A commit that queues a job or events wakes
   them: on Postgres through `LISTEN`/`NOTIFY`, on SQLite within the same process. A loop that has
   nothing to do waits until the next job is due, or for a signal, and looks at the queue once a
@@ -88,17 +86,17 @@ workflow `lekto-release.yml` on `main` (`workflow_dispatch` with the input `vers
 then enters the version and deploys it. A release of an older line, a release built again by hand
 and a release in a fork send nothing. The job needs two secrets: `HOMELAB_DISPATCH_REPO`, the
 homelab repository as `owner/name`, and `HOMELAB_DISPATCH_TOKEN` (fine-grained, only that
-repository, Actions: Read and write and nothing else; not Contents: write, which would let it push
-code there); a failed call does not mark the release red.
+repository, Actions: Read and write and nothing else); a failed call does not mark the release
+red.
 
 `.github/workflows/site.yml` asks lekto.dev to rebuild (`repository_dispatch` `lekto-release`,
 organization secret `LEKTO_DEV_DISPATCH_TOKEN`), and `.github/workflows/docs.yml` deploys the
 documentation of the release ([docs-site/README.md](../docs-site/README.md)).
 
 A release whose API changed since the previous one (`API_VERSION`) needs the pylekto of that API
-first, so that `lekto-migration` brings the client of its own API: release pylekto from the
-`openapi.json` of `main` with the version of the release draft, raise `pylekto==` in `migration/`
-and in the backend's dev group, then publish Lekto. `release.yml` warns when the pylekto of
+first, for its `lekto-migration`: release pylekto from the `openapi.json` of `main` with the
+version of the release draft, raise `pylekto==` in `migration/` and in the backend's dev group,
+then publish Lekto. `release.yml` warns when the pylekto of
 `migration/uv.lock` speaks another API (`.github/scripts/pylekto_api.py`).
 
 The scripts in `.github/scripts` have their tests beside them

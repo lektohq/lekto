@@ -31,18 +31,15 @@ services:
     command:
       - --providers.docker=true
       - --providers.docker.exposedbydefault=false
-      # Traefik routes to a container only while it is healthy. While Lekto restarts (an
-      # update) its router would be gone and Traefik would answer 404, which the web UI cannot
-      # tell from a page that does not exist. With this the router stays and Traefik answers
-      # 5xx itself (500 as measured with v3.7; 502 while the old container stops): the web UI
-      # takes that for "the server cannot be reached" and asks again by itself.
+      # The router stays while Lekto restarts (an update): Traefik answers 5xx itself, and the
+      # web UI takes that for "the server cannot be reached" and asks again by itself.
       - --providers.docker.allowEmptyServices=true
       - --entrypoints.web.address=:80
       - --entrypoints.web.http.redirections.entrypoint.to=websecure
       - --entrypoints.web.http.redirections.entrypoint.scheme=https
       - --entrypoints.websecure.address=:443
-      # Traefik v3 stops reading a request after 60 s, the body included: an upload of
-      # LEKTO_UPLOAD_MAX_SIZE (100 MiB) then needs 14 Mbit/s. 15 minutes take it from 1 Mbit/s on.
+      # Reads a request, the body included, for up to 15 minutes (Traefik's default: 60 s): an
+      # upload of LEKTO_UPLOAD_MAX_SIZE (100 MiB) from 1 Mbit/s on.
       - --entrypoints.websecure.transport.respondingTimeouts.readTimeout=15m
       - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL:?set ACME_EMAIL in .env}
       - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json

@@ -8,6 +8,8 @@
 #
 # The plan, the state and the reports live in the working directory /work (a bind mount or a
 # volume). The client runs as 1000:1000; `docker run --user` gives /work another owner.
+#
+# Why it is built so: `.knowledge/architecture/lekto-reasons-migration.md`.
 
 FROM ghcr.io/astral-sh/uv:0.11.33@sha256:77280f2f771df71f90786c314fe1bbc1e023feac652969bbf139c280babf2eb7 AS uv
 
@@ -32,9 +34,8 @@ FROM python:3.15.2-slim-trixie@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7acca
 
 COPY --from=build /opt/lekto-migration/venv /opt/lekto-migration/venv
 
-# As in Lekto's image (Dockerfile, M13 3.4 and 3.10): no program runs with the rights of its owner
-# (setuid, setgid), the client needs none of su, passwd, mount and the like; nothing of the client
-# is writable for others (uv leaves its lock file so). CI checks both (`ci.yml`, `migration`).
+# As in Lekto's image: no program runs with the rights of its owner (setuid, setgid), and nothing
+# of the client is writable for others. CI checks both (`ci.yml`, `migration`).
 RUN find / -xdev -perm /6000 -type f -exec chmod a-s {} + \
     && find /opt/lekto-migration ! -type l -perm /022 -exec chmod go-w {} +
 
@@ -51,8 +52,7 @@ LABEL org.opencontainers.image.title="Lekto migration" \
       org.opencontainers.image.licenses="GPL-3.0-only" \
       org.opencontainers.image.version="$LEKTO_VERSION"
 
-# Owned by the user that runs, so that a named volume mounted there starts writable (a volume
-# takes the owner of the image's directory the first time).
+# Owned by the user that runs.
 RUN install -d -o 1000 -g 1000 /work
 WORKDIR /work
 USER 1000:1000

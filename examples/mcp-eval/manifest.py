@@ -1,5 +1,7 @@
 """The example documents `seed.py` loads and `tasks.py` asks about: all of the manifest, or a
-fixed sample of it (`--documents N`), the same for both, so a small run stays cheap."""
+fixed sample of it (`--documents N`), the same for both.
+
+Why it is built so: `.knowledge/architecture/mcp-server.md`."""
 
 import json
 from pathlib import Path

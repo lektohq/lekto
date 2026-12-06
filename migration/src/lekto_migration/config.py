@@ -1,5 +1,7 @@
 """Configuration: environment variables (`LEKTO_MIGRATION_*`) and command-line options. The API
-keys come from the environment or a file, never from an option, and are never written anywhere."""
+keys come from the environment or a file, never from an option, and are never written anywhere.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-migration.md`."""
 
 import os
 import re
@@ -38,8 +40,7 @@ def env_file(path: Path, environ: Mapping[str, str]) -> dict[str, str]:
     """`--env-file`: the environment with the `LEKTO_` variables of a file of `KEY=value` lines
     (read as a shell reads them with `set -a; . FILE`) in place of its own, as `lekto
     --env-file` does: for the development instance in the devcontainer. A copy of the reading
-    in `lekto.composition.env_file` (the client does not import Lekto), kept equal by a parity
-    test in the backend."""
+    in `lekto.composition.env_file`, kept equal by a parity test in the backend."""
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as error:
@@ -94,13 +95,12 @@ def public(url: str | None) -> str | None:
 
 def forms(url: str) -> tuple[str, ...]:
     """The forms of `url` a state file or a plan may hold: `public`'s first, then the one
-    before an IPv6 address kept its brackets (MI-K05, `http://::1:8000`) where it differs. A
-    migration begun before goes on with the same files."""
+    before an IPv6 address kept its brackets (`http://::1:8000`) where it differs."""
     now = public(url) or ""
     parts = urlsplit(url)
     try:
         host = (parts.hostname or "") + (f":{parts.port}" if parts.port else "")
-    except ValueError:  # no port as a number: the earlier form refused it
+    except ValueError:  # no port as a number: no earlier form
         return (now,)
     before = urlunsplit((parts.scheme, host, parts.path, "", ""))
     return (now,) if before == now else (now, before)

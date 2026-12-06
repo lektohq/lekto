@@ -1,10 +1,11 @@
 """Every image the Dockerfiles build on is pinned to its digest beside its tag:
 `python3 -m unittest discover -s .github/scripts`.
 
-A tag can be moved to another image after the fact, a digest cannot (M13 3.8). Renovate reads the
-tag to update both (`pinDigests` for the manager `dockerfile`, which reads every Dockerfile, the
-devcontainer's too). Checked are the Dockerfiles git knows, each image a `FROM` or a
-`COPY --from=` names (review 0.19, OP-08).
+Renovate reads the tag to update both (`pinDigests` for the manager `dockerfile`, which reads
+every Dockerfile, the devcontainer's too). Checked are the Dockerfiles git knows, each image a
+`FROM` or a `COPY --from=` names.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-ci-release.md`.
 """
 
 import re

@@ -1,5 +1,5 @@
 # The migration from Paperless-ngx, once, with the image lekto-migration: together with the file
-# Lekto runs from, so that the client reaches it as http://lekto:8000. The plan, the state and
+# Lekto runs from; the client reaches it as http://lekto:8000. The plan, the state and
 # the reports stay in ./migration (https://docs.lekto.dev/migration/).
 #
 #   .env: LEKTO_MIGRATION_PAPERLESS_URL, LEKTO_MIGRATION_PAPERLESS_TOKEN, LEKTO_MIGRATION_LEKTO_TOKEN

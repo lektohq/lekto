@@ -4,8 +4,8 @@ name: Release
 # The images of a release, published on ghcr.io when the release is published: `lekto` (all
 # roles) and `lekto-migration` (the migration client). No layer cache is used: each image and
 # architecture builds on a runner of its own; `lekto` is first loaded and tested with
-# `deploy/test-image.sh` (the very artifact, with its version: the CI tested the image of the pull
-# request, not the merge), then pushed by digest from the same build. Then one manifest per image
+# `deploy/test-image.sh` (the very artifact, with its version), then pushed by digest from the
+# same build. Then one manifest per image
 # gets the tags (`.github/scripts/image_tags.py`: the version, `beta` or `stable`, `latest`).
 # `lekto-migration` is built only when something in `migration/` (its code, its locked
 # dependencies, its Dockerfile) changed since the previous published release; otherwise that
@@ -17,6 +17,7 @@ name: Release
 # starts the homelab's workflow `lekto-release.yml` (`workflow_dispatch`, repository in the secret
 # `HOMELAB_DISPATCH_REPO`); the homelab enters and deploys it.
 # Only in lektohq/lekto itself: a fork never tells the homelab anything.
+# Why it is built so: `.knowledge/architecture/lekto-reasons-ci-release.md`.
 
 # yamllint disable-line rule:truthy
 on:
@@ -32,10 +33,10 @@ on:
 permissions:
   contents: read
 
-# One release at a time: the channel tags must not race. GitHub keeps one run waiting per group,
-# and a newer one replaces it: a release published while one builds and another waits cancels the
-# waiting one, whose release then has no image. Build it by hand (`workflow_dispatch` with its
-# tag); as the older release, it takes no channel tag from a newer one (`image_tags.py`).
+# One release at a time. GitHub keeps one run waiting per group, and a newer one replaces it: a
+# release published while one builds and another waits cancels the waiting one, whose release then
+# has no image. Build it by hand (`workflow_dispatch` with its tag); as the older release, it takes
+# no channel tag from a newer one (`image_tags.py`).
 concurrency:
   group: release
   cancel-in-progress: false
@@ -71,8 +72,7 @@ jobs:
         id: revision
         run: echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: 🐍 Whether pylekto speaks this release's API
-        # A warning only: pylekto is released before Lekto (deploy/README.md), and a stop would leave the
-        # published release without images.
+        # A warning only; the release goes on.
         run: python3 .github/scripts/pylekto_api.py
       - name: 🏷️ Which tags the images get
         id: tags
@@ -189,8 +189,8 @@ jobs:
       - name: ⬆️ Upload the digest
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          # The image's name last, so that a pattern names one image: `digests-*-lekto` does not
-          # match `digests-amd64-lekto-migration`.
+          # The image's name last: `digests-*-lekto` names one image, not
+          # `digests-amd64-lekto-migration`.
           name: digests-${{ matrix.platform.arch }}-${{ matrix.image.name }}
           path: /tmp/digests/*
           if-no-files-found: error
@@ -261,8 +261,7 @@ jobs:
   homelab:
     name: 🏠 Homelab
     needs: [tags, publish]
-    # Only a published release of this repository, not of a fork, and only the newest (`latest`):
-    # a release of an older line or a release built again by hand would set the homelab back.
+    # Only a published release of this repository, not of a fork, and only the newest (`latest`).
     if: >-
       github.repository == 'lektohq/lekto'
       && github.event_name == 'release'
@@ -281,9 +280,7 @@ jobs:
           fi
       - name: 📣 Tell the homelab
         # A `workflow_dispatch` of the homelab's `lekto-release.yml` on `main`: its token needs only
-        # Actions (read and write) there, not Contents: write, which would let it push code. The
-        # homelab's workflow is active only once it is on its default branch; until then a failed
-        # call must not mark the release red.
+        # Actions (read and write) there. A failed call does not mark the release red.
         continue-on-error: true
         env:
           REPO: ${{ secrets.HOMELAB_DISPATCH_REPO }}

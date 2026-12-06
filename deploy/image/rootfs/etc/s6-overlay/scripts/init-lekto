@@ -1,5 +1,6 @@
 #!/command/with-contenv sh
 # Before anything else: the user, the folders of the volume and the configuration.
+# Why it is built so: `.knowledge/architecture/lekto-reasons-image.md`.
 set -eu
 
 fail() {
@@ -34,8 +35,7 @@ done <<RESOLVED
 $resolved
 RESOLVED
 
-# The folders of the volume are chowned: refuse relative paths, `..` and system folders, where a
-# typo in a setting would hand the image to PUID:PGID or leave the data outside a volume.
+# The folders of the volume are chowned: refuse relative paths, `..` and system folders.
 safe() { # safe VARIABLE FOLDER
   case "$2" in
     /) fail "$1: '$2' is the root folder" ;;
@@ -46,7 +46,7 @@ safe() { # safe VARIABLE FOLDER
     */../* | */./*) fail "$1: '$2' must not contain '.' or '..' components" ;;
   esac
   case "$(printf %s "$2" | cut -d/ -f2)" in
-    # `command` and `package`: s6-overlay's, run by PID 1 as root (OP-K02).
+    # `command` and `package`: s6-overlay's, run by PID 1 as root.
     bin | boot | command | dev | etc | lib | lib64 | opt | package | proc | root | run | sbin | sys | tmp | usr | var)
       fail "$1: '$2' is a system folder; use /data or a mounted volume"
       ;;
@@ -54,7 +54,7 @@ safe() { # safe VARIABLE FOLDER
 }
 
 # Make PUID:PGID the owner of the folder. Recursive only if the folder itself belongs to someone
-# else, so that a large object store is not walked at every start.
+# else.
 own() {
   mkdir -p "$1"
   if [ "$(stat -c '%u:%g' "$1")" != "$puid:$pgid" ]; then
@@ -67,7 +67,7 @@ if [ "$LEKTO_DB_TYPE" = sqlite ]; then
   database=$LEKTO_DB_SQLITE_PATH
   safe LEKTO_DB_SQLITE_PATH "$(dirname "$database")"
   own "$(dirname "$database")"
-  # A restored backup may have left the files with another owner.
+  # The database files, whoever owns them.
   for file in "$database" "$database-wal" "$database-shm"; do
     if [ -e "$file" ] && [ "$(stat -c '%u:%g' "$file")" != "$puid:$pgid" ]; then
       chown "$puid:$pgid" "$file" || fail "cannot change the owner of $file"

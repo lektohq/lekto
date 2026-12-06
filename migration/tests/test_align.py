@@ -115,8 +115,7 @@ def test_fields_change_by_value() -> None:
     }
     same = run(now={"fields": {"amount": {"amount": "84.2", "currency": "EUR"}}})
     assert not same.needed
-    # A field named `notes` is aligned as any other: once the notes field of migrations before
-    # the plan, left alone then (MI-11).
+    # A field named `notes` is aligned as any other.
     notes = run(want={"fields": {"amount": {"amount": "84.2", "currency": "EUR"}, "notes": "x"}})
     assert notes.changes == {"fields": {"notes": "x"}}
     dropped = run(want={"fields": {}})

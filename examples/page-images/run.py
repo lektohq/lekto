@@ -5,10 +5,9 @@ against the manifest.
     python run.py --url http://localhost:8020 --token lekto_... --label images-2
 
 The token is an admin's (scope read_write). Creates the contacts, document types and fields the
-manifest names, except the contacts only a logo names: the model is to read those from the
-picture, not to pick them from the list. Then uploads the chosen documents without metadata,
-waits until their processing ends and writes `results/<label>.json`: per document what the
-model answered, what the manifest expects, the hits, the images sent, the tokens and the time
+manifest names, except the contacts only a logo names. Then uploads the chosen documents without
+metadata, waits until their processing ends and writes `results/<label>.json`: per document what
+the model answered, what the manifest expects, the hits, the images sent, the tokens and the time
 of the model's nodes. `report.py` puts the labels side by side. One fresh instance per variant
 (README). `--again` checks the documents already there anew, after a change of the checks:
 nothing is uploaded, no model asked. Standard library only. Never point it at an instance with

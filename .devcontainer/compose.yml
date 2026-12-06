@@ -1,4 +1,5 @@
 # Devcontainer services. Credentials are fixed development values; never reuse them.
+# Why it is built so: `.knowledge/architecture/lekto-reasons-devcontainer.md`.
 name: lekto-dev
 
 x-garage-admin-token: &garage-admin-token dev-garage-admin-token
@@ -112,8 +113,7 @@ services:
       MEILI_ENV: development
       MEILI_MASTER_KEY: dev-meilisearch-master-key
       MEILI_NO_ANALYTICS: "true"
-      # Migrate the database in the volume on start when Renovate raises the version; without
-      # it a newer Meilisearch refuses to open the data of the older one.
+      # Migrate the database in the volume on start when Renovate raises the version.
       MEILI_UPGRADE_DB: "true"
     volumes:
       - meilisearch-data:/meili_data

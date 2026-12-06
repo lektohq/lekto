@@ -19,7 +19,7 @@ import re
 import sys
 from collections.abc import Iterable
 
-# Semver without build metadata: a `+` is not allowed in a Docker tag.
+# Semver without build metadata.
 _VERSION = re.compile(
     r"v?(?P<major>0|[1-9]\d*)\.(?P<minor>0|[1-9]\d*)\.(?P<patch>0|[1-9]\d*)"
     r"(?:-(?P<pre>[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
