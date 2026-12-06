@@ -48,9 +48,9 @@ describe('a field with the pages of its quote', () => {
 		const eight = [1, 2, 3, 4, 5, 6, 7, 8];
 		const { rerender } = render(FieldShell, { ...props, evidence: on(eight) });
 		expect(chips()).toHaveLength(6);
-		// Who speaks to the page says what they read: a chip's name begins with it (WA-09).
+		// Who speaks to the page says what they read: a chip's name begins with it.
 		const more = screen.getByRole('button', { name: m.source_more({ count: 2 }) });
-		// A target a finger hits, as the chips beside it (WY-K06).
+		// A target a finger hits, as the chips beside it.
 		expect(more.className.split(' ')).toEqual(
 			expect.arrayContaining(['relative', 'after:-inset-y-3'])
 		);

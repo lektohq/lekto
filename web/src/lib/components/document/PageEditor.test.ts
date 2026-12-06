@@ -165,7 +165,7 @@ describe('PageEditor', () => {
 		};
 		await choose(m.page_edit_select_all());
 		expect(screen.getByRole('region', { name: m.page_edit_chosen({ count: 3 }) })).toBeTruthy();
-		// The count is said as it changes, also by "Alle wählen" (WZ-K10).
+		// The count is said as it changes, also by "Alle wählen".
 		expect(within(bar()).getByRole('status').textContent).toBe(m.page_edit_chosen({ count: 3 }));
 		expect(tools()).toEqual(before);
 		await choose(m.bulk_select_none());

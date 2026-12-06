@@ -51,11 +51,11 @@ describe('FormDialog', () => {
 		await user.click(save);
 		await user.click(save);
 		expect(action).toHaveBeenCalledOnce();
-		// Held, but not disabled (WZ-01).
+		// Held, but not disabled.
 		expect(save.getAttribute('aria-disabled')).toBe('true');
 		expect((save as HTMLButtonElement).disabled).toBe(false);
 		expect(document.activeElement).toBe(save);
-		// Nothing closes it while the action runs: not "Abbrechen", not the X, not Escape (WB-03).
+		// Nothing closes it while the action runs: not "Abbrechen", not the X, not Escape.
 		await user.click(screen.getByRole('button', { name: m.cancel() }));
 		await user.click(screen.getByRole('button', { name: m.close() }));
 		await user.keyboard('{Escape}');

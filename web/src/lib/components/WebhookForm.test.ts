@@ -76,7 +76,7 @@ describe('WebhookForm', () => {
 		await userEvent.click(screen.getByRole('button', { name: m.webhook_header_add() }));
 		await userEvent.type(screen.getByLabelText(m.webhook_header_name()), 'Authorization');
 		const create = screen.getByRole('button', { name: m.create() });
-		// A new header needs a value: the button stays, sending marks the field (WZ-K09).
+		// A new header needs a value: the button stays, sending marks the field.
 		expect((create as HTMLButtonElement).disabled).toBe(false);
 		await userEvent.click(create);
 		expect(sent).toEqual([]);
@@ -125,7 +125,7 @@ describe('WebhookForm', () => {
 		render(WebhookForm, { webhook: stored, cancelHref: '/ui/webhooks/hook', ondone: () => {} });
 		const value = await screen.findByLabelText(m.webhook_header_value());
 		expect((value as HTMLInputElement).placeholder).toBe(m.webhook_header_kept());
-		// No password manager offers to make or keep a header's value (WC-K08).
+		// No password manager offers to make or keep a header's value.
 		expect(value.getAttribute('autocomplete')).toBe('off');
 		expect(value.hasAttribute('data-1p-ignore')).toBe(true);
 		expect(value.getAttribute('data-lpignore')).toBe('true');

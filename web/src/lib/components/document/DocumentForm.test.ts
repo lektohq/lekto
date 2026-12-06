@@ -205,7 +205,7 @@ afterEach(() => {
 describe('DocumentForm', () => {
 	it('groups the fields: basics, global ones and those of the type', () => {
 		render(DocumentForm, props());
-		// Below the page's h1 they are the next level, none skipped (WA-06).
+		// Below the page's h1 they are the next level, none skipped.
 		const level = 2;
 		expect(screen.getByRole('heading', { name: m.group_basics(), level })).toBeTruthy();
 		expect(screen.getByRole('heading', { name: m.group_global(), level })).toBeTruthy();

@@ -194,7 +194,7 @@ describe('Beam', () => {
 		await waitFor(() => expect(sheet.textContent).toContain('Stadtwerke · Rechnung'));
 		expect(sheet.textContent).toContain(m.beam_position({ current: 1, total: 2 }));
 		expect(await screen.findAllByRole('img', { name: /1|2/ })).toHaveLength(2);
-		// The Beam only shows: for the text it points a screen reader to the document view (WZ-08).
+		// The Beam only shows: for the text it points a screen reader to the document view.
 		const pages = within(sheet).getByRole('document');
 		const hint = document.getElementById(pages.getAttribute('aria-describedby') ?? '');
 		expect(hint?.textContent).toBe(m.pages_text_hint_beam());

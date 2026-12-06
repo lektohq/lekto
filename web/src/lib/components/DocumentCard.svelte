@@ -83,7 +83,7 @@
 			chosen && 'border-primary bg-panel'
 		)}
 	>
-		<!-- Named by its title, then contact, type and date, not by what stands first (WZ-K03). -->
+		<!-- Named by its title, then contact, type and date, not by what stands first. -->
 		<DocumentLink
 			{href}
 			labelledby="{uid}-title {uid}-contact {uid}-type {uid}-date"

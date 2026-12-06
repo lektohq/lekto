@@ -63,7 +63,7 @@
 	const pages = (count: number | null) =>
 		count === 1 ? m.page_edit_pages_one() : m.page_edit_pages({ count: formatNumber(count ?? 0) });
 
-	// The choice counts only while its row stands there: a search may have taken it away (WA-07).
+	// The choice counts only while its row stands there: a search may have taken it away.
 	const choice = $derived(
 		rows.find((item) => item.document.id === picked && item.reason === null) ?? null
 	);

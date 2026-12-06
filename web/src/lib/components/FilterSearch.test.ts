@@ -61,7 +61,7 @@ describe('FilterSearch', () => {
 			period: null
 		});
 		await user.type(field(), 'nord');
-		// Chosen: a check mark to see, a word to hear (no label on an svg without a role; WF-19).
+		// Chosen: a check mark to see, a word to hear (no label on an svg without a role).
 		const nord = screen.getByRole('option', { name: new RegExp(m.filter_search_chosen()) });
 		expect(nord.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
 		expect(nord.querySelector('svg[aria-label]')).toBeNull();
@@ -173,7 +173,7 @@ describe('FilterSearch', () => {
 		const user = userEvent.setup();
 		panel();
 		await user.type(field(), 'xyz');
-		// Said as it comes, outside the list of options (WF-19).
+		// Said as it comes, outside the list of options.
 		const none = screen.getByText(m.filter_search_none({ words: 'xyz' }));
 		expect(none.closest('[role="status"]')).not.toBeNull();
 		expect(none.closest('[role="listbox"]')).toBeNull();

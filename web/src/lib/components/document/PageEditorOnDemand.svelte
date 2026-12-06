@@ -3,7 +3,7 @@
 	import type { ComponentProps } from 'svelte';
 	import type PageEditorPart from './PageEditor.svelte';
 
-	// The page editor, loaded when it first opens (WP-K04). It stays once loaded, also while it
+	// The page editor, loaded when it first opens. It stays once loaded, also while it
 	// closes.
 	let { open = $bindable(false), ...rest }: ComponentProps<typeof PageEditorPart> = $props();
 

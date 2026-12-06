@@ -176,7 +176,7 @@ describe('the automation tab', () => {
 				m.automation_field_counts({ taken: '28', accepted: '2', corrected: '6', added: '4' })
 			)
 		).toBeTruthy();
-		// WY-02: one is named in the singular, never "1 Felder".
+		// One is named in the singular, never "1 Felder".
 		expect(screen.getByText(m.automation_hits_early_one())).toBeTruthy();
 		const group = screen.getByRole('button', { name: new RegExp(m.automation_custom_fields()) });
 		expect(group.getAttribute('aria-expanded')).toBe('true');

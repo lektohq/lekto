@@ -73,7 +73,7 @@
 
 	function toggle(id: string, on: boolean) {
 		// The topic chosen already tells nothing new: a click chose it before the change of its
-		// radio followed (WC-K13).
+		// radio followed.
 		if (single && on && selected.includes(id)) return;
 		onchange(single ? (on ? [id] : []) : toggled(selected, id, on));
 	}

@@ -264,7 +264,7 @@ describe('AppShell', () => {
 		expect(screen.queryByRole('button', { name: m.account_menu({ username: 'john' }) })).toBeNull();
 		await fireEvent.click(screen.getByRole('button', { name: m.nav_open() }));
 		const sheet = await screen.findByRole('dialog');
-		// Named as what it is, not by the logo's words (WZ-K05).
+		// Named as what it is, not by the logo's words.
 		expect(sheet.getAttribute('aria-labelledby')).toBeTruthy();
 		expect(screen.getByRole('dialog', { name: m.nav_main() })).toBe(sheet);
 		expect(within(sheet).getByText('john')).toBeTruthy();
@@ -282,7 +282,7 @@ describe('AppShell', () => {
 			'/ui/system',
 			'/api/v1/docs'
 		]);
-		// The rows below the navigation are a finger tall, as those above (WB-09).
+		// The rows below the navigation are a finger tall, as those above.
 		for (const row of [
 			within(sheet).getByRole('button', { name: SETTINGS.label() }),
 			within(sheet).getByRole('link', { name: new RegExp(m.api_docs()) }),

@@ -7,8 +7,8 @@ import PasswordDialog from './PasswordDialog.svelte';
 const PROPS = { title: 'Muster ID', description: 'Your password first.', submitLabel: 'Link' };
 
 // The password before a step that needs it (a second factor, single sign-on): it goes once the
-// dialog closes, whichever way (WR-08). The field is read as the closing dialog leaves it, not
-// only when it opens again (NB-03).
+// dialog closes, whichever way. The field is read as the closing dialog leaves it, not
+// only when it opens again.
 describe('PasswordDialog', () => {
 	it('hands the password to the step and forgets it once it closes', async () => {
 		const user = userEvent.setup();

@@ -215,7 +215,7 @@
 			<p class="p-6 text-sm text-muted-foreground">{loading ? m.loading() : m.text_none()}</p>
 		{:else}
 			{#each pages as page, index (index)}
-				<!-- No region of its own (WA-K06). -->
+				<!-- No region of its own. -->
 				<div data-page={index + 1} class="px-7 py-6">
 					{#if pages.length > 1}
 						<Eyebrow class="mb-3">{m.content_page({ page: index + 1 })}</Eyebrow>

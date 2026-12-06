@@ -67,7 +67,7 @@ describe('PageViewer', () => {
 	it('zooms with + and − but leaves the browser its shortcuts with Ctrl, ⌘ or Alt', async () => {
 		render(PageViewer, { sizes: [{ width: 600, height: 800 }], label: 'PDF', page });
 		const view = screen.getByRole('document');
-		// Named by the percent it shows, then by what it does (WC-08).
+		// Named by the percent it shows, then by what it does.
 		const button = () =>
 			screen.getByRole('button', {
 				name: new RegExp(`^\\d+ %, .*${m.pdf_zoom_reset().slice(1)}$`)
