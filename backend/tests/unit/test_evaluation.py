@@ -1,5 +1,5 @@
 """The evaluation set with its fixed answers, cold and trained: the checks must catch every
-wrong answer."""
+wrong answer (`.knowledge/architecture/lekto-reasons-tests.md`)."""
 
 import json
 import shutil
@@ -57,7 +57,7 @@ SET = Path(__file__).parents[2] / "evaluation"
 @pytest_asyncio.fixture(scope="module", loop_scope="module")
 async def fake_run(tmp_path_factory: pytest.TempPathFactory) -> tuple[Evaluation, str]:
     """One run of the set with its fixed answers, and its report: the tests that only read
-    them share it (TC-K08)."""
+    them share it."""
     report = tmp_path_factory.mktemp("evaluation") / "report.md"
     evaluation = await run_evaluation(
         Settings.model_construct(), cases=SET, fake=True, output=report
@@ -314,8 +314,7 @@ async def test_a_field_s_description_reaches_the_model() -> None:
 def test_the_fixed_answer_reads_the_keys_the_prompts_ask_for() -> None:
     """The fixed answers learn the field keys only from the rendered tasks: the chosen type's
     and those for every document in the proposal, every listed one for the fields node. A line
-    of the document that looks like a field is not one: the document is a message of its
-    own."""
+    of the document that looks like a field is not one."""
 
     def field(name: str, kind: FieldType = FieldType.TEXT, **more: Any) -> FieldDefinition:
         return FieldDefinition.create(name=name, data_type=kind, now=NOW, **more)
@@ -377,7 +376,7 @@ async def broken(*args: object, **kwargs: object) -> None:
 async def test_the_model_s_client_is_closed_however_the_run_ends(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Its connections are released, also after a failed run (CO-K11)."""
+    """Its connections are released, also after a failed run."""
     client = Closing()
     monkeypatch.setattr(evaluation_module, "openai_language_model", lambda settings: client)
     monkeypatch.setattr(evaluation_module, "evaluate", broken)

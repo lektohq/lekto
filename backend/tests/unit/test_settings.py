@@ -1,3 +1,6 @@
+"""The settings from the `LEKTO_` variables, and their page in the documentation
+(`.knowledge/architecture/lekto-reasons-tests.md`)."""
+
 import re
 from collections.abc import Iterable
 from datetime import timedelta
@@ -197,7 +200,7 @@ def test_an_unknown_template_locale_is_refused(monkeypatch: pytest.MonkeyPatch, 
 def test_a_template_locale_whose_language_has_no_name_is_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The prompts name the language of the template locale (BA-04)."""
+    """The prompts name the language of the template locale."""
     message = error_message(monkeypatch, {"LEKTO_TEMPLATE_LOCALE": "skr"})
     assert "LEKTO_TEMPLATE_LOCALE:" in message and "no English name" in message
 
@@ -419,7 +422,7 @@ def test_unknown_variables_are_listed(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_variables_of_the_migration_client_are_not_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The development instance shares its environment with `lekto-migration`."""
+    """The `LEKTO_MIGRATION_` variables of `lekto-migration` are not unknown to Lekto."""
     set_env(
         monkeypatch,
         {"LEKTO_MIGRATION_PAPERLESS_URL": "http://paperless:8000", "LEKTO_MIGRATION_TYPO": "x"},
@@ -617,9 +620,7 @@ def test_inconsistent_oidc_settings(
 
 
 def test_secure_cookies_need_the_trusted_proxies(monkeypatch: pytest.MonkeyPatch) -> None:
-    """M4-01: Lekto speaks plain HTTP; with `Secure` cookies (default) a TLS-terminating proxy
-    is in front of it. Without `LEKTO_FORWARDED_ALLOW_IPS` every request then carries the
-    proxy's address, and the per-source throttle would hit everyone at once."""
+    """With `Secure` cookies (default), `LEKTO_FORWARDED_ALLOW_IPS` is required."""
     monkeypatch.delenv("LEKTO_FORWARDED_ALLOW_IPS")
     message = error_message(monkeypatch, {})
     assert "LEKTO_FORWARDED_ALLOW_IPS is required with LEKTO_COOKIE_SECURE=true" in message
@@ -640,7 +641,7 @@ def test_request_bodies_are_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_the_development_key_is_refused_with_secure_cookies(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """M4-11: the devcontainer's key is public; production (secure cookies) must not use it."""
+    """The devcontainer's key is refused with secure cookies."""
     compose = Path(__file__).parents[3] / ".devcontainer" / "compose.yml"
     lines = [line.strip() for line in compose.read_text().splitlines()]
     assert f"LEKTO_SECRET_KEY: {DEVELOPMENT_SECRET_KEY}" in lines
@@ -708,8 +709,7 @@ def test_indexing_and_query_settings(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_a_prefix_writes_a_line_break_as_backslash_n(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Qwen3-Embedding wants its instruction and the query on lines of their own; an environment
-    file keeps the value on one line."""
+    """`\\n` in a prefix becomes a line break."""
     set_env(monkeypatch, {"LEKTO_EMBEDDING_QUERY_PREFIX": "Instruct: find the documents\\nQuery:"})
     assert load_settings().embedding_query_prefix == "Instruct: find the documents\nQuery:"
 
@@ -884,8 +884,7 @@ def test_the_values_column_names_what_a_setting_takes(name: str) -> None:
 @pytest.mark.parametrize("name", sorted(Settings.model_fields))
 def test_the_default_column_names_the_default(name: str) -> None:
     """The column Default in docs/reference/configuration.md: its first value, read as the
-    variable would be, is the setting's default; a dash or *required* where there is none
-    (TC-02)."""
+    variable would be, is the setting's default; a dash or *required* where there is none."""
     variable = ENV_PREFIX + name.upper()
     cell = _documented()[variable][1]
     field = Settings.model_fields[name]
@@ -958,7 +957,7 @@ def test_the_shortcut_link_is_https_and_has_no_default(monkeypatch: pytest.Monke
 
 def test_the_private_targets_are_the_domain_s() -> None:
     """The setting lists the values of `PrivateTargets` once more, as a Literal: both alike, and
-    the same default (CO-K05)."""
+    the same default."""
     field = Settings.model_fields["webhook_private_targets"]
     assert set(get_args(field.annotation)) == {target.value for target in PrivateTargets}
     assert field.default == PrivateTargets.ADMINS

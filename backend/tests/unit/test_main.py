@@ -1,3 +1,6 @@
+"""The command `lekto`: its commands, and how the API and the worker start and stop
+(`.knowledge/architecture/lekto-reasons-tests.md`)."""
+
 import asyncio
 import json
 import os
@@ -89,8 +92,8 @@ def test_a_search_index_without_a_key_is_reported(
 def test_check_gives_the_image_the_settings_as_lekto_reads_them(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """The image's scripts go by these lines, not by the environment as it is: with
-    `LEKTO_ROLE="api "` they started no service, and the health check said healthy (OP-04)."""
+    """The image's scripts go by these lines, not by the environment as it is
+    (`LEKTO_ROLE="api "`)."""
     monkeypatch.setenv("LEKTO_ROLE", " API ")
     monkeypatch.setenv("LEKTO_DB_TYPE", "SQLite ")
     monkeypatch.setenv("LEKTO_DB_SQLITE_PATH", " /data/lekto.db ")
@@ -339,7 +342,7 @@ def test_a_service_only_runs_in_its_role(
 
 AS_ROOT = {"PUID": "0"} if os.geteuid() == 0 else {}
 """pytest as root (a container, `sudo`): the processes it starts run as root, which is meant
-then (TC-05). Read on import, before `clean_environment` sets another uid."""
+then. Read on import, before `clean_environment` sets another uid."""
 
 
 def test_the_worker_stops_cleanly_on_sigterm(tmp_path: Path) -> None:
@@ -458,7 +461,7 @@ def test_check_schema_rejects_a_database_of_a_newer_version(
     capsys.readouterr()
 
     started = time.monotonic()
-    assert main(["check-schema", "--wait", "30"]) == 1  # no waiting: it will not get better
+    assert main(["check-schema", "--wait", "30"]) == 1  # no waiting
 
     assert time.monotonic() - started < 10
     assert any("newer version" in event for event in _events(capsys))
@@ -473,8 +476,7 @@ def test_check_schema_only_reads_a_sqlite_file(
     assert main(["check-schema"]) == 1
     assert not missing.parent.exists()
 
-    # A fresh file the migration just created is not switched to WAL by the check: that switch
-    # is a write, and racing the migration's own switch failed it ("database is locked").
+    # A fresh file the migration just created is not switched to WAL by the check.
     fresh = tmp_path / "fresh.db"
     fresh.touch()
     monkeypatch.setenv("LEKTO_DB_SQLITE_PATH", str(fresh))

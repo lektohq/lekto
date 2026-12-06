@@ -1,5 +1,5 @@
 """Every service runs the kinds of jobs it names (`job_kinds`, by which the worker wakes it),
-and no other: a kind in one of two lists alone would never run or never wake it (SA-09)."""
+and no other (`.knowledge/architecture/lekto-reasons-tests.md`)."""
 
 from collections.abc import Sequence
 from dataclasses import fields

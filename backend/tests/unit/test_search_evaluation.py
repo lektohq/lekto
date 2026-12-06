@@ -1,4 +1,5 @@
-"""The search evaluation: queries on the evaluation set, run with fake embeddings."""
+"""The search evaluation: queries on the evaluation set, run with fake embeddings
+(`.knowledge/architecture/lekto-reasons-tests.md`)."""
 
 import json
 import shutil
@@ -93,8 +94,7 @@ def test_the_queries_of_the_example_documents_name_documents_of_the_manifest() -
 
 
 def test_a_query_on_a_contact_s_name_expects_every_document_of_the_contact() -> None:
-    # A new example document of a contact belongs to the query on its name, or a right hit
-    # counts as a wrong one.
+    # A new example document of a contact belongs to the query on its name.
     manifest = json.loads((EXAMPLES / "manifest.json").read_text(encoding="utf-8"))
     queries = json.loads((EXAMPLES / "search" / "queries.json").read_text(encoding="utf-8"))
     missing: dict[str, list[str]] = {}
@@ -275,7 +275,7 @@ async def broken(*args: object, **kwargs: object) -> None:
 async def test_the_embedding_clients_are_closed_however_the_run_ends(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """One client per model, each released, also after a failed run (CO-K11)."""
+    """One client per model, each released, also after a failed run."""
     clients: list[Closing] = []
 
     def embeddings(settings: Settings) -> Closing:

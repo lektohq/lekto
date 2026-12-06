@@ -1,7 +1,8 @@
 """The documentation in `docs/` against what it names: bold text is a label of the web UI, every
 link to a page finds one, every redirect leads to one, every command of `lekto`, every event of
 the webhooks, every step of the processing and every action of the rules has its row
-(`.knowledge/process/one-home-per-knowledge.md`)."""
+(`.knowledge/process/one-home-per-knowledge.md`,
+`.knowledge/architecture/lekto-reasons-tests.md`)."""
 
 import json
 import re
@@ -55,7 +56,7 @@ def _labels() -> set[str]:
 
 def _patterns(labels: set[str]) -> list[re.Pattern[str]]:
     """The labels with a value, each as a pattern; one with little text of its own besides the
-    value (`{name}?`) would stand for anything and is left out."""
+    value (`{name}?`) is left out."""
     patterns = []
     for label in labels:
         parts = PLACEHOLDER.split(label)

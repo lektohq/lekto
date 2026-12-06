@@ -1,4 +1,4 @@
-"""The core hands out links without knowing the prefixes (review 0.12.2, C-05): no literal of
+"""The core hands out links without knowing the prefixes: no literal of
 the API's or the web UI's prefix stands in it, and every page of the web UI it links to exists."""
 
 import re

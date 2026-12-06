@@ -20,7 +20,7 @@ def test_the_three_parts_carry_the_development_version() -> None:
     web = json.loads((ROOT / "web/package.json").read_text(encoding="utf-8"))
     assert backend["project"]["version"] == DEVELOPMENT
     assert migration["project"]["version"] == DEVELOPMENT
-    # The same version in the form of Semver, which npm requires.
+    # The same version in the form of Semver, for npm.
     assert web["version"] == "0.0.0-dev.0"
 
 

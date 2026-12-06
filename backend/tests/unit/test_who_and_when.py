@@ -1,5 +1,6 @@
 """The repository tells what the code does; who decided, when and in which issue stand in the
-vault (`.knowledge/process/one-home-per-knowledge.md`)."""
+vault (`.knowledge/process/one-home-per-knowledge.md`,
+`.knowledge/architecture/lekto-reasons-tests.md`)."""
 
 import codecs
 import re
@@ -9,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 # The published documents of earlier API versions stay as they were released.
 HISTORY = ("web/api-history/",)
-# The maintainer's first name, encoded so that this file passes its own check.
+# The maintainer's first name, encoded with rot13.
 MAINTAINER = codecs.decode("Gbov", "rot13")
 WHO_OR_WHEN = re.compile(rf"\b{MAINTAINER}s?\b|\b[Ii]ssue #\d+")
 
