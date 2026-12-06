@@ -2,6 +2,8 @@
  * Templates (Liquid) as the editor and the rule view show them: the parts to colour, where a
  * completion fits, and inserting a value or a filter where it belongs. Plain functions over the
  * text, shared by the editor (CodeMirror) and the static view; the server checks the template.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-rules.md`.
  */
 
 export type TokenKind =
@@ -262,8 +264,7 @@ export function completionSpot(text: string, cursor: number): Spot | null {
 	if (open < 0) return null;
 	const value = text.startsWith('{{', open);
 	const inner = text.slice(open + 2, cursor);
-	// The word before the cursor, walked back to (a regex at the end of a long run of words
-	// takes time that grows with its square).
+	// The word before the cursor, walked back to.
 	let start = inner.length;
 	while (start > 0 && /\w/.test(inner[start - 1])) start--;
 	const word = inner.slice(start);

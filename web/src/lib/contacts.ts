@@ -1,6 +1,8 @@
-/** How a contact shows without a logo: its initials. */
+/** How a contact shows without a logo: its initials.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-masterdata.md`. */
 
-// Legal forms say nothing about whom one deals with.
+// Legal forms, left out of the initials.
 const LEGAL_FORMS = new Set([
 	'ag',
 	'co',

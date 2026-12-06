@@ -1,7 +1,8 @@
 /**
- * The names of Lucide icons that Lucide renamed after lucide 1.52, with the name each has now: a
- * contact or document type may still carry the old one, which Lucide keeps only as an alias of
- * the new. The picker offers the new names; loading takes either.
+ * The names of Lucide icons that Lucide renamed after lucide 1.52, with the name each has now.
+ * The picker offers the new names; loading takes either.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-masterdata.md`.
  */
 export const RENAMED: Readonly<Record<string, string>> = {
 	'archive-restore': 'archive-arrow-up',

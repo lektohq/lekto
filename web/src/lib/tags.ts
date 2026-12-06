@@ -2,6 +2,8 @@
  * Tags as trees, as the API lists them (`GET /tags`: each after its parent, siblings by name,
  * with its path): the tags of a scope, their paths, the tree of a master data tab, and what a
  * search matches. Documents show the leaf; the path says where it stands.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-masterdata.md`.
  */
 import { matchesAllWords } from '#lib/picking.ts';
 import type { Tag, TagScope } from '#lib/masterdata.svelte.ts';
@@ -59,8 +61,7 @@ export function childrenOf<T extends TagLike>(tags: readonly T[]): Map<string | 
 }
 
 /** The rows of a tree view: each tag with its depth, below a collapsed tag nothing. Tags no
- * top-level tag leads to (a cycle in stored data) come last, as if at the top, so that they stay
- * visible and can be fixed. */
+ * top-level tag leads to (a cycle in stored data) come last, as if at the top. */
 export function visibleRows<T extends TagLike>(
 	tags: readonly T[],
 	collapsed: ReadonlySet<string>
@@ -95,7 +96,7 @@ export function visibleRows<T extends TagLike>(
 }
 
 /** `ids` without the tags above others among them: a child and its parent set together leave
- * the child, as the API keeps them. */
+ * the child. */
 export function normalise(tags: readonly TagLike[], ids: readonly string[]): string[] {
 	const higher = above(tags, ids);
 	return ids.filter((id, index) => !higher.has(id) && ids.indexOf(id) === index);

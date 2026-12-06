@@ -1,7 +1,8 @@
 /**
- * Saving a rule switched off (decision E2): the person sees what it would do on the documents
- * there are before switching it on. A new rule is created switched off, a changed one saved
- * switched off, each in one request (`enabled: false`): it never runs in between.
+ * Saving a rule switched off: a new rule is created switched off, a changed one saved switched
+ * off, each in one request (`enabled: false`).
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-rules.md`.
  */
 import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';

@@ -1,5 +1,7 @@
 /** Logos of contacts: whether the server fetches them (from `GET /pipeline`), and uploading,
- * removing and fetching one. */
+ * removing and fetching one.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-masterdata.md`. */
 import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';
 import type { Contact } from '#lib/masterdata.svelte.ts';
@@ -27,7 +29,7 @@ export async function uploadLogo(id: string, file: File): Promise<Contact> {
 	return unwrap(
 		api.PUT('/api/v1/contacts/{id}/logo', {
 			params: { path: { id } },
-			// The generated type wants a string for the file; the form carries the binary.
+			// A placeholder for the generated type; the form carries the file.
 			body: { file: '' },
 			bodySerializer: () => form
 		})
