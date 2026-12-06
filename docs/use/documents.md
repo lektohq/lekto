@@ -157,11 +157,11 @@ mail cannot be merged.
 ## The stream
 
 **Stream** lays the documents out along their relations. A series, such as the monthly
-statements of an account, runs on a line of its own, with the document it refers to at its
+statements of an account, runs on a track of its own, with the document it refers to at its
 start and the one expected next at its end; documents that refer to the series branch off it,
 and documents that refer only to each other form a chain. The rest stands under **Single**.
 
 On a wide screen the months run from left to right, opened at the newest end; on a phone each
-line runs from top to bottom, newest first. The stream shows the newest 500 documents of the
-filters at most, and folds lines beyond 24 away (**… more lanes**). A search with words shows a
+track runs from top to bottom, newest first. The stream shows the newest 500 documents of the
+filters at most, and folds tracks beyond 24 away (**… more tracks**). A search with words shows a
 list.

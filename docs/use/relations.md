@@ -66,7 +66,7 @@ number where they show one, whose document dates follow a steady interval: **wee
   of the interval makes no series.
 - Two documents of one day, or of one period, count once: a correction and its original.
 
-A series runs on a line of its own in the stream, from the document it refers to, such as the
+A series runs on a track of its own in the stream, from the document it refers to, such as the
 contract, to the one expected next ([The stream](documents.md#the-stream)).
 
 ## Expected
