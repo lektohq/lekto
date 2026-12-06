@@ -1,5 +1,5 @@
 """A subscription to the signals of one process's wakeup (`ports.wakeup.Signal`): what the
-memory's and the SQL database's wakeups share (PM-12)."""
+memory's and the SQL database's wakeups share."""
 
 import asyncio
 import contextlib

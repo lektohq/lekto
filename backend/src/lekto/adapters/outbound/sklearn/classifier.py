@@ -2,10 +2,11 @@
 contact, one for the document type, one for the topic and one per tag.
 
 scikit-learn only fits. The model is the fitted numbers in an npz archive (vocabulary, inverse
-document frequencies, coefficients, classes), read with `allow_pickle=False`: a model cannot
-run code, and it outlives an update of scikit-learn. Predicting is a few lines of numpy
-(`_Model`), checked against scikit-learn's own in the tests. A model trained before topics has
-no topic arrays: it knows no topic; one trained before spaces knows no space.
+document frequencies, coefficients, classes), read with `allow_pickle=False`. Predicting is a few
+lines of numpy (`_Model`), checked against scikit-learn's own in the tests. A model trained
+before topics has no topic arrays: it knows no topic; one trained before spaces knows no space.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-services.md`.
 """
 
 import asyncio
@@ -33,10 +34,10 @@ from lekto.core.ports.classifier import Classifier, Prediction, TrainedModel, Tr
 
 FORMAT = "lekto-tfidf-logreg/1"
 MAX_TERMS = 20_000
-# A word in more than half of the documents (the owner's name and address) tells nothing; one
-# in a single document is a typo or a number. Small corpora keep every word.
+# Words in fewer than `MIN_DF` documents or in more than `MAX_DF` of them are left out; fewer
+# than `SMALL` documents keep every word.
 MIN_DF, MAX_DF, SMALL = 2, 0.5, 20
-C = 4.0  # inverse regularisation: TF-IDF features are many and sparse
+C = 4.0  # inverse regularisation
 _TOKEN = re.compile(r"(?:[^\W_]|(?<=[^\W_])[-.](?=[^\W_]))*[^\W\d_](?:[^\W_]|[-.](?=[^\W_]))*")
 _CACHED = 2  # decoded models kept per process
 
@@ -129,7 +130,7 @@ def fit(examples: list[TrainingExample]) -> tuple[bytes, JsonObject]:
 
 def fitted(examples: list[TrainingExample]) -> Fitted:
     """What scikit-learn fits to the examples: `fit` writes it down, the tests compare its
-    predictions with the model's (AD-12)."""
+    predictions with the model's."""
     texts = [example.text for example in examples]
     if not any(analyze(text) for text in texts):
         raise ClassifierError("no example has any text")
@@ -174,8 +175,7 @@ def _single(matrix: Any, labels: Sequence[UUID | str | None]) -> LogisticRegress
 
 def _tags(matrix: Any, examples: list[TrainingExample]) -> dict[TagId, LogisticRegression]:
     """A regression per tag that at least two documents carry and two do not, over the
-    examples a person confirmed the metadata of (an unconfirmed document lacking a tag says
-    nothing about it)."""
+    examples a person confirmed the metadata of."""
     rows = [index for index, example in enumerate(examples) if example.labelled]
     labelled = [examples[index] for index in rows]
     counts = Counter(tag for example in labelled for tag in example.tags)
