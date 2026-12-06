@@ -4,11 +4,12 @@
 // pixels, a larger invisible hit area counts) and at least 24 pixels wider, no page logs an
 // error, and none falls to the error page. Every area, with something in it: the spec creates
 // what the pages show (a contact, a type with a title pattern, a tag, a rule, a webhook, a
-// paused mailbox, a document) and deletes it again, so that it measures the same on an empty
-// instance and on a used one. And every frame a page opens, one of each: the navigation sheet
-// and the filter sheet of the phone, a dialog, a form dialog, an editor, a question, a menu.
-// Signs in as the admin of the environment, as `areas.spec.ts` does. CI runs it
+// paused mailbox, a document) and deletes it again. And every frame a page opens, one of each:
+// the navigation sheet and the filter sheet of the phone, a dialog, a form dialog, an editor, a
+// question, a menu. Signs in as the admin of the environment, as `areas.spec.ts` does. CI runs it
 // (`.github/workflows/ci.yml`, job `e2e`).
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { watch } from './watch.ts';
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
@@ -81,8 +82,7 @@ function madePaths(): string[] {
 	];
 }
 
-// The narrowest: 320 px is what a page must reflow to without scrolling sideways (WCAG 1.4.10),
-// a small phone or a larger one zoomed in.
+// The narrowest: 320 px, what a page must reflow to without scrolling sideways.
 const WIDTHS = [
 	{ name: 'narrow', width: 320, height: 640, target: 44, phone: true },
 	{ name: 'phone', width: 390, height: 844, target: 44, phone: true },
@@ -231,7 +231,6 @@ const frameOf = (page: Page) =>
 	page.locator('[role="dialog"], [role="alertdialog"], [role="menu"]').last();
 
 test.beforeAll(async ({ playwright, baseURL }) => {
-	// Without OCR programs the document turns red only after the node's retries.
 	test.setTimeout(240_000);
 	api = await playwright.request.newContext({ baseURL });
 	const login = await api.post('/api/v1/auth/login', {
@@ -327,7 +326,7 @@ for (const size of WIDTHS) {
 		for (const path of [...PATHS, ...madePaths()]) {
 			await page.goto(path);
 			await page.waitForLoadState('networkidle');
-			// The error page holds the layout rules too: measured in place of the page, it passed.
+			// A page that fell to the error page is a finding.
 			const fallen = await page.getByTestId(ERROR_PAGE).count();
 			if (fallen > 0) findings.push(`${path}: the error page`);
 			const { overflow, small } = await measure(page.locator('html'), size.target);

@@ -1,10 +1,10 @@
 // What the libraries say on a German page, read where a screen reader reads it: the names and
-// values in the browser, not the source. The guards over the code see `m.date_previous_month()`
-// passed to the calendar's button; the library laid "Previous" over it all the same (WY-03),
-// and named the toaster's parts itself (WE-12). So this spec opens what the libraries draw, a
-// date field with its calendar and a toast, and looks for the defaults known to be theirs. Signs
-// in as the admin of the environment, as `layout.spec.ts` does; CI runs it
-// (`.github/workflows/ci.yml`, job `e2e`).
+// values in the browser, not the source. This spec opens what the libraries draw, a date field
+// with its calendar and a toast, and looks for the defaults known to be theirs. Signs in as the
+// admin of the environment, as `layout.spec.ts` does; CI runs it (`.github/workflows/ci.yml`, job
+// `e2e`).
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { expect, test, type Page } from '@playwright/test';
 
 const ADMIN = process.env.LEKTO_ADMIN_USERNAME ?? 'admin';
@@ -12,8 +12,8 @@ const ADMIN_PASSWORD = process.env.LEKTO_ADMIN_PASSWORD ?? '';
 
 test.use({ locale: 'de-DE' });
 
-/** What bits-ui and svelte-sonner call their parts unless told otherwise. One that is left on
- * purpose, with no option of the library, is not listed: the calendar's "Selected Date: …". */
+/** What bits-ui and svelte-sonner call their parts unless told otherwise; not listed: the
+ * calendar's "Selected Date: …", which stays as the library says it. */
 const DEFAULTS = [
 	/^Close toast$/,
 	/^Notifications\b/,

@@ -1,6 +1,7 @@
 // What a page shows in the console while a spec drives it: an error is a finding, unless it is
-// an answer the test instance gives on purpose, known by its address (WT2-10). Before, any
-// 4xx or 5xx passed: a page whose request failed counted as working.
+// an answer the test instance gives on purpose, known by its address.
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import type { Page } from '@playwright/test';
 
 /** A request that fails on purpose: its address, and why. */
@@ -23,8 +24,8 @@ export function watch(page: Page, also: Expected[] = []): string[] {
 		const failed = /status of [45]\d\d/.test(message.text());
 		if (failed && [...EXPECTED, ...also].some((known) => known.url.test(url))) return;
 		const at = problems.push(failed ? `${message.text()}: ${url}` : message.text()) - 1;
-		// Firefox gives an error the app logs (`hooks.client.ts`) as "JSHandle@object": its
-		// message and stack replace that, read from the page while it still holds it.
+		// An error logged as "JSHandle@object" is replaced by its message and stack, read from the
+		// page while it still holds it.
 		const [first] = message.args();
 		if (first && /JSHandle@/.test(message.text())) {
 			void first

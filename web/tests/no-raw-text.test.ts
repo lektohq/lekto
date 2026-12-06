@@ -1,4 +1,6 @@
 // Every text a user reads comes from `messages/`: no words written straight into markup.
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { parse } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
 
@@ -8,11 +10,11 @@ const sources = import.meta.glob<string>('/src/**/*.svelte', {
 	eager: true
 });
 
-// The wordmark is a name, not a text.
+// The wordmark.
 const ALLOWED_FILES = new Set(['/src/lib/components/Logo.svelte']);
 // Attributes whose value a user reads or hears.
 const READ_ATTRIBUTES = new Set(['alt', 'title', 'placeholder', 'aria-label', 'aria-description']);
-// Props of components that end up as such a text (WT2-K08).
+// Props of components that end up as such a text.
 const READ_PROPS = new Set([...READ_ATTRIBUTES, 'label', 'description', 'hint']);
 
 /** Text with letters, not only separators and numbers such as " · " or "42". */

@@ -1,28 +1,20 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { configure } from '@testing-library/svelte';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { takeUnrouted } from '#lib/testing/api.ts';
 
-// How long `waitFor` and `find*` wait for what a test expects: a busy runner (a CI shard, a full
-// run beside the dev instance) takes longer than the default second for a dialog to close or a
-// reload after a burst of events (300 ms) to land. A test that passes does not wait longer; the
-// deadline counts only for one that would fail. Not per test.
+// How long `waitFor` and `find*` wait for what a test expects, the same for every test.
 configure({ asyncUtilTimeout: 10_000 });
 
-// A dialog or menu of bits-ui sets `pointer-events: none` on the body while it is open and takes it
-// back a moment after it closes. Since jsdom 31 every element inherits it, so a test that ends
-// within that moment, or leaves a dialog open, would leave the next one unable to click anything.
-// No test switches the check of the pointer off for that (`pointerEventsCheck`): it is what finds
-// a dialog that does not give the pointer back.
+// Gives the pointer back after each test: a dialog or menu of bits-ui sets `pointer-events: none`
+// on the body while it is open. No test switches the check of the pointer off
+// (`pointerEventsCheck`).
 afterEach(() => {
 	document.body.style.pointerEvents = '';
 });
 
-// Frames on the real clock of the start. jsdom runs its frames in one loop it starts with the
-// first frame asked for: started while a test faked the clock (`fakeTime` in
-// `lib/testing/time.ts`), the loop never runs again once `vi.useRealTimers()` gave the clock
-// back, and no frame came for any later test. Since 2.20 bits-ui waits for a frame before it
-// removes a closed dialog, menu or list, so those stayed on the page. A test that fakes the
-// clock still gets fake frames; each test starts with these.
+// Frames on the real clock of the start, for each test that does not fake the clock; a test that
+// fakes it (`fakeTime` in `lib/testing/time.ts`) gets fake frames.
 const realTimeout = setTimeout;
 const realClearTimeout = clearTimeout;
 const frame = (callback: FrameRequestCallback): number =>
@@ -37,8 +29,7 @@ beforeEach(() => {
 });
 
 // A fake API answers only what a test routes (`lib/testing/api.ts`): a request it has no route
-// for is a wrong path or method, or one the test did not expect, and fails the test (WT1-05).
-// Checked once the test finished, after every `afterEach`: a throw there skipped the cleanup.
+// for fails the test, checked once the test finished, after every `afterEach`.
 beforeEach(({ onTestFinished }) => {
 	takeUnrouted();
 	onTestFinished(() => {
@@ -48,9 +39,8 @@ beforeEach(({ onTestFinished }) => {
 	});
 });
 
-// A component that binds to a plain object, not to `$state`, shows none of the object's changes:
-// Svelte warns `binding_property_non_reactive`. A test that hands one over (a rule's model
-// without `$state`) tests a view that cannot follow; it fails (WT2-07).
+// A test fails when Svelte warns `binding_property_non_reactive`: a component bound to a plain
+// object, not to `$state` (a rule's model without `$state`).
 const unreactive: string[] = [];
 const warn = console.warn;
 console.warn = (...args: unknown[]) => {
@@ -89,7 +79,7 @@ if (!window.ResizeObserver) {
 	};
 }
 
-// The list of a `Select` (bits-ui) captures the pointer while it opens.
+// Pointer capture, which the list of a `Select` (bits-ui) uses while it opens.
 if (!Element.prototype.hasPointerCapture) {
 	Element.prototype.hasPointerCapture = () => false;
 	Element.prototype.setPointerCapture = () => {};
@@ -100,19 +90,18 @@ if (!Element.prototype.scrollIntoView) {
 	Element.prototype.scrollIntoView = () => {};
 }
 
-// A range of text has a place as an element has (`CutText` measures its text by one): in
-// jsdom, which lays nothing out, the same empty one.
+// The place of a range of text (`CutText` measures its text by one): always an empty one.
 if (!Range.prototype.getBoundingClientRect) {
 	Range.prototype.getBoundingClientRect = () => new DOMRect();
 }
 
-// CodeMirror reads the selection in a shadow root through it where `getSelection` is missing.
+// `execCommand`, which CodeMirror calls for the selection in a shadow root.
 if (!document.execCommand) {
 	document.execCommand = () => false;
 }
 
-// CodeMirror needs a browser's layout; component tests edit templates in a plain text area.
+// Component tests edit templates in a plain text area.
 vi.mock('#lib/templates/codemirror.ts', () => import('#lib/testing/fake-template-editor.ts'));
 
-// The date picker (bits-ui) needs a browser's layout; component tests type a plain date input.
+// Component tests type a plain date input in place of the date picker.
 vi.mock('#lib/components/DateInput.svelte', () => import('#lib/testing/FakeDateInput.svelte'));

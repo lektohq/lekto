@@ -2,6 +2,8 @@
 // a capital D, never with "Sie" and never with a lowercase "du", a form is saved with
 // "Speichern", not "Sichern", and a value that tells who is a "Kennung", not a "Nummer"
 // ("Fakt, Kennung, Nummer").
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { describe, expect, it } from 'vitest';
 import de from '../messages/de.json';
 
@@ -10,7 +12,7 @@ const catalogue: Record<string, string> = de;
 const FORMAL = /\b(Sie|Ihr|Ihre|Ihren|Ihrem|Ihrer|Ihres|Ihnen)\b/;
 const LOWERCASE_INFORMAL =
 	/\b(du|dich|dir|dein|deine|deinen|deinem|deiner|deines|deins|euch|euer|eure|euren|eurem|eurer)\b/;
-// The button word; "sichern" in a sentence ("Jetzt sichern": keep it safe) is another verb.
+// The button word, not "sichern" in a sentence ("Jetzt sichern").
 const SICHERN = /\bSichern\b/;
 // Create is "Anlegen" (DESIGN.md, "Words"); "erstellen" only where nothing is created by a button.
 const ERSTELLEN = /\b[Ee]rstellen\b/;
@@ -87,8 +89,7 @@ describe('German texts', () => {
 	});
 
 	it('names the choice of what a condition looks at unlike any of its options (WD-15)', () => {
-		// "Bezug" is the relation (DESIGN.md, glossary), one of the options: a screen reader
-		// said "Bezug, Bezug". The choice is "Worauf".
+		// "Bezug" is the relation (DESIGN.md, glossary), one of the options; the choice is "Worauf".
 		const options = keys().filter((key) => key.startsWith('rule_field_'));
 		expect(options.length).toBeGreaterThan(5);
 		expect(options.map((key) => catalogue[key])).not.toContain(catalogue.rule_condition_subject);

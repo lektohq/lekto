@@ -1,6 +1,8 @@
 // The installed app (web/DESIGN.md, "App"): what the service worker keeps (only the app's own
 // files, never an answer of the API), the manifest, its icons, and the colour of the bars from
 // the tokens.
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { describe, expect, it } from 'vitest';
 import css from '../src/app.css?raw';
 import html from '../src/app.html?raw';
@@ -146,8 +148,8 @@ function pngSize(dataUrl: string): [number, number] {
 }
 
 describe('a page while Lekto restarts behind a proxy', () => {
-	// WM-01: the proxy's error page has no way back in the installed app; the worker serves the
-	// app's own page instead, as it does without a connection.
+	// The worker serves the app's own page in place of a proxy's error page, as it does without a
+	// connection.
 	it('takes the answers of a proxy for a server that is not there', () => {
 		expect([502, 503, 504].map((status) => unreachable(status))).toEqual([true, true, true]);
 	});
@@ -159,7 +161,6 @@ describe('a page while Lekto restarts behind a proxy', () => {
 	});
 
 	it("takes any other 5xx that is no JSON for the proxy, Lekto's own for Lekto's", () => {
-		// Traefik answers a plain "Internal Server Error" while its service is empty.
 		expect(unreachable(500, 'text/plain; charset=utf-8')).toBe(true);
 		expect(unreachable(500, null)).toBe(true);
 		expect(unreachable(500, 'application/problem+json')).toBe(false);
@@ -181,7 +182,6 @@ describe('the manifest', () => {
 	it('starts the app below the base and keeps the sign-in by a provider in it', () => {
 		expect(manifest.id).toBe(`${BASE}/`);
 		expect(manifest.start_url).toBe(`${BASE}/`);
-		// The answer of OpenID Connect comes back below /api: it stays in the app.
 		expect(manifest.scope).toBe('/');
 		expect(manifest.display).toBe('standalone');
 	});
@@ -243,7 +243,6 @@ describe('the start without browser storage', () => {
 		}
 	};
 
-	// mode-watcher and Paraglide read it unguarded: without one, the page stayed white (WK-01).
 	it.each([
 		['blocked site data', BLOCKED],
 		['no DOM storage', { value: null }]
@@ -281,7 +280,7 @@ describe('the safe areas of the installed app', () => {
 
 	// A surface that covers the whole phone screen or stands at its bottom edge keeps the insets
 	// free: full-screen editors, bars stuck to the bottom, sheets from below, fixed buttons, and
-	// a sheet from the right, which is the whole screen on a phone (the Beam, the template editor).
+	// a sheet from the right (the Beam, the template editor).
 	const EDGE =
 		/\bh-dvh max-h-dvh\b|\bsticky bottom-0\b|\bfixed\b[^'"]*\bbottom-|data-\[side=bottom\]:inset-x-0|data-\[side=right\]:w-full/;
 
@@ -315,8 +314,6 @@ describe('the safe areas beside the notch, a phone held sideways (WM-07)', () =>
 	});
 
 	it('gives a sheet its own padding at a side only by the side, which else loses to the sheet’s', () => {
-		// `pr-4` on a sheet from the right would lose to `data-[side=right]:pr-[env(…)]`: no
-		// padding at all on a phone held upright.
 		const plain =
 			/<Sheet\.Content\b[^>]*\bside="right"[^>]*class="[^"]*(?<![\w\]:-])p[rx]?-(?:\d|\[)/;
 		expect(
@@ -376,7 +373,7 @@ describe('the number on the app’s icon (WM-05)', () => {
 
 describe('a tap on a notification (WM-04)', () => {
 	it('asks the open app to go there before any address is loaded', () => {
-		// `navigate()` starts the app anew: only for a window that did not answer.
+		// `navigate()` only for a window that did not answer.
 		const asks = workerSource.indexOf('await askToOpen(app, url)');
 		const loads = workerSource.indexOf('app.navigate(url)');
 		expect(asks).toBeGreaterThan(-1);
@@ -418,12 +415,11 @@ describe('sharing with the installed app', () => {
 		expect(shareOf(`${BASE}/documents/${id}/2`, BASE)).toBeNull();
 	});
 
-	// Any website can post to the share target, also from a hidden frame, again and again (WX-01).
 	it('keeps of a share only the files that fit the limits of the device', () => {
 		const many = Array.from({ length: SHARED_MAX_FILES + 5 }, () => ({ size: 1 }));
 		expect(fittingFiles(many)).toHaveLength(SHARED_MAX_FILES);
 		const big = [{ size: SHARED_MAX_BYTES - 10 }, { size: 20 }, { size: 5 }];
-		// One too large for what is left is skipped; a smaller one after it still fits (WR-04).
+		// One too large for what is left is skipped; a smaller one after it still fits.
 		expect(fittingFiles(big)).toEqual([big[0], big[2]]);
 		const first = [{ size: SHARED_MAX_BYTES + 1 }, { size: 1 }, { size: 2 }];
 		expect(fittingFiles(first)).toEqual([first[1], first[2]]);
