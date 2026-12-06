@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-ui.md`.
 	import { Switch as SwitchPrimitive } from 'bits-ui';
 	import { cn, type WithoutChildrenOrChild } from '#lib/utils.ts';
 
@@ -27,8 +28,8 @@
 	<SwitchPrimitive.Thumb
 		data-slot="switch-thumb"
 		class={cn(
-			// The transparent edge shows in a contrast theme (`forced-colors`), where grounds are
-			// dropped: the knob, left or right, is then what tells off from on.
+			// The transparent edge shows in a contrast theme (`forced-colors`); there the knob, left
+			// or right, tells off from on.
 			'pointer-events-none block rounded-full border border-transparent bg-background ring-0 group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3 group-data-[size=default]/switch:data-[state=checked]:translate-x-[calc(100%_-_2px)] group-data-[size=sm]/switch:data-[state=checked]:translate-x-[calc(100%_-_2px)] group-data-[size=default]/switch:data-[state=unchecked]:translate-x-0 group-data-[size=sm]/switch:data-[state=unchecked]:translate-x-0 motion-safe:transition-transform dark:data-[state=checked]:bg-primary-foreground dark:data-[state=unchecked]:bg-foreground',
 			'rtl:data-[state=checked]:translate-x-[calc(-100%)]'
 		)}

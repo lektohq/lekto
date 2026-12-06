@@ -1,4 +1,5 @@
 <script lang="ts" generics="T">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-ui.md`.
 	// A checkbox or radio button with its text: only the box and the text take the click, not the
 	// space beside them, even where a parent stretches its children (a `Field`: `max-w-fit`). The
 	// box sits on the first line of the text whatever its line height. Disabled, box and text grey
