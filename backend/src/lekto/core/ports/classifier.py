@@ -1,6 +1,8 @@
 """Classifier: learns contact, document type, topic, tags and the space from confirmed
 documents (their texts and metadata) and predicts them for a new text. A trained model is
-bytes: the caller keeps it (in the object store) and hands it back to predict."""
+bytes: the caller keeps it (in the object store) and hands it back to predict.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-ports.md`."""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -62,8 +64,8 @@ class Prediction:
 
 
 class Classifier(Protocol):
-    """Errors: ClassifierError (see there). Training and predicting take a while on the CPU;
-    adapters run them off the event loop."""
+    """Errors: ClassifierError (see there). Adapters run training and predicting off the event
+    loop."""
 
     @property
     def name(self) -> str:

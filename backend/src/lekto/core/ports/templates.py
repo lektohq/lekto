@@ -2,9 +2,11 @@
 `{% if field.x %}`, filters with `|`; `json` writes a value as JSON in the API's form, for the
 bodies of webhooks).
 
-Templates come from users, rules from any user: a renderer gives a template nothing but the
+Templates come from users, rules from any user. A renderer gives a template nothing but the
 values passed (no attributes of objects, no other templates, no files) and limits its loops and
 its output. First adapter: `python-liquid`.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-ports.md`.
 """
 
 from collections.abc import Mapping
@@ -17,8 +19,8 @@ from lekto.core.domain.templates import TemplateValue
 class TemplateRenderer(Protocol):
     @property
     def writing(self) -> Writing:
-        """How it writes values (the language of its locale, its currency), so that what a
-        template rendered for a field can be read back (`fields.read_written`)."""
+        """How it writes values (the language of its locale, its currency); what a template
+        rendered for a field is read back with it (`fields.read_written`)."""
         ...
 
     def check(self, template: str) -> frozenset[str]:

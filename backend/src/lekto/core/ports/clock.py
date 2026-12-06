@@ -3,7 +3,7 @@ from typing import Protocol
 
 
 class Clock(Protocol):
-    """The current time. A port so that tests control time."""
+    """The current time."""
 
     def now(self) -> datetime:
         """The current time, timezone-aware in UTC."""
