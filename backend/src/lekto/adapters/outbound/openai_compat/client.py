@@ -21,7 +21,7 @@ base URL includes the version path; `/chat/completions` and `/embeddings` are ap
   other error stays the endpoint's, also one that names a model with "vision" in its name (a
   provider with words of its own gets them here).
 - A request with images that the endpoint, or a proxy before it, finds too large (HTTP 413)
-  counts as refused in the same way (Tobi, 04.12.2026): the images made it large (nginx takes
+  counts as refused in the same way: the images made it large (nginx takes
   1 MB unless set otherwise), and every document would fail on it. Without images a 413 is
   the endpoint's error like any other.
 - No cache marks: a proxy sets them (LiteLLM's `cache_control_injection_points` by role or

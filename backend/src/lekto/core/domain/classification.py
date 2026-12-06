@@ -243,8 +243,8 @@ class FieldCheck:
       judge's checks; none in others, and in entries from before the signals).
     - `label`: the label the model gave for the value and whether the value stands by it
       (`labels.check_label`); for fields the model read a value for. A value apart from its
-      label is only suggested (issue #55, step 2); the other outcomes change nothing. None for
-      other checks and entries from before it.
+      label is only suggested (`.knowledge/architecture/label-check.md`); the other outcomes change
+      nothing. None for other checks and entries from before it.
     - `unseen_by`: for the space, the users the document names (with medium or hard evidence)
       who would not see it where the check leads (ids only; the web names whom its viewer may
       see); none for other checks.
@@ -370,7 +370,7 @@ def nothing_recognised(result: NodeResult) -> bool:
     """Whether the judge failed because no signal recognised anything (red,
     `NOTHING_RECOGNISED`; `.knowledge/architecture/judge.md`): a person classifies the document,
     deciding its open checks as those of an uncertain one; repeating the judge with the same
-    signals fails again (Tobi, 01.12.2026)."""
+    signals fails again."""
     return result.outcome is Outcome.FAILED and any(
         reason.code is ReasonCode.NOTHING_RECOGNISED for reason in result.reasons
     )

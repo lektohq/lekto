@@ -6,7 +6,7 @@ Create Date: 2026-10-22 02:00:00.000000
 
 A space describes what belongs in it, for the language model (`spaces.description`), and a
 document keeps when a person last decided its space (`documents.space_confirmed_at`): such a
-space trains the classifier, and the judge leaves it (Tobi, 21.10.2026).
+space trains the classifier, and the judge leaves it.
 
 The backfill takes a person's decisions on the space from before, at the latest one: a
 confirmation in the inbox (log entries `person`: the person kept or chose the space), a move by

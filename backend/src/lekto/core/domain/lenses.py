@@ -1,4 +1,4 @@
-"""Lenses: a user's saved looks at the documents (Tobi, 20.10.2026: "Lens" in German and English,
+"""Lenses: a user's saved looks at the documents ("Lens" in German and English,
 like "Space"; a space is where documents lie, a lens how one looks at them).
 
 A lens holds the filters, the words of a search, the sort, the grouping, the layout, up to three
@@ -57,7 +57,7 @@ class Grouping(StrEnum):
 class Layout(StrEnum):
     GRID = "grid"
     LIST = "list"
-    STREAM = "stream"  # the documents in lanes (#145, `services.stream`)
+    STREAM = "stream"  # the documents in lanes (`services.stream`)
 
 
 class RelativePeriod(StrEnum):

@@ -437,11 +437,10 @@ class Tag(MasterData):
     always). `shown`: whether documents show it (in their chips; filters, search, rules and
     templates see it either way). `icon` and `color`: how its chips look
     (`appearance.checked_icon`, `appearance.checked_color`). `closed_at`: when a person closed
-    it, a document tag of a season or a project that is over (Tobi, 30.11.2026;
-    `.knowledge/decisions/2026-11-30-closed-tags.md`): it stays on its documents, in the search
-    and in the rules, the classification no longer proposes it, and the UI hides it but in the
-    document view and the master data. The tags below a closed one count as closed
-    (`TagTree.closed`)."""
+    it, a document tag of a season or a project that is over
+    (`.knowledge/decisions/2026-11-30-closed-tags.md`): it stays on its documents, in the search and
+    in the rules, the classification no longer proposes it, and the UI hides it but in the document
+    view and the master data. The tags below a closed one count as closed (`TagTree.closed`)."""
 
     id: TagId
     scope: TagScope = TagScope.DOCUMENT

@@ -188,7 +188,7 @@ def _days(years: tuple[int, ...], month: int, day: int) -> Iterator[date]:
 
 def _years(text: str) -> tuple[int, ...]:
     """The years `text` may mean: two digits mean either century. No fixed year divides them
-    (Tobi, 22.10.2026: ISO 8601 writes four digits; where a choice is needed, the reading
+    (ISO 8601 writes four digits; where a choice is needed, the reading
     nearest to when the document came in counts, `nearest`)."""
     year = int(text)
     return (1900 + year, 2000 + year) if len(text) == 2 else (year,)

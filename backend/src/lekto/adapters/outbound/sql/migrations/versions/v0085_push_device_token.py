@@ -4,9 +4,9 @@ Revision ID: 0085
 Revises: 0084
 Create Date: 2026-11-23 18:00:00.000000
 
-Revoking an API token deletes the push devices registered through it, as its webhooks (Tobi,
-23.11.2026, XA-K04): titles and events no longer reach a device of a script once its token is
-revoked. Devices registered before know no token.
+Revoking an API token deletes the push devices registered through it, as its webhooks (XA-K04):
+titles and events no longer reach a device of a script once its token is revoked. Devices registered
+before know no token.
 """
 
 from collections.abc import Sequence

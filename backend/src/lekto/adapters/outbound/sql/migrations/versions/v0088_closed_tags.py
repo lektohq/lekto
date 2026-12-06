@@ -4,10 +4,10 @@ Revision ID: 0088
 Revises: 0087
 Create Date: 2026-11-30 18:00:00.000000
 
-A document tag of a season or a project that is over can be closed (Tobi, 30.11.2026;
-`.knowledge/decisions/2026-11-30-closed-tags.md`): it stays, the classification no longer
-proposes it, and the UI hides it but in the document view and the master data. Every tag is
-open after the upgrade; the downgrade drops when tags were closed.
+A document tag of a season or a project that is over can be closed
+(`.knowledge/decisions/2026-11-30-closed-tags.md`): it stays, the classification no longer proposes
+it, and the UI hides it but in the document view and the master data. Every tag is open after the
+upgrade; the downgrade drops when tags were closed.
 """
 
 from collections.abc import Sequence

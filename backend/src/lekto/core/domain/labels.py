@@ -1,5 +1,5 @@
-"""Whether a field's value stands by its label (issue #55: step 1 measured and recorded it;
-step 2, Tobi 03.12.2026, makes a value apart from its label only a suggestion).
+"""Whether a field's value stands by its label (`.knowledge/architecture/label-check.md`): the
+outcome is recorded, and a value apart from its label is only a suggestion.
 
 The model gives, beside a value and its quote, the label of the value as it stands in the
 document (`Gesamtbrutto`), or none. The label is looked for among the words of the parsed text
@@ -26,7 +26,7 @@ from lekto.core.domain.locations import Box, Location
 from lekto.core.domain.reading import Placed, value_runs, value_words, words_at
 
 LABEL_LINES = 3
-"""How many lines below its label a value may stand in the label's column (Tobi, 19.10.2026)."""
+"""How many lines below its label a value may stand in the label's column."""
 
 LABEL_COLUMN = 4
 """How many characters the left edge of a value below its label may stand from the label's left
@@ -264,7 +264,7 @@ def value_places[W: Placed](
 ) -> list[tuple[int, tuple[W, ...]]]:
     """Where a value's words stand: in each place of its quote, the words there that show it
     (`value_words`); where none of them does (or the quote has no place), every place the value
-    stands on the pages (`value_runs`; Tobi, 28.10.2026, #55 19.3: an amount in a table and
+    stands on the pages (`value_runs`: an amount in a table and
     again in a sentence is by its label where either place is)."""
     places = []
     for location in locations:

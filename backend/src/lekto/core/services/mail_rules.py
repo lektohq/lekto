@@ -1,7 +1,7 @@
 """Setting up the mail rules of the mailboxes (`.knowledge/decisions/2026-11-04-mail.md`, decision
 12).
 
-Mail rules are global and only admins see and change them, as the mailboxes (Tobi, 04.11.2026).
+Mail rules are global and only admins see and change them, as the mailboxes.
 A rule's person must be active, its space one the person files into, its type one that exists;
 `MailIntakeService` pauses a rule whose one is gone by the time a mail needs it.
 """

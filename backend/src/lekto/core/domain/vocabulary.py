@@ -1,5 +1,5 @@
 """The words Lekto reads and writes in documents, by language, in one module of the core
-(Tobi, 09.11.2026; the search's stop words and synonyms stay in language files): the names of
+(the search's stop words and synonyms stay in language files): the names of
 the months and their other spellings, the words between the ends of a span, of a week, of yes
 and no, and of currencies. `periods`, `evidence`, the identifiers and the index build their
 patterns from them; a further language or spelling is added here."""

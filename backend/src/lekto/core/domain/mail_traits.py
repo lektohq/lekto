@@ -1,4 +1,4 @@
-"""What a mail is marked with, besides its addresses and subject (Tobi, 05.11.2026): its
+"""What a mail is marked with, besides its addresses and subject: its
 importance, as the sender gave it, and its marks on the server, the keywords and the flag.
 
 - Importance comes from the header: `Importance` (high, normal, low), `X-Priority` (1 and 2

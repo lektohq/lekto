@@ -1,5 +1,5 @@
 """Identifiers of contacts and of persons. A contact's are values a document of the contact
-carries and no other contact's does: since #215 the customer number, the contract number (also
+carries and no other contact's does: the customer number, the contract number (also
 a policy's, a membership's), the personnel number at an employer and the domain of its e-mail
 addresses (`CONTACT_KINDS`); found in the text, they are hard evidence for the contact. Every
 other kind (an IBAN, a VAT ID, a creditor ID, a meter number, ...) is a fact of the document
@@ -20,14 +20,15 @@ from confirmed documents (see `learning.mine_identifiers`): a value that stands 
 of them, all of one contact. A value in documents of several contacts is never learned. An
 admin can reject a learned one; it is then not learned again.
 
-Who sees a contact's identifier (issue #82, Tobi 24.10.2026: "wenn Datenschutz dann richtig";
-`seen_by`): one entered by hand that names no user is the contact's own and everyone's to see;
-one that names a user (a customer, contract or personnel number) only that user's and the
-admins'; a learned one only theirs who are a member of a space a document it was learned from
-lies in, so a number learned from the pay slips in a personal space stays its user's; a
-rejected one the admins' alone. Training gives a learned customer, contract or personnel number
-the user every one of its documents surely belongs to (`Confirmed.whose`); a user maintains the
-numbers that name them in their profile, and may decline a learned one (it is then rejected).
+Who sees a contact's identifier
+(`.knowledge/decisions/2026-10-24-private-identifiers.md`, `seen_by`): one entered by hand that
+names no user is the contact's own and everyone's to see; one that names a user (a customer,
+contract or personnel number) only that user's and the admins'; a learned one only theirs who are a
+member of a space a document it was learned from lies in, so a number learned from the pay slips in
+a personal space stays its user's; a rejected one the admins' alone. Training gives a learned
+customer, contract or personnel number the user every one of its documents surely belongs to
+(`Confirmed.whose`); a user maintains the numbers that name them in their profile, and may decline a
+learned one (it is then rejected).
 
 An identifier may point to one of its contact's topics (a personnel number to "work", a
 policy's contract number to "health insurance"): found in a document, it is evidence for the

@@ -4,7 +4,7 @@ Revision ID: 0033
 Revises: 0032
 Create Date: 2026-10-21 23:00:00.000000
 
-Rights hang on spaces alone (Tobi, 21.10.2026): a space has members who read or edit it, and a
+Rights hang on spaces alone: a space has members who read or edit it, and a
 document has no owner any more, only who uploaded it.
 
 - Every user's default space becomes their personal space (`spaces.personal_of`, stored name
@@ -15,15 +15,14 @@ document has no owner any more, only who uploaded it.
   spaces with the same name, the oldest keeps it, the others get " (<owner's username>)"
   (shortened to fit, never a name another space keeps).
 - `documents.owner_id` becomes `uploaded_by` (cleared with the user's account). Every file
-  exists once per installation (Tobi, 22.10.2026): the original is unique, no longer per
+  exists once per installation: the original is unique, no longer per
   owner. Two documents of two owners with the same file stop the revision at the index; it
   does not sort them out.
 - A user rule becomes a rule of its owner's personal space (`rules.space_id`, scope `space`).
 - A document that is new stays new for who uploaded it; the other editors of its space, in
   whose inbox it stands now, have seen it. A seen mark may be silent (`inbox_seen.silent`):
-  set by a move for someone who knew the document, it does not count as done (Tobi,
-  22.10.2026).
-- A rule's space can change (Tobi, 22.10.2026): every version names the space its rule
+  set by a move for someone who knew the document, it does not count as done.
+- A rule's space can change: every version names the space its rule
   belonged to with it (`rule_versions.space_id`); the existing ones name the rule's.
 - The variable `owner` in templates becomes `uploaded_by` (rules and title patterns), as 0024
   renamed `drawer`; a template that uses `uploaded_by` otherwise stops the revision. The scope
@@ -318,8 +317,8 @@ _new_documents_at = sa.table(
 
 
 def _add_version_spaces() -> None:
-    """Every version names the space its rule belongs to (a rule moves since 0.5, Tobi,
-    22.10.2026); the versions before name the space the rule has now."""
+    """Every version names the space its rule belongs to (a rule moves since 0.5); the versions
+    before name the space the rule has now."""
     op.add_column("rule_versions", sa.Column("space_id", sa.Uuid(), nullable=True))
     versions = sa.table("rule_versions", sa.column("rule_id", sa.Uuid()), sa.column("space_id"))
     rules = sa.table("rules", sa.column("id", sa.Uuid()), sa.column("space_id", sa.Uuid()))

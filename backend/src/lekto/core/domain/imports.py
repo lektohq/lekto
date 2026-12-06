@@ -61,7 +61,7 @@ class ImportedReview:
     filed: the reason, and the field it is about (`contact`, ..., `field:<id>`), or None for the
     document as a whole. A named field is open in the inbox: without a value, the person
     decides one. A reason the migration gives of its own may come with its code (`code`,
-    `params`: one of `PAPERLESS_REVIEWS`, issue #83); a reason a person wrote has none."""
+    `params`: one of `PAPERLESS_REVIEWS`); a reason a person wrote has none."""
 
     reason: str
     field: str | None = None

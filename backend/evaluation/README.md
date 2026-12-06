@@ -18,7 +18,7 @@ to check that the checks catch wrong answers.
   alike), with IBANs, VAT IDs, customer numbers and mail domains, and a `topic` where the
   contact has topics (a person sets it after the takeover: a migration brings none). The
   household's IBAN stands on letters of several contacts and the utility's also on the bank
-  statements: training learns no IBAN, VAT ID or mail domain (since #215 only customer,
+  statements: training learns no IBAN, VAT ID or mail domain (only customer,
   contract and personnel numbers). The insurance group (Hanse Versicherung AG) is also the
   household's employer: its topics are work and three insurances, its personnel number and the
   number of the health insurance policy point to two of them.
@@ -36,7 +36,7 @@ to check that the checks catch wrong answers.
   the pair and the model set it (the employer's pay slip, the health insurance policy), two
   identifiers of different topics leave it empty with both as candidates, and under a contact
   that is only suggested the topic is only suggested. The fixed answers give each field's
-  `label`; cases 43 to 45 are about labels (issue #55): a pay slip whose answer takes the base
+  `label`; cases 43 to 45 are about labels (`.knowledge/architecture/label-check.md`): a pay slip whose answer takes the base
   salary's line for the gross total and a premium notice whose answer takes a total far below
   the monthly label (both apart from their labels, both passing every other check, yellow only
   for a required field the answer leaves out while the label is only recorded), and an invoice
@@ -46,7 +46,7 @@ to check that the checks catch wrong answers.
   uploader's personal space, and Lekto suggests handing it over to her (`expected.space`,
   yellow for that alone); a joint assessment addressed to both only warns that she would not
   see it there, and stays green. Some cases expect the document's facts with their role
-  (`expected.facts`; issue #145) and give the model's facts as the fixed answer to its facts
+  (`expected.facts`) and give the model's facts as the fixed answer to its facts
   request (`fake.facts`): the power bill its own invoice and customer number, the reminder
   (17) the invoice it reminds of as `refers` (the patterns take its "Rechnungsnummer" for its
   own), the credit note (18) its own number, which no pattern reads, and the corrected power

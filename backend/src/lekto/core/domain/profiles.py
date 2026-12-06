@@ -5,7 +5,7 @@ rest, which only the user and admins see: other names (aliases, a maiden name), 
 an e-mail address and the person's identifiers (`identifiers.PERSON_KINDS`: an IBAN, the tax ID,
 the social security and the health insurance number, further e-mail addresses). Found in a
 document, they tell whose it is (`facts.FoundPerson`); none of it ever goes to the language
-model, the search index or the processing log (Tobi, 21.10.2026).
+model, the search index or the processing log.
 
 Display names are unique across users regardless of case, and no display name is another user's
 username, so that a name shown stands for one person (the services check it under a lock, the

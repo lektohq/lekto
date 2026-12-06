@@ -235,11 +235,11 @@ class OpenIdentifierService:
         return outcomes
 
     async def confirm_recommended(self, actor: Actor, *, session: bool) -> list[DecisionOutcome]:
-        """Confirm every open identifier whose documents recommend it (admins, Tobi
-        28.10.2026), each as `decide` confirms one: at its contact by hand, a suggested one at
-        the contact or the person its documents name. One that cannot be done says why. Never
-        rejects: a rejected one is never learned again and leaves the list unseen. All of them,
-        however many: `MAX_DECISIONS` bounds what a request names, and this one names none."""
+        """Confirm every open identifier whose documents recommend it (admins), each as `decide`
+        confirms one: at its contact by hand, a suggested one at the contact or the person its
+        documents name. One that cannot be done says why. Never rejects: a rejected one is never
+        learned again and leaves the list unseen. All of them, however many: `MAX_DECISIONS` bounds
+        what a request names, and this one names none."""
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.CHANGE_MASTER_DATA)
             found, _, _, learned = await _open(uow)

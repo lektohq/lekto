@@ -1,5 +1,6 @@
 """Why a check came out as it did, or a rule's action did not act: a code with parameters
-(issue #83). Clients translate the code (the web UI with its messages); the English text stays
+ (`.knowledge/architecture/reasons-with-codes.md`). Clients translate the code (the web UI with its
+ messages); the English text stays
 for the API, the processing log and the language model.
 
 Every code has an English template (`TEMPLATES`) that names its parameters as `{name}`; a

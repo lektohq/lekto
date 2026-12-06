@@ -1,5 +1,5 @@
 """The holders and the recommendations against a person's decisions
-(`.knowledge/architecture/holder-evaluation.md`, Tobi 28.10.2026): no test set, the identifiers a
+(`.knowledge/architecture/holder-evaluation.md`): no test set, the identifiers a
 person confirmed or rejected at a contact.
 
 Measured is each identifier a person decided at a contact (entered or confirmed by hand,
@@ -100,7 +100,7 @@ def evaluate(contacts: Iterable[Contact], sightings: Iterable[Sighting]) -> Hold
         by_key[sighting.fact.key].append(sighting)
     names = {contact.id: contact.names() for contact in contacts}
     labels = {contact.id: contact.name for contact in contacts}
-    # The kinds a contact carries (since #215 no IBAN, which the row would always leave
+    # The kinds a contact carries (no IBAN, which the row would always leave
     # empty), but the customer number: its holder is told only in bookings, nothing to measure
     # the rule by (DA-06).
     measured = (HOLDER_KINDS & CONTACT_KINDS) - BOOKED_HOLDER_KINDS

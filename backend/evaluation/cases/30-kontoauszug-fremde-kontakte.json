@@ -1,5 +1,5 @@
 {
-  "description": "Bank statement naming five other contacts, two with their IBAN. Those names are no contradiction. The two IBANs are third parties' on the statement (bookings, the payee named): no evidence of the bank, and training learns them only at the contacts, from their own letters. The statement's own account is the recipient's. The customer number in a booking is the payee's, not the bank's (#215).",
+  "description": "Bank statement naming five other contacts, two with their IBAN. Those names are no contradiction. The two IBANs are third parties' on the statement (bookings, the payee named): no evidence of the bank, and training learns them only at the contacts, from their own letters. The statement's own account is the recipient's. The customer number in a booking is the payee's, not the bank's.",
   "expected": {
     "lane": "green",
     "contact": "Sparkasse Musterstadt",

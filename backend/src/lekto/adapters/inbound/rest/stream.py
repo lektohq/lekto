@@ -1,4 +1,5 @@
-"""`/documents/stream`: the documents a filter finds, in lanes (issue #145)."""
+"""`/documents/stream`: the documents a filter finds, in lanes
+(`.knowledge/architecture/stream-view.md`)."""
 
 from fastapi import APIRouter
 

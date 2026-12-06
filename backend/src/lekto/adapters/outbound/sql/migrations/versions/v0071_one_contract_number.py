@@ -4,11 +4,11 @@ Revision ID: 0071
 Revises: 0070
 Create Date: 2026-11-08 14:00:00.000000
 
-Issue #215 (Tobi, 08.11.2026): a policy, a membership and a loan are contracts; one kind holds
-their numbers. Every stored value of the kinds `policy_number`, `membership_number` and
-`loan_number` becomes a `contract_number`: the identifiers of contacts and of persons' profiles
-(and those a person declined), the facts of documents, the fact conditions of rules (also of
-mail rules), the fact criteria of lenses and the evidence of relations.
+A policy, a membership and a loan are contracts; one kind holds their numbers
+(`.knowledge/decisions/2026-11-08-fewer-contact-identifiers.md`). Every stored value of the kinds
+`policy_number`, `membership_number` and `loan_number` becomes a `contract_number`: the identifiers
+of contacts and of persons' profiles (and those a person declined), the facts of documents, the fact
+conditions of rules (also of mail rules), the fact criteria of lenses and the evidence of relations.
 
 Where a value stands twice after that, one stays: at contacts the one a person decided (entered
 before rejected before learned; one already a contract number first), in a profile and among a

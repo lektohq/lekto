@@ -1,8 +1,7 @@
-"""What Lekto keeps of each document's processing for the page "System" (Tobi, 24. and
-25.10.2026): its first run (when it began, when it first stopped, how long each step worked),
-and per field how a person judged what the automation set, when they first decided on that
-field. Both are kept as they happen and never changed afterwards: later changes, merged
-contacts or new runs alter nothing.
+"""What Lekto keeps of each document's processing for the page "System": its first run
+(when it began, when it first stopped, how long each step worked), and per field how a person judged
+what the automation set, when they first decided on that field. Both are kept as they happen and
+never changed afterwards: later changes, merged contacts or new runs alter nothing.
 
 The first run ends where it first stops: confirming, retrying and reprocessing each begin a new
 run. The lane it stopped in is `Document.first_lane`.
@@ -149,11 +148,11 @@ class Decision(StrEnum):
 JUDGED_FIELDS: tuple[str, ...] = (CONTACT, DOCUMENT_TYPE, TOPIC, DOCUMENT_DATE, SPACE, TAGS)
 """The fields every document has that get verdicts; custom fields (`field:<id>`) as well."""
 FACTS = "facts"
-"""The facts of a document, judged as one field (#145): taken when a person confirms it in the
+"""The facts of a document, judged as one field: taken when a person confirms it in the
 inbox with facts found, corrected when they correct or reject one, added when they add one,
 early before the first run stopped."""
 RELATIONS = "relations"
-"""The relations a document refers by, judged as one field (#145): added when a person sets one,
+"""The relations a document refers by, judged as one field: added when a person sets one,
 accepted when they accept Lekto's suggestion, corrected when they reject one Lekto made, early
 before the first run stopped."""
 NAMED_FIELDS = frozenset({CONTACT, DOCUMENT_TYPE, TOPIC, SPACE})

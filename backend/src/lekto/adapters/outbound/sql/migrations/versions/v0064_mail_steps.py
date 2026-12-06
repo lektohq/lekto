@@ -4,7 +4,7 @@ Revision ID: 0064
 Revises: 0063
 Create Date: 2026-11-05 18:00:00.000000
 
-What becomes of a mail on the server is an ordered list of steps (Tobi, 05.11.2026): read or
+What becomes of a mail on the server is an ordered list of steps: read or
 unread, flagged in a colour or not, a keyword added or removed, and at most one last that moves
 it to a folder or to the trash. `mail_rules.steps` holds them as JSON; the one action a rule had
 becomes its list (`nothing`: none, `move` with `move_to`), and `after` and `move_to` go. A

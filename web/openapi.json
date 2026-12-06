@@ -30732,7 +30732,7 @@
           "spans"
         ],
         "title": "DocumentNumberOut",
-        "description": "A fact kept for the document: a number that is no contact's identifier nor a person's\nalone, its own (invoice, credit note, order number), a strand's (file reference, \"Unser\nZeichen\", claim, ticket), another document's it refers to (\"Ihre Rechnung Nr.\", \"Ihr\nZeichen\") or, since #215, one that only tells the contact or a contract (VAT ID, IBAN,\nlicence plate); or one of another kind a person decided."
+        "description": "A fact kept for the document: a number that is no contact's identifier nor a person's\nalone, its own (invoice, credit note, order number), a strand's (file reference, \"Unser\nZeichen\", claim, ticket), another document's it refers to (\"Ihre Rechnung Nr.\", \"Ihr\nZeichen\") or, one that only tells the contact or a contract (VAT ID, IBAN,\nlicence plate); or one of another kind a person decided."
       },
       "DocumentOutOfReach": {
         "properties": {

@@ -88,7 +88,7 @@ authenticate.
   values or stands in one (a pension fund's "Versicherungsnummer" is the start of the social
   security number), nor a person's e-mail domain. A contact's customer or personnel number may
   name the user it belongs to (`IdentifierOut.user_id`); such a number is private like the
-  profile (issue #82): the user keeps their numbers at contacts in it (`ProfileOut.numbers`;
+  profile (`.knowledge/decisions/2026-10-24-private-identifiers.md`): the user keeps their numbers at contacts in it (`ProfileOut.numbers`;
   `numbers` in the `PATCH` replaces those entered by hand, a learned one given is taken over,
   `declined_numbers` rejects learned ones that are not theirs), and only they and admins see
   them, here and at the contact. Who sees a contact's identifier (`identifiers.seen_by`, also in

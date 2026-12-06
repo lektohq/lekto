@@ -1,4 +1,5 @@
-"""`/documents/{id}/relations`: the relations between documents (issue #145)."""
+"""`/documents/{id}/relations`: the relations between documents
+(`.knowledge/decisions/2026-10-25-relations.md`)."""
 
 from uuid import UUID
 

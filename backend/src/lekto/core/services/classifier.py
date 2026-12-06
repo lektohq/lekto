@@ -115,7 +115,7 @@ class _Example:
     document: Document
     example: TrainingExample
     personal_of: UserId | None = None  # the user whose personal space it lies in
-    # A person's decisions about its facts (#145): what they rejected is none of its
+    # A person's decisions about its facts: what they rejected is none of its
     # identifiers, what they added or corrected is.
     rejected: frozenset[tuple[IdentifierKind, str]] = frozenset()
     decided: frozenset[tuple[IdentifierKind, str]] = frozenset()

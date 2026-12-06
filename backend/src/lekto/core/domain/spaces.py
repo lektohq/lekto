@@ -113,8 +113,8 @@ class Space:
     def widens(self, target: Space) -> bool:
         """Whether moving a document from this space into `target` shows it to someone who
         cannot read it here, or more of it: `target` has a member this space lacks, or one who
-        only reads here (green documents) and edits there (every document, in every lane; Tobi
-        03.12.2026, `.knowledge/closed/spaces-persons-limits.md`)."""
+        only reads here (green documents) and edits there (every document, in every lane,
+        `.knowledge/closed/spaces-persons-limits.md`)."""
         return shows_more(
             seeing=frozenset(self.members),
             editing=self.editors,

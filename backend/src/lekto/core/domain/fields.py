@@ -123,9 +123,10 @@ class FieldDefinition(MasterData):
     internal one no document shows): it goes into the prompts.
 
     `assignment`: a `manual` field is never asked of the language model; a person or a rule
-    sets it. Required, it keeps the document open until a person has set it (issue #52).
+    sets it. Required, it keeps the document open until a person has set it
+    (`.knowledge/architecture/fields.md`).
 
-    `position`: where it stands among the fields (Tobi, 03.11.2026): smaller first, the same
+    `position`: where it stands among the fields: smaller first, the same
     by name (`field_order`).
     """
 

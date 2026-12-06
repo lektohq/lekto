@@ -1,5 +1,5 @@
 """Contract number: a contact's, which may name the user it belongs to; points to the contract a
-series of documents refers to. Since #215 one kind for every running contract: a contract
+series of documents refers to. One kind for every running contract: a contract
 (Vertragsnummer, Vertragskonto), an insurance policy (Versicherungsschein-, Policennummer), a
 membership (Mitgliedsnummer) and a loan (Darlehens-, Kreditnummer). Not a person's insurance
 number: "Renten-" and "Krankenversicherungsnummer" are no label of it."""

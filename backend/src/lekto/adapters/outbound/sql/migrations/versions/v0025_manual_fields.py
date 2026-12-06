@@ -4,7 +4,7 @@ Revision ID: 0025
 Revises: 0024
 Create Date: 2026-10-16 23:00:00.000000
 
-A field is read by the language model (`auto`) or set by hand only (`manual`, issue #52).
+A field is read by the language model (`auto`) or set by hand only (`manual`).
 Every field so far is read.
 """
 

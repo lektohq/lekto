@@ -393,14 +393,14 @@ class Processing:
     (`Document.read_with_vision`); a retry keeps it, another reprocessing does not.
     `vision_by_setting`: the run may have the model read pages as `LEKTO_VLM_READ` says
     (`reading.VisionRead`): every run but the one that migrates a document, however many
-    documents a person reprocesses at once (Tobi, 04.12.2026); a retry keeps it.
+    documents a person reprocesses at once; a retry keeps it.
     `new_version`: the run reads a new version of the original (`Document.new_version`), or the
     first of pages split off another document (`Document.receive`, `edited`): what a person
     confirmed stays, what reads differently is suggested, and the run ends in the inbox; a
     retry keeps it, another reprocessing does not.
 
     What decides whether the run makes the document new when it ends green (the inbox,
-    `Document.new_at`; Tobi, 18.10.2026): `decided`, a person decided in this run (confirmed
+    `Document.new_at`): `decided`, a person decided in this run (confirmed
     the document in the inbox, set its metadata, or they were taken over from the source
     system), and then it does not. Otherwise a run that started on a document that was not
     green (its first run, a retry from red, a reprocessing of a yellow one: `baseline` is

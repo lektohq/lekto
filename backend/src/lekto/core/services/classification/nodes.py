@@ -212,7 +212,7 @@ ATTEMPTS = 2
 answer."""
 MOST_MODEL_CALLS = 2 * ATTEMPTS
 """The most requests to the language model one node makes in a row: the proposal and the facts
-of `signal_llm` (#145), each `ATTEMPTS` times; how long a worker holds a node's job follows from
+of `signal_llm`, each `ATTEMPTS` times; how long a worker holds a node's job follows from
 it (`node_lease` of the composition)."""
 
 
@@ -1709,8 +1709,9 @@ def _readable(
 
 
 _LABELLED = frozenset({FieldType.AMOUNT, FieldType.NUMBER, FieldType.DATE, FieldType.PERIOD})
-"""The types whose label is checked (issue #55): values a pay slip or a form lists among others
-of their kind, where the quote of the wrong line passes every other check."""
+"""The types whose label is checked (`.knowledge/architecture/label-check.md`): values a pay slip or
+a form lists among others of their kind, where the quote of the wrong line passes every other
+check."""
 
 
 async def _labelled(
@@ -1722,11 +1723,10 @@ async def _labelled(
 ) -> list[FieldCheck]:
     """Each check of a field the model gave a value for, with its label check (`check_label`).
     A value that does not stand by its label (`apart`) is only suggested, uncertain: the quote
-    of the wrong line passes every other check (issue #55, step 2; Tobi 03.12.2026,
-    `.knowledge/closed/label-enforcement.md`); the other outcomes are recorded only. The value is
-    the checked one, or else the suggestion; a type other than `_LABELLED` is not checked
-    (unknown). The words of the parsed text are loaded only where a field of such a type has a
-    label."""
+    of the wrong line passes every other check (`.knowledge/closed/label-enforcement.md`); the other
+    outcomes are recorded only. The value is the checked one, or else the suggestion; a type other
+    than `_LABELLED` is not checked (unknown). The words of the parsed text are loaded only where a
+    field of such a type has a label."""
     read = [
         definition.id in given and given[definition.id].value is not None
         for definition in definitions
@@ -1943,7 +1943,7 @@ def _by_id[T: Contact | DocumentType | Tag](items: Sequence[T], id: JsonValue) -
 
 def _kept(check: FieldCheck, document: Document, current: JsonValue | None) -> FieldCheck:
     """In a run that reads a new version of the original (`Processing.new_version`), what a
-    person confirmed stays (Tobi, 10.11.2026): a value read the same is OK, also where its check
+    person confirmed stays: a value read the same is OK, also where its check
     was uncertain (its reasons stay, as remarks: the person confirmed that value); one read
     differently or not at all is not applied but suggested, uncertain, for the inbox to decide.
     A value nobody confirmed, or no value, goes as in any run."""

@@ -73,7 +73,7 @@ TYPES: Mapping[IdentifierKind, IdentifierType] = {
 """Every kind's type (a test holds that none is missing)."""
 
 CONTACT_KINDS = frozenset(kind for kind, item in TYPES.items() if item.at_contacts)
-"""The kinds a contact's identifiers have (#215: customer, contract, personnel number, e-mail
+"""The kinds a contact's identifiers have (customer, contract, personnel number, e-mail
 domain)."""
 LEARNED_KINDS = frozenset(kind for kind, item in TYPES.items() if item.learned)
 """The kinds training learns at a contact (not the e-mail domain: entered by hand only)."""
@@ -82,7 +82,7 @@ PERSON_KINDS = frozenset(kind for kind, item in TYPES.items() if item.for_person
 NAMING_KINDS = frozenset(kind for kind, item in TYPES.items() if item.names_user)
 """The kinds of numbers that may name the user they belong to: a contact's customer, contract
 or personnel number; read alike, a meter number, a mandate reference or a licence plate, which
-no contact carries since #215 (`reading.identifiers_from`)."""
+no contact carries (`reading.identifiers_from`)."""
 PERSON_ONLY_KINDS = PERSON_KINDS - {kind for kind, item in TYPES.items() if item.for_contacts}
 """The kinds only a person has (not the IBAN: a contact has one too, though no longer as its
 identifier): only admins and that person see such a fact (`document_facts.person_only`)."""

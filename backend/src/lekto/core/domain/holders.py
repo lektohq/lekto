@@ -1,7 +1,7 @@
 """Whose an IBAN is where it stands (`.knowledge/decisions/2026-10-27-holders.md`): the fixed rule
 on the text and the pages, German and English, that holds when the language model tells nothing (it
 is asked for IBANs only). Whose an e-mail domain is, its name tells (`domain_holder`); a customer
-number has one only in bookings (`booking_holder`). Creditor IDs and VAT IDs had holders until #215.
+number has one only in bookings (`booking_holder`). Creditor IDs and VAT IDs have none.
 
 A number's places are read one by one, each from its line, the three lines above and where it
 stands on its page. The first rule that applies tells (`_at`):
@@ -97,7 +97,7 @@ _TARGET = re.compile(
 )
 # The label of the number just before it, left out of the name before it.
 _LABEL = re.compile(r"(?i)iban\s*[:=.]?\s*$")
-"""The label before a number `holder_at` places: since #215 it places IBANs alone (DA-07)."""
+"""The label before a number `holder_at` places: it places IBANs alone (DA-07)."""
 _WORD = re.compile(r"[a-z]{3,}")
 _ANOTHER_NUMBER = re.compile(r"\b[A-Z]{2}\d{2}[ A-Z0-9]{12,}")
 # A column: words apart by one or two spaces; columns apart by three spaces or a table's `|`.
@@ -263,7 +263,7 @@ _FILLERS = frozenset({"und", "der", "die", "das", "von", "fuer", "the", "and", "
 
 
 def domain_holder(domain: str, text: str, parties: Parties) -> Holder:
-    """Whose an e-mail domain is, by its name rather than where it stands (Tobi, 28.10.2026):
+    """Whose an e-mail domain is, by its name rather than where it stands:
     a free mail domain's holder is not to tell (unclear); one of a person (the domain of one of
     their addresses, or of an address in `text` whose part before the @ names them) is the
     recipient's; one a contact carries, or whose name a word of a contact's name stands in

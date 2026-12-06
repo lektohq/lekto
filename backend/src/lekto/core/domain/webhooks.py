@@ -9,8 +9,8 @@ Requests follow the Standard Webhooks scheme (https://www.standardwebhooks.com):
 `webhook-id` (the event id, for receivers to recognise repetitions), `webhook-timestamp`
 (Unix seconds of the attempt) and, with a secret, `webhook-signature` (`v1,<base64
 HMAC-SHA256>` of `<id>.<timestamp>.<body>`, several separated by spaces while a renewed secret
-still has its predecessor alongside). A webhook without a secret is not signed (Tobi,
-25.10.2026: Home Assistant, Node-RED and others check a header instead).
+still has its predecessor alongside). A webhook without a secret is not signed (Home Assistant,
+Node-RED and others check a header instead).
 
 The body (`BodyFormat`) is thin (the event's type, id, time and document), full (the document
 too, as it is when the request goes) or what the webhook's template (Liquid) makes of the
@@ -158,7 +158,7 @@ def validate_url(url: str) -> str:
 class PrivateTargets(StrEnum):
     """Whose webhooks may reach an address that is not public: the own network, the machine
     itself (`LEKTO_WEBHOOK_PRIVATE_TARGETS`). A webhook can make the worker POST anywhere it
-    reaches, and some services there answer without a password (Tobi, 08.11.2026)."""
+    reaches, and some services there answer without a password."""
 
     ALL = "all"
     ADMINS = "admins"  # the default: connecting the home's services is an admin's task
@@ -253,8 +253,8 @@ def headers_from_bytes(data: bytes) -> dict[str, str]:
 
 
 def validate_event_types(types: Collection[str]) -> frozenset[str]:
-    """The known event types, or `*` (then only that); none for a webhook only rules use
-    (Tobi, 25.10.2026). ValidationError for an unknown one."""
+    """The known event types, or `*` (then only that); none for a webhook only rules use.
+    ValidationError for an unknown one."""
     chosen = frozenset(types)
     unknown = sorted(chosen - DOCUMENT_EVENT_TYPES.keys() - {ALL_EVENTS})
     if unknown:
@@ -547,7 +547,7 @@ class Webhook:
     def gave_up(self, *, disable_after: int, now: datetime, takes_tasks: bool = False) -> bool:
         """A delivery was given up. Returns True if this switched the webhook off: after
         `disable_after` in a row, unless it `takes_tasks` (a model call, a rule's step that
-        asks it), which is never switched off (Tobi, 25.10.2026)."""
+        asks it), which is never switched off."""
         self.failed_streak += 1
         if self.active and not takes_tasks and self.failed_streak >= disable_after:
             self.active = False

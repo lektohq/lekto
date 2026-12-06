@@ -1,7 +1,7 @@
 """Which tools there are, what each may do, and who sees it.
 
 Every tool has a class: a `read` tool only reads, a `write` tool changes, but nothing a person
-could not undo (Tobi, 01.11.2026: no deleting, moving or reprocessing; the client links to the
+could not undo (no deleting, moving or reprocessing; the client links to the
 web UI for those); the class gives the annotations. Every tool names the rights it needs (the
 right of its area, and for a tool for admins an admin right; `.knowledge/plans/token-rights.md`):
 a token sees the tools its rights open, a session every tool its user may use. The list of tools

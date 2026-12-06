@@ -176,7 +176,7 @@ class ImapMailSession(MailSession):
     def _delete(self, folder: str, uid: int) -> None:
         """Mark the mail deleted and expunge it alone (`UID EXPUNGE`, RFC 4315). A server
         without UIDPLUS keeps it marked until a client expunges the folder: EXPUNGE would take
-        every mail anyone marked (Tobi, 05.11.2026)."""
+        every mail anyone marked."""
         self._store(folder, uid, "+FLAGS", "(\\Deleted)")
         if "UIDPLUS" in self._imap.capabilities:
             status, answer = self._imap.uid("EXPUNGE", str(uid))

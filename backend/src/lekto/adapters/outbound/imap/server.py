@@ -108,7 +108,7 @@ class ImapMailServer(MailServer):
 def _learn_capabilities(imap: imaplib.IMAP4) -> None:
     """The server's capabilities once signed in. `imaplib` keeps those of the greeting, and many
     servers name little more there than how to sign in: iCloud names UIDPLUS only afterwards,
-    so a moved mail stayed in the folder marked deleted (Tobi, 06.11.2026); Dovecot names MOVE
+    so a moved mail stayed in the folder marked deleted; Dovecot names MOVE
     only afterwards. Without an answer the greeting's stay."""
     try:
         status, answer = imap.capability()

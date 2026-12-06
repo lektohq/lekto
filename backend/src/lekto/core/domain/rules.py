@@ -12,7 +12,7 @@ A rule has a scope, triggers, a tree of conditions and actions:
   operator and value.
 - Actions: set space, contact, type, topic, title or a field, add or remove tags, force a
   review, send a webhook (a notification through a webhook of whoever saved the rule).
-- Steps (Tobi, 25.10.2026, `.knowledge/decisions/2026-10-25-webhooks-and-tasks.md`): the actions are
+- Steps (`.knowledge/decisions/2026-10-25-webhooks-and-tasks.md`): the actions are
   an ordered, linear sequence that may hold two more kinds: asking a webhook (`AskWebhook`, a task
   whose answer the steps after it see as `steps.<name>`) and a condition (`StepCondition`: if it
   does not hold, the rule ends there; the steps before it count). Each rule works on its own copy of
@@ -26,7 +26,7 @@ Definitions are stored as JSON (`rules_json`). Values in conditions and actions 
 JSON form (field values as `field_to_json` writes them) and are read with the field
 definitions where needed (`check_fields`). A stored definition is read as a valid one: it checks
 itself as it is built. Whoever tightens a limit here brings a revision that turns the stored
-rows into what the limit allows (Tobi, 05.11.2026); else the rules could not be read.
+rows into what the limit allows; else the rules could not be read.
 """
 
 import math
@@ -127,8 +127,8 @@ class ConditionField(StrEnum):
     TEXT = "text"
     FIELD = "field"
     DOCUMENT_DATE = "document_date"
-    FACT = "fact"  # a fact of the document (#145): of `fact_kind`, in `fact_role` if given
-    RELATION = "relation"  # a document it refers to (#145): any, or of one of the types
+    FACT = "fact"  # a fact of the document: of `fact_kind`, in `fact_role` if given
+    RELATION = "relation"  # a document it refers to: any, or of one of the types
     # The mail the document came with (`mail_origins`): its mailbox, sender, recipients, subject.
     MAIL_MAILBOX = "mail_mailbox"
     MAIL_SENDER = "mail_sender"
@@ -516,7 +516,7 @@ class AskWebhook:
     """Ask through the webhook (of whoever saved the rule) and wait for the answer: a task
     (`domain.tasks`). The steps after it see the answer as `steps.<name>`. `timeout_seconds`:
     the time to answer from sending; `missing`: what the rule does without an answer. Only on
-    arrival (Tobi, 25.10.2026)."""
+    arrival."""
 
     name: str
     webhook_id: WebhookId
@@ -554,7 +554,7 @@ class StepCondition:
 class SendWebhook:
     """A notification through the webhook (`webhooks.Webhook`, of whoever saved the rule) about
     the document as the rules leave it: on arrival when the document is filed, on a change once
-    it is stored (Tobi, 25.10.2026). Its owner must be able to read the document."""
+    it is stored. Its owner must be able to read the document."""
 
     webhook_id: WebhookId
     type: Literal["send_webhook"] = "send_webhook"

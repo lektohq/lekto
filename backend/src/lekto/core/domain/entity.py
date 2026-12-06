@@ -14,6 +14,6 @@ class Identified[K: UUID](Protocol):
 class Entity[K: UUID](Identified[K], Protocol):
     """An entity that changes: `version` counts its updates for optimistic locking (an update
     checks it and raises it by one). What is only ever inserted (the records of fetched mails,
-    the origins of documents) is `Identified` alone (Tobi, 05.11.2026)."""
+    the origins of documents) is `Identified` alone."""
 
     version: int

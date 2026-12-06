@@ -1,5 +1,4 @@
-"""A rule's steps, one after the other (Tobi, 25.10.2026,
-`.knowledge/decisions/2026-10-25-webhooks-and-tasks.md`).
+"""A rule's steps, one after the other (`.knowledge/decisions/2026-10-25-webhooks-and-tasks.md`).
 
 A rule whose conditions hold goes through its steps in order: actions (which the planner
 combines with the other rules' at the end), conditions on the document as the rule's own steps
@@ -17,7 +16,7 @@ What the tasks brought is read from the tasks of the node's run (`TaskBook`); af
 confirmation in the inbox, whatever it changed, and after judging again once a name or an
 identifier became known (`services._rejudge`), from those of the run before as well, so the
 steps do not ask again: an answer stays, and whoever operates the webhook answers each question
-once (Tobi, 19.11.2026, `.knowledge/closed/rule-asks-twice.md`; judging again provisionally,
+once (`.knowledge/closed/rule-asks-twice.md`; judging again provisionally,
 03.12.2026). Only a new run a person starts ("Reprocess") asks anew.
 """
 

@@ -9,8 +9,7 @@ A user gets a display name (`users.display_name`, unique regardless of case thro
 (`user_aliases`, unique per user only: an alias is private) and their own identifiers
 (`user_identifiers`). A contact's customer or
 personnel number may name the user it belongs to (`contact_identifiers.user_id`). Nothing is
-filled in: until a user or an admin enters it, a user is shown by their username
-(Tobi, 21.10.2026).
+filled in: until a user or an admin enters it, a user is shown by their username.
 
 On SQLite the users' columns have no keys and are added in place (the unique index apart);
 `contact_identifiers` is built anew for its foreign key (no table refers to it). The downgrade

@@ -389,7 +389,7 @@ class MasterDataService:
         spared: DocumentId | None = None,
     ) -> DocumentType:
         """`fields`: the fields that belong to it besides the global ones, each required (True)
-        or optional, as `assign_fields` sets them, in the same transaction (issue #73: all or
+        or optional, as `assign_fields` sets them, in the same transaction (all or
         nothing). `title_pattern` (a template, `domain.templates`) may name them and the global
         fields; it is carried out by a rule of the type (`rules.title_rule`). `group_ids`: type
         groups (tags of scope `document_type`). `icon`: the name of a Lucide icon.

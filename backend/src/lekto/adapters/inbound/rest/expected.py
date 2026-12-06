@@ -1,4 +1,5 @@
-"""`/expected`: the documents expected next by their series (issue #145)."""
+"""`/expected`: the documents expected next by their series
+(`.knowledge/architecture/series-and-expected.md`)."""
 
 from zoneinfo import ZoneInfo
 

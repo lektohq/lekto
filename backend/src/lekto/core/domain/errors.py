@@ -9,9 +9,9 @@ if TYPE_CHECKING:
 
 
 class DomainError(Exception):
-    """Base class for all errors of the core. Raised with a `Reason` (issue #83), its message is
-    the reason's English text and `reason` keeps the code; raised with a text, `reason` is that
-    text with the code `error`."""
+    """Base class for all errors of the core. Raised with a `Reason`
+    (`.knowledge/architecture/reasons-with-codes.md`), its message is the reason's English text and
+    `reason` keeps the code; raised with a text, `reason` is that text with the code `error`."""
 
     def __init__(self, message: str | Reason = "", *args: object) -> None:
         if isinstance(message, str):

@@ -1,5 +1,5 @@
-"""The tools of the master data: contacts, document types, fields and tags, read only (Tobi,
-01.11.2026: master data is changed in the web UI)."""
+"""The tools of the master data: contacts, document types, fields and tags, read only (master data
+is changed in the web UI)."""
 
 from collections.abc import Iterable
 from typing import Annotated, Literal

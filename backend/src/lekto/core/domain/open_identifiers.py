@@ -6,8 +6,7 @@ an e-mail domain whose name fits the contact of its documents, for that contact 
 none entered (`_domains`). A person's value (a user's profile, `of_person`) and a free mail
 domain are never open. A recommendation counts a document only where the number is its
 contact's (`domain.holders`: not a payee's customer number in the bookings of a bank
-statement). Unknown ones, of a contact's kind at no contact, were open until #215
-(`OpenSource`)."""
+statement)."""
 
 import re
 from collections import defaultdict
@@ -48,9 +47,7 @@ REACH = 120
 
 class OpenSource(StrEnum):
     LEARNED = "learned"
-    # A domain that fits its contact's name, an IBAN for a person's profile. (Unknown ones, of a
-    # contact's kind at no contact, were open too until #215: one-offs a decision changed
-    # nothing about.)
+    # A domain that fits its contact's name, an IBAN for a person's profile.
     SUGGESTED = "suggested"
 
 
@@ -62,8 +59,8 @@ class Recommendation(StrEnum):
 
 
 RECOMMEND_FROM = 2
-"""Confirmed documents of its contact an identifier must stand in to be recommended (Tobi,
-28.10.2026): in dev one that stood in one document was rejected 17 times and confirmed once."""
+"""Confirmed documents of its contact an identifier must stand in to be recommended: in dev one that
+stood in one document was rejected 17 times and confirmed once."""
 
 _OF_CONTACTS = frozenset({FactRole.CONTACT, FactRole.TARGET})
 
@@ -117,7 +114,7 @@ class OpenIdentifier:
 
 OPEN_KINDS = CONTACT_KINDS | (HOLDER_KINDS & PERSON_KINDS)
 """The kinds whose sightings the open identifiers look at: a contact's (`CONTACT_KINDS`) and,
-for a person's profile, the IBAN (no contact's identifier since #215)."""
+for a person's profile, the IBAN (no contact's identifier)."""
 
 
 def open_identifiers(
@@ -185,7 +182,7 @@ def _domains(
     stated: KeyIndex[Identifier],
     personal: Collection[Key],
 ) -> list[OpenIdentifier]:
-    """The e-mail domains to suggest for a contact (#215): one in its confirmed documents whose
+    """The e-mail domains to suggest for a contact: one in its confirmed documents whose
     name fits its name (`holders.domain_owner`: its words make up at least half of the domain's
     name), while the contact has no domain entered; not one a contact has (entered or rejected),
     a person's or a free mail provider's. A contact without a domain shows no logo and names no
@@ -229,9 +226,7 @@ def _suggested(
     declined: Mapping[UserId, Collection[Key]],
 ) -> list[OpenIdentifier]:
     """The numbers of a kind a person has (an IBAN) open nowhere else whose holder a document
-    names as its recipient: for that person's profile. (A number for another contact than the
-    document's, the landlord's IBAN in a bank statement's bookings, was suggested until #215:
-    no contact carries IBANs any more.)"""
+    names as its recipient: for that person's profile."""
     person_names = {
         person.user_id: Parties(person_names=[person.display_name or "", *person.aliases])
         for person in persons
@@ -272,7 +267,7 @@ def recommendation_for(
 def _recommended(
     item: OpenIdentifier, names: Mapping[ContactId, list[str]], labels: Mapping[ContactId, str]
 ) -> Recommended | None:
-    """What its confirmed documents recommend for an open identifier (Tobi, 28.10.2026), or
+    """What its confirmed documents recommend for an open identifier, or
     None where they do not tell:
 
     - to confirm one at its contact that stands in `RECOMMEND_FROM` documents of it or more, as

@@ -61,10 +61,9 @@ SURROUNDING = 20
 """The content words nearest to a value that tell whether its place was read poorly."""
 
 SURROUNDING_POOR = 3
-"""Unsure words among the `SURROUNDING` that make a value's place poorly read (Tobi,
-19.10.2026: 15 %, not the page's 8 %): among 20 words one stray reading is already 5 %, and two
-(a label beside its leader, a speck in a table) turned a date read sure yellow; the value's own
-words must be read sure in any case."""
+"""Unsure words among the `SURROUNDING` that make a value's place poorly read (15 %, not the page's
+8 %): among 20 words one stray reading is already 5 %, and two (a label beside its leader, a speck
+in a table) turned a date read sure yellow; the value's own words must be read sure in any case."""
 
 LEADER_GAP = 1.0
 """How close, in heights of its line, a word stands to a leader beside it on the line to be
@@ -155,12 +154,12 @@ def is_noise(word: ReadWord, typical_size: float | None = None) -> bool:
 
 
 def read_from_dots(word: ReadWord) -> bool:
-    """Whether a word is a dot leader Tesseract read as digits (`11111`, `02.00.0000.`; Tobi,
-    28.10.2026): read unsure, at least `DIGIT_LEADER` characters, four in five of them ones,
-    zeros, dots, commas or colons, at most two different digits, and four ones or four zeros in
-    a row. Most such words keep the low box of the dots (`FLAT_WORD`); this takes those whose
-    box specks made high. An unsure date (`01.01.2020`: three digits), an amount (`1.000,00`:
-    three zeros in a row) or a masked number (`0000`: too short) stays content."""
+    """Whether a word is a dot leader Tesseract read as digits (`11111`, `02.00.0000.`): read
+    unsure, at least `DIGIT_LEADER` characters, four in five of them ones, zeros, dots, commas or
+    colons, at most two different digits, and four ones or four zeros in a row. Most such words keep
+    the low box of the dots (`FLAT_WORD`); this takes those whose box specks made high. An unsure
+    date (`01.01.2020`: three digits), an amount (`1.000,00`: three zeros in a row) or a masked
+    number (`0000`: too short) stays content."""
     text = word.text.strip()
     if not word.unsure or len(text) < DIGIT_LEADER:
         return False
@@ -187,7 +186,7 @@ def content_words(words: Sequence[ReadWord]) -> list[ReadWord]:
 
 def beside_leaders(words: Sequence[ReadWord]) -> set[int]:
     """The indexes of the words (in reading order) that stand right before or after a leader on
-    their line, within `LEADER_GAP` of a line's height (Tobi, 19.10.2026): Tesseract reads a
+    their line, within `LEADER_GAP` of a line's height: Tesseract reads a
     label beside its dots unsure (`Krankenkasse` 38 % before `................`) though the
     label is clean, so such a word is neither content nor unsure. A leader is a word that is
     one (`Datum...........`, `—............`) or was read from one (a flat box, `FLAT_WORD`;
@@ -572,7 +571,7 @@ def vision_advice(
 ) -> VisionAdvice | None:
     """The advice for a document that waits for a person (`needs_person`: yellow or red, not
     being processed): its parse found no text, the judge recognised nothing in the text read
-    (most often too little of a photo or a faint scan; Tobi, 01.12.2026), or a page was read
+    (most often too little of a photo or a faint scan), or a page was read
     poorly. None once the model has read it: reading again would cost and change nothing."""
     if vision or not needs_person:
         return None

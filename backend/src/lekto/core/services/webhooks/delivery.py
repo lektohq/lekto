@@ -5,7 +5,7 @@ Two steps, both idempotent and safe to repeat (events arrive at least once):
 1. **Fan-out** (`on_event`, the event bus subscriber `webhooks.fanout`): for an event, queue one
    `webhooks.deliver` job for each active webhook that wants its type and whose owner has the
    document within their reach (`permissions.in_reach`: an admin's webhooks report what the
-   admin reaches as a user, not every document; Tobi, 08.10.2026), and for a changed relation
+   admin reaches as a user, not every document), and for a changed relation
    (`document.updated` with `relations`) its other document too. The job's dedup key is
    `<webhook>:<event>`, so a repeated event adds no second
    job while the first is queued or running. `document.deleted` uses the readers stored in the
@@ -35,8 +35,8 @@ differences: its body was made when the task was sent and waits encrypted with t
 (`TaskDesk`); it carries the headers `lekto-task-id`, `lekto-callback`, `lekto-task-token` and
 `lekto-deadline`; it is repeated until the task's deadline, however often; and a request that
 does not arrive fails the task (its node goes on as without an answer) instead of counting
-towards switching the webhook off (a webhook that takes tasks is never switched off, Tobi,
-25.10.2026). Once delivered, the request and its token are forgotten.
+towards switching the webhook off (a webhook that takes tasks is never switched off). Once
+delivered, the request and its token are forgotten.
 
 Secrets are decrypted only for signing; neither they nor the receiver's answer are logged or
 stored.

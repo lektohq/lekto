@@ -18,7 +18,7 @@ kinds, roles and holders with what they mean, and the IBANs the patterns read in
 (`numbers`). The schema asks for `facts` and `holders` like every other part; an answer
 without them is taken too and keeps no facts of the model. The contract stays
 `propose-ext-1`: the facts only add to it, and a consumer that goes by its name keeps working
-(`.knowledge/closed/facts-task-kind.md`, Tobi 03.12.2026).
+(`.knowledge/closed/facts-task-kind.md`).
 """
 
 import asyncio

@@ -4,9 +4,9 @@ Revision ID: 0038
 Revises: 0037
 Create Date: 2026-10-23 21:00:00.000000
 
-A processing log entry keeps its reasons with their codes (`processing_log.reasons`, issue
-#83) beside the English text (`reason`), so clients can give them in their language. Entries
-written before have none: their text stays as it is, read as written (Tobi, 23.10.2026: no
+A processing log entry keeps its reasons with their codes (`processing_log.reasons`)
+beside the English text (`reason`), so clients can give them in their language. Entries
+written before have none: their text stays as it is, read as written (no
 translating back).
 
 The column has no keys, so SQLite adds it in place. The downgrade drops it.

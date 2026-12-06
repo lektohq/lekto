@@ -4,7 +4,7 @@ Revision ID: 0070
 Revises: 0069
 Create Date: 2026-11-07 09:00:00.000000
 
-Per user (Tobi, 06.11.2026): the kinds of notifications switched on (JSON list), whether the
+Per user: the kinds of notifications switched on (JSON list), whether the
 titles of documents stand in them, and the documents that came to wait in their inbox since the
 last notification (JSON list of ids, at most 50). A user without a row has every kind on and the
 titles shown. The table is new; the downgrade drops it.

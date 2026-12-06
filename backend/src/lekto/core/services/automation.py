@@ -1,4 +1,4 @@
-"""The numbers of the page "System" about the automation (Tobi, 24. and 25.10.2026): how the
+"""The numbers of the page "System" about the automation: how the
 documents went through their first run, what became of them, how long it took, and how people
 judged what the automation set at their first decision on a field, overall and per signal
 (`domain.first_runs`). For the channels and the period the viewer chooses (by default the web,

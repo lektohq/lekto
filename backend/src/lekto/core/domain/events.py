@@ -154,7 +154,7 @@ class ClassifierTrained(DomainEvent):
 
 @dataclass(frozen=True, kw_only=True)
 class MailboxFetched(DomainEvent):
-    """A fetch of a mailbox ended (Tobi, 06.11.2026): its page and the intake channels show what
+    """A fetch of a mailbox ended: its page and the intake channels show what
     became of its mails anew. `mails`: the new mails it took in, `later`: the mails without a rule
     a rule switched on since took. For the active admins' event streams (only they see
     mailboxes), not for webhooks."""

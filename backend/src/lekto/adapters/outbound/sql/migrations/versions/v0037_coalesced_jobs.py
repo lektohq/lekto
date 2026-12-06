@@ -7,8 +7,8 @@ Create Date: 2026-10-23 15:30:00.000000
 A job may carry a coalesce key (`jobs.coalesce_key`): while one job with the key is queued,
 enqueueing another does nothing, and claiming the job clears the key. The search index uses it:
 every event of a document queued an index job of its own, a dozen per document while it is
-processed, and they kept the worker from the pipeline (Tobi's migration into Lekto prod,
-23.10.2026). Existing jobs have none.
+processed, and they kept the worker from the pipeline (in a migration
+of thousands of documents). Existing jobs have none.
 
 The column has no keys, so SQLite adds it in place; the unique index comes after it. The
 downgrade drops both.

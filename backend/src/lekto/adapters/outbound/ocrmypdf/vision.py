@@ -5,7 +5,7 @@ it as OCR engine (`plugin`) when a person has a document read by the model
 The image goes to the model at the size `model_image_size` gives, so that the service does not
 scale it once more, and the model gives the box of each line in pixels of the image it sees:
 boxes in thousandths of the image drifted on a dense statement and on a photo, pixel boxes fit
-every line (measured on the synthetic documents of issue #53).
+every line (measured on synthetic documents, `.knowledge/architecture/vlm-reading.md`).
 
 The model answers in JSON (`SCHEMA`); an answer that does not fit is asked for once more. Each
 page leaves a record in the folder the configuration names (`page-<n>.json`): its lines with

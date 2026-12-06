@@ -3,7 +3,7 @@
 around (`condition_tree` in the domain). One pair of models for every kind: the kind gives the
 condition (`C`); the document rules have `AllGroup[ConditionSchema]`, the mail rules
 `AllGroup[MailConditionBody]`, which OpenAPI names `AllGroup_ConditionSchema_`,
-`AllGroup_MailConditionBody_` and the items `GroupItems_…_` (Tobi, 05.11.2026). The items
+`AllGroup_MailConditionBody_` and the items `GroupItems_…_`. The items
 stand in a type alias, evaluated late, so that the two models can refer to each other."""
 
 from typing import Annotated

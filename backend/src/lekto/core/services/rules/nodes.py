@@ -69,10 +69,10 @@ class ApplyRulesNode:
     transaction; the rules are evaluated and applied when the result is stored, on the state
     that is stored. Conflicts, refused actions and forced reviews make the node uncertain: the
     document waits in the inbox before it is filed. So does a required field set by hand that
-    has no value after the rules (issue #52), and a rule's request through a webhook whose
-    owner may not read the document, unless a person decided in this run (it is only reported
-    then: no click can grant the right). The requests the rules send go when the document is
-    filed (`FileNode`), from the output's `sends`.
+    has no value after the rules (`.knowledge/architecture/fields.md`), and a rule's request through
+    a webhook whose owner may not read the document, unless a person decided in this run (it is only
+    reported then: no click can grant the right). The requests the rules send go when the document
+    is filed (`FileNode`), from the output's `sends`.
 
     A rule whose steps ask a webhook (`steps`) has the node hand the request to a task and wait
     (`Delegation`): the chain is first walked on a copy of the document; while a rule waits for
@@ -238,8 +238,8 @@ class RulesResult:
                 loop = await looped(uow, visited, target)
                 # Confirming runs the rules again, and they move it back and forth again: after
                 # a person decided it is only reported and the document stays where the chain
-                # stopped, the space the person saw; else it never leaves the inbox (as SC-11;
-                # Tobi 03.12.2026, `.knowledge/closed/audit-leftovers.md`, question 3).
+                # stopped, the space the person saw; else it never leaves the inbox (as SC-11,
+                # `.knowledge/closed/audit-leftovers.md`, question 3).
                 if document.processing.decided:
                     output[BACK_AND_FORTH] = reasons_to_json([loop])
                 else:
@@ -295,7 +295,7 @@ class RulesResult:
             if not document.processing.decided:
                 reasons += unfit
         # A new version of the original ends in the inbox, whatever it reads, until a person
-        # confirmed it there (Tobi, 10.11.2026).
+        # confirmed it there.
         if document.processing.new_version and not document.processing.decided:
             reasons.append(because(ReasonCode.NEW_VERSION))
         if reasons:
@@ -418,7 +418,7 @@ def _waiting_for_hand(
 class FileNode:
     """Files the document into its space. Rights hang on the space; whoever put the document
     there (an upload, a person, a rule) was allowed to, so filing always succeeds. The requests
-    the rules of this run send through webhooks go now (Tobi, 25.10.2026): a green document at
+    the rules of this run send through webhooks go now: a green document at
     once, a yellow one once a person confirmed it, a red one never, and none twice."""
 
     async def run(self, document: Document) -> FileResult:

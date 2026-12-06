@@ -5,12 +5,12 @@ Revises: 0041
 Create Date: 2026-10-25 12:00:00.000000
 
 The page "System" shows how documents went through their first run and how people judged what
-the automation set (Tobi, 24. and 25.10.2026, `domain.first_runs`): `first_runs` keeps per
+the automation set (`domain.first_runs`): `first_runs` keeps per
 document when its receiving began, when its first run first stopped and how long each node
 worked in it; `field_verdicts` per document and field the verdict at a person's first decision
 on it, and per signal whether it named the person's value. Both go with their document.
 
-The backfill reads both from the log, as far as it tells (Tobi, 25.10.2026: "okay machen").
+The backfill reads both from the log, as far as it tells.
 
 First runs, for the documents whose first lane is known: the entries of run 1 the nodes wrote
 (not those of people or changes, not a text read again), the first of each node. The run began

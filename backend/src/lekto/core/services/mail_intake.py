@@ -333,7 +333,7 @@ class MailIntakeService:
         count: _Count,
     ) -> None:
         """The folder's mails no rule took (`MailRecord.waiting`): a rule switched on since may
-        take them now (Tobi, 06.11.2026); the fallback does not. Lekto judges them by what their
+        take them now; the fallback does not. Lekto judges them by what their
         records keep, with their flags as they are now, and fetches only those a rule takes,
         within the room of the run. A mail gone from the folder (or behind a new UIDVALIDITY) is
         noted so and no longer waits."""
@@ -737,7 +737,7 @@ class MailIntakeService:
     ) -> None:
         """Run the steps on the server that an interrupted fetch left due in `folder`. A mail
         no longer there (or behind a new UIDVALIDITY) went with its last step if that moved it
-        or put it in the trash: all its steps count as done (Tobi, 08.11.2026; the last ran
+        or put it in the trash: all its steps count as done (the last ran
         before the fetch stopped, the others run before it). Else none of them could run."""
         async with self._uow() as uow:
             due = [r for r in await uow.mail_records.steps_due(mailbox.id) if r.folder == folder]

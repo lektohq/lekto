@@ -44,7 +44,7 @@ def mail_limit(upload_max: int) -> int:
 MAX_ATTACHMENTS = 100
 """The attachments of one letter Lekto makes documents of at most: a mail with more is no
 household's; the others are named in the head of its cover letter, as those it cannot read
-(Tobi, 23.11.2026, SB-K10)."""
+(SB-K10)."""
 
 SMALL_IMAGE = 20 * 1024
 """An image smaller than this (bytes) is a logo or a signature: left out without a word."""
@@ -169,9 +169,9 @@ class MailDecision:
 
 
 KEPT_RECORDS = 500
-"""A mailbox's records that keep what the mail's head said (Tobi, 05.11.2026): the dry run of a
+"""A mailbox's records that keep what the mail's head said: the dry run of a
 mail rule looks at the latest fifty, a rule switched on later takes the mails without a rule
-among them (Tobi, 06.11.2026: only these); the rest let go of it (`MailRecord.forget`) and stay
+among them (only these); the rest let go of it (`MailRecord.forget`) and stay
 only so that no mail is fetched twice."""
 
 
@@ -245,7 +245,7 @@ class MailRecord:
     """The rule that took it (`rule`: its name then); none for the fallback or no rule."""
     decided_at: datetime | None = None
     """When a rule or the fallback took it: at its fetch, or later, when a rule switched on
-    afterwards took it from the mails no rule had taken (Tobi, 06.11.2026)."""
+    afterwards took it from the mails no rule had taken."""
     steps: tuple[StepOutcome, ...] = ()
     """The steps on the mail on the server, in order, each with why it failed (none: done)."""
     gone_at: datetime | None = None

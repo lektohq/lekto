@@ -1,5 +1,5 @@
-"""The vision language model's reading of a page checked against Tesseract's (Tobi, 04.12.2026,
-`.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`, 13).
+"""The vision language model's reading of a page checked against Tesseract's
+(`.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`, 13).
 
 A vision language model reads fluently wrong: it writes what it expects, a number that fits
 the form instead of the one printed, and says nothing of it. Tesseract reads visibly wrong,
@@ -19,7 +19,7 @@ its line's box, which may lie a word apart). Where Tesseract read nothing there,
 The other way round, the model may leave a number out: no word of its can be made unsure for
 that. A number Tesseract read confidently that stands nowhere among the model's words of the
 page, and at whose place the model read no number, is counted (`CheckedPage.omitted`), and the
-log says so; the document's state stays as it is (Tobi, 04.12.2026: how often Tesseract reads
+log says so; the document's state stays as it is (how often Tesseract reads
 a number confidently that is none is unmeasured).
 """
 

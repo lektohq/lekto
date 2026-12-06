@@ -204,7 +204,7 @@ async def duplicate_of(
     existing = await uow.documents.find_by_sha256(sha256)
     number = None
     if existing is None:
-        # An earlier version of a document has this file (Tobi, 10.11.2026).
+        # An earlier version of a document has this file.
         version = await uow.document_versions.find_by_sha256(sha256)
         if version is None:
             return None
@@ -347,7 +347,7 @@ async def readable_log(uow: UnitOfWork, user: User, log: Sequence[NodeRun]) -> l
         if run.node is Node.SIGNAL_FACTS:
             output = await _identifiers_seen(uow, user, output)
         if run.node is Node.RELATE:
-            # A relation to a document the reader may not read is none of theirs (#145), made
+            # A relation to a document the reader may not read is none of theirs, made
             # or removed.
             for key in (RELATED, RELATED_DROPPED):
                 relations = output.get(key)

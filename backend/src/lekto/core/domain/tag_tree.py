@@ -92,7 +92,7 @@ class TagTree:
     @cached_property
     def closed(self) -> frozenset[TagId]:
         """The tags that count as closed: those closed (`Tag.closed_at`) and every tag below
-        one (Tobi, 30.11.2026: a branch closes with its tag)."""
+        one (a branch closes with its tag)."""
         own = [tag.id for tag in self.tags.values() if tag.closed_at is not None]
         return self.with_descendants(own)
 

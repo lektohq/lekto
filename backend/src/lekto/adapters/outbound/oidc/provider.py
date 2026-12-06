@@ -3,7 +3,7 @@
 - Endpoints and keys come from the provider's discovery document
   (`<issuer>/.well-known/openid-configuration`), fetched once; its `issuer` must equal the
   configured one exactly, and its endpoints (`ENDPOINTS`) must be https URLs, on any host
-  (`.knowledge/closed/m13-hardening.md`, Tobi 03.12.2026). The keys (JWKS) are fetched again
+  (`.knowledge/closed/m13-hardening.md`). The keys (JWKS) are fetched again
   once when a token names an unknown key, so the provider can rotate them.
 - The ID token is checked here, completely: signature with an asymmetric algorithm the provider
   announces (never `none` or HMAC), `iss`, `aud` (contains the client id; with several

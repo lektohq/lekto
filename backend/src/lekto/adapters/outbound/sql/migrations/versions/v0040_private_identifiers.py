@@ -4,12 +4,13 @@ Revision ID: 0040
 Revises: 0039
 Create Date: 2026-10-24 12:00:00.000000
 
-Who sees a contact's identifier follows where it comes from (issue #82): a learned one keeps
-the spaces of the documents it was learned from (`contact_identifiers.learned_in`, a JSON list
-of space ids), and only their members see it. Rows learned before have none: until the next
-training only admins see them. A customer or personnel number that names a user is theirs, and
-it goes with them: `contact_identifiers.user_id` is `ON DELETE CASCADE` instead of `SET NULL`
-(a deleted user's number would otherwise be everyone's to see).
+Who sees a contact's identifier follows where it comes from
+(`.knowledge/decisions/2026-10-24-private-identifiers.md`): a learned one keeps the spaces of the
+documents it was learned from (`contact_identifiers.learned_in`, a JSON list of space ids), and only
+their members see it. Rows learned before have none: until the next training only admins see them. A
+customer or personnel number that names a user is theirs, and it goes with them:
+`contact_identifiers.user_id` is `ON DELETE CASCADE` instead of `SET NULL` (a deleted user's number
+would otherwise be everyone's to see).
 
 Postgres changes the key and adds the column in place; SQLite builds `contact_identifiers` anew
 for the key (no table refers to it), keeping its rows. The downgrade goes back to `SET NULL`
