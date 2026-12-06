@@ -134,8 +134,8 @@ authenticate.
   Last use is written at most once a minute. The CSRF token of a session is derived from its
   token (HMAC) and not stored.
 - API tokens: `lekto_` plus 256 random bits, stored as SHA-256; their rights by area and the admin
-  rights one by one, chosen or from a preset `read`, `read_write` or `upload` (only `POST
-  /documents`); each operation names the right it needs (`x-right`), `authenticate` checks it, the
+  rights one by one, chosen or from a preset `read`, `read_write` or `upload` (only
+  `POST /documents`); each operation names the right it needs (`x-right`), `authenticate` checks it, the
   core the admin rights ([docs/connect/api-tokens.md](../docs/connect/api-tokens.md)); a name,
   optional expiry, last use. Revoking one deletes the webhooks created through it. Shown once. They
   survive a password change unless the caller (or the admin resetting it) asks to revoke them, and
@@ -310,8 +310,8 @@ the months begin in (`tz`); a report is kept for a minute per API process (`serv
   request (`processing.vision`, revision 0021), so a retry asks the model again; reprocessing from
   `parse` and `reparse` keep the model's text, reprocessing from `ocr` reads with Tesseract (the web
   UI asks first whether the model shall read again, and then calls `POST /documents/{id}/vision`).
-  The archive's metadata names the reader: `/Creator` and `xmp:CreatorTool` say `Lekto, vision
-  language model <model> (read-1)`. A page the model cannot read fails the node like the language
+  The archive's metadata names the reader: `/Creator` and `xmp:CreatorTool` say
+  `Lekto, vision language model <model> (read-1)`. A page the model cannot read fails the node like the language
   model (`LanguageModelError`: retried, then red). The plugin gets its configuration in the
   environment of OCRmyPDF's process (the key apart, never logged) and leaves a record per page in a
   folder of ours. The log names model, endpoint and prompt (`output.vision`) and the tokens per call
@@ -936,8 +936,7 @@ paths rendered anew change.
 Revision 0036 adds the lane of a document's first run (`documents.first_lane`). It reads it back
 for the documents already there: a document whose first run stopped has its lane, one that ran
 again what the log of its first run tells (filing green, whatever else the run logged;
-otherwise a failed node red, an
-uncertain result yellow; entries of a person or a change and a text read again aside); where the
+otherwise a failed node red, an uncertain result yellow; entries of a person or a change and a text read again aside); where the
 log tells nothing, and for a document still in its first run, it stays null.
 
 Revision 0040 adds the spaces a learned identifier was learned in
@@ -1043,8 +1042,7 @@ where it is and edits where it goes (global: admins); every version names its sp
   (`adapters/outbound/regex`) in a thread with a time limit (`LEKTO_RULES_PATTERN_TIMEOUT`); a
   pattern that times out does not match and is logged. A pattern whose counted repetitions add
   up to more than 10 000 characters (`((a{200}){200}){200}`: eight million) is refused with
-  `pattern_too_large`, a stored one does not match: `regex` spells them out when it compiles,
-  which takes seconds and gigabytes and no time limit stops. All patterns of one run on one
+  `pattern_too_large`, a stored one does not match. All patterns of one run on one
   document get two seconds together, a preview page twenty; the patterns left do not match. The text is the parsed text without
   markup, at most `LEKTO_RULES_MAX_TEXT` characters; it is loaded only if a rule looks at it.
 - **Actions.** `set_space`, `set_contact`, `set_topic`, `set_document_type`, `set_title`,
@@ -1098,7 +1096,7 @@ where it is and edits where it goes (global: admins); every version names its sp
   after 1,000 turns and output after 10,000 characters. Writing a missing value sets nothing
   (note `skipped`); `| default` and `{% if %}` make a part optional; a forced review holds with
   its reason as written. Saving checks the syntax and the values (422, `actions[2]: unknown
-  value field.brutto`); single braces (`{contact}`, as before 0.2.0) are text like any other.
+  value field.brutto`); single braces (`{contact}`) are text like any other.
   Renaming a field rewrites the templates that use it (a new version); a field a template uses
   is not deleted (409). `POST /templates/preview` checks a template and renders it with a
   document the caller may read, and gives that document's values as a template writes them
@@ -1177,22 +1175,18 @@ What users see of it: [docs/use/search.md](../docs/use/search.md).
 
 Hybrid search in Meilisearch: full text and meaning (vectors) in one query. Without
 `LEKTO_MEILISEARCH_URL` there is no search; without `LEKTO_EMBEDDING_BASE_URL` it works on words
-only. `POST /api/v1/documents/search` takes the words in its body (`{"q": …}`: words never stand
-in an address, neither in a log nor in a history) and the filters of `GET /documents`, `limit`,
-`offset` (at most 1000 hits can be reached) and `semantic_ratio` (0 words only, 1 meaning only;
-default `LEKTO_SEARCH_SEMANTIC_RATIO`). Each hit carries the document as `GET /documents/{id}`
-does, a score and a snippet whose matches are marked. The answer tells how it searched
-(`mode`: `hybrid`, or `words`, the fallback that always stays; `semantic` is `mode` as a flag),
-and why by words alone where the meaning was to take part (`reason` with a code:
+only. `POST /api/v1/documents/search` takes the words in its body (`{"q": …}`) and the filters of
+`GET /documents`, `limit`, `offset` (at most 1000 hits can be reached) and `semantic_ratio` (0 words
+only, 1 meaning only; default `LEKTO_SEARCH_SEMANTIC_RATIO`). Each hit carries the document as
+`GET /documents/{id}` does, a score and a snippet whose matches are marked. The answer tells how it
+searched (`mode`: `hybrid`, or `words`, the fallback that always stays; `semantic` is `mode` as a
+flag), and why by words alone where the meaning was to take part (`reason` with a code:
 `search_no_embeddings`, `search_embed_timeout`, `search_embed_failed`,
 `search_embed_dimensions`; none for `semantic_ratio=0`). With the meaning, `word_total` counts
-what the words find: the meaning ranks every document, also for a word that names none, so
-`estimated_total` alone says little. A query of a single word (stop words aside) shows the
-documents that hold it first: Meilisearch scores a word in a long German text so low that
-documents of a similar meaning came before it. A document found by the meaning alone is left out
-below `LEKTO_SEARCH_MEANING_MIN_SCORE`; the floor depends on the model, and `lekto
-evaluate-search` measures it ("The floor of the meaning": for Qwen3-Embedding 4B at the ratio 0.5,
-0.72 keeps every expected document and leaves every nonsense query empty). An unreachable index is `503` with
+what the words find. A query of a single word (stop words aside) shows the documents that hold
+it first. A document found by the meaning alone is left out below
+`LEKTO_SEARCH_MEANING_MIN_SCORE`; the floor depends on the model, and `lekto evaluate-search`
+measures it ("The floor of the meaning"). An unreachable index is `503` with
 `search_index_unavailable` (the list without words works on), a missing one
 `search_not_configured`; what went wrong stays in the log.
 
@@ -1203,10 +1197,10 @@ evaluate-search` measures it ("The floor of the meaning": for Qwen3-Embedding 4B
   lost. A failed job repeats after 30 s,
   doubling up to an hour, ten times; the last attempt writes the words without vectors. Renaming
   a contact, a type or a tag, nesting a tag elsewhere and changing the groups of a contact or
-  type queue the documents concerned: the index holds names for the search by words. A reconciliation compares the index with the database and queues what is
-  missing, stale or gone: every `LEKTO_SEARCH_RECONCILE_INTERVAL` and at every start of a worker.
-  If the embedding endpoint is down, the document is written at once with the vectors it has
-  and the job repeats for the new ones. If Meilisearch loses its data, the adapter sets the
+  type queue the documents concerned. A reconciliation compares the index with the database and
+  queues what is missing, stale or gone: every `LEKTO_SEARCH_RECONCILE_INTERVAL` and at every start
+  of a worker. If the embedding endpoint is down, the document is written at once with the vectors
+  it has and the job repeats for the new ones. If Meilisearch loses its data, the adapter sets the
   index up again; restart the worker or call `POST /search/reindex` to fill it without waiting
   for the next reconciliation.
 - **Layout of an entry.** Each entry carries the layout it was written in (`LAYOUT` in
@@ -1220,11 +1214,9 @@ evaluate-search` measures it ("The floor of the meaning": for Qwen3-Embedding 4B
   value and role and by each part of them (`kind|value|role`, `*` for any:
   `document_facts.fact_tokens`), and `fact_values` searchable, the values normalised (a search
   for `R20260815` finds "R-2026-0815"; a person's numbers are no words of the search). The
-  reconciliation writes older entries again and keeps their vectors, since the embedded text
-  does not change (no document had a topic before layout 5; the facts are not embedded): no
-  embedding calls. A person's decision about a fact, and the facts `read-facts` keeps outside
-  processing, are a change of the document (`document.updated` with the field `facts`): the
-  index takes them in at once.
+  reconciliation writes older entries again and keeps their vectors: no embedding calls. A person's
+  decision about a fact, and the facts `read-facts` keeps outside processing, are a change of the
+  document (`document.updated` with the field `facts`): the index takes them in at once.
 - **Sorting.** `sort` comes first among Meilisearch's ranking rules, so relevance breaks ties,
   also with vectors; document date, arrival and the title's sort key are sortable. Without
   `sort` (or with `relevance`), the hits come by relevance.
@@ -1251,11 +1243,11 @@ evaluate-search` measures it ("The floor of the meaning": for Qwen3-Embedding 4B
 - **Sections.** The text (at most `LEKTO_SEARCH_MAX_TEXT` characters) is cut into sections of
   about `LEKTO_SEARCH_CHUNK_SIZE` characters, at most `LEKTO_SEARCH_MAX_CHUNKS`; each gets a
   vector, and the first one starts with title, contact, type and the tags set (not their
-  ancestors: nesting a tag elsewhere costs no embedding). `LEKTO_SEARCH_MAX_CHUNKS=1`
+  ancestors). `LEKTO_SEARCH_MAX_CHUNKS=1`
   gives one vector per document. A vector is made again only when the model or the text of its
   section changes: a new topic, tag or title costs the first section alone, and the index job
   writes the other vectors back as the index holds them (`embedding_sections` in the index, one
-  digest per section; Meilisearch keeps a document's vectors in the order they were written).
+  digest per section).
   An entry from before these digests is embedded whole at its next change, once; there is no
   need to reindex.
 - **Embeddings.** The query is embedded at request time (`LEKTO_SEARCH_EMBED_TIMEOUT`); if the
@@ -1263,19 +1255,17 @@ evaluate-search` measures it ("The floor of the meaning": for Qwen3-Embedding 4B
   A query too slow goes on being embedded in the background (at most eight at once): the answer
   says `meaning_pending`, and once the vector is ready the searcher's event stream gets
   `search.meaning_ready` with the `query`; the web UI then offers to search again with meaning
-  and keeps the words until asked (the list does not change under one's hands). The vector of a
+  and keeps the words until asked. The vector of a
   query is kept ten minutes in the API process, so paging and the search again do not embed it
   anew. Without embeddings the web UI shows nothing of this (`GET /pipeline`:
   `meaning_search`). `POST /documents/search/warm` (the web UI as soon as one types, at most once a minute)
-  has the model loaded before the search needs it: Ollama unloads an unused model after a
-  while, and loading Qwen3-Embedding 4B takes about seven seconds, one embedding then well under
-  one.
+  has the model loaded before the search needs it.
   The model is Qwen3-Embedding 4B (`hf.co/Qwen/Qwen3-Embedding-4B-GGUF:Q8_0` in Ollama, 2560
   dimensions) with an instruction before each query and none before the documents
   (`LEKTO_EMBEDDING_QUERY_PREFIX='Instruct: Given a search query, retrieve the German personal
   documents (letters, invoices, statements, contracts) that answer it\nQuery:'`, on one line);
-  compared with `snowflake-arctic-embed2` (the model before), `bge-m3` and Qwen3-Embedding 0.6B
-  and 8B in `evaluation/search/reports`.
+  the reports in `evaluation/search/reports` compare it with `snowflake-arctic-embed2`, `bge-m3`
+  and Qwen3-Embedding 0.6B and 8B.
   `LEKTO_EMBEDDING_DIMENSIONS` is the length of the vectors and required with Meilisearch and an
   embedding endpoint; vectors of another length are refused ("the vectors of <model> do not
   have the <n> dimensions configured"; the query then goes by words).
@@ -1299,8 +1289,8 @@ What users see of it: [docs/use/master-data.md](../docs/use/master-data.md#logos
 
 - **Icons.** Tags of every scope and document types carry the name of a Lucide icon
   (`heart-pulse`: lower-case letters and digits in words joined by hyphens, at most 64
-  characters; `appearance.checked_icon`). Only the form is checked: the web UI brings the icons
-  in its own build and shows a stand-in for a name it does not know.
+  characters; `appearance.checked_icon`). Only the form is checked; the web UI shows a stand-in for
+  a name it does not know.
 - **Colours.** A tag carries one of the twelve colours of the palette (`gray`, `red`, `orange`,
   `amber`, `lime`, `green`, `teal`, `sky`, `blue`, `violet`, `fuchsia`, `pink`; the web UI tunes
   each for light and dark) or an own one as `#rrggbb` (stored in lower case).
@@ -1312,7 +1302,7 @@ What users see of it: [docs/use/master-data.md](../docs/use/master-data.md#logos
   contact's row before the file: another change of the contact meanwhile fails the version
   check before the file is replaced, and the step starts again (three times).
   - *Upload* (admins): a PNG, JPEG or WebP image of at most 1 MiB, recognised by content; SVG is
-    refused (`415`: it can carry scripts). The port `ImageNormaliser` (Pillow,
+    refused (`415`). The port `ImageNormaliser` (Pillow,
     `adapters/outbound/pillow`) reads PNG, JPEG, WebP and ICO only, checks the size before it
     decodes (at most 4096 × 4096 pixels; of an ICO every picture by its own header) and writes
     a WebP keeping transparency. An uploaded logo is never replaced by a fetched one.
@@ -1332,14 +1322,13 @@ What users see of it: [docs/use/master-data.md](../docs/use/master-data.md#logos
     standard library's `html.parser`), and `/favicon.ico`, and takes the largest raster icon of
     at least 64 px (at most four tried). The domains whose fetch finds none are noted and
     tried again only on request; a new domain is tried at once. No logo service of a third party is
-    asked: it would learn whom one deals with.
+    asked.
   - *Protection against SSRF.* The domains come from documents. Every request and every
     redirect resolves the name and goes on only if every address it has is public (Python's
     `is_global`, and not shared 100.64.0.0/10, unique local, site-local, with a zone,
     IPv4-compatible, 6to4 or Teredo; a mapped or NAT64 IPv4 address counts as that address),
     then connects to the address it checked with the name as `Host` and for TLS (SNI and the
-    certificate), so that a second answer of the name server cannot lead elsewhere (DNS
-    rebinding). HTTPS on port 443 only, at most three redirects (each checked again), at most
+    certificate). HTTPS on port 443 only, at most three redirects (each checked again), at most
     1 MB and 10 s per request (30 s per fetch), only the content types asked for, no encoding
     but gzip (decoded within the limit), no cookies, no proxies or `.netrc` from the
     environment (`trust_env=False`).
@@ -1363,8 +1352,7 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
   for `LEKTO_SESSION_MAX_AGE`; with `LEKTO_COOKIE_SECURE=false` it is `lekto_session` without
   `Secure`. The known device's cookie is `__Secure-lekto_device` (`lekto_device`): the tokens of
   the browser's known devices joined by dots, HTTP-only, `SameSite=Strict`, sent only to
-  `/api/v1/auth/login`, for a year; signing out leaves it. Sign-in accepts JSON only, so a form
-  on another site cannot sign anyone in.
+  `/api/v1/auth/login`, for a year; signing out leaves it. Sign-in accepts JSON only.
 - Uploads are streamed into a temporary file and hashed on the way; the limit
   `LEKTO_UPLOAD_MAX_SIZE` applies while receiving (`413`), and the type is recognised from the
   content. Since every file exists once per installation, moving, confirming and rules never
@@ -1389,7 +1377,7 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
   with a `Reason`; one raised with a text has none). A request that does not fit (422) lists
   each part in `errors` (`field`: its path joined by `.`; `message` in English; `reason` with
   an `input_*` code from Pydantic's error type, `input_invalid` with the message for the rest);
-  `detail` joins them as `field: message; ...` as before. Codes also for what is not found
+  `detail` joins them as `field: message; ...`. Codes also for what is not found
   (`not_found` with the kind of thing), names that are empty or too long, and what only some
   may do (`admins_only`, `editors_only`, `admins_cannot` with an `action`); a rule disabled
   automatically keeps why with its code (`RuleOut.disabled_reasons`, `rules.disabled_reasons`
@@ -1398,7 +1386,7 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
   (identifiers with the `value` refused, profiles, contacts, tags, fields, spaces, passwords,
   webhook URLs, icons and colours, lenses, rule patterns). Still as text: the checks only a
   faulty client trips (choices, the rule structure, lens filters), the messages of the template
-  engine, and the upload's size and type (the UI words them itself).
+  engine, and the upload's size and type.
   Filing into a space without edit rights (upload, move, confirm, a rule that sets the space)
   is `403` with `space_id`, the space that was refused.
 - Documents and spaces the caller may not see are `404` with the same answer as missing ones;
@@ -1409,10 +1397,9 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
   recovery codes, API tokens), also errors and redirects. The OpenAPI document, the docs and
   `/health` stay public. Every other answer of the API is `no-store` too, but for a contact's
   logo (`GET /contacts/{id}/logo`, successful answers only), which keeps its own
-  `private, max-age=86400`: its URL changes with the logo, so lists need not load it again.
+  `private, max-age=86400`; its URL changes with the logo.
 - Request bodies other than uploads (documents, logos) are bounded by `LEKTO_REQUEST_MAX_SIZE`, by
-  `Content-Length` before anything is read and by the bytes received otherwise (`413`);
-  FastAPI would otherwise read a JSON body of any size into memory.
+  `Content-Length` before anything is read and by the bytes received otherwise (`413`).
 - Downloads go through a temporary file and carry `Content-Security-Policy: sandbox`, besides
   the `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` of every answer.
 - `401` (with `WWW-Authenticate: Bearer`), `429` (with `Retry-After`) and `502` (identity
@@ -1425,7 +1412,7 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
   document when it was deleted (the event carries their ids; the stream message does not).
   `classifier.trained` (a new model: `number`, `examples`) goes to the active admins' streams
   that do not follow one document; webhooks cannot choose it. One API instance
-  is assumed: several would share the `api.sse` subscription. While the API is down, its
+  is assumed. While the API is down, its
   subscription holds back the purge of the outbox.
 - On SIGTERM the event streams end at once, open requests get ten seconds, then the database
   engine and the S3 client are closed.
@@ -1452,11 +1439,9 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
   (sender, subject, recipients, attachments; the rows stay, so no mail is fetched twice). The
   same loop runs the removal of a deleted document's files.
 - Pipeline steps go before index jobs: the search index lags behind a bulk ingest and catches
-  up when no step is due (the document lists read the database, not the index).
+  up when no step is due.
 - Rule applications (`rules.apply`) and changes of many documents (`documents.bulk`) run 25
-  documents per job, then queue the next job, so pipeline nodes do not wait behind them. They
-  go before index jobs as well: someone follows their progress, and the index jobs their
-  changes cause wait until they are done instead of holding them up after every 25 documents.
+  documents per job, then queue the next job. They go before index jobs as well.
 - After a tag moved, `tags.normalise` leaves what carries it and a tag now above it the one
   below (after rule applications; see Tags); a row changed meanwhile fails the version check,
   and the job runs again (five tries, waiting from a minute, doubling).
@@ -1472,7 +1457,7 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
 - Failed event deliveries are repeated with doubling delay from one second up to an hour, at
   most `LEKTO_EVENTS_MAX_ATTEMPTS` times. Several dispatchers under the same subscriber name
   may deliver an event twice (at least once is allowed).
-- Every loop runs its units of work one after another, never nested, as SQLite requires.
+- Every loop runs its units of work one after another, never nested.
 - A job keeps when its latest claim took it, when it was done or given up, and what a done job
   reports (`jobs.started_at`, `finished_at`, `result`; revision 0041). `/jobs` shows them on the
   page "System" to every user (`JobsService`): counts by kind and state (`GET /jobs/summary`,
@@ -1481,15 +1466,14 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
   (`GET /jobs/durations`: median and 90th percentile by nearest rank, from the latest 2000 done
   jobs of each kind, counted at most once a minute per API process), and an admin queues a
   failed one again (`POST /jobs/{id}/retry`; a failed processing step goes through
-  `POST /documents/{id}/retry`, so that its document's processing goes on).
+  `POST /documents/{id}/retry`, which continues its document's processing).
 
 ## Webhooks
 
 What a receiver needs (the events, bodies, headers, signature, attempts, tasks and model calls):
 [docs/connect/webhooks.md](../docs/connect/webhooks.md) and
 [docs/connect/tasks.md](../docs/connect/tasks.md). The requests Lekto sends stand in the OpenAPI
-document under `webhooks` (`adapters/inbound/rest/outgoing.py`, `schemas/outgoing.py`), so a
-consumer can be built against the contract.
+document under `webhooks` (`adapters/inbound/rest/outgoing.py`, `schemas/outgoing.py`).
 
 - `core/domain/webhooks.py`: a webhook, its events, its body (`thin`, `full`, `template`), the
   signature (Standard Webhooks) and the checks of its headers. Secrets and header values are kept
@@ -1510,7 +1494,7 @@ consumer can be built against the contract.
   `extract-ext-1`, apart from the prompts `propose-6` and `extract-6`), with links to the
   document's files (`GET /external/tasks/{id}/files/{name}`) signed with `LEKTO_SECRET_KEY` and
   bound to the task, its document, its run and the file. `signal_llm` waits for the page images
-  (`pages`), so the links work when the task goes. The context (without the task and its links)
+  (`pages`). The context (without the task and its links)
   and the answer lie beside the document as the model's exchanges do.
 
 ## Mail
@@ -1592,7 +1576,7 @@ iPhone and iPad (iOS 16.4 and later), browsers elsewhere. Configured with
   switched off (`webhook_disabled`, to its owner), and for admins a mailbox starts failing to
   fetch (`mailbox_failed`, once until it works again) or a job is given up (`job_failed`). The
   documents noted meanwhile are named in the next notification if they still wait.
-  `/push/preferences` switches each kind off and the titles (they may show on a locked screen);
+  `/push/preferences` switches each kind off and the titles;
   all are on until then.
 - **What a message says**: data only, its kind and parameters, the address to open and the
   number for the app's icon; the service worker words it in the device's language. `POST
@@ -1610,13 +1594,13 @@ document; `LEKTO_MCP_ENABLED=false` removes it.
   as REST, so rights and rules are the same. `registry.py` names each tool's class (`read` or
   `write`) and offers a token the tools its rights open; a call of another is refused.
 - A tool's name is a domain and a verb (`documents_search`), at most `MAX_NAME` characters.
-- The definitions of all tools are loaded into every conversation, so they keep to a budget
-  (`BUDGET` in the guards, about 5,000 tokens): descriptions short, without output schemas; what
+- The definitions of all tools keep to a budget (`BUDGET` in the guards, about 5,000
+  tokens): descriptions short, without output schemas; what
   all tools share stands once in the server's instructions (`server.py`).
 - Answers are compact (`output.py`): JSON without indentation, no key whose value is null or
   empty. Master data goes by name (`names.py`: regardless of case, an unknown name suggests up to
   three similar ones, nothing is created), documents by their short id, the last 8 characters
-  of their id (the random bits; the first are the time of a UUIDv7). A change through a tool
+  of their id. A change through a tool
   carries the token like one over REST (`ViaToken`).
 
 ## Configuration
