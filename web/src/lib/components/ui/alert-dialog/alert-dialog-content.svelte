@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-ui.md`.
 	import { AlertDialog as AlertDialogPrimitive } from 'bits-ui';
 	import { cn, type WithoutChild, type WithoutChildrenOrChild } from '#lib/utils.ts';
 	import AlertDialogOverlay from './alert-dialog-overlay.svelte';
