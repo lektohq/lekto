@@ -18,6 +18,11 @@
 	/* Where a group's title sticks (`GroupTitle`): below the header (`AppShell`, 64 px), unless the
 	   page sets it (the documents list, below its tools). */
 	--group-top: 4rem;
+	/* Where the top of a dialog stands from `sm` on (`ui/dialog`, `ui/alert-dialog`): below the
+	   header and a toast above it (77 px down, 54 px tall), 16 % of a lower window. */
+	--dialog-top: min(9rem, 16dvh);
+	/* How far a dialog reaches from there: 1rem above the window's edge. */
+	--dialog-max-height: calc(100dvh - var(--dialog-top) - 1rem);
 
 	--background: #fafaf8;
 	--foreground: #1b1a17;
