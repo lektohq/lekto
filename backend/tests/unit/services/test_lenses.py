@@ -116,8 +116,7 @@ async def test_what_is_gone_is_left_out(world: World) -> None:
 
 
 async def test_a_lens_keeps_only_the_spaces_its_owner_sees(world: World) -> None:
-    """A space the owner left (or never saw) is left out, as a deleted one (Tobi,
-    22.10.2026)."""
+    """A space the owner left (or never saw) is left out, as a deleted one."""
     owner, other = await world.user(), await world.user()
     household = await world.spaces.create(Actor(other.id), "Household")
     await world.spaces.set_member(Actor(other.id), household.id, owner.id, SpaceRole.READ)

@@ -102,7 +102,7 @@ class SiblingsTest(unittest.TestCase):
         self.assertNotIn("pylekto", self.clones())
 
     def test_the_vault_inside_lekto_moves_over_an_empty_directory(self) -> None:
-        """The checkout at lekto/.knowledge (as before 03.12.2026) moves next to Lekto, also
+        """The checkout at lekto/.knowledge (its old place) moves next to Lekto, also
         where an earlier start left an empty directory."""
         (self.here / ".knowledge" / ".git").mkdir(parents=True)
         (self.parent / "lekto-knowledge").mkdir()

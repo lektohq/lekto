@@ -108,7 +108,7 @@ async def test_training_learns_from_the_confirmed_documents(world: World) -> Non
     assert await world.object_store.get(classifier_key(1))
     async with world.uow() as uow:
         learned = (await uow.contacts.get(utility.id)).identifiers
-        # The customer number only; IBANs are no contact's identifiers since #215.
+        # The customer number only; IBANs are no contact's identifiers.
         assert [(item.kind, item.source) for item in learned] == [
             (IdentifierKind.CUSTOMER_NUMBER, IdentifierSource.LEARNED)
         ]
@@ -244,7 +244,7 @@ async def test_training_follows_a_person_s_decisions_about_facts(
 
 
 async def test_a_learned_number_knows_whose_it_is_and_where_it_was_learned(world: World) -> None:
-    """Issue #82: the pay slips in a user's personal space teach the employer her personnel
+    """The pay slips in a user's personal space teach the employer her personnel
     number as hers, seen by the members of that space. A customer number in a shared space that
     names nobody surely is nobody's."""
     erika, bob = await world.user(), await world.user()

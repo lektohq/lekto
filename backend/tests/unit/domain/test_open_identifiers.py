@@ -45,8 +45,8 @@ def test_a_learned_one_is_open_with_the_documents_that_show_it() -> None:
 
 
 def test_a_domain_that_fits_its_contact_s_name_is_suggested_for_it() -> None:
-    """Since #215 a contact's kind at no contact is no longer open (unknown): only a domain whose
-    name fits the contact of its documents, while that contact has none entered (#215)."""
+    """A contact's kind at no contact is no longer open (unknown): only a domain whose
+    name fits the contact of its documents, while that contact has none entered."""
     utility, bank = (Contact.create(name=name, now=NOW) for name in ("Stadtwerke Nord", "Bank"))
     site = (IdentifierKind.EMAIL_DOMAIN, "stadtwerke-nord.example")
     portal = (IdentifierKind.EMAIL_DOMAIN, "kundenportal.example")
@@ -69,7 +69,7 @@ def test_a_domain_that_fits_its_contact_s_name_is_suggested_for_it() -> None:
 
 
 def test_an_iban_or_a_vat_id_is_no_contact_s() -> None:
-    """Since #215 a contact carries neither: they are never open at one, nor suggested for one
+    """A contact carries neither: they are never open at one, nor suggested for one
     (an IBAN is suggested for a person's profile only)."""
     utility, bank = (Contact.create(name=name, now=NOW) for name in ("Stadtwerke", "Bank"))
     payee = Holder(HolderKind.THIRD_PARTY, HolderSource.RULE, "Stadtwerke")
@@ -177,7 +177,7 @@ def test_an_excerpt_shows_the_text_around_on_one_line() -> None:
     assert len(short.before) <= 21 and len(short.after) <= 21
 
 
-# --- recommendations (Tobi, 28.10.2026) ---------------------------------------------------------
+# --- recommendations ------------------------------------------------------------------------------
 
 SENDER = Holder(HolderKind.SENDER, HolderSource.RULE)
 THIRD = Holder(HolderKind.THIRD_PARTY, HolderSource.RULE)
@@ -205,7 +205,8 @@ def test_one_in_two_documents_of_its_contact_alone_is_recommended_to_confirm() -
 
 def test_a_number_of_a_kind_with_a_holder_needs_its_contact_s_each_time() -> None:
     utility = Contact.create(name="Stadtwerke", now=NOW)
-    utility.set_learned([Identifier(*DOMAIN, IdentifierSource.LEARNED)])  # learned before #215
+    # Learned before domains were entered by hand only.
+    utility.set_learned([Identifier(*DOMAIN, IdentifierSource.LEARNED)])
     unread = [seen(utility.id, DOMAIN, 1), seen(utility.id, DOMAIN, 2)]  # read before holders
     assert advice(open_identifiers([utility], unread)[0]) is None
     own = [seen(utility.id, DOMAIN, 1, holder=SENDER), seen(utility.id, DOMAIN, 2, holder=SENDER)]
@@ -282,7 +283,7 @@ def test_no_recommendation_for_a_reference_or_one_of_several_contacts() -> None:
         ),
     ]
     assert advice(open_identifiers([utility], referred)[0]) is None
-    # One at no contact that two contacts' documents show is not open at all (#215).
+    # One at no contact that two contacts' documents show is not open at all.
     shared = [seen(utility.id, OTHER, 1), seen(utility.id, OTHER, 2), seen(bank.id, OTHER, 3)]
     assert [item.key for item in open_identifiers([utility, bank], shared)] == [CUSTOMER]
 

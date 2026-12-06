@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Audit of the repository with tools outside the project, run by hand (not in CI, Tobi
-# 03.12.2026): the security of the GitHub workflows (zizmor, offline), known vulnerabilities in
+# Audit of the repository with tools outside the project, run by hand (not in CI): the
+# security of the GitHub workflows (zizmor, offline), known vulnerabilities in
 # the locked runtime dependencies of the backend and the migration client (pip-audit) and in
 # the dependencies of the web UI (pnpm audit). Needs the network; uvx fetches the tools at the
 # versions below (Renovate raises them). Run it before a release, or the VS Code task

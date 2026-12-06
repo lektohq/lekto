@@ -1,4 +1,4 @@
-"""Parity of MCP with the REST API (Tobi, 01.11.2026, `.knowledge/decisions/2026-11-01-mcp.md`):
+"""Parity of MCP with the REST API (`.knowledge/decisions/2026-11-01-mcp.md`):
 every endpoint is served by a tool or left out for a reason. A new endpoint fails this test until
 someone decides which."""
 

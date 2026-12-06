@@ -1,4 +1,4 @@
-"""Relations between documents (#145 PR 9): from the newer to the older, who sees, sets,
+"""Relations between documents: from the newer to the older, who sees, sets,
 accepts and removes them, and the verdict on them."""
 
 from datetime import date, datetime
@@ -207,7 +207,7 @@ async def test_a_rejection_outlasts_setting_and_removing_by_hand(world: World) -
 
 
 async def test_a_relation_set_or_removed_tells_both_documents(world: World) -> None:
-    """`document.updated` with `relations` at either end, each naming the other (#145 PR 14)."""
+    """`document.updated` with `relations` at either end, each naming the other."""
     owner = await world.user()
     space = await world.personal_space(owner)
     original = await stored(world, owner, space, date(2026, 1, 31))

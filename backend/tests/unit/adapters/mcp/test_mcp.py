@@ -314,8 +314,7 @@ async def test_documents_list_takes_the_filters_of_a_lens(api: Api, scene: Scene
 
 
 async def test_documents_go_by_a_short_id_or_the_whole_one(api: Api, scene: Scene) -> None:
-    """Tobi, 01.11.2026 (`.knowledge/decisions/2026-11-01-mcp.md`, decision 8): the last 8
-    characters of the id."""
+    """The last 8 characters of the id (`.knowledge/decisions/2026-11-01-mcp.md`, decision 8)."""
     owner = scene.headers["owner"]
     (short,) = shorts(scene.green)
     assert data(await call(api, owner, "documents_get", id=short))["id"] == short
@@ -347,7 +346,7 @@ async def test_documents_get_names_what_the_document_refers_to(api: Api, scene: 
     )
     document = data(await call(api, scene.headers["reader"], "documents_get", id=scene.green))
     assert document["access"] == "read"
-    # Master data by name only (Tobi, 01.11.2026: as few tokens as possible).
+    # Master data by name only (as few tokens as possible).
     assert document["contact"] == "Stadtwerke" and document["document_type"] == "Rechnung"
     assert document["tags"] == ["Strom"]
     assert document["fields"] == {"Betrag": {"amount": "84.20", "currency": "EUR"}}
@@ -358,7 +357,7 @@ async def test_documents_get_names_what_the_document_refers_to(api: Api, scene: 
 
 
 async def test_documents_get_names_its_relations_one_may_read(api: Api, scene: Scene) -> None:
-    """Read only (#145): the reader does not read the yellow document, so not the relation."""
+    """Read only: the reader does not read the yellow document, so not the relation."""
     green, yellow = DocumentId(UUID(scene.green)), DocumentId(UUID(scene.yellow))
     await api.services.relations.relate(Actor(scene.owner.id), green, yellow)
     wanted = {"id": scene.green, "include": ["relations"]}
@@ -858,7 +857,7 @@ async def test_a_document_one_may_not_read_is_just_not_found(api: Api, scene: Sc
         assert message.replace(which, "X") == missing.replace(unknown, "X"), (actor, which)
     owner_sees = data(await call(api, scene.headers["owner"], "documents_get", id=scene.yellow))
     assert owner_sees["lane"] == "yellow"
-    # Admins read every document (Tobi, 08.10.2026).
+    # Admins read every document.
     admin_sees = data(await call(api, scene.headers["admin"], "documents_get", id=scene.yellow))
     assert admin_sees["lane"] == "yellow"
 
@@ -1222,7 +1221,7 @@ async def test_an_editor_whose_change_files_the_document_away_learns_nothing_mor
 
 
 async def test_expected_list_names_the_series_one_may_read(api: Api, scene: Scene) -> None:
-    """Read only (#145): the scene's documents make no series."""
+    """Read only: the scene's documents make no series."""
     found = data(await call(api, scene.headers["owner"], "expected_list"))
     assert found == {}
 

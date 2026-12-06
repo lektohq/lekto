@@ -186,7 +186,7 @@ async def test_the_loop_guard_remembers_the_chain_across_a_click(world: World) -
     """Personal → Archiv by itself, Archiv → Haushalt waits for a click (an unconfirmed
     contact), Haushalt → Personal: after the click the chain still stops at going back, and,
     the person having decided, that is only reported: the document stays and turns green
-    (as SC-11; Tobi 03.12.2026)."""
+    (as SC-11)."""
     rules = await rule_world(world)
     john, _, shared = await household(rules)
     archive = await world.spaces.create(Actor(john.id), "Archiv")
@@ -275,7 +275,7 @@ async def test_change_rules_that_file_it_run_the_target_s_rules(world: World) ->
 async def test_deleting_a_user_runs_the_rules_of_the_space_their_documents_move_into(
     world: World,
 ) -> None:
-    """The admin's move when deleting a user is a person's move (Tobi, 22.10.2026): the rules
+    """The admin's move when deleting a user is a person's move: the rules
     of the space the documents go into run, and the space is decided."""
     rules = await rule_world(world)
     john, erika, shared = await household(rules)

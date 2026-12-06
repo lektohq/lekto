@@ -50,7 +50,7 @@ async def test_the_identifiers_and_the_payee_of_a_code_count(world: World) -> No
     assert output(result)["named"] == [
         {"contact_id": str(payee.id), "name": "Lekto Test GmbH", "alias": False, "in_code": True}
     ]
-    # The code's IBAN is a fact; no contact carries IBANs as identifiers since #215.
+    # The code's IBAN is a fact; no contact carries IBANs as identifiers.
     assert output(result)["identifiers"] == []
     assert output(result)["codes"] == 1
     assert {fact.key for fact in result.facts} == {(IdentifierKind.IBAN, GIRO_IBAN)}
@@ -208,7 +208,7 @@ def an_iban(account: int) -> str:
 
 async def test_the_report_lists_every_identifier_of_a_long_statement(world: World) -> None:
     """A bank statement shows more IBANs than the facts signal reports (`MOST`): the report
-    lists them all among the document's numbers (no contact's identifiers since #215), none as
+    lists them all among the document's numbers (no contact's identifiers), none as
     a fact it does not find."""
     owner = await world.user(role=Role.ADMIN)
     ibans = [an_iban(account) for account in range(1, MOST + 6)]

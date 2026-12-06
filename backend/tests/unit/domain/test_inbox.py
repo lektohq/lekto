@@ -1,5 +1,5 @@
 """The inbox in the domain: when processing makes a document new, and where a document stands
-in whose inbox (Tobi, 17./18.10.2026)."""
+in whose inbox."""
 
 from datetime import datetime, timedelta
 
@@ -107,7 +107,7 @@ def test_reprocessing_a_green_document_makes_it_new_only_if_the_metadata_changed
 
 
 def test_a_document_that_was_not_green_is_new_whatever_changed() -> None:
-    """A retry from red, a reprocessing of a yellow document (Tobi, 18.10.2026): ending green
+    """A retry from red, a reprocessing of a yellow document: ending green
     by itself, it is new, also with its metadata unchanged."""
     red = finish(builders.received(), NOW, {Node.FILE: FAILED}, change=DocumentChanges())
     assert (red.lane, red.new_at) == (Lane.RED, None)

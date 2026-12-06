@@ -192,7 +192,7 @@ async def test_confirming_a_document_with_facts_takes_them(world: World) -> None
 
 
 async def test_confirming_a_document_with_relations_takes_them(world: World) -> None:
-    """Confirmed in the inbox, the relations Lekto set for it count as taken (#145); a
+    """Confirmed in the inbox, the relations Lekto set for it count as taken; a
     suggestion does not (the person still decides it)."""
     s = await scene(world, sure_date=False)
     document = await received(s)

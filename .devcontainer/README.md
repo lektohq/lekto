@@ -30,17 +30,6 @@ The tests create and remove their databases, prefixes and indexes themselves. Ru
 `lekto-dev` or `lekto-dev-documents`. The volumes (`postgres-data-18`, `garage-meta`,
 `garage-data`, `meilisearch-data`) outlive rebuilds of the devcontainer; `docker compose down -v`
 in `.devcontainer/` deletes them all, including the development instance.
-Until 21.10.2026 the Compose project was called `papiq-dev`; a devcontainer from then starts
-with empty volumes. To take its data along, copy them once before the first start, with the old
-containers stopped (on the host or from the devcontainer):
-
-```sh
-for v in postgres-data garage-meta garage-data meilisearch-data uv-cache; do
-  docker volume create --label com.docker.compose.project=lekto-dev \
-    --label com.docker.compose.volume=$v lekto-dev_$v
-  docker run --rm -v papiq-dev_$v:/from:ro -v lekto-dev_$v:/to alpine:3.22 cp -a /from/. /to/
-done
-```
 
 ## Set the development instance up
 
@@ -64,8 +53,8 @@ Once, in the devcontainer (VS Code: Terminal → Run Task):
 Keep `LEKTO_SECRET_KEY` (TOTP and webhook secrets are encrypted with it) and the admin password
 in your password manager, not only in `dev.local.env`.
 
-Never call the file `dev.env`: the commits before 21.10.2026, every tag up to v0.4 among them,
-track a `.devcontainer/dev.env`, and checking one of them out overwrites an ignored file of that
+Never call the file `dev.env`: older commits, every tag up to v0.4 among them, track a
+`.devcontainer/dev.env`, and checking one of them out overwrites an ignored file of that
 name without asking.
 
 ## Start, stop, update
@@ -103,7 +92,7 @@ when the pull brings a new revision (`git log --stat -- backend/src/lekto/adapte
 (classification) and Qwen3-Embedding 4B (search vectors), the models evaluated in
 `.knowledge/measurements/` (`2026-10-07-local-llm-qwen3.md`, `2026-10-21-embedding-models.md`). On a CPU a document takes 3 to 10 minutes in the model
 (`LEKTO_LLM_TIMEOUT=600`); embeddings take about 4 s per section of 1500 characters on Ollama
-with two vGPUs (21.10.2026), a query about 0.5 s. Single uploads are fine at any time. Mass runs (the migration with
+with two vGPUs, a query about 0.5 s. Single uploads are fine at any time. Mass runs (the migration with
 embeddings on, `reindex` after switching embeddings on, a reprocessing of many documents) load
 the model's machine for a long time: run them in sections of at most 40 minutes, not after
 23:00 CET, and let Ollama unload the model afterwards (`keep_alive=0`). The migration below is

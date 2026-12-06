@@ -7,7 +7,7 @@ from lekto.core.domain.master_data import Contact
 from tests.builders import NOW
 from tests.unit.domain.facts_support import seen
 
-# Since #215 a contact carries no IBANs: its e-mail domains are the numbers with a holder.
+# A contact carries no IBANs: its e-mail domains are the numbers with a holder.
 OWN = (IdentifierKind.EMAIL_DOMAIN, "stadtwerke.example")
 PORTAL = (IdentifierKind.EMAIL_DOMAIN, "portal.example")
 OLD = (IdentifierKind.EMAIL_DOMAIN, "alt-stadtwerke.example")
@@ -39,7 +39,7 @@ def test_the_holders_and_the_recommendation_against_the_decisions() -> None:
     found = evaluate([utility, bank], sightings)
 
     assert found.kinds[DOMAIN] == Tally(right=2, unread=1)
-    assert list(found.kinds) == [DOMAIN]  # no contact carries an IBAN since #215
+    assert list(found.kinds) == [DOMAIN]  # no contact carries an IBAN
     # Twice right; the unread one has no holder to confirm by (none); the customer number of
     # one document neither.
     assert found.recommendation == Tally(right=2, unclear=2)

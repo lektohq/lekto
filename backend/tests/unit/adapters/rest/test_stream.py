@@ -1,4 +1,4 @@
-"""`GET /documents/stream` (#145 PR 13)."""
+"""`GET /documents/stream`."""
 
 from lekto.adapters.inbound.rest import PREFIX
 from tests.api import auth

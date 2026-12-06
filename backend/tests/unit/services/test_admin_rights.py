@@ -1,4 +1,4 @@
-"""Admins have every right and see everything (Tobi, 08.10.2026); other users gain nothing from
+"""Admins have every right and see everything; other users gain nothing from
 it, and a deactivated admin has no rights. Lists show the caller's reach unless an admin asks
 for all users."""
 

@@ -567,7 +567,7 @@ async def test_retry_and_reprocess_are_for_the_editors(world: World) -> None:
 
 
 async def test_a_file_exists_once_per_installation(world: World) -> None:
-    """Every file exists once (Tobi, 22.10.2026): a second upload is a duplicate wherever the
+    """Every file exists once: a second upload is a duplicate wherever the
     first lies; it names the document to who may read it, and to no one else."""
     owner, document = await receive(world)
     with pytest.raises(DuplicateDocumentError) as info:

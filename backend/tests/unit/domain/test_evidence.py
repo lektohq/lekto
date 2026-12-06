@@ -62,7 +62,7 @@ def test_dates_need_a_whole_date() -> None:
 
 
 def test_a_two_digit_year_gives_both_readings() -> None:
-    # No fixed year divides the centuries (Tobi, 22.10.2026).
+    # No fixed year divides the centuries.
     assert dates_in("01.02.69 01.02.70") == {
         date(1969, 2, 1),
         date(2069, 2, 1),

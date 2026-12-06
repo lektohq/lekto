@@ -94,7 +94,7 @@ def test_facts_of_text_and_codes_with_their_places() -> None:
         in_code=False,
         spans=(Span(TEXT.index("1234-5678"), TEXT.index("1234-5678") + 9),),
     )
-    # IBANs, the GiroCode's too, are no contact's identifiers since #215; the rejected domain
+    # IBANs, the GiroCode's too, are no contact's identifiers; the rejected domain
     # is neither shown nor evidence.
     assert not any(item.kind is IdentifierKind.IBAN for item in facts.identifiers)
     assert "stadtwerke-muellheim.example" not in by_value

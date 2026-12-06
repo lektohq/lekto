@@ -12,7 +12,7 @@ docs_dir = "docs"
 site_dir = "site"
 copyright = "GPL-3.0"
 # The repository beside the search: the visitor's browser asks api.github.com for its release,
-# stars and forks (Tobi's choice; the CSP allows that host, .github/scripts/docs_headers.py).
+# stars and forks (the CSP allows that host, .github/scripts/docs_headers.py).
 repo_url = "https://github.com/lektohq/lekto"
 repo_name = "lektohq/lekto"
 extra_css = ["assets/stylesheets/lekto.css"]

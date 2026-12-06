@@ -86,7 +86,7 @@ async def test_names_identifiers_and_codes_with_their_places(facts_api: Api) -> 
     customer = by_value["12345678"]
     assert customer["contact_id"] == contact_id
     assert customer["holder"] is None  # outside bookings: none told
-    # IBANs are numbers of the document since #215; the GiroCode's payee holds it.
+    # IBANs are numbers of the document; the GiroCode's payee holds it.
     numbers = {item["value"]: item for item in facts["numbers"]}
     iban = numbers["DE89370400440532013000"]
     assert iban["holder"] == {"kind": "sender", "name": "Lekto Test GmbH", "source": "rule"}
@@ -189,7 +189,7 @@ async def test_a_person_decides_about_a_fact(facts_api: Api) -> None:
     async def numbers(body: Mapping[str, object]) -> list[tuple[str, str, str]]:
         response = await api.client.post(decide, json=body, headers=auth(owner))
         assert response.status_code == 200, response.text
-        # The text's IBANs stand among the numbers too (#215): only the invoice numbers here.
+        # The text's IBANs stand among the numbers too: only the invoice numbers here.
         return [
             (item["value"], item["role"], item["state"])
             for item in response.json()["numbers"]

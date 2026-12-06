@@ -78,7 +78,7 @@ async def test_a_document_comes_in_as_its_first_version(world: World) -> None:
 
 
 async def test_the_file_of_any_version_is_a_duplicate(world: World) -> None:
-    """Every file exists once, an earlier version's too (Tobi, 10.11.2026): the error names
+    """Every file exists once, an earlier version's too: the error names
     the document and the version to who may read it."""
     owner, stranger = await world.user(), await world.user()
     document = await world.pipeline().receive(

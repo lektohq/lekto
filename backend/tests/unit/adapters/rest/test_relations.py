@@ -1,4 +1,4 @@
-"""The relations between documents over HTTP (#145 PR 9)."""
+"""The relations between documents over HTTP."""
 
 from tests.api import auth
 from tests.unit.adapters.rest.support import DOCUMENTS, Api, upload

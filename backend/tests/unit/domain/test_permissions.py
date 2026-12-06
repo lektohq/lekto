@@ -175,7 +175,7 @@ def test_moving_needs_edit_rights_on_both_spaces_or_hands_over(
 def test_admins_have_every_right_on_documents_and_spaces(
     editor: User, shared: Space, results: dict[Node, NodeResult] | str | None
 ) -> None:
-    """Tobi, 08.10.2026: admins have every right and see everything."""
+    """Admins have every right and see everything."""
     if results == "processing":
         document = builders.document(editor, shared)
     else:

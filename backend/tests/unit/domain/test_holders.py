@@ -1,5 +1,5 @@
 """Whose an IBAN is where it stands, whose an e-mail domain is by its name and whose a customer
-number is in bookings (`domain.holders`; creditor IDs and VAT IDs have none since #215), on
+number is in bookings (`domain.holders`; creditor IDs and VAT IDs have none), on
 invented documents."""
 
 import pytest
@@ -127,7 +127,7 @@ Sparkasse Musterstadt   IBAN {spaced(UTILITY)}   BIC SPMUDE33
 Gläubiger-ID {UTILITY_CI}
 """
     found = kinds(holders_of(text, foot=frozenset({UTILITY, UTILITY_CI})))
-    # A creditor ID has no holder since #215: no contact's identifier.
+    # A creditor ID has no holder: no contact's identifier.
     assert found == {UTILITY: (HolderKind.SENDER, None)}
 
 

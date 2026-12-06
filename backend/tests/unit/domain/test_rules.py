@@ -382,7 +382,7 @@ def test_action_values() -> None:
     ],
 )
 def test_global_rules_may_do_everything(action: Action) -> None:
-    """Tobi, 21.10.2026: global rules (admins) have no limits."""
+    """Global rules (admins) have no limits."""
     rule = Rule.create(
         scope=RuleScope.GLOBAL, space_id=None, definition=definition(action), by=ADMIN, now=NOW
     )

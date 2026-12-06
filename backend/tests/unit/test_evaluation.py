@@ -83,7 +83,7 @@ def test_the_fixed_answers_give_the_expected_lanes(fake_run: tuple[Evaluation, s
     assert "## Lanes (trained)" in text
     assert "## Instructions in the document text (cold)" in text
     # The rule's holders with the model's fixed ones: every one expected (`facts-3`), the
-    # e-mail domains and customer numbers of the rule alone (VAT IDs have none since #215).
+    # e-mail domains and customer numbers of the rule alone (VAT IDs have none).
     assert "Holders (cold): 10 of 10 numbers with the holder expected." in text
     assert "Holders (trained): 11 of 11 numbers with the holder expected." in text
 
@@ -91,8 +91,8 @@ def test_the_fixed_answers_give_the_expected_lanes(fake_run: tuple[Evaluation, s
 def test_the_labels_are_recorded_counted_and_enforced(
     fake_run: tuple[Evaluation, str],
 ) -> None:
-    """The cases of issue #55: the wrong line of a pay slip and a total far below a monthly
-    label are apart from their labels, the values of an invoice's columns beside them. The
+    """The cases of the label check: the wrong line of a pay slip and a total far below a
+    monthly label are apart from their labels, the values of an invoice's columns beside them. The
     wrong values pass every other check; apart from their labels they are only suggested
     (step 2)."""
     evaluation, text = fake_run
@@ -240,7 +240,7 @@ async def test_the_trained_run_learns_from_the_corpus() -> None:
     # Entered by hand, it stays so.
     insurer = contacts["Hanse Versicherung AG"]
     assert any(item.source is IdentifierSource.MANUAL for item in insurer.identifiers)
-    # Domains are entered by hand only since #215: the health insurer's letters teach none.
+    # Domains are entered by hand only: the health insurer's letters teach none.
     assert contacts["Gesundkasse BKK"].identifiers == []
     (logo,) = [result for result in results if result.case.name == "31-absender-nur-kennung"]
     assert logo.lane is Lane.GREEN

@@ -1,4 +1,4 @@
-"""Reasons with codes (issue #83): every code has its English template, parameters must fit it,
+"""Reasons with codes: every code has its English template, parameters must fit it,
 and what was stored without codes reads as written."""
 
 from collections.abc import Callable

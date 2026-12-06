@@ -111,7 +111,7 @@ async def test_a_profile_needs_a_session_and_an_admin_token_fills_name_email_and
     path = f"/users/{erika.id}/profile"
     assert (await get(api, path, auth(erika))).status_code == 403
     # An admin's token (a migration, a script) sees and sets the display name, e-mail and
-    # aliases alone (Tobi, 02.12.2026).
+    # aliases alone.
     seen = (await get(api, path, auth(admin))).json()
     assert seen["email"] == "a@x.example" and seen["aliases"] == ["E. Mustermann"]
     assert seen["birth_date"] is None and seen["identifiers"] == []
@@ -177,7 +177,7 @@ async def test_identifiers_of_persons_and_of_contacts(api: Api) -> None:
     bank = await api.services.master_data.create_contact(Actor(admin.id), "Bank")
     mine = await change_profile(api, erika, {"identifiers": [{"kind": "iban", "value": iban}]})
     assert mine.status_code == 200, mine.text
-    # A contact carries no IBAN since #215: neither hers nor any other.
+    # A contact carries no IBAN: neither hers nor any other.
     refused = await api.client.post(
         f"{PREFIX}/contacts/{bank.id}/identifiers",
         json={"kind": "iban", "value": iban},
@@ -192,7 +192,7 @@ async def test_identifiers_of_persons_and_of_contacts(api: Api) -> None:
     )
     assert named.status_code == 200, named.text
     assert named.json()["identifiers"][0]["user_id"] == str(erika.id)
-    # Her contract only she and admins see (issue #82).
+    # Her contract only she and admins see.
     bob = await api.user("bob")
     assert (await get(api, f"/contacts/{bank.id}", auth(erika))).json()["identifiers"][0][
         "user_id"

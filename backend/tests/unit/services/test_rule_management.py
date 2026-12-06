@@ -93,7 +93,7 @@ async def test_space_rules_are_their_spaces_and_global_rules_the_admins(world: W
         with pytest.raises(NotFoundError):
             await action
 
-    # Admins read and change every rule (Tobi, 08.10.2026); the space stays.
+    # Admins read and change every rule; the space stays.
     assert (await r.rules.get(Actor(r.admin.id), mine.id)).id == mine.id
     assert len(await r.rules.versions(Actor(r.admin.id), mine.id)) == 1
     changed = await r.rules.change(Actor(r.admin.id), mine.id, title)
@@ -500,7 +500,7 @@ async def test_an_admin_lists_the_rules_of_any_space(world: World) -> None:
 
 
 async def test_a_rule_moves_between_spaces_and_global(world: World) -> None:
-    """Tobi, 22.10.2026: a change may move a rule; the mover changes it where it is and edits
+    """A change may move a rule; the mover changes it where it is and edits
     where it goes (global: admins); the history shows the move."""
     r = await rule_world(world)
     editor, other = await world.user(), await world.user()
@@ -551,7 +551,7 @@ async def test_a_rule_moves_between_spaces_and_global(world: World) -> None:
 
 
 async def test_a_rule_is_saved_switched_off_in_one_go(world: World) -> None:
-    """Issue #73: the editor saves new and changed rules switched off, to try them first; one
+    """The editor saves new and changed rules switched off, to try them first; one
     transaction, so a rule never runs in between."""
     r = await rule_world(world)
     owner = await world.user()

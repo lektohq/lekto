@@ -59,7 +59,7 @@ def test_small_images_are_left_out_by_their_bytes_or_their_edges() -> None:
 
 def test_a_letter_takes_at_most_max_attachments_and_names_the_others() -> None:
     """The others are named in the head of the cover letter, as those Lekto cannot read
-    (Tobi, 23.11.2026, SB-K10)."""
+    (SB-K10)."""
     pdfs = [MailPart(f"{n}.pdf", "application/pdf", b"%PDF-1.7") for n in range(1, 103)]
     zip_ = MailPart("x.zip", "application/zip", b"PK\x03\x04")
     letter = Letter(

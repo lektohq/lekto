@@ -1478,7 +1478,7 @@ async def set_by_hand(world: World, field: FieldDefinition) -> None:
 
 
 async def test_a_field_set_by_hand_is_never_asked_for(world: World) -> None:
-    """Issue #52: neither the signal nor the fields node asks the model for it, and the fields
+    """Neither the signal nor the fields node asks the model for it, and the fields
     node leaves its value as it is (whether a required one has one is the rules node's check)."""
     seeded = await seed(world)
     number, paid = seeded.fields["Rechnungsnummer"], seeded.fields["Bezahlt"]
@@ -2168,7 +2168,7 @@ async def test_the_holder_the_model_tells_joins_the_rule_s(
 
 
 def test_the_facts_signal_does_not_wait_for_the_model() -> None:
-    """Its facts are there although the model's signal fails (#145: whichever stores last
+    """Its facts are there although the model's signal fails (whichever stores last
     joins both)."""
     assert Node.SIGNAL_FACTS.waits_for == {Node.PARSE}
     assert Node.SIGNAL_FACTS not in Node.SIGNAL_LLM.descendants

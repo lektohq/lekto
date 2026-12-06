@@ -9,7 +9,7 @@
 # The files fit the runner image they were fetched on (the packages it has, their versions), so
 # the key names it; a new image (about weekly) fetches them again.
 #
-# apt has no limit of its own: on 06.11.2026 it waited three times for a mirror that had stopped
+# apt has no limit of its own: once it waited three times for a mirror that had stopped
 # answering, until the job's limit (15 minutes) cancelled it, without its log. Here every
 # connection may stand still for 20 seconds, every attempt takes at most LIMIT, and the log is
 # shown when the last of ATTEMPTS fails. A mirror can also trickle, which no timeout of apt's

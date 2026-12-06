@@ -221,7 +221,7 @@ async def test_numbers_tesseract_read_otherwise_count_as_unsure(world: World) ->
 
 
 async def test_numbers_the_model_left_out_are_counted_in_the_log_alone(world: World) -> None:
-    """Tobi, 04.12.2026: counted and logged; the document's state stays as it is."""
+    """Counted and logged; the document's state stays as it is."""
     total = ReadWord("1.234,56", 95, Box(0.6, 0.3, 0.1, 0.02), 0.02)
     tesseract = PageWords(1, (*WELL.words, total))
     model = PageWords(1, (ReadWord("Rechnung", 100, WELL.words[0].box, 0.02),))

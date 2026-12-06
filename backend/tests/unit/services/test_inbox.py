@@ -528,7 +528,7 @@ async def test_a_document_nothing_was_recognised_in_is_classified_by_a_person(
     world: World,
 ) -> None:
     # Red stays red, but its checks are open as an uncertain judge's: repeating the judge with
-    # the same signals would fail again (Tobi, 01.12.2026).
+    # the same signals would fail again.
     owner = await world.user()
     contact = Contact.create(name="Muster Bäckerei", now=NOW)
     async with world.uow() as uow:

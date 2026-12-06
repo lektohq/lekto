@@ -161,7 +161,7 @@ async def test_contact_identifiers(world: World) -> None:
 async def test_a_customer_number_from_before_145_is_the_same_as_a_contract_number(
     world: World,
 ) -> None:
-    """Until #145 a contract number was a customer number: one entered by hand on another
+    """A contract number was once a customer number: one entered by hand on another
     contact is a conflict, a learned one moves."""
     admin = await world.user(role=Role.ADMIN)
     service = world.master_data
@@ -707,7 +707,7 @@ async def test_tags_and_types_carry_icons_and_colours(world: World) -> None:
 
 
 async def test_a_document_type_comes_with_its_fields_or_not_at_all(world: World) -> None:
-    """Issue #73: a new type and its fields in one transaction; its pattern may name them."""
+    """A new type and its fields in one transaction; its pattern may name them."""
     admin = await world.user(role=Role.ADMIN)
     service = world.master_data
     other = await service.create_document_type(Actor(admin.id), "Brief")

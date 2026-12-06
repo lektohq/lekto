@@ -268,7 +268,7 @@ async def test_a_user_rule_is_applied_by_its_owner_to_their_own_documents(world:
     assert (done.applied, done.skipped) == (1, [(theirs.id, NOT_AVAILABLE)])
     assert (await r.stored(theirs)).tag_ids == set()
 
-    # Nobody else applies it or reads the application, but admins do (Tobi, 08.10.2026):
+    # Nobody else applies it or reads the application, but admins do:
     # on the documents of the rule's owner only.
     with pytest.raises(NotFoundError):
         await r.applications.preview(Actor(colleague.id), rule.id)

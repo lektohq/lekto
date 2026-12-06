@@ -72,7 +72,7 @@ async def confirmed(
 async def setting(world: World) -> tuple[User, Contact, Contact]:
     """An admin, the utility that learned the customer number, and a bank; the domain, which
     fits the utility's name, stands in a document of the utility only, the other customer
-    number in documents of both (open nowhere since #215)."""
+    number in documents of both (open nowhere)."""
     admin = await world.user(role=Role.ADMIN)
     utility, bank = (Contact.create(name=name, now=NOW) for name in ("Stadtwerke", "Bank"))
     utility.set_learned([Identifier(*CUSTOMER, IdentifierSource.LEARNED)])
@@ -145,7 +145,7 @@ async def test_decisions_confirm_and_reject_one_by_one(world: World) -> None:
         [
             OpenDecision(kind=CUSTOMER[0], value=CUSTOMER[1], action=OpenAction.CONFIRM),
             OpenDecision(kind=SITE[0], value=SITE[1], action=OpenAction.CONFIRM),
-            # Not open: at no contact, it is no longer suggested (#215).
+            # Not open: at no contact, it is no longer suggested.
             OpenDecision(kind=SHARED[0], value=SHARED[1], action=OpenAction.CONFIRM),
             OpenDecision(kind=CUSTOMER[0], value="99999999", action=OpenAction.REJECT),
         ],
