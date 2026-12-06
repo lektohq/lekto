@@ -5,6 +5,8 @@ Each word (`ocrx_word`) has a confidence (`x_wconf`) and a box (`bbox`, in pixel
 image, `ocr_page`); each line (`ocr_line`, or a heading, caption or floating text) its height
 (`x_size`). Boxes and heights become shares of the page, like the places of quotes: the image
 Tesseract read is the page as the archive shows it (rotated and deskewed as there).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-files.md`.
 """
 
 import logging
@@ -72,8 +74,7 @@ class _HocrParser(HTMLParser):
             self._word = (title, [])
 
     def handle_endtag(self, tag: str) -> None:
-        # Close up to the matching element (hOCR is XHTML, but stay lenient); a stray end
-        # tag closes nothing.
+        # Close up to the matching element; a stray end tag closes nothing.
         if all(open_tag != tag for open_tag, _ in self._open):
             return
         while self._open:

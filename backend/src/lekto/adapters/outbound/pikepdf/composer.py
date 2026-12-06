@@ -1,8 +1,7 @@
 """Pages of PDFs and images put together as a new PDF with pikepdf (`ports.composer`).
 
 A PDF's pages are copied as they are, their resources with them and nothing rendered again;
-turning one adds to its `/Rotate`. The sources stay open until the new PDF is written: pikepdf
-copies a page's content from its source only then.
+turning one adds to its `/Rotate`. The sources stay open until the new PDF is written.
 
 An image becomes PDF pages first, one per frame, each as large as the frame at its resolution
 (`imaging.image_dpi`, as OCRmyPDF's input). A JPEG whose picture needs no mirroring is embedded
@@ -10,7 +9,9 @@ as it is (`/DCTDecode`), its EXIF orientation as the page's rotation; any other 
 with Pillow, set upright and on white, and embedded without loss (`/FlateDecode`): as one bit,
 grey or RGB.
 
-Every PDF written gets a random file identifier, so the same pages make two files.
+Every PDF written gets a random file identifier: the same pages make two different files.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-files.md`.
 """
 
 import asyncio
@@ -80,8 +81,7 @@ def _compose(sources: Sequence[PageSource], pages: Sequence[PagePick], target: P
             if pick.page > len(source.pages):
                 raise ValueError(f"source {pick.source} has no page {pick.page}")
             result.pages.append(source.pages[pick.page - 1])
-        # Turned once all are in: a page taken twice is copied, and the copy of one turned
-        # before would inherit its turn (AD-K04).
+        # Turned once all are in.
         for page, pick in zip(result.pages, pages, strict=True):
             if pick.rotate:
                 page.rotate(pick.rotate, relative=True)

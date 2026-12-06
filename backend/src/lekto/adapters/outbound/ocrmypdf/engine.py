@@ -2,13 +2,10 @@
 
 `--skip-text` leaves pages that already have text alone; `--output-type pdfa` makes the archive
 PDF/A. The output is written next to the target and renamed when complete. A PDF with invisible
-text carries the layer of another OCR (a scanner's, an older archive's) that may be poor and
-says nothing of how well it read: it gets `--redo-ocr` instead, which replaces that layer and
-keeps visible text. OCRmyPDF does not deskew then (`--deskew` is not allowed with it). A PDF
-whose text cannot be read (a font without a character map: its codes come out as control
-characters) gets `--force-ocr`: `--skip-text` would take such a page as read and `--redo-ocr`
-keeps visible text, so every page is recognised from its image and the archive holds the pages
-as images (`UNREADABLE_NOTE`).
+text (the layer of another OCR) gets `--redo-ocr` instead, which replaces that layer and keeps
+visible text; it runs without `--deskew`. A PDF whose text cannot be read (a font without a
+character map: its codes come out as control characters) gets `--force-ocr`: every page is
+recognised from its image, and the archive holds the pages as images (`UNREADABLE_NOTE`).
 
 Three things make OCRmyPDF refuse or downgrade a file, and each gets a further run:
 
@@ -26,23 +23,20 @@ Three things make OCRmyPDF refuse or downgrade a file, and each gets a further r
 
 Images are prepared before OCRmyPDF sees them (`prepare_image`):
 
-- The page size follows from the resolution. Photos often state none, or 72 dpi, which gives
-  pages of several feet; tiny or huge pages are hard to read and the layout analysis of the
-  parser takes their text for a picture. An image whose stated resolution gives a page outside
-  `imaging.PLAUSIBLE_PAGE` is scaled to the long edge of A4 (`imaging.image_dpi`). The
-  resolution is always passed on, since OCRmyPDF refuses images that state 96 dpi or less.
-- OCRmyPDF refuses transparency and some colour modes: transparent images are put on white,
-  CMYK and high bit depths are converted. All pages of a multi-page TIFF are kept, written one
-  at a time.
+- The page size follows from the resolution. An image whose stated resolution gives a page
+  outside `imaging.PLAUSIBLE_PAGE` is scaled to the long edge of A4 (`imaging.image_dpi`). The
+  resolution is always passed on (`--image-dpi`).
+- Transparent images are put on white, CMYK and high bit depths are converted. All pages of a
+  multi-page TIFF are kept, written one at a time.
 
 OCRmyPDF's exit codes tell permanent problems (damaged or encrypted input) from others.
 
 With `vision`, the vision language model reads pages instead of Tesseract, with the plugin
 (`PLUGIN`) as OCR engine: the pages OCR would read (`VisionPages.RECOGNISED`, the same options
 as above: with `--skip-text` OCRmyPDF hands it only the pages without text of their own), or
-every page (`VisionPages.EVERY`, a person asked for it): `--force-ocr --deskew`, so that every
-page is read from its image, text of its own or not, and the archive holds the pages as images
-under the model's text. The plugin runs in OCRmyPDF's process; its configuration goes there in
+every page (`VisionPages.EVERY`, a person asked for it): `--force-ocr --deskew`, every page read
+from its image, text of its own or not, and the archive holds the pages as images under the
+model's text. The plugin runs in OCRmyPDF's process; its configuration goes there in
 the environment, and it leaves a record of each page in a folder of our own: its lines with
 their boxes, and what was sent. A further run on the document (above) takes the pages from
 those records, so the model is asked once per page. Such a run has a time limit of its own
@@ -53,6 +47,8 @@ How well a page was read comes from Tesseract's hOCR, which OCRmyPDF keeps in it
 with `--keep-temporary-files` (`hocr.read_hocr`): the words with their confidence, box and line
 size, and the counts of all, content and unsure words; of a page the model read, from its
 record. The work folder is one of our own (`TMPDIR`), removed afterwards.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-files.md`.
 """
 
 import asyncio
@@ -114,7 +110,7 @@ _SIGNATURE_HINT = "digital signature"
 UNREADABLE_NOTE = because(ReasonCode.TEXT_UNREADABLE)
 SIGNATURE_NOTE = because(ReasonCode.SIGNATURE_DROPPED)
 COLOUR_NOTE = because(ReasonCode.COLOURS_CONVERTED)
-# Ghostscript converts what PDF/A cannot hold; OCRmyPDF's own PDF/A writer converts nothing.
+# Ghostscript as the PDF/A backend, converting the colours to RGB.
 COLOUR_OPTIONS = ("--pdfa-backend", "ghostscript", "--color-conversion-strategy", "RGB")
 _COLOUR_ERROR = "ColorConversionNeededError"
 _COLOUR_ISSUE = re.compile(r"colou?r ?space", re.I)
@@ -135,9 +131,7 @@ _VISION_ERROR = re.compile(r"^\S*VisionError: (.+)$", re.M)
 PLUGIN = "lekto.adapters.outbound.ocrmypdf.plugin"
 """The plugin OCRmyPDF loads to read pages with the vision language model."""
 _NOTE_MAX = 300
-# Characters of OCRmyPDF's output kept: with `-v1` a document of a few pages writes tens of
-# thousands, and Ghostscript names why PDF/A failed far before the end (a font with CID 0 some
-# 6,600 characters before it); the reasons and the colour check read it.
+# Characters of OCRmyPDF's output kept; the reasons and the colour check read it.
 OUTPUT_KEPT = 256_000
 
 
@@ -234,7 +228,7 @@ class OcrmypdfEngine(Ocr):
                 readings = tuple(PageReading.of(page.page, page.words) for page in words)
             else:
                 readings, words = await asyncio.to_thread(read_hocr, work)
-            # Before the archive takes its place: on error, `target` is not created (AD-K05).
+            # Before the archive takes its place: on an error, `target` is not created.
             engine = await self._engine_name(vision=model)
             await asyncio.to_thread(temporary.replace, target)
         finally:
@@ -282,8 +276,7 @@ class OcrmypdfEngine(Ocr):
         plugin."""
         notes: list[Reason] = []
         invalidate = False
-        # `timeout` holds for all runs together, as the job's lease and the setting reckon
-        # with it: each run gets what the runs before it left (AD-05).
+        # `timeout` holds for all runs together: each run gets what the runs before it left.
         spent = timedelta(0)
 
         async def run(*, pdfa: bool, invalidate: bool, colours: bool = False) -> Completed:
@@ -333,8 +326,7 @@ class OcrmypdfEngine(Ocr):
             )
         if code not in (0, _PDFA_CONVERSION_FAILED):
             # A page the model could not read: the plugin leaves the reason in `records`; its
-            # exception in the output only counts without it, as the output's end may hold
-            # other things.
+            # exception in the output counts only without it.
             failure = None if records is None else await asyncio.to_thread(read_error, records)
             if failure is None and (found := _VISION_ERROR.findall(completed.stderr)):
                 failure = found[-1].strip()
@@ -367,8 +359,8 @@ class OcrmypdfEngine(Ocr):
             sys.executable,
             "-m",
             "ocrmypdf",
-            "-v1",  # Ghostscript's messages name the reason when PDF/A fails
-            "--keep-temporary-files",  # the hOCR tells how well each page was read
+            "-v1",  # with Ghostscript's messages (`pdfa_reasons`)
+            "--keep-temporary-files",  # keeps the hOCR (`hocr.read_hocr`)
             "--output-type",
             "pdfa" if pdfa else "pdf",
             "--rotate-pages",
@@ -387,7 +379,7 @@ class OcrmypdfEngine(Ocr):
             tail=OUTPUT_KEPT,
             memory=self._memory,
         )
-        # Where it kept the files is no reason for anything.
+        # Without the lines that say where it kept the files.
         return replace(completed, stderr=_KEPT.sub("", completed.stderr))
 
     async def _engine_name(self, *, vision: bool = False) -> str:
@@ -412,11 +404,7 @@ def _empty_folder(path: Path) -> None:
 def prepare_image(source: Path, prepared: Path) -> tuple[Path, int]:
     """The image to give OCRmyPDF and its resolution. `source` itself if it can be used as it
     is, otherwise a TIFF written to `prepared`. UnprocessableDocumentError if the image cannot
-    be read.
-
-    The pages of a multi-page TIFF are written one at a time: a G4 fax of a few megabytes holds
-    pages that Pillow keeps at a byte per pixel, about 8 MB each at A4 and 300 dpi, so holding
-    all of them at once took gigabytes."""
+    be read. The pages of a multi-page TIFF are written one at a time."""
     try:
         with Image.open(source, formats=DOCUMENT_FORMATS) as image:
             check_pixels(image)
@@ -439,8 +427,8 @@ def prepare_image(source: Path, prepared: Path) -> tuple[Path, int]:
 
 class _PageWriter(TiffImagePlugin.AppendingTiffWriter):
     """Pillow's own way of writing a TIFF page by page (`_save_all`), not in its documentation.
-    Given a path, it finishes and closes the file when the `with` block ends. Its `close` leaves
-    the writer itself open, so the garbage collector would call it again on the closed file."""
+    Given a path, it finishes and closes the file when the `with` block ends; `close` closes the
+    writer itself too, once."""
 
     def close(self) -> None:
         if not self.closed:
