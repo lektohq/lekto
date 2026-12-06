@@ -1,4 +1,5 @@
-"""`/auth`: signing in and out, the caller's account, TOTP, API tokens, OpenID Connect."""
+"""`/auth`: signing in and out, the caller's account, TOTP, API tokens, OpenID Connect
+(`.knowledge/architecture/lekto-reasons-rest.md`)."""
 
 from typing import Annotated
 from urllib.parse import urlencode
@@ -88,7 +89,7 @@ def _session_out(signed_in: SignedIn) -> SessionOut:
 
 
 async def _json_body(request: Request) -> None:
-    """Sign-in only as JSON: a form posted from another site cannot sign anyone in."""
+    """Refuses a sign-in whose body is not JSON (415)."""
     content_type = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if content_type != "application/json":
         raise UnsupportedMediaTypeError(because(ReasonCode.SIGN_IN_AS_JSON))
@@ -98,8 +99,7 @@ async def _json_body(request: Request) -> None:
 
 LOGIN_MAX_BODY = 8 * 1024
 """Bytes of a sign-in's body: a username, a password and a code, each bounded, even with every
-character escaped. The route is public, so FastAPI must not read and validate more: a megabyte of
-unknown keys held the event loop for seconds."""
+character escaped."""
 
 
 @public.post(
@@ -112,8 +112,8 @@ unknown keys held the event loop for seconds."""
         "Failed attempts are counted per account and per address; too many answer 429 with "
         "`Retry-After`. A browser that signed in here before is a known device of the account "
         "(cookie `__Secure-lekto_device`, HTTP-only, sent only to this address; `lekto_device` "
-        "without `Secure` cookies): its attempts count apart from the account's, so failures "
-        "from elsewhere do not lock it out."
+        "without `Secure` cookies): its attempts count apart from the account's; failures from "
+        "elsewhere do not lock it out."
     ),
     response_model=SessionOut,
     responses={
@@ -280,8 +280,7 @@ async def end_other_sessions(principal: SessionPrincipal, context: Context) -> S
         "A new secret for the authenticator app, shown only now. TOTP is on once a code "
         "confirms it (`POST /auth/totp/confirm`). Needs the caller's password (403 "
         "`wrong_password`, counted as a failed sign-in); 409 `totp_needs_password` for an "
-        "account without one, whose sign-in through the provider asks for no code of Lekto's."
-        + SESSION_ONLY_NOTE
+        "account without one." + SESSION_ONLY_NOTE
     ),
     response_model=TotpSetupOut,
     responses=problem_responses(401, 403, 409, 422, 429),
@@ -475,7 +474,7 @@ async def oidc_callback(
         return _oidc_failure(failed, "provider", context)
     except DomainError:
         # Any other refusal, such as a user name of the provider Lekto refuses for an account
-        # it creates: the browser goes back as well, not to a problem document (RB-07).
+        # it creates: the browser goes back as well, not to a problem document.
         return _oidc_failure(failed, "failed", context)
     response = RedirectResponse(outcome.redirect_to, status_code=303)
     clear_flow_cookie(response, context)
@@ -497,10 +496,9 @@ def _oidc_failure(path: str, code: str, context: ApiContext) -> RedirectResponse
     description=(
         "Returns where to send the browser and sets a short-lived cookie; the callback links "
         "the provider's account to the caller, who must still be signed in there. Needs the "
-        "caller's password (403 `wrong_password`, counted as a failed sign-in): a session alone "
-        "would let whoever holds it link an account of their own; 409 `oidc_password_first` for "
-        "an account without one, which signs in through the provider and is linked already."
-        + SESSION_ONLY_NOTE
+        "caller's password (403 `wrong_password`, counted as a failed sign-in); 409 "
+        "`oidc_password_first` for an account without one, which signs in through the provider "
+        "and is linked already." + SESSION_ONLY_NOTE
     ),
     response_model=AuthorizationUrl,
     responses=problem_responses(401, 403, 404, 409, 422, 429, 502),
@@ -521,7 +519,7 @@ async def oidc_link(
 @router.delete(
     "/oidc/link",
     summary="Remove the own links to the identity provider",
-    description="Only with a password: without one, the account could not sign in."
+    description="Only for an account with a password (409 `oidc_password_first`)."
     + SESSION_ONLY_NOTE,
     response_model=Removed,
     responses=problem_responses(401, 403, 404, 409),
