@@ -1,4 +1,5 @@
-"""Bodies and answers of `/push`."""
+"""Bodies and answers of `/push`. Why it is built so:
+`.knowledge/architecture/lekto-reasons-rest-schemas.md`."""
 
 from datetime import datetime
 from typing import Literal, get_args
@@ -23,7 +24,7 @@ MAX_PUBLIC_KEY = 200
 MAX_AUTH_SECRET = 100
 """Characters of a browser's auth secret (base64url of 16 bytes: 22)."""
 Locale = Literal[LOCALES]  # type: ignore[valid-type]
-"""The languages notifications speak (`push.LOCALES`; RB-10)."""
+"""The languages notifications speak (`push.LOCALES`)."""
 
 
 class PushSettingsOut(BaseModel):
@@ -114,7 +115,7 @@ class PushTestOut(BaseModel):
 
 
 NoticeKind = Literal[tuple(kind.value for kind in PushKind if kind in DEFAULT_KINDS)]  # type: ignore[valid-type]
-"""What a person may be told about (`push.DEFAULT_KINDS`; RB-10)."""
+"""What a person may be told about (`push.DEFAULT_KINDS`)."""
 
 
 class PushPreferencesBody(RequestBody):
@@ -132,11 +133,7 @@ class PushPreferencesBody(RequestBody):
             "`mailbox_failed` (a mailbox fails to fetch) and `job_failed` (a job was given up)."
         ),
     )
-    titles: bool = Field(
-        description=(
-            "Whether a notification names the documents' titles (it may show on a locked screen)."
-        )
-    )
+    titles: bool = Field(description="Whether a notification names the documents' titles.")
 
     @classmethod
     def of(cls, preferences: PushPreferences) -> PushPreferencesBody:

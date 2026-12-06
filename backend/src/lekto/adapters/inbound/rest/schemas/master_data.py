@@ -1,4 +1,5 @@
-"""Contacts, document types, tags and fields."""
+"""Contacts, document types, tags and fields. Why it is built so:
+`.knowledge/architecture/lekto-reasons-rest-schemas.md`."""
 
 from datetime import datetime
 from typing import Annotated
@@ -170,7 +171,7 @@ Color = Annotated[
         description=(
             "One of the twelve colours of the palette, which clients tune for light and dark "
             "themes, or an own colour as `#rrggbb` (stored in lower case; clients mix it with "
-            "their background and text colours so the text stays readable). Null removes it."
+            "their background and text colours). Null removes it."
         ),
         examples=["teal", "#b45309"],
     ),
@@ -188,10 +189,7 @@ FieldDescription = Annotated[
     str,
     Field(
         max_length=MAX_DESCRIPTION,
-        description=(
-            "What belongs in the field, for the language model (the field's name is often an "
-            "internal one no document shows); empty removes it."
-        ),
+        description="What belongs in the field, for the language model; empty removes it.",
         examples=["Gesamtbrutto des Monats, nicht das Grundgehalt; steht als Gesamt-Brutto"],
     ),
 ]
