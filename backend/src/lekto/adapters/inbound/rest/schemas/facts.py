@@ -348,7 +348,7 @@ class FactsOut(BaseModel):
             "admins; null for readers. What is private about a person (aliases, birth date, "
             "identifiers, a contact's number that names them) finds them only for admins and "
             "that person: anyone else sees another user only where the text has their display "
-            "name (that a number is Erika's tax ID is Erika's)."
+            "name."
         ),
     )
 

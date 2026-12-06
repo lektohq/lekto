@@ -1,4 +1,5 @@
-"""The inbox: its tabs and summary, open fields, review and confirmation."""
+"""The inbox: its tabs and summary, open fields, review and confirmation. Why it is built so:
+`.knowledge/architecture/lekto-reasons-rest-schemas.md`."""
 
 from datetime import datetime
 from enum import StrEnum
@@ -61,7 +62,7 @@ class BoxOut(BaseModel):
 
 
 class LocationOut(BaseModel):
-    """Where something stands on a page of the archive PDF: a quote, a code, a fact (RA-12)."""
+    """Where something stands on a page of the archive PDF: a quote, a code, a fact."""
 
     page: int = Field(description="From 1.")
     boxes: list[BoxOut] = Field(description="What it covers on the page.")
@@ -110,8 +111,8 @@ class CandidateSourceOut(BaseModel):
     score: float | None = Field(
         default=None,
         description=(
-            "`signal_llm`: how well the name the model read matches the contact (the model "
-            "gives no probability of its own); `signal_classifier`: the probability; "
+            "`signal_llm`: how well the name the model read matches the contact, not a "
+            "probability of the model; `signal_classifier`: the probability; "
             "`signal_neighbours`: the share of the voting similar documents that carry the "
             "value."
         ),
@@ -309,7 +310,7 @@ class FieldCheckOut(BaseModel):
             "`space` only: the users the document names (by an identifier, their birth date or "
             "as the model's recipient) who would not see it where the check leads: the "
             "suggestion, the space it moves to, or the one it lies in. A warning, it changes "
-            "no outcome; ids only, as names are the users' own."
+            "no outcome; ids only."
         ),
     )
 
@@ -349,7 +350,7 @@ class OpenNodeOut(BaseModel):
             "Uncertain fields of classification, field extraction and the rules (also "
             "`space`, `title`, `review`), and of filing (`space`); of a failed node only "
             "where classification recognised nothing (reason `nothing_recognised`): a person "
-            "decides them and confirms, repeating it would fail again."
+            "decides them and confirms."
         )
     )
 
@@ -556,7 +557,7 @@ class ConfirmRequest(RequestBody):
     resume_at: ResumeNode = Field(
         default=ResumeNode.APPLY_RULES,  # type: ignore[attr-defined]
         description=(
-            "`fields` after correcting the document type, so the fields of the new type are read."
+            "`fields` after correcting the document type: the fields of the new type are read."
         ),
     )
     space_id: UUID | None = Field(

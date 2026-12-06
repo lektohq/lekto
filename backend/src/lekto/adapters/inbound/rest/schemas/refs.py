@@ -33,7 +33,7 @@ def fact_criterion(
 ) -> FactCriterion:
     """A fact the documents have: of `kind`, with the value `ref` names (it needs its kind), in
     `role`; what is None is any. ValidationError (422) with the reason otherwise; the lens
-    body and the `fact` parameter both read it so (RA-K11)."""
+    body and the `fact` parameter both read it so."""
     if ref and kind is None:
         raise ValidationError(because(ReasonCode.FACT_CRITERION_EMPTY))
     return FactCriterion.written(kind, opened(refs, kind, ref) if ref and kind else None, role)
