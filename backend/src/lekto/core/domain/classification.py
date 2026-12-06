@@ -2,8 +2,10 @@
 
 Each value the signals proposed is checked against facts; a `FieldCheck` records the proposal,
 the candidates with their sources, the check and its outcome. Checks are stored in the
-processing log (output of the judge and the fields node), so what was proposed stays traceable
-after a person corrected it; the inbox and the rules (M7) read them from there.
+processing log (output of the judge and the fields node); the inbox and the rules read them from
+there.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-judge.md`.
 """
 
 from collections.abc import Iterable, Mapping
@@ -76,8 +78,7 @@ CHECKS = "fields"
 the rules node."""
 
 # What the processing log hides from a reader (`_access.readable_log`), named once for the nodes
-# that write it and the filter alike: a key renamed on one side alone would let the filter pass
-# what it is there to hide (SA-07).
+# that write it and the filter alike.
 PERSONS = "persons"
 """The users the document names, in the output of the facts signal and of the judge."""
 PERSON_USER = "user_id"
@@ -246,8 +247,7 @@ class FieldCheck:
       label is only suggested (`.knowledge/architecture/label-check.md`); the other outcomes change
       nothing. None for other checks and entries from before it.
     - `unseen_by`: for the space, the users the document names (with medium or hard evidence)
-      who would not see it where the check leads (ids only; the web names whom its viewer may
-      see); none for other checks.
+      who would not see it where the check leads (ids only); none for other checks.
     """
 
     field: str
@@ -369,8 +369,7 @@ def open_checks(result: NodeResult) -> list[FieldCheck]:
 def nothing_recognised(result: NodeResult) -> bool:
     """Whether the judge failed because no signal recognised anything (red,
     `NOTHING_RECOGNISED`; `.knowledge/architecture/judge.md`): a person classifies the document,
-    deciding its open checks as those of an uncertain one; repeating the judge with the same
-    signals fails again."""
+    deciding its open checks as those of an uncertain one."""
     return result.outcome is Outcome.FAILED and any(
         reason.code is ReasonCode.NOTHING_RECOGNISED for reason in result.reasons
     )

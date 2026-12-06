@@ -1,4 +1,4 @@
-"""ASGI middleware of the API.
+"""ASGI middleware of the API (`.knowledge/architecture/lekto-reasons-rest.md`).
 
 Paths given to them may name a segment `{id}`: it stands for one segment of any value."""
 
@@ -17,8 +17,7 @@ from lekto.core.domain.reasons import ReasonCode, because
 
 
 class RequestTooLargeError(HTTPException):
-    """The request body exceeds the limit. An HTTPException, so that FastAPI passes it on
-    while it reads a body instead of turning it into 400."""
+    """The request body exceeds the limit (413), also while FastAPI reads a body."""
 
     def __init__(self, limit: int) -> None:
         self.reason = because(ReasonCode.BODY_TOO_LARGE, max=limit)
@@ -34,9 +33,7 @@ def _pattern(path: str) -> re.Pattern[str]:
 class LimitRequestBody:
     """Bounds request bodies: by `Content-Length` before anything is read, and by the bytes
     received otherwise. Routes in `exempt` (method, path) have limits of their own, such as the
-    uploads; routes in `limits` a smaller one than `limit`, such as the public sign-in. FastAPI
-    reads JSON bodies completely before validating them, so without this a client could make the
-    process hold any amount of data."""
+    uploads; routes in `limits` a smaller one than `limit`, such as the public sign-in."""
 
     def __init__(
         self,
@@ -91,11 +88,9 @@ class LimitRequestBody:
 
 class NoStore:
     """Marks every answer below `prefix` `Cache-Control: no-store`,
-    `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer` (a PDF opened from the
-    API names no address to the links in it), also errors and redirects: the API's answers are
-    personal (documents, users, logs) and some carry CSRF tokens, TOTP secrets, recovery codes
-    and API tokens, which no browser or proxy cache may keep. `public` names the paths below
-    the prefix that are not personal (health, the API description): they are only `nosniff`.
+    `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`, also errors and
+    redirects. `public` names the paths below the prefix that are not personal (health, the API
+    description): they are only `nosniff`.
     On `cacheable` paths, a successful answer keeps the `Cache-Control` its route gives (a logo
     with its version in the URL); every other answer there is marked as well."""
 
@@ -119,7 +114,7 @@ class NoStore:
         ):
             await self._app(scope, receive, send)
             return
-        if path in self._public:  # not personal, but not to be sniffed either (RB-K09)
+        if path in self._public:  # not personal, but not to be sniffed either
 
             async def unsniffed(message: Message) -> None:
                 if message["type"] == "http.response.start":
@@ -146,26 +141,24 @@ class NoStore:
 
 FILES = (PDF, "application/octet-stream", "image/*", EML)
 """The media types of the files Lekto sends as they are (a document's original, its archive
-PDF, a page, a logo): they are compressed already or large, and gzip would only cost time."""
+PDF, a page, a logo): never compressed."""
 
 COMPRESS_FROM = 1024
-"""Bytes from which an answer is compressed; a smaller one fits a packet either way."""
+"""Bytes from which an answer is compressed."""
 
 
 class Compress:
     """gzip for the answers that shrink: the files of the web UI and the JSON of the API, for a
-    client that accepts it. Neither Lekto nor the proxy examples compressed anything, so a
-    first load of the web UI fetched three times the bytes it needs.
+    client that accepts it.
 
     Not compressed: the paths in `plain` (the sign-in and the session, whose answers carry the
-    CSRF token: a secret and something an attacker could have reflected must not share a
-    compressed answer, BREACH), the files Lekto sends as they are (`FILES`), event streams and
-    partial answers (Starlette's own exclusions), and anything below `COMPRESS_FROM`."""
+    CSRF token), the files Lekto sends as they are (`FILES`), event streams and partial answers
+    (Starlette's own exclusions), and anything below `COMPRESS_FROM`."""
 
     def __init__(self, app: ASGIApp, *, plain: Sequence[str]) -> None:
         self._app = app
         self._plain = tuple(plain)
-        # Level 6 (zlib's default): close to the smallest, at a fraction of the time of 9.
+        # Level 6, zlib's default.
         self._gzip = GZipMiddleware(
             app,
             minimum_size=COMPRESS_FROM,

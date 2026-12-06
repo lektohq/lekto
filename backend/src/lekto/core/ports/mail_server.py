@@ -1,8 +1,8 @@
 """A mail server Lekto fetches from (IMAP).
 
 First adapter: `imaplib` of the standard library, in a thread. `folders` signs in for itself;
-a fetch opens a `session` and does its work in it, then leaves (no IDLE: Lekto fetches every
-few minutes). Mails are read with `BODY.PEEK`: reading marks nothing; only an action does.
+a fetch opens a `session` and does its work in it, then leaves (no IDLE). Mails are read with
+`BODY.PEEK`: reading marks nothing; only an action does.
 What goes wrong comes back as a `MailServerError` with a reason an admin can act on: the
 server cannot be reached, no secure connection, user name or password refused, a folder
 missing, or the server's own error.

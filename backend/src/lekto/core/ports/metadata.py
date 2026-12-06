@@ -41,7 +41,7 @@ class MetadataReader(Protocol):
     Reading runs outside the event loop (adapters use a thread)."""
 
     async def read_metadata(self, source: Path) -> FileMetadata:
-        """The metadata of the file at `source`, read from the file, not held in memory (an
-        original may be as large as an upload; SB-09). UnprocessableDocumentError if it cannot
-        be read (damaged, encrypted, of no supported kind)."""
+        """The metadata of the file at `source`, read from the file, not held in memory.
+        UnprocessableDocumentError if it cannot be read (damaged, encrypted, of no supported
+        kind)."""
         ...

@@ -5,21 +5,20 @@ Revises: 0035
 Create Date: 2026-10-23 00:30:00.000000
 
 A document keeps the lane its first processing run ended in (`documents.first_lane`), whatever
-a person or a later run made of it since: reports can tell how many documents went through
-without a person.
+a person or a later run made of it since.
 
-The backfill reads it back. A document still in its first run has none yet; one whose first
-run stopped has it as its lane, which nothing changes before the next run. For a document
-that ran again, the log of its first run tells. Filing made it green: the file node runs only
-when nothing before it is uncertain or failed, whatever earlier entries of the run still say
-(the rules may have settled an uncertain judge, a page catch-up may have failed afterwards).
-Otherwise a failed node made it red, an uncertain result yellow. Entries a person or a change
-set off (`person`, `person:space`, `rules:change`, `rules:apply`) are no part of the run's own
-result, and neither is a text read again later (`reparse`), which changes no lane. Where the
-log tells nothing, the lane stays unknown. The documents that ran again are read and updated
-in chunks, so a large log needs no more memory than one chunk's entries.
+The backfill reads it back. A document still in its first run has none yet; one whose first run
+stopped has it as its lane, which nothing changes before the next run. For a document that ran
+again, the log of its first run tells. Filing made it green, whatever earlier entries of the run
+still say. Otherwise a failed node made it red, an uncertain result yellow. Entries a person or a
+change set off (`person`, `person:space`, `rules:change`, `rules:apply`) are no part of the run's
+own result, and neither is a text read again later (`reparse`). Where the log tells nothing, the
+lane stays unknown. The documents that ran again are read and updated in chunks: memory holds one
+chunk's entries at a time.
 
-The column has no keys, so SQLite adds it in place. The downgrade drops it.
+SQLite adds the column in place. The downgrade drops it.
+
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 import json
@@ -56,7 +55,7 @@ _LOG = sa.table(
 )
 _NOT_THE_RUN = ("person", "person:space", "rules:change", "rules:apply")
 _PROCESSING = "processing"
-# Documents read and updated at a time: few enough bound parameters for any SQLite.
+# Documents read and updated at a time.
 _CHUNK = 500
 
 
@@ -133,5 +132,5 @@ def _reparse(input: object) -> bool:
 
 
 def downgrade() -> None:
-    # Not a batch operation: on SQLite, it would copy the table, which others refer to.
+    # Dropped in place, not as a batch operation.
     op.drop_column("documents", "first_lane")

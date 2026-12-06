@@ -4,8 +4,7 @@ Files of the build are served as they are; every other page path gets `index.htm
 routes in the browser. Hashed files below `_app/immutable/` never change and may be cached for
 good; everything else is revalidated (`ETag`, `Last-Modified`, 304). The content security policy
 comes from the page itself (a meta tag with the hashes of its start script); the headers add
-what a meta tag cannot carry. No page sends a `Referer`: the addresses of the app are its own
-business, even if they name nothing but ids.
+what a meta tag cannot carry. No page sends a `Referer`.
 """
 
 import os

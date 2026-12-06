@@ -14,6 +14,8 @@ model's signal fails, when its answers do not fit or it cannot be reached after 
   with their contact, type, topic, tags and decided space. If the embedding model or the index
   does not answer, the attempt runs again like a failed node, and the signal abstains only
   after the last one (`NodeUnavailableError`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-classification.md`.
 """
 
 import asyncio
@@ -166,8 +168,8 @@ async def _text(store: ObjectStore, document: Document) -> str | None:
 
 class FactsSignal:
     """Hard evidence in the text and in the codes on the pages: a contact's name or alias,
-    whole, and identifiers of contacts. A name alone proposes nothing (a bank statement names
-    payees, a pay slip the employee); it backs or contradicts what other signals propose.
+    whole, and identifiers of contacts. A name alone proposes nothing; it backs or contradicts
+    what other signals propose.
 
     The codes are read from the archive once (`codes`, without a reader none) and kept beside
     the document (`codes_key`); the OCR node drops them with a new archive. A code that cannot
@@ -177,9 +179,9 @@ class FactsSignal:
     with the result together with the facts the language model read as the log has them then
     (`kept_facts`; a person's decisions stay).
 
-    An attachment a mail brought has its sender as evidence too (decision 16 of the mail
-    channel), as if the line stood in its text: a contact's known e-mail address or name then
-    counts. The text of the mail names its sender itself."""
+    An attachment a mail brought has its sender as evidence too
+    (`.knowledge/decisions/2026-11-04-mail.md`, decision 16), as if the line stood in its text:
+    a contact's known e-mail address or name then counts."""
 
     def __init__(
         self, uow: UnitOfWorkFactory, store: ObjectStore, codes: CodeReader | None = None
@@ -198,7 +200,6 @@ class FactsSignal:
             persons = await matching_persons(uow)
             origin = await uow.mail_origins.find(document.id)
         searched = text + sender_line(origin)
-        # Matching every contact's names against a long text takes a while: not in the loop.
         output = await asyncio.to_thread(facts_of, searched, contacts, codes or (), persons)
         if codes is not None:
             output["codes"] = len(codes)
@@ -284,8 +285,7 @@ class FactsResult:
     holders: Mapping[Key, Holder] = field(default_factory=dict)
 
     async def apply(self, uow: UnitOfWork, document: Document, now: datetime) -> NodeResult:
-        # The lock before the log: the model's signal may be keeping its half now, and its
-        # facts are read from its entry once it committed (SA-14).
+        # The lock before the log is read.
         await uow.lock(facts_lock(document.id))
         log = await uow.processing_log.list_for(document.id)
         signals = ProcessingHistory(log).signals()
@@ -363,7 +363,7 @@ def facts_of(
 ) -> JsonObject:
     """What `signal_facts` reports for `text` and the `codes` of its pages (`domain.facts`);
     what a code holds is marked `in_code`. Of the persons only their ids and the kinds of
-    evidence, never the values (the log is read by the document's editors)."""
+    evidence, never the values."""
     facts = facts_in(text, contacts, codes, persons=persons)
 
     def marked(item: JsonObject, in_code: bool) -> JsonObject:
@@ -407,8 +407,7 @@ def facts_of(
 
 
 class ClassifierSignal:
-    """The trained classifier's probabilities, and the classes it knows (a class it does not
-    know it cannot name: the judge then goes by the other signals). Its spaces are the
+    """The trained classifier's probabilities, and the classes it knows. Its spaces are the
     uploader's candidates only (`OWN_SPACE` their personal space); if those hold at least half
     of the probability, it is spread over them alone, otherwise they keep their small shares
     and name nothing."""
@@ -490,10 +489,10 @@ class NeighboursPolicy:
 class NeighboursSignal:
     """The most similar confirmed documents the uploader may read: by the vector of the start of
     the text, against the index's vectors; their contact, type, topic and tags (from the
-    database, not the index, which lags a little), and what any confirmed document carries
-    (`known`): the values similar documents could have named. A neighbour whose space a person
-    decided votes for it if the uploader may file there; one in its own uploader's personal
-    space votes for this uploader's personal space (personal stays personal)."""
+    database, not the index), and what any confirmed document carries (`known`): the values
+    similar documents could have named. A neighbour whose space a person decided votes for it
+    if the uploader may file there; one in its own uploader's personal space votes for this
+    uploader's personal space."""
 
     def __init__(
         self,

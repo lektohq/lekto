@@ -10,7 +10,7 @@ done or given up (`jobs.finished_at`) and what a done job reports of its work (`
 JSON; the search index: how many sections it embedded). The durations of the jobs done lately
 are read by `finished_at` (an index). Existing jobs have none of the three.
 
-The columns have no keys, so SQLite adds them in place. The downgrade drops them and the index.
+SQLite adds the columns in place. The downgrade drops them and the index.
 """
 
 from collections.abc import Sequence
@@ -35,7 +35,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_index("ix_jobs_finished_at", table_name="jobs")
-    # Not batch operations: on SQLite, they would copy the table.
+    # Dropped in place, not as batch operations.
     op.drop_column("jobs", "result")
     op.drop_column("jobs", "finished_at")
     op.drop_column("jobs", "started_at")

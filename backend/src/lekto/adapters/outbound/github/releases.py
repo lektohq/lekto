@@ -1,8 +1,10 @@
 """The releases of Lekto from GitHub's REST API (`.knowledge/closed/update-notifier-fas.md`).
 
 One unauthenticated GET of the newest page of releases of `lektohq/lekto`; GitHub sees the address
-and the user agent (`Lekto/<version>`), nothing else. Drafts are not public, and a release without
-a publication date is left out. The answer is bounded in size and time.
+and the user agent (`Lekto/<version>`), nothing else. Drafts and a release without a publication
+date are left out. The answer is bounded in size and time.
+
+Why it is built so: `.knowledge/architecture/update-check.md`.
 """
 
 import asyncio
@@ -19,7 +21,7 @@ URL = "https://api.github.com/repos/lektohq/lekto/releases?per_page=30"
 TIMEOUT = 15.0
 """Seconds for the whole request."""
 MAX_BYTES = 2_000_000
-"""The largest answer read (a page of releases with their notes is far below)."""
+"""The largest answer read."""
 
 
 class GitHubReleaseFeed(ReleaseFeed):

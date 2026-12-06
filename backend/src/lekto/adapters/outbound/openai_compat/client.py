@@ -9,33 +9,29 @@ base URL includes the version path; `/chat/completions` and `/embeddings` are ap
 - Messages in a fixed form (the port): `messages[0]` the system prompt, `messages[1]` the
   document, `messages[2]` the task, as the person's (`user`); after an answer that did not fit,
   the note to answer again last. Page images go in the document's message after its text, as
-  parts of it (`image_url` with a data URL); without them the message is its text alone, as
-  before.
+  parts of it (`image_url` with a data URL); without them the message is its text alone.
 - An endpoint whose model takes no images answers a request with them with an error that names
   them, each provider in its own words (`_REFUSES_IMAGES`): OpenAI "image_url is only supported
   by certain models", Groq "messages.1.content … must be a string", vLLM "is not a multimodal
   model", llama.cpp "image input is not supported" (load an `mmproj`), Ollama "does not support
   images", "missing data required for image input" or "model does not support multimodal
   requests" (seen through LiteLLM, which passes the provider's words on in a 400). It raises
-  ImagesRefusedError, so that the core asks again without them. Only these words count: any
+  ImagesRefusedError; the core asks again without them. Only these words count: any
   other error stays the endpoint's, also one that names a model with "vision" in its name (a
   provider with words of its own gets them here).
 - A request with images that the endpoint, or a proxy before it, finds too large (HTTP 413)
-  counts as refused in the same way: the images made it large (nginx takes
-  1 MB unless set otherwise), and every document would fail on it. Without images a 413 is
-  the endpoint's error like any other.
-- No cache marks: a proxy sets them (LiteLLM's `cache_control_injection_points` by role or
-  index), Ollama and Groq cache a shared beginning themselves.
+  counts as refused in the same way. Without images a 413 is the endpoint's error like any
+  other.
+- No cache marks.
 - Structured output: `response_format` `json_schema` (strict) by default; `json_object` for
   providers that only promise JSON, with the schema as a message after the task (the answer
-  must have its form; some providers put a `json_schema` before the system prompt, so a schema
-  that differs from call to call shares no beginning). The answer is not checked here (see the
-  port).
-- The body of a chat request is made in a thread: the base64 of its page images and its JSON
-  are megabytes with ten of them, and a node sends them with each of its calls.
+  must have its form). The answer is not checked here (see the port).
+- The body of a chat request is made in a thread.
 - No retries of its own: failures raise, and the pipeline's retry policy repeats the node.
 - Neither the API key nor document content is logged; errors carry the HTTP status and a short
   excerpt of the provider's message.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-services.md`.
 """
 
 import asyncio
@@ -81,8 +77,7 @@ _REFUSES_IMAGES = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 """An error answer to a request with images that refuses them, in the words of the module
-docstring. A word like "image" or "vision" alone says nothing: a rate limit or a missing model
-names the model, and that name may hold it."""
+docstring; a word like "image" or "vision" alone does not count."""
 
 _TOO_LARGE = re.compile(r"^HTTP 413\b")
 """An error answer to a request the endpoint, or a proxy before it, finds too large: to one
@@ -102,9 +97,8 @@ class OpenAiCompatLanguageModel(LanguageModel):
         response_format: ResponseFormat,
         transport: httpx2.AsyncBaseTransport | None = None,
     ) -> None:
-        """`temperature` None leaves it to the endpoint (some models reject one); `timeout` in
-        seconds. The composition takes them from the settings. `transport` replaces the
-        network in tests."""
+        """`temperature` None leaves it to the endpoint; `timeout` in seconds. The composition
+        takes them from the settings. `transport` replaces the network in tests."""
         self._model = model
         self._temperature = temperature
         self._seed = seed

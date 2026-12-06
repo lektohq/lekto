@@ -1,4 +1,7 @@
-"""Small checks shared by the domain model."""
+"""Small checks shared by the domain model.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-domain.md`.
+"""
 
 import re
 from datetime import UTC, datetime, timedelta
@@ -14,7 +17,7 @@ REST schemas take their limit from here."""
 MAX_REFERENCES = 1000
 """Ids in one list of a request that name other objects with no limit of their own: the members
 of a space, the spaces of a user being removed, the order of lenses, the document types of a
-field. More than there can be of them is no request; the REST schemas take the limit from here."""
+field. The REST schemas take the limit from here."""
 
 
 def require_utc(value: datetime, what: str = "timestamp") -> datetime:
@@ -26,8 +29,7 @@ def require_utc(value: datetime, what: str = "timestamp") -> datetime:
 
 def to_utc(value: datetime, what: str = "timestamp") -> datetime:
     """The moment `value` (with its offset) in UTC; ValidationError if it has no offset, or
-    lies beyond the calendar in UTC (`9999-12-31T23:59:59-14:00`, `0001-01-01T00:00:00+14:00`),
-    which `astimezone` cannot write (RB-01, RA-13)."""
+    lies beyond the calendar in UTC (`9999-12-31T23:59:59-14:00`, `0001-01-01T00:00:00+14:00`)."""
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValidationError(f"{what} needs an offset, got {value.isoformat()}")
     try:
@@ -56,21 +58,19 @@ _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def without_control(text: str) -> str:
-    """`text` without control characters (those below the space, and DEL): Postgres refuses NUL
-    in text, the others garble what a person reads. Texts from outside (a file's name, a mail's
-    subject and addresses) pass through here before Lekto keeps them."""
+    """`text` without control characters (those below the space, and DEL). Texts from outside
+    (a file's name, a mail's subject and addresses) pass through here before Lekto keeps them."""
     return _CONTROL.sub("", text)
 
 
 # Control characters with the C1 ones (U+0080 to U+009F), and the Unicode line and paragraph
-# separators: everything that breaks a line where a text goes into a prompt or a log.
+# separators: everything that breaks a line.
 _LINE_BREAKING = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 
 
 def one_line(text: str) -> str:
-    """Control characters (C0, DEL, C1), line separators and runs of white space as one space:
-    names and answers go into prompts and logs, where a line break could start an instruction
-    (DB-K03)."""
+    """Control characters (C0, DEL, C1), line separators and runs of white space as one space,
+    for names and answers that go into prompts and logs."""
     return " ".join(_LINE_BREAKING.sub(" ", text).split())
 
 

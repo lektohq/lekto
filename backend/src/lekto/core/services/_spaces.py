@@ -1,4 +1,7 @@
-"""The spaces a document may go to: where its uploader may file it (`SpaceCandidates`)."""
+"""The spaces a document may go to: where its uploader may file it (`SpaceCandidates`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-permissions.md`.
+"""
 
 from dataclasses import dataclass
 
@@ -59,8 +62,7 @@ class SpaceCandidates:
         )
 
     def _kind(self, space: Space) -> str:
-        """How the judge's candidates name a space: by its kind, not its name (those who read
-        the check may not see it; the web names what its viewer sees)."""
+        """How the judge's candidates name a space: by its kind, not its name."""
         if space.personal_of is None:
             return "a shared space"
         if space.personal_of == self.uploader.id:

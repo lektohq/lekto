@@ -1,5 +1,5 @@
-"""`/users`: accounts. Admins manage them; everyone reads the active users' names, to share
-spaces with them."""
+"""`/users`: accounts. Admins manage them; everyone reads the active users' names
+(`.knowledge/architecture/lekto-reasons-rest.md`)."""
 
 from uuid import UUID
 
@@ -51,7 +51,7 @@ def _account(account: Account, personal_space: SpaceId | None) -> AccountOut:
     summary="List users",
     description=(
         "Admins see all users with role and state; others see the active users' id, name and "
-        "personal space (to hand documents over to them)."
+        "personal space."
     ),
     response_model=list[UserOut],
     response_model_exclude_none=True,
@@ -129,9 +129,8 @@ async def get_profile(id: UUID, principal: Authenticated, context: Context) -> P
     description=(
         "Admins and the user themself (`PATCH /auth/me/profile`), with a session. What is "
         "given changes. An admin's API token (a migration, a script) sets only the display "
-        "name, the e-mail address and the aliases (403 `session_needed_profile` for the rest: "
-        "a token stays in scripts for long); a user's own token is refused (403, "
-        "`session_needed`)." + PERSON_NOTE
+        "name, the e-mail address and the aliases (403 `session_needed_profile` for the "
+        "rest); a user's own token is refused (403, `session_needed`)." + PERSON_NOTE
     ),
     response_model=ProfileOut,
     responses=problem_responses(401, 403, 404, 409, 422),
@@ -236,8 +235,7 @@ async def removal(id: UUID, user: CurrentUser, context: Context) -> UserRemovalO
         "(`remove`), moves its documents and goes (`move_to`), or gets another editor "
         "(`editor`). Documents move as an admin moves them by hand. All or nothing. Removes "
         "the personal space with its rules, the user's memberships and sign-in data; the "
-        "documents they uploaded stay, without uploader. It cannot be undone: a token, above "
-        "all a leaked one, takes no account away." + SESSION_ONLY_NOTE
+        "documents they uploaded stay, without uploader. It cannot be undone." + SESSION_ONLY_NOTE
     ),
     responses=problem_responses(401, 403, 404, 409, 422),
 )

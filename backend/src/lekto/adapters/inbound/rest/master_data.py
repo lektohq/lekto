@@ -1,5 +1,6 @@
 """Master data: contacts, document types, tags, field definitions. Everyone reads them;
-admins change them. Deleting works only for what nothing uses."""
+admins change them. Deleting works only for what nothing uses
+(`.knowledge/architecture/lekto-reasons-rest.md`)."""
 
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping
@@ -170,8 +171,8 @@ def _simple[K: UUID, E: MasterData, C: BaseModel, P: BaseModel, O: MasterDataOut
 
 
 def _body[F: Callable[..., Awaitable[object]]](model: type[BaseModel]) -> Callable[[F], F]:
-    """FastAPI reads a body's model from the endpoint's annotation, which in `_simple` is a type
-    parameter: this puts the kind's model there."""
+    """Puts `model` into the endpoint's annotation of `body`, where FastAPI reads the body's
+    model."""
 
     def put(endpoint: F) -> F:
         endpoint.__annotations__["body"] = model
@@ -378,9 +379,9 @@ async def fetch_logo(id: UUID, user: CurrentUser, context: Context) -> Response:
     "/{id}/logo",
     summary="A contact's logo",
     description=(
-        f"Everyone reads it (master data is global): WebP, up to {LOGO_SIZE} px. Unlike the API's "
-        "other answers it may be cached (`Cache-Control: private, max-age=86400`): its URL "
-        "in `ContactOut.logo.url` carries its version. 404 without a logo."
+        f"Everyone reads it: WebP, up to {LOGO_SIZE} px. Unlike the API's other answers it may "
+        "be cached (`Cache-Control: private, max-age=86400`): its URL in `ContactOut.logo.url` "
+        "carries its version. 404 without a logo."
     ),
     response_class=Response,
     responses={

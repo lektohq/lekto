@@ -6,14 +6,15 @@ Create Date: 2026-10-22 04:00:00.000000
 
 A user gets a display name (`users.display_name`, unique regardless of case through
 `display_name_key`) and a private profile: birth date and e-mail (`user_profiles`), other names
-(`user_aliases`, unique per user only: an alias is private) and their own identifiers
+(`user_aliases`, unique per user only) and their own identifiers
 (`user_identifiers`). A contact's customer or
 personnel number may name the user it belongs to (`contact_identifiers.user_id`). Nothing is
 filled in: until a user or an admin enters it, a user is shown by their username.
 
-On SQLite the users' columns have no keys and are added in place (the unique index apart);
-`contact_identifiers` is built anew for its foreign key (no table refers to it). The downgrade
-drops all of it.
+On SQLite the users' columns are added in place (the unique index apart); `contact_identifiers` is
+built anew with its foreign key. The downgrade drops all of it.
+
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence
@@ -103,7 +104,7 @@ def downgrade() -> None:
     op.drop_table("user_aliases")
     op.drop_table("user_profiles")
     op.drop_index(op.f("ix_users_display_name_key"), table_name="users")
-    # Not a batch operation: on SQLite, it would copy the table, which others refer to.
+    # Dropped in place, not as a batch operation.
     op.drop_column("users", "display_name_key")
     op.drop_column("users", "display_name")
 

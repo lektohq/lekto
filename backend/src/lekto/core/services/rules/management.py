@@ -9,8 +9,10 @@ Who may do what:
   do not learn that its rules exist (NotFoundError).
 - Global rules are read by everyone and changed by admins only; they may do everything.
 - A change may move a rule into another space or between a space and global: whoever moves it
-  changes it where it is and edits where it goes (global: admins). The new version names the space,
-  so the history shows the move.
+  changes it where it is and edits where it goes (global: admins). The new version names the
+  space.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 """
 
 from collections.abc import Iterable, Mapping
@@ -85,10 +87,8 @@ from lekto.core.services._templates import document_values, event_values, webhoo
 from lekto.core.services.objects import load_codes
 
 MAX_SPACE_RULES = 200
-"""Rules a space (personal or shared) holds at most: each active one is checked on every
-document of the space, by the one worker of all (`.knowledge/closed/rules-per-user-limit.md`).
-Global rules have no bound: only admins make them, and the title rules of the document types are
-among them."""
+"""Rules a space (personal or shared) holds at most
+(`.knowledge/closed/rules-per-user-limit.md`). Global rules have no bound."""
 
 
 @dataclass(frozen=True)
@@ -170,8 +170,7 @@ class RuleService:
             return rule
 
     async def versions(self, actor: Actor, id: RuleId) -> list[RuleVersion]:
-        """All versions, oldest first; also of a deleted rule, so the processing log can be
-        read."""
+        """All versions, oldest first; also of a deleted rule."""
         async with self._uow() as uow:
             await visible_rule(uow, await load_actor(uow, actor), id)
             return await uow.rules.versions(id)
@@ -192,7 +191,7 @@ class RuleService:
     ) -> Rule:
         """A global rule needs an admin; a space rule belongs to `space`, which the caller
         edits (None: the caller's personal space). `enabled=False`: saved switched off, in the
-        same transaction (to try it first; it never runs before it is switched on).
+        same transaction; it never runs before it is switched on.
         ConflictError for a space that holds `MAX_SPACE_RULES` already."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
@@ -356,13 +355,12 @@ class RuleService:
         return rule
 
     def _check_asks(self, definition: RuleDefinition) -> None:
-        """A step that asks needs `LEKTO_PUBLIC_URL`: the consumer answers there
-        (ValidationError)."""
+        """A step that asks needs `LEKTO_PUBLIC_URL` (ValidationError)."""
         if definition.asks and (self._links is None or self._links.public is None):
             raise ValidationError(because(ReasonCode.RULE_ASKS_WITHOUT_PUBLIC_URL))
 
     async def set_enabled(self, actor: Actor, id: RuleId, enabled: bool) -> Rule:
-        """Enabling checks the references again (they may have been deleted meanwhile)."""
+        """Enabling checks the references and templates again."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             rule = await _managed_rule(uow, user, id)
@@ -496,7 +494,7 @@ def action_templates(
 
 def uses_field(templates: TemplateRenderer, definition: RuleDefinition, key: str) -> bool:
     """Whether a template of the definition uses the field with `key`; one that is no valid
-    template (a fixed value stored before every type took one) uses none."""
+    template uses none."""
     for _, template in action_templates(definition):
         try:
             if field_used(templates.check(template), key):
@@ -508,7 +506,7 @@ def uses_field(templates: TemplateRenderer, definition: RuleDefinition, key: str
 
 def renamed_field(definition: RuleDefinition, old: str, new: str) -> RuleDefinition:
     """The definition with `field.<old>` written `field.<new>` in its templates; a field's value
-    without markup is a fixed one and stays (a link may hold `field.betrag`)."""
+    without markup is a fixed one and stays."""
     actions = []
     for action in definition.actions:
         match action:

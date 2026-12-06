@@ -1,5 +1,5 @@
 """Streaming multipart upload: each file part goes to a temporary file in chunks and is hashed
-on the way, so an upload is never held in memory. The size limit is enforced while receiving:
+on the way; an upload is never held in memory. The size limit is enforced while receiving:
 early by `Content-Length`, otherwise as soon as the file parts, or the whole body, grow beyond
 it (the body may exceed the file limit by `_OVERHEAD` for framing and small fields, and by the
 limits of larger ones).
@@ -7,6 +7,8 @@ limits of larger ones).
 Expected form: file parts of one name with a filename (`read_upload`: one part `file`;
 `read_uploads`: up to a number of parts of a name of the caller's), and optional text fields;
 only the fields the caller names are kept, others are skipped.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-rest.md`.
 """
 
 import asyncio
@@ -50,7 +52,7 @@ class MalformedUploadError(Exception):
 
 async def remove_files(paths: Collection[Path]) -> None:
     """Remove temporary files, shielded as a whole: a request cancelled while it waits leaves
-    none of them behind (RA-05)."""
+    none of them behind."""
 
     def remove() -> None:
         for path in paths:
@@ -263,8 +265,8 @@ class _State:
 
     def _header_end(self) -> None:
         name = self._header_field.decode("latin-1").lower()
-        # As latin-1 the bytes survive `parse_options_header`, which encodes them as latin-1 again;
-        # names and file names are decoded as UTF-8 afterwards (a file name may hold any letter).
+        # As latin-1 for `parse_options_header`; names and file names are decoded as UTF-8
+        # afterwards.
         self._headers[name] = self._header_value.decode("latin-1")
         self._header_field, self._header_value = bytearray(), bytearray()
 
@@ -290,7 +292,7 @@ class _State:
         elif b"filename" in options or name not in self.wanted:
             self._part = None  # other files and unknown fields are skipped
             if b"filename" not in options and name not in self.skipped:
-                self.skipped.append(name)  # named, for a route that refuses them (RA-K05)
+                self.skipped.append(name)  # named, for a route that refuses them
         else:
             self._part = name
 

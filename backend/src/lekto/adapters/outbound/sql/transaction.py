@@ -3,7 +3,8 @@
 What the transaction queues (a job becoming queued, events added to the outbox) is signalled
 to the receivers (`Wakeup`): on Postgres with `NOTIFY` as the last statement before COMMIT,
 which Postgres delivers at the commit and never after a rollback; on SQLite in this process
-right after the commit (other processes poll).
+right after the commit (other processes poll). Why it is built so:
+`.knowledge/architecture/lekto-reasons-sql.md`.
 """
 
 import logging
@@ -34,10 +35,10 @@ class Transaction:
     """One connection, one transaction. Reads run at once; the first write starts the write
     transaction (see `Database.begin_write`).
 
-    A write that fails leaves the transaction failed: on Postgres it is aborted anyway, so on
-    both databases only rollback remains. A broken constraint raises ConflictError; a deadlock
-    or serialization failure (Postgres) and a database another connection held past the busy
-    timeout (SQLite, at the start of the write or the commit) raise ConcurrencyError.
+    A write that fails leaves the transaction failed: on both databases only rollback remains.
+    A broken constraint raises ConflictError; a deadlock or serialization failure (Postgres) and
+    a database another connection held past the busy timeout (SQLite, at the start of the write
+    or the commit) raise ConcurrencyError.
     """
 
     def __init__(self, database: Database) -> None:
@@ -70,11 +71,11 @@ class Transaction:
         except DBAPIError as error:
             self._failed = True
             if isinstance(error, IntegrityError):
-                # The database's message names tables and constraints: logs only, and its first
-                # line alone (Postgres details the values, which may be private: an alias).
+                # The database's message names tables and constraints: to the log only, its
+                # first line alone.
                 message = str(error.orig).strip().splitlines()
                 log.info("constraint violated", extra={"error": message[0] if message else ""})
-                # Not chained: the error names the values too (Postgres in its DETAIL; SQ-05).
+                # Not chained to the database's error.
                 raise ConflictError("the change conflicts with existing data") from None
             if _concurrent(error):
                 log.info("concurrent transaction", extra={"error": str(error.orig)})

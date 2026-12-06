@@ -7,6 +7,8 @@ A query counts as found at rank r if the first of its expected cases is the r-th
 R-precision is the share of its expected cases among the first n results, n the number of them
 (at most the cutoff); it is tied if chance decides between an expected case and another at the
 top, both with the first result's score.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-inbound.md`.
 """
 
 import json
@@ -275,8 +277,7 @@ async def evaluate_search(
 ) -> SearchRun:
     """Seed the documents of the set, then index them and run the queries for each backend.
 
-    The title and the file name of a document carry a number only, or the search would find a
-    document by the name of its case.
+    The title and the file name of a document carry a number only.
     """
     say = progress or (lambda message: None)
     numbers = {case.name: number for number, case in enumerate(evaluation.cases, start=1)}

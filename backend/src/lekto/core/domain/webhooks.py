@@ -1,16 +1,15 @@
 """Webhooks: a user's subscription to document events, and the log of the deliveries.
 
 A webhook has a target URL, the event types it wants (or all of them), headers of its own and,
-if it signs, a secret. Secret and header values are stored encrypted (they are needed to send,
-so a hash would not do); the secret's plain text exists only in the answer to creating or
-renewing it, the header values only in what the owner gives (the names stay readable).
+if it signs, a secret. Secret and header values are stored encrypted; the secret's plain text
+exists only in the answer to creating or renewing it, the header values only in what the owner
+gives (the names stay readable).
 
 Requests follow the Standard Webhooks scheme (https://www.standardwebhooks.com): the headers
-`webhook-id` (the event id, for receivers to recognise repetitions), `webhook-timestamp`
-(Unix seconds of the attempt) and, with a secret, `webhook-signature` (`v1,<base64
-HMAC-SHA256>` of `<id>.<timestamp>.<body>`, several separated by spaces while a renewed secret
-still has its predecessor alongside). A webhook without a secret is not signed (Home Assistant,
-Node-RED and others check a header instead).
+`webhook-id` (the event id; a repetition carries the same), `webhook-timestamp` (Unix seconds
+of the attempt) and, with a secret, `webhook-signature` (`v1,<base64 HMAC-SHA256>` of
+`<id>.<timestamp>.<body>`, several separated by spaces while a renewed secret still has its
+predecessor alongside). A webhook without a secret is not signed.
 
 The body (`BodyFormat`) is thin (the event's type, id, time and document), full (the document
 too, as it is when the request goes) or what the webhook's template (Liquid) makes of the
@@ -19,6 +18,8 @@ event and the document, which must be JSON.
 An admin's webhook may serve as a model call (`ModelCallRole`): it takes over a request to the
 language model, as a task with a fixed contract (`classification.external`), whatever its
 body.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-webhooks.md`.
 """
 
 import base64
@@ -157,11 +158,10 @@ def validate_url(url: str) -> str:
 
 class PrivateTargets(StrEnum):
     """Whose webhooks may reach an address that is not public: the own network, the machine
-    itself (`LEKTO_WEBHOOK_PRIVATE_TARGETS`). A webhook can make the worker POST anywhere it
-    reaches, and some services there answer without a password."""
+    itself (`LEKTO_WEBHOOK_PRIVATE_TARGETS`)."""
 
     ALL = "all"
-    ADMINS = "admins"  # the default: connecting the home's services is an admin's task
+    ADMINS = "admins"  # the default
     NONE = "none"
 
     def allow(self, owner_is_admin: bool) -> bool:
@@ -206,8 +206,7 @@ def validate_header_names(names: Iterable[str]) -> tuple[str, ...]:
 
 
 _HEADER_VALUE = re.compile(r"[!-~]([ !-~]*[!-~])?")
-"""Printable ASCII, spaces only inside: no line break can start another header, and every HTTP
-client sends it as it is."""
+"""Printable ASCII, spaces only inside."""
 
 
 def validate_header_value(name: str, value: str) -> str:
@@ -357,8 +356,8 @@ def rendered_body(text: str) -> bytes:
 
 def validate_body(body: BodyFormat, template: str | None) -> str | None:
     """The template of a body: given exactly for `template`, 1 to `MAX_BODY_TEMPLATE`
-    characters (its syntax and values are checked where it is saved: the renderer is a port).
-    ValidationError otherwise."""
+    characters (its syntax and values are checked where it is saved). ValidationError
+    otherwise."""
     if body is not BodyFormat.TEMPLATE:
         if template is not None:
             raise ValidationError("body_template is given only for the body 'template'")

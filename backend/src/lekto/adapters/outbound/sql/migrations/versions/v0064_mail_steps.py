@@ -10,10 +10,9 @@ it to a folder or to the trash. `mail_rules.steps` holds them as JSON; the one a
 becomes its list (`nothing`: none, `move` with `move_to`), and `after` and `move_to` go. A
 mailbox keeps when a step last failed and why (`step_failed_at`, `step_failed`).
 
-The columns have no keys, so SQLite adds and drops them in place. The downgrade gives a rule
-the last of its steps that was an action before (move, trash, read), or nothing; `after` needs
-a default while the rows get theirs, which it then takes away (revision 0062 had none; SQLite
-keeps it, harmless).
+SQLite adds and drops the columns in place. The downgrade gives a rule the last of its steps that
+was an action before (move, trash, read), or nothing; `after` gets a default while the rows get
+theirs, which it then takes away (revision 0062 had none; SQLite keeps it).
 """
 
 from collections.abc import Sequence
@@ -51,7 +50,7 @@ def upgrade() -> None:
         elif after in ("read", "trash"):
             steps = [{"action": after}]
         connection.execute(sa.update(_rules).where(_rules.c.id == id_).values(steps=steps))
-    # Not batch operations: on SQLite, they would copy the table.
+    # Dropped in place, not as batch operations.
     op.drop_column("mail_rules", "move_to")
     op.drop_column("mail_rules", "after")
     op.add_column("mailboxes", sa.Column("step_failed_at", types.UtcDateTime(), nullable=True))

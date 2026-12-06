@@ -4,11 +4,10 @@ Revision ID: 0079
 Revises: 0078
 Create Date: 2026-11-19 12:00:00.000000
 
-These rows are only added, touched (a timestamp) and removed; their `version`, which
-optimistic locking counts on the tables that change, was never checked (the one of the
-failed sign-ins only counted up). The columns go, as in revision 0066; the downgrade adds
-them back at 1 (on SQLite by copying the table, which keeps a default otherwise). They have
-no keys, so SQLite drops them in place (SQ-04).
+The columns `version` of these five tables go, as in revision 0066; the downgrade adds them back
+at 1 (on SQLite by copying the table, without a default). SQLite drops them in place.
+
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence
@@ -36,8 +35,7 @@ def downgrade() -> None:
         if not sqlite:
             op.alter_column(table, "version", existing_type=sa.Integer(), server_default=None)
             continue
-        # SQLite keeps a column's default: the table is copied anew without it, as the earlier
-        # revisions made it. No table refers to these five, so copying loses nothing.
+        # On SQLite the table is copied anew without the default, as the earlier revisions made it.
         with op.batch_alter_table(table, recreate="always") as batch:
             batch.alter_column(
                 "version", existing_type=sa.Integer(), existing_nullable=False, server_default=None

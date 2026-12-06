@@ -3,14 +3,16 @@
 - With a Bearer header, only the token counts; a cookie in the same request is ignored.
 - Requests that change something (any method but GET, HEAD, OPTIONS) need, with a session, the
   header `X-CSRF-Token` with the session's CSRF token (`GET /auth/me`, sign-in answer), and,
-  with a token, the scope `read_write`. A POST that only reads (`READS`: words in the body, so
-  they stay out of addresses) is open to a `read` token; with a session it needs the header all
-  the same. A token of the scope `upload` reaches only the upload (`UPLOADS`), nothing else.
-- Every protected router depends on `authenticate`, so a route cannot be added without it. It
-  runs before the parameters are checked: without credentials the answer is 401, unless the
-  body is no JSON at all, which FastAPI refuses before (422).
+  with a token, the scope `read_write`. A POST that only reads (`READS`: words in the body) is
+  open to a `read` token; with a session it needs the header all the same. A token of the scope
+  `upload` reaches only the upload (`UPLOADS`), nothing else.
+- Every protected router depends on `authenticate`: each of its routes authenticates. It runs
+  before the parameters are checked: without credentials the answer is 401, unless the body is
+  no JSON at all, which FastAPI refuses before (422).
 - Managing one's own sign-in (password, TOTP, tokens, sessions, links) needs a session; an API
-  token cannot be used to take over an account.
+  token cannot.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-rest.md`.
 """
 
 from collections.abc import Callable
@@ -40,7 +42,7 @@ SECURE_SESSION_COOKIE = "__Host-lekto_session"
 SESSION_COOKIE = "lekto_session"  # without `Secure`, for development over plain HTTP
 SECURE_FLOW_COOKIE = "__Host-lekto_oidc"
 FLOW_COOKIE = "lekto_oidc"
-# The known device's tokens, sent only to the sign-in: `__Host-` would need the path `/`.
+# The known device's tokens, sent only to the sign-in.
 SECURE_DEVICE_COOKIE = "__Secure-lekto_device"
 DEVICE_COOKIE = "lekto_device"
 CSRF_HEADER = "X-CSRF-Token"
@@ -152,8 +154,8 @@ async def authenticate(request: Request, context: Context) -> Principal:
 def _check_right(request: Request, principal: Principal) -> None:
     """PermissionDeniedError unless the caller's token carries the right the request's route
     needs. A route without a mark is refused, as one only a session reaches. A token that only
-    uploads reaches nothing else, not even `ANY`; one of a preset is refused as before the
-    rights (one that only reads)."""
+    uploads reaches nothing else, not even `ANY`; one whose rights only read is refused with
+    `read_only_token`."""
     route = request.scope.get("route")
     marked = (route.openapi_extra or {}).get(RIGHT_KEY) if isinstance(route, APIRoute) else None
     if marked is None or marked == SESSION:
@@ -203,8 +205,8 @@ def area(reads: TokenRight, writes: TokenRight) -> type[MarkedRoute]:
 
 
 async def still_authenticated(request: Request, context: ApiContext, user: UserId) -> bool:
-    """Whether the request's credentials still authenticate `user` (for long requests such as
-    event streams: a session may have been revoked, the account deactivated)."""
+    """Whether the request's credentials still authenticate `user`, for long requests such as
+    event streams: not once the session is revoked or the account deactivated."""
     request.state.principal = None
     try:
         return (await authenticate(request, context)).id == user
@@ -258,7 +260,7 @@ class _CookieAttributes(TypedDict):
 def _cookie_attributes(context: ApiContext) -> _CookieAttributes:
     """Of the session's and the OIDC flow's cookie: for the whole site, `Secure` unless the
     server runs without, out of reach of scripts, and sent along when a link from elsewhere is
-    followed (the provider's redirect back)."""
+    followed."""
     return {"path": "/", "secure": context.cookie_secure, "httponly": True, "samesite": "lax"}
 
 

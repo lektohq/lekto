@@ -1,13 +1,14 @@
 """Bar codes, QR codes and other symbols with zxing-cpp, on the pages of a PDF rendered by
 PDFium.
 
-Each page is rendered in grey at `DPI` (small codes need it: a matrix code of a franking mark
-has modules of a third of a millimetre), its long edge at most `MAX_EDGE` pixels, and zxing-cpp
+Each page is rendered in grey at `DPI`, its long edge at most `MAX_EDGE` pixels, and zxing-cpp
 reads every format it knows from it. A long document is read as far as `max_pages`, unless
 every page is asked for (separator sheets). The PDF is read in a child
 (`python -m lekto.adapters.outbound.zxing`, see `pdfium.child`). Rendering goes through the
 PDFium lock; the copy of the pixels and decoding do not need it. A result zxing-cpp marks
 invalid, or with no text, is left out; the same code twice on a page counts once.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`.
 """
 
 import importlib.metadata
@@ -30,7 +31,7 @@ from lekto.core.ports.codes import CodeReader, CodeReading
 
 DPI = 300
 POINTS_PER_INCH = 72  # the unit of a PDF page's size
-MAX_EDGE = 5000  # pixels: A4 at 300 dpi is 3508
+MAX_EDGE = 5000  # pixels
 MAX_PAGES = 50
 
 
@@ -127,9 +128,7 @@ def _render(document: pypdfium2.PdfDocument, index: int) -> Image.Image:
             ) from None
         finally:
             page.close()
-    # The pixels lie in a buffer of our own (`PdfBitmap.new_native`), so the copy into a PIL
-    # image (about 17 MB for a page at 300 dpi) needs no PDFium call: outside the lock, where it
-    # does not hold up the other users of PDFium. Releasing the bitmap is one (AD-07).
+    # The copy into a PIL image runs outside the lock; releasing the bitmap is a PDFium call.
     image: Image.Image = bitmap.to_pil().convert("L")
     with LOCK:
         bitmap.close()

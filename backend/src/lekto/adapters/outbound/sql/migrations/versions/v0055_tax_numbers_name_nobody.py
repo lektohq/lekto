@@ -4,14 +4,13 @@ Revision ID: 0055
 Revises: 0054
 Create Date: 2026-11-02 12:00:00.000000
 
-A company's tax number stands on all its letters: it tells which contact a document comes from,
-never whose it is. Training had given a learned one to the user whose
-documents it stood in, and a user could enter one as theirs. A learned one keeps its row and
-names nobody; it stays visible to the members of the spaces it was learned in. One a user
-entered as theirs is dropped: naming nobody, everyone would see it.
+A tax number that named a user names nobody: one training had given to the user whose documents
+it stood in keeps its row and stays visible to the members of the spaces it was learned in;
+one a user entered as theirs is dropped.
 
-The downgrade changes nothing: whom a number named is gone, and the code before reads one that
-names nobody as it is.
+The downgrade changes nothing: whom a number named is gone.
+
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence

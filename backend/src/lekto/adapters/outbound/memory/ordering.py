@@ -40,6 +40,6 @@ def rank(
                 return (0, sign * value, *tie)
             return (1, 0, *tie)
         case SortKey.TITLE:
-            # Text cannot be negated: descending compares the code points negated.
+            # Descending compares the code points negated.
             letters = tuple(ord(char) for char in str(value))
             return (letters if order.ascending else (*(-code for code in letters), 1), *tie)

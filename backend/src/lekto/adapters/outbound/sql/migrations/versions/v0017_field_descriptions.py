@@ -4,8 +4,7 @@ Revision ID: 0017
 Revises: 0016
 Create Date: 2026-10-14 16:00:00.000000
 
-A field's name is often an internal one no document shows; its description tells the language
-model what belongs in it. Fields had none before.
+A field's description tells the language model what belongs in it. Fields had none before.
 """
 
 from collections.abc import Sequence
@@ -24,5 +23,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Not a batch operation: on SQLite, it would copy the table, which others refer to.
+    # Dropped in place, not as a batch operation.
     op.drop_column("field_definitions", "description")

@@ -2,6 +2,8 @@
 
 First sender: `webpush` (RFC 8291 encryption and RFC 8292 VAPID on `cryptography`, over
 httpx2). The sender only transports; what to send and when is the push service's (core) job.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-ports.md`.
 """
 
 from collections.abc import Collection
@@ -68,5 +70,5 @@ class PushSender(Protocol):
 
     async def send(self, device: PushDevice, message: PushMessage) -> PushResult:
         """Encrypt `message` for `device` and hand it to its push service, once. Never raises;
-        an error does not contain the device's address (it is a secret of the device)."""
+        an error does not contain the device's address."""
         ...

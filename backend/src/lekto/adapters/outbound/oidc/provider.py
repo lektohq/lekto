@@ -3,13 +3,15 @@
 - Endpoints and keys come from the provider's discovery document
   (`<issuer>/.well-known/openid-configuration`), fetched once; its `issuer` must equal the
   configured one exactly, and its endpoints (`ENDPOINTS`) must be https URLs, on any host
-  (`.knowledge/closed/m13-hardening.md`). The keys (JWKS) are fetched again
-  once when a token names an unknown key, so the provider can rotate them.
+  (`.knowledge/closed/m13-hardening.md`). The keys (JWKS) are fetched again once when a token
+  names an unknown key.
 - The ID token is checked here, completely: signature with an asymmetric algorithm the provider
   announces (never `none` or HMAC), `iss`, `aud` (contains the client id; with several
   audiences `azp` must be the client id), `exp` and `iat` with one minute of leeway, and the
   nonce of this flow.
 - Nothing of tokens or codes is logged; failures are logged by kind only.
+
+Why it is built so: `.knowledge/architecture/authentication.md`.
 """
 
 import asyncio
@@ -103,7 +105,7 @@ class AuthlibOidcProvider(OidcProvider):
             log.warning("identity provider unreachable", extra={"error": type(error).__name__})
             raise IdentityProviderError("the identity provider cannot be reached") from None
         except (ValueError, TypeError, AttributeError) as error:
-            # Authlib reads the answer as JSON without checking its form (AD-03).
+            # An answer Authlib cannot read as a token.
             log.warning(
                 "identity provider answered unusably", extra={"error": type(error).__name__}
             )
@@ -139,7 +141,7 @@ class AuthlibOidcProvider(OidcProvider):
             try:
                 return dict(jwt.decode(id_token, keys, algorithms=algorithms).claims)
             except JoseError as error:
-                # An unknown key id: the provider may have rotated its keys; fetch them again.
+                # An unknown key id: fetch the keys again, once.
                 if attempt == 0 and _unknown_key(error):
                     continue
                 log.warning("invalid ID token", extra={"error": type(error).__name__})
@@ -190,8 +192,6 @@ class AuthlibOidcProvider(OidcProvider):
                     if not isinstance(metadata.get(field), str):
                         raise IdentityProviderError(f"the discovery document has no {field}")
                     if not metadata[field].startswith("https://"):
-                        # A provider behind a proxy that does not pass the scheme on names http:
-                        # the code, the client secret and the keys would go in plain text.
                         log.error(
                             "discovery names an endpoint without https", extra={"field": field}
                         )

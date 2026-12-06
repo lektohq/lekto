@@ -4,10 +4,10 @@ Revision ID: 0080
 Revises: 0079
 Create Date: 2026-11-19 14:00:00.000000
 
-A worker claims the jobs of each kind it runs on its own; the indexes knew only the status
-and when a job is due, so with thousands of jobs of one kind waiting (a rebuild of the search
-index) every claim of another kind read them all. An index of kind, status, due time and id (the
-order a claim takes them in) lets each claim read one row (SQ-07).
+An index of kind, status, due time and id (the order a claim takes them in): a worker claims the
+jobs of each kind it runs on its own, and each claim reads one row.
+
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence

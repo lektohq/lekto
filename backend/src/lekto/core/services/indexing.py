@@ -6,13 +6,11 @@ into the index. A job is idempotent and may be repeated.
 
 - Every event of a document (`received`, `node_completed`, `lane_changed`, `filed`, `updated`,
   `deleted`) leads to a `search.index` job. The jobs of a document coalesce while queued (a
-  coalesce key, not a dedup key): a queued job reads the state when it runs and so covers every
-  event before, but a running job has read its state already, and a dedup key would lose the
-  change that arrives since. A document in the pipeline thus costs one or two index jobs, not
-  one per node. Reconciliation and refresh queue with the same key.
+  coalesce key): a queued job reads the state when it runs and so covers every event before. A
+  document in the pipeline thus costs one or two index jobs, not one per node. Reconciliation
+  and refresh queue with the same key.
 - A job that finds the document gone removes it from the index.
-- Two jobs for one document may run at the same time, and the older state may be written last.
-  So a job checks after writing that the document and the names it carries are still as it read
+- A job checks after writing that the document and the names it carries are still as it read
   them, and writes again if not (`INDEX_ROUNDS`). The state written last is then one that matched
   the database after the write.
 - Vectors are computed from sections of the text (`LEKTO_SEARCH_CHUNK_SIZE`, at most
@@ -22,9 +20,8 @@ into the index. A job is idempotent and may be repeated.
   the index holds them. An entry from before sections had their digests (its stamp names none)
   is embedded whole at its next change; nothing is queued for that.
 - Failed jobs are repeated with a growing delay (about three hours in all). If only the
-  embedding fails, the document is written at once with the vectors it has (the words must not
-  wait for the vectors), the job is repeated, and the last attempt writes without vectors; the
-  reconciliation adds them.
+  embedding fails, the document is written at once with the vectors it has, the job is repeated,
+  and the last attempt writes without vectors; the reconciliation adds them.
 - `search.refresh` follows the renaming of a contact, document type or tag (a topic is one), a
   tag nested elsewhere and the changed groups of a contact or type: it queues an index job for
   every document concerned (one that carries the tag or a tag below it, or has it or one below
@@ -35,6 +32,8 @@ into the index. A job is idempotent and may be repeated.
 - An index job reports how many sections it embedded (`Job.result`, `{"sections": n}`), so the
   page "System" tells the jobs that embedded from those that only wrote the words (`status`).
   `check` compares like the reconciliation but only counts (admins).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-search.md`.
 """
 
 import asyncio
@@ -158,7 +157,7 @@ class IndexingPolicy:
     rebuild_lease: timedelta
     batch_size: int = 50  # documents per request in a rebuild
     # How far back `status` reads the durations of the index jobs: the jobs' retention, from
-    # the settings as the rest (no default of its own, SA-K07).
+    # the settings as the rest (no default of its own).
     durations_window: timedelta
 
     def __post_init__(self) -> None:
@@ -238,8 +237,7 @@ class IndexStatus:
 @dataclass(frozen=True)
 class Indexed:
     """What an index job did: the sections it embedded (0 if the vectors it had stay), and
-    whether it wrote without vectors because the embedding failed (its time is no measure of
-    either kind of job)."""
+    whether it wrote without vectors because the embedding failed."""
 
     sections: int
     embedding_failed: bool = False
@@ -264,8 +262,7 @@ class _Durations:
 _RATE_WINDOW = timedelta(minutes=10)
 """The done index jobs of this time say how fast the queued ones go."""
 _SAMPLE = 2000
-"""The latest done index jobs the durations are read from (a migration leaves far more within
-the retention), counted at most once a minute."""
+"""The latest done index jobs the durations are read from, counted at most once a minute."""
 
 
 type _Named = tuple[tuple[TagId, str], ...]
@@ -331,9 +328,8 @@ class IndexingService:
     # --- events and jobs ------------------------------------------------------------------------
 
     async def on_event(self, event: DomainEvent) -> None:
-        """The event bus subscriber: queue an index job for the document of the event. A node
-        starting or waiting for its next attempt changes nothing the index holds, nor does a
-        signal: they only propose, the judge decides."""
+        """The event bus subscriber: queue an index job for the document of the event; none for
+        a node starting or waiting for its next attempt, nor for a signal's node completing."""
         if not isinstance(event, DocumentEvent) or isinstance(event, NodeStarted | NodeDeferred):
             return
         if isinstance(event, NodeCompleted) and event.node in SIGNALS:
@@ -349,12 +345,12 @@ class IndexingService:
 
     async def schedule(self) -> None:
         """At the start of a worker: make sure the recurring reconciliation is queued, and run
-        one now, as the index may have lost documents (or all) while no worker was running."""
+        one now."""
         async with self._uow() as uow:
             await uow.jobs.enqueue(
                 RECONCILE_JOB, {}, run_at=self._clock.now(), dedup_key=RECONCILE_JOB
             )
-            # One waits at most: a worker in a loop of restarts adds no more (SA-K02).
+            # One waits at most.
             await uow.jobs.enqueue(
                 RECONCILE_JOB,
                 {_ONCE: True},
@@ -443,8 +439,8 @@ class IndexingService:
                 entry, sections = await self._compose(snapshot, text, state)
             except EmbeddingsError as error:
                 if not tolerate_embedding_failure:
-                    # The words must not wait for the vectors: write what is known now (the
-                    # vectors that are there stay), then let the job be repeated.
+                    # Write what is known now (the vectors that are there stay), then let the
+                    # job be repeated.
                     kept, _ = await self._compose(snapshot, text, state, embed=False, keep=True)
                     await self._index.upsert([kept])
                     raise
@@ -539,8 +535,7 @@ class IndexingService:
             field_ids=tuple(document.fields),
             field_dates=tuple(field_dates(document.fields).items()),
             facts=tuple(sorted(fact_tokens(snapshot.facts))),
-            # A person's numbers are no words of the search: only admins find them (by the
-            # filter), and the text holds what it shows anyway.
+            # Without a person's numbers.
             fact_values=tuple(
                 sorted(
                     {
@@ -564,7 +559,7 @@ class IndexingService:
         self, id: DocumentId, digests: tuple[str, ...], state: IndexState | None
     ) -> Mapping[str, tuple[float, ...]]:
         """The vectors the index holds for sections among `digests`. It is asked only if it
-        holds some: the vectors are large, and most new texts share no section."""
+        holds some."""
         held = () if state is None or state.embedding is None else state.embedding.sections
         if set(held).isdisjoint(digests):
             return {}
@@ -594,7 +589,7 @@ class IndexingService:
     def _sections(self, snapshot: _Snapshot, text: str) -> list[str]:
         """The texts that get a vector: the text in sections, the first one headed by what the
         document says about itself (the topic with its path; the tags it carries, without
-        their ancestors: nesting a tag elsewhere costs no embedding)."""
+        their ancestors)."""
         header = "\n".join(
             part
             for part in (
@@ -638,8 +633,7 @@ class IndexingService:
         await self._queue(list(carrying))
 
     async def _queue(self, documents: list[DocumentId]) -> None:
-        # In order: two batches that share documents wait for each other's coalesce keys in the
-        # same order, not crosswise (a deadlock in Postgres).
+        # In the order of their ids.
         documents = sorted(documents)
         for start in range(0, len(documents), _QUEUE_BATCH):
             async with self._uow() as uow:
@@ -790,8 +784,8 @@ class IndexingService:
         except BaseException:
             await asyncio.shield(build.abort())
             raise
-        # Jobs that ran during the rebuild wrote to the old index. What changed since a document
-        # was built, a rename of a contact, type or tag included, is queued again.
+        # What changed since a document was built, a rename of a contact, type or tag included,
+        # is queued again.
         changed = []
         for id, key in built.items():
             current = await self._snapshot(id)
@@ -867,8 +861,7 @@ def _field_texts(document: Document) -> tuple[str, ...]:
 
 
 def _field_text(value: FieldValue) -> str:
-    """A value as the words a person would search for. Yes/no values say nothing without
-    their field's name."""
+    """A value as the words a person would search for; none for a yes/no value."""
     match value:
         case bool():
             return ""
@@ -920,8 +913,7 @@ def split_sections(text: str, size: int, limit: int) -> list[str]:
     for paragraph in (part.strip() for part in _PARAGRAPH_BREAK.split(text)):
         if not paragraph:
             continue
-        # Not past the limit: the rest of a long paragraph was cut up and copied to its end
-        # (SA-K06).
+        # Not past the limit.
         while len(paragraph) > size and len(sections) < limit:
             cut = paragraph.rfind(" ", size // 2, size)
             cut = size if cut == -1 else cut

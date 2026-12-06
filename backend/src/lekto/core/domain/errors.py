@@ -1,4 +1,7 @@
-"""Errors raised by the core. Inbound adapters map them to their protocol (e.g. HTTP status)."""
+"""Errors raised by the core. Inbound adapters map them to their protocol (e.g. HTTP status).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-domain.md`.
+"""
 
 from datetime import timedelta
 from typing import TYPE_CHECKING
@@ -32,7 +35,7 @@ class NotFoundError(DomainError):
     """The entity does not exist, or the caller may not know that it exists."""
 
     def __init__(self, kind: str, id: UUID | str, reason: Reason | None = None) -> None:
-        from lekto.core.domain.reasons import ReasonCode, because  # late: reasons imports this
+        from lekto.core.domain.reasons import ReasonCode, because
 
         super().__init__(reason or because(ReasonCode.NOT_FOUND, kind=kind, id=str(id)))
         self.kind = kind
@@ -45,10 +48,10 @@ class PermissionDeniedError(DomainError):
 
 class SpaceWriteDeniedError(PermissionDeniedError):
     """Filing into a space or moving a document there needs write access to it; `space_id`
-    names the space, so a caller can tell which of its choices was refused."""
+    names the space."""
 
     def __init__(self, space_id: object, name: str) -> None:
-        from lekto.core.domain.reasons import ReasonCode, because  # late: reasons imports this
+        from lekto.core.domain.reasons import ReasonCode, because
 
         super().__init__(because(ReasonCode.NO_WRITE_ACCESS_TO_SPACE, space=name))
         self.space_id = space_id
@@ -71,7 +74,7 @@ class OpenFieldsError(ValidationError):
     """Confirming a document needs a decision on each of its open fields."""
 
     def __init__(self, fields: tuple[str, ...]) -> None:
-        from lekto.core.domain.reasons import ReasonCode, because  # late: reasons imports this
+        from lekto.core.domain.reasons import ReasonCode, because
 
         super().__init__(because(ReasonCode.OPEN_FIELDS, fields=list(fields)))
         self.fields = fields
@@ -92,7 +95,7 @@ class DuplicateDocumentError(ConflictError):
     one."""
 
     def __init__(self, existing: UUID | None, *, version: int | None = None) -> None:
-        from lekto.core.domain.reasons import ReasonCode, because  # late: reasons imports this
+        from lekto.core.domain.reasons import ReasonCode, because
 
         if existing is None:
             reason = because(ReasonCode.DUPLICATE_UNSEEN)
@@ -110,8 +113,8 @@ class ConcurrencyError(ConflictError):
 
 
 class UnprocessableDocumentError(DomainError):
-    """The file cannot be processed, e.g. because it is damaged or encrypted. Repeating the
-    node would not help."""
+    """The file cannot be processed, e.g. because it is damaged or encrypted. A node that raises
+    it fails at once, without a retry."""
 
 
 class UnsupportedMediaTypeError(ValidationError):
@@ -160,12 +163,12 @@ class IdentityProviderError(DomainError):
 
 class LanguageModelError(DomainError):
     """The language model could not be reached or answered with an error (HTTP status, time
-    out, unusable response). Usually temporary, so the node is retried."""
+    out, unusable response). The node is retried."""
 
 
 class ImagesRefusedError(LanguageModelError):
     """The endpoint refused a request because of the page images it carried: its model takes
-    none (`LEKTO_LLM_PAGE_IMAGES`). The same request without them may well be answered."""
+    none (`LEKTO_LLM_PAGE_IMAGES`)."""
 
 
 class EmbeddingsError(DomainError):
@@ -177,8 +180,8 @@ class SearchError(DomainError):
 
 
 class SearchUnavailableError(SearchError):
-    """The search index is not configured, cannot be reached or does not answer in time. Usually
-    temporary, so index jobs are repeated."""
+    """The search index is not configured, cannot be reached or does not answer in time. Index
+    jobs are repeated."""
 
 
 class SearchIndexError(SearchError):

@@ -1,17 +1,16 @@
 """Text set in a fixed-pitch font, as it is set: lines of characters in columns.
 
-A program that prints in a fixed-pitch font (a time sheet from a payroll system, a terminal
-listing) lines its columns up with spaces and draws its tables with `|` and `-`; its columns
-only line up again on its own grid. Here a run of
-at least `MIN_LINES` lines whose characters are all set with one advance in fixed-pitch fonts
-becomes a block: each character goes to its column (counted in characters from the left edge of
-the block), and a wider gap between two lines becomes one blank line.
+A run of at least `MIN_LINES` lines whose characters are all set with one advance in fixed-pitch
+fonts becomes a block: each character goes to its column (counted in characters from the left
+edge of the block), and a wider gap between two lines becomes one blank line.
 
 Whether a font is fixed-pitch is measured: all its characters on the page have the same advance
 (PDFium's loose character box), over at least `_LETTERS` different letters. With fewer letters,
 the FixedPitch flag of its font descriptor decides, as long as the advances agree. The text layer
-OCR puts on a scan is set in a proportional font, so a scan has no blocks. The characters are
-those of `chars`, on the page as shown and turned the way most of its text runs.
+OCR puts on a scan is set in a proportional font: a scan has no blocks. The characters are those
+of `chars`, on the page as shown and turned the way most of its text runs.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`.
 """
 
 import itertools
@@ -28,8 +27,7 @@ from lekto.adapters.outbound.pdfium.chars import (
 )
 
 MIN_LINES = 3
-"""Lines a block needs: one or two lines in a fixed-pitch font are a word set apart (a number,
-a code), not a printout."""
+"""Lines a block needs at least."""
 
 _LETTERS = 5  # different letters of a font for its advances to say whether it is fixed-pitch
 _LINE_GAP = 3.0  # in line heights: a gap that wide between two lines ends the block

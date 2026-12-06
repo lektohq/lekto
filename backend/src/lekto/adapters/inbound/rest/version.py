@@ -1,5 +1,5 @@
 """The version of the REST API (`.knowledge/closed/api-version-fas.md`): its own,
-apart from Lekto's release, so that a client knows whether it still fits.
+apart from Lekto's release.
 
 `MAJOR.MINOR`, raised once per release: the first change of the API after a release raises it,
 a further one before the next release only sets `FINGERPRINT`. During the
@@ -11,7 +11,7 @@ pull request with the label `breaking-change`), MINOR with one that only adds. T
 `FINGERPRINT` is the SHA-256 of the OpenAPI document without its texts and examples
 (`tests/unit/test_api_version.py`): a test fails while the API changed and the version did not.
 
-Every released API from 0.16 on stays in `web/api-history`, for pylekto, which speaks all of them
+Every released API from 0.16 on stays in `web/api-history`
 (`.knowledge/decisions/2026-12-03-client-compatibility.md`); raising the version
 keeps the released one there first, and a test names each break against it
 (`tests/unit/test_api_history.py`).

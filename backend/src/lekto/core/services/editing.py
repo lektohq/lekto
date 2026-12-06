@@ -17,6 +17,8 @@ target.
 The parts' files are stored before the transaction. Every one is new (the composer makes each
 file unique), so no other document names it and the removal of a deleted document's files never
 takes one; if the transaction fails, they are removed again.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-documents.md`.
 """
 
 import asyncio
@@ -110,7 +112,7 @@ class EditingService:
         pipeline_version: str,
     ) -> None:
         """`pages`: renders the pages of a file a person is about to add, as large as a
-        document's page images: the Beam shows them as it shows those."""
+        document's page images."""
         self._uow = uow
         self._clock = clock
         self._store = object_store
@@ -214,8 +216,7 @@ class EditingService:
                     [item.filename for item in added],
                 )
             except BaseException:
-                # Perhaps committed after all (cancelled while the database answered): a part's
-                # file goes only if no document names it.
+                # A part's file goes only if no document names it.
                 stored = [item.file.sha256 for item in made]
                 await asyncio.shield(remove_unnamed(self._uow, self._store, stored))
                 raise
@@ -247,7 +248,7 @@ class EditingService:
                 # A merge moves relations: one change of them at a time, the lock taken first
                 # (`relations.RELATIONS_LOCK`).
                 await uow.lock(RELATIONS_LOCK)
-            # Check again: rights, their files or their processing may have changed meanwhile.
+            # Rights, files and processing, checked again in this transaction.
             user = await load_actor(uow, actor)
             found = []
             for each, sha256 in files.items():
@@ -446,8 +447,7 @@ def _require_editable(document: Document) -> None:
 @contextmanager
 def _readable() -> Iterator[None]:
     """A file of the request whose pages cannot be read (UnprocessableDocumentError, as the
-    worker's nodes raise it) as a ValidationError with the same reason: the REST API answers
-    that with 422, the other only from the worker (`NOT_FROM_REQUESTS`)."""
+    worker's nodes raise it) as a ValidationError with the same reason."""
     try:
         yield
     except UnprocessableDocumentError as error:

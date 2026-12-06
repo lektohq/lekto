@@ -1,4 +1,7 @@
-"""Ingest and processing: receive a document, run its nodes as jobs, retry and reprocess."""
+"""Ingest and processing: receive a document, run its nodes as jobs, retry and reprocess.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-pipeline.md`.
+"""
 
 import asyncio
 import copy
@@ -214,7 +217,7 @@ class MetadataResult:
             return replace(self.result, outcome=Outcome.UNCERTAIN, reasons=(meanwhile,))
         if self.confirms:
             document.mark_confirmed(now)
-            document.confirm_space(now)  # the source system's permissions placed it
+            document.confirm_space(now)
         elif CLASSIFIER_LABELS & set(changed):
             document.drop_confirmation()
         if self.space is not None and self.space != document.space_id:
@@ -260,7 +263,7 @@ class NodeExecutor(Protocol):
 @dataclass(frozen=True)
 class IncomingFile:
     """A received file in a local temporary location. The receiving adapter computes the
-    SHA-256 and size while it writes the file, so the content is read only once."""
+    SHA-256 and size while it writes the file."""
 
     path: Path
     sha256: Sha256
@@ -380,8 +383,8 @@ class PipelineService:
         system, for an active admin and the channel `migration` only; it is checked against the
         master data now and applied by the classification nodes instead of the language model.
         `via`: the API token the caller acts through, kept with their choice of `space`.
-        `also`: adds to the same transaction (the mail a document came with), so that the
-        document's nodes find it and both are stored or neither.
+        `also`: adds to the same transaction (the mail a document came with): the document's
+        nodes find it, and both are stored or neither.
         """
         started = self._clock.now()
         sha256 = file.sha256
@@ -430,8 +433,8 @@ class PipelineService:
                     raise
                 raise error from None
         except BaseException:
-            # As a new version's (SA-K01): the original stored for this upload goes if no
-            # document names it; out of the unit of work, whose lock of the key it takes.
+            # As a new version's: the original stored for this upload goes if no document names
+            # it; out of the unit of work, whose lock of the key the removal takes.
             if stored:
                 await asyncio.shield(remove_unnamed(self._uow, self._store, [sha256]))
             raise
@@ -465,7 +468,7 @@ class PipelineService:
             await uow.lock(key)
             if not await self._store.exists(key):
                 await self._store.upload(key, path, content_type=media_type)
-            # Check again: rights or a duplicate may have changed while the file was stored.
+            # Rights and duplicates are checked again, after the file was stored.
             await self._target_space(uow, actor, uploader, target, sha256)
             document = Document.receive(
                 uploaded_by=uploader,
@@ -504,8 +507,7 @@ class PipelineService:
         imported: ImportedMetadata | None,
     ) -> UserId:
         """Who is named as the document's uploader: the caller, or for an admin the user they
-        name. Only an admin brings documents in through the channel `migration`: it tells where
-        a document came from, and rules and statistics go by it."""
+        name. Only an admin brings documents in through the channel `migration`."""
         caller = await load_actor(uow, actor)
         if channel is Channel.MIGRATION and not caller.may(TokenRight.ADMIN_MANAGE):
             raise PermissionDeniedError(
@@ -586,7 +588,7 @@ class PipelineService:
         ValidationError for an empty file, DuplicateDocumentError for a file in Lekto already
         (any version of any document), InvalidTransitionError while it is processed."""
         sha256 = file.sha256
-        # A mail is a way in, not a version of a document's original.
+        # A mail is no version of a document's original (`VERSION_MEDIA_TYPES`).
         head = await asyncio.to_thread(_head, file.path)
         media_type = media_types.of_upload(head, VERSION_MEDIA_TYPES)
         async with self._uow() as uow:
@@ -606,7 +608,7 @@ class PipelineService:
                 stored = not await self._store.exists(key)
                 if stored:
                     await self._store.upload(key, file.path, content_type=media_type)
-                # Check again: rights, a duplicate or its processing may have changed meanwhile.
+                # Rights, duplicates and its processing are checked again.
                 user = await load_actor(uow, actor)
                 document, _ = await controllable_document(uow, user, id, Action.CONTROL_PROCESSING)
                 access = await access_to(uow, user, document)
@@ -825,8 +827,8 @@ class PipelineService:
             result = replace(result, output={**result.output, **person, **chosen})
             await self._log(uow, id, Node.APPLY_RULES, run, result, now, now)
             access = document_access(user, document, source if target is None else target)
-            # The person decided what its relations rest on: they are found again (from the
-            # fields on, the node `relate` runs again anyway).
+            # Its relations are found again (from the fields on, the node `relate` runs again
+            # anyway).
             if resume_at is Node.APPLY_RULES:
                 await queue_relate(uow, document.id, now)
             await self._restart(uow, document)
@@ -1124,7 +1126,7 @@ class PipelineService:
                 document = await uow.documents.find(document_id)
                 now = self._clock.now()
                 related = None if document is None else await relate(uow, document, now)
-                # The run over the stock (`relate`) tells nobody: it would send thousands.
+                # The run over the stock (`relate`, `QUIET`) raises no events.
                 if related is not None and job.payload.get(QUIET) is not True:
                     await uow.outbox.add(relation_events(related.changed, now))
                 result: JsonObject = (
@@ -1136,7 +1138,7 @@ class PipelineService:
                 await uow.commit()
 
         # A conflict is a lost claim only if another worker owns the job now; else (a deadlock,
-        # a row changed meanwhile) it is tried again (SA-08).
+        # a row changed meanwhile) it is tried again.
         try:
             await self._jobs.storing(job, store)
         except Exception as error:
@@ -1398,7 +1400,7 @@ class PipelineService:
                     again = applied.again and document.resume_node(node, run, now)
                     await uow.documents.update(document)
                     await uow.jobs.complete(job, now=now)
-                    if again:  # after this job: a running one would hold the new one back
+                    if again:  # after this job's completion
                         await enqueue_nodes(uow, document, [node], now)
                     await uow.outbox.add(document.pull_events())
                     await uow.commit()

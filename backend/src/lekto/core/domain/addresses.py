@@ -1,7 +1,6 @@
 """Which addresses are public: where Lekto may connect on behalf of what a person or a document
-names, as a protection against server-side request forgery (SSRF). The logo fetcher allows
-public addresses only; a webhook reaches others only if `LEKTO_WEBHOOK_PRIVATE_TARGETS` allows
-its owner.
+names. The logo fetcher allows public addresses only; a webhook reaches others only if
+`LEKTO_WEBHOOK_PRIVATE_TARGETS` allows its owner.
 
 An address is public if Python counts it as globally reachable (`is_global`) and it is none of
 these besides: private, loopback, link-local, multicast, reserved, unspecified, shared

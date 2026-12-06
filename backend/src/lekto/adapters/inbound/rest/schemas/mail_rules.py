@@ -53,8 +53,8 @@ CONDITIONS_HELP = (
 
 
 MAX_CONDITION_VALUE = max(MAX_MAIL_TEXT, MAX_FOLDER)
-"""A condition's value at most, before the domain checks it by its field (a folder's name may
-be longer than a text)."""
+"""A condition's value at most, the longer of a text and a folder's name, before the domain
+checks it by its field."""
 
 
 class MailConditionBody(BaseModel):

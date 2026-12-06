@@ -3,24 +3,20 @@ is known (`.knowledge/decisions/2026-12-02-rejudge-proposed-names.md`,
 `.knowledge/decisions/2026-12-02-rejudge-identifiers.md`).
 
 A check of the contact or the document type can propose a name Lekto does not know yet
-(`FieldCheck.new_name`); a document can show a number or domain no contact has yet. Neither is
-judged again on its own when someone makes that contact or type, or gives a contact that
-identifier. So a contact made, renamed or given an alias (by hand or learned on a confirmation),
-a type made or renamed, and a contact given an identifier that counts (entered by hand, also from
-a document's facts or as a user's number in their profile, or learned by training) queue a job
-(`queue_rejudge`) that the pipeline runs (`PipelineService`): every document waiting for a
-person whose open check proposed a name the contact or type carries now, or whose open check of
-the contact stands beside a fact the contact's new identifier is (`identifiers.matches`), is
-processed again from the judge. The
-signals that ask no language model run again, the model's answer stays (the fields node takes
-the fields over from it and asks for none it lacks), and what is green then is applied (a
-document all green is filed). The run begins with a `judge` entry
-(`pipeline.REJUDGE`, `rejudged`) and carries on the run before it as a confirmation does: the
-steps of the rules keep the answers their tasks brought, so whoever operates a webhook answers
-each question once (provisional, as `.knowledge/closed/rule-asks-twice.md`). Left
-alone: a document whose metadata a person set or confirmed (`Document.confirmed_at`), one being
-processed, and the one the contact or type was made from, or the identifier given from
-(`spared`: the person reviewing it decides it)."""
+(`FieldCheck.new_name`); a document can show a number or domain no contact has yet. A contact
+made, renamed or given an alias (by hand or learned on a confirmation), a type made or renamed,
+and a contact given an identifier that counts (entered by hand, also from a document's facts or
+as a user's number in their profile, or learned by training) queue a job (`queue_rejudge`) that
+the pipeline runs (`PipelineService`): every document waiting for a person whose open check
+proposed a name the contact or type carries now, or whose open check of the contact stands beside
+a fact the contact's new identifier is (`identifiers.matches`), is processed again from the
+judge. The signals that ask no language model run again, the model's answer stays (the fields
+node takes the fields over from it and asks for none it lacks), and what is green then is applied
+(a document all green is filed). The run begins with a `judge` entry (`pipeline.REJUDGE`,
+`rejudged`) and carries on the run before it as a confirmation does: the steps of the rules keep
+the answers their tasks brought (`.knowledge/closed/rule-asks-twice.md`). Left alone: a document
+whose metadata a person set or confirmed (`Document.confirmed_at`), one being processed, and the
+one the contact or type was made from, or the identifier given from (`spared`)."""
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -49,9 +45,8 @@ JUDGED_AGAIN = frozenset({CONTACT, DOCUMENT_TYPE})
 @dataclass(frozen=True)
 class RejudgeJob:
     """The payload of a `REJUDGE_JOB`: the contact or type (`field`, `id`), the names of it
-    and the identifiers of a contact (kind and normalised value) that became known (only those:
-    a document that proposed an older name, or shows an older identifier, was judged again then,
-    or spared), and the document it was made from, or the identifier given from, if any."""
+    and the identifiers of a contact (kind and normalised value) that became known (only those),
+    and the document it was made from, or the identifier given from, if any."""
 
     field: CheckField
     id: UUID
@@ -76,8 +71,8 @@ class RejudgeJob:
 
     @classmethod
     def from_json(cls, payload: JsonObject) -> Self:
-        """KeyError, TypeError or ValueError for a payload that is none (one without
-        identifiers has none: it was queued before them)."""
+        """KeyError, TypeError or ValueError for a payload that is none; one without
+        identifiers has none."""
         names = payload["names"]
         if not isinstance(names, list):
             raise TypeError(f"names {names!r}")
@@ -105,8 +100,7 @@ class RejudgeJob:
 
     def held(self, carried: Iterable[Identifier]) -> list[Identifier]:
         """Its identifiers that the contact still has and that count (`carried`, its
-        identifiers now): one rejected or moved to another contact meanwhile is no evidence
-        for it."""
+        identifiers now): one rejected or moved to another contact meanwhile is left out."""
         keys = set(self.identifiers)
         return [item for item in carried if item.counts and item.key in keys]
 

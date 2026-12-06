@@ -1,4 +1,5 @@
-"""Pieces more than one area of the API uses."""
+"""Pieces more than one area of the API uses. Why it is built so:
+`.knowledge/architecture/lekto-reasons-rest-schemas.md`."""
 
 from collections.abc import Callable
 from datetime import timedelta
@@ -15,8 +16,7 @@ Name = Annotated[str, Field(min_length=1, max_length=MAX_NAME, examples=["ACME E
 
 Secret = Annotated[str, WithJsonSchema({"type": "string", "format": "password"})]
 """A secret Lekto gives out (a token, a signing secret): text in the answer, marked as a password
-in the OpenAPI document, as the passwords of requests are, so that a generated client keeps it
-out of its logs."""
+in the OpenAPI document, as the passwords of requests are."""
 
 
 class NameIn(RequestBody):
@@ -28,14 +28,14 @@ class NameIn(RequestBody):
 
 
 class NamedOut(BaseModel):
-    """Something by its id and its name (RA-12)."""
+    """Something by its id and its name."""
 
     id: UUID
     name: str
 
 
 class IdentifierKeyOut(BaseModel):
-    """An identifier by its kind and its value (RA-12)."""
+    """An identifier by its kind and its value."""
 
     kind: IdentifierKind
     value: str = Field(description="Normalised, as Lekto compares it.")

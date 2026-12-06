@@ -1,4 +1,7 @@
-"""Start the API: build the container and services, serve with Uvicorn until SIGTERM or SIGINT."""
+"""Start the API: build the container and services, serve with Uvicorn until SIGTERM or SIGINT.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-composition.md`.
+"""
 
 import asyncio
 import contextlib
@@ -122,10 +125,9 @@ def api_context(container: Container, settings: Settings, services: Services) ->
 class _Server(uvicorn.Server):
     """Uvicorn with two changes on SIGTERM and SIGINT:
 
-    - The event streams end at once; otherwise Uvicorn would wait for them until its shutdown
-      timeout.
+    - The event streams end at once.
     - The signal is handled in the event loop and not raised again after shutdown (Uvicorn's
-      default), so the caller can still close the database engine and exits normally.
+      default): the caller then closes the database engine and exits normally.
 
     Once it listens, it logs `api started` with the port it bound (with `LEKTO_API_PORT=0`, the
     one the operating system picked).

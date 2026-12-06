@@ -1,6 +1,9 @@
 """JSON-compatible values for log entries and job payloads, and reading them back: what a value
 holds of the expected type, None (or nothing) for anything else. The `require_` readers are for
-input that must fit: a ValidationError that names the place otherwise."""
+input that must fit: a ValidationError that names the place otherwise.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-domain.md`.
+"""
 
 import json
 import math
@@ -17,11 +20,8 @@ type JsonObject = dict[str, JsonValue]
 
 def loads(text: str | bytes) -> Any:
     """`json.loads` for what someone else wrote: a document nested deeper than the parser goes
-    (the C stack decides; some 40,000 brackets, 40 KB, on 8 MB) is a ValueError like any that is
-    no JSON, not the RecursionError the parser raises, which callers of foreign JSON do not
-    expect (XB-08). So is a number that is not finite (`NaN`, `Infinity`, `1e999`), which JSON
-    does not know and Python writes by default: no comparison, template or `jsonb` takes it
-    (DB-04)."""
+    is a ValueError like any that is no JSON, not a RecursionError; so is a number that is not
+    finite (`NaN`, `Infinity`, `1e999`)."""
     try:
         return json.loads(text, parse_constant=_not_finite, parse_float=_finite)
     except RecursionError:
@@ -46,8 +46,8 @@ def objects_in(text: str) -> list[Found]:
     """The JSON objects `text` holds one after the other, with words before, between or after
     them: what a model writes that corrects itself (`{…} Wait — corrected answer: {…}`). A "{"
     that begins none (one cut off) is found without a value, followed by the objects within it.
-    ValueError as `loads` for one nested too deeply, and for more than `MAX_OBJECTS` beginnings
-    (each that fails costs a pass over the text before it); numbers as `loads` reads them."""
+    ValueError as `loads` for one nested too deeply, and for more than `MAX_OBJECTS` beginnings;
+    numbers as `loads` reads them."""
     decoder = json.JSONDecoder(parse_constant=_not_finite, parse_float=_finite)
     found: list[Found] = []
     at = text.find("{")
@@ -79,8 +79,8 @@ def _finite(written: str) -> float:
 
 
 def same_json(first: JsonValue, second: JsonValue) -> bool:
-    """Whether two JSON values are the same: an object's keys in any order (Postgres gives
-    `jsonb` back with its keys sorted), but `true` is not `1` and `1` not `1.0`."""
+    """Whether two JSON values are the same: an object's keys in any order, but `true` is not
+    `1` and `1` not `1.0`."""
     return _canonical(first) == _canonical(second)
 
 
@@ -93,7 +93,7 @@ def as_text(value: JsonValue) -> str | None:
 
 
 def as_int(value: JsonValue) -> int | None:
-    """A whole number; a truth value is none, although Python counts `True` as 1."""
+    """A whole number; a truth value is none."""
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 

@@ -10,13 +10,15 @@ are unique per scope instead of across all tags. Contacts and document types are
 (`contact_groups`, `document_type_groups`). Every tag so far describes documents, is proposed by
 the classification, shown, and at the top.
 
-Postgres changes `tags` in place. On SQLite the unique key on the name stands in the table's
-`CREATE TABLE`, so `tags` is built anew without a rename, as 0024 builds `documents`: a copy,
-the table dropped and created, the rows copied back. `migrate` turns foreign keys off meanwhile,
-so the rows that refer to a tag (`document_tags`) stay, and checks them before the commit.
+Postgres changes `tags` in place. On SQLite `tags` is built anew without a rename, as 0024
+builds `documents`: a copy, the table dropped and created, the rows copied back. `migrate` turns
+foreign keys off meanwhile and checks them before the commit; the rows that refer to a tag
+(`document_tags`) stay.
 
 The downgrade drops the groups with their tags and the nesting; rules that use groups are left
 as they are (as 0020 leaves rules on periods).
+
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence
@@ -94,8 +96,7 @@ def _create_groups(name: str, owner: str, owners: str) -> None:
 
 
 def _rebuild(*, nested: bool) -> None:
-    """`tags` as it is with (`nested`) or before this revision, without renaming the table: a
-    rename would quote the name and change the references of the tables that point to it."""
+    """`tags` as it is with (`nested`) or before this revision, without renaming the table."""
     connection = op.get_bind()
     if connection.exec_driver_sql("PRAGMA foreign_keys").scalar():
         raise RuntimeError(

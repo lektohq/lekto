@@ -8,16 +8,17 @@ steps after them. A step that asks and has no answer yet ends the walk: the rule
 (`Walk.ask`, `Walk.waiting`), and the node delegates (`rules.nodes`). Without an answer (none in
 time, an error, an invalid one) the step does what it says (`Missing`): the node fails (red),
 the rule ends there (yellow), or it goes on without `steps.<name>`. Once a person decided in the
-run (`Processing.decided`), a missing answer is only reported: no click can bring it. Outside
-processing (the rules a space runs when a person moves a document into it) a step that asks is
-not asked: the rule ends there.
+run (`Processing.decided`), a missing answer is only reported. Outside processing (the rules a
+space runs when a person moves a document into it) a step that asks is not asked: the rule ends
+there.
 
 What the tasks brought is read from the tasks of the node's run (`TaskBook`); after a
 confirmation in the inbox, whatever it changed, and after judging again once a name or an
-identifier became known (`services._rejudge`), from those of the run before as well, so the
-steps do not ask again: an answer stays, and whoever operates the webhook answers each question
-once (`.knowledge/closed/rule-asks-twice.md`; judging again provisionally,
-03.12.2026). Only a new run a person starts ("Reprocess") asks anew.
+identifier became known (`services._rejudge`), from those of the run before as well: an answer
+stays, the steps do not ask again (`.knowledge/closed/rule-asks-twice.md`). Only a new run a
+person starts ("Reprocess") asks anew.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 """
 
 import contextlib

@@ -1,6 +1,9 @@
 """The documents expected next (`.knowledge/decisions/2026-10-25-relations.md`, decisions
 10 to 12): the series among the documents a person may read, each with its next date. Derived on
-each call, nothing stored, no events."""
+each call, nothing stored, no events.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-relations.md`.
+"""
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -84,9 +87,8 @@ def series_groups(
     documents: Sequence[Document], facts: Mapping[DocumentId, Sequence[DocumentFact]]
 ) -> dict[SeriesKey, list[Dated]]:
     """The documents with contact, type and date by what their series share: contact, type and
-    number, compared by value whatever its kind (one contract number written as a customer
-    number on some). A document without a number belongs to the only numbered group of its
-    contact and type, if there is one (its number was not read)."""
+    number, compared by value whatever its kind. A document without a number belongs to the
+    only numbered group of its contact and type, if there is one."""
     numbers: dict[tuple[ContactId, DocumentTypeId], dict[str, IdentifierKind]] = {}
     keyed: list[tuple[Document, tuple[IdentifierKind, str] | None]] = []
     for document in documents:
@@ -143,8 +145,7 @@ def number(facts: Sequence[DocumentFact]) -> tuple[IdentifierKind, str] | None:
 async def _dated(uow: UnitOfWork, user: UserId | None) -> list[Document]:
     """The documents with contact, type and date, of `user`'s reach (None: all), through
     processing."""
-    # Filtered by the repository, so that only the documents of a series are read (review
-    # 0.12.2, C-11): with a lane (through processing), contact, type and date.
+    # Filtered by the repository: with a lane (through processing), contact, type and date.
     wanted = DocumentFilter(lanes=frozenset(Lane), dated=True)
     return await documents_in(uow, wanted, visible_to=user)
 

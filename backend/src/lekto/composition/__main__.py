@@ -66,6 +66,8 @@ meant.
 Options follow their command. Exits with status 1 when the command fails: with the message on
 stderr when the configuration (or the evaluation set) does not let it work, otherwise with the
 error in the log, as when the command does not fit `LEKTO_ROLE`.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-composition.md`.
 """
 
 import argparse
@@ -124,7 +126,7 @@ def main(argv: Sequence[str] = ()) -> int:
         print(ROOT_WARNING, file=sys.stderr)
         return 1
     if command == "vapid-key":
-        # Before the settings: the key is what an installation without push still lacks.
+        # Before the settings: it needs no configuration.
         return _vapid_key()
     try:
         if arguments.env_file is not None:

@@ -2,18 +2,16 @@
 
 Each page's text is matched character by character, first with case and spacing evened out
 (a line break counts as a space, a hyphen at the end of a line joins the word), then, for a
-quote still not found, on its letters and digits alone: that passes over the marks the parsed
-text adds (table bars, emphasis) and punctuation the text layer spells otherwise. PDFium gives
-the boxes of the matched characters, one per line; they are turned into fractions of the page
-as shown, its rotation applied.
+quote still not found, on its letters and digits alone. PDFium gives the boxes of the matched
+characters, one per line; they are turned into fractions of the page as shown, its rotation
+applied.
 
 A quote found neither way is looked for once more in the page's lines as they stand, as the
-parse node reads them (`layout`): the text layer of an OCR'd scan holds Tesseract's blocks one
-after the other, so a line across two of them (`Entgeltbescheinigung` on the left, its date on
-the right) is not one run of characters there, though it is one line of the parsed text the
-quote comes from.
+parse node reads them (`layout`).
 
 The PDF is read in a child (`child`); a page PDFium cannot read has no places.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`.
 """
 
 import logging
@@ -38,7 +36,7 @@ from lekto.core.ports.locator import TextLocator
 log = logging.getLogger(__name__)
 
 MAX_PLACES = 5
-"""Places reported per text: a quote is a passage, more than a few hits mean a common word."""
+"""Places reported per text at most."""
 
 _SHORTEST_LOOSE = 3  # letters and digits a quote needs to be matched on those alone
 _HYPHENS = "-\u2010\u2011"  # hyphen-minus, hyphen, non-breaking hyphen
@@ -160,7 +158,7 @@ def _page_text(textpage: pypdfium2.PdfTextPage) -> str:
     text = str(textpage.get_text_range(0, count))
     if len(text) == count:
         return text
-    # A character outside the basic plane (or one PDFium cannot name) breaks the alignment.
+    # Else character by character, one PDFium cannot name as `\0`.
     return "".join((str(textpage.get_text_range(index, 1)) or "\0")[:1] for index in range(count))
 
 

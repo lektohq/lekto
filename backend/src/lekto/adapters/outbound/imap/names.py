@@ -2,7 +2,9 @@
 
 Some servers send a name otherwise: in UTF-8 (`Entwürfe`), or with a bare `&` (`R&D`). Such a
 name is shown as UTF-8 (`shown`), and the folder is addressed by the bytes the server listed it
-with (`Listed.raw`, `quoted_raw`): the server knows its own spelling, whatever it is.
+with (`Listed.raw`, `quoted_raw`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-services.md`.
 """
 
 import base64

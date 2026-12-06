@@ -240,8 +240,7 @@ class DocumentDetails(BaseModel):
 
     @classmethod
     def of(cls, document: Document, access: SpaceRole, **more: Any) -> Self:
-        """The details of `document`, and of a subclass its `more` fields: built once, not
-        dumped and validated again (RA-K02)."""
+        """The details of `document`, and of a subclass its `more` fields, built in one go."""
         state = document.processing
         return cls(
             id=document.id,

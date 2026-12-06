@@ -1,5 +1,5 @@
 """The tools of the master data: contacts, document types, fields and tags, read only (master data
-is changed in the web UI)."""
+is changed in the web UI; `.knowledge/architecture/lekto-reasons-inbound.md`)."""
 
 from collections.abc import Iterable
 from typing import Annotated, Literal
@@ -21,7 +21,7 @@ from lekto.core.ports.repository import CountBy
 
 PATH_SEPARATOR = " / "
 type Scope = Literal["document", "contact", "document_type", "topic"]
-"""`TagScope` as a parameter: the enum would put its docstring into the schema."""
+"""`TagScope` as a parameter, without the enum's docstring in the schema."""
 
 
 class IdentifierOut(BaseModel):

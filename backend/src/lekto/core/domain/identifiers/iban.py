@@ -1,9 +1,8 @@
 """IBAN (ISO 13616): a contact's account (where a bill is paid to) or a person's own (their
 profile); found anywhere in a text, in groups of four or not, with a country of the IBAN
-registry, its length and a valid check sum. OCR reads a zero as the letter O (`DEO2 …`): in a
-text an IBAN whose check sum fails is taken with each O after its country as a zero if the
-check sum then fits (`.knowledge/closed/iban-letter-o.md`); one typed by a
-person is taken as typed."""
+registry, its length and a valid check sum. In a text an IBAN whose check sum fails is taken
+with each O after its country as a zero (`DEO2 …`) if the check sum then fits
+(`.knowledge/closed/iban-letter-o.md`); one typed by a person is taken as typed."""
 
 import re
 from collections.abc import Iterator
@@ -20,9 +19,7 @@ from lekto.core.domain.reasons import ReasonCode, because
 _FORM = re.compile(r"[A-Z]{2}\d{2}[A-Z0-9]+")
 # Groups of four, the country also apart from its check digits (`DE 89 3704 …`).
 _IN_TEXT = re.compile(r"(?<![a-z0-9])[a-z]{2} ?[\do]{2}(?: ?[a-z0-9]{4}){2,7}(?: ?[a-z0-9]{1,4})?")
-# The countries of the IBAN registry (SWIFT, ISO 13616) and the length of their IBANs. Without
-# them a creditor reference (ISO 11649, `RF18 5390 0754 7034`) and any string whose check sum
-# happens to fit pass for an IBAN.
+# The countries of the IBAN registry (SWIFT, ISO 13616) and the length of their IBANs.
 _LENGTHS = {
     "AD": 24, "AE": 23, "AL": 28, "AT": 20, "AZ": 28, "BA": 20, "BE": 16, "BG": 22, "BH": 22,
     "BI": 27, "BR": 29, "BY": 28, "CH": 21, "CR": 22, "CY": 28, "CZ": 24, "DE": 22, "DJ": 27,
@@ -93,7 +90,7 @@ class Iban(IdentifierType):
 
     def written(self, value: str) -> str:
         """Each zero after the country also as the letter O, as `find` takes it: the place of
-        an IBAN read with an O is where it stands (BA-03)."""
+        an IBAN read with an O is where it stands."""
         chars = (
             "[0O]" if char == "0" and index >= 2 else re.escape(char)
             for index, char in enumerate(value)

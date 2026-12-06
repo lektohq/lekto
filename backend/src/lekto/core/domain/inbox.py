@@ -15,6 +15,8 @@ in-memory adapter use this one.
 What is open stands in groups by what the person has to do (`InboxGroup`;
 `.knowledge/decisions/2026-11-30-inbox-by-question.md`): a yellow document under each question
 it leaves open (`questions`), so once per question; the others under their tab's group.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-inbox.md`.
 """
 
 from collections.abc import Mapping
@@ -105,9 +107,8 @@ def left_at(
 ) -> datetime | None:
     """When the document last left the inbox of a viewer who saw it last at `seen_at`, however
     long ago: when they saw it since it became new, or, if it is new for no one, when a person
-    confirmed it; None if it did not. A confirmation makes a document new for no one, so one
-    that is new now was confirmed before it became new, and the viewer's seen is the latest.
-    Done is sorted by it, newest first."""
+    confirmed it; None if it did not. A confirmation makes a document new for no one. Done is
+    sorted by it, newest first."""
     new_at = document.new_at
     if new_at is not None:
         return seen_at if seen_at is not None and seen_at >= new_at else None

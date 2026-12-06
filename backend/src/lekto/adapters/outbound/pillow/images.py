@@ -1,21 +1,19 @@
 """Logos with Pillow: an untrusted PNG, JPEG, WebP or ICO image scaled down to a small WebP.
 
 - Only these four decoders are asked (`Image.open(..., formats=...)`); the kind is recognised by
-  the content first, so an SVG, which can carry scripts, never reaches one.
-- The size is checked before anything is decoded: at most `MAX_PIXELS` pixels. A small file can
-  declare a huge picture (a decompression bomb). Of an ICO (at most `MAX_ICON_ENTRIES`
-  pictures), every picture is opened on its own, which reads only its header, and checked as
-  Pillow will read it (a PNG by its last IHDR, a bitmap by its DIB header), since opening the
-  ICO decodes its largest picture at once.
-- A progressive JPEG is decoded scan by scan, each over the whole picture: one of many scans
-  under 1 MB would bind a CPU for minutes. More than `MAX_JPEG_SCANS` start-of-scan markers are
-  refused before decoding. They are counted over the whole file: the coded data holds none (a
-  0xFF there is always followed by 0x00 or a restart marker), metadata may (an EXIF thumbnail),
-  which the limit leaves room for. A JPEG is decoded at a reduced scale where it can be
-  (`draft`) and turned upright by its EXIF orientation.
+  the content first, so an SVG never reaches one.
+- The size is checked before anything is decoded: at most `MAX_PIXELS` pixels. Of an ICO (at
+  most `MAX_ICON_ENTRIES` pictures), every picture is opened on its own, which reads only its
+  header, and checked as Pillow will read it (a PNG by its last IHDR, a bitmap by its DIB
+  header).
+- A JPEG with more than `MAX_JPEG_SCANS` start-of-scan markers, counted over the whole file
+  (metadata too), is refused before decoding. A JPEG is decoded at a reduced scale where it can
+  be (`draft`) and turned upright by its EXIF orientation.
 - Transparency stays (RGBA); the result fits `LOGO_SIZE` pixels square.
-- Whatever Pillow raises for such a file is an ImageError (it raises more than its documented
-  errors for broken metadata); EXIF it cannot apply leaves the picture as it is.
+- Whatever Pillow raises for such a file is an ImageError; EXIF it cannot apply leaves the
+  picture as it is.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-images.md`.
 """
 
 import asyncio
@@ -29,7 +27,7 @@ from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.ports.images import LOGO_SIZE, MAX_ICON_ENTRIES, MAX_PIXELS, ImageNormaliser
 
 MAX_JPEG_SCANS = 64
-"""Scans of a progressive JPEG (an encoder writes about ten)."""
+"""Scans of a progressive JPEG at most."""
 _FORMATS = ("PNG", "JPEG", "WEBP", "ICO")
 _PNG = b"\x89PNG\r\n\x1a\n"
 
@@ -56,7 +54,7 @@ class PillowImageNormaliser(ImageNormaliser):
                 return self._logo(image)
         except ImageError:
             raise
-        except Exception:  # an untrusted file: Pillow's decoders raise all kinds of errors
+        except Exception:  # whatever Pillow's decoders raise
             raise ImageError("the image cannot be read") from None
 
     def _logo(self, image: Image.Image) -> bytes:
@@ -83,8 +81,8 @@ class PillowImageNormaliser(ImageNormaliser):
 
     def _check_icon(self, data: bytes) -> None:
         """Every picture of an ICO by the size Pillow reads from its own header (a PNG's
-        last IHDR, a bitmap's DIB header), which may differ from the ICO's directory; opening
-        a picture on its own reads no more than its header."""
+        last IHDR, a bitmap's DIB header), not by the ICO's directory; opening a picture on its
+        own reads no more than its header."""
         entries = media_types.icon_entries(data, MAX_ICON_ENTRIES)
         if entries is None:
             raise ImageError(f"an icon holds 1 to {MAX_ICON_ENTRIES} pictures")

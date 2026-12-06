@@ -1,6 +1,9 @@
 """Width and height of a raster image, read from its head without decoding it: PNG, GIF,
-JPEG and WebP, the kinds mails carry as logos and signatures. Plain Python: the core decides
-by them which images of a mail are too small to take (`mail_intake.kept`; DB-09)."""
+JPEG and WebP, in plain Python. `mail_intake.kept` decides by them which images of a mail are
+too small to take.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-reading.md`.
+"""
 
 _PNG = b"\x89PNG\r\n\x1a\n"
 _JPEG_FRAMES = frozenset(range(0xC0, 0xD0)) - {0xC4, 0xC8, 0xCC}

@@ -1,6 +1,9 @@
 """Users and roles. Passwords, TOTP and tokens belong to identity (`identity.py`), not to the
 user; what is private about a person (aliases, birth date, e-mail, identifiers) to their
-profile (`profiles.py`)."""
+profile (`profiles.py`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-auth.md`.
+"""
 
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -72,8 +75,8 @@ class User:
 @dataclass(frozen=True, kw_only=True)
 class SeenUser:
     """A user as the caller may see them (`UserService.list_users`, `get`): everyone the id and
-    the names, to share a space or hand a document over; only an admin also the role, whether
-    the account is active and when it was made (None for others; RB-11)."""
+    the names; only an admin also the role, whether the account is active and when it was made
+    (None for others)."""
 
     id: UserId
     username: str

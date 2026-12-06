@@ -1,14 +1,12 @@
 """Profiles: a user's display name (public) and what is private about them as a person.
 
 A user changes their own profile, signed in with a session; admins change anyone's, with a
-session, and with an API token only the display name, e-mail address and aliases (a migration
-or a script fills them: a leaked token must not read or rewrite what is private). Others see
-only the display name (`UserService`). A display name is unique across users regardless of
-case and never another user's username (`USER_NAMES_LOCK`); aliases are private and need not be
-unique. An identifier of a person is never a contact's (`of_person`, also a customer number
-that stands in a social security number): one a contact entered by hand is a conflict, a
-learned one gives way (a person's own number was learned by mistake, as an employer's from the
-pay slips that all carry it).
+session, and with an API token only the display name, e-mail address and aliases
+(`.knowledge/closed/profile-with-token.md`). Others see only the display name (`UserService`).
+A display name is unique across users regardless of case and never another user's username
+(`USER_NAMES_LOCK`); aliases are private and need not be unique. An identifier of a person is
+never a contact's (`of_person`, also a customer number that stands in a social security
+number): one a contact entered by hand is a conflict, a learned one gives way.
 
 A user's numbers at contacts (a customer, contract or personnel number that names them) are
 private like the profile and kept with it (`UserProfile.numbers`): the user enters
@@ -16,6 +14,8 @@ them, takes over or declines those training found for them (`ProfileChanges.numb
 `declined_numbers`); they are stored at their contacts (`Contact.set_numbers_of`). One that
 counts for its contact now judges again what waits and shows it (`_rejudge`, as one entered at
 the contact; provisional).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-auth.md`.
 """
 
 import logging
@@ -56,8 +56,7 @@ log = logging.getLogger(__name__)
 
 USER_NAMES_LOCK = "user-names"
 """The lock (`UnitOfWork.lock`) a unit takes, before its writes, when it adds a username or sets
-a display name: a display name is never another user's username, which no index keeps across the
-two columns."""
+a display name: a display name is never another user's username."""
 
 
 @dataclass(frozen=True)
@@ -272,8 +271,7 @@ async def check_display_name(
 ) -> None:
     """ConflictError if the display name is another user's display name or username
     (regardless of case); ValidationError if it is one of the user's own `aliases`. Aliases are
-    not compared with other users' names: they are private, and a conflict would tell whose one
-    is. The unit holds `USER_NAMES_LOCK`."""
+    not compared with other users' names. The unit holds `USER_NAMES_LOCK`."""
     if display_name is None:
         return
     key = name_key(display_name)

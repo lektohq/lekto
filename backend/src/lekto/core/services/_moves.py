@@ -1,5 +1,8 @@
 """A person moving a document into another space: what every such move does, whoever starts
-it (`DocumentService.move`, deleting a user who leaves documents behind)."""
+it (`DocumentService.move`, deleting a user who leaves documents behind).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-documents.md`.
+"""
 
 import copy
 from datetime import datetime
@@ -65,8 +68,7 @@ async def move_by_person(
 async def move_target(uow: UnitOfWork, user: User, id: SpaceId) -> Space:
     """The space `user` moves a document they edit into, by hand or on confirming it: one they
     edit, or another active user's personal space (handed over). NotFoundError for a space they
-    neither see nor hand over to, SpaceWriteDeniedError for one they only read (review 0.12.2,
-    C-03)."""
+    neither see nor hand over to, SpaceWriteDeniedError for one they only read."""
     target = await uow.spaces.find(id)
     if target is None or not (space_role(user, target) or can_hand_over(user, target)):
         raise NotFoundError("space", id)

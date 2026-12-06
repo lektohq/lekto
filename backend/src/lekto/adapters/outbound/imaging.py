@@ -1,7 +1,9 @@
 """What the adapters that read images with Pillow share: an image as it looks on white paper
 (PDFium's page images, OCRmyPDF's input), the size of the page an image makes (OCRmyPDF's
 input, the PDF pages of an edit), and an image at the size a model takes (the language model's
-page images, the vision model's)."""
+page images, the vision model's).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-images.md`."""
 
 import re
 
@@ -36,8 +38,8 @@ def image_unreadable(error: Exception) -> UnprocessableDocumentError:
     """Why Lekto cannot read a document's image, from what opening or loading it raised. One
     beyond Pillow's own limit (twice `Image.MAX_IMAGE_PIXELS`, about 179 megapixels), which
     Pillow refuses before `check_pixels` sees it, is too large like one beyond
-    `MAX_DOCUMENT_PIXELS`, with the pixels Pillow names (XB-03,
-    `.knowledge/closed/image-too-large.md`); any other cannot be read."""
+    `MAX_DOCUMENT_PIXELS`, with the pixels Pillow names (`.knowledge/closed/image-too-large.md`);
+    any other cannot be read."""
     if isinstance(error, Image.DecompressionBombError):
         named = _BEYOND_PILLOW.search(str(error))
         if named is not None:
@@ -51,7 +53,7 @@ def _too_large(pixels: int) -> UnprocessableDocumentError:
     return UnprocessableDocumentError(
         because(
             ReasonCode.IMAGE_TOO_LARGE,
-            pixels=-(-pixels // 1_000_000),  # rounded up: never "120 of 120"
+            pixels=-(-pixels // 1_000_000),  # rounded up
             max=MAX_DOCUMENT_PIXELS // 1_000_000,
         )
     )
@@ -59,8 +61,7 @@ def _too_large(pixels: int) -> UnprocessableDocumentError:
 
 DOCUMENT_FORMATS = ("JPEG", "PNG", "TIFF")
 """The decoders a document's image is opened with (`Image.open(..., formats=...)`): those of the
-images Lekto takes (`media_types.SUPPORTED`). Without them Pillow tries each of its plugins in
-turn, and some are old and rarely checked (XB-K03)."""
+images Lekto takes (`media_types.SUPPORTED`), no other."""
 
 
 def flatten_on_white(image: Image.Image) -> Image.Image:
@@ -71,8 +72,8 @@ def flatten_on_white(image: Image.Image) -> Image.Image:
     if image.mode not in _ALPHA:
         return image
     if image.mode == "La":
-        image = image.convert("LA")  # Pillow converts premultiplied grey to nothing else
-    rgba = image if image.mode == "RGBA" else image.convert("RGBA")  # no copy of a large one
+        image = image.convert("LA")  # premultiplied grey by way of straight grey
+    rgba = image if image.mode == "RGBA" else image.convert("RGBA")  # RGBA without a copy
     white = Image.new("RGB", rgba.size, "white")
     white.paste(rgba, mask=rgba.getchannel("A"))
     return white
@@ -80,8 +81,7 @@ def flatten_on_white(image: Image.Image) -> Image.Image:
 
 def at_model_size(image: Image.Image) -> Image.Image:
     """`image` at the size at which it goes to a model (`model_image_size`): itself if it is
-    within, else scaled down. A bilevel one becomes grey first, so that it is not shrunk to its
-    nearest pixels."""
+    within, else scaled down. A bilevel one becomes grey first."""
     size = model_image_size(*image.size)
     if size == image.size:
         return image
@@ -93,8 +93,7 @@ def at_model_size(image: Image.Image) -> Image.Image:
 def in_plain_mode(image: Image.Image, *, palette: bool = False) -> Image.Image:
     """`image` as one bit, grey or RGB, and with `palette` also as a palette: itself if it is in
     one of them, an image of integers or floats as grey (`in_eight_bits`), any other (CMYK,
-    YCbCr, LAB, HSV, and a palette without `palette`) as RGB. A PDF page holds the first three;
-    OCRmyPDF takes a palette too."""
+    YCbCr, LAB, HSV, and a palette without `palette`) as RGB."""
     if image.mode in ("1", "L", "RGB") or (palette and image.mode == "P"):
         return image
     if image.mode.startswith(("I", "F")):
@@ -105,8 +104,7 @@ def in_plain_mode(image: Image.Image, *, palette: bool = False) -> Image.Image:
 def in_eight_bits(image: Image.Image) -> Image.Image:
     """An image of integers or floats as grey of eight bits, scaled from the range its values
     are in: 16 bits for `I;16` (a scanner's grey), else the least of 0 to 1 (floats only), 0 to
-    255 and 0 to 65535 that holds them, or up to the largest. Pillow's own conversion cuts every
-    value above 255 off: a scan of 16 bits became a white page."""
+    255 and 0 to 65535 that holds them, or up to the largest."""
     wide = image if image.mode in ("I", "F") else image.convert("I")
     if image.mode.startswith("I;16"):
         top = 65535.0
@@ -124,7 +122,7 @@ def in_eight_bits(image: Image.Image) -> Image.Image:
 def image_dpi(size: tuple[int, int], stated: object) -> int:
     """The resolution for an image of `size` pixels that states `stated` (Pillow's `dpi`): the
     stated one if it gives a page within `PLAUSIBLE_PAGE`, else the one that makes its long edge
-    that of A4. Photos often state none, or 72 dpi, which gives pages of several feet."""
+    that of A4."""
     long_edge = max(size)
     if isinstance(stated, tuple) and stated:
         resolution = min(float(value) for value in stated)

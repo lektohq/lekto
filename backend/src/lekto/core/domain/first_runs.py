@@ -22,11 +22,11 @@ the document could lie in), and the person's (what the document holds after thei
 
 Without a value on any side, a field gets no verdict; neither does the space when the
 automation neither chose nor suggested one (the signals disagreed, or nothing spoke for a
-move): a document always lies somewhere, that is no value of the automation's. Tags are
-compared as a set, without the tags set by hand (status tags such as "to pay" say nothing
-about the automation). Per signal, a verdict tells whether the signal named the person's
-value, another value or none, for the fields with one value the signals name candidates for
-(contact, type, topic, space).
+move). Tags are compared as a set, without the tags set by hand. Per signal, a verdict tells
+whether the signal named the person's value, another value or none, for the fields with one
+value the signals name candidates for (contact, type, topic, space).
+
+Why it is built so: `.knowledge/architecture/processing-facts.md`.
 """
 
 import logging
@@ -96,7 +96,7 @@ class FirstRun:
         nodes wrote (not those of people or changes, `OUTSIDE_PIPELINE`). It began when the
         receiving began. The receiving is logged by the API process, the stop by a worker: if
         their clocks disagree so far that the stop lies before the start, the run began at its
-        stop (a duration of 0, not a failure of the node)."""
+        stop (a duration of 0, logged as a warning)."""
         entries = [
             entry
             for entry in log
@@ -216,12 +216,11 @@ def decided_fields(
     applying: Collection[str],
 ) -> frozenset[str]:
     """The fields a person's decision covers. `given`: the fields they set (named as in
-    checks); `applying`: the custom fields that apply to the document after the decision (one
-    a type change removed lapsed, the person did not judge it).
+    checks); `applying`: the custom fields that apply to the document after the decision.
 
     Confirming in the inbox decides every field, the space as well. A change decides the
-    fields it sets and those the automation had set (a person who changes a document confirms
-    its metadata), not the space. A move decides the space."""
+    fields it sets and those the automation had set, not the space. A move decides the
+    space."""
     custom = frozenset(applying)
     match decision:
         case Decision.INBOX:
@@ -251,7 +250,7 @@ def judge_fields(
         check = checks.get(name)
         automatic, suggestion = _automatic(name, check, before)
         if name == SPACE and _empty(automatic) and _empty(suggestion):
-            continue  # it lies somewhere, but the automation neither chose nor suggested
+            continue  # the automation neither chose nor suggested a space
         value = after.get(name)
         verdict = _verdict(automatic, suggestion, value)
         if verdict is None:
@@ -272,7 +271,7 @@ def judge_fields(
 def early_verdicts(
     document_id: DocumentId, decision: Decision, fields: Collection[str], decided_at: datetime
 ) -> list[FieldVerdict]:
-    """A person decided `fields` before the first run stopped: nothing to judge, ever."""
+    """`EARLY` verdicts on `fields`, which a person decided before the first run stopped."""
     return [
         FieldVerdict(
             document_id=document_id,
@@ -291,8 +290,7 @@ def _automatic(
     """The automation's value of field `name`, and its suggestion. An OK check's value was
     applied (the document holds it, or one a rule set since); what it suggested beside is what
     a person may take. An uncertain check's value was not applied: the document holds none
-    then, or one a rule set; the space it lies in is where it landed, which the automation did
-    not choose."""
+    then, or one a rule set; for the space, the automation's value is none then."""
     value = before.get(name)
     if check is None:
         return value, None

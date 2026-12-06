@@ -6,6 +6,8 @@ form the chain of its origin. A mail with several attached mails gives a letter 
 its own where it has text of its own. Of a letter Lekto takes its text (as the `.eml` it stands in,
 set as PDF) and its attachments it can read (PDF, images, mails), small images aside (logos,
 signatures); the rest stays and the head of the PDF names it ("Nicht übernommen").
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-mail.md`.
 """
 
 import json
@@ -37,20 +39,18 @@ HEADROOM = 1024 * 1024
 def mail_limit(upload_max: int) -> int:
     """The largest mail Lekto fetches: one whose attachment is as large as an upload may be
     (`LEKTO_UPLOAD_MAX_SIZE`), in Base64 (a third larger), with its header and text. A larger
-    one is not fetched (the worker holds a mail in memory); its record and the mailbox say so."""
+    one is not fetched; its record and the mailbox say so."""
     return upload_max * 4 // 3 + HEADROOM
 
 
 MAX_ATTACHMENTS = 100
-"""The attachments of one letter Lekto makes documents of at most: a mail with more is no
-household's; the others are named in the head of its cover letter, as those it cannot read
-(SB-K10)."""
+"""The attachments of one letter Lekto makes documents of at most; the others are named in the
+head of its cover letter, as those it cannot read."""
 
 SMALL_IMAGE = 20 * 1024
 """An image smaller than this (bytes) is a logo or a signature: left out without a word."""
 SMALL_EDGE = 300
-"""So is one whose longer edge has fewer pixels than this, whatever its bytes
-([[mail-intake]]: "unter etwa 20 KB oder 300 px"; DB-09)."""
+"""So is one whose longer edge has fewer pixels than this, whatever its bytes."""
 
 
 @dataclass(frozen=True)
@@ -86,7 +86,7 @@ class Letter:
 
 def attachments_left(message: MailMessage) -> Reason | None:
     """The note on a mail's record that Lekto took no more of its attachments: how many it could
-    read beyond `MAX_ATTACHMENTS` in a letter, across its letters (SB-K10); None for none."""
+    read beyond `MAX_ATTACHMENTS` in a letter, across its letters; None for none."""
     count = sum(
         sum(1 for part in letter.message.attachments if kept(part) and readable(part))
         - len(letter.taken)
@@ -171,12 +171,11 @@ class MailDecision:
 KEPT_RECORDS = 500
 """A mailbox's records that keep what the mail's head said: the dry run of a
 mail rule looks at the latest fifty, a rule switched on later takes the mails without a rule
-among them (only these); the rest let go of it (`MailRecord.forget`) and stay
-only so that no mail is fetched twice."""
+among them (only these); the rest let go of it (`MailRecord.forget`) and stay, so no mail is
+fetched twice."""
 
 
-# The namespace of the records' ids (UUID v5): fixed for good, another one would change the id of
-# a mail whose run was cut off before its record was kept.
+# The namespace of the records' ids (UUID v5); it never changes.
 _RECORDS = UUID("97260f53-1afd-57cc-9c58-5e76a4079414")
 
 
@@ -259,8 +258,8 @@ class MailRecord:
 
     def forget(self, *, now: datetime) -> None:
         """Let go of what the mail's head said: sender, subject, recipients, attachments,
-        importance, marks and the reason (it names the subject). The record stays, with its
-        UIDs, Message-ID and outcome, so that the mail is not fetched twice."""
+        importance, marks and the reason. The record stays, with its UIDs, Message-ID and
+        outcome: the mail is still not fetched twice."""
         require_utc(now, "now")
         self.sender = ""
         self.subject = ""

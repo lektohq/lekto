@@ -5,6 +5,8 @@ Lekto the address there (`endpoint`) and two keys (`p256dh`, `auth`). Lekto encr
 for the browser (RFC 8291) and signs its request for the push service (VAPID, RFC 8292); the push
 service sees neither the content nor whom it is for. The address must be one of a known push
 service's: Lekto sends nothing to an address a caller made up.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-auth.md`.
 """
 
 from collections.abc import Mapping
@@ -38,8 +40,7 @@ MAX_ENDPOINT = 2000
 MAX_DEVICE_NAME = 100
 
 GIVE_UP_AFTER = 20
-"""Failed deliveries in a row after which a device is forgotten (the browser dropped it without
-the push service saying so)."""
+"""Failed deliveries in a row after which a device is forgotten."""
 
 
 def push_service_of(endpoint: str) -> str | None:
@@ -57,7 +58,7 @@ def push_service_of(endpoint: str) -> str | None:
 def _key(value: str, length: int) -> bytes | None:
     try:
         raw = from_base64url(value)
-    except ValueError:  # binascii.Error is one
+    except ValueError:
         return None
     return raw if len(raw) == length else None
 
@@ -68,7 +69,7 @@ class PushDevice:
     "Mac · Safari"); `locale` the language its notifications speak (the web UI's when it
     subscribed: the service worker words them); `last_success_at` when a message last reached its
     push service; `failures` the failed deliveries since. `api_token_id`: the API token it was
-    registered through, if any; revoking the token deletes it, as its webhooks (XA-K04)."""
+    registered through, if any; revoking the token deletes it, as its webhooks."""
 
     id: PushDeviceId
     user_id: UserId
@@ -150,7 +151,7 @@ PENDING_LIMIT = 50
 """Documents that came to wait since the last notification, kept for the next one at most."""
 
 ADMIN_KINDS = frozenset({PushKind.MAILBOX_FAILED, PushKind.JOB_FAILED})
-"""What only admins are told about (mailboxes and jobs are theirs to look after)."""
+"""What only admins are told about."""
 
 DEFAULT_KINDS = frozenset(
     {PushKind.WAITING, PushKind.MAILBOX_FAILED, PushKind.WEBHOOK_DISABLED, PushKind.JOB_FAILED}
@@ -160,9 +161,8 @@ DEFAULT_KINDS = frozenset(
 @dataclass(kw_only=True)
 class PushPreferences:
     """What a person wants to be told about (`kinds`; a test always comes), whether the titles
-    of documents stand in a notification (`titles`: it may show on a locked screen), and the
-    documents that came to wait in their inbox since the last notification (`pending`).
-    Its id is the user's."""
+    of documents stand in a notification (`titles`), and the documents that came to wait in
+    their inbox since the last notification (`pending`). Its id is the user's."""
 
     id: UserId
     kinds: frozenset[PushKind] = DEFAULT_KINDS

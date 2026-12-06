@@ -1,5 +1,8 @@
 """`python -m lekto.composition evaluate-search`: index the evaluation set with one or more
-embedding models and measure which queries find which documents; write a Markdown report."""
+embedding models and measure which queries find which documents; write a Markdown report.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-composition.md`.
+"""
 
 import secrets
 from collections.abc import AsyncIterator, Callable, Sequence
@@ -43,7 +46,7 @@ from lekto.core.services.search import SearchService
 
 DEFAULT_RATIOS = (0.0, 0.5, 1.0)
 WORDS = "words"  # the backend's name without embeddings
-QUERY_TIMEOUT = timedelta(minutes=2)  # a model may be loaded into memory on the first query
+QUERY_TIMEOUT = timedelta(minutes=2)  # the wait for the embedding of a query
 
 
 @dataclass(frozen=True)
@@ -101,8 +104,7 @@ async def run_search_evaluation(
     )
 
     def model_for(case: Case) -> LanguageModel | None:
-        # The documents are classified with the fixed answers: the metadata is not what is
-        # measured here, and the same documents go to every model.
+        # The documents are classified with the fixed answers, the same for every model.
         return fake_model_for(case)
 
     def say(message: str) -> None:
@@ -113,7 +115,7 @@ async def run_search_evaluation(
     uow, clock, store = container.unit_of_work, container.clock, container.object_store
     # The length of the vectors is measured per model, not the configured one.
     indexing_policy = replace(indexing_policy_of(settings), dimensions=None)
-    # Without a floor of the meaning: the report measures where one would cut.
+    # Without a floor of the meaning.
     search_policy = replace(
         search_policy_of(settings),
         embed_timeout=QUERY_TIMEOUT,
@@ -171,7 +173,7 @@ def _backends(
     settings: Settings, *, fake: bool, words_only: bool, models: Sequence[str]
 ) -> tuple[list[Backend], str, str, list[OpenAiCompatEmbeddings]]:
     """The backends, the endpoint and the kind of index for the report, and the clients of the
-    embedding models, to be closed after the run (CO-K11)."""
+    embedding models, to be closed after the run."""
     if fake:
         embeddings = None if words_only else BagOfWordsEmbeddings()
 

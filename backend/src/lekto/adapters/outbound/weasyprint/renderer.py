@@ -1,4 +1,6 @@
-"""The WeasyPrint adapter of `MailRenderer`."""
+"""The WeasyPrint adapter of `MailRenderer`.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`."""
 
 import html
 import json
@@ -22,7 +24,7 @@ NO_MAIL = 3
 """Exit code of the child process when the file is no mail."""
 
 PDF_VARIANT = "pdf/a-3b"
-"""PDF/A-3b: an archive like the others (PDF/A-2b and later allow what WeasyPrint writes)."""
+"""PDF/A-3b."""
 
 _LABELS = {
     "de": {
@@ -55,7 +57,7 @@ _BASE = """
 @page { size: A4; margin: 16mm 15mm 18mm; }
 body { font: 10pt/1.45 "Nimbus Sans", "DejaVu Sans", sans-serif; color: #1b1a17; }
 """
-"""The page and a plain font, before the mail's own styles: they may change it."""
+"""The page and a plain font, before the mail's own styles, which may change them."""
 
 _STYLE = """
 .lekto-head { font: 9.5pt/1.4 "Nimbus Sans", "DejaVu Sans", sans-serif !important;
@@ -80,8 +82,7 @@ _SCRIPT = re.compile(r"<script\b[^>]*>.*?</script>", re.IGNORECASE | re.DOTALL)
 
 class WeasyPrintMailRenderer(MailRenderer):
     """Sets each mail in a child process (`python -m lekto.adapters.outbound.weasyprint`) with a
-    time limit: a mail's HTML comes from anyone, and WeasyPrint has no limit of its own, so a
-    page built to take forever would hold the worker. `language`: the language of the head
+    time limit. `language`: the language of the head
     (ISO 639-1: `de`, else English; the composition takes it from the templates' locale);
     `timeout`: TimeoutError after it, the child killed; `memory`: the address space the child
     may take (`run_process`)."""
@@ -120,7 +121,7 @@ class WeasyPrintMailRenderer(MailRenderer):
 def set_mail(mail: Path, target: Path, locale: str) -> RenderedMail:
     """Write the mail `mail` as a PDF to `target`, in this process: what the child of
     `WeasyPrintMailRenderer.render` does. UnprocessableDocumentError if it is no mail."""
-    # Imported here: WeasyPrint loads Pango as it is imported, which only the child needs.
+    # Imported here, in the child only.
     import weasyprint
 
     message = read_mail(mail.read_bytes())

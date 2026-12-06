@@ -3,6 +3,8 @@
 Each node downloads its input into a temporary directory, runs the port (which does the heavy
 work outside the event loop) and uploads the derivatives. Derivatives are keyed by document, so
 reprocessing replaces them.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-pipeline.md`.
 """
 
 import asyncio
@@ -46,7 +48,7 @@ from lekto.core.services.objects import (
 
 log = logging.getLogger(__name__)
 
-# Markdown without any letter or digit has no text; comments are placeholders (`<!-- image -->`).
+# A letter or digit: a text without one has no text.
 _WORD = re.compile(r"\w")
 
 
@@ -135,7 +137,7 @@ class OcrNode:
                 except Exception as error:
                     if asked:
                         raise
-                    # Nobody asked for the model here, and Tesseract's archive is made.
+                    # Nobody asked for the model: Tesseract's archive stays.
                     failed = because(ReasonCode.VISION_FAILED, detail=_failure(error))
                     log.warning(
                         "the run with the vision language model failed; Tesseract's reading stays",
@@ -150,9 +152,8 @@ class OcrNode:
         self, document: Document, original: Path, archive: Path
     ) -> OcrResult | None:
         """Tesseract's reading, which comes first. None where its run failed and a person asked
-        for the model: the model reads every page then and needs none of it, so the run goes
-        on, as it did before the model read by itself. A file that cannot be read fails either
-        way."""
+        for the model: the model reads every page then, and the run goes on. A file that cannot
+        be read fails either way."""
         try:
             return await self._ocr.make_archive(original, archive, media_type=document.media_type)
         except UnprocessableDocumentError:
@@ -203,8 +204,7 @@ class OcrNode:
         # The codes were read from the archive before: the facts read the new one again.
         await self._store.delete(codes_key(document.id))
         # The words belong to the new archive. Should writing them fail, the run fails and
-        # its log entry is not written: the latest one that made a text stays the one before,
-        # whose words were not replaced, so entry and words still go together.
+        # its log entry is not written.
         if kept.words is not None:
             await self._store.put(
                 reading_key(document.id), kept.words, content_type=media_types.JSON
@@ -293,8 +293,7 @@ class _Kept:
 
 def _kept(result: OcrResult, first: OcrResult | None) -> _Kept:
     """The words of `result` as they are kept, the model's checked against Tesseract's
-    (`first`, `vision_check`) and each page counted again. Every word of every page is
-    compared, counted and written here: it runs outside the event loop."""
+    (`first`, `vision_check`) and each page counted again. It runs outside the event loop."""
     words, readings, disputed = result.words, result.readings, 0
     omitted: dict[int, int] = {}
     if result.vision is not None:
@@ -356,12 +355,10 @@ def _vision_output(
 
 def _no_text(read: OcrResult) -> bool:
     """Whether Tesseract recognised every page and found no letter or digit on any (the parse
-    node would fail the document for it, `NO_TEXT_REASON`); without its words, no word.
+    node fails the document for it, `NO_TEXT_REASON`); without its words, no word.
 
-    Of the whole document, not of a page: a single page without a word
-    beside pages read well looks to Tesseract as a blank back side does, and a scan of both
-    sides would send all its pages to the model for one. Such a page stays without text; a
-    person may have the model read the document."""
+    Of the whole document, not of a page: a single page without a word beside pages read well
+    stays without text; a person may have the model read the document."""
     if len({page.page for page in read.readings}) < read.pages:
         return False  # a page has text of its own
     texts = [word.text for page in read.words for word in page.words]
@@ -383,10 +380,9 @@ def _pages(pages: Iterable[int]) -> str:
 
 
 class PagesNode:
-    """Images of every page of the original, and the preview of the first: what the web UI
-    shows (and later, what grounding and vision models look at). Runs beside OCR, so it reads
-    the original, not the archive; a mail it sets as OCR does (`mail`) and shows those pages.
-    A file that cannot be read fails at once."""
+    """Images of every page of the original, and the preview of the first. Runs beside OCR and
+    reads the original, not the archive; a mail it sets as OCR does (`mail`) and shows those
+    pages. A file that cannot be read fails at once."""
 
     def __init__(
         self, store: ObjectStore, renderer: PageRenderer, mail: MailRenderer | None = None
@@ -429,8 +425,7 @@ class PagesNode:
         return PagesResult(result, rendered.pages)
 
     async def _mail_pdf(self, document: Document, original: Path, target: Path) -> None:
-        """The mail set as a PDF: the archive where OCR set it already (the same mail sets the
-        same PDF), else set here."""
+        """The mail set as a PDF: the archive where OCR set it already, else set here."""
         key = archive_key(document.id)
         if await self._store.exists(key):
             await self._store.download(key, target)
@@ -452,7 +447,7 @@ class PagesResult:
 
 class ParseNode:
     """The text of the archive PDF as it is set, and its structure. A document without any text
-    fails: there is nothing to classify, a person has to look at it."""
+    fails."""
 
     def __init__(self, store: ObjectStore, parser: DocumentParser) -> None:
         self._store = store

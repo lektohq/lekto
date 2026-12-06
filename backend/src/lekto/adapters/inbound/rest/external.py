@@ -2,8 +2,8 @@
 model call's document.
 
 Not for users: the one-time token of the task is the credential of the answer
-(`Authorization: Bearer`, never in the URL, which proxies log), the signature in its link that
-of a file; no session or API token.
+(`Authorization: Bearer`, never in the URL), the signature in its link that of a file; no
+session or API token (`.knowledge/architecture/lekto-reasons-rest.md`).
 """
 
 from dataclasses import dataclass
@@ -23,7 +23,7 @@ from lekto.core.domain.tasks import MAX_ANSWER_BYTES, MAX_REASON
 from lekto.core.services.tasks.service import UNKNOWN_LINK, UNKNOWN_TOKEN
 
 MAX_SIGNATURE = 200
-"""Characters of a file link's signature (`signature`): Lekto's are about 40."""
+"""Characters of a file link's signature (`signature`)."""
 PREFIX = "/external"
 ANSWER_PATH = TASK_RESULT
 FILE_PATH = TASK_FILE.replace("{name}", "{name:path}")

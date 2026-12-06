@@ -1,7 +1,7 @@
 """Identity repositories on SQL tables: credentials, sessions, API tokens, known devices, links
 to identity providers and failed sign-ins. Credentials update optimistically as in
 `repositories`; the others are only added, touched (a timestamp) and removed, and carry no
-version (SQ-04)."""
+version."""
 
 from collections.abc import Sequence
 from datetime import datetime, timedelta

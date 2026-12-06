@@ -5,7 +5,10 @@ its documents name); rejecting one takes it out there or notes it rejected, so t
 learn it again. A suggestion for a person goes into their profile, or is noted there as
 declined (`Profile.declined`); that needs a session, as other changes of a profile do. Each
 decision is a change of its contact or profile on its own: one that fails (another contact
-entered the value meanwhile) leaves the others done."""
+entered the value meanwhile) leaves the others done.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-identifiers.md`.
+"""
 
 from collections import Counter
 from collections.abc import Collection, Mapping, Sequence
@@ -200,8 +203,7 @@ class OpenIdentifierService:
     ) -> list[DecisionOutcome]:
         """Keep each of `decisions` (admins), each a change of its contact or profile on its
         own; one that cannot be done says why, and the others are done all the same. A
-        decision about a person's suggestion needs a `session` (no default: who calls says
-        whether there is one, SA-K03)."""
+        decision about a person's suggestion needs a `session`."""
         if len(decisions) > MAX_DECISIONS:
             raise ValidationError(because(ReasonCode.INPUT_TOO_MANY, max=MAX_DECISIONS))
         async with self._uow() as uow:
@@ -237,9 +239,8 @@ class OpenIdentifierService:
     async def confirm_recommended(self, actor: Actor, *, session: bool) -> list[DecisionOutcome]:
         """Confirm every open identifier whose documents recommend it (admins), each as `decide`
         confirms one: at its contact by hand, a suggested one at the contact or the person its
-        documents name. One that cannot be done says why. Never rejects: a rejected one is never
-        learned again and leaves the list unseen. All of them, however many: `MAX_DECISIONS` bounds
-        what a request names, and this one names none."""
+        documents name. One that cannot be done says why. Never rejects. All of them, however
+        many."""
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.CHANGE_MASTER_DATA)
             found, _, _, learned = await _open(uow)
@@ -250,7 +251,7 @@ class OpenIdentifierService:
         ]
         if not decisions:
             return []
-        # What was read once, not again through `decide` (SA-K03).
+        # What was read once, not again through `decide`.
         return await self._decide_all(actor, decisions, found, learned, session)
 
     async def _decide(
@@ -279,8 +280,7 @@ class OpenIdentifierService:
         if decision.action is OpenAction.REJECT:
             await self._master_data.reject_identifier(actor, contact, decision.key)
             return
-        # A learned one keeps its topic and user at its own contact; another contact's topics
-        # and users are not its.
+        # A learned one keeps its topic and user at its own contact, not at another.
         held = learned.get(decision.key) if contact in item.contacts else None
         entered = Identifier(
             kind,

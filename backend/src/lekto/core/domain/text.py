@@ -1,5 +1,7 @@
-"""Long texts shortened to a budget: the beginning and the end are kept, where letterhead,
-date, subject and totals usually stand."""
+"""Long texts shortened to a budget: the beginning and the end are kept.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-reading.md`.
+"""
 
 import re
 from dataclasses import dataclass
@@ -14,9 +16,9 @@ class Shortened:
 
 
 def shorten(text: str, budget: int) -> Shortened:
-    """At most about `budget` characters, a run of spaces counted once (the columns of a text
-    as it is set cost a model little): two thirds from the beginning and one third from the
-    end, cut at line breaks where one is near, with a note on what was left out."""
+    """At most about `budget` characters, a run of spaces counted once: two thirds from the
+    beginning and one third from the end, cut at line breaks where one is near, with a note on
+    what was left out."""
     if weight(text) <= budget:
         return Shortened(text, 0)
     head = _cut_back(text[: _reach(text, budget * 2 // 3)])

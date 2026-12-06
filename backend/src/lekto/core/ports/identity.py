@@ -5,8 +5,10 @@ Common rules for the repositories (as in `repository.py`): reads return copies; 
 checks the version; uniqueness (session, token and device hashes; issuer and subject of an
 external identity) raises ConflictError at the latest on commit. `touch` and `renew` only move
 a timestamp forward and do not count as a change: they neither check nor increment the
-version, so concurrent requests never conflict on them. `remove` of something missing is a
+version, and concurrent requests never conflict on them. `remove` of something missing is a
 no-op.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-ports.md`.
 """
 
 from datetime import datetime, timedelta
@@ -114,12 +116,12 @@ class ExternalIdentityRepository(Protocol):
 
 class LoginFailureRepository(Protocol):
     """Counts of failed sign-ins. Attempts are counted atomically before they are checked
-    (`reserve`) and taken back if they did not fail (`release`), so attempts that arrive at
-    the same time cannot pass a throttle together."""
+    (`reserve`) and taken back if they did not fail (`release`); attempts that arrive at the
+    same time cannot pass a throttle together."""
 
     async def find(self, key: str) -> LoginFailures | None:
-        """The counts under `key`, for tests and diagnosis: no service reads them, they count
-        through `reserve` and `release` alone (PM-13)."""
+        """The counts under `key`, for tests and diagnosis; no service reads them, they count
+        through `reserve` and `release` alone."""
         ...
 
     async def reserve(self, key: str, rule: ThrottleRule, now: datetime) -> timedelta | None:
@@ -147,7 +149,7 @@ class LoginFailureRepository(Protocol):
 class PasswordHasher(Protocol):
     """Hashes passwords for storage. First adapter: Argon2id (argon2-cffi).
 
-    Hashing is slow on purpose; adapters run it outside the event loop. A hash carries its
+    Hashing is slow; adapters run it outside the event loop. A hash carries its
     parameters, so hashes made with older parameters still verify and `needs_rehash` tells
     when to replace them.
     """
@@ -178,9 +180,9 @@ class SecretCipher(Protocol):
 
 
 class RefCipher(Protocol):
-    """Opaque references to short values (an IBAN, an invoice number) for addresses: a URL names
-    the value without showing it to the browser history, bookmarks, the `Referer` or a proxy's
-    log. Deterministic: the same value in the same context gives the same reference, so equal
+    """Opaque references to short values (an IBAN, an invoice number) for addresses
+    (`.knowledge/architecture/no-plain-data-in-urls.md`): a URL names the value without showing
+    it. Deterministic: the same value in the same context gives the same reference, so equal
     references mean equal values and a reference stays valid while the key stays. Authenticated:
     a made-up reference, or one of another context, does not open. URL-safe (base64url). First
     adapter: AES-SIV with a key derived from the configured secret key."""
@@ -211,7 +213,7 @@ class Totp(Protocol):
 
     def matching_step(self, secret: str, code: str, at: datetime) -> int | None:
         """The time step (Unix time // `TOTP_STEP`) whose code is `code`, looking one step
-        before and after `at` to allow for clock drift; None if none matches."""
+        before and after `at`; None if none matches."""
         ...
 
     def provisioning_uri(self, secret: str, *, account: str, issuer: str) -> str:

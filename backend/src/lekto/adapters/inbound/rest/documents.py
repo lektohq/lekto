@@ -3,6 +3,8 @@ reprocessing; the inbox with its tabs, summary and seen, review and confirmation
 
 Documents the caller may not read are "not found", the same as documents that do not exist:
 the list leaves them out, filters and pages only ever see readable ones.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-rest.md`.
 """
 
 import asyncio
@@ -143,7 +145,7 @@ DocumentListSort = StrEnum(  # type: ignore[misc]
 )
 DocumentListSort.__doc__ = (
     "The keys of `DocumentSort`, and `field`: by the value of the field `sort_field_id`.\n"
-    "Only the list sorts by a field; the search index holds no field values."
+    "Only the list sorts by a field."
 )
 DocumentSort = StrEnum(  # type: ignore[misc]
     "DocumentSort",
@@ -158,7 +160,7 @@ DocumentSort.__doc__ = (
     "either way."
 )
 # Both are a lens's sorts (`LensSort`) without `relevance`, the search's without `field` too:
-# a key the lenses gain reaches the list and the search (RA-08).
+# a key the lenses gain reaches the list and the search.
 
 
 def order_of(sort: str, field: FieldId | None = None) -> DocumentOrder:
@@ -219,14 +221,13 @@ async def upload(
     )
     try:
         try:
-            # A field the form does not know is refused as `extra="forbid"` says (RA-K05).
+            # A field the form does not know is refused as `extra="forbid"` says.
             form = UploadFields.model_validate(
                 {**received.fields, **dict.fromkeys(received.skipped, "")}
             )
         except PydanticValidationError as error:
             raise _as_body(error) from None
-        # An upload token (a shortcut on a phone) uploads for its own user, as a user does:
-        # an admin's, lost with the phone, would put documents in anyone's name (XA-07).
+        # An upload token (a shortcut on a phone) uploads for its own user, as a user does.
         if principal.only_uploads:
             given = [name for name in ("uploaded_by", "channel", "metadata") if getattr(form, name)]
             if given:
@@ -393,7 +394,7 @@ _EDIT_BODY = {
         "become the target's, their relations name it. The caller needs to edit every one. "
         "All of it happens at once, and each document is processed again and waits in the "
         "inbox. 409 while a document is processed or if its file changed meanwhile; 415 for a "
-        "mail (its pages are no file) and for a file that is no PDF or image; 422 for an empty "
+        "mail and for a file that is no PDF or image; 422 for an empty "
         "file, for parts that do not fit the pages (a page twice, one a source does not have, "
         "more than one part that replaces the document, none in a merge, no page of a document "
         "merged, or no change), a document twice or a target that is none of them."
@@ -529,8 +530,8 @@ async def list_documents(
     summary="How many documents match a filter",
     description=(
         "How many documents within the caller's reach match the filter (the parameters of "
-        "`GET /documents`), as `/facets` counts its total: for the lenses in the sidebar. "
-        "Admins count every document with `all_users` (others: 403)."
+        "`GET /documents`), as `/facets` counts its total. Admins count every document with "
+        "`all_users` (others: 403)."
     ),
     response_model=DocumentCountOut,
     responses=problem_responses(401, 403, 422),
@@ -797,9 +798,8 @@ async def _sent(write: Callable[[Path], Awaitable[FileInfo]], disposition: str) 
 
 
 class _CopyResponse(FileResponse):
-    """The temporary copy of a file, removed however the answer ends: Starlette answers a
-    broken or unsatisfiable `Range` with 400 or 416 and runs no background task then, so a
-    copy removed by one would stay on the disk with every such request."""
+    """The temporary copy of a file, removed however the answer ends, also when Starlette
+    answers a broken or unsatisfiable `Range` with 400 or 416."""
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         try:

@@ -30,9 +30,7 @@ class BlockingSpaceOut(BaseModel):
 
 
 MAX_INPUT_ERRORS = 50
-"""Parts of a request a 422 names. Pydantic finds an error for every unknown key and every bad
-item of a list: a body of a megabyte holds a hundred thousand of them, and writing each would
-hold the event loop for seconds."""
+"""Parts of a request a 422 names at most."""
 
 
 class InputErrorOut(BaseModel):

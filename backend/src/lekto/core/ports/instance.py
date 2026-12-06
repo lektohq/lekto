@@ -8,9 +8,8 @@ from lekto.core.domain.releases import UpdateCheck
 
 class InstanceRepository(Protocol):
     async def id(self) -> UUID:
-        """The instance's id: random, made once (revision 0083), kept in the database, so that a
-        restore keeps it. Made here in this unit if it is missing; units that make it at the
-        same time get the same one."""
+        """The instance's id: random, made once (revision 0083), kept in the database. Made here
+        in this unit if it is missing; units that make it at the same time get the same one."""
         ...
 
     async def update_check(self) -> UpdateCheck | None:

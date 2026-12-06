@@ -1,6 +1,7 @@
 """In-memory adapters for every port, used in core tests and local development.
 
 They behave like the real adapters, including transactions: nothing is stored without commit.
+Why they are built so: `.knowledge/architecture/lekto-reasons-memory.md`.
 """
 
 from lekto.adapters.outbound.memory.classifier import FakeClassifier

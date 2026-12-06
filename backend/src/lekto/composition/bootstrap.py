@@ -1,7 +1,9 @@
 """The first admin, from `LEKTO_ADMIN_USERNAME` and `LEKTO_ADMIN_PASSWORD[_FILE]`.
 
 Takes effect only while there is no admin at all; afterwards the variables are ignored and no
-account is ever changed by them. So configuration cannot be used to take over an account later.
+account is ever changed by them.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-composition.md`.
 """
 
 import logging

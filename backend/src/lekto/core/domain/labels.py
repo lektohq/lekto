@@ -3,13 +3,14 @@ outcome is recorded, and a value apart from its label is only a suggestion.
 
 The model gives, beside a value and its quote, the label of the value as it stands in the
 document (`Gesamtbrutto`), or none. The label is looked for among the words of the parsed text
-(`content.json`, which every document has, digital or scanned), as the quote locator matches a
-quote: with case and spacing evened out, then on its letters and digits alone. The value stands
-by the label on the label's line to its right, or below it in the same column (overlapping it,
-or starting within `LABEL_COLUMN` characters of its left edge) within `LABEL_LINES` lines. No
-layout is assumed beyond line and column: the line (the usual distance between the page's
-lines) and the character (the median width of one in its words' boxes) are measured on the page
-itself, as `reading.gap` measures, so a receipt is measured as truly as a letter.
+(`content.json`), as the quote locator matches a quote: with case and spacing evened out, then
+on its letters and digits alone. The value stands by the label on the label's line to its right,
+or below it in the same column (overlapping it, or starting within `LABEL_COLUMN` characters of
+its left edge) within `LABEL_LINES` lines. No layout is assumed beyond line and column: the line
+(the usual distance between the page's lines) and the character (the median width of one in its
+words' boxes) are measured on the page itself, as `reading.gap` measures.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-judge.md`.
 """
 
 import itertools

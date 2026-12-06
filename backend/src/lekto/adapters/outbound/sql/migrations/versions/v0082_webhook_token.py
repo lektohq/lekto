@@ -4,9 +4,10 @@ Revision ID: 0082
 Revises: 0081
 Create Date: 2026-11-19 18:00:00.000000
 
-Revoking an API token deletes the webhooks created through it (`.knowledge/plans/token-rights.md`),
-so that a service such as Home Assistant leaves no webhook behind that nobody removes. Webhooks
-created before know no token.
+Revoking an API token deletes the webhooks created through it (`.knowledge/plans/token-rights.md`).
+Webhooks created before know no token.
+
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence

@@ -1,5 +1,8 @@
 """The IMAP adapter of `MailServer`: signs in, in a thread, and leaves again: for a list of the
-folders, or around a session of a fetch."""
+folders, or around a session of a fetch.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-services.md`.
+"""
 
 import asyncio
 import imaplib
@@ -58,7 +61,7 @@ class ImapMailServer(MailServer):
         try:
             self._sign_in(imap, login)
             yield imap
-        finally:  # also after a refused login: the server ends the session
+        finally:  # also after a refused login
             _leave(imap)
 
     def _connect(self, login: MailLogin) -> imaplib.IMAP4:
@@ -71,8 +74,8 @@ class ImapMailServer(MailServer):
         except ssl.SSLError as error:
             raise MailServerError(_tls_failed(login)) from error
         except imaplib.IMAP4.abort as error:
-            # No IMAP greeting (`unexpected response`), or none at all: not the words of what
-            # answered, which may be any service in the network (XB-K01).
+            # No IMAP greeting (`unexpected response`), or none at all: `NO_IMAP`, not the
+            # words of what answered.
             raise MailServerError(because(ReasonCode.MAIL_SERVER_ERROR, detail=NO_IMAP)) from error
         except imaplib.IMAP4.error as error:  # an IMAP server's refusal in its greeting (BYE)
             raise MailServerError(_server_error(error)) from error
@@ -106,10 +109,8 @@ class ImapMailServer(MailServer):
 
 
 def _learn_capabilities(imap: imaplib.IMAP4) -> None:
-    """The server's capabilities once signed in. `imaplib` keeps those of the greeting, and many
-    servers name little more there than how to sign in: iCloud names UIDPLUS only afterwards,
-    so a moved mail stayed in the folder marked deleted; Dovecot names MOVE
-    only afterwards. Without an answer the greeting's stay."""
+    """Ask the server for its capabilities once signed in, in place of those of the greeting
+    that `imaplib` keeps. Without an answer the greeting's stay."""
     try:
         status, answer = imap.capability()
     except imaplib.IMAP4.error, OSError:
@@ -120,12 +121,11 @@ def _learn_capabilities(imap: imaplib.IMAP4) -> None:
 
 
 def _login_with_literal(imap: imaplib.IMAP4, login: MailLogin) -> None:
-    """LOGIN with the password as a literal in UTF-8, for a server without AUTH=PLAIN
-    (`imaplib` sends quoted strings in ASCII only)."""
+    """LOGIN with the password as a literal in UTF-8, for a server without AUTH=PLAIN."""
     if not login.username.isascii():
         raise imaplib.IMAP4.error("a user name beyond ASCII needs AUTH=PLAIN")
     user = '"' + login.username.replace("\\", "\\\\").replace('"', '\\"') + '"'
-    imap.literal = login.password.encode()  # type: ignore[assignment]  # bytes are sent as is
+    imap.literal = login.password.encode()  # type: ignore[assignment]
     status, answer = imap.xatom("LOGIN", user)
     if status != "OK":
         raise imaplib.IMAP4.error(_text(answer))
@@ -136,14 +136,13 @@ def _leave(imap: imaplib.IMAP4) -> None:
     try:
         imap.logout()
     except imaplib.IMAP4.error, OSError:
-        # `imaplib` shuts the socket only after a LOGOUT that worked (AD-K11).
         _close(imap)
 
 
 def _guarded[T](host: str, work: Callable[..., T], *args: object) -> T:
     """`work` in a session with the server at `host`: an error the server answers with is a
     MailServerError in its words; a lost connection, or no answer within the timeout, says the
-    server cannot be reached (AD-14)."""
+    server cannot be reached."""
     try:
         return work(*args)
     except (imaplib.IMAP4.abort, OSError) as error:  # `abort` before the `error` it extends

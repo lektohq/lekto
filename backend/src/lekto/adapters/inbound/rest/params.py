@@ -1,6 +1,7 @@
 """Query parameters that routes share: the filter of documents (`GET /documents`,
 `POST /documents/search`), the switches to every user's documents and rules (`all_users`), and
-document counts; and how their descriptions say who may call them."""
+document counts; and how their descriptions say who may call them
+(`.knowledge/architecture/lekto-reasons-rest.md`)."""
 
 from dataclasses import replace
 from datetime import date
@@ -74,11 +75,11 @@ def document_filter(
             description=(
                 "A fact the document has (none a person rejected), as `kind:ref:role`: the "
                 "value by its reference (`ref`, from `POST /identifiers/refs` or an answer that "
-                "names the value; it needs its kind), never as written, so it stays out of "
-                "logs and histories; any part empty for any (`invoice_number:<ref>:`, "
-                "`contract_number::`, `::refers`). Several: all of them. A person's facts (the "
-                "kinds that are a person's alone, the role `person`) only for admins (403); 422 "
-                "for one that is none or a reference that names no value of the kind."
+                "names the value; it needs its kind), never as written; any part empty for "
+                "any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of "
+                "them. A person's facts (the kinds that are a person's alone, the role `person`) "
+                "only for admins (403); 422 for one that is none or a reference that names no "
+                "value of the kind."
             ),
         ),
     ] = None,
@@ -162,7 +163,7 @@ def listed_filter(
                 "Documents by id: the whole id, or its end of at least 8 characters (a short "
                 "id, as MCP names documents; an end several documents share finds each). "
                 "Several: any of them. The list, its count, its facets and an action on many "
-                "take it; the search does not (the search index knows no ids)."
+                "take it; the search does not."
             ),
         ),
     ] = None,

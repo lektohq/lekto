@@ -5,6 +5,8 @@ Values are text as the file holds them; a value of bytes (an EXIF maker note) is
 long one cut at `MAX_VALUE` characters. Of an image's tags, those that only describe how its
 pixels are stored (strips, compression, bits) are left out; the camera's (the EXIF directory)
 are in. A file that cannot be read, or an encrypted PDF, is unprocessable.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`.
 """
 
 import asyncio
@@ -24,7 +26,7 @@ from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.ports.metadata import FileMetadata, MetadataEntry, MetadataReader, MetadataSource
 
 MAX_VALUE = 2000
-# How the pixels are stored, and pointers to other directories: nothing a person reads.
+# How the pixels are stored, and pointers to other directories: left out.
 _STORAGE_TAGS = frozenset(
     {
         *("BitsPerSample", "Compression", "ExifOffset", "FillOrder", "GPSInfo"),

@@ -1,10 +1,5 @@
-"""PDFium in a process of its own, with the time and memory limits of `run_process`.
-
-PDFium builds an object for every text operator of a page, and a content stream of millions of
-them packs into a few kilobytes: a PDF of 62 KB took 3.4 GB and 27 s in the worker, which the
-kernel then ended with every job it held, again on each attempt of the node. In a child such a
-PDF fails its step, not the worker, and holds no lock of the worker's. Out of memory, PDFium
-aborts at once; a child started for nothing but reading a PDF costs about 0.15 s.
+"""PDFium in a process of its own, with the time and memory limits of `run_process`: a PDF that
+goes beyond them fails its step, not the worker, and holds no lock of the worker's.
 
 The parent runs `python -m <module> TASK ARGS...` (`run_child`), the child serves the task
 (`serve`) and prints its answer as JSON; what a task needs beyond its arguments it reads as
@@ -12,10 +7,11 @@ JSON from its standard input. The ends of a child:
 
 - `UNPROCESSABLE`: the file cannot be used; the child printed the reason as JSON.
 - Out of memory (PDFium aborts, Python raises MemoryError; killed by the kernel) or out of time
-  (`LEKTO_PDF_TIMEOUT`): `pdf_too_complex`. Neither is tried again: the same file needs as much
-  the next time.
+  (`LEKTO_PDF_TIMEOUT`): `pdf_too_complex`. Neither is tried again.
 - Ended by another signal: PDFium crashed on the file, which cannot be read.
 - Any other end is an error of Lekto's (RuntimeError), which the node tries again.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`.
 """
 
 import json
@@ -30,8 +26,7 @@ from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 
 DEFAULT_TIMEOUT = timedelta(minutes=10)
-"""The time a child may take (`LEKTO_PDF_TIMEOUT`): the code reader and the page renderer take
-0.1 to 0.2 s a page, a PDF of 1000 pages two minutes on a fast machine."""
+"""The time a child may take (`LEKTO_PDF_TIMEOUT`)."""
 UNPROCESSABLE = 3
 OUT_OF_MEMORY = 4
 _OUT_OF_MEMORY_SIGNALS = (-signal.SIGABRT, -signal.SIGKILL)

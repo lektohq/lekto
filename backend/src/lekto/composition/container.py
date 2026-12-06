@@ -473,7 +473,7 @@ def build_container(settings: Settings) -> Container:
         opened("openai-compatible", EMBEDDINGS) if settings.embedding_base_url is not None else None
     )
     # The head of a mail set as a PDF speaks the language of the templates' locale (`de` of
-    # `de_AT`), not the locale as written (AD-04).
+    # `de_AT`), not the locale as written.
     templates = LiquidTemplateRenderer(
         locale=settings.template_locale, currency=settings.default_currency
     )
@@ -916,7 +916,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         pipeline_version=__version__,
         suggest_contact=settings.contact_suggest_threshold,
         retry=retry_policy_of(settings),
-        # Longer than any node may take, so a running node never loses its claim.
+        # Longer than any node may take: a running node never loses its claim.
         # The model's signal asks the model up to four times (proposal and facts, each once
         # more after an invalid answer).
         # The OCR node that reads a document with the vision model extends its claim.

@@ -1,4 +1,7 @@
-"""Start the worker service: build the container and services, run until SIGTERM or SIGINT."""
+"""Start the worker service: build the container and services, run until SIGTERM or SIGINT.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-composition.md`.
+"""
 
 import asyncio
 import signal
@@ -35,7 +38,7 @@ def build_worker(container: Container, settings: Settings, services: Services) -
     if services.indexing is not None:
         container.event_bus.subscribe(SUBSCRIBER, services.indexing.on_event)
     container.event_bus.subscribe(WEBHOOK_SUBSCRIBER, services.webhook_delivery.on_event)
-    # Always, also without a VAPID key: switched on later, it does not start with old events.
+    # Always, also without a VAPID key.
     container.event_bus.subscribe(PUSH_SUBSCRIBER, services.push.on_event)
     return Worker(
         pipeline=services.pipeline,

@@ -1,4 +1,7 @@
-"""The document aggregate: metadata, processing state machine and lane."""
+"""The document aggregate: metadata, processing state machine and lane.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-documents.md`.
+"""
 
 import hashlib
 import json
@@ -82,9 +85,9 @@ _NOT_REPEATABLE = {
 }
 """The nodes that run only when a document comes in, with why they cannot run again."""
 REPROCESSABLE_NODES = tuple(node for node in Node if node not in _NOT_REPEATABLE)
-"""The nodes processing can restart from (`Document.reprocess_from`; RA-06)."""
+"""The nodes processing can restart from (`Document.reprocess_from`)."""
 RESUMABLE_NODES = (Node.FIELDS, Node.APPLY_RULES)
-"""The nodes processing can resume with after a confirmation (`Document.confirm`; RA-06)."""
+"""The nodes processing can resume with after a confirmation (`Document.confirm`)."""
 
 
 @dataclass(frozen=True)
@@ -107,15 +110,14 @@ class Sha256:
 
 MAX_TAGS = 50
 """Tags a person gives a document at most in one change: by hand, in bulk, in an import, in
-REST and MCP alike (RA-03). Rules may add more."""
+REST and MCP alike. Rules may add more."""
 MAX_TITLE = 500
 """Characters of a document's title; the REST schemas, the MCP tool and the model's answers
 keep to it."""
 
 MAX_DOCUMENT_PAGES = 1_000
 """Pages a document has at most; the node `separate` fails a longer one before anything reads
-its pages. An empty PDF page takes 233 bytes, so a file of 100 MB may hold 430 000 of them, and
-each takes the page images 0.1 to 0.6 s (on a NAS): 1000 render within `LEKTO_PDF_TIMEOUT`."""
+its pages."""
 
 
 class Channel(StrEnum):
@@ -142,8 +144,8 @@ class DocumentChanges:
     document_date: date | Unset | None = UNSET
     fields: Mapping[FieldId, object] = field(default_factory=dict)
     topic_id: TagId | Unset | None = UNSET
-    # When the document came in (`Document.created_at`, the receipt): a person corrects it,
-    # say, for a letter scanned days after it arrived. Not in the future.
+    # When the document came in (`Document.created_at`, the receipt), corrected by a person. Not
+    # in the future.
     created_at: datetime | Unset = UNSET
 
     @property
@@ -189,9 +191,8 @@ def confirms(
 ) -> bool:
     """Whether a person's change confirms the metadata: it changed a value in `CONFIRMING`
     (`changed` as `Document.apply_changes` names them), unless all it changed are tags set by
-    hand (`manual`), added or removed. A status tag such as "to pay" says nothing about contact
-    and type; a change that also adds or removes an automatic tag, or changes any other
-    confirming value, confirms."""
+    hand (`manual`), added or removed. A change that also adds or removes an automatic tag, or
+    changes any other confirming value, confirms."""
     touched = CONFIRMING & set(changed)
     if touched != {CHANGE_FIELDS[TAGS]}:
         return bool(touched)
@@ -249,9 +250,9 @@ class Document:
     channel: Channel = Channel.API
     lane: Lane | None = None
     # The lane its first processing run ended in by itself (`record_result`), kept for good:
-    # neither a person's confirmation nor a later run changes it, so reports can tell how many
-    # documents went through without a person. None while the first run runs, and for documents
-    # whose first run is not known (from before revision 0036, if their log does not tell).
+    # neither a person's confirmation nor a later run changes it. None while the first run runs,
+    # and for documents whose first run is not known (from before revision 0036, if their log
+    # does not tell).
     first_lane: Lane | None = None
     processing: Processing
     page_count: int | None = None  # known once the pages node has rendered the page images
@@ -473,9 +474,8 @@ class Document:
     def reprocess_from(self, node: Node, now: datetime) -> tuple[Node, ...]:
         """Discard the results of `node` and the nodes after it and process them again.
         Signals `node` needs that were skipped (a document from before they existed) run first,
-        and so do those that ask no language model (`CURRENT_SIGNALS`): the judge sees the
-        master data, the model and the index as they are now. The run may have pages read by
-        the vision language model as the setting says, a migrated document's too
+        and so do those that ask no language model (`CURRENT_SIGNALS`). The run may have pages
+        read by the vision language model as the setting says, a migrated document's too
         (`Processing.vision_by_setting`). Returns the nodes that are due now."""
         processing = self.processing
         if processing.status is ProcessingStatus.PROCESSING:
@@ -512,9 +512,8 @@ class Document:
         """A new version of its original came in (a person replaced the file or edited the
         pages, `domain.versions`): it names that file now, and processing runs every node after
         receiving again (the pages too, which run beside OCR), in a run that keeps what a person
-        confirmed and ends in the inbox (`Processing.new_version`). Also after a failure: the
-        new file may be what helps. InvalidTransitionError while it is processed; returns the
-        nodes that are due now."""
+        confirmed and ends in the inbox (`Processing.new_version`). Also after a failure.
+        InvalidTransitionError while it is processed; returns the nodes that are due now."""
         self.require_idle()
         filename = require_name(original_filename, "original filename", max_length=None)
         kind = require_name(media_type, "media type", max_length=None)
@@ -550,8 +549,8 @@ class Document:
         nodes that are not run again count as OK from now on, processing runs again from
         `resume_at` (applying rules, or extracting fields after a type correction) up to filing.
         Nodes that never ran and are not needed to resume (the pages after a failed OCR) run
-        now. The metadata and the space count as confirmed (the person kept or chose it), and
-        the document is new for no one: the run a person decided in never makes it new.
+        now. The metadata and the space count as confirmed, and the document is new for no
+        one: the run a person decided in never makes it new.
         Returns the nodes whose results the person overruled.
 
         Only for documents in the inbox (yellow or red, not being processed, no node still
@@ -566,7 +565,6 @@ class Document:
                 because(ReasonCode.NOT_WAITING_FOR_CONFIRMATION, id=str(self.id))
             )
         if running := processing.running() + processing.delegated():
-            # Its result would overwrite what the person decided; it ends soon.
             raise InvalidTransitionError(
                 because(ReasonCode.STILL_RUNNING, id=str(self.id), nodes=list(running))
             )

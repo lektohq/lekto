@@ -3,10 +3,10 @@ explicitly (`repositories` and the modules by area).
 
 Names that are unique regardless of case are stored twice: as entered, and as `name_key`
 (`lekto.core.domain.validation.name_key`, Unicode case folding) with a unique index. The key is
-computed in Python, so "Ärzte" and "ärzte" collide on SQLite and Postgres alike, independent of
-collations.
+computed in Python: "Ärzte" and "ärzte" collide on SQLite and Postgres alike.
 
 The migrations in `migrations/versions` must create exactly these tables; a test compares them.
+Why they are built so: `.knowledge/architecture/lekto-reasons-sql.md`.
 """
 
 from typing import Any
@@ -45,7 +45,7 @@ metadata = MetaData(
     }
 )
 
-# Auto-increment primary keys. On SQLite, BIGINT would not become an alias of the rowid.
+# Auto-increment primary keys: BIGINT, INTEGER on SQLite.
 _SEQUENCE = BigInteger().with_variant(Integer(), "sqlite")
 
 # Job statuses that block another job with the same dedup key.
@@ -85,8 +85,7 @@ user_profiles = Table(
     Column("version", Integer, nullable=False),
 )
 
-# Other names of a user (a maiden name); unique per user only: an alias is private, a conflict
-# would tell whose it is.
+# Other names of a user (a maiden name); unique per user only.
 user_aliases = Table(
     "user_aliases",
     metadata,
@@ -354,8 +353,7 @@ documents = Table(
     Column("processing_status", Text, nullable=False),
     Column("processing_run", Integer, nullable=False),
     # State of every node in the current run: {node: {status, outcome, started_at, finished_at}},
-    # a delegated node with its `deadline`.
-    # The default is for the column's addition (revision 0010); every row is written in full.
+    # a delegated node with its `deadline`. Every row is written in full.
     Column("processing_nodes", json_type(), nullable=False, server_default="{}"),
     # The current run reads the pages with the vision language model (`Processing.vision`).
     Column("processing_vision", Boolean, nullable=False, server_default=false()),
@@ -365,7 +363,7 @@ documents = Table(
     # The current run reads a new version of the original (`Processing.new_version`).
     Column("processing_new_version", Boolean, nullable=False, server_default=false()),
     # What decides whether the current run makes the document new (`Processing.baseline`,
-    # `Processing.decided`); every run sets its baseline (nullable as revision 0030 added it).
+    # `Processing.decided`); every run sets its baseline.
     Column("processing_baseline", Text, nullable=True),
     Column("processing_decided", Boolean, nullable=False, server_default=false()),
     # Set once the pages node rendered the page images.
@@ -374,9 +372,7 @@ documents = Table(
     Column("confirmed_at", UtcDateTime, nullable=True, index=True),
     # When a person last decided its space (see `Document.space_confirmed_at`).
     Column("space_confirmed_at", UtcDateTime, nullable=True),
-    # When processing last made it new for the inbox (see `Document.new_at`). No index: most
-    # green documents keep it, and the inbox queries go by space and lane with the viewer's
-    # seen marks.
+    # When processing last made it new for the inbox (see `Document.new_at`); no index.
     Column("new_at", UtcDateTime, nullable=True),
     Column("created_at", UtcDateTime, nullable=False),
     Column("updated_at", UtcDateTime, nullable=False),
@@ -397,7 +393,7 @@ document_tags = Table(
 )
 
 # The questions a yellow document leaves open (`domain.inbox.questions`), kept with the
-# document so that the inbox sorts and pages by them; none for a document that is not yellow.
+# document: the inbox sorts and pages by them; none for a document that is not yellow.
 document_questions = Table(
     "document_questions",
     metadata,
@@ -422,7 +418,7 @@ document_fields = Table(
 
 # The facts of a document (`domain.document_facts`): kind and normalised value, its role, where
 # it comes from (`origins`, comma-separated), as written and where it stands first in the text,
-# and whether a person decided it (`state`). Until 0047 `document_identifiers` (kind and value).
+# and whether a person decided it (`state`).
 document_facts = Table(
     "document_facts",
     metadata,

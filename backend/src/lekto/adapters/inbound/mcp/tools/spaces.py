@@ -43,7 +43,7 @@ class LensFactOut(BaseModel):
 
 
 class LensOut(BaseModel):
-    """Every filter of a lens, as `documents_list lens=` applies them (CO-K08)."""
+    """Every filter of a lens, as `documents_list lens=` applies them."""
 
     name: str
     query: str | None

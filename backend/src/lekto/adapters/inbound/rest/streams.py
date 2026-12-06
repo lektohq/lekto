@@ -1,5 +1,8 @@
 """`GET /events`: server-sent events for the caller's documents (and for admins, the end of a
-training)."""
+training).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-rest.md`.
+"""
 
 from collections.abc import AsyncIterable, AsyncIterator
 from datetime import timedelta
@@ -23,7 +26,7 @@ DOCUMENTS_AREA = area(TokenRight.DOCUMENTS_READ, TokenRight.DOCUMENTS_WRITE)
 router = APIRouter(route_class=DOCUMENTS_AREA, tags=["events"], dependencies=PROTECTED)
 
 # The first line of a stream (an SSE comment, which EventSource clients ignore): from here on,
-# the stream receives the events. Without it, a client could not tell when that is.
+# the stream receives the events.
 READY = "ready"
 # The comment a stream sends after `STREAM_KEEP_ALIVE` without an event.
 PING = "ping"
@@ -42,7 +45,7 @@ def _hub(request: Request) -> EventHub:
 
 async def _room(user: CurrentUser, hub: Annotated[EventHub, Depends(_hub)]) -> AsyncIterator[Place]:
     """The stream's place, taken before the stream starts (on the event loop, counted and taken
-    at once: BA-02): 429 while the caller holds `MAX_STREAMS`. The stream frees it when it ends;
+    at once): 429 while the caller holds `MAX_STREAMS`. The stream frees it when it ends;
     the end of the request (after the response, a dependency with `yield`) when a check before
     the stream failed."""
     place = hub.place(user.id)

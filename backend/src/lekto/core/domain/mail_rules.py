@@ -19,10 +19,12 @@ reach otherwise (the person lost the right to the space) when a mail would need 
 A stored rule is read as a valid one: its conditions and steps check themselves as they are
 built (`conditions_from_json`, `steps_from_json`). One that cannot be read any more (a limit
 tightened without a revision, a row written by hand) comes paused with the reason
-`MAIL_RULE_UNREADABLE` and without its conditions and steps, so that the mailbox's other rules
-still fetch; it takes a change only with both anew (`change`). Whoever tightens a limit here
-(a keyword's length, a colour, an operator of a field) still brings a revision that turns the
-stored rows into what the limit allows, as revisions 0062 and 0064 did.
+`MAIL_RULE_UNREADABLE` and without its conditions and steps, and the mailbox's other rules still
+fetch; it takes a change only with both anew (`change`). A limit tightened here (a keyword's
+length, a colour, an operator of a field) comes with a revision that turns the stored rows into
+what the limit allows.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-mail.md`.
 """
 
 from dataclasses import dataclass
@@ -163,7 +165,7 @@ def condition_from_json(data: JsonValue, where: str = "condition") -> MailCondit
         raise ValidationError(f"{where}.op: no operator '{op}'")
     try:
         return MailCondition(MailField(field), MailOperator(op), value)
-    except ValidationError as error:  # the place too, as for the steps (DB-K05)
+    except ValidationError as error:  # with the place, as for the steps
         raise ValidationError(f"{where}: {error}") from None
 
 
@@ -369,7 +371,7 @@ def unfit(
     """Why the rule cannot take a mail: the person it takes mails for is gone or inactive, its
     space is gone or not one the person files into, its type of the text is gone; None if it
     can. `person`, `space` and `document_type`: those the rule names, as far as they exist.
-    Saving a rule refuses it, fetching pauses it: one check for both (SB-11)."""
+    Saving a rule refuses it, fetching pauses it: one check for both."""
     if rule.user_id is None:
         return None
     if person is None or not person.active:

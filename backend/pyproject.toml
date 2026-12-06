@@ -35,7 +35,7 @@ dependencies = [
     "zxing-cpp==3.1.1",
     # Imported directly, but brought by another dependency that fixes their version (aiobotocore
     # and botocore by aioboto3, babel by python-liquid, mcp-types by mcp, numpy by scikit-learn,
-    # starlette by fastapi and mcp): a lower bound only, so that its updates still lock.
+    # starlette by fastapi and mcp): a lower bound only.
     "aiobotocore>=2.25.1",
     "babel>=2.18.0",
     "botocore>=1.40.61",

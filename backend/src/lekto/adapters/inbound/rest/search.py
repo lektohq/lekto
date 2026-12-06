@@ -43,8 +43,7 @@ router = APIRouter(route_class=DOCUMENTS_AREA, tags=["search"], dependencies=PRO
         "documents a moment later, so a new document may take a few seconds to turn up. "
         f"Pages are by `offset`; at most {MAX_HITS} hits can be reached. `sort`: by relevance (the "
         "default), or by a key as in `GET /documents`, relevance breaking ties. The words go "
-        "in the body, so that they stay out of addresses and logs; the filters and the rest "
-        "stay query parameters."
+        "in the body; the filters and the rest stay query parameters."
     ),
     response_model=SearchResultPage,
     responses=problem_responses(401, 403, 422, 503),

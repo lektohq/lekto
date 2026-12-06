@@ -3,12 +3,13 @@ text on the page it came from.
 
 The parser writes the text from the words of its structure (`labels.layout_words`), line by
 line and page by page, with spaces, the columns of a line and the breaks of lines and pages
-between them. So the words stand in the text in their order, each as a run of characters
-between spaces: a word is matched with the next such run that spells it, looked for among the
-`REACH` runs after the one matched before. A word not found there (a block in fixed pitch
-spells a hyphen its own way) is left out, and the next one is looked for from the same run, so
-one such word does not put the rest out of step. A stretch stands where the words it touches
-stand, a box per line (`line_boxes`).
+between them: the words stand in the text in their order, each as a run of characters between
+spaces. A word is matched with the next such run that spells it, looked for among the `REACH`
+runs after the one matched before. A word not found there is left out, and the next one is
+looked for from the same run. A stretch stands where the words it touches stand, a box per line
+(`line_boxes`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-reading.md`.
 """
 
 import re

@@ -99,10 +99,7 @@ async def open_identifiers(user: CurrentUser, context: Context, listing: Listing
     "/search",
     openapi_extra=READS,
     summary="Find open identifiers by words",
-    description=(
-        ADMINS_ONLY + " The list of `GET` with the words of `q`, which go in the body so that "
-        "they stay out of addresses and logs." + _LIST
-    ),
+    description=(ADMINS_ONLY + " The list of `GET` with the words of `q` in the body." + _LIST),
     response_model=OpenPageOut,
     responses=problem_responses(401, 403, 422),
 )
@@ -205,12 +202,11 @@ refs_router = APIRouter(
     summary="The reference to a value",
     description=(
         "The reference to an identifier's value, for addresses that name it (the `fact` "
-        "filter of the documents): the value goes in the body, the reference in the URL, so "
-        "the value stays out of histories, bookmarks and logs. The same value (normalised) "
-        "always gives the same reference while the instance's secret key stays. 422 for a "
-        "value that is none of its kind. A person's kinds (tax ID, social security, health "
-        "insurance and child benefit numbers, personal e-mail addresses) only for admins (403), "
-        "as the `fact` filter."
+        "filter of the documents): the value goes in the body, the reference in the URL. "
+        "The same value (normalised) always gives the same reference while the instance's "
+        "secret key stays. 422 for a value that is none of its kind. A person's kinds (tax ID, "
+        "social security, health insurance and child benefit numbers, personal e-mail "
+        "addresses) only for admins (403), as the `fact` filter."
     ),
     response_model=RefOut,
     responses=problem_responses(401, 403, 422),

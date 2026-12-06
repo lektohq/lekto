@@ -1,7 +1,10 @@
 """SEPA creditor identifier (Gläubiger-Identifikationsnummer, `DE98ZZZ09999999999`): points to
 the contact that collects by direct debit; found anywhere where its business code holds a
-letter (an IBAN's never does), and after its label; its check digits must fit (ISO 7064,
-MOD 97-10, without the business code)."""
+letter, and after its label; its check digits must fit (ISO 7064, MOD 97-10, without the
+business code).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-identifiers.md`.
+"""
 
 import re
 from collections.abc import Iterator

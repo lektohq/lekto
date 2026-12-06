@@ -5,10 +5,10 @@ Revises: 0038
 Create Date: 2026-10-24 03:00:00.000000
 
 A rule disabled automatically keeps why with its code (`rules.disabled_reasons`)
-beside the English text (`disabled_reason`), so clients can give it in their language. Rules
-disabled before have none: their text stays as it is, read as written.
+beside the English text (`disabled_reason`). Rules disabled before have none: their text
+stays as it is, read as written.
 
-The column has no keys, so SQLite adds it in place. The downgrade drops it.
+SQLite adds the column in place. The downgrade drops it.
 """
 
 from collections.abc import Sequence
@@ -29,5 +29,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Not a batch operation: on SQLite, it would copy the table.
+    # Dropped in place, not as a batch operation.
     op.drop_column("rules", "disabled_reasons")

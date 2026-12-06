@@ -3,6 +3,8 @@
 The index is derived from the repository and the object store and can always be rebuilt from
 them. `Visibility.allows` is the reach rule of `permissions.py` in the form of an index document:
 a test keeps both in line, and every search needs a `Visibility`.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-search.md`.
 """
 
 from collections.abc import Sequence
@@ -26,13 +28,9 @@ PROCESSING = "processing"
 """The lane value of a document that has none yet."""
 LAYOUT = 8
 """The shape of what the index holds of a document. An entry of an older layout is written
-anew by the reconciliation (2: the ids of the fields with a value, and the title's sort key;
-3: `space_id` instead of `drawer_id`; 4: tags with their ancestors, and the groups of the
-contact and the type; 5: the topic with its ancestors; 6: no owner, rights by space only;
-7: the facts, by their tokens and their values; 8: the values of the date and period fields, for
-the filter by a field's value)."""
+anew by the reconciliation."""
 FIRST_LAYOUT = 1
-"""The layout of an entry that names none: written before layouts were counted."""
+"""The layout of an entry that names none."""
 
 
 def lane_value(lane: Lane | None) -> str:
@@ -44,9 +42,9 @@ class EmbeddingStamp:
     """Which model computed the vectors of a document, from which text: `digest` covers the
     texts that were embedded. Vectors whose stamp differs from the current one are stale.
 
-    `sections`: the digest of each section, in the order of the vectors, so that a change
-    embeds only the sections it touches. Empty on an entry written before they were kept; no
-    part of a comparison."""
+    `sections`: the digest of each section, in the order of the vectors; a change embeds only
+    the sections it touches. Empty on an entry written before they were kept; no part of a
+    comparison."""
 
     model: str
     digest: str

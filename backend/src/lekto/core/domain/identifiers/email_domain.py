@@ -1,6 +1,9 @@
-"""The domain of a contact's e-mail and web addresses (not a free mail provider's: its
-addresses are people's); found in the addresses of a text; it also stands for its subdomains
-(`service.stadtwerke.de` for `stadtwerke.de`)."""
+"""The domain of a contact's e-mail and web addresses (not a free mail provider's); found in the
+addresses of a text; it also stands for its subdomains (`service.stadtwerke.de` for
+`stadtwerke.de`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-identifiers.md`.
+"""
 
 import re
 from collections.abc import Iterator
@@ -19,7 +22,7 @@ FREE_MAIL = frozenset(
         *("t-online.de", "web.de", "yahoo.com", "yahoo.de"),
     }
 )
-"""Domains of free mail providers: their addresses belong to people, not to one contact."""
+"""Domains of free mail providers."""
 
 _FORM = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
 _WEB = re.compile(r"(?<![a-z0-9@.-])(?:https?://(?:www\.)?|www\.)((?:[a-z0-9-]+\.)+[a-z]{2,63})")
@@ -28,7 +31,7 @@ _WEB = re.compile(r"(?<![a-z0-9@.-])(?:https?://(?:www\.)?|www\.)((?:[a-z0-9-]+\
 class EmailDomain(IdentifierType):
     kind = IdentifierKind.EMAIL_DOMAIN
     for_contacts = True
-    at_contacts = True  # entered by hand only (logo, holder)
+    at_contacts = True  # entered by hand only
 
     def normalise(self, raw: str) -> str:
         """In lower case, from an e-mail or web address too (without `mailto:`, the part before

@@ -1,4 +1,5 @@
-"""In-memory identity repositories, on the tables of the in-memory unit of work."""
+"""In-memory identity repositories, on the tables of the in-memory unit of work (why:
+`.knowledge/architecture/lekto-reasons-memory.md`)."""
 
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
@@ -128,7 +129,7 @@ class MemoryExternalIdentityRepository(ExternalIdentityRepository):
 
 
 class MemoryLoginFailureRepository(LoginFailureRepository):
-    """Atomic, since nothing in a call waits for anything else."""
+    """Failed sign-ins; each call is atomic."""
 
     def __init__(self, uow: MemoryUnitOfWork, table: Table[LoginFailures]) -> None:
         self._rows = MemoryRows[UUID, LoginFailures](uow, table)
@@ -137,8 +138,8 @@ class MemoryLoginFailureRepository(LoginFailureRepository):
         return await self._rows.find(failure_id(key))
 
     async def reserve(self, key: str, rule: ThrottleRule, now: datetime) -> timedelta | None:
-        """Count an attempt before it is checked, and block as if it fails: so attempts that
-        arrive together cannot all pass. If blocked, count nothing and return how long."""
+        """Count an attempt before it is checked, and block as if it fails. If blocked, count
+        nothing and return how long."""
         failures = await self.find(key)
         new = failures is None
         if failures is None:

@@ -1,7 +1,10 @@
 """`python -m lekto.composition calibrate`: measure the classifier's threshold and the least
 similarity of the neighbours on the confirmed documents of this instance and write a Markdown
 report with numbers only (`core.services.calibration`). It only reads: the classifier learns in
-memory, nothing is stored; each held-out document's start is embedded once."""
+memory, nothing is stored; each held-out document's start is embedded once.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-composition.md`.
+"""
 
 import os
 from collections.abc import Callable
@@ -40,7 +43,7 @@ async def run_calibration(
     if settings.classifier == "none":
         raise ConfigurationError("LEKTO_CLASSIFIER is none: there is no classifier to calibrate")
     report = (output or DEFAULT_OUTPUT).resolve()
-    # Before an hour of measuring: where the report goes must take it.
+    # Before measuring: where the report goes must take it.
     if not report.parent.is_dir() or not os.access(report.parent, os.W_OK):
         raise ConfigurationError(f"cannot write the report to {report}: give --output")
     container = build_container(settings)
@@ -80,7 +83,7 @@ async def run_calibration(
     try:
         report.write_text(text, encoding="utf-8")
     except OSError:
-        print(text, flush=True)  # the measurement is not lost
+        print(text, flush=True)  # the report on stdout when it cannot be written
         raise
     return CalibrationRun(report, calibration)
 

@@ -1,14 +1,14 @@
 """JSON Schemas of the model's answers, and checking an answer's structure.
 
 The schemas are built per document from the master data (lists as `enum`); every property is
-required, nothing else is allowed, "not found" is `null`. They keep to what strict validators
-accept (Claude's too): one of a list or null as `anyOf`, no limits on arrays. The check is
-strict about structure (an answer with a missing or an extra field is invalid, since an extra
-field may be an instruction from the document at work) and lenient about values: a document
-type outside the list counts as a proposed new type, unknown tags as proposed new tags, and a
-value that cannot be read makes only its field uncertain. The one exception is a field's
-`label` (`propose-4`, `extract-5`): an entry without it reads as without a label, as an answer
-to the prompts before did, and so does one whose label is no text.
+required, nothing else is allowed, "not found" is `null`; one of a list or null is an `anyOf`,
+arrays have no limits. The check is strict about structure (an answer with a missing or an
+extra field is invalid) and lenient about values: a document type outside the list counts as a
+proposed new type, unknown tags as proposed new tags, and a value that cannot be read makes only
+its field uncertain. The one exception is a field's `label` (`propose-4`, `extract-5`): an entry
+without it, or whose label is no text, reads as without a label.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-classification.md`.
 """
 
 import json
@@ -34,8 +34,8 @@ from lekto.core.domain.json_value import (
 )
 from lekto.core.domain.validation import one_line
 
-# Characters of a quoted passage that are kept: more than the prompt asks for
-# (`prompts.EVIDENCE_CHARACTERS`), so a long quote is cut, not lost.
+# Characters of a quoted passage that are kept, more than the prompt asks for
+# (`prompts.EVIDENCE_CHARACTERS`).
 _EVIDENCE_LENGTH = 500
 
 _TEXT_OR_NULL: JsonObject = {"type": ["string", "null"]}
@@ -96,9 +96,8 @@ class ProposeAnswer:
 
 @dataclass(frozen=True, kw_only=True)
 class StoredProposal:
-    """The proposal as `signal_llm` keeps it in its output, the fields by id (so a renamed
-    field or a new key order does not mix them up). Read leniently: what a stored proposal
-    lacks, or holds of another type, counts as not proposed."""
+    """The proposal as `signal_llm` keeps it in its output, the fields by id. Read leniently:
+    what a stored proposal lacks, or holds of another type, counts as not proposed."""
 
     sender: Proposal
     recipient: str | None
@@ -270,7 +269,7 @@ def parse_propose(content: str, keys: Sequence[str], spaces: Sequence[str] = ())
                 f"fields[{index}]",
                 labelled=True,
             )
-    # The title becomes the document's: on one line, without control characters, not too long.
+    # The title on one line, without control characters, at most `MAX_TITLE` long.
     title = _text_or_null(data["title"], "title")
     title = one_line(title)[:MAX_TITLE].strip() or None if title else None
     return ProposeAnswer(
@@ -301,8 +300,7 @@ def _space(data: JsonObject, spaces: Sequence[str]) -> str | None:
 
 
 def field_keys(definitions: Sequence[FieldDefinition]) -> dict[str, FieldDefinition]:
-    """Short keys for the fields (`a1`, `a2`, ...): names may be any text, keys are safe
-    as JSON property names in every provider's schema dialect."""
+    """Short keys for the fields (`a1`, `a2`, ...)."""
     return {f"a{index}": definition for index, definition in enumerate(definitions, start=1)}
 
 
@@ -440,7 +438,6 @@ def _parse_proposal(
     if text:
         value = _text_or_null(value, f"{where}.value")
     evidence = _text_or_null(data["evidence"], f"{where}.evidence")
-    # One that is no text counts as none: the label check needs a label to look for.
     given = data.get(_LABEL)
     label = given.strip() or None if isinstance(given, str) else None
     return Proposal(
@@ -499,9 +496,9 @@ def facts_schema(kinds: Sequence[str], roles: Sequence[str]) -> JsonObject:
 
 
 def parse_facts(content: str) -> list[ReadFact]:
-    """Strict about the structure (an entry with a field missing or more is invalid); a fact of
-    a kind or role not listed, or without a value, is kept for the check to refuse
-    (`document_facts.checked_read`)."""
+    """Strict about the structure (an entry with a field missing or more is invalid); a fact
+    without a value is left out, one of a kind or role not listed is kept for the check to
+    refuse (`document_facts.checked_read`)."""
     data = _load(content)
     _require_fields(data, ("facts",), "the answer", optional=("holders",))
     entries = data["facts"]
@@ -536,8 +533,8 @@ def parse_facts(content: str) -> list[ReadFact]:
 
 def parse_holders(content: str) -> list[ReadHolder]:
     """The holders the facts call tells (`facts-3`), strict about each entry's structure; an
-    answer without them (an earlier prompt) tells none. A holder or number not listed is kept
-    for the check to refuse (`holders.checked_holder`)."""
+    answer without them tells none. A holder or number not listed is kept for the check to
+    refuse (`holders.checked_holder`)."""
     data = _load(content)
     entries = data.get("holders", [])
     if not isinstance(entries, list):

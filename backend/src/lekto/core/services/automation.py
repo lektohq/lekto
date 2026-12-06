@@ -2,11 +2,12 @@
 documents went through their first run, what became of them, how long it took, and how people
 judged what the automation set at their first decision on a field, overall and per signal
 (`domain.first_runs`). For the channels and the period the viewer chooses (by default the web,
-the API and mail, 12 months: migrated documents bring the metadata of the source system); the
-numbers are the whole system's, every user sees them, and they name no document.
+the API and mail, 12 months); the numbers are the whole system's, every user sees them, and they
+name no document.
 
-Counted live in the database (`ProcessingFacts`) and kept for a minute: over a long period with
-many documents, reading the times of every first run takes most of a second.
+Counted live in the database (`ProcessingFacts`) and kept for a minute.
+
+Why it is built so: `.knowledge/architecture/system-page.md`.
 """
 
 from collections import defaultdict
@@ -38,8 +39,8 @@ HISTORY_MONTHS = 12
 MAX_CASES = 100
 """Cases behind one number of the holders' evaluation at most."""
 ALL_MONTHS = 60
-"""How far the history of all time looks back, at most: five years of months is what a chart
-still tells apart; the counts of all time are not bounded."""
+"""How far the history of all time looks back, at most, in months; the counts of all time are
+not bounded."""
 
 
 class Period(StrEnum):
@@ -252,7 +253,7 @@ class AutomationService:
 
     async def holders(self, actor: Actor) -> HolderEvaluation:
         """The holders and the open list's recommendations against the decisions at the
-        contacts (`domain.holder_evaluation`; admins: it reads the master data)."""
+        contacts (`domain.holder_evaluation`; admins only)."""
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.CHANGE_MASTER_DATA)
 

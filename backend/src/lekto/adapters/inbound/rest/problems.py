@@ -1,5 +1,5 @@
 """Domain errors map to HTTP statuses here, as problem details (RFC 9457); every endpoint
-documents the problems it can return."""
+documents the problems it can return (`.knowledge/architecture/lekto-reasons-rest.md`)."""
 
 import logging
 import math
@@ -74,8 +74,8 @@ PRIVATE_HEADERS = {
     "Referrer-Policy": "no-referrer",
 }
 """What `middleware.NoStore` sets on the API's answers; the answer to an unexpected error, which
-leaves the app past every middleware (Starlette's `ServerErrorMiddleware`), sets it itself
-(RB-03)."""
+leaves the app past every middleware (Starlette's `ServerErrorMiddleware`), sets it
+itself."""
 
 
 def install(app: FastAPI) -> None:
@@ -130,8 +130,8 @@ def install(app: FastAPI) -> None:
 
     async def unexpected_error(request: Request, error: Exception) -> JSONResponse:
         # Details stay in the server log; the client learns only that something broke. The
-        # answer passes no middleware: it marks itself as `NoStore` would (RB-03).
-        # Which request broke, without its query (it may carry a value, RB-K08).
+        # answer passes no middleware: it marks itself as `NoStore` would.
+        # Which request broke, without its query.
         log.error(
             "request failed",
             exc_info=error,
@@ -174,7 +174,7 @@ NOT_FROM_REQUESTS: frozenset[type[DomainError]] = frozenset(
         LogoFetchError,  # fetching in the worker: the contact keeps no logo
         PatternTimeoutError,  # the rules skip the pattern and note it
         MissingValueError,  # a template's: the rules skip the action and note it
-        MailServerError,  # the mailbox test and the intake report it with its reason (TC-01)
+        MailServerError,  # the mailbox test and the intake report it with its reason
     }
 )
 """Domain errors no request lets through: the services catch them, or they arise in the worker

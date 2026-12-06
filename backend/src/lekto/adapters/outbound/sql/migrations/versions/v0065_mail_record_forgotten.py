@@ -6,8 +6,8 @@ Create Date: 2026-11-05 21:00:00.000000
 
 A mailbox's records beyond its latest 500 let go of what the mail's head said, sender, subject,
 recipients and the rest: the cleanup clears them and notes when
-(`forgotten_at`). The rows stay, with their UIDs and Message-IDs, so that no mail is fetched
-twice. The column has no keys, so SQLite adds it in place; the downgrade drops it.
+(`forgotten_at`). The rows stay, with their UIDs and Message-IDs; no mail is fetched twice.
+SQLite adds the column in place; the downgrade drops it.
 """
 
 from collections.abc import Sequence
@@ -28,5 +28,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Not a batch operation: on SQLite, it would copy the table.
+    # Dropped in place, not as a batch operation.
     op.drop_column("mail_records", "forgotten_at")

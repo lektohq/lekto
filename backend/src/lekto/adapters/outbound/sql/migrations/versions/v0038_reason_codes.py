@@ -5,11 +5,10 @@ Revises: 0037
 Create Date: 2026-10-23 21:00:00.000000
 
 A processing log entry keeps its reasons with their codes (`processing_log.reasons`)
-beside the English text (`reason`), so clients can give them in their language. Entries
-written before have none: their text stays as it is, read as written (no
-translating back).
+beside the English text (`reason`). Entries written before have none: their text stays as it
+is, read as written (no translating back).
 
-The column has no keys, so SQLite adds it in place. The downgrade drops it.
+SQLite adds the column in place. The downgrade drops it.
 """
 
 from collections.abc import Sequence
@@ -30,5 +29,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Not a batch operation: on SQLite, it would copy the table.
+    # Dropped in place, not as a batch operation.
     op.drop_column("processing_log", "reasons")

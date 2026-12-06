@@ -1,14 +1,14 @@
 """Language model: one structured request, one answer.
 
 First adapter: OpenAI-compatible API (Ollama locally, or a cloud provider). The answer is
-returned as text; checking it against the schema is the core's job, because providers enforce
-schemas with different reliability.
+returned as text; the core checks it against the schema.
 
-A request has a fixed form, so that calls about one document begin alike and an endpoint can
-cache what they share (prompt caching; Lekto sets no cache marks, a proxy such as LiteLLM may):
-the system prompt, the same for every call; the document, its text and the images of its first
-pages if any (`LEKTO_LLM_PAGE_IMAGES`); the task, what this call wants; and after an answer
-that did not fit, the note to answer again.
+A request has a fixed form (`.knowledge/architecture/llm-request-shape.md`): the system prompt,
+the same for every call; the document, its text and the images of its first pages if any
+(`LEKTO_LLM_PAGE_IMAGES`); the task, what this call wants; and after an answer that did not
+fit, the note to answer again. Calls about one document begin alike; Lekto sets no cache marks.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-ports.md`.
 """
 
 import math
@@ -19,9 +19,8 @@ from lekto.core.domain.json_value import JsonObject
 
 MODEL_IMAGE_PIXELS = 1_150_000
 MODEL_IMAGE_EDGE = 1568
-"""Pixels, and pixels of its long edge, of a page image that goes to a model at most: what
-Claude looks at, so that the service does not scale it once more. The one source for the page
-images of the language model's requests and for those the vision model reads
+"""Pixels, and pixels of its long edge, of a page image that goes to a model at most. The one
+source for the page images of the language model's requests and for those the vision model reads
 (`ocrmypdf.vision`); `model_image_size` applies them."""
 
 
@@ -56,15 +55,15 @@ class PageImage:
 class StructuredRequest:
     """The system prompt, the document and the task, each a message in this order, and the JSON
     Schema the answer must follow. `document` is the document's text in its markers, from the
-    person's side, never in the system prompt (it is untrusted); `images` go in its message
-    after the text, in their order. `retry`: after an answer that did not fit, what was wrong
-    with it; it comes last, so the calls before share the beginning."""
+    person's side, never in the system prompt; `images` go in its message after the text, in
+    their order. `retry`: after an answer that did not fit, what was wrong with it; it comes
+    last."""
 
     system: str
     document: str
     task: str
     schema: JsonObject
-    schema_name: str  # letters, digits, `_` and `-`; some providers require a name
+    schema_name: str  # letters, digits, `_` and `-`
     retry: str | None = None
     images: tuple[PageImage, ...] = ()
 

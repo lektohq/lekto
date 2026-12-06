@@ -1,13 +1,14 @@
 """What a rule's conditions demand of a document, as a `DocumentFilter` the repository answers.
 
 A dry run (`retroactive.RuleApplicationService.preview`) plays the rule on every document it
-looks at, and reading each text is what takes the time. The filter leaves out the documents the
-rule cannot hit before any text is read. It holds only what a hit must have, so it never drops
-one: a condition counts only where it is a must (in `all` groups up from the root, none of them
-negated, or an `any` group whose conditions all ask the same field), and only where the
-repository asks it as the condition does (contact, document type, their groups, topic, tags, a
-field's value). Everything else (text, patterns, facts, dates, relations, negations, `missing`)
-stays for the rule to decide, as before.
+looks at. The filter leaves out the documents the rule cannot hit before any text is read. It
+holds only what a hit must have and never drops one: a condition counts only where it is a must
+(in `all` groups up from the root, none of them negated, or an `any` group whose conditions all
+ask the same field), and only where the repository asks it as the condition does (contact,
+document type, their groups, topic, tags, a field's value). Everything else (text, patterns,
+facts, dates, relations, negations, `missing`) stays for the rule to decide.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 """
 
 from collections.abc import Iterable

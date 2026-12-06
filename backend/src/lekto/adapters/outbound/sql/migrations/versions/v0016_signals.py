@@ -11,12 +11,13 @@ catch-up jobs, and the payload of events not yet delivered.
 The four signals are new nodes before the judge. A document whose judge ran or was skipped
 has them `skipped`, as revision 0010 did for the pages; reprocessing it from the judge runs
 them. A document whose judge still waits (or was running) gets them waiting: a queued job of
-its judge is dropped, as it is no longer due, and once its text is parsed, jobs for the
-signals take its place.
+its judge is dropped, and once its text is parsed, jobs for the signals take its place.
 
 The downgrade renames back and drops the signals from the states, the log, the jobs and the
 undelivered events; a document whose judge waits gets a job for `classify` again once its
 text is parsed.
+
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 import os

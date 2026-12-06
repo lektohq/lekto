@@ -1,5 +1,8 @@
 """Where an identifier stands in a document, for showing it on the page: the text around it and
-each place the pages show it (`domain.occurrences`)."""
+each place the pages show it (`domain.occurrences`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-documents.md`.
+"""
 
 import asyncio
 from dataclasses import dataclass
@@ -43,6 +46,6 @@ async def place_of(
     around = None
     if fact.position is not None:
         around = excerpt(text, fact.position, len(fact.written or fact.value))
-    # Matching the words of long pages takes a while: not in the loop.
+    # Matched in a thread, outside the event loop.
     found = await asyncio.to_thread(occurrences, text, pages, fact.kind, fact.value, fact.position)
     return Place(document, title, dated, fact.role, around, found)

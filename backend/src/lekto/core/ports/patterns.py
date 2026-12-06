@@ -1,8 +1,10 @@
 """Regular expressions of rules, with a time limit.
 
-Patterns come from users and run against whole document texts; a pattern with catastrophic
-backtracking must not block the worker or the API, nor may one whose repetitions make it huge to
-compile. First adapter: the `regex` package, which can stop a search after a time limit.
+Patterns come from users and run against whole document texts. A search stops after the
+configured time limit; a pattern too large to compile is refused. First adapter: the `regex`
+package.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-ports.md`.
 """
 
 from typing import Protocol

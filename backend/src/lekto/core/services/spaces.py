@@ -1,3 +1,8 @@
+"""Spaces: listing, creating, changing and deleting them, and choosing their members.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-permissions.md`.
+"""
+
 from collections.abc import Iterable, Mapping
 
 from lekto.core.domain.changes import UNSET, Unset
@@ -42,9 +47,9 @@ class SpaceService:
         )
 
     async def members(self, actor: Actor, spaces: Iterable[Space]) -> dict[UserId, User]:
-        """The members of `spaces`, which the service gave the caller, by id: their names,
-        and whether they are active, which the users list does not show others than admins
-        (a deactivated member keeps their place until an editor removes them)."""
+        """The members of `spaces`, which the service gave the caller, by id: their names and
+        whether they are active (a deactivated member keeps their place until an editor removes
+        them)."""
         wanted = {member for space in spaces for member in space.members}
         async with self._uow() as uow:
             await load_actor(uow, actor)
