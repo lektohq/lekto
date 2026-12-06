@@ -1,5 +1,8 @@
 """`python -m lekto.composition evaluate`: run the evaluation set against the configured
-language model (or the set's fixed answers) and write a Markdown report."""
+language model (or the set's fixed answers) and write a Markdown report.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-composition.md`.
+"""
 
 import re
 from collections.abc import Callable, Sequence
@@ -115,7 +118,7 @@ def build_environment(
     def pipeline_for(case: Case | None) -> PipelineService:
         model = None if case is None else model_for(case)
         # The text is stored: the nodes before the signals pass, and the codes of pages and
-        # the places of quotes are not read (there is no archive).
+        # the places of quotes are not read.
         executors: dict[Node, NodeExecutor] = {
             node: _Passes() for node in NODES if node is not Node.RECEIVE
         }
@@ -179,7 +182,7 @@ async def run_evaluation(
         return await _run(evaluation, settings, model, cases, fake, output, progress, runs)
     finally:
         if model is not None:
-            await model.aclose()  # its connections (CO-K11)
+            await model.aclose()  # its connections
 
 
 async def _run(

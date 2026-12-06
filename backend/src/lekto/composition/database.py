@@ -1,4 +1,7 @@
-"""The configured database: SQLite or Postgres, per `LEKTO_DB_TYPE`."""
+"""The configured database: SQLite or Postgres, per `LEKTO_DB_TYPE`.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-composition.md`.
+"""
 
 import asyncio
 import logging
@@ -15,10 +18,9 @@ from lekto.composition.settings import Settings
 def open_database(
     settings: Settings, *, read_only: bool = False, command_timeout: timedelta | None = None
 ) -> Database:
-    """The configured database; `read_only` opens a SQLite file read-only (the schema check,
-    which must not write while another process migrates). `command_timeout`: on Postgres, how
-    long a statement may take (`COMMAND_TIMEOUT` for the API, the worker and the commands;
-    none for the migration)."""
+    """The configured database; `read_only` opens a SQLite file read-only (the schema
+    check). `command_timeout`: on Postgres, how long a statement may take (`COMMAND_TIMEOUT` for
+    the API, the worker and the commands; none for the migration)."""
     if settings.db_type == "sqlite":
         return Database.sqlite(settings.db_sqlite_path, read_only=read_only)
     # Settings guarantee these for postgres.
@@ -72,8 +74,8 @@ log = logging.getLogger(__name__)
 
 async def check_schema(settings: Settings, *, wait: float = 0) -> SchemaState:
     """The schema's state; with `wait` seconds, keep looking while it is `outdated` or the
-    database is not reachable yet (the API of another container may still be migrating). A
-    database that is `newer` than this version never becomes right and is returned at once.
+    database is not reachable yet. A database that is `newer` than this version is returned at
+    once.
     It only reads: a SQLite file is opened read-only (`Database.sqlite`)."""
     database = open_database(settings, read_only=True)
     deadline = time.monotonic() + wait

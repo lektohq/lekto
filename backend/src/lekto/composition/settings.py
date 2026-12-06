@@ -1,4 +1,5 @@
-"""Configuration: environment variables prefixed `LEKTO_`, no configuration file.
+"""Configuration: environment variables prefixed `LEKTO_`, no configuration file
+(`.knowledge/architecture/lekto-reasons-composition.md`).
 
 Secrets can also be passed as `LEKTO_<NAME>_FILE` (Docker secrets): the file content is the value.
 Setting both `LEKTO_<NAME>` and `LEKTO_<NAME>_FILE` is an error.
@@ -39,7 +40,7 @@ from lekto.core.services.rules.retroactive import MAX_APPLY_DOCUMENTS
 ENV_PREFIX = "LEKTO_"
 FILE_SUFFIX = "_FILE"
 
-# The secret key of the devcontainer (`.devcontainer/compose.yml`); public, so never for production.
+# The secret key of the devcontainer (`.devcontainer/compose.yml`); refused with secure cookies.
 DEVELOPMENT_SECRET_KEY = "ZGV2LWtleS1kZXYta2V5LWRldi1rZXktZGV2LWtleS0="
 
 # The roles that run the API and the worker (`LEKTO_ROLE`).
@@ -60,8 +61,7 @@ _NUMBER = re.compile(r"\d+(\.\d+)?")
 @functools.cache
 def _lowercase_choices(settings_cls: type[BaseSettings]) -> frozenset[str]:
     """The fields whose value is one of a few lower-case words (`Literal[...]`); for them
-    `LEKTO_ROLE=API` is accepted. Derived from the annotations, so a new choice field needs no
-    entry anywhere."""
+    `LEKTO_ROLE=API` is accepted. Derived from the annotations."""
     names: set[str] = set()
     for name, field in settings_cls.model_fields.items():
         annotation = field.annotation
@@ -87,13 +87,12 @@ Seconds = Annotated[timedelta, BeforeValidator(_seconds), Field(gt=timedelta(0))
 
 
 def _locale(value: str) -> str:
-    language_name(value)  # a locale whose language a prompt can name (BA-04)
+    language_name(value)  # a locale whose language a prompt can name
     return value
 
 
 def _line_breaks(value: str) -> str:
-    """`\\n` (a backslash and an n) for a line break, so that the value stays on one line in an
-    environment file, whatever reads it."""
+    """`\\n` (a backslash and an n) for a line break."""
     return value.replace("\\n", "\n")
 
 
@@ -101,7 +100,7 @@ def _unset_if_none(value: Any) -> Any:
     return None if isinstance(value, str) and value.strip().lower() == "none" else value
 
 
-# `none` leaves the temperature to the endpoint: some models reject one (Claude Sonnet 5.5).
+# `none` leaves the temperature to the endpoint.
 Temperature = Annotated[Annotated[float, Field(ge=0, le=2)] | None, BeforeValidator(_unset_if_none)]
 
 
@@ -114,7 +113,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    # Which services run in this container (read by the s6 init scripts, see M9).
+    # Which services run in this container (read by the s6 init scripts).
     role: Literal["all", "api", "worker"] = "all"
 
     log_format: Literal["console", "json"] = "json"
@@ -133,7 +132,7 @@ class Settings(BaseSettings):
     ) = None
     db_sslrootcert: Path | None = None
 
-    # Object store: local filesystem or S3 (first server: Garage).
+    # Object store: local filesystem or S3 (e.g. Garage).
     storage_type: Literal["filesystem", "s3"] = "filesystem"
     storage_path: Path = Path("data/objects")
     s3_endpoint_url: AnyHttpUrl | None = None
@@ -218,20 +217,16 @@ class Settings(BaseSettings):
     ocr_languages: Annotated[str, Field(pattern=r"^[a-z_]+(\+[a-z_]+)*$")] = "deu+eng"
     ocr_timeout: Seconds = timedelta(minutes=10)
     # PDFium reads the pages of a PDF (codes, the text layer before OCR, page images, the text
-    # as it is set, the places of quotes) in a child process with a time limit: 0.1 to 0.2 s a
-    # page, a PDF of 1000 pages two minutes on a fast machine.
+    # as it is set, the places of quotes) in a child process with a time limit.
     pdf_timeout: Seconds = timedelta(minutes=10)
     # Separator sheets: a page with a code whose whole text is one of these (comma-separated,
     # any case) splits a stack that comes in there; empty: stacks are never split.
     separator_codes: Annotated[str, Field(max_length=1000)] = "PATCHT"
-    # A mail is set as a PDF (WeasyPrint) in a child process with a time limit: its HTML comes
-    # from anyone, and WeasyPrint has no limit of its own.
+    # A mail is set as a PDF (WeasyPrint) in a child process with a time limit.
     mail_render_timeout: Seconds = timedelta(minutes=2)
     # The address space each program Lekto starts may take (OCRmyPDF with Ghostscript, Tesseract
-    # and its other tools; the mail renderer; PDFium): a document built to make them allocate
-    # without end fails its step instead of the worker. Documents need less than 1 GiB
-    # (measured with 8 OCR jobs); a page of 14 400 points a side took 6.9 GB in OCRmyPDF without
-    # it, a PDF of 62 KB 3.4 GB in PDFium.
+    # and its other tools; the mail renderer; PDFium): a document that makes them allocate more
+    # fails its step, not the worker.
     child_max_memory: Annotated[ByteSize, Field(gt=0)] = ByteSize(2 * 1024**3)
     # Fetching mail (IMAP): connecting to the server, and each of its answers.
     mail_timeout: Seconds = timedelta(seconds=30)
@@ -251,9 +246,9 @@ class Settings(BaseSettings):
     # the search falls back to the words.
     search_semantic_ratio: Annotated[float, Field(ge=0, le=1)] = 0.5
     search_embed_timeout: Seconds = timedelta(seconds=5)
-    # A document found by the meaning alone, not by a word, is left out below this score: the
-    # meaning ranks every document, also for a word that names none ("abdidon"). It depends on
-    # the model; `lekto evaluate-search` measures it ("The floor of the meaning"). Unset: none.
+    # A document found by the meaning alone, not by a word, is left out below this score. It
+    # depends on the model; `lekto evaluate-search` measures it ("The floor of the meaning").
+    # Unset: none.
     search_meaning_min_score: Annotated[float | None, Field(ge=0, le=1)] = None
     # Indexing: characters of text per document; the text is cut into sections of about
     # `search_chunk_size` characters that get a vector each, at most `search_max_chunks`.
@@ -311,8 +306,7 @@ class Settings(BaseSettings):
     contact_suggest_threshold: Annotated[float, Field(gt=0, le=1)] = 0.75
     # Share of unsure content words (noise left out, `domain.reading.is_noise`) from which a
     # value's place counts as poorly read, and the value is only suggested: the 20 content
-    # words nearest to it (`domain.reading.surroundings`), else its recognised page. 0.08 lies
-    # between good scans (up to 7 % of all words) and broken ones (from 9 %).
+    # words nearest to it (`domain.reading.surroundings`), else its recognised page.
     poor_reading_threshold: Annotated[float, Field(gt=0, le=1)] = 0.08
     # The currency of an amount in a document that shows none (ISO 4217).
     default_currency: Annotated[str, Field(pattern=r"^[A-Z]{3}$")] = "EUR"
@@ -483,7 +477,7 @@ class Settings(BaseSettings):
                 f"{_env('confidence_threshold')}"
             )
         if problems:
-            # Not a ValueError: pydantic would wrap it; the message is complete already.
+            # A ConfigurationError, not a ValueError: pydantic does not wrap it.
             raise ConfigurationError(_report(problems))
         return self
 
@@ -626,7 +620,7 @@ RENAMED: dict[str, str] = {
     "LEKTO_STEP_RETRY_DELAY": "LEKTO_NODE_RETRY_DELAY",
 }
 """Variables of earlier versions and their names now; setting an old one (or its `_FILE`
-variant) is an error, so a value does not fall back to the default unnoticed."""
+variant) is an error."""
 
 SPLIT: dict[str, tuple[str, ...]] = {
     "LEKTO_CLASSIFIER_THRESHOLD": (
