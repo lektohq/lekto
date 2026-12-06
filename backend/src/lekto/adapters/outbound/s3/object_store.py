@@ -7,7 +7,7 @@ target that is renamed when complete.
 
 Checksums are only sent and checked where S3 requires them.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-services.md`.
+Why it is built so: `.knowledge/architecture/storage.md`.
 """
 
 import asyncio

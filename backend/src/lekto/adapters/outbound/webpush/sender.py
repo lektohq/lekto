@@ -8,7 +8,7 @@
 - One POST, no redirects, no proxy settings from the environment, certificates verified. The
   device's address stays out of errors and the log.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-services.md`.
+Why it is built so: `.knowledge/architecture/pwa-and-push.md`.
 """
 
 import asyncio

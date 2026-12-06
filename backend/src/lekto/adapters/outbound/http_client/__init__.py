@@ -2,7 +2,7 @@
 a shortened excerpt of a service's error message, the host and port of an endpoint, and the
 protocol of OpenAI-compatible endpoints (`openai`).
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-services.md`.
+Why it is built so: `.knowledge/architecture/security-baseline.md`.
 """
 
 import ssl

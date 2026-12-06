@@ -4,7 +4,7 @@ The key is derived from the configured secret key with HKDF-SHA-256, for this pu
 reference: one version byte (1), then the synthetic IV and the encrypted value, in base64url;
 the context is authenticated as associated data.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-services.md`.
+Why it is built so: `.knowledge/architecture/no-plain-data-in-urls.md`.
 """
 
 import binascii

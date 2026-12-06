@@ -4,7 +4,7 @@ One unauthenticated GET of the newest page of releases of `lektohq/lekto`; GitHu
 and the user agent (`Lekto/<version>`), nothing else. Drafts and a release without a publication
 date are left out. The answer is bounded in size and time.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-services.md`.
+Why it is built so: `.knowledge/architecture/update-check.md`.
 """
 
 import asyncio

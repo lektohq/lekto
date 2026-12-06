@@ -11,7 +11,7 @@
   nonce of this flow.
 - Nothing of tokens or codes is logged; failures are logged by kind only.
 
-Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-services.md`.
+Why it is built so: `.knowledge/architecture/authentication.md`.
 """
 
 import asyncio
