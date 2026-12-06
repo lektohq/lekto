@@ -64,7 +64,7 @@
 	// contacts, the identifiers of no contact (admins attach them, with a topic of the contact,
 	// the document's by default), and the codes on the pages. Hovering or focusing an entry
 	// marks it in the text and on the pages; a click keeps the mark. A contact named here
-	// shows its logo, and for admins it opens its editor (Tobi, 20.10.2026), also the other
+	// shows its logo, and for admins it opens its editor, also the other
 	// contacts whose documents show an identifier.
 	let {
 		facts,
@@ -102,9 +102,9 @@
 	let other = $state('');
 	let attachTopic = $state('');
 	let busy = $state(false);
-	// The fact a person decides about (its entry's id), and whether they add one (#145 PR 6).
+	// The fact a person decides about (its entry's id), and whether they add one.
 	let deciding = $state<string | null>(null);
-	// The numbers of third parties fold away (Tobi, 28.10.2026); opened, they stay open while
+	// The numbers of third parties fold away; opened, they stay open while
 	// the document is shown.
 	let thirdOpen = $state(false);
 	let adding = $state(false);
@@ -626,7 +626,7 @@
 	</Card.Root>
 
 	{#if (facts.numbers && facts.numbers.length > 0) || (facts.decided && facts.decided.length > 0) || facts.editable}
-		<!-- The document's own numbers, a strand's, another document's it refers to (#145); the
+		<!-- The document's own numbers, a strand's, another document's it refers to; the
 		     facts of other kinds a person decided that the text does not show; adding one. -->
 		<Card.Root as="section" size="sm" aria-labelledby="numbers-title">
 			<div class="flex items-baseline gap-2 px-1 pb-1">

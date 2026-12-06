@@ -15,7 +15,7 @@
 	import { FIELD as FIELD_LOOK, FIELD_HEIGHT } from '#lib/components/ui/field-look.ts';
 
 	// A choice from a short, fixed list, styled like the inputs. On a phone the system's own
-	// picker (the most comfortable with a thumb, Tobi 20.10.2026); wider, a list in the look of
+	// picker (the most comfortable with a thumb); wider, a list in the look of
 	// the other pickers, by keyboard too (arrows, typing the first letters, Enter).
 	//
 	// The field shows `value`, never a choice of its own: a caller that saves a choice at once

@@ -13,7 +13,7 @@
 	import { type Lane } from '#lib/tones.ts';
 	import { cn } from '#lib/utils.ts';
 
-	// The separation drawn (web/DESIGN.md, "Fassung"; Tobi, 11.11.2026): the stack as a row of
+	// The separation drawn (web/DESIGN.md, "Fassung"): the stack as a row of
 	// pages, the separator sheets hatched, each part under a bracket, and where the parts went
 	// (this document's next version, the others as documents of their own, each by its title
 	// now in the Beam with its lane); for a part of a stack, the stack with its own pages

@@ -23,7 +23,7 @@ const FORMAL_ALLOWED = new Set([
 	'identifier_kind_letter_date'
 ]);
 
-// One thing has one name (DESIGN.md, "Words"; Tobi, 21.11.2026): the words that were used
+// One thing has one name (DESIGN.md, "Words"): the words that were used
 // beside it stay out.
 const OTHER_WORDS: Record<string, RegExp> = {
 	'a paused webhook is "pausiert"': /Webhook[^.]*\b(aus|ab)geschaltet\b/,
@@ -88,7 +88,7 @@ describe('German texts', () => {
 
 	it('names the choice of what a condition looks at unlike any of its options (WD-15)', () => {
 		// "Bezug" is the relation (DESIGN.md, glossary), one of the options: a screen reader
-		// said "Bezug, Bezug". The choice is "Worauf" (Tobi, 22.11.2026).
+		// said "Bezug, Bezug". The choice is "Worauf".
 		const options = keys().filter((key) => key.startsWith('rule_field_'));
 		expect(options.length).toBeGreaterThan(5);
 		expect(options.map((key) => catalogue[key])).not.toContain(catalogue.rule_condition_subject);

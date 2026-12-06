@@ -28,7 +28,7 @@
 	import { move, newGroup, type TreeCondition, type TreeGroup } from '#lib/rules/tree.ts';
 	import { cn } from '#lib/utils.ts';
 
-	// A group of conditions of any kind of rule (Tobi, 05.11.2026: one set of parts for all
+	// A group of conditions of any kind of rule (one set of parts for all
 	// rules): and/or, turned around or not, with conditions and subgroups. The kind gives the
 	// row of a condition (`row`), a new condition (`newCondition`) and its limits; the group
 	// does the rest, the same for document and mail rules. `root`: the rule's own group (a

@@ -35,7 +35,7 @@
 	// (`MasterPages`). A link from the Tags tab lists the contacts of a group or topic, the types
 	// of a group (`?group=`, `?topic=`, with the ones below it). A row opens the editor.
 	//
-	// Both rows are built alike (Tobi, 12.11.2026): the avatar, the name and under it what the
+	// Both rows are built alike: the avatar, the name and under it what the
 	// item is (a contact's other spelling, a type's description); on a desktop its groups and
 	// what else it holds in columns of their own that line up from row to row, narrower all of it
 	// in the line under the name; on a phone the first group and what it is.

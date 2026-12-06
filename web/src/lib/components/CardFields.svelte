@@ -6,7 +6,7 @@
 	// The fields a lens shows on a card (`card-fields.ts`): an amount with its deadline on one
 	// line, the others as name and value. The deadline says how soon in words, red with a
 	// warning once passed, yellow with a clock within seven days; the day is read out with them
-	// (no room beside them in a card; Tobi, 23.11.2026, WB-K05). In a narrow card what does not
+	// (no room beside them in a card). In a narrow card what does not
 	// fit wraps rather than being cut.
 	let { lines }: { lines: readonly CardLine[] } = $props();
 </script>

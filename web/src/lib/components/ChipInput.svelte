@@ -7,7 +7,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import Chip from '#lib/components/Chip.svelte';
 
-	// Values as chips in a field (a contact's other spellings; Tobi, 20.10.2026): each with its
+	// Values as chips in a field (a contact's other spellings): each with its
 	// ✕, then a dashed chip that turns into a small input. Enter adds what was typed and stays for
 	// the next, leaving the input adds it too; pasted lines become one chip each; a value there
 	// already (in any case) is not added again; Escape leaves the input and not the dialog. It

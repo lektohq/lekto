@@ -38,7 +38,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { reasonText } from '#lib/reasons.ts';
 
-	// The dialog of a mailbox (Tobi, 04.11.2026; mock D) in two parts (Tobi, 05.11.2026):
+	// The dialog of a mailbox in two parts:
 	// "Verbindung", where Lekto signs in and the test of the connection that lists the folders,
 	// and "Abruf": the folders to pick from, then two rows of two: how often and what a mail no
 	// rule takes brings in, which mails it fetches and the type of a mail's text. A new mailbox starts at the connection
@@ -109,7 +109,7 @@
 		{ value: 'none', label: m.mail_security_none() }
 	];
 
-	// Which mails, in one choice (Tobi, 05.11.2026): from the day of setting up (a new mailbox:
+	// Which mails, in one choice: from the day of setting up (a new mailbox:
 	// today), from a day picked under it, or every unread one, however old.
 	const STARTS = $derived([
 		{

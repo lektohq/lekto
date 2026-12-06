@@ -47,12 +47,11 @@
 	import MaintenanceDialog from '#lib/components/system/MaintenanceDialog.svelte';
 	import { session } from '#lib/session.svelte.ts';
 
-	// The tab "Jobs" of the page "System" (Tobi, 24.10.2026; a table with pages since
-	// 26.10.2026): whether a worker takes jobs, how many stand where, and the jobs as a table,
-	// the open ones in the order the workers take them (what runs next on top), the failed ones
-	// (admins try them again) and the done ones with how long each waited and ran, by state and
-	// kind; below the done ones, how long each kind takes. Beside the kinds admins open the
-	// maintenance (Tobi, 12.11.2026). It asks again every five seconds while the page is in
+	// The tab "Jobs" of the page "System": whether a worker takes jobs, how many stand where,
+	// and the jobs as a table, the open ones in the order the workers take them (what runs next
+	// on top), the failed ones (admins try them again) and the done ones with how long each
+	// waited and ran, by state and kind; below the done ones, how long each kind takes. Beside the
+	// kinds admins open the maintenance. It asks again every five seconds while the page is in
 	// view, the durations every minute; no events.
 	type View = 'open' | 'failed' | 'done';
 	type Durations = components['schemas']['JobDurationsOut'];

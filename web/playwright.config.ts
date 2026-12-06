@@ -27,7 +27,7 @@ export default defineConfig({
 	// Each spec in Chromium and in Firefox, on a desktop (CI: one job each); `layout.spec.ts` sets
 	// the widths of a phone itself. Not WebKit: Playwright's build of it for Linux stops the page
 	// once the sign-in leads into the app, as a desktop (`isMobile: false`), which Safari on a Mac
-	// does not (Tobi, 04.12.2026); Safari stays a check by hand
+	// does not; Safari stays a check by hand
 	// (.knowledge/open/pwa-device-check.md).
 	projects: [
 		{
@@ -42,10 +42,10 @@ export default defineConfig({
 			name: 'firefox',
 			use: {
 				...devices['Desktop Firefox'],
-				// Without the service worker: in CI, Firefox now and then fails a script of the
-				// app the worker took up ("A ServiceWorker intercepted the request and
-				// encountered an unexpected error"), in changing specs, never locally (Tobi,
-				// 04.12.2026). Chromium runs the specs with the worker.
+				// Without the service worker: in CI, Firefox now and then fails a script of the app
+				// the worker took up ("A ServiceWorker intercepted the request and encountered an
+				// unexpected error"), in changing specs, never locally. Chromium runs the specs
+				// with the worker.
 				serviceWorkers: 'block'
 			}
 		}

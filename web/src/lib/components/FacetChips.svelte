@@ -25,7 +25,7 @@
 	// Values of the filters as the chips they are everywhere (web/DESIGN.md, "Chips"): a tag, a
 	// topic or a group as a `TagChip` toggle in its colour, chosen with a ring; a plain value as a
 	// `Chip` toggle, chosen in the selected look; the count in the chip. 24 px on a desktop, 32 px
-	// with a finger's 44 px of hit area on a phone (Tobi, 09.11.2026).
+	// with a finger's 44 px of hit area on a phone.
 	let {
 		items,
 		selected,

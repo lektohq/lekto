@@ -49,14 +49,14 @@
 	import Loading from '#lib/components/Loading.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 
-	// The document's files as a passport (Tobi, 20.10.2026; not a table): the
+	// The document's files as a passport (not a table): the
 	// life of the file from the sender to its last change in Lekto, one passport each for the
 	// original and the archive (format, size beside the other's, a fingerprint of its SHA-256,
 	// what made it, what it says about itself), and below every entry of their metadata, to
 	// search and to narrow by file and source, in columns that keep their width. With the
 	// document, the life ends with its review, and the line between two steps says how long
-	// lay between them (Tobi, 21.10.2026); below the life, how its first processing ended, which
-	// no later review changes (Tobi, 22.10.2026).
+	// lay between them; below the life, how its first processing ended, which
+	// no later review changes.
 	// `editable`: when the document came in can be set at its milestone; `onchanged` follows.
 	let {
 		documentId,
@@ -111,7 +111,7 @@
 		void events.generation;
 		void load();
 		// The archive comes with the text recognition, the pages and the last change with other
-		// nodes: loaded once after nodes that complete together (issue #75).
+		// nodes: loaded once after nodes that complete together.
 		const reload = coalesced(() => void load());
 		const stop = events.subscribe((event) => {
 			if (event.document_id === documentId && event.type === 'document.node_completed') {

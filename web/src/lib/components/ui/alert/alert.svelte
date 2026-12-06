@@ -8,7 +8,7 @@
 			variant: {
 				default: 'bg-card text-card-foreground',
 				// Admonitions, as GitHub and Docusaurus name them, each with its icon. A tip is blue,
-				// not green: green is the lane of what is done (Tobi, 21.10.2026).
+				// not green: green is the lane of what is done.
 				note: 'border-note-foreground/25 bg-note text-note-foreground *:data-[slot=alert-description]:text-note-foreground',
 				tip: 'border-note-foreground/25 bg-note text-note-foreground *:data-[slot=alert-description]:text-note-foreground',
 				warning:

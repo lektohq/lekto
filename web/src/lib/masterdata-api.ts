@@ -48,7 +48,7 @@ export type Item = MasterData & {
 	identifiers?: IdentifierOut[];
 	description?: string | null;
 	title_pattern?: string | null;
-	/** A document type others refer to by a contract or customer number (#145). */
+	/** A document type others refer to by a contract or customer number. */
 	relation_target?: boolean;
 	group_ids?: string[];
 	topic_ids?: string[];
@@ -178,7 +178,7 @@ export const KINDS: Record<SimpleKind, KindOps> = {
 		filter: 'type',
 		list: (options) => unwrap(api.GET('/api/v1/document-types', listQuery(options))),
 		get: (id) => unwrap(api.GET('/api/v1/document-types/{id}', path(id))),
-		// With its fields, in one request: all or nothing (issue #73).
+		// With its fields, in one request: all or nothing.
 		create: (
 			{ name, description, title_pattern, relation_target, group_ids, icon, fields },
 			made

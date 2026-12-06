@@ -45,7 +45,7 @@
 	const stillKept = (header: Header) =>
 		header.kept !== null && header.kept.toLowerCase() === header.name.trim().toLowerCase();
 
-	// The form of a webhook on its own page (Tobi, 26.10.2026; a dialog before): create one
+	// The form of a webhook on its own page: create one
 	// (`webhook` null) or change it. A new secret (creating a signed webhook, or switching
 	// signing on) is shown once, here; `ondone` gets the webhook's id once it is saved and the
 	// secret, if any, was seen.
@@ -63,7 +63,7 @@
 	const given = untrack(() => webhook);
 	let name = $state(given?.name ?? '');
 	let url = $state(given?.url ?? '');
-	// What sets the webhook off, chosen on purpose (Tobi, 27.10.2026): events (all or some), or
+	// What sets the webhook off, chosen on purpose: events (all or some), or
 	// only rules, which is no event at all. Rules may send through or ask any webhook of their
 	// owner either way.
 	let trigger = $state<'events' | 'rules'>(given?.event_types.length === 0 ? 'rules' : 'events');
@@ -307,8 +307,8 @@
 					/>
 					{#if !all}
 						{#each WEBHOOK_EVENT_TYPES as type (type)}
-							<!-- How often the event comes for one document, in words and as bars (Tobi,
-							     27.10.2026). -->
+							<!-- How often the event comes for one document, in words and as
+							     bars. -->
 							<div class="ml-6 flex max-w-md items-center justify-between gap-4">
 								<Choice value={type} bind:group={types}>{EVENT_LABELS[type]()}</Choice>
 								<span
@@ -381,7 +381,7 @@
 						aria-invalid={marked(header.name.trim() === '')}
 					/>
 					<!-- A header's value is no password of the person: no manager offers to make or keep
-					     one (Tobi, 23.11.2026, WC-K08); masked all the same. -->
+					     one; masked all the same. -->
 					<Input
 						aria-label={m.webhook_header_value()}
 						type="password"

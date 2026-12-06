@@ -2,7 +2,7 @@
  * What the UI offers. The API checks every call; these rules only keep the UI from showing
  * actions it would reject, and from hiding ones it allows. They follow the endpoint descriptions
  * in `openapi.json`: rights hang on the space a document lies in, as the caller's role there
- * (`read`, `edit`); admins have every right and see everything (Tobi, 08.10.2026), so their role
+ * (`read`, `edit`); admins have every right and see everything, so their role
  * is `edit` in every space.
  */
 import type { components } from '#lib/api/schema.ts';

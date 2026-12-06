@@ -51,7 +51,7 @@
 	type LogEntry = components['schemas']['LogEntry'];
 	type Stored = components['schemas']['StoredFileOut'];
 
-	// What a step did in one entry of the log, drawn (Tobi, 23.10.2026): for the text
+	// What a step did in one entry of the log, drawn: for the text
 	// recognition the original beside the archive, notes and how well each page was read; the
 	// page images; the characters of each page and the way to the text; the classifier's classes
 	// against its threshold; the similar documents with their similarity. What the text names

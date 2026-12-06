@@ -8,10 +8,10 @@
 	import type { OpenCounts } from '#lib/open-identifiers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
-	// The suggestions among the open identifiers on the overview (admins; #215): a domain that
-	// fits its contact's name, an IBAN for a profile; shown also with none, like the inbox
-	// (Tobi, 12.11.2026). The learned ones, which work already, only the tab of master data
-	// lists. The page asks for the counts.
+	// The suggestions among the open identifiers on the overview (admins): a domain that
+	// fits its contact's name, an IBAN for a profile; shown also with none, like the inbox. The
+	// learned ones, which work already, only the tab of master data lists. The page asks for the
+	// counts.
 	let {
 		counts,
 		problem,

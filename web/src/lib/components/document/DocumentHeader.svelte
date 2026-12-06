@@ -62,8 +62,7 @@
 
 	// The head of the document view: the way back (to the inbox or to the document list, with
 	// the place among the documents there), title, lane and file, and what one can do with it.
-	// Contact, type, topic and tags are in the form beside the pages, not here (Tobi,
-	// 20.10.2026).
+	// Contact, type, topic and tags are in the form beside the pages, not here.
 	let {
 		document,
 		lookup,
@@ -327,7 +326,7 @@
 		     there. -->
 		<div class="flex flex-wrap gap-2">
 			{#if document.contact_id}
-				<!-- The stream of its contact (#145). -->
+				<!-- The stream of its contact. -->
 				{#snippet stream(props: Record<string, unknown>)}
 					<a
 						{...props}

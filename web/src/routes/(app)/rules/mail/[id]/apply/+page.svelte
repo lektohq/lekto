@@ -31,7 +31,7 @@
 	import { phone } from '#lib/phone.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 
-	// The dry run of a mail rule (Tobi, 05.11.2026: as the document rules'; web/DESIGN.md, "A
+	// The dry run of a mail rule (as the document rules'; web/DESIGN.md, "A
 	// rule's dry run"): what the rule as it is stored would do with the mailbox's latest mails,
 	// as Lekto recorded them; it reads only. The mails it would take stand in one group whose
 	// head says what it does to them; mails its conditions hold for but a rule of higher priority
@@ -87,7 +87,7 @@
 	}
 
 	const taken = $derived(mails?.filter((item) => item.decider === 'rule') ?? []);
-	// What the rule takes at the next fetch (no rule took them: Tobi, 06.11.2026), and what it
+	// What the rule takes at the next fetch (no rule took them), and what it
 	// would have taken among the mails already dealt with.
 	const next = $derived(taken.filter((item) => item.waiting));
 	const done = $derived(taken.filter((item) => !item.waiting));

@@ -93,7 +93,7 @@ function quarter(year: number, number: number): Period {
 
 /** Month names to read: German and English, without umlauts (`Maerz`), any three or more
  * letters of one (`Sept`, `Mär`); besides, the abbreviation that is none, `Mrz` (DIN 5008, on
- * payslips and statements), and Austria's `Jänner` with its `Jän` (issue #70). */
+ * payslips and statements), and Austria's `Jänner` with its `Jän`. */
 const MONTH_NAMES = [
 	['januar', 'january', 'jaenner'],
 	['februar', 'february'],

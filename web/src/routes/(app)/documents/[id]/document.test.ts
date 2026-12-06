@@ -240,7 +240,7 @@ describe('the document view and seen', () => {
 	});
 
 	it('loads the document once after a burst of events of a run', async () => {
-		// Issue #75: a run sends two events for each node, some of them side by side.
+		// A run sends two events for each node, some of them side by side.
 		fakeTime(); // the page gathers a burst for a while (`coalesced`): it passes at once
 		const api = serve(() => documentOf({ lane: null }));
 		render(Page);

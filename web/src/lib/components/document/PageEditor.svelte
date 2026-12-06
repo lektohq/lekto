@@ -813,7 +813,7 @@
 				class={phone.current ? 'flex flex-col gap-3' : 'flex items-center gap-3'}
 			>
 				<!-- The part is the button that shows it in the Beam, as a card of a list is; the eye
-				at its end says so (Tobi, 11.11.2026, mock "PDF bearbeiten: Teile ruhiger", B1). -->
+				at its end says so. -->
 				<button
 					type="button"
 					class="flex min-w-0 flex-1 items-center gap-3.5 rounded-lg text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -866,7 +866,7 @@
 				/>
 			</Card.Root>
 		{/each}
-		<!-- What becomes of the parts the summary says (Tobi, 11.11.2026: nothing twice); here only
+		<!-- What becomes of the parts the summary says (nothing twice); here only
 		why "Übernehmen" waits. -->
 		{#if merging && replacing === null}
 			<Alert.Root variant="note">
@@ -895,8 +895,8 @@
 	<span class="block text-muted-foreground">{gone?.line}</span>
 {/snippet}
 
-<!-- "Übernehmen" asks first, in the window a document's form asks with before saving (Tobi,
-12.11.2026); red where the original is lost. -->
+<!-- "Übernehmen" asks first, in the window a document's form asks with before saving; red
+where the original is lost. -->
 <ChangeDialog
 	bind:open={confirming}
 	description={m.page_edit_preview_hint()}

@@ -15,7 +15,7 @@
 	import { uploads } from '#lib/upload.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 
-	// Upload into the personal space (Tobi, 21.10.2026: no choice of space; Lekto suggests where a
+	// Upload into the personal space (no choice of space; Lekto suggests where a
 	// document belongs). Files are chosen (on a phone the system's picker offers the camera and the
 	// photos) or dropped here, folders too; then the dialog closes and the inbox shows what came of
 	// them.

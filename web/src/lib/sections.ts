@@ -17,15 +17,14 @@ export interface Section {
 	label: () => string;
 	icon: Component;
 	admin: boolean;
-	/** The menu's two groups, a line between them (Tobi, 26.10.2026; rules and webhooks to the
-	 * work, system last, 27.10.2026): the work, and administering and running Lekto. Not who may
+	/** The menu's two groups, a line between them (rules and webhooks to the
+	 * work, system last): the work, and administering and running Lekto. Not who may
 	 * see the area: `admin` says that. */
 	group: 'work' | 'setup';
 }
 
-// The search is the field in the header and in the document view, not an area of its own
-// (Tobi, 13.10.2026; one view with the documents since 16.10.2026). The overview is the start
-// page, reached by the logo; what is expected stands there (Tobi, 27.10.2026).
+// The search is the field in the header and in the document view, not an area of its own.
+// The overview is the start page, reached by the logo; what is expected stands there.
 export const SECTIONS: readonly Section[] = [
 	{ path: '/inbox', label: m.nav_inbox, icon: Inbox, admin: false, group: 'work' },
 	{ path: '/documents', label: m.nav_documents, icon: FileText, admin: false, group: 'work' },
@@ -34,8 +33,8 @@ export const SECTIONS: readonly Section[] = [
 	{ path: '/webhooks', label: m.nav_webhooks, icon: Webhook, admin: false, group: 'work' },
 	{ path: '/admin/master-data', label: m.nav_master_data, icon: Tags, admin: true, group: 'setup' },
 	{ path: '/admin/users', label: m.nav_users, icon: Users, admin: true, group: 'setup' },
-	// Classifier, search index and jobs for everyone; acting on them is for admins (Tobi,
-	// 24.10.2026). At the outer right (Tobi, 27.10.2026).
+	// Classifier, search index and jobs for everyone; acting on them is for admins. At the outer
+	// right.
 	{ path: '/system', label: m.nav_system, icon: Activity, admin: false, group: 'setup' }
 ];
 

@@ -278,7 +278,7 @@ describe('TagPicker wider than a phone', () => {
 	});
 });
 
-// A document's topic: one at most, chosen with a click (Tobi, 03.11.2026).
+// A document's topic: one at most, chosen with a click.
 describe('TagPicker with one choice', () => {
 	const hidden = { hidden: true };
 	const TOPICS = [

@@ -92,7 +92,7 @@
 	// One view for every document, from the inbox and from the list: the document (on the left
 	// its pages or its text, on the right its details or its facts), its properties (the file
 	// passport) and its processing. The view of the document tab is in the link; without one, the pages
-	// and the details: the browser remembers none (Tobi, 21.10.2026).
+	// and the details: the browser remembers none.
 	const id = $derived(page.params.id ?? '');
 	const tab = $derived(tabOf(page.url));
 	const view = $derived(viewOf(page.url));
@@ -294,7 +294,7 @@
 		try {
 			const now = await placesOfList(source.url, source.words, reach, source.wordsOnly);
 			// Every document the list held keeps its place while one steps through it (a tag of
-			// its filter removed, Tobi 10.11.2026), but one found gone; another reach starts anew.
+			// its filter removed), but one found gone; another reach starts anew.
 			listPlaces = keepPlaces(
 				listReach === reach ? (listPlaces ?? []) : [],
 				now.map((item) => ({ id: item })),
@@ -384,7 +384,7 @@
 			graph = value.nodes;
 			vision = value.vision;
 		}, reportError);
-		// A run sends a burst of events: the document is loaded once after it (issue #75).
+		// A run sends a burst of events: the document is loaded once after it.
 		const reload = coalesced(() => void load());
 		const reloadInbox = coalesced(() => void loadInbox());
 		const reloadList = coalesced(() => void loadList());
@@ -602,7 +602,7 @@
 		/>
 
 		{#if tab === 'document' && phone.current}
-			<!-- On a phone one pane at a time (Tobi, 20.10.2026): the four in one bar, which stays
+			<!-- On a phone one pane at a time: the four in one bar, which stays
 			     below the head while the pages scroll by; the way back to the top beside them. -->
 			<div class="sticky top-16 z-30 -my-2 bg-background py-2">
 				<Segmented

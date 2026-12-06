@@ -1,6 +1,6 @@
 /**
  * The shortcuts of a single key without a modifier: `/` into the search of the documents, F into
- * the search of the filters (web/DESIGN.md, "Filter bar"; Tobi, 01.12.2026). Such a key is also a
+ * the search of the filters (web/DESIGN.md, "Filter bar"). Such a key is also a
  * letter one types and a key a list or a menu takes for itself, so it acts only where it would do
  * nothing else:
  *

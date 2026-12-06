@@ -17,7 +17,7 @@
 
 	// The inbox on the overview: everything open and, while there is, its lanes (badges with icon
 	// and word), from the counter the header keeps up to date. No line under them; on a phone a
-	// lane shows icon and number in one row, its word for screen readers (Tobi, 12.11.2026).
+	// lane shows icon and number in one row, its word for screen readers.
 	const summary = $derived(inbox.summary);
 	const href = `${BASE}/inbox`;
 </script>

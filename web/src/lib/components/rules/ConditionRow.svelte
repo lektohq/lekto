@@ -89,9 +89,8 @@
 		).map((role) => ({ value: role, label: roleLabel(role) }))
 	]);
 	const operators = $derived(operatorsFor(condition, lookup.fields));
-	// The mail's parts follow "Mail" in a second choice, as a field follows "Feld" (Tobi,
-	// 05.11.2026). The mailbox only where the mailboxes are known (an admin's); the part a
-	// condition has stays.
+	// The mail's parts follow "Mail" in a second choice, as a field follows "Feld". The mailbox
+	// only where the mailboxes are known (an admin's); the part a condition has stays.
 	const mail = $derived(isMailField(condition.field));
 	const conditionFieldOptions = $derived([
 		...(steps === null ? CONDITION_FIELDS : STEP_CONDITION_FIELDS)

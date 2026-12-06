@@ -7,7 +7,7 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Design tokens of Lekto, direction "Papier" (chosen 08.10.2026): warm paper white, petrol as the
+ * Design tokens of Lekto, direction "Papier": warm paper white, petrol as the
  * one accent, round shapes, airy spacing. Every colour pair used for text meets WCAG AA (4.5:1) in
  * light and dark. Lanes are never told apart by colour alone: the badge carries an icon and text.
  */
@@ -349,7 +349,7 @@
 }
 
 /*
- * Colours of tags: twelve of the palette (approved preview, 16.10.2026), each a ground and a
+ * Colours of tags: twelve of the palette, each a ground and a
  * writing that meet 4.5:1 in light and dark (a test reads them here). An own colour (`#rrggbb`)
  * is mixed with the card for the ground and with the text colour for the writing; how much of
  * it goes into the writing, per theme, comes from `lib/colors.ts` as `--chip-light` and

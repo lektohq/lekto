@@ -1,5 +1,5 @@
 /**
- * The mailboxes Lekto fetches from (System › Eingangskanäle › Mail; Tobi, 04.11.2026): how a
+ * The mailboxes Lekto fetches from (System › Eingangskanäle › Mail): how a
  * mailbox's state reads, its interval and folders in words, and the form of its dialog as the
  * API takes it.
  */

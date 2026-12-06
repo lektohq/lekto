@@ -48,7 +48,7 @@
 	import Eyebrow from '#lib/components/page/Eyebrow.svelte';
 	import IconButton, { ICON_BUTTON_ROOM } from '#lib/components/IconButton.svelte';
 
-	// A contact's identifiers, one line each under their kind (Tobi, 20.10.2026): the value, a
+	// A contact's identifiers, one line each under their kind: the value, a
 	// mark if learned or rejected, the topic it points to. A line opens with its arrow, one at a
 	// time (`opened`): one entered by hand shows kind, value and topic, changed at once (saved
 	// with the editor); a learned one can be taken over (then it is entered by hand) or
@@ -57,8 +57,8 @@
 	// opens empty. `errors` (by row key) show in their open line. `kinds`: those offered (a
 	// person's in the profile); `users`: a customer, contract or personnel number may name the user
 	// it belongs to, one of these (the contact dialog). `contacts`: the lines are a user's identifiers
-	// at these contacts (the profile, issue #82): grouped by contact, one closed line each, which a
-	// search opens where it finds something, and shown by source (Tobi, 02.11.2026); each offers
+	// at these contacts (the profile): grouped by contact, one closed line each, which a
+	// search opens where it finds something, and shown by source; each offers
 	// the topics its contact enables, and a learned one is taken over or declined as not theirs.
 	let {
 		rows = $bindable(),

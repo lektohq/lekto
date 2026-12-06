@@ -26,7 +26,7 @@
 	// their duration and colour, the steps that ran beside the longest one as thin stripes below
 	// it, the steps an earlier run did muted. Wide, the phases' names stand below their part of
 	// the bar; narrow, in one line. A label stands inside a segment only where it fits whole.
-	// The colours are the lane chips' (Tobi, 23.10.2026). Each segment is a button for its step:
+	// The colours are the lane chips'. Each segment is a button for its step:
 	// pointed at or focused, here or at its card (`highlighted`), it stays lit while the others
 	// step back, a ring in its colour around it, a bracket below it spanning it, and the reading
 	// line under the bar tells what it did; nothing grows or covers a neighbour. A click opens

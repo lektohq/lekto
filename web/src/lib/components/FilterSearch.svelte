@@ -33,15 +33,14 @@
 		type MarkedPart
 	} from '#lib/picking.ts';
 
-	// One search over every value the filters know (web/DESIGN.md, "Filter bar"; Tobi,
-	// 01.12.2026): years, contact groups, contacts, type groups, types, topics, tags, spaces and
-	// fields. While words stand, the matches stand under the field by kind, each in its form
-	// (a group, topic or tag its `TagChip`, a contact with its `ContactAvatar` and group, a type
-	// with its `TypeAvatar`), the matched letters marked in the colour of their text, so that they
-	// show on every chip; counts from the facets of the choice. A combobox: the arrows move
-	// through the matches, Enter takes the marked one (the first at first), Escape clears the
-	// words; a match taken toggles its value. The key F brings the focus here, as `/` does to the
-	// search of the documents (not while one types).
+	// One search over every value the filters know (web/DESIGN.md, "Filter bar"): years, contact
+	// groups, contacts, type groups, types, topics, tags, spaces and fields. While words stand, the
+	// matches stand under the field by kind, each in its form (a group, topic or tag its `TagChip`,
+	// a contact with its `ContactAvatar` and group, a type with its `TypeAvatar`), the matched
+	// letters marked in the colour of their text, so that they show on every chip; counts from the
+	// facets of the choice. A combobox: the arrows move through the matches, Enter takes the marked
+	// one (the first at first), Escape clears the words; a match taken toggles its value. The key F
+	// brings the focus here, as `/` does to the search of the documents (not while one types).
 	let {
 		filters,
 		values,

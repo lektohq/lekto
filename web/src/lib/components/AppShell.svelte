@@ -51,8 +51,8 @@
 
 	let { children }: { children: Snippet } = $props();
 
-	// The menu in two groups with a line between them (Tobi, 26.10.2026): the work, then
-	// administering and running Lekto, the system at the outer right (27.10.2026).
+	// The menu in two groups with a line between them: the work, then
+	// administering and running Lekto, the system at the outer right.
 	const sections = $derived(visibleSections(session.isAdmin));
 	const workSections = $derived(sections.filter((section) => section.group === 'work'));
 	const setupSections = $derived(sections.filter((section) => section.group === 'setup'));
@@ -234,7 +234,7 @@
 					<SearchIcon aria-hidden="true" />
 				</IconButton>
 				<!-- On a phone the header holds only the magnifier and the menu: language, theme and
-				     the account are in the sheet (Tobi, 26.10.2026). Wider, language and theme are in
+				     the account are in the sheet. Wider, language and theme are in
 				     the account's menu (web/DESIGN.md, "Navigation"). -->
 				{#if !phone.current}
 					<DropdownMenu.Root>
@@ -305,7 +305,7 @@
 								<LogOut aria-hidden="true" />
 								{m.sign_out()}
 							</DropdownMenu.Item>
-							<!-- The version that runs, small at the end (Tobi, 02.11.2026). -->
+							<!-- The version that runs, small at the end. -->
 							{#if session.version}
 								<DropdownMenu.Separator />
 								<DropdownMenu.Label class="font-normal">
@@ -317,7 +317,7 @@
 				{/if}
 
 				<!-- The menu below xl, at the outer right where the thumb is; the sheet opens from
-				     the right. On a phone it holds the account too (Tobi, 26.10.2026, variant A). -->
+				     the right. On a phone it holds the account too. -->
 				<Sheet.Root bind:open={menuOpen}>
 					<Sheet.Trigger>
 						{#snippet child({ props })}
@@ -333,7 +333,7 @@
 						{/snippet}
 					</Sheet.Trigger>
 					<!-- `data-[side=right]:` to beat the sheet's own width of three quarters, which
-					     left the theme's buttons no room on a phone (Tobi, 27.10.2026). -->
+					     left the theme's buttons no room on a phone. -->
 					<Sheet.Content
 						side="right"
 						class="gap-2 overflow-y-auto p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] data-[side=right]:w-80 data-[side=right]:pr-[max(1rem,env(safe-area-inset-right))]"

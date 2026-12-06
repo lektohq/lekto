@@ -6,7 +6,7 @@
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 
 	// "In the inbox" at a document of the archive that stands open there: a link to the document
-	// as opened from the inbox (Tobi, 20.10.2026: to the document, not to the inbox), with its
+	// as opened from the inbox (to the document, not to the inbox), with its
 	// neighbours there and the next one to decide. On a phone only its icon shows. As a `badge`
 	// (in a card's head) only its icon, in the accent's tone, the words as tooltip. Its area
 	// reaches about 44 pixels for a finger.

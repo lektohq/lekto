@@ -35,7 +35,7 @@ function pageOf(number: number): Promise<HTMLElement> {
 
 describe('DocumentText', () => {
 	it('reads the text again only when its node has read it again', async () => {
-		// Issue #75: of a run's events only the text's node changes the text.
+		// Of a run's events only the text's node changes the text.
 		const send = streamEvents();
 		const completed = (node: string) =>
 			send('document.node_completed', { document_id: 'doc-1', node, run: 1, outcome: 'ok' });

@@ -1,5 +1,5 @@
 /**
- * Deleting a user who leaves spaces behind (Tobi, 22.10.2026): the API names the spaces that
+ * Deleting a user who leaves spaces behind: the API names the spaces that
  * stop it (`GET /users/{id}/removal`); the admin decides for each in the dialog, all in one
  * request: an empty space goes along, documents move into another space, or another user
  * edits the space from then on.

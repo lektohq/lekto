@@ -11,7 +11,7 @@
 	import { formatNumber } from '#lib/i18n.ts';
 
 	// The user's lenses as links: all documents first, then each lens, each with how many
-	// documents it shows (`counts`, Tobi 28.10.2026); `onadd` offers a new one from the filters.
+	// documents it shows (`counts`); `onadd` offers a new one from the filters.
 	// Above the filters beside the list a navigation without a card (`list`; web/DESIGN.md,
 	// "Lenses"), on a phone a row of chips (`chips`).
 	let {

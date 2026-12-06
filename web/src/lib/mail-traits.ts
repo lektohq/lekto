@@ -1,5 +1,5 @@
 /**
- * What a mail is marked with (Tobi, 05.11.2026; `lekto.core.domain.mail_traits`): its
+ * What a mail is marked with (`lekto.core.domain.mail_traits`): its
  * importance, its keywords on the server and its flag in Apple Mail's colours. Mail rules,
  * document rules and a document's origin say them in the same words.
  */

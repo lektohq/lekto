@@ -7,7 +7,7 @@
 	import { rememberedPageSize, type PagedTable } from '#lib/page-size.ts';
 	import { pageCount } from '#lib/pagination.ts';
 
-	// One page of a master data list at a time (Tobi, 12.11.2026): `items` are all the search and
+	// One page of a master data list at a time: `items` are all the search and
 	// the filter leave, in their order; `children` draws the page of them, `Pagination` below
 	// chooses another (in the link, `?page=`) and the size (remembered for `table`). A new search
 	// starts on the first page; a page beyond the last (fewer items after a change) is the last.

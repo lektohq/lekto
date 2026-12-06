@@ -1,7 +1,7 @@
 /**
  * Creating a tag where tags are picked, for admins: a picker's search that finds no tag of its
  * kind named so offers "„…“ anlegen …", the tag dialog over the current one with the kind set
- * and the name filled in (Tobi, 20.10.2026: no making at once by the name alone). The tag it
+ * and the name filled in (no making at once by the name alone). The tag it
  * makes is picked; the lists and lookups showing master data load again.
  */
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';

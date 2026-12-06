@@ -11,10 +11,10 @@
 	import { systemTab, systemTabs, type SystemTab } from '#lib/system.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 
-	// The page "System" (Tobi, 24.10.2026): what Lekto does by itself, for every user; acting
+	// The page "System": what Lekto does by itself, for every user; acting
 	// on it (training, trying jobs again, the maintenance) is for admins, and so is the tab of the
-	// intake channels (Tobi, 04.11.2026). The jobs come first, the maintenance is their dialog
-	// (Tobi, 12.11.2026). The tab stands in the URL.
+	// intake channels. The jobs come first, the maintenance is their dialog. The tab stands in
+	// the URL.
 	const tab = $derived(systemTab(page.url.searchParams, session.isAdmin));
 	const LABELS: Record<SystemTab, () => string> = {
 		jobs: m.system_tab_jobs,

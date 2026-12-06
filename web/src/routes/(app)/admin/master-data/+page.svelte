@@ -30,10 +30,10 @@
 	} from '#lib/master-pages.ts';
 
 	// Five tabs: contacts, document types, every kind of tag, fields, and the identifiers no
-	// person has confirmed (Tobi, 27.10.2026). The tab stands in the URL (an unknown one is the
+	// person has confirmed. The tab stands in the URL (an unknown one is the
 	// first); the API refuses everyone but admins. Each tab has its own search (in the state of the page);
 	// all but the identifiers add with the button level with the title (on a phone an icon
-	// button). The contacts and the types sort beside the search (Tobi, 12.11.2026): by name or
+	// button). The contacts and the types sort beside the search: by name or
 	// by most documents, in the URL and remembered per list.
 	const tab = $derived(masterTabOf(page.url.searchParams));
 	const sorted = $derived<SortedList | null>(

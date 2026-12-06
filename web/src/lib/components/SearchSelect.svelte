@@ -28,7 +28,7 @@
 	// a search over label and hint, "none" first while nothing is typed. With `create` (admins)
 	// a search that names nothing offers "„…“ anlegen …": the choice gives way to `create`'s
 	// dialog, and the one it makes is chosen. A popover on wider screens; on a phone a sheet from
-	// the bottom named `title`, with rows a finger hits (`PickerShell`; Tobi, 28.10.2026).
+	// the bottom named `title`, with rows a finger hits (`PickerShell`).
 	let {
 		value = $bindable(''),
 		options,

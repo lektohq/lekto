@@ -50,7 +50,7 @@
 	type Files = components['schemas']['DocumentFilesOut'];
 	type Reading = components['schemas']['ReadingOut'];
 
-	// The processing of a document (mock D, Tobi 23.10.2026): how the run went at a glance (one
+	// The processing of a document: how the run went at a glance (one
 	// sentence, the band, the counts, what changed), its steps in four phases as the cards of the
 	// log before, each opening what it did (when, with which model, the tokens and the prompt,
 	// why, what it said), and which signal named what. The runs stand in their box as before.

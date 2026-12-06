@@ -21,17 +21,16 @@
 
 	// The period of the document date (web/DESIGN.md, "Filter bar"): the quick picks in one row,
 	// then a bar for every year from the oldest with documents to this one, as high as the
-	// documents it holds, so that the whole archive stands in view however many years it spans
-	// (Tobi, 01.12.2026); the years before the last gap of five years or more without documents,
-	// and those beyond the last twenty, stand in one bar "Früher" before the others, no higher than
-	// the highest year (Tobi, 04.12.2026). A tap on a bar chooses its
-	// year (on "Früher" its years), a tap on another one then the years from the one to the
-	// other; a chosen year (or the year of a chosen month) shows its months as bars to choose
-	// from; a second tap lets a choice go. On a phone, where a bar is narrower than a finger, two
-	// handles under the bars choose the years instead. `showCounts`: not while searching, the
-	// counts know no words; the bars then stand alike. A quick pick moves with the day, a year
-	// means its year: "Letztes Jahr" and the bar of that year are two choices, though the same
-	// days today.
+	// documents it holds, so that the whole archive stands in view however many years it spans; the
+	// years before the last gap of five years or more without documents, and those beyond the last
+	// twenty, stand in one bar "Früher" before the others, no higher than the highest year. A tap
+	// on a bar chooses its year (on "Früher" its years), a tap on another one then the years from
+	// the one to the other; a chosen year (or the year of a chosen month) shows its months as bars
+	// to choose from; a second tap lets a choice go. On a phone, where a bar is narrower than a
+	// finger, two handles under the bars choose the years instead. `showCounts`: not while
+	// searching, the counts know no words; the bars then stand alike. A quick pick moves with the
+	// day, a year means its year: "Letztes Jahr" and the bar of that year are two choices, though
+	// the same days today.
 	let {
 		years,
 		archive = [],
@@ -43,7 +42,7 @@
 		/** The years of the choice, each with its documents and months. */
 		years: readonly Year[];
 		/** The years of the whole archive with documents: the axis spans them whatever else is
-		 * chosen, so that its bars stay where they stand (Tobi, 01.12.2026). */
+		 * chosen, so that its bars stay where they stand. */
 		archive?: readonly number[];
 		undated: number;
 		period: Period;
@@ -78,12 +77,12 @@
 	const thisYear = new Date().getFullYear();
 	const counts = $derived(new Map(years.map((year) => [year.year, year.count])));
 	/** Years without documents between two years with documents from which the years before them
-	 * stand in one bar "Früher" (Tobi, 04.12.2026: one document of a far year made a thin bar of
+	 * stand in one bar "Früher" (one document of a far year made a thin bar of
 	 * every year since). */
 	const EARLIER_GAP = 5;
 	/** The most years that stand as bars of their own; older ones go to "Früher" too, gap or
 	 * none, so that a bar stays wide enough to hit: thirty years without a long gap made bars of
-	 * 7 px in the sidebar (Tobi, 04.12.2026). */
+	 * 7 px in the sidebar. */
 	const MOST_YEARS = 20;
 	// The bar "Früher": the years of the archive before the last such gap or before the last
 	// `MOST_YEARS`, whichever reaches further, from the oldest to the year before the axis, with
@@ -119,8 +118,7 @@
 	/** The place of a year: its own on the axis, "Früher" for one before it. */
 	const placeOf = (year: number) => (earlier && year <= earlier.to ? earlier.to : year);
 	// The scale of the bars: the most documents of a year on the axis. "Früher" sets none and
-	// stands no higher than that, so that the years it gathers never flatten the axis (Tobi,
-	// 04.12.2026).
+	// stands no higher than that, so that the years it gathers never flatten the axis.
 	const most = $derived(
 		Math.max(
 			1,

@@ -1,6 +1,6 @@
 /**
  * The light pill behind the chosen entry of a bar (`TabBar`, `Segmented`), which moves over to
- * the entry chosen next instead of appearing there (Tobi, 20.10.2026). An attachment of the bar:
+ * the entry chosen next instead of appearing there. An attachment of the bar:
  * it lays the bar's `[data-pill]` under its entry with `aria-current="page"` or
  * `aria-pressed="true"`, and again when another one is chosen or the chosen one changes its size
  * (counts, fonts, bold text). The first placing is not animated: the bar sets `data-moving` on

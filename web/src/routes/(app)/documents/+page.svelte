@@ -131,7 +131,7 @@
 	// searched (by relevance), with the same filters; sorted as chosen, as a grid or a list, by
 	// month under headings while sorted by a date. The
 	// URL holds the words, the filters and the sort; grid or list and the last sort are
-	// remembered, and so are the filters (Tobi, 26.10.2026): they apply when the page is opened
+	// remembered, and so are the filters: they apply when the page is opened
 	// without any, see `onMount`. No lanes here: a document that stands open in the inbox says
 	// so, with a link. Documents are uploaded in the inbox.
 	type Document = components['schemas']['ListedDocument'];
@@ -155,7 +155,7 @@
 	// The search field follows the URL (back button, links) until the user types.
 	let text = $derived(query);
 	let layout = $state<Layout>(rememberedLayout());
-	// A link may ask for a layout (`layout=stream`: the stream of a contact, #145).
+	// A link may ask for a layout (`layout=stream`: the stream of a contact).
 	const asked = $derived(LAYOUTS.find((value) => value === params.get('layout')) ?? null);
 	// "Back" from a document returns to the list as it is now (`returnTo`).
 	$effect(() => returnTo.rememberDocuments(page.url, query, searchNote.ratio(query) === 0));
@@ -365,9 +365,9 @@
 	// document, so the hits beyond are "similar ones by meaning", not a count of hits.
 	let worded = $state<{ total: number; meaning: boolean } | null>(null);
 
-	// One page of documents at a time, 50 to a page or as chosen and remembered (25, 50, 100;
-	// Tobi, 28.10.2026); the page stands in the link (`?page=`). The list counts its documents as the filters do; a search
-	// estimates its hits.
+	// One page of documents at a time, 50 to a page or as chosen and remembered (25, 50, 100);
+	// the page stands in the link (`?page=`). The list counts its documents as the filters do; a
+	// search estimates its hits.
 	const list = new Pager<Item>(async (offset, limit) => {
 		const base = apiQuery(filters, scope.allUsers);
 		if (searching) {
@@ -442,7 +442,7 @@
 	);
 
 	// Documents chosen for an action on many (web/DESIGN.md, "Choosing many"), in the selection
-	// mode the button beside the sort turns on (as Home Assistant has it, Tobi 28.10.2026): by id
+	// mode the button beside the sort turns on (as Home Assistant has it): by id
 	// across the pages, or every hit of the search and filters (`allHits`). What the list shows
 	// changing lets go of them; the mode stays until the person ends it.
 	let selecting = $state(false);
@@ -1135,7 +1135,7 @@ is its own. -->
 				<!-- Title and close stay at the top, reset and show at the bottom; between them the
 				filters scroll. -->
 				<!-- Always 85 % high: the search of the filters changes what stands in it with every
-				letter, and the sheet keeps its height meanwhile (Tobi, 01.12.2026). -->
+				letter, and the sheet keeps its height meanwhile. -->
 				<PhoneSheet bind:open={filtersOpen} title={m.filters_title()}>
 					{#snippet close()}
 						<IconButton label={m.close()} onclick={() => (filtersOpen = false)}>

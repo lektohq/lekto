@@ -394,7 +394,7 @@
 	<!-- The sheet itself takes the focus: ← → work at once, and no tooltip shows unasked. Above
 	     every dialog (z-60, web/DESIGN.md "Beam"), whichever was mounted last; the page behind
 	     stays sharp. No shadow: Safari paints it solid black beside the sheet once the pages are
-	     drawn anew at another zoom (Tobi, 05.11.2026); its border and the backdrop set it off. -->
+	     drawn anew at another zoom; its border and the backdrop set it off. -->
 	<Sheet.Content
 		bind:ref={sheet}
 		data-beam
@@ -410,7 +410,7 @@
 		}}
 		onCloseAutoFocus={(event) => {
 			// Back to what opened it, where it stands: a card half below the sticky head of a list
-			// would otherwise pull the page by that much (Tobi, 11.11.2026).
+			// would otherwise pull the page by that much.
 			event.preventDefault();
 			if (opener?.isConnected) opener.focus({ preventScroll: true });
 			opener = null;

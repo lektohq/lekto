@@ -970,7 +970,7 @@ describe('DocumentForm', () => {
 	});
 
 	it('lets a person classify a red document Lekto recognised nothing in, with no retry', async () => {
-		// Repeating the judge with the same signals fails again (Tobi, 01.12.2026).
+		// Repeating the judge with the same signals fails again.
 		const nothing = {
 			document: {},
 			open: [

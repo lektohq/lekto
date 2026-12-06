@@ -14,11 +14,11 @@
 	import { describeError } from '#lib/errors.ts';
 	import { type OpenCounts, openCounts } from '#lib/open-identifiers.ts';
 
-	// The overview, the start page under the logo (Tobi, 27.10.2026): what waits for someone, each
+	// The overview, the start page under the logo: what waits for someone, each
 	// with the way there. The inbox, the suggested identifiers (admins: they keep the master
-	// data; #215), the jobs, and below what is expected (the page "Erwartet" went into it). The
+	// data), the jobs, and below what is expected. The
 	// way to the documents stands in the head; the tiles two to a row below `lg`, also on a
-	// phone, and an odd last one takes the whole row (Tobi, 12.11.2026).
+	// phone, and an odd last one takes the whole row.
 	let counts = $state<OpenCounts | null>(null);
 	let problem = $state<string | null>(null);
 

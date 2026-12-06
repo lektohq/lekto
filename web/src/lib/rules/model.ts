@@ -56,7 +56,7 @@ export interface ConditionNode {
 	caseSensitive: boolean;
 	/** A condition on what a step brought: `<step>.<key>…`; null for other fields. */
 	path: string | null;
-	/** A condition on the document's facts (#145): their kind, and their role (null: any);
+	/** A condition on the document's facts: their kind, and their role (null: any);
 	 * null for other fields. */
 	factKind: string | null;
 	factRole: string | null;
@@ -140,8 +140,8 @@ export const CONDITION_FIELDS: readonly ConditionField[] = [
 	'mail_flag'
 ];
 export const STEP_CONDITION_FIELDS: readonly ConditionField[] = ['step', ...CONDITION_FIELDS];
-/** The parts of the mail a document came with, chosen after the subject "Mail" (Tobi,
- * 05.11.2026: as "Feld" is followed by the field), in the mail rules' order. */
+/** The parts of the mail a document came with, chosen after the subject "Mail" (as "Feld" is
+ * followed by the field), in the mail rules' order. */
 export const MAIL_PARTS: readonly ConditionField[] = CONDITION_FIELDS.filter(isMailField);
 /** The subject choice says "Mail" for all of them. */
 export const MAIL_SUBJECT = 'mail';

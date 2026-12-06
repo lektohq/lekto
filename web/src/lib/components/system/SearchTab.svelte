@@ -25,11 +25,11 @@
 	import { Separator } from '#lib/components/ui/separator/index.ts';
 	import Loading from '#lib/components/Loading.svelte';
 
-	// The tab "Search index" of the page "System" (Tobi, 24.10.2026): how much of the documents
+	// The tab "Search index" of the page "System": how much of the documents
 	// the index holds, with vectors, what is still to do and how long an indexing takes; admins
 	// check it against the database ("Check thoroughly": it only counts). Without embeddings it
-	// shows nothing of the meaning (Tobi, 24.10.2026). It asks again every ten seconds while
-	// the page is in view. Admins rebuild the index (Tobi, 26.10.2026), after a question: the
+	// shows nothing of the meaning. It asks again every ten seconds while
+	// the page is in view. Admins rebuild the index, after a question: the
 	// search works by words only meanwhile.
 	type Status = components['schemas']['SearchStatusOut'];
 	type Check = components['schemas']['IndexCheckOut'];

@@ -15,7 +15,7 @@
 	import { cn } from '#lib/utils.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 
-	// The head of the processing view (Tobi, 23.10.2026): how the run went at a glance. One
+	// The head of the processing view: how the run went at a glance. One
 	// sentence where and why it stands, what helps next, the band of the run, how many steps
 	// ended how, and what changed since the run before.
 	let {

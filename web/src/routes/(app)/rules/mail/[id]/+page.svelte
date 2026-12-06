@@ -20,7 +20,7 @@
 	import { reasonText } from '#lib/reasons.ts';
 	import { RuleLoader } from '#lib/rules/page.svelte.ts';
 
-	// A mail rule's page, as a document rule's (Tobi, 05.11.2026): its name, the switch,
+	// A mail rule's page, as a document rule's: its name, the switch,
 	// "Bearbeiten", "Probelauf" and delete in the head; its mailbox and priority below; the rule
 	// to read.
 	const id = $derived(page.params.id ?? '');

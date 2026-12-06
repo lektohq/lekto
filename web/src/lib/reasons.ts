@@ -1,5 +1,5 @@
 /**
- * Reasons the API gives with a code (issue #83: a check's, a rule note's), in the user's
+ * Reasons the API gives with a code (a check's, a rule note's), in the user's
  * language. Every code has its message `reason_<code>`; a code without one fails `pnpm check`,
  * a message whose placeholders the API does not give fails a test (`x-reasons` of the OpenAPI
  * document). A code this UI does not know yet (a newer API) shows the API's English text.

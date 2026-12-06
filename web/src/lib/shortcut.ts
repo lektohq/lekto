@@ -1,5 +1,5 @@
 /**
- * The shortcut for iPhone, iPad and Mac (web/DESIGN.md, "App"; Tobi, 06.11.2026): "An Lekto
+ * The shortcut for iPhone, iPad and Mac (web/DESIGN.md, "App"): "An Lekto
  * senden" sends the files shared with it to `POST /documents` with a token of the scope `upload`:
  * PDFs, images and files; a photo in HEIC (the iPhone's) it turns into a JPEG first.
  * On adding it, the Shortcuts app asks for the token first, then for Lekto's address. Its link

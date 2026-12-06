@@ -6,7 +6,7 @@ import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 import FieldValueInput from './FieldValueInput.svelte';
 import PeriodInput from './PeriodInput.svelte';
 
-// What is typed is read through, counted (issue #69).
+// What is typed is read through, counted.
 vi.mock('#lib/periods.ts', async (original) => {
 	const actual = await original<typeof import('#lib/periods.ts')>();
 	return { ...actual, readPeriod: vi.fn(actual.readPeriod) };
@@ -149,7 +149,7 @@ describe('PeriodInput', () => {
 	});
 
 	it('drops what was typed when the value comes again from outside, also the same period', async () => {
-		// Issue #68: the form is reset or loaded again after an unreadable text was typed.
+		// The form is reset or loaded again after an unreadable text was typed.
 		const onunreadable = vi.fn();
 		const september = { start: '2026-09-01', end: '2026-09-30' };
 		const { rerender } = render(PeriodInput, { value: september, label: NAME, onunreadable });

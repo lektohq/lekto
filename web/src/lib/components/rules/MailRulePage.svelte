@@ -25,7 +25,7 @@
 	import { saveErrorsAt } from '#lib/rules/errors.ts';
 	import { RuleForm } from '#lib/rules/form.svelte.ts';
 
-	// The editor of a mail rule (Tobi, 04./05.11.2026; mock E), as the document rules': a new
+	// The editor of a mail rule, as the document rules': a new
 	// one (`id` null; the mailbox from `?mailbox=`, its type of the mail text proposed) or a
 	// stored one. It is saved switched off, in one request, and the dry run follows: the person
 	// sees what it would do before switching it on (as `rules/save.ts` does). Checking and

@@ -42,7 +42,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { move } from '#lib/rules/tree.ts';
 
-	// The editor of a mail rule (Tobi, 04.11.2026; mock E), in the frame of the document rule's:
+	// The editor of a mail rule, in the frame of the document rule's:
 	// name and priority, the mailbox it belongs to, the conditions on the mail in the tree every
 	// rule has (`ConditionGroup`: groups of all or any, turned around or not), and
 	// the actions: what it takes and for whom always, a space and the type of the mail's text
@@ -290,7 +290,7 @@
 			</RuleRow>
 		{/if}
 
-		<!-- What becomes of the mail on the server, step by step (Tobi, 05.11.2026): a move or
+		<!-- What becomes of the mail on the server, step by step: a move or
 		the trash ends the list, so it stays last and does not move. -->
 		{#each form.steps as step, index (step.key)}
 			{@const ends = ENDING.includes(step.action)}

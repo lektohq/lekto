@@ -12,7 +12,7 @@
 	// What narrows the list, each as a chip that lets it go, and a reset; nothing while nothing
 	// is chosen. Each chip as in the rows of the filter bar (`ChosenFilterChip`). `readonly`: the chips
 	// only (what a lens keeps). The words of a search have no chip: they stand in the search
-	// field, whose X ends the search (Tobi, 11.11.2026). Without `values` only the chip of a
+	// field, whose X ends the search. Without `values` only the chip of a
 	// selection: the filter bar beside the list shows the values itself (web/DESIGN.md, "Filter bar").
 	let {
 		filters,

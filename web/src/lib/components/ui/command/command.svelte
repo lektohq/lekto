@@ -12,7 +12,7 @@
 	export type CommandRootApi = CommandPrimitive.Root;
 
 	// No scroll to the first item as the list mounts: in a popover the list is not placed yet
-	// and stands at the top of the page, so the page jumped there (a phone, Tobi 20.10.2026).
+	// and stands at the top of the page, so the page jumped there (a phone).
 	// The first item is at the top of the list anyway; arrows and typing still scroll.
 
 	let {

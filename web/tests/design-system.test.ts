@@ -228,7 +228,7 @@ const POPOVERS = new Set([
 ]);
 
 /** The shadows DESIGN.md names besides them: the chosen option's pill of `Segmented`, the paper
- * of the viewer's pages, "Nach oben" floating over the content (Tobi, 09.11.2026). */
+ * of the viewer's pages, "Nach oben" floating over the content. */
 const SHADOWS = new Set([
 	'/src/lib/components/Segmented.svelte',
 	'/src/lib/components/PageViewer.svelte',
@@ -520,7 +520,7 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('shows no tooltip of the browser: no native title anywhere', () => {
-		// DESIGN.md, "Help and tooltips" (Tobi, 04.12.2026): the app's tooltip (`ui/tooltip`,
+		// DESIGN.md, "Help and tooltips": the app's tooltip (`ui/tooltip`,
 		// `Tip`, `CutText`, `TipGroup`) keeps one box at a time and the look of the app; the
 		// browser's does neither, and information is never available only through hover.
 		expect(offenders((source) => nativeTitles(source)[0] ?? null)).toEqual([]);
@@ -639,7 +639,7 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('shows a tile of the overview as its number and badges, two to a row on the phone', () => {
-		// DESIGN.md, "Overview tiles": no line of detail under them (Tobi, 12.11.2026).
+		// DESIGN.md, "Overview tiles": no line of detail under them.
 		expect(
 			offenders((source, path) =>
 				/\/components\/overview\/\w+Tile\.svelte$/.test(path) ? line(source, /text-meta/) : null
@@ -702,7 +702,7 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('shows the jobs first on the page "System", the maintenance as their dialog for admins', () => {
-		// DESIGN.md, "System page" (Tobi, 12.11.2026).
+		// DESIGN.md, "System page".
 		expect(scripts['/src/lib/system.ts']).toContain(
 			"SYSTEM_TABS = ['jobs', 'automation', 'classifier', 'search', 'intake']"
 		);

@@ -73,7 +73,7 @@ export interface BeamPart {
 // The parts the Beam shows. The history entry names them by their key only: their images (an
 // added file's among them) never go into it, and after a reload they are gone, as the edit is.
 // The key counts up: `crypto.randomUUID` exists in a secure context only, not on an instance
-// reached as http://10.0.0.5 (Tobi, 11.11.2026).
+// reached as http://10.0.0.5.
 let shownParts: { key: string; parts: readonly BeamPart[] } | null = null;
 let shownCount = 0;
 

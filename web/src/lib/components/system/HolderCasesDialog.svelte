@@ -23,7 +23,7 @@
 	import { latest } from '#lib/latest.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
-	// The decisions behind one number of the holders' evaluation (mock "Ort 7", Tobi 30.10.2026):
+	// The decisions behind one number of the holders' evaluation:
 	// each identifier with its contact, the person's decision (red where the measure was wrong)
 	// and in how many confirmed documents of the contact it stands. Its value, the eye before it,
 	// shows those documents in the Beam, the identifier marked; the Beam lies over the dialog.

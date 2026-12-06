@@ -23,11 +23,11 @@
 	import { statusOf, type Mailbox, type StatusTone } from '#lib/mailboxes.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
-	// The tab "Eingangskanäle" of the page "System" (Tobi, 04.11.2026), for admins: the ways
+	// The tab "Eingangskanäle" of the page "System", for admins: the ways
 	// documents come in besides the web UI and the API. So far mail: the mailboxes Lekto fetches
 	// from, one row each (name and the state of its fetches, server, folders, interval, the last
 	// fetch and why it failed), the switch that pauses it and the pencil that opens its dialog.
-	// Its name opens its page (Tobi, 06.11.2026): what became of each mail it fetched. The end
+	// Its name opens its page: what became of each mail it fetched. The end
 	// of a fetch shows in the row at once (`mailbox.fetched`).
 	let mailboxes = $state<Mailbox[] | null>(null);
 	let problem = $state<string | null>(null);
@@ -52,7 +52,7 @@
 
 	onMount(load);
 
-	// The end of a fetch shows in its row at once (Tobi, 06.11.2026), and after a break of the
+	// The end of a fetch shows in its row at once, and after a break of the
 	// stream the list loads anew.
 	onMount(() => events.on('mailbox.fetched', () => void load()));
 	$effect(() => {

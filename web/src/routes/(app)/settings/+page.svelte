@@ -39,7 +39,7 @@
 	import Loading from '#lib/components/Loading.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 
-	// The settings (Tobi, 02.11.2026): the account, then tabs for the profile, the sign-in, the
+	// The settings: the account, then tabs for the profile, the sign-in, the
 	// API tokens and, last, the identifiers at contacts; the tab stands in the URL.
 	type Me = components['schemas']['Me'];
 	type Oidc = components['schemas']['OidcInfo'];

@@ -151,7 +151,7 @@
 	const typed = $derived((fields ?? []).filter((field) => field.document_type_ids !== null));
 	const everywhere = $derived((fields ?? []).filter((field) => field.document_type_ids === null));
 	// A contact and a document type are long: their identifiers or fields stand in a tab of
-	// their own (Tobi, 20.10.2026); a tag's editor is short and has none.
+	// their own; a tag's editor is short and has none.
 	let tab = $state('general');
 	// The identifier line that is open, and what the API said about one (it quotes the value it
 	// refuses): saving then opens its tab and its line.
