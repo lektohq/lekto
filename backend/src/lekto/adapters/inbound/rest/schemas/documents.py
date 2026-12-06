@@ -637,7 +637,9 @@ class ModelCallOut(BaseModel):
     system: str = Field(description="The system message, the same for every call.")
     user: str = Field(
         description="The one message of a call that sent one: a page the VLM read, the context "
-        "a webhook got for a model call, a call before `propose-6`; else empty."
+        "a webhook got for a model call (without the task and the links; its "
+        "`document.page_images` is how many page images were offered), a call before "
+        "`propose-6`; else empty."
     )
     document: str = Field(description="The document's text in its markers; else empty.")
     task: str = Field(description="What the call wanted, after the document; else empty.")
@@ -650,7 +652,8 @@ class ModelCallOut(BaseModel):
     )
     images: list[SentImageOut] = Field(
         description="The page images that went in the document's message after its text "
-        "(`LEKTO_LLM_PAGE_IMAGES`); empty without."
+        "(`LEKTO_LLM_PAGE_IMAGES`); empty without, and for a webhook, which fetches them "
+        "itself (see `user`)."
     )
     answer: str = Field(description="The model's text as it came.")
     read: AnswerPartOut | None = Field(

@@ -8640,7 +8640,7 @@ export interface components {
 			system: string;
 			/**
 			 * User
-			 * @description The one message of a call that sent one: a page the VLM read, the context a webhook got for a model call, a call before `propose-6`; else empty.
+			 * @description The one message of a call that sent one: a page the VLM read, the context a webhook got for a model call (without the task and the links; its `document.page_images` is how many page images were offered), a call before `propose-6`; else empty.
 			 */
 			user: string;
 			/**
@@ -8666,7 +8666,7 @@ export interface components {
 			request: '' | 'facts';
 			/**
 			 * Images
-			 * @description The page images that went in the document's message after its text (`LEKTO_LLM_PAGE_IMAGES`); empty without.
+			 * @description The page images that went in the document's message after its text (`LEKTO_LLM_PAGE_IMAGES`); empty without, and for a webhook, which fetches them itself (see `user`).
 			 */
 			images: components['schemas']['SentImageOut'][];
 			/**
