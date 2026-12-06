@@ -1,4 +1,6 @@
 // The settings: the account and its tabs; what the page loads first.
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -45,7 +47,6 @@ describe('the settings', () => {
 	});
 
 	it('shows the page once trying again succeeded (WF-02)', async () => {
-		// The problem of the first attempt stayed on the page, though the second one loaded all.
 		let down = true;
 		vi.stubGlobal(
 			'fetch',
@@ -107,8 +108,7 @@ describe('the settings', () => {
 		goTo('/ui/settings?tab=profile');
 		render(Page);
 		const heading = await screen.findByRole('heading', { name: m.profile_title() });
-		// The hint's button beside the heading: inside, a screen reader reads its name as part of
-		// the heading ("Profil Hinweis zu Profil").
+		// The hint's button stands beside the heading, not inside.
 		expect(heading.querySelector('button')).toBeNull();
 		expect(
 			screen.getByRole('button', { name: m.hint_about({ name: m.profile_title() }) })

@@ -1,4 +1,6 @@
 // The error page of the app: a start that failed.
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { render, screen } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetRetries, RETRY_FIRST_MS } from '#lib/backoff.ts';
@@ -60,8 +62,7 @@ describe('the error page', () => {
 	});
 
 	it('carries the marker the layout e2e finds it by, whatever its title (WR-12)', () => {
-		// tests/e2e/layout.spec.ts counts a page that fell to this one by the marker, not by
-		// titles copied from en.json that would no longer match once a text changes.
+		// tests/e2e/layout.spec.ts counts a page that fell to this one by the marker.
 		for (const [status, title] of [
 			[500, m.error_title()],
 			[404, m.error_not_found()]

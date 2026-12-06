@@ -1,4 +1,6 @@
 // The page of a webhook: its deliveries as a table with pages, by outcome and event.
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -127,7 +129,7 @@ describe('the page of a webhook', () => {
 		render(Page);
 		expect(await screen.findByRole('alert')).toBeTruthy();
 		expect(screen.getAllByRole('alert')).toHaveLength(1);
-		// In the page's own words, and no "Try again": it would change nothing (WF-04).
+		// In the page's own words, and no "Try again".
 		expect(screen.getByText(m.webhook_not_found())).toBeTruthy();
 		expect(screen.queryByRole('button', { name: m.retry() })).toBeNull();
 		expect(screen.queryByText(m.webhook_log())).toBeNull();
@@ -135,7 +137,6 @@ describe('the page of a webhook', () => {
 	});
 
 	it('loads the deliveries too when trying again brought the webhook (WF-02)', async () => {
-		// The retry read only the webhook: its log stood at "loading" and asked for nothing.
 		const all = routes();
 		let down = true;
 		const api = fakeApi({}, (request, url) =>

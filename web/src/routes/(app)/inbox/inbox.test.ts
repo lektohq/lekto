@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { goto } from '$app/navigation';
@@ -94,7 +95,6 @@ function tabs() {
 
 describe('the inbox comes back to the place it was left at (WF-03)', () => {
 	it('loads as many documents as it showed, then goes to the place', async () => {
-		// The back button landed at the top, and what "Mehr laden" had brought was gone.
 		const pages: Record<string, { items: Items; next_cursor: string | null }> = {
 			'': { items: [inboxItem('new', { id: 'd1', title: 'Eins' })], next_cursor: 'c1' },
 			c1: { items: [inboxItem('new', { id: 'd2', title: 'Zwei' })], next_cursor: 'c2' },
@@ -539,7 +539,7 @@ describe('uploading in the inbox', () => {
 			await user.click(screen.getByRole('button', { name: m.upload_title() }));
 			const dialog = await screen.findByRole('dialog');
 			expect(within(dialog).queryByRole('combobox')).toBeNull();
-			// The field itself is hidden: its button stands for it (WZ-K01).
+			// The field itself is hidden: its button stands for it.
 			const field = dialog.querySelector<HTMLInputElement>('input[type="file"]')!;
 			expect(within(dialog).queryAllByLabelText(m.upload_choose())).toEqual([]);
 			await user.upload(field, [pdf('a.pdf')]);
