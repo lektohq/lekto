@@ -42,6 +42,30 @@ describe('TagChip that is removed (WB-09)', () => {
 		render(TagChip, { ...props, interactive: true });
 		expect(remove()).not.toContain('max-sm:after:-left-2.5');
 	});
+
+	it('keeps its ✕ off the edge of a small pill, as Chip does', () => {
+		const props = { tag, topic: true, size: 'sm' as const, removeLabel: 'Steuer entfernen' };
+		const text = render(TagChip, { ...props, onremove: () => {} });
+		// 16 px in the 24 px pill, 3 px clear of its edge all round (DESIGN.md, "Chips").
+		const button = screen.getByRole('button', { name: 'Steuer entfernen' });
+		expect(button.parentElement?.className.split(' ')).toEqual(
+			expect.arrayContaining(['h-6', 'pl-2', 'pr-0.75'])
+		);
+		const classes = button.className.split(' ');
+		expect(classes).toEqual(
+			expect.arrayContaining([
+				'size-4',
+				'after:-inset-y-3.5',
+				'after:-right-3.5',
+				'max-sm:after:-left-3.5'
+			])
+		);
+		expect(classes).not.toContain('size-6');
+		expect(button.querySelector('svg')?.getAttribute('class')?.split(' ')).toContain('size-3');
+		text.unmount();
+		render(TagChip, { ...props, onremove: () => {}, onpick: () => {}, pickLabel: 'Ändern' });
+		expect(remove().split(' ')).not.toContain('max-sm:after:-left-3.5');
+	});
 });
 
 describe('TagChip as text', () => {

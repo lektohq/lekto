@@ -1,21 +1,5 @@
-<script lang="ts" module>
-	/** The ✕ of a removable chip: round inside the pill, its tap reaching beyond its edges on the
-	 * right and above and below, never over a name that is a target itself (a tag's name that
-	 * opens its path or a choice). */
-	export const CHIP_REMOVE =
-		'relative grid size-6 shrink-0 place-items-center rounded-full opacity-70 hover:bg-background hover:opacity-100 after:absolute after:-inset-y-2.5 after:-right-2.5 after:left-0';
-	/** On a phone it also reaches over the end of a name that is only text: 44 px wide, a
-	 * finger's (web/DESIGN.md, "Touch targets"). */
-	export const CHIP_REMOVE_BESIDE_TEXT = `${CHIP_REMOVE} max-sm:after:-left-2.5`;
-	/** In a small chip (24 px) the circle is 16 px, 3 px clear of the pill's edge all round, so
-	 * that it never lies on the edge; its tap reaches as far as the larger one's, 44 px on a
-	 * phone (web/DESIGN.md, "Chips"). */
-	const CHIP_REMOVE_SMALL =
-		'relative grid size-4 shrink-0 place-items-center rounded-full opacity-70 hover:bg-background hover:opacity-100 after:absolute after:-inset-y-3.5 after:-right-3.5 after:left-0 max-sm:after:-left-3.5';
-</script>
-
 <script lang="ts">
-	import X from '@lucide/svelte/icons/x';
+	import ChipRemove from '#lib/components/ChipRemove.svelte';
 	import type { Snippet } from 'svelte';
 	import { steadyText } from '#lib/steady-text.ts';
 	import { cn } from '#lib/utils.ts';
@@ -109,14 +93,7 @@
 		{@render icon?.()}
 		<span class="min-w-0 truncate">{@render children()}</span>
 		{#if onremove}
-			<button
-				type="button"
-				class={size === 'sm' ? CHIP_REMOVE_SMALL : CHIP_REMOVE_BESIDE_TEXT}
-				aria-label={removeLabel}
-				onclick={onremove}
-			>
-				<X class={size === 'sm' ? 'size-3' : 'size-3.5'} aria-hidden="true" />
-			</button>
+			<ChipRemove {size} label={removeLabel} onclick={onremove} />
 		{/if}
 	</span>
 {/if}

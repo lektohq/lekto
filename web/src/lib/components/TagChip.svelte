@@ -40,7 +40,6 @@
 </script>
 
 <script lang="ts">
-	import X from '@lucide/svelte/icons/x';
 	import { mergeProps } from 'bits-ui';
 	import LucideIcon from '#lib/components/LucideIcon.svelte';
 	import Tip from '#lib/components/Tip.svelte';
@@ -49,7 +48,7 @@
 	import type { Tag } from '#lib/masterdata.svelte.ts';
 	import { pathLabel } from '#lib/tags.ts';
 	import type { Snippet } from 'svelte';
-	import { CHIP_REMOVE, CHIP_REMOVE_BESIDE_TEXT } from '#lib/components/Chip.svelte';
+	import ChipRemove from '#lib/components/ChipRemove.svelte';
 	import { steadyText } from '#lib/steady-text.ts';
 	import { TONE_FILL } from '#lib/tones.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -166,8 +165,8 @@
 								TONE_FILL[change === 'added' ? 'green' : 'red']
 							)
 						: chipLook(closed ? 'closed' : topic ? 'topic' : group ? 'group' : 'tag', tag.color),
-					size === 'sm' ? 'h-6 px-2 text-xs' : 'h-8 pl-3 text-sm',
-					size === 'md' && (onremove ? 'pr-1' : 'pr-3')
+					size === 'sm' ? 'h-6 pl-2 text-xs' : 'h-8 pl-3 text-sm',
+					onremove ? (size === 'sm' ? 'pr-0.75' : 'pr-1') : size === 'sm' ? 'pr-2' : 'pr-3'
 				)}
 				{style}
 				data-color={tag.color ?? undefined}
@@ -212,14 +211,12 @@
 					</span>
 				{/if}
 				{#if onremove}
-					<button
-						type="button"
-						class={onpick || (interactive && nested) ? CHIP_REMOVE : CHIP_REMOVE_BESIDE_TEXT}
-						aria-label={removeLabel}
+					<ChipRemove
+						{size}
+						overName={!onpick && !(interactive && nested)}
+						label={removeLabel}
 						onclick={onremove}
-					>
-						<X class="size-3.5" aria-hidden="true" />
-					</button>
+					/>
 				{/if}
 			</span>
 		{/snippet}

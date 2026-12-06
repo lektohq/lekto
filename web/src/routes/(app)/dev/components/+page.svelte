@@ -37,6 +37,7 @@
 	import TypeAvatar from '#lib/components/TypeAvatar.svelte';
 	import Pagination from '#lib/components/Pagination.svelte';
 	import Chip from '#lib/components/Chip.svelte';
+	import ChipRemove from '#lib/components/ChipRemove.svelte';
 	import ChipInput from '#lib/components/ChipInput.svelte';
 	import ColorPicker from '#lib/components/ColorPicker.svelte';
 	import DetailList from '#lib/components/DetailList.svelte';
@@ -417,6 +418,11 @@
 					{#snippet icon()}<Tag class="size-3.5" aria-hidden="true" />{/snippet}
 					{m.dev_sample_chip()}
 				</Chip>
+				<ChipRemove
+					{size}
+					label={m.dev_sample_remove()}
+					onclick={() => toast(m.dev_sample_remove())}
+				/>
 				<Chip {size} href="#dev-chips" current>{m.dev_sample_chip()}</Chip>
 				<Chip {size} href="#dev-chips">{m.dev_sample_chip()}</Chip>
 			</div>
@@ -429,6 +435,13 @@
 			<TagChip tag={TAGS[0]} />
 			<TagChip tag={TAGS[1]} size="sm" />
 			<TagChip tag={TAGS[2]} onremove={() => {}} removeLabel={m.dev_sample_remove()} />
+			<TagChip
+				tag={TAGS[2]}
+				size="sm"
+				topic
+				onremove={() => {}}
+				removeLabel={m.dev_sample_remove()}
+			/>
 			<TagChip tag={TAGS[0]} change="added" />
 			<TagChip tag={TAGS[1]} change="removed" />
 		</div>
