@@ -1,6 +1,9 @@
 """What a kind of identifier is (`IdentifierType`), what a reader takes for one (`Candidate`),
 and what the kinds share: separators between the characters of a number, a value after its
-label."""
+label.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-identifiers.md`.
+"""
 
 import re
 from collections.abc import Iterator
@@ -14,7 +17,7 @@ from lekto.core.domain.vocabulary import DATE_MONTH_WORDS
 
 MAX_IDENTIFIER_VALUE = 200
 """Characters an identifier's value has at most, as written: at contacts and persons, as a
-fact, a reference, an open identifier, in REST and MCP alike (RA-03)."""
+fact, a reference, an open identifier, in REST and MCP alike."""
 
 
 # `.knowledge/architecture/fact-roles.md`
@@ -80,8 +83,8 @@ WRITTEN_SEPARATORS = r"[\s./\u00ad-]*"
 spaces, a line break and its indent of an OCR text) and soft hyphens, or none."""
 
 _MONTHS = rf"(?:{'|'.join(sorted(map(re.escape, DATE_MONTH_WORDS), key=len, reverse=True))})\.?"
-"""A month's name or its abbreviation as a whole word (`März`, `Nov.`): `SEPA`, `Main` or `Mark`
-before a number made a date of it, and a number no number (DA-01)."""
+"""A month's name or its abbreviation as a whole word (`März`, `Nov.`); `SEPA`, `Main` or `Mark`
+are none."""
 _DATE = re.compile(
     rf"(?P<day>\d{{1,2}})[./-](?P<month>\d{{1,2}})[./-](?:\d{{4}}|\d{{2}})"
     rf"|\d{{4}}-(?P<iso_month>\d{{2}})-(?P<iso_day>\d{{2}})"
@@ -91,7 +94,7 @@ _DATE = re.compile(
 
 def is_date(raw: str) -> bool:
     """Whether `raw` is a date and nothing else (`14.03.2019`, `2019-03-14`, `Nov 2023`): never
-    a number, whatever its label (a reader takes a date beside "Personalnummer" for one)."""
+    a number, whatever its label."""
     found = _DATE.fullmatch(raw.strip().lower())
     if found is None:
         return False
@@ -127,7 +130,7 @@ filler and its word ("Die Vertragsnummer bei Muster lautet 123/456789-X-01")."""
 # 789`, `123 456`), not the words after it (`DE123456789 Steuernummer`, `4711 Tel.1: 0621`).
 VALUE = rf"(?![a-zäöüß]){_BEFORE}({_WORDS})"
 """A value after its label, the label a whole word as in `labelled`: "Kundennummern 2024" or
-"Customer notes 2024" read no customer number (DA-02)."""
+"Customer notes 2024" read no customer number."""
 
 
 class IdentifierType:
@@ -141,8 +144,7 @@ class IdentifierType:
     kind: ClassVar[IdentifierKind]
     for_contacts: ClassVar[bool] = False  # a contact's value may stand as it (seen by all)
     for_persons: ClassVar[bool] = False
-    # A contact carries it as an identifier, entered or learned; only the kinds that
-    # tell more than the contact the language model and the classifier recognise anyway.
+    # A contact carries it as an identifier, entered or learned.
     at_contacts: ClassVar[bool] = False
     learned: ClassVar[bool] = False  # training learns it at a contact (an `at_contacts` kind)
     names_user: ClassVar[bool] = False

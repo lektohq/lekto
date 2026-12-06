@@ -1,8 +1,8 @@
 """Finding identifiers: readers take values for identifiers (`Candidate`: the patterns of each
 kind in a text, a GiroCode's IBAN), Lekto checks each against its kind and weighs them together
 (`identifiers_from`). A number that may name a user (`NAMING_KINDS`) that is one of a person's
-numbers, stands in one or overlaps it is theirs only (a pension fund writes
-"Versicherungsnummer" before the social security number, `12 010145 M 122`)."""
+numbers, stands in one or overlaps it is theirs only ("Versicherungsnummer" before the social
+security number, `12 010145 M 122`)."""
 
 import re
 from collections.abc import Iterable, Iterator
@@ -134,8 +134,7 @@ def identifiers_from(candidates: Iterable[Candidate]) -> set[Key]:
 def of_person(key: Key, personal: Iterable[Key]) -> bool:
     """Whether an identifier is one of a person's values `personal`: the same, or one that may
     name a user (`NAMING_KINDS`) with the value of one of them (of any kind: the IBAN as an "account
-    number"), or one that stands in a tax ID, social security or health insurance number (a
-    pension fund's "Versicherungsnummer" is the start of the social security number)."""
+    number"), or one that stands in a tax ID, social security or health insurance number."""
     kind, value = key
     for theirs in personal:
         if theirs == key:
