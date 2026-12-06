@@ -1,5 +1,7 @@
 # Lekto in the devcontainer: development and the development instance
 
+Why it is built so: `.knowledge/architecture/lekto-reasons-devcontainer.md`.
+
 The devcontainer (`devcontainer.json`, `compose.yml`) is where Lekto is developed and tested, and
 where the **development instance** runs: a Lekto with real documents, started from VS Code tasks,
 sharing Postgres, Garage and Meilisearch with the tests but with its own database, bucket and
@@ -54,8 +56,7 @@ Keep `LEKTO_SECRET_KEY` (TOTP and webhook secrets are encrypted with it) and the
 in your password manager, not only in `dev.local.env`.
 
 Never call the file `dev.env`: older commits, every tag up to v0.4 among them, track a
-`.devcontainer/dev.env`, and checking one of them out overwrites an ignored file of that
-name without asking.
+`.devcontainer/dev.env`.
 
 ## Start, stop, update
 
@@ -128,18 +129,15 @@ instance:
    - `uv run lekto-migration prepare` creates the users, contacts, types, tags, fields and
      spaces the plan needs. Set up rules in Lekto now if they should act on the documents as
      they come.
-   - `uv run lekto-migration run` takes the documents over (with OCR and Docling on the CPU and
-     no language model it took about 12 s per document, 1500 documents in about 4.5 hours;
-     reading the text as it is set takes milliseconds of that now) and aligns what was
-     migrated before. Ctrl-C stops cleanly; running it again continues. The state is in
+   - `uv run lekto-migration run` takes the documents over and aligns what was migrated
+     before. Ctrl-C stops cleanly; running it again continues. The state is in
      `migration/migration-state.sqlite`.
 
 Run the migration with the embedding variables commented out in `dev.local.env` (restart API and
 worker after changing it): the pipeline then does not call Ollama for every document. Afterwards
 switch them on again, restart, and run **Lekto: Rebuild search index** once to get the vectors.
-The rebuild runs in one go and cannot be split: measured in M13 over the reverse proxy it took
-about 10 s per document (1525 documents: over four hours), not the 0.7 s of the M6 measurement
-on the NUC itself, so check the model's machine first or plan the time. Switching embeddings
+The rebuild runs in one go and cannot be split; over a reverse proxy it takes about 10 s per
+document: check the model's machine first or plan the time. Switching embeddings
 **off** again while the index exists makes every indexing job fail (`vector_embedding_error`:
 the index keeps its `userProvided` embedder); delete the index in Meilisearch then (`curl -X
 DELETE -H "Authorization: Bearer $LEKTO_MEILISEARCH_API_KEY" $LEKTO_MEILISEARCH_URL/indexes/lekto-dev-documents`),
@@ -148,8 +146,7 @@ the worker recreates it at its next reconcile.
 ## Backup and restore
 
 What to back up: the database `lekto_dev` and the bucket `lekto-dev`. Not Meilisearch (the
-index is derived; `reindex` rebuilds it). Database first, then the objects (originals never
-change; an object that arrived after the database copy is only an unused file). Keep
+index is derived; `reindex` rebuilds it). Database first, then the objects. Keep
 `LEKTO_SECRET_KEY` in your password manager.
 
 The backup uses the Postgres container and an `rclone` image. Run the commands **on the host**,
@@ -239,8 +236,7 @@ links: on Windows, run the container from WSL.
 Each uv project gets an environment of its own: the container's `uv` (`.devcontainer/uv`, the real
 binary in `/usr/local/lib/uv`) picks it by the project, the backend's `/home/vscode/.venv`, that
 of every other uv project below `/workspaces` in `/home/vscode/.venvs/<its path, - for />`
-(`lekto-migration`, `pylekto`, `lekto-homeassistant`); without it, `uv run` in another project
-installed that project's packages into the backend's environment.
+(`lekto-migration`, `pylekto`, `lekto-homeassistant`).
 `post-create.sh` sets them all up when the container is created; the siblings use their own
 Python (`.python-version`), which uv fetches.
 

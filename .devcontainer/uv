@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 # uv in the devcontainer, with a virtual environment of its own for each uv project below
-# /workspaces: the container sets UV_PROJECT_ENVIRONMENT to the backend's (/home/vscode/.venv,
-# outside the bind-mounted workspace, see the Dockerfile), and a `uv run` in another project would
-# install its packages into the backend's. The project is the nearest folder with a
+# /workspaces; the container sets UV_PROJECT_ENVIRONMENT to the backend's (/home/vscode/.venv,
+# outside the bind-mounted workspace, see the Dockerfile). The project is the nearest folder with a
 # pyproject.toml from the one `--directory` and `--project` name (else the working directory) up
 # to /workspaces/<name>; its environment is /home/vscode/.venvs/<path below /workspaces, with
 # "-" for "/"> (lekto-migration, pylekto, lekto-homeassistant), the backend's stays where it is.
 # Only uv's own arguments count: `uv run` hands everything from the program it runs on (its first
 # word that is no option, or `--`) to that program. A UV_PROJECT_ENVIRONMENT set to anything else
 # is kept. VIRTUAL_ENV, which an activated environment sets (VS Code's Python extension activates
-# the backend's in its terminals), follows, else uv warns that it does not match the project's
-# environment. The real binary is /usr/local/lib/uv/uv.
+# the backend's in its terminals), follows. The real binary is /usr/local/lib/uv/uv.
+#
+# Why it is built so: `.knowledge/architecture/lekto-reasons-devcontainer.md`.
 set -euo pipefail
 
 real=/usr/local/lib/uv/uv
