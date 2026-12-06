@@ -5,11 +5,11 @@
 - **Bearer tokens only**: the same personal API tokens as for the REST API (`read` may read, the
   tool that changes needs `read_write`). Cookies and sessions do not count. Without a valid
   token the answer is a 401 problem with `WWW-Authenticate: Bearer`. The SDK's own OAuth
-  support is not used: Lekto announces no authorisation server it does not have.
-- **DNS rebinding protection** of the SDK is off: it would only let `localhost` names in. A
-  request needs the token in a header, which a page in a browser cannot send to another origin
-  without the server's consent, and which it does not know.
+  support is not used.
+- **DNS rebinding protection** of the SDK is off.
 - The size of a request is limited by the API's middleware, as for every endpoint.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-inbound.md`.
 """
 
 import contextlib
@@ -89,8 +89,7 @@ class McpEndpoint:
 
     @property
     def routes(self) -> list[Route]:
-        """The path as given and with a trailing slash (a redirect would not be followed by
-        every client that POSTs)."""
+        """The path as given and with a trailing slash."""
         forward = _Forward(self._app, self._path)
         return [Route(self._path, forward), Route(self._path + "/", forward)]
 

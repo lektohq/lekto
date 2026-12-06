@@ -1,4 +1,5 @@
-"""The tools of the domain `documents`: find, read and change documents."""
+"""The tools of the domain `documents`: find, read and change documents
+(`.knowledge/architecture/lekto-reasons-inbound.md`)."""
 
 import asyncio
 import tempfile
@@ -47,8 +48,8 @@ from lekto.core.services.documents import DocumentFacts, DocumentFile
 from lekto.core.services.inbox import OpenNode
 
 SEARCH_HITS = 10
-"""Hits one search returns unless the client asks for more: fewer than a page of the web UI,
-so that the answer leaves room in a model's context."""
+"""Hits one search returns unless the client asks for more: fewer than a page of the web
+UI."""
 SEARCH_MAX_LIMIT = 25
 
 type Include = Literal["facts", "relations", "review", "reading"]
@@ -211,7 +212,7 @@ class RetryOut(BaseModel):
 
 
 # The values of a change, once for `ChangesIn` and the parameters of `documents_update` (the
-# tool's schema): plain aliases, so that the schema names no definitions of its own.
+# tool's schema): plain aliases, the schema names no definitions of its own.
 TitleIn = Annotated[str, Field(min_length=1, max_length=MAX_TITLE, default_factory=lambda: UNSET)]
 NameIn = Annotated[str | None, Field(default_factory=lambda: UNSET)]
 TagsIn = Annotated[list[str], Field(default_factory=lambda: UNSET, max_length=MAX_TAGS)]
@@ -222,8 +223,7 @@ CreatedIn = Annotated[AwareDatetime, Field(default_factory=lambda: UNSET)]
 
 class ChangesIn(BaseModel):
     """A change of a document as `documents_update` takes it (and `inbox_confirm` in
-    `changes`): what is left out is `UNSET` (pydantic neither checks a `default_factory`'s
-    value nor shows it in the schema), unlike what is given as null."""
+    `changes`): what is left out is `UNSET`, unlike what is given as null."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -541,7 +541,7 @@ def _fields(given: dict[str, Any] | Unset, names: Names) -> dict[FieldId, object
 def facts_out(report: DocumentFacts, names: Names) -> list[FactOut]:
     """The facts the document shows as the web UI shows them to the caller: the identifiers of
     contacts (a person's only to who may see them), then its own numbers and those it refers
-    to, each with its role and a person's decision (RA-10)."""
+    to, each with its role and a person's decision."""
     found = [
         FactOut(
             kind=item.found.kind.value,

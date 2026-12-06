@@ -1,8 +1,7 @@
 """What a tool returns: its result as compact JSON, the text a client hands the model.
 
-Every character costs the client tokens, so the text leaves out what says nothing: no
-indentation, and no key whose value is null or empty, at any depth (an absent key means "none",
-the instructions say so: no tags, no hits, no further page).
+The text has no indentation and no key whose value is null or empty, at any depth (an absent
+key means "none", the instructions say so: no tags, no hits, no further page).
 """
 
 import json

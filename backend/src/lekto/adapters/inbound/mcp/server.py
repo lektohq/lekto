@@ -1,9 +1,8 @@
 """The MCP server: tools to find, read and correct documents
 (`.knowledge/decisions/2026-11-01-mcp.md`).
 
-Every tool calls the same services as the REST API with the caller's id, so rights and rules
-are the same. What all tools share stands once in the instructions, not in every description:
-the definitions are loaded into every conversation.
+Every tool calls the same services as the REST API with the caller's id: rights and rules are
+the same. What all tools share stands once in the instructions, not in every description.
 
 Errors: what the core says (`DomainError`) reaches the client as the tool's error text. For a
 document the caller may not read it is the same text as for one that does not exist. Anything

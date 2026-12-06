@@ -1,6 +1,6 @@
 """The tools of the domain `inbox`: what waits for the caller, confirming it, marking it seen
-(`.knowledge/decisions/2026-11-01-mcp.md`, PR 5). Where a document belongs is the person's to decide
-in the web UI: an assistant does not move documents (decision 3)."""
+(`.knowledge/decisions/2026-11-01-mcp.md`). The tools do not move documents: where one belongs is
+decided in the web UI (decision 3)."""
 
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
