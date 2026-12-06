@@ -4,15 +4,11 @@
 # Groups for the documents of a household, selected from OpenThesaurus
 # (https://www.openthesaurus.de, LGPL 2.1 or later, or CC BY-SA 4.0) and extended with the words
 # it lacks ("Einmalzahlung", "13 Gehalt", "SF-Klasse"). Only words that mean the same in
-# documents: OpenThesaurus also puts "Schätzung" beside "Rechnung" and "Einsatz" beside
-# "Kaution". Nor words that letters carry elsewhere: "Kundendienst" in a footer, "Entgelt" as a
-# bank's fee, "Rente" in the "Rentenversicherung" of every pay slip.
+# documents, and none that letters carry in another sense.
 #
-# Meilisearch takes a synonym as a whole word, but splits German compounds in the documents and
-# in most queries: a word it splits finds nothing through the list ("Überweisung", "Rechnung",
-# "Arbeitsunfähigkeitsbescheinigung"), nor does a phrase with a point (an ordinal is written
-# without; the adapter takes the point out of a query). A test asks every word of every group
-# against a real Meilisearch; leave out what does not work there.
+# An ordinal is written without its point. A test asks every word of every group against a real
+# Meilisearch; leave out what does not work there (a word Meilisearch splits finds nothing
+# through the list).
 
 # Work
 Gehaltsabrechnung, Lohnabrechnung, Entgeltabrechnung, Verdienstabrechnung, Gehaltszettel, Lohnzettel, Lohnstreifen, Entgeltnachweis, Verdienstnachweis, Gehaltsnachweis
