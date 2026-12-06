@@ -1073,14 +1073,17 @@ filters' sheet.
   the kind, under it how many documents the choice leaves ("Dokumente in dieser Auswahl: 123",
   none while searching by words). Groups as `FacetChips`; contacts and types as rows
   (`FilterValues`): box, avatar (`ContactAvatar`, `TypeAvatar`), name with its groups below,
-  count, and behind the row a bar (`bg-secondary`) as long as its share; most first, in two
-  columns from `sm`; those without documents in the choice folded at the end (`FoldedGroup`).
+  count, and behind the row a bar (`bg-secondary`) as long as its share; those chosen first, then
+  the rest, each most first, in two columns from `sm`; those without documents in the choice
+  folded at the end (`FoldedGroup`).
   Topics and tags as `FacetChips`; the rest: spaces, field (`Select`), facts (`FactFilter`).
   The chips stand most first as the counts were when the dialog opened, and keep their places
   while it is open: a choice changes the counts, never the order.
-  The rows follow the counts and need no such hold, for a choice in their dialog never moves
-  them: a contact or type counts without the choice of its kind, and a group chosen narrows the
-  rows to its members, whose counts it leaves as they were.
+  The rows stand as the choice was when the dialog opened, those chosen then first, and keep
+  their places while it is open: one chosen there stays where it stands (among the folded too),
+  one let go as well; the next opening puts it in its part. Their counts stay meanwhile: a
+  contact or type counts without the choice of its kind, and a group chosen narrows the rows to
+  its members, whose counts it leaves as they were.
   A date or period field chosen there takes under it the period its value lies in ("Wert von
   Bezugszeitraum im Zeitraum", a `PeriodInput`: from, to or both, or as written, `2026-Q3`);
   its chip then names the field and the period ("Bezugszeitraum: September 2026").
