@@ -2,10 +2,12 @@
 
 A document received with metadata (channel `migration`, see `PipelineService.receive`) keeps
 what the source system knew: these nodes apply it instead of asking the language model. Every
-other document goes to the node they wrap. The applied values are not model output, so rules
-trust them (they have no field checks in the log, see `rules.running.provenance`). What the
-source system lacks of contact, document type and date, and the document has neither, makes
-the judge uncertain, as Lekto's own judge is without them: a person decides it in the inbox.
+other document goes to the node they wrap. Rules trust the applied values: they have no field
+checks in the log (`rules.running.provenance`). What the source system lacks of contact,
+document type and date, and the document has neither, makes the judge uncertain: a person
+decides it in the inbox.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-inbox.md`.
 """
 
 from lekto.core.domain.classification import (
@@ -125,8 +127,7 @@ class ImportedFieldsNode(_ImportedStep):
 
 
 def _lacking(imported: ImportedMetadata, document: Document) -> list[str]:
-    """The fields of `MISSING` neither the source system nor the document has: what the source
-    system lacks, a person may have set since (reprocessing applies the metadata again)."""
+    """The fields of `MISSING` neither the source system nor the document has."""
     held = {
         CONTACT: (imported.contact_id, document.contact_id),
         DOCUMENT_TYPE: (imported.document_type_id, document.document_type_id),

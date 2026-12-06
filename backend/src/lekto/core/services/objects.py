@@ -1,4 +1,7 @@
-"""Object keys of originals and derivatives in the object store."""
+"""Object keys of originals and derivatives in the object store.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-documents.md`.
+"""
 
 import asyncio
 import json
@@ -30,9 +33,7 @@ async def remove_unnamed(
     uow: UnitOfWorkFactory, store: ObjectStore, originals: Iterable[Sha256]
 ) -> list[Sha256]:
     """Remove each of `originals` that no document and no version names, under the lock of its
-    key, which an upload of the same file takes too; the ones kept. After an error a caller
-    cannot tell whether its commit went through (a request cancelled while the database
-    answered it): the files it stored go only if nothing names them."""
+    key, which an upload of the same file takes too; the ones kept."""
     kept: list[Sha256] = []
     for sha256 in originals:
         key = original_key(sha256)
@@ -86,8 +87,8 @@ def reading_key(document: DocumentId) -> str:
 
 async def load_text(store: ObjectStore, document: DocumentId) -> str:
     """The document's text. NotFoundError if it has none (it is not parsed yet). A byte that is
-    no UTF-8 reads as a replacement character (SA-12): every reader of the text takes it so,
-    none fails on it."""
+    no UTF-8 reads as a replacement character: every reader of the text takes it so, none fails
+    on it."""
     data = await store.get(text_key(document))
     return data.decode("utf-8", errors="replace")
 
@@ -96,8 +97,7 @@ async def load_layout(
     store: ObjectStore, document: DocumentId
 ) -> Mapping[int, tuple[LaidWord, ...]]:
     """The words of the document's parsed text by page; none without it, for one of another
-    kind (`layout_words`), or where it cannot be read (the words only add to what is shown or
-    recorded, so a store that fails leaves them out instead of failing the caller)."""
+    kind (`layout_words`), or where it cannot be read (a store that fails too)."""
     key = structure_key(document)
     try:
         data = await store.get(key)

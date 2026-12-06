@@ -1,3 +1,8 @@
+"""Reading and changing documents (`DocumentService`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-documents.md`.
+"""
+
 import asyncio
 import copy
 import hashlib
@@ -247,7 +252,7 @@ class DocumentFacts:
     @property
     def identifiers(self) -> tuple[IdentifierFact, ...]:
         """The identifiers found (`facts.identifiers`), each with the fact kept for it: what REST
-        and MCP show alike (RA-10)."""
+        and MCP show alike."""
         return tuple(
             IdentifierFact.of(item, self.stored.get(item.key)) for item in self.facts.identifiers
         )
@@ -268,8 +273,7 @@ class IdentifierFact:
 
     @classmethod
     def of(cls, found: FoundIdentifier, kept: DocumentFact | None) -> IdentifierFact:
-        """The text's patterns and a code as the facts are found now (a row taken over by
-        revision 0047 does not know whether a code held it), other sources as kept."""
+        """The text's patterns and a code as the facts are found now, other sources as kept."""
         origins = {
             *([FactOrigin.PATTERN] if found.in_text else []),
             *([FactOrigin.CODE] if found.in_code else []),
@@ -356,8 +360,7 @@ async def _check_sortable(uow: UnitOfWork, order: DocumentOrder) -> None:
 async def _origins(
     uow: UnitOfWork, user: User, versions: Iterable[DocumentVersion]
 ) -> dict[DocumentId, str]:
-    """The documents `versions` were split off by their title now, those `user` may read: the
-    title a split version keeps is the one of then, a stack's often its file name."""
+    """The documents `versions` were split off by their title now, those `user` may read."""
     found: dict[DocumentId, str] = {}
     for version in versions:
         named = version.detail.get("document")
@@ -375,7 +378,7 @@ async def _position(
 ) -> DocumentPosition | None:
     """Where a page ended: by the last document's id, and its value of the sort key. That
     document is looked up within the caller's reach (`everyone`: all documents): one they may
-    not read counts as gone, so that a cursor tells nothing about others' documents."""
+    not read counts as gone."""
     if after is None:
         return None
     if order.key is SortKey.ARRIVAL:
@@ -558,7 +561,7 @@ class DocumentService:
             user = await load_actor(uow, actor)
             document, space = await readable_document(uow, user, id)
             # The contacts' identifiers as the caller sees them (`as_seen`): another's number,
-            # one learned in a space not theirs or rejected shows as unknown (XA-01).
+            # one learned in a space not theirs or rejected shows as unknown.
             spaces = await member_spaces(uow, user)
             contacts = [as_seen(item, user, spaces) for item in await uow.contacts.list_all()]
             definitions = await field_definitions(uow)
@@ -574,9 +577,9 @@ class DocumentService:
         pages = await load_layout(store, id)
 
         def found() -> tuple[Facts, tuple[DocumentNumber, ...], tuple[DocumentNumber, ...]]:
-            # All of them, also those rejected at a contact: a fact the list leaves out would
-            # show as one the sources do not find. One the language model read (or a person
-            # added) counts as the judge counts it: an identifier, to attach if no contact's.
+            # All of them, also those rejected at a contact. One the language model read (or a
+            # person added) counts as the judge counts it: an identifier, to attach if no
+            # contact's.
             facts = facts_in(
                 text,
                 contacts,
@@ -607,7 +610,7 @@ class DocumentService:
                 decided = tuple(item.on(places) for item in decided)
             return facts, numbers, decided
 
-        # Matching every contact's names against a long text takes a while: not in the loop.
+        # Matched in a thread, outside the event loop.
         facts, numbers, decided = await asyncio.to_thread(found)
         amounts = {
             field: value
@@ -727,9 +730,8 @@ class DocumentService:
         caller may learn it (`GET /identifiers/refs`): admins always, anyone else only a value
         they find elsewhere (`knows`). ValidationError otherwise, as for a reference that names
         nothing (and as `opened` raises for one): a reference from someone else's address tells
-        them nothing (WX-02). A person's kinds only admins (PermissionDeniedError, as
-        `check_referable`), before the reference is opened, so that the refusal does not tell
-        whether it names a value. One unit of work for all of it (BS-11)."""
+        them nothing. A person's kinds only admins (PermissionDeniedError, as
+        `check_referable`), before the reference is opened. One unit of work for all of it."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             check_fact_filter(user, DocumentFilter(facts=(FactCriterion(kind=kind),)))
@@ -775,7 +777,7 @@ class DocumentService:
             order=DocumentOrder(SortKey.DOCUMENT_DATE),
             limit=limit,
         )
-        async with self._uow() as uow:  # all at once, not one query a document (SB-K02)
+        async with self._uow() as uow:  # all at once, not one query a document
             kept = await uow.document_facts.of_documents([item.document.id for item in listed])
         places = []
         for item in listed:
@@ -979,9 +981,7 @@ class DocumentService:
         return FileInfo(version.media_type, version.original_filename)
 
     async def _stored(self, key: str) -> StoredFile:
-        """Size, SHA-256 and metadata of a stored file, read from a temporary copy: an
-        original may be as large as an upload, and the files of a document are a reader's to
-        look at (SB-09)."""
+        """Size, SHA-256 and metadata of a stored file, read from a temporary copy."""
         with tempfile.TemporaryDirectory(prefix="lekto-file-") as work:
             path = Path(work) / "file"
             await self._object_store.download(key, path)
@@ -1058,8 +1058,8 @@ class DocumentService:
             documents = uow.documents
             filter = inbox_filter(filter, actor.id, in_inbox, all_users=all_users)
 
-            # Counted by the database, never row by row (review 0.12.2, A-11): each either-or
-            # part without its own choice, so that it tells what one more would add.
+            # Counted by the database, never row by row: each either-or part without its own
+            # choice.
             async def grouped(criteria: DocumentFilter, by: FacetBy) -> dict[Any, int]:
                 return await documents.count_grouped(expand(criteria, tree), user, by)
 
@@ -1147,8 +1147,8 @@ class DocumentService:
             return allowed
 
     async def processing_log(self, actor: Actor, id: DocumentId) -> list[NodeRun]:
-        """Editors and admins: the log may hold technical details of failed runs. Similar
-        documents the caller may not read are left out (`_access.readable_log`)."""
+        """Editors and admins. Similar documents the caller may not read are left out
+        (`_access.readable_log`)."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             await controllable_document(uow, user, id, Action.READ_PROCESSING_LOG)

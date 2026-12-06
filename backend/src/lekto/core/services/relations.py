@@ -2,12 +2,14 @@
 which a person sees, sets, accepts and removes.
 
 Only who reads both documents sees a relation. Who edits the newer and reads the older sets one
-by hand, accepts a suggestion or removes one: a relation Lekto made is rejected then (so it is
-not suggested again), one a person set goes. The first decision about the relations of a document
+by hand, accepts a suggestion or removes one: a relation Lekto made is rejected then (it is not
+suggested again), one a person set goes. The first decision about the relations of a document
 (the newer one) is a verdict on them (`first_runs.RELATIONS`): added, accepted, or corrected.
 A relation that is set, changes or goes tells both of its documents (`relation_events`:
 `document.updated` with `relations`, to whoever may read both; the run over the stock sends
-none)."""
+none).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-relations.md`."""
 
 from collections.abc import Collection, Iterable
 from dataclasses import dataclass, replace
@@ -37,8 +39,7 @@ from lekto.core.services._access import (
 from lekto.core.services._first_runs import keep_verdict
 
 RELATIONS_LOCK = "relations"
-"""One change of relations at a time, Lekto's (`relating`) or a person's: two documents that
-find each other store one relation, and a person's decision is never overwritten."""
+"""One change of relations at a time, Lekto's (`relating`) or a person's."""
 
 
 class Direction(StrEnum):
@@ -216,8 +217,7 @@ def relation_events(relations: Iterable[Relation], now: datetime) -> list[Docume
 
 
 async def find_pair(uow: UnitOfWork, first: DocumentId, second: DocumentId) -> Relation | None:
-    """The relation between the two documents, stored in either order: it keeps the order of
-    when it was made, and a document date set or changed since may have turned it."""
+    """The relation between the two documents, stored in either order."""
     found = await uow.document_relations.find(first, second)
     return found or await uow.document_relations.find(second, first)
 
@@ -234,7 +234,7 @@ async def visible_relations(
         for relation in await uow.document_relations.of_document(document.id)
         if relation.state is not RelationState.REJECTED
     ]
-    # The other ends at once, not one query each: a contract may have a hundred invoices.
+    # The other ends at once, not one query each.
     ends = await uow.documents.find_many([item.other(document.id) for item in relations])
     for relation in relations:
         other = ends.get(relation.other(document.id))

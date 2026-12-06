@@ -1,3 +1,8 @@
+"""Contacts, document types, tags and field definitions: changing them (admins) and reading them.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-master-data.md`.
+"""
+
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
@@ -79,8 +84,7 @@ type NameCheck[E] = Callable[[UnitOfWork, E], Awaitable[None]]
 
 MANUAL = IdentifierSource.MANUAL
 TAG_TREE_LOCK = "tags"
-"""Held while a tag is made or changed, before the tree is read: two moves at once could
-otherwise each pass `TagTree.check_parent` and together make a cycle or a sixth level."""
+"""Held while a tag is made or changed, before the tree is read."""
 NORMALISE_JOB = "tags.normalise"
 """Payload: `tag_id` of a tag that got another parent, `after` (optional) the document the step
 starts after (`normalise_tagged`)."""
@@ -213,9 +217,8 @@ class MasterDataService:
         version: int | None = None,
     ) -> Contact:
         """`None` leaves a part as it is. `version`: the one the change rests on (as the caller
-        read the contact); if the contact changed since, nothing changes (ConcurrencyError),
-        lest the parts replace what someone else, or Lekto learning, did meanwhile
-        (`.knowledge/closed/contact-patch-version.md`). `aliases` replaces all of them;
+        read the contact); if the contact changed since, nothing changes (ConcurrencyError;
+        `.knowledge/closed/contact-patch-version.md`). `aliases` replaces all of them;
         `identifiers` replaces those entered by hand (a learned one given is then entered by
         hand) and `rejected_identifiers` the rejected ones (a learned one given no longer counts
         and is not learned again). A value entered here that another contact learned or
@@ -286,7 +289,6 @@ class MasterDataService:
             after=after,
             index_as=RefreshKind.CONTACT,
             indexed=lambda item: (item.name, item.group_ids),
-            # A document that gets a topic meanwhile is seen, or sees it gone.
             lock=None if topic_ids is None else contact_topics_lock(id),
         )
 
@@ -410,7 +412,6 @@ class MasterDataService:
             item.set_groups(await _groups(uow, group_ids, TagScope.DOCUMENT_TYPE))
 
         async def after(uow: UnitOfWork) -> None:
-            # The fields need the stored type; the pattern may name them.
             if fields:
                 await self._fit_fields(uow, item, fields)
             await self._check_title_pattern(uow, item)
@@ -527,8 +528,8 @@ class MasterDataService:
         leaves it as it is; a `parent_id` of None makes it a top-level tag, an `icon` or
         `color` of None removes it. `closed` closes a document tag (now; one closed already
         keeps when) or opens it again (`Tag.closed_at`). The scope never changes. A new name
-        or parent queues the refresh of the search index of the documents concerned (they
-        hold the tag's ancestors). A new parent of a document tag or a group queues
+        or parent queues the refresh of the search index of the documents concerned. A new
+        parent of a document tag or a group queues
         normalising what carries the tag and one now above it (`NORMALISE_JOB`,
         `normalise_tagged`)."""
         parents: list[TagId | None] = []
@@ -556,7 +557,6 @@ class MasterDataService:
                 tag.reopen()
 
         async def normalise(uow: UnitOfWork, tag: Tag) -> None:
-            # A topic needs no normalising: a document has one, a contact may enable both.
             moved = tag.parent_id != parents[0] and tag.parent_id is not None
             if moved and tag.scope is not TagScope.TOPIC:
                 await uow.jobs.enqueue(
@@ -737,8 +737,7 @@ class MasterDataService:
         to it besides the global ones, each required (True) or optional. A field taken off
         narrows its scope as `change_field` does: ConflictError while documents of the type
         have a value for it or the type's title pattern uses it; ValidationError for a field
-        of no other type (it would belong nowhere) or a global one (it belongs to every type).
-        One transaction; returns the fields that changed."""
+        of no other type or a global one. One transaction; returns the fields that changed."""
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.CHANGE_MASTER_DATA)
             document_type = await uow.document_types.get(id)
@@ -987,8 +986,7 @@ class MasterDataService:
         await self._delete(actor, _fields, id, used, ("field", lambda refs: refs.fields))
 
     async def _rules_using(self, uow: UnitOfWork, key: str) -> list[Rule]:
-        """The rules whose templates use the field `key`, but those of title patterns (they
-        follow their type)."""
+        """The rules whose templates use the field `key`, but those of title patterns."""
         return [
             rule
             for rule in await uow.rules.list_for(spaces=None, include_global=True)
@@ -1219,10 +1217,10 @@ async def normalise_tagged(
     uow: UnitOfWork, id: TagId, after: DocumentId | None, now: datetime, *, batch: int
 ) -> tuple[int, DocumentId | None]:
     """One step of `NORMALISE_JOB` after `id` got another parent, in `uow` (which holds
-    `TAG_TREE_LOCK`, so the tree is the one the step works with): what carries `id` or a tag
-    below it together with a tag now above it keeps only the one below (`TagTree.normalise`),
-    as if set anew. For a document tag the next `batch` documents (by id, after
-    `after`) that carry one of them, each changed one an update of its own (`document.updated`
+    `TAG_TREE_LOCK`): what carries `id` or a tag below it together with a tag now above it
+    keeps only the one below (`TagTree.normalise`), as if set anew. For a document tag the
+    next `batch` documents (by id, after `after`) that carry one of them, each changed one an
+    update of its own (`document.updated`
     refreshes its search entry); for a group the contacts or document types in it (their
     groups with ancestors, what the index holds, stay the same). Neither lane nor confirmation
     changes. Returns how many were changed, and the last document of a full batch: the next
@@ -1252,7 +1250,7 @@ async def normalise_tagged(
             changed += 1
         return changed, page[-1].id if len(page) == batch else None
     if not scope.is_group:
-        return 0, None  # a topic: a document carries one, a contact may enable both
+        return 0, None  # a topic
     members: Sequence[Contact | DocumentType] = (
         await uow.contacts.list_all()
         if scope is TagScope.CONTACT
@@ -1300,7 +1298,7 @@ async def _groups(uow: UnitOfWork, ids: Collection[TagId], scope: TagScope) -> f
 async def _topics(uow: UnitOfWork, ids: Collection[TagId]) -> frozenset[TagId]:
     """`ids` as the topics a contact enables: tags of scope `topic` (NotFoundError for one that
     does not exist, ValidationError for one of another scope). A topic and one below it are
-    both enabled: a document may carry either."""
+    both enabled."""
     if not ids:
         return frozenset()
     tree = await tag_tree(uow)
@@ -1310,7 +1308,7 @@ async def _topics(uow: UnitOfWork, ids: Collection[TagId]) -> frozenset[TagId]:
 
 
 async def _check_key_free(uow: UnitOfWork, definition: FieldDefinition) -> None:
-    """Templates name a field by its key: no two fields may share one."""
+    """No two fields share a key."""
     for other in await uow.fields.list_all():
         if other.id != definition.id and other.key == definition.key:
             raise ConflictError(
@@ -1333,7 +1331,7 @@ async def _title_rule(uow: UnitOfWork, document_type: DocumentTypeId) -> Rule | 
 
 async def _check_contact(uow: UnitOfWork, contact: Contact, *, names: bool = True) -> None:
     """`names`: whether its name or aliases changed, which the other contacts' are checked
-    against then (SB-07)."""
+    against then."""
     if names:
         await _check_contact_names(uow, contact)
     await _check_contact_identifiers(uow, contact)
@@ -1341,9 +1339,8 @@ async def _check_contact(uow: UnitOfWork, contact: Contact, *, names: bool = Tru
 
 async def _check_contact_identifiers(uow: UnitOfWork, contact: Contact) -> None:
     """No identifier of the contact is one another contact entered by hand, or a person's (a
-    user's profile). Another contact's learned or rejected one gives way, in `uow`: a person's
-    choice is the newer word (`claim_identifiers`; admins change contacts). A user an
-    identifier names exists."""
+    user's profile). Another contact's learned or rejected one gives way, in `uow`
+    (`claim_identifiers`). A user an identifier names exists."""
     for item in contact.identifiers:
         if item.user_id is not None:
             await uow.users.get(item.user_id)
@@ -1375,8 +1372,7 @@ async def replace_learned_identifiers(
         contact.id: [item for item in learned.get(contact.id, ()) if item.key not in taken]
         for contact in contacts
     }
-    # First every contact gives up what it no longer holds, then takes what is new: a value
-    # may move from one contact to another, and it is unique across contacts.
+    # First every contact gives up what it no longer holds, then takes what is new.
     for contact in contacts:
         keep = {item.key for item in fresh[contact.id]}
         held = [item for item in contact.identifiers if item.source is IdentifierSource.LEARNED]
@@ -1404,8 +1400,8 @@ async def replace_learned_identifiers(
 async def _check_contact_names(uow: UnitOfWork, contact: Contact) -> None:
     """No name or alias of the contact is a name or an alias of another contact. An alias
     must not even match another contact's name or alias the way classification compares
-    names (legal forms and punctuation aside): both would always be equally close. Compared
-    in a worker thread, each name's key once: thousands of contacts take a while (SB-07)."""
+    names (legal forms and punctuation aside). Compared in a worker thread, each name's key
+    once."""
     others = [other for other in await uow.contacts.list_all() if other.id != contact.id]
     conflict = await asyncio.to_thread(_name_conflict, contact, others)
     if conflict is not None:
@@ -1437,14 +1433,13 @@ async def learn_alias(
 
     - it is a name or an alias of the contact already, or the contact has all aliases it may;
     - it is not related to the contact's names (`names.related` with `threshold`, the one
-      from which a name suggests a contact): the model read something else, often the
-      recipient, and the person corrected it;
+      from which a name suggests a contact);
     - it matches another contact's name (see `names.match_key`).
 
-    An alias of another contact that it matches moves (the person's choice is the newer word).
+    An alias of another contact that it matches moves.
     """
     contacts = await uow.contacts.list_all()
-    # Every contact's names compared: in a worker thread (SB-07).
+    # Every contact's names compared, in a worker thread.
     learned = await asyncio.to_thread(_learned, contacts, contact_id, alias, threshold)
     if learned is None:
         return None

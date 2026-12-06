@@ -3,9 +3,10 @@ themselves, how long the jobs done lately waited and ran, and a failed job queue
 
 Every user sees them; what a job names is shown as far as they may see it: a document only if
 they may read it ("a document" otherwise, counted but not named), a job's last error only to
-admins (it may hold file names or text). Only admins queue a failed job again; a failed
-processing step is tried again at its document (`PipelineService.retry`), whose processing
-goes on from there.
+admins. Only admins queue a failed job again; a failed processing step is tried again at its
+document (`PipelineService.retry`), whose processing goes on from there.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-pipeline.md`.
 """
 
 from collections import defaultdict
@@ -37,9 +38,7 @@ from lekto.core.services._kept import Kept
 
 JOBS_PAGE_LIMIT = 100
 SAMPLE = 2000
-"""The done jobs of a kind the durations are read from: the latest ones. A migration leaves
-more than a million done jobs within the retention; reading them all for every open page
-took seconds and the memory of a worker."""
+"""The done jobs of a kind the durations are read from: the latest ones."""
 
 
 class RetryWay(StrEnum):

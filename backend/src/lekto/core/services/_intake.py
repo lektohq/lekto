@@ -1,7 +1,9 @@
 """How a document, or a new version of its original, comes in, whichever way it does
 (`PipelineService` receives a file and replaces one, `EditingService` splits a document's pages
-off and merges documents, `services.separating` splits a stack at its sheets): one place for
-each, so that a change of how a document comes in reaches every way."""
+off and merges documents, `services.separating` splits a stack at its sheets).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-pipeline.md`.
+"""
 
 from collections.abc import Sequence
 from dataclasses import replace
@@ -157,9 +159,7 @@ async def store_new_version(
     last (`Document.new_version`), and start its run anew: the tasks of the runs before end.
 
     Returns the keys of the earlier version's derivatives. The caller deletes them
-    (`delete_derivatives`) when nothing but the commit is left to fail: before, a failed
-    transaction would leave the document as it was without its archive, text and pages; after,
-    the new run's jobs would be seen, and page images beyond the new page count stay."""
+    (`delete_derivatives`) when nothing but the commit is left to fail."""
     versions = await uow.document_versions.of_document(document.id)
     pages = document.page_count
     document.new_version(sha256, filename, media_type, now)

@@ -1,5 +1,7 @@
-"""Every document, or those a filter matches, a page at a time: for work over all documents
-without holding them in memory at once or one transaction open."""
+"""Every document, or those a filter matches, read a page at a time.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-pipeline.md`.
+"""
 
 from collections.abc import AsyncIterator
 

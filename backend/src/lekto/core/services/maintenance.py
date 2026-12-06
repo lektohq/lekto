@@ -11,6 +11,8 @@
 The cleanup is a job in the job queue under a fixed dedup key, so with several workers only one
 of them runs it at a time. After each run it schedules the next one, in the same transaction
 that completes the current run.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-pipeline.md`.
 """
 
 import logging
@@ -220,8 +222,8 @@ class MaintenanceService:
 
 
 async def _forget_old_mails(uow: UnitOfWork, now: datetime) -> int:
-    """A mailbox's records beyond its latest `KEPT_RECORDS` let go of what the mail's head said
-    (the dry run of a mail rule needs far fewer); the rows stay, so no mail is fetched twice."""
+    """A mailbox's records beyond its latest `KEPT_RECORDS` let go of what the mail's head said;
+    the rows stay."""
     forgotten = 0
     for mailbox in await uow.mailboxes.list_all():
         forgotten += await uow.mail_records.forget_beyond(mailbox.id, keep=KEPT_RECORDS, now=now)
@@ -230,7 +232,7 @@ async def _forget_old_mails(uow: UnitOfWork, now: datetime) -> int:
 
 async def _drop_expired_secrets(uow: UnitOfWork, now: datetime) -> int:
     """A renewed webhook secret's predecessor signs until the grace period ends; after that it
-    is removed from the database (webhooks are few, so they are simply read)."""
+    is removed from the database. Every webhook is read."""
     dropped = 0
     for webhook in await uow.webhooks.list_all():
         if webhook.drop_expired_secret(now):

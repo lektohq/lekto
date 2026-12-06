@@ -8,13 +8,15 @@ were not fetched before (by the folder's UIDVALIDITY and UID, by Message-ID acro
 mailboxes), reads each with `BODY.PEEK` (nothing marked) and records what became of it. At most
 `MAX_PER_RUN` mails a run; with more, the next run comes at once.
 
-What a mail brings in, the mailbox's fallback decides until the mail rules come (PR 4):
+What a mail brings in, the first mail rule that matches decides, else the mailbox's fallback:
 nothing, or everything for one person into their personal space. Of each letter of the mail
 (`mail_intake.letters`) the readable attachments come first, then the letter's text as its
 `.eml`; each becomes a document through `PipelineService.receive` with the channel `mail`, its
 origin kept beside it. An attachment Lekto has already is not taken again; the cover letter
 refers to it where the person reads it. A failure of the server ends the fetch and shows at
 the mailbox; a mail that cannot be taken is recorded as failed and the fetch goes on.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-mail.md`.
 """
 
 import asyncio
@@ -217,10 +219,9 @@ class MailIntakeService:
         except MailServerError as failure:
             error = failure.reason
         except Exception:
-            # Anything else (the database gone for a moment, a bug) must not leave the job
-            # running and the mailbox silent: the fetch ends with the error at the mailbox, and
-            # the next one, at its time, tries the same mail again. Stopping the worker
-            # (`CancelledError`) is no `Exception` and goes through.
+            # Anything else (the database gone for a moment, a bug): the fetch ends with the
+            # error at the mailbox, and the next one, at its time, tries the same mail again.
+            # Stopping the worker (`CancelledError`) is no `Exception` and goes through.
             log.exception("fetching mail broke", extra={"mailbox_id": str(id)})
             error = because(ReasonCode.MAIL_FETCH_FAILED)
         if error is not None:
@@ -422,10 +423,8 @@ class MailIntakeService:
     ) -> list[MailInfo]:
         """The mails of `new` (not fetched before) this run takes: at most the room `MAX_PER_RUN`
         leaves; the rest waits for the next run, which comes at once. A mailbox that starts with
-        its setup leaves out the mails of that day that came before it; they get no record, so
-        the server lists them every time, and they are looked at before the room is cut: else
-        they would fill it on every run and, with more of them than the room, keep the newer
-        mails out for good."""
+        its setup leaves out the mails of that day that came before it; they get no record and
+        are left out before the room is cut."""
         room = MAX_PER_RUN - count.mails
         if mailbox.start is FetchStart.SINCE_SETUP:
             infos = [
@@ -627,7 +626,7 @@ class MailIntakeService:
                         related=tuple(related),
                         body_type_id=decision.body_type_id,
                     )
-                    # An attached mail is written as a file only now, and may be large.
+                    # An attached mail is written as a file only now, in a thread.
                     raw = await asyncio.to_thread(_written, letter.message)
                     found = await self._receive(folder, raw, name, decision, cover)
                     if found is not None and found[1]:
@@ -669,8 +668,7 @@ class MailIntakeService:
     ) -> tuple[DocumentId, bool] | None:
         """The document made of `data`, and whether it is new; for a file Lekto has already the
         one the person reads (None where they read it not). A new document gets `origin` in
-        the transaction that creates it: its nodes find it, and no document is left without
-        it."""
+        the transaction that creates it; no document is left without it."""
 
         async def keep_origin(uow: UnitOfWork, document: Document) -> None:
             await uow.mail_origins.add(replace(origin, document_id=document.id))
@@ -737,8 +735,7 @@ class MailIntakeService:
     ) -> None:
         """Run the steps on the server that an interrupted fetch left due in `folder`. A mail
         no longer there (or behind a new UIDVALIDITY) went with its last step if that moved it
-        or put it in the trash: all its steps count as done (the last ran
-        before the fetch stopped, the others run before it). Else none of them could run."""
+        or put it in the trash: all its steps count as done. Else none of them could run."""
         async with self._uow() as uow:
             due = [r for r in await uow.mail_records.steps_due(mailbox.id) if r.folder == folder]
         current = [record.uid for record in due if record.uidvalidity == uidvalidity]
@@ -800,8 +797,7 @@ class MailIntakeService:
 async def _mark(
     session: MailSession, folder: str, uid: int, add: tuple[str, ...], remove: tuple[str, ...]
 ) -> None:
-    """System flags first, keywords apart: a server that stores no keywords of its own still
-    takes `\\Flagged` and `\\Seen` (a flag without its colour) before it refuses the rest."""
+    """System flags first, then keywords, each in a command of its own."""
 
     def system(names: tuple[str, ...]) -> tuple[str, ...]:
         return tuple(name for name in names if name.startswith("\\"))
@@ -866,8 +862,8 @@ def _stem(subject: str) -> str:
 
 
 def _left(message: MailMessage, decision: MailDecision) -> Reason | None:
-    """The note on a taken mail's record that attachments beyond the limit were left (SB-K10);
-    none where the decision takes no attachments."""
+    """The note on a taken mail's record that attachments beyond the limit were left; none
+    where the decision takes no attachments."""
     if decision.parts not in (MailParts.ALL, MailParts.ATTACHMENTS):
         return None
     return attachments_left(message)

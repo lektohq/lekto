@@ -1,5 +1,8 @@
 """Keeping the facts of processing as they happen (`domain.first_runs`): the first run when it
-stops, and a person's verdicts when they decide, in the transaction of the change itself."""
+stops, and a person's verdicts when they decide, in the transaction of the change itself.
+
+Why it is built so: `.knowledge/architecture/processing-facts.md`.
+"""
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import replace
@@ -61,8 +64,7 @@ async def keep_verdicts(
     before keeps its verdict. A person who decides before the first run stopped gets `EARLY`
     for the fields they set. The space is not judged if a person (or the source system)
     decided it before (`space_decided`; None: as `before` tells, `space_confirmed_at`), such as
-    on upload, unless the automation asked about it since (its check is open): the person's
-    answer to that is their first decision on what the automation proposed. `log`: the
+    on upload, unless the automation asked about it since (its check is open). `log`: the
     document's log, if read already; `via`: the API token the person decided through."""
     manual = await _manual_tags(uow, before.tag_ids | after.tag_ids)
     applying = {

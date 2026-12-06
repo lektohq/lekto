@@ -3,8 +3,9 @@
 Only admins see and change mailboxes (System, Intake channels, Mail). The
 password is encrypted at once, bound to the mailbox, and never shown again; a change without a
 password keeps the stored one. Testing a connection signs in with what the form holds (for a
-mailbox being changed, the stored password unless a new one is given) and lists the folders, so
-an admin picks them instead of typing them.
+mailbox being changed, the stored password unless a new one is given) and lists the folders.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-mail.md`.
 """
 
 from collections import Counter
@@ -90,7 +91,7 @@ class MailboxService:
 
     async def list_mailboxes(self, actor: Actor) -> list[Mailbox]:
         """By name, as every list sorts names (`sort_key`): `Ärzte` beside `Arzt`, in every
-        database alike (SQ-08)."""
+        database alike."""
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.MANAGE_MAILBOXES, TokenRight.ADMIN_MAILBOXES)
             mailboxes = await uow.mailboxes.list_all()
@@ -319,6 +320,5 @@ def _next_rule(active: list[MailRule], record: MailRecord) -> MailRule | None:
 
 def _target(host: str, port: int, security: MailSecurity, username: str) -> tuple[object, ...]:
     """Where a stored password may go: only to the server, port, encryption and user it was
-    given for. Otherwise an admin (or a leaked admin token) could have Lekto send a password it
-    never shows again to a server of their choice, or unencrypted."""
+    given for."""
     return (host.strip().lower(), port, security, username.strip())

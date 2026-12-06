@@ -1,8 +1,10 @@
 """Accounts: created and managed by admins; the first admin comes from configuration.
 
-The last active admin can be neither demoted, deactivated nor deleted. Two admins demoting
-each other at the same time must not both succeed: a change that takes away admin rights also
-writes the other active admins (version check), so one of two such transactions fails.
+The last active admin can be neither demoted, deactivated nor deleted. A change that takes away
+admin rights also writes the other active admins (version check): of two admins demoting each
+other at the same time, one fails.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-auth.md`.
 """
 
 import logging
@@ -84,8 +86,8 @@ class UserService:
     # --- reading --------------------------------------------------------------------------------
 
     async def list_users(self, actor: Actor) -> list[SeenUser]:
-        """Admins see all users, whole; others see the active ones by id and name (to share
-        spaces with them, `SeenUser`)."""
+        """Admins see all users, whole; others see the active ones by id and name
+        (`SeenUser`)."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             users = await uow.users.list_all()
@@ -117,8 +119,8 @@ class UserService:
             return await _account(uow, await load_actor(uow, actor))
 
     async def instance_id(self, actor: Actor) -> UUID:
-        """The id of this instance, for every caller (`GET /auth/me`; Home Assistant tells
-        instances apart by it, `.knowledge/closed/instance-id-fas.md`)."""
+        """The id of this instance, for every caller (`GET /auth/me`;
+        `.knowledge/closed/instance-id-fas.md`)."""
         async with self._uow() as uow:
             await load_actor(uow, actor)
             id = await uow.instance.id()
@@ -148,14 +150,12 @@ class UserService:
         is another user's name).
 
         `session`: whether the caller is signed in with a session. With an API token (as a
-        migration uses) only a user with the role `user` and no password can be created: a
-        password or the role `admin` would turn a leaked token into a sign-in with more
-        rights than the token was meant to give (see `update`)."""
+        migration uses) only a user with the role `user` and no password can be created."""
         if not session and (password is not None or role is not Role.USER):
             raise PermissionDeniedError(because(ReasonCode.SESSION_NEEDED_CREATE_USER))
         async with self._uow() as uow:
-            # Before the work: a hash costs a place the sign-in shares, and the answer to a
-            # non-admin is 403, not what is wrong with the password.
+            # Before the work: a non-admin gets 403, not what is wrong with the password, and
+            # no hash is made.
             await require_admin(uow, actor, Action.MANAGE_USERS)
         password_hash = await self._hash(username, password)
         now = self._clock.now()
@@ -181,14 +181,13 @@ class UserService:
         active: bool | None = None,
         session: bool = True,
     ) -> User:
-        """Admins only; role and state in one transaction. Rights follow the role at once,
-        since every request reads the user anew; sessions and tokens stay. Deactivating ends
-        the user's sessions; their API tokens are refused while the account is inactive.
+        """Admins only; role and state in one transaction. Rights follow the role at once
+        (every request reads the user anew); sessions and tokens stay. Deactivating ends the
+        user's sessions; their API tokens are refused while the account is inactive.
 
-        `session`: whether the caller is signed in with a session. An API token (a leaked one
-        above all) must not make anyone an admin, since that account then signs in with a
-        session and has everything the token was not meant to give; nor may it deactivate the
-        admins. A token only deactivates and reactivates users, as a migration does."""
+        `session`: whether the caller is signed in with a session. An API token changes no role
+        and neither deactivates nor reactivates an admin; it only deactivates and reactivates
+        users, as a migration does."""
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.MANAGE_USERS)
             user = await uow.users.get(id)
@@ -298,8 +297,8 @@ class UserService:
         space that goes are disabled."""
         chosen = dict(settle or {})
         async with self._uow() as uow:
-            # Before the work: preparing reads the documents of the spaces named and runs the
-            # target's rules on their texts; how long that takes must tell a non-admin nothing.
+            # Before the work: a non-admin is refused before the documents of the spaces named
+            # are read and the target's rules run on their texts.
             await require_admin(uow, actor, Action.MANAGE_USERS)
         prepared = await self._arrivals(chosen)
         async with self._uow() as uow:
@@ -495,7 +494,7 @@ async def _move_target(uow: UnitOfWork, id: SpaceId, leaving: set[SpaceId]) -> S
 
 
 async def _keep_an_admin(uow: UnitOfWork, leaving: User) -> None:
-    """ConflictError unless another active admin remains. Writes the remaining ones, so a
+    """ConflictError unless another active admin remains. Writes the remaining ones: a
     concurrent change that relies on them fails its version check."""
     others = [
         user

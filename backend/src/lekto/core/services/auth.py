@@ -1,20 +1,17 @@
 """Signing in and the caller's own account: password, TOTP, sessions and API tokens.
 
 Sign-in (`login`):
-- Unknown and deactivated users are checked against a dummy hash, so all failures take the
-  same time and give the same answer.
+- Unknown and deactivated users are checked against a dummy hash: all failures take the same
+  time and give the same answer.
 - Failures are counted per account (also for unknown names) and per source address. Each
   attempt is counted atomically before it is checked, as if it fails, and taken back if it
-  does not fail; so attempts that arrive together cannot pass the throttle at once. While the
+  does not fail: attempts that arrive together cannot pass the throttle at once. While the
   account is blocked, every attempt is refused with TooManyAttemptsError before anything is
-  checked (also a correct password: this stops guessing TOTP codes). While the source is
-  blocked, the attempt is still checked: a correct sign-in succeeds and counts nothing, a wrong
-  one is refused with TooManyAttemptsError instead of AuthenticationError and does not count
-  for the source again. So failures from an address that many users share (a proxy, NAT)
-  never lock out those who know their password.
+  checked (also a correct password). While the source is blocked, the attempt is still
+  checked: a correct sign-in succeeds and counts nothing, a wrong one is refused with
+  TooManyAttemptsError instead of AuthenticationError and does not count for the source again.
 - A browser that signed in with the password before keeps a known device's token (`devices`).
-  Its attempts as that user count under the device instead of the account, by the same rule:
-  someone who knows a username can keep the account blocked, but not its owner's browsers.
+  Its attempts as that user count under the device instead of the account, by the same rule.
 - With TOTP on, a correct password without a code raises SecondFactorRequiredError; the caller
   sends password and code (or a recovery code) again. A wrong code counts as a failure.
 - Success starts a new session (never reuses one) and clears the failures of the account, or of
@@ -25,6 +22,8 @@ Sign-in (`login`):
 Sessions end after the idle time or the maximum age, at sign-out, and when the password
 changes (except the caller's own, which is renewed). API tokens survive a password change
 unless the caller asks to revoke them. Deactivated users are rejected however they come.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-auth.md`.
 """
 
 import logging
@@ -86,8 +85,8 @@ TOTP_ISSUER = "Lekto"
 
 @dataclass(frozen=True, kw_only=True)
 class SessionPolicy:
-    """`idle` and `max_age` are configuration: the composition sets them from the settings,
-    whose defaults are the one source."""
+    """`idle` and `max_age` have no defaults here: the composition sets them from the
+    settings."""
 
     idle: timedelta
     max_age: timedelta
@@ -367,8 +366,7 @@ class AuthService:
     ) -> SignedIn | None:
         """Change the caller's password. All sessions end; if the caller uses `session`, it is
         replaced by a new one, which is returned. API tokens stay unless `revoke_tokens`. The
-        user's known devices go: who knew the old password keeps no device, which would count
-        its guesses by itself; the browser of `session` (`devices`: the tokens it keeps) is
+        user's known devices go; the browser of `session` (`devices`: the tokens it keeps) is
         known again, by a new token (`SignedIn.devices`)."""
         now = self._clock.now()
         async with self._uow() as uow:
@@ -422,11 +420,9 @@ class AuthService:
 
     async def begin_totp(self, actor: Actor, password: str) -> TotpSetup:
         """Start setting up TOTP with a new secret; it takes effect when a code confirms it.
-        Replaces a setup that was not confirmed. The caller's `password` too: who only holds a
-        session (a browser left open) sets up no factor of their own and locks the owner out
-        (XA-K03); a wrong one counts as a failed sign-in, PermissionDeniedError. ConflictError
-        if TOTP is on already, and for an account without a password: TOTP guards the sign-in
-        with the password, and a provider's (OIDC) asks for no code of Lekto's."""
+        Replaces a setup that was not confirmed. Needs the caller's `password` too; a wrong one
+        counts as a failed sign-in, PermissionDeniedError. ConflictError if TOTP is on already,
+        and for an account without a password."""
         user = await self.confirm_password(
             actor, password, without=because(ReasonCode.TOTP_NEEDS_PASSWORD)
         )
@@ -442,9 +438,8 @@ class AuthService:
         return TotpSetup(secret=secret, uri=uri)
 
     async def confirm_password(self, actor: Actor, password: str, *, without: Reason) -> User:
-        """The caller proves with their `password` that they hold more than a session (a
-        browser left open), before a change that would let someone else in (a factor, a link to
-        an identity provider). A wrong one counts as a failed sign-in, PermissionDeniedError;
+        """Check the caller's `password` before a change of how they sign in (a factor, a link
+        to an identity provider). A wrong one counts as a failed sign-in, PermissionDeniedError;
         ConflictError with `without` for an account without a password."""
         now = self._clock.now()
         async with self._uow() as uow:
@@ -663,7 +658,7 @@ async def _release(uow: UnitOfWork, reserved: Sequence[tuple[str, ThrottleRule]]
 
 
 def _log_failure(user: UserId | None, source: str | None) -> None:
-    """Never with the name as typed: it may be a password typed into the wrong field."""
+    """Never with the name as typed."""
     who: dict[str, object] = {"account_known": False} if user is None else {"user_id": str(user)}
     log.info("sign-in failed", extra={**who, "source": source})
 
@@ -677,7 +672,7 @@ async def _credential(uow: UnitOfWork, user: UserId) -> Credential:
 
 
 async def _commit_quietly(uow: UnitOfWork) -> None:
-    """Commit a usage timestamp; losing it to a concurrent change does no harm."""
+    """Commit a usage timestamp; a conflict with a concurrent change drops it."""
     try:
         await uow.commit()
     except ConcurrencyError, ConflictError:

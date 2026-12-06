@@ -12,7 +12,10 @@ they missed one. An admin who corrects a contact's kind of fact may correct it a
 contact too (`at_contact`): the old value is rejected there (training does not learn it again),
 the new one takes its place: entered by hand, or, where the old one was learned, learned with
 the same spaces and user (who saw the old one sees the new one); as a person's choice it
-takes the value from another contact that only learned or rejected it."""
+takes the value from another contact that only learned or rejected it.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-facts.md`.
+"""
 
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
@@ -200,7 +203,7 @@ async def decide_fact(
             await uow.outbox.add(
                 [DocumentUpdated(document_id=id, occurred_at=now, fields=(FACTS,))]
             )
-            await queue_relate(uow, id, now)  # the numbers its relations rest on changed
+            await queue_relate(uow, id, now)
             if after is not None:
                 await after(uow, user, document, tuple(facts.values()))
         if verdict is not None:
@@ -229,15 +232,14 @@ async def _at_contact(
     """The correction of `old` at the document's contact: its value there gives way to the
     corrected one, entered by hand with the old one's topic and user. If that counts for the
     contact now and did not before, the documents waiting for a person whose contact is open
-    and that show it are judged again (`_rejudge`), except this one: the person correcting it
-    decides it."""
+    and that show it are judged again (`_rejudge`), except this one."""
     if not user.may(TokenRight.ADMIN_MANAGE):
         raise PermissionDeniedError(because(ReasonCode.FACT_AT_CONTACT_ADMIN))
     if document.contact_id is None or old.kind not in CONTACT_KINDS:
         raise ValidationError(because(ReasonCode.FACT_NOT_AT_CONTACT, kind=old.kind.value))
     new = next((fact for fact in changes if fact.state is FactState.CORRECTED), None)
     if new is None or new.key == old.key:
-        return  # only the role changed: a contact keeps no roles
+        return  # only the role changed
     contact = await uow.contacts.get(document.contact_id)
     held = list(contact.identifiers)
     before = next((item for item in contact.identifiers if item.key == old.key), None)

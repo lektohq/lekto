@@ -1,11 +1,9 @@
 """Searching documents: full text and, with embeddings, meaning, in one call.
 
-The index is derived data and lags a little behind the database, so it is a pre-selection only:
-the rights are in the query to the index (`Visibility`), and every hit is checked against the
-database once more before it is returned (`document_access`), together with the filter. A
-share that was withdrawn or a lane that changed since the index was written costs a hit, never
-a leak. That is why a page can hold fewer items than `limit`; `next_offset` counts index hits,
-so paging over the pages still reaches every hit.
+The index is a pre-selection: the rights are in the query to the index (`Visibility`), and
+every hit is checked against the database once more before it is returned (`document_access`),
+together with the filter. A page can hold fewer items than `limit`; `next_offset` counts index
+hits, so paging over the pages still reaches every hit.
 
 A search says how it searched (`SearchPage.mode`): by words and meaning, or by words alone, and
 then why (`SearchPage.reason`): no embeddings, the service down, too slow or answering with a
@@ -13,6 +11,8 @@ vector of another length. The words are the fallback that always stays. A query 
 was not ready in time goes on being embedded in the background; its vector is kept a while for
 the same query, and the searcher learns when it is ready (`SearchMeaningReady`, handed to the
 listeners, `listen`). Before a search, `warm` has the model of the embeddings loaded.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-search.md`.
 """
 
 import asyncio
@@ -77,8 +77,8 @@ _KEEP_AT_MOST = 200  # vectors of queries kept
 _PENDING_AT_MOST = 8  # queries embedded at once; beyond, a slow one is given up
 _WARM_TEXT = "Dokument"
 SHORTEST_PLACE = 3
-"""Characters a place of a search's words has at least, unless a word asked for is that short:
-Meilisearch also names the leftovers of its splitting ("en" of "Weihnachten")."""
+"""Characters a place of a search's words has at least, unless a word asked for is that
+short."""
 _WORD = re.compile(r"\w+")
 
 
@@ -244,10 +244,9 @@ class SearchService:
         or in `order`; with `all_users` (admins only), any document. Each says whether it stands
         open in the caller's inbox (with `all_users`, in every user's).
 
-        ValidationError for an empty text, a paging outside the limits or an order by a field
-        (the index holds no field values), AuthenticationError
-        for a deactivated caller, PermissionDeniedError for `all_users` without being an admin,
-        SearchUnavailableError if the index cannot be reached.
+        ValidationError for an empty text, a paging outside the limits or an order by a field,
+        AuthenticationError for a deactivated caller, PermissionDeniedError for `all_users`
+        without being an admin, SearchUnavailableError if the index cannot be reached.
         """
         filter = filter or DocumentFilter()
         ratio = self._policy.semantic_ratio if semantic_ratio is None else semantic_ratio
@@ -318,7 +317,7 @@ class SearchService:
             )
 
         end = offset + len(result.hits)
-        # A search with meaning can reach every document, whatever the estimate of the words.
+        # With meaning, paging goes on up to `MAX_HITS`, whatever the estimate of the words.
         reach = MAX_HITS if result.semantic else min(result.estimated_total, MAX_HITS)
         more = len(result.hits) == limit and end < reach
         if result.semantic:
@@ -345,7 +344,7 @@ class SearchService:
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             found, _ = await readable_document(uow, user, document)
-        # Read access is checked against the database; the index needs no reach of its own.
+        # Read access is checked against the database; the index is asked without a reach.
         try:
             matches = await self._index.matches(
                 found.id, text, Visibility(frozenset(), everything=True)
@@ -375,7 +374,7 @@ class SearchService:
     async def _meaning(self, actor: Actor, text: str) -> _Meaning:
         """The vector of the query, or why there is none: without embeddings, or with the
         service down, too slow or answering with a vector of another length, the search goes
-        by words alone (it should not depend on it). A vector is kept for the same query; one
+        by words alone. A vector is kept for the same query; one
         too slow goes on being made in the background, and the searcher learns when it is
         ready (`SearchMeaningReady`)."""
         if self._embeddings is None:

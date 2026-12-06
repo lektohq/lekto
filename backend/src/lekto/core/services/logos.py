@@ -1,13 +1,11 @@
 """Logos of contacts: uploaded by admins, fetched from their websites, read by every signed-in
-user (master data is global).
+user.
 
 The logo is stored as a small WebP at `objects.logo_key`; the contact names where it came from
 and when (`Contact.logo`). Storing and removing the file and the contact's change happen under
-one lock per contact (`logo_lock`), so that the file and the contact always tell the same
-logo, also when an upload, a removal, a deletion of the contact and a fetch meet. The row is
-written before the file: another change of the contact meanwhile (it takes no logo lock) fails
-the row's version check there, on SQL before the file is touched (and holds the row until the
-commit), and the step starts again on the new state (`_jobs.retrying`).
+one lock per contact (`logo_lock`). The row is written before the file: another change of the
+contact meanwhile (it takes no logo lock) fails the row's version check, and the step starts
+again on the new state (`_jobs.retrying`).
 
 Fetching (with a `LogoFetcher`, `LEKTO_LOGO_FETCH`) runs as the job `contacts.logo`, queued
 when a contact without a logo, or with a fetched one, gets a domain entered among its
@@ -17,6 +15,8 @@ a domain training learned is not asked until someone confirms it), when an admin
 `fetch-logos`). An uploaded logo is never replaced. The domains whose fetch found nothing are
 noted (`Contact.logo_failure`); they are tried again only when an admin asks. A job that runs
 while fetching is off ends at once, with a note.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-master-data.md`.
 """
 
 import logging
@@ -61,8 +61,6 @@ FETCHING_OFF = "not fetched: fetching logos is off"
 """The note of a job that ran while fetching was off."""
 MAX_DOMAINS = 3
 """Domains of a contact an admin's request tries, in order, until one has a logo."""
-# A job asks at most `MAX_DOMAINS` websites, each within 30 s, and makes a logo of what it
-# found, which the normaliser bounds to seconds (pixels, scans, pictures): well within `LEASE`.
 # A job that broke for another reason than the website is tried three times.
 _RETRY = RetryPolicy(max_attempts=3, delay=timedelta(minutes=5))
 _COMMIT_ATTEMPTS = 3  # the contact changed while its logo was stored: again
@@ -108,8 +106,8 @@ class LogoService:
     async def upload(self, actor: Actor, id: ContactId, data: bytes) -> Contact:
         """Admins only. `data`, a PNG, JPEG or WebP image of at most `LOGO_MAX_SIZE` bytes,
         becomes the contact's logo, in place of any other; a fetched one never replaces it.
-        UnsupportedMediaTypeError for another kind (SVG: it can carry scripts),
-        ValidationError if it is too large, ImageError if it cannot be read."""
+        UnsupportedMediaTypeError for another kind (SVG too), ValidationError if it is too
+        large, ImageError if it cannot be read."""
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.CHANGE_MASTER_DATA)
             await uow.contacts.get(id)
@@ -271,7 +269,7 @@ class LogoService:
         return None
 
     async def _run(self, job: Job) -> None:
-        if self._fetcher is None:  # switched off on purpose: no failure to tell the admins of
+        if self._fetcher is None:
             log.info("logo not fetched: fetching is off", extra={"job_id": str(job.id)})
             await self._jobs.end(job, result={"skipped": FETCHING_OFF})
             return
@@ -345,6 +343,6 @@ def _new(contact: Contact, domain: str) -> bool:
 
 async def drop_logo(uow: UnitOfWork, store: ObjectStore, contact: ContactId) -> None:
     """Before a contact is deleted, in `uow`: its logo goes with it. Takes the contact's logo
-    lock (the unit's only one), so that no logo is stored for it meanwhile."""
+    lock (the unit's only one); no logo is stored for it meanwhile."""
     await uow.lock(logo_lock(contact))
     await store.delete(logo_key(contact))

@@ -5,14 +5,15 @@ The flow (Authorization Code with PKCE):
 1. `begin` creates state, nonce and PKCE verifier and seals them, with where to go afterwards
    and, for linking, the user, into an encrypted value for a short-lived cookie. The browser
    goes to the provider.
-2. `complete`, at the callback, opens the sealed value (only the browser that began holds it,
-   which binds the flow to that browser), compares the state, and lets the provider adapter
-   exchange the code and check the ID token.
+2. `complete`, at the callback, opens the sealed value (only the browser that began holds it),
+   compares the state, and lets the provider adapter exchange the code and check the ID token.
 3. The account is found by issuer and subject, never by e-mail address. Without a link, an
    account is created only if configured (`auto_create`); otherwise the sign-in is refused.
    Linking needs the user who began it to be signed in at the callback.
 
-Signing in through the provider asks for no local TOTP code: the provider handles that.
+Signing in through the provider asks for no local TOTP code.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-auth.md`.
 """
 
 import json
@@ -100,11 +101,8 @@ class OidcService:
         self, actor: Actor, password: str, redirect_to: str | None = None
     ) -> OidcStart:
         """Start linking the caller's account to an account at the provider, with the caller's
-        `password`: who only holds a session (a browser left open, a stolen cookie) would link
-        an account of their own and sign in through it from then on, past any password change
-        (M13 1-02, `.knowledge/closed/m13-hardening.md`). A wrong one counts as a failed
-        sign-in, PermissionDeniedError; ConflictError for an account without a password (it
-        signs in through the provider, so it is linked already)."""
+        `password` (`.knowledge/closed/m13-hardening.md`). A wrong one counts as a failed
+        sign-in, PermissionDeniedError; ConflictError for an account without a password."""
         await self._auth.confirm_password(
             actor, password, without=because(ReasonCode.OIDC_PASSWORD_FIRST)
         )
@@ -121,7 +119,7 @@ class OidcService:
     ) -> OidcOutcome:
         """Finish at the callback. `caller` is the user signed in on this browser, if any; it
         must be the user who began a link. Signing in ends `current_session`, the session
-        the browser had, before the new one starts: the browser can no longer use or end it.
+        the browser had, before the new one starts.
 
         AuthenticationError if the flow is missing, expired or does not match, the provider
         refuses, or no account may sign in; ConflictError if the provider's account is linked
@@ -179,7 +177,7 @@ class OidcService:
 
     async def unlink(self, actor: Actor) -> int:
         """Remove the caller's links to the provider. ConflictError if the caller has no
-        password: they could not sign in any more."""
+        password."""
         async with self._uow() as uow:
             await load_actor(uow, actor)
             credential = await uow.credentials.find(actor.id)

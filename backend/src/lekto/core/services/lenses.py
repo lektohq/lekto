@@ -6,6 +6,8 @@ the deadline must be a date field, the sort field one a list sorts by; a fact's 
 the caller finds elsewhere (`_check_facts`). What it names may be deleted after; when a lens is
 handed out, what is gone is dropped (a sort or a grouping that needed it falls back to the
 default), so a lens never fails for it. Lenses are settings: no events.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-search.md`.
 """
 
 from collections.abc import Sequence
@@ -164,10 +166,10 @@ async def _check_facts(
     uow: UnitOfWork, user: User, filter: LensFilter, kept: LensFilter | None = None
 ) -> None:
     """A person's facts only in an admin's lens (PermissionDeniedError, as the `fact` filter).
-    A value comes by its reference, which an address may have handed on: the lens takes one
-    only from a caller who finds it elsewhere (`knows`, as `GET /identifiers/refs`), or that
-    the lens has already (`kept`, its owner reads it there); ValidationError otherwise, as for
-    a reference that names nothing (`.knowledge/closed/identifier-refs-open-to-all.md`)."""
+    A value comes by its reference: the lens takes one only from a caller who finds it elsewhere
+    (`knows`, as `GET /identifiers/refs`), or that the lens has already (`kept`); ValidationError
+    otherwise, as for a reference that names nothing
+    (`.knowledge/closed/identifier-refs-open-to-all.md`)."""
     check_fact_filter(user, DocumentFilter(facts=filter.facts))
     had = set() if kept is None else {(item.kind, item.value) for item in kept.facts}
     for item in filter.facts:

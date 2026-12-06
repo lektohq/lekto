@@ -3,8 +3,10 @@
 open fields turns into a metadata change.
 
 What the signals proposed and how each field was checked lies in the processing log (output
-of the judge and the fields node). These functions read it from there; the rules (M7) use
+of the judge and the fields node). These functions read it from there; the rules use
 `field_checks` for the values of the latest run.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-inbox.md`.
 """
 
 import logging
@@ -649,7 +651,7 @@ async def _position(
     """Where a page of the inbox ended: by the last document's id, and under done when it left
     the viewer's inbox (`domain.inbox.left_at`), looked up as `GET /documents` looks up a sort
     value: within the viewer's reach (`everyone`: all documents), one they may not read counts
-    as gone, so that a cursor tells nothing about others' documents (SB-04)."""
+    as gone."""
     if after is None:
         return None
     if tab is not InboxTab.DONE:
