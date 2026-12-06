@@ -8,14 +8,15 @@ A topic is a tag of scope `topic`. A contact enables topics (`contact_topics`), 
 a contact may point to one of them (`contact_identifiers.topic_id`), and a document carries one
 at most (`documents.topic_id`, with an index for the filter). Nothing has a topic yet.
 
-Postgres adds the columns in place. On SQLite a column with a foreign key added in place would
-not carry the key's name in the table's `CREATE TABLE`, so `documents` and
-`contact_identifiers` are built anew without a rename, as 0024 builds `documents`: a copy, the
-table dropped and created, the rows copied back. `migrate` turns foreign keys off meanwhile, so
-the rows that refer to a document stay, and checks them before the commit.
+Postgres adds the columns in place. On SQLite `documents` and `contact_identifiers` are built
+anew without a rename, as 0024 builds `documents`: a copy, the table dropped and created, the
+rows copied back. `migrate` turns foreign keys off meanwhile and checks them before the commit;
+the rows that refer to a document stay.
 
 The downgrade drops the columns and `contact_topics`, and deletes the topics; rules that use
 topics are left as they are (as 0026 leaves rules on groups).
+
+Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
 """
 
 from collections.abc import Sequence
@@ -118,8 +119,7 @@ def downgrade() -> None:
 
 def _rebuild(*, topics: bool) -> None:
     """`documents` and `contact_identifiers` with (`topics`) or without their topic, without
-    renaming the tables: a rename would quote the names and change the references of the
-    tables that point to them."""
+    renaming the tables."""
     connection = op.get_bind()
     if connection.exec_driver_sql("PRAGMA foreign_keys").scalar():
         raise RuntimeError(

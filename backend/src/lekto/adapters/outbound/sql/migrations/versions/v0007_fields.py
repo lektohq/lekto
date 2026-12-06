@@ -4,7 +4,7 @@ Revision ID: 0007
 Revises: 0006
 Create Date: 2026-10-09 21:00:00.000000
 
-The tables are created under the new names, filled and the old ones dropped, so constraint
+The tables are created under the new names, filled and the old ones dropped; their constraint
 names follow the naming convention on SQLite and Postgres alike. Stored names change by their
 place, never by a bare value a person may have written:
 
@@ -15,8 +15,10 @@ place, never by a bare value a person may have written:
 - the keys `attribute_id` and `attributes` (the answer and metadata in the processing log),
 - `attributes` in the changed fields of `document.updated` events.
 
-The downgrade restores the tables and these names, except the key `attributes`: checks were
-stored under `fields` before as well, so a key `fields` stays.
+The downgrade restores the tables and these names, except the key `attributes`: a key `fields`
+stays.
+
+Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
 """
 
 import re

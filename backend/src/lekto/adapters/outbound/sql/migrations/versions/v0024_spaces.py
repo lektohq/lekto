@@ -10,13 +10,13 @@ the rule action `set_space`, the variable `space` in templates, `space_id` in th
 the processing log, the field `space` in the log's checks and changes, the model version
 `person:space`. Text a person wrote stays, as do the messages of older log entries.
 
-Postgres renames in place. On SQLite a rename would keep the old names of keys and quote the new
-names of tables, so the two tables are created under their new names and filled (as 0007 did),
-and `documents` is built anew without a rename: `migrate` turns foreign keys off meanwhile, so
-the rows that refer to a document stay, and checks them before the commit.
+Postgres renames in place. On SQLite the two tables are created under their new names and
+filled (as 0007 did), and `documents` is built anew without a rename: `migrate` turns foreign
+keys off meanwhile and checks them before the commit; the rows that refer to a document stay.
 
-A template that already uses `space` for something else stops the revision (the rename would
-change what it means).
+A template that already uses `space` for something else stops the revision.
+
+Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
 """
 
 from collections.abc import Sequence
@@ -181,8 +181,7 @@ _DOCUMENT_COLUMNS = (
 
 
 def _rebuild_documents(old: str, new: str) -> None:
-    """`documents` with the space column under its new name, without renaming the table: a
-    rename would quote the name and change the references of the tables that point to it."""
+    """`documents` with the space column under its new name, without renaming the table."""
     connection = op.get_bind()
     count = connection.exec_driver_sql("SELECT count(*) FROM documents").scalar()
     op.execute("CREATE TEMP TABLE _documents_0024 AS SELECT * FROM documents")
@@ -318,7 +317,7 @@ def _template(template: str, old: str, new: str) -> str:
     try:
         places = sorted(variable.span.index for variable in _globals(template).get(old, []))
     except LiquidError:
-        return template  # never saved like this (templates are checked); leave it as it is
+        return template  # a template that does not parse stays as it is
     if not places:
         return template
     pieces, start, expected = [], 0, []

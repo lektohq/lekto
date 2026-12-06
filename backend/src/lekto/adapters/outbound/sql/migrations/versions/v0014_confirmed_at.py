@@ -8,7 +8,7 @@ Create Date: 2026-10-13 20:00:00.000000
 inbox (`person`), change of contact, type, tags, date or fields by a person (`rules:change`)
 or metadata taken over from the source system (`imported` at `classify`). A run of the model
 at `classify` after it derived the metadata anew: such a document is not confirmed. A
-confirmed document's version goes up, so the search index's reconciliation takes it up again
+confirmed document's version goes up; the search index's reconciliation takes it up again
 (with the new `confirmed` attribute; its vectors stay).
 """
 
@@ -83,5 +83,5 @@ def _confirms(node: str, model_version: str | None, input: Any) -> bool:
 
 def downgrade() -> None:
     op.drop_index(op.f("ix_documents_confirmed_at"), table_name="documents")
-    # Not a batch operation: on SQLite, it would copy the table, which others refer to.
+    # Dropped in place, not as a batch operation.
     op.drop_column("documents", "confirmed_at")

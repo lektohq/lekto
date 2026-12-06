@@ -20,7 +20,7 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    # Not a batch operation: on SQLite, it would copy the table, which others refer to.
+    # Added in place, not as a batch operation.
     op.add_column(
         "field_definitions",
         sa.Column("assignment", sa.Text(), nullable=False, server_default="auto"),

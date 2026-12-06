@@ -4,11 +4,12 @@ Revision ID: 0029
 Revises: 0028
 Create Date: 2026-10-18 12:00:00.000000
 
-The list filters by lane, contact, type and tag, the queries by field (`field_in_use`, the field
-filter and counts) and the deletion checks by them scanned `documents`, `document_tags` and
-`document_fields`; the cleanup scanned `outbox`, `sessions` and `event_retries`, and claiming a
-job whose lease ran out `jobs` (M13 review A-05; 0.3.0 review Q-03). Postgres makes no index for
-a foreign key of its own.
+Indexes on `documents`, `document_tags` and `document_fields` for the list filters by lane,
+contact, type and tag, the queries by field (`field_in_use`, the field filter and counts) and
+the deletion checks by them; on `outbox`, `sessions` and `event_retries` for the cleanup; on
+`jobs` for claiming a job whose lease ran out.
+
+Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
 """
 
 from collections.abc import Sequence

@@ -17,8 +17,9 @@ completed one. The state of `pages` is lost, and a document whose only open node
 and `file` (reprocessed from the pages) has no job for `file` under 0.1: reprocess it there.
 
 Columns are added and dropped in place (SQLite 3.35 or newer drops columns), never by
-recreating the table: with foreign keys enforced, dropping the old table would take the
-documents' log entries, tags and field values with it.
+recreating the table.
+
+Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
 """
 
 from collections.abc import Sequence

@@ -40,5 +40,5 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_index(op.f("ix_contact_aliases_contact_id"), table_name="contact_aliases")
     op.drop_table("contact_aliases")
-    # Not a batch operation: on SQLite, it would copy the table, which documents refer to.
+    # Dropped in place, not as a batch operation.
     op.drop_column("document_types", "description")

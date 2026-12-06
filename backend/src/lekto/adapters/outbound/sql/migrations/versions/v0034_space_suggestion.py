@@ -8,16 +8,17 @@ A space describes what belongs in it, for the language model (`spaces.descriptio
 document keeps when a person last decided its space (`documents.space_confirmed_at`): such a
 space trains the classifier, and the judge leaves it.
 
-The backfill takes a person's decisions on the space from before, at the latest one: a
-confirmation in the inbox (log entries `person`: the person kept or chose the space), a move by
-a person or a space chosen on upload (`person:space`), and a document taken over from another
-system (channel `migration`, at `confirmed_at`: the source system's permissions placed it). A
-person changing the metadata (`confirmed_at` alone) decided nothing about the space. If rules
-filed the document into another space after that decision (a space in the effects of a later
-`rules` or `rules:change` entry), its space is the rules' again: undecided. Every other
-document stays undecided: green documents nobody placed.
+The backfill takes a person's decisions on the space from before, at the latest one: a confirmation
+in the inbox (log entries `person`: the person kept or chose the space), a move by a person or a
+space chosen on upload (`person:space`), and a document taken over from another system (channel
+`migration`, at `confirmed_at`). A person changing the metadata (`confirmed_at` alone) decided
+nothing about the space. If rules filed the document into another space after that decision (a space
+in the effects of a later `rules` or `rules:change` entry), its space is the rules' again:
+undecided. Every other document stays undecided: green documents nobody placed.
 
-The columns have no keys, so SQLite adds them in place. The downgrade drops them.
+SQLite adds the columns in place. The downgrade drops them.
+
+Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
 """
 
 import json
@@ -104,6 +105,6 @@ def _files(output: object) -> bool:
 
 
 def downgrade() -> None:
-    # Not a batch operation: on SQLite, it would copy the table, which others refer to.
+    # Dropped in place, not as a batch operation.
     op.drop_column("documents", "space_confirmed_at")
     op.drop_column("spaces", "description")

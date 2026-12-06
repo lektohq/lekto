@@ -5,17 +5,18 @@ Revises: 0029
 Create Date: 2026-10-18 18:00:00.000000
 
 A document that processing turns green without a person's decision is new in the inbox
-(`documents.new_at`; no index: most green documents keep it, and the inbox queries go by owner
-and lane, measured at 20 ms for the summary of 55,000 documents on Postgres); the current run
-keeps what decides it (`processing_baseline`, `processing_decided`). `inbox_seen` keeps when
-each user saw a document last (it goes with the user and the document; an index on the document
-for the latter), `inbox_confirmations` who confirmed a document out of yellow or red last (with
-the document; an index on the time for done and the cleanup, which removes it after 14 days).
+(`documents.new_at`, without an index); the current run keeps what decides it
+(`processing_baseline`, `processing_decided`). `inbox_seen` keeps when each user saw a document last
+(it goes with the user and the document; an index on the document for the latter),
+`inbox_confirmations` who confirmed a document out of yellow or red last (with the document; an
+index on the time for done and the cleanup, which removes it after 14 days).
 
 Every document from before stays without: after the update nothing is new, and a run started
 before makes no document new unless it is its first. Nothing is seen or confirmed yet.
 
-The columns have no keys, so SQLite adds them in place. The downgrade drops tables and columns.
+SQLite adds the columns in place. The downgrade drops tables and columns.
+
+Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
 """
 
 from collections.abc import Sequence
@@ -74,6 +75,6 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_table("inbox_confirmations")
     op.drop_table("inbox_seen")
-    # Not a batch operation: on SQLite, it would copy the table, which others refer to.
+    # Dropped in place, not as a batch operation.
     for column in ("new_at", "processing_decided", "processing_baseline"):
         op.drop_column("documents", column)

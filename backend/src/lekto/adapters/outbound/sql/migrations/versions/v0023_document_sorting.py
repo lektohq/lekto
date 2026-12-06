@@ -7,6 +7,8 @@ Create Date: 2026-10-16 10:00:00.000000
 The document list sorts by document date, by when a document came in, or by title. The title
 sorts by `title_key` (`sort_key`: case and accents aside), which this revision fills for every
 document; the two sorted lists page by an index each.
+
+Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
 """
 
 import unicodedata
@@ -21,8 +23,7 @@ down_revision: str | None = "0022"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-# Documents per UPDATE round trip of the backfill: one statement per document took minutes on
-# an instance of 100k documents with Postgres over a network, and the migration blocks start-up.
+# Documents per UPDATE round trip of the backfill.
 CHUNK = 1000
 
 
@@ -34,7 +35,7 @@ def _sort_key(text: str) -> str:
 
 
 def upgrade() -> None:
-    # Not a batch operation: on SQLite, it would copy the table, which others refer to.
+    # Added in place, not as a batch operation.
     op.add_column("documents", sa.Column("title_key", sa.Text(), nullable=False, server_default=""))
     documents = sa.table(
         "documents", sa.column("id", sa.Uuid()), sa.column("title"), sa.column("title_key")
