@@ -4,8 +4,10 @@ A node that handed work to tasks waits for their answers (`Delegation`,
 `NodeStatus.DELEGATED`). Whenever one of its tasks ends, it runs anew: it reads what its tasks
 brought and either goes on, or waits again for those still open. A task that waits for room
 among its webhook's open tasks is sent by its node too, when it runs anew because room was
-freed. So nothing but the node decides what its tasks mean, and a run that read its tasks
-before they changed stores nothing (`Document.resume_node` touches the document).
+freed. Nothing but the node decides what its tasks mean; a run that read its tasks before they
+changed stores nothing (`Document.resume_node` touches the document).
+
+Why it is built so: `.knowledge/architecture/tasks.md`.
 """
 
 from dataclasses import dataclass

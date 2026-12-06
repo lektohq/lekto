@@ -46,7 +46,7 @@ from lekto.core.services.tasks.settling import end_task, wake_queue
 from lekto.core.services.webhooks.delivery import TaskRequestText, queue_task_delivery
 
 TASKS_LOCK = "tasks"
-"""The name a unit of work locks while it counts a webhook's open tasks and sends one, so two
+"""The name a unit of work locks while it counts a webhook's open tasks and sends one: two
 nodes never take the same room."""
 EXPIRE_JOB = "tasks.expire"
 """Job kind that ends a task at its deadline if no answer came; payload: `task_payload`."""
