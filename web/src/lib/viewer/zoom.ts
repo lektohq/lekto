@@ -3,6 +3,8 @@
  * follows the zoom (1 is a page's natural size), so the zoom decides how many fit in a row.
  * Three layouts name the usual ones: one page, two pages, the overview (four in a row), which
  * is as far out as the zoom goes. Zooming keeps the spot under the pointer where it is.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 
 export type Layout = 'one' | 'two' | 'overview';
@@ -36,7 +38,7 @@ export interface Rect {
 /** The zoom at which `layout`'s number of pages, `pageWidth` wide at 1, fills a row. */
 export function fitZoom(layout: Layout, room: Room, pageWidth: number): number {
 	const columns = COLUMNS[layout];
-	// A pixel spare: rounding must not push the last page into the next row.
+	// A pixel spare.
 	const free = room.width - room.padding - (columns - 1) * room.gap - 1;
 	return Math.max(0.01, free / columns / pageWidth);
 }

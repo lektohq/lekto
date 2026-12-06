@@ -4,6 +4,8 @@
  * hold folders: they are read through the browser's entries (`webkitGetAsEntry`), in full and
  * recursively; their structure is not kept. Hidden files and folders (a name starting with a
  * dot, such as `.DS_Store`) are skipped.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 
 /** The media types the API takes, with the endings a file of each may have. */
@@ -15,8 +17,7 @@ const ACCEPTED: Record<string, readonly string[]> = {
 	'message/rfc822': ['eml']
 };
 
-/** For the `accept` of a file input: the types, and the mail's ending, which not every system
- * gives a type. */
+/** For the `accept` of a file input: the types, and the mail's ending. */
 export const ACCEPT = [...Object.keys(ACCEPTED), '.eml'].join(',');
 
 /** Why a file is not uploaded: another type, hidden, larger than the API takes (413), or the
@@ -79,7 +80,7 @@ async function entriesIn(directory: FileSystemDirectoryEntry): Promise<FileSyste
 async function walk(entry: FileSystemEntry, found: Intake): Promise<void> {
 	const name = entry.fullPath.replace(/^\//, '') || entry.name;
 	if (entry.isDirectory) {
-		// A hidden folder is skipped as one, without reading it (`.git` holds thousands).
+		// A hidden folder is skipped as one, without reading it.
 		if (isHidden(entry.name)) {
 			found.skipped.push({ name: `${name}/`, reason: 'hidden' });
 			return;
@@ -109,8 +110,7 @@ async function walk(entry: FileSystemEntry, found: Intake): Promise<void> {
 
 /**
  * What a drop holds: its files, and the files in its folders. The entries are taken at once,
- * while the drop event runs (the browser empties the transfer afterwards); where the browser
- * has no entries, its files alone count.
+ * while the drop event runs; where the browser has no entries, its files alone count.
  */
 export function readDrop(transfer: DataTransfer): Promise<Intake> {
 	const items = [...(transfer.items ?? [])].filter((item) => item.kind === 'file');

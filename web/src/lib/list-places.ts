@@ -4,6 +4,8 @@
  * come from the list's URL, its words from the way back (`return-to.svelte.ts`). The document
  * view shows where the document stands among them, with the ones before and after it, as it
  * does for the inbox.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';
@@ -17,8 +19,8 @@ export const LIST_PAGE_MAX = 200;
 export const LIST_PLACES_MAX = 1000;
 /** A search is read in pages of the most `POST /documents/search` takes. */
 export const SEARCH_PAGE_MAX = 100;
-/** How far previous/next looks into the hits of a search: each page is a search of its own,
- * so fewer than in a list; a hit further back is opened from the list. */
+/** How far previous/next looks into the hits of a search, fewer than into a list; a hit further
+ * back is opened from the list. */
 export const SEARCH_PLACES_MAX = 200;
 
 /** The ids of the list at `url` (its path and query), searched for `words`, in its order;

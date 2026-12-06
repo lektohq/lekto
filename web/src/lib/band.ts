@@ -9,6 +9,8 @@
  * muted, a phase of only such steps keeps a small part of the bar, one beside steps of the run
  * a few pixels. When the run itself took next to no time (it only filed after a confirmation),
  * or its times are not known, the band tells how the steps stand: every step alike.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import { durationSeconds, levels, type GraphNode, type Node } from '#lib/pipeline.ts';
 import { PHASES, phaseOf, type Overrule, type Phase, type Step } from '#lib/steps.ts';
@@ -110,9 +112,9 @@ function secondsOf(step: Step, now: Date): number | null {
 
 /**
  * The band of a run's steps: its phases with their steps in groups. Skipped steps and steps
- * that did not run are left out, a phase without any step too. `timed` false: which steps the
- * run kept is not known (no log yet, or a reader's view of a later run), so their times would
- * mix in an earlier run's: the band tells only how the steps stand.
+ * that did not run are left out, a phase without any step too. `timed` false, for a run whose
+ * kept steps are not known (no log yet, or a reader's view of a later run): the band tells only
+ * how the steps stand.
  */
 export function bandOf(
 	steps: readonly Step[],

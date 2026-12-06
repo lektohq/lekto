@@ -1,4 +1,6 @@
-/** Field values between the API's form and the text a form field holds. */
+/** Field values between the API's form and the text a form field holds.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`. */
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { readNumber, shownNumber } from '#lib/i18n.ts';
@@ -88,7 +90,7 @@ export function toApi(type: FieldType, value: InputValue): ApiValue | null {
 	return text;
 }
 
-/** Equal values, so that an untouched field does not end up in a change. */
+/** Whether two values are equal. */
 export function sameValue(a: ApiValue | null | undefined, b: ApiValue | null | undefined): boolean {
 	return canonical(a ?? null) === canonical(b ?? null);
 }

@@ -1,9 +1,10 @@
 /**
  * "Häufig in dieser Auswahl" of the filter bar (web/DESIGN.md, "Filter bar"): the most frequent
  * values that narrow the choice further, the four with most of two contacts and two types (only
- * while none of their kind is chosen: one of the chosen must match there, a second one would
- * widen the choice), one topic (likewise) and two tags (all must match: any not chosen narrows).
- * A value narrows when it holds some of the documents of the choice, not all of them.
+ * while none of their kind is chosen), one topic (likewise) and two tags. A value narrows when it
+ * holds some of the documents of the choice, not all of them.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import type { KindValue } from '#lib/filter-values.ts';
 import type { Filters } from '#lib/filters.ts';

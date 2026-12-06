@@ -5,6 +5,8 @@
  * URL (`lib/words.ts`). Saving takes them from there again: a period chosen as a quick pick
  * stays relative, days chosen as such (the bar of a year) stay those days, also when they are
  * the days of a quick pick today.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 
 import { api } from '#lib/api/client.ts';
@@ -100,7 +102,7 @@ export function lensFilter(filters: Filters): LensFilter {
 
 /** Whether the page (`params`, `words`) shows other filters, words or another sort than `lens`
  * as of `today`; the order of repeated values does not count, nor does the page of the list one
- * has turned to (`page`): it is the same lens further down. */
+ * has turned to (`page`). */
 export function lensDiffers(
 	lens: Lens,
 	params: URLSearchParams,

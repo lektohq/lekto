@@ -1,6 +1,8 @@
 /**
  * The document view: its tabs, what the model said about each field (and where its quote
  * stands on the page), and the place of a document among those waiting in the inbox.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import type { Turn } from '#lib/page-edit.ts';
 import type { components } from '#lib/api/schema.ts';
@@ -16,7 +18,7 @@ export type Box = components['schemas']['BoxOut'];
 export const TABS = ['document', 'properties', 'processing'] as const;
 export type Tab = (typeof TABS)[number];
 
-/** What the tabs read of a URL (SvelteKit's `page.url` is a read-only one). */
+/** What the tabs read of a URL. */
 type Address = { pathname: string; search: string; searchParams: Pick<URLSearchParams, 'get'> };
 
 /** The tabs of before 0.6 by the names they have now. */
@@ -295,7 +297,7 @@ export interface InboxPlace {
  * list and detail") read anew: `now` in its order, with each place of `before` that `keeps` and
  * that `now` lacks put back after the nearest place before it that is still there (first if none
  * is). The inbox keeps only the open document (it may leave while shown: seen, confirmed), the
- * list every document it held (a tag of its filter removed: one steps back to it).
+ * list every document it held.
  */
 export function keepPlaces<Place extends { id: string }>(
 	before: readonly Place[],
@@ -372,9 +374,8 @@ export function byPage(places: readonly Place[]): Place[] {
 
 /** The inbox is read in pages of the most `GET /inbox` takes (`tests/api-limits.test.ts`). */
 export const INBOX_PAGE_MAX = 200;
-/** How far previous/next looks into the inbox: a migration may leave thousands waiting, and
- * reading them all on every document opened would cost more than it helps; a document further
- * back is opened from the inbox's own list. */
+/** How far previous/next looks into the inbox; a document further back is opened from the
+ * inbox's own list. */
 export const INBOX_PLACES_MAX = 1000;
 
 /** How long the viewer may take to lay out its pages once shown: a place is revealed again
@@ -382,7 +383,7 @@ export const INBOX_PLACES_MAX = 1000;
 export const REVEAL_WAITS = [300, 900, 1800] as const;
 
 /** Reveals that wait for the viewer's layout. `soon` drops the ones of before; `drop` drops
- * all, when another document opens or the page is left, so none lands in the wrong viewer. */
+ * all, when another document opens or the page is left. */
 export function laterReveals() {
 	let timers: ReturnType<typeof setTimeout>[] = [];
 	function drop() {

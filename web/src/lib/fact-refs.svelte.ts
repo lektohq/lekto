@@ -4,6 +4,8 @@
  * page learns along the way (a lens, an open identifier, a value typed into the filter) it keeps
  * for the labels; a reference it has not met (after F5, a remembered filter) it asks the API
  * about, once.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import { SvelteMap } from 'svelte/reactivity';
 import { api } from '#lib/api/client.ts';
@@ -12,8 +14,8 @@ import { isNetworkError } from '#lib/errors.ts';
 import type { IdentifierKind } from '#lib/identifiers.ts';
 
 const values = new SvelteMap<string, string>();
-// Asked once per page, answered or refused (asked again only where no answer came): not
-// reactive, so a label may ask while it renders.
+// Asked once per page, answered or refused (asked again only where no answer came); not
+// reactive.
 // eslint-disable-next-line svelte/prefer-svelte-reactivity
 const asked = new Set<string>();
 

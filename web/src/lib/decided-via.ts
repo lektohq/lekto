@@ -1,7 +1,8 @@
 /**
  * Which decisions the numbers of the page "System" count (`via` of `/automation`): all, those
- * made in Lekto itself (a session), or those over an API token (an agent through MCP, a script),
- * to tell the automation against a person from it against an agent.
+ * made in Lekto itself (a session), or those over an API token (an agent through MCP, a script).
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';

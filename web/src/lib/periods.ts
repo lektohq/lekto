@@ -1,9 +1,11 @@
 /**
  * Periods (a field type): spans of days, both ends included, as `YYYY-MM-DD` start and end.
- * They are written in ISO 8601, a quarter as is usual (ISO has no short form for it): `2026`,
- * `2026-Q2`, `2026-03`, `2026-W17`, a day as `2026-03-31`, else its ends,
- * `2026-03-01/2026-03-14`. Read are these forms and the German ones (`KW 17/2026`, `Q2 2026`,
- * `03/2026`, `März 2026`, `31.03.2026`), and a span of any two (`01.03.2026–14.03.2026`).
+ * They are written in ISO 8601, a quarter in the usual form: `2026`, `2026-Q2`, `2026-03`,
+ * `2026-W17`, a day as `2026-03-31`, else its ends, `2026-03-01/2026-03-14`. Read are these forms
+ * and the German ones (`KW 17/2026`, `Q2 2026`, `03/2026`, `März 2026`, `31.03.2026`), and a span
+ * of any two (`01.03.2026–14.03.2026`).
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import { isIsoDay, isoDayUtc, pad2, utcDay } from '#lib/dates.ts';
 import type { Period } from '#lib/fields.ts';

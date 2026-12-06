@@ -3,6 +3,8 @@
  * without leaving the place, or the parts of an edit before they are stored. Its state lives in
  * the history entry (`page.state.beam`, ids only; `history-state.ts`): the back button closes it,
  * a reload brings it back, paging through its documents replaces the entry.
+ *
+ * Why it is built so: `.knowledge/ops/secure-context-on-dev.md`.
  */
 import { page } from '$app/state';
 import type { ShownPage } from '#lib/document-view.ts';
@@ -72,8 +74,7 @@ export interface BeamPart {
 
 // The parts the Beam shows. The history entry names them by their key only: their images (an
 // added file's among them) never go into it, and after a reload they are gone, as the edit is.
-// The key counts up: `crypto.randomUUID` exists in a secure context only, not on an instance
-// reached as http://10.0.0.5.
+// The key counts up.
 let shownParts: { key: string; parts: readonly BeamPart[] } | null = null;
 let shownCount = 0;
 

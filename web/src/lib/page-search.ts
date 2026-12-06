@@ -1,8 +1,10 @@
 /**
  * The documents page's own search field, where the header has a magnifier instead of its own
  * (`header-search.ts`): on the documents page the magnifier brings that field into view and
- * gives it the focus, rather than opening the page anew (which would drop its filters). The
- * page offers how while it is open; elsewhere the magnifier is a link to it (`#search`).
+ * gives it the focus. The page offers how while it is open; elsewhere the magnifier is a link to
+ * it (`#search`).
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 
 let reveal: (() => void) | null = null;

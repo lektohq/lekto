@@ -2,8 +2,8 @@
  * A document's link that shows it first (web/DESIGN.md, "Beam"): a click, a tap or Enter
  * `view`s it (the Beam), a double click or a long press (a phone) `open`s it. A click with a
  * modifier key, the middle button and the browser's menu keep the link's own ways (a new tab).
- * A mouse's first click waits for a second one that may follow, so that a double click goes
- * straight to the document without the Beam in between.
+ * A mouse's first click waits for a second one that may follow; a double click goes straight to
+ * the document without the Beam in between.
  */
 import type { Attachment } from 'svelte/attachments';
 

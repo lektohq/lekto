@@ -206,7 +206,7 @@ const LABEL_TEXTS: Record<string, (inputs: { label: string }) => string> = {
 };
 
 /** The label the model gave for each value the fields node read, and whether the value stands
- * by it; only recorded, so without a colour. None for checks without one. */
+ * by it; only recorded, without a colour. None for checks without one. */
 function labels(output: Json, lookup: Lookup | null): SummaryRow[] {
 	return list(output.fields)
 		.map(object)
