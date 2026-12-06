@@ -21,8 +21,38 @@ describe('TagChip as a toggle', () => {
 		expect(onclick).toHaveBeenCalledOnce();
 		await rerender({ tag, pressed: true, size: 'md', onclick });
 		expect(chip.getAttribute('aria-pressed')).toBe('true');
-		expect(chip.className).toContain('ring-primary');
 		expect(chip.className).toContain('h-8');
+	});
+
+	it('draws its choice within the pill, nothing beyond its edge', () => {
+		const { rerender } = render(TagChip, { tag, pressed: true, size: 'sm' });
+		const chip = screen.getByRole('button', { name: 'Steuer' });
+		// 2 px of primary at the edge, 2 px of the card inside (DESIGN.md, "Chips").
+		const tagged = chip.className.split(' ');
+		expect(tagged).toEqual(
+			expect.arrayContaining([
+				'inset-ring-2',
+				'inset-ring-primary',
+				'ring-4',
+				'ring-card',
+				'ring-inset'
+			])
+		);
+		expect(tagged.filter((name) => /^ring-offset|^ring-primary|^outline/.test(name))).toEqual([]);
+		// A topic's own edge is the first of the 2 px.
+		rerender({ tag, pressed: true, size: 'sm', topic: true });
+		const topic = chip.className.split(' ');
+		expect(topic).toEqual(
+			expect.arrayContaining([
+				'border-primary',
+				'inset-ring-1',
+				'inset-ring-primary',
+				'ring-3',
+				'ring-inset'
+			])
+		);
+		rerender({ tag, pressed: false, size: 'sm', topic: true });
+		expect(chip.className).not.toContain('inset-ring');
 	});
 });
 
@@ -41,6 +71,30 @@ describe('TagChip that is removed (WB-09)', () => {
 		picked.unmount();
 		render(TagChip, { ...props, interactive: true });
 		expect(remove()).not.toContain('max-sm:after:-left-2.5');
+	});
+
+	it('keeps its ✕ off the edge of a small pill, as Chip does', () => {
+		const props = { tag, topic: true, size: 'sm' as const, removeLabel: 'Steuer entfernen' };
+		const text = render(TagChip, { ...props, onremove: () => {} });
+		// 16 px in the 24 px pill, 3 px clear of its edge all round (DESIGN.md, "Chips").
+		const button = screen.getByRole('button', { name: 'Steuer entfernen' });
+		expect(button.parentElement?.className.split(' ')).toEqual(
+			expect.arrayContaining(['h-6', 'pl-2', 'pr-0.75'])
+		);
+		const classes = button.className.split(' ');
+		expect(classes).toEqual(
+			expect.arrayContaining([
+				'size-4',
+				'after:-inset-y-3.5',
+				'after:-right-3.5',
+				'max-sm:after:-left-3.5'
+			])
+		);
+		expect(classes).not.toContain('size-6');
+		expect(button.querySelector('svg')?.getAttribute('class')?.split(' ')).toContain('size-3');
+		text.unmount();
+		render(TagChip, { ...props, onremove: () => {}, onpick: () => {}, pickLabel: 'Ändern' });
+		expect(remove().split(' ')).not.toContain('max-sm:after:-left-3.5');
 	});
 });
 

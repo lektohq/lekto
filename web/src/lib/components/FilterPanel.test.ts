@@ -217,6 +217,30 @@ describe('FilterPanel', () => {
 		]);
 	});
 
+	it('puts the contacts chosen first when their dialog opens, and moves none while it is open', async () => {
+		const user = userEvent.setup();
+		const props = { lookup, facets, showCounts: true, onchange: vi.fn() };
+		const { rerender } = render(FilterPanel, { ...props, filters: NO_FILTERS });
+		let contacts = await dialog(user, m.facet_contact());
+		const list = () => within(contacts).getByRole('group', { name: m.facet_contacts() });
+		const before = rows(list());
+		expect(before.slice(0, 3)).toEqual(['N Nord Versorger 5', 'S Süd Wasser 3', 'B Bahn 1']);
+		await rerender({ ...props, filters: { ...NO_FILTERS, contacts: ['mitte', 'süd'] } });
+		expect(rows(list())).toEqual(before);
+		await user.click(within(contacts).getByRole('button', { name: m.facet_done() }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		contacts = await dialog(user, m.facet_contact());
+		expect(rows(list())).toEqual([
+			'S Süd Wasser 3',
+			'M Mitte 1',
+			'N Nord Versorger 5',
+			'B Bahn 1',
+			'H Hafen 1',
+			'O Ost 1',
+			'W West 1'
+		]);
+	});
+
 	it('offers no closed tag, but keeps one chosen to take off', async () => {
 		const user = userEvent.setup();
 		const closedLookup = {

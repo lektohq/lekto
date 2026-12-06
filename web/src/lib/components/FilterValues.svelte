@@ -12,6 +12,7 @@
 </script>
 
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
 	import FoldedGroup from '#lib/components/FoldedGroup.svelte';
 	import SearchField from '#lib/components/SearchField.svelte';
@@ -23,10 +24,11 @@
 
 	// The values of a kind of the filters in its dialog (web/DESIGN.md, "Filter bar"): a row each
 	// with its box, its avatar, its name, its count and a bar behind the row for how many it
-	// holds, most first, in two columns from `sm`. Those without documents in the choice fold
-	// away at the end (`FoldedGroup`), and what counts stands first; a chosen one stays. A
-	// search finds every value, folded or not. Without counts (while searching by words) all
-	// stand by name. Choices apply at once.
+	// holds, in two columns from `sm`. Those chosen when the list is shown stand first, then the
+	// rest, each most first; those without documents in the choice fold away at the end
+	// (`FoldedGroup`), unless chosen when it is shown. A choice moves no row while the list
+	// stands. A search finds every value, folded or not. Without counts (while searching by
+	// words) each part stands by name. Choices apply at once.
 	let {
 		items,
 		selected,
@@ -49,11 +51,16 @@
 	let query = $state('');
 	let openRest = $state(false);
 
-	const sorted = $derived(items.toSorted(mostFirst));
+	// The values chosen when the list is shown, kept while it stands.
+	const first = new Set(untrack(() => selected));
+	const sorted = $derived(
+		items.toSorted((a, b) => Number(first.has(b.id)) - Number(first.has(a.id)) || mostFirst(a, b))
+	);
 	const words = $derived(searchWords(query));
 	const found = $derived(sorted.filter((item) => matchesWords(item.label, words)));
-	// Folded: a count of nothing, unless chosen; nothing folds while a search stands.
-	const quiet = (item: FilterValue) => item.count === 0 && !selected.includes(item.id);
+	// Folded: a count of nothing, unless chosen when the list is shown; nothing folds while a
+	// search stands.
+	const quiet = (item: FilterValue) => item.count === 0 && !first.has(item.id);
 	const shown = $derived(words ? found : found.filter((item) => !quiet(item)));
 	const rest = $derived(words ? [] : found.filter(quiet));
 	const most = $derived(Math.max(1, ...items.map((item) => item.count ?? 0)));

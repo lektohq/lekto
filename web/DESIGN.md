@@ -381,7 +381,7 @@ divider.
 ### Chips
 
 `Chip` is the one chip: a pill, `md` 32 px (`h-8`) or `sm` 24 px, icon and name, optionally
-removable (`onremove`, a ✕ with a hit area of 44 px on the phone; it reaches over the end of a name that is only text, never over a name that is a target itself; its round hover stays inside the pill, clear of its edge: 24 px in `md`, 16 px in `sm` with 3 px all round) or toggleable (`pressed`:
+removable (`onremove`, a ✕ with a hit area of 44 px on the phone; it reaches over the end of a name that is only text, never over a name that is a target itself; its round hover stays inside the pill, clear of its edge: 24 px in `md`, 16 px in `sm` with 3 px all round; the ✕ is `ChipRemove`, the same in `TagChip`) or toggleable (`pressed`:
 `aria-pressed`; on, the selected look and a bolder name, no check, at the width it has off
 ("Steady layout"); only where each toggles on its own, see "Tabs and switches"), or a link (`href`):
 in the look of a toggle, `current` the one shown (`aria-current="page"`, selected and bolder), the
@@ -407,7 +407,8 @@ are pills, topics included. The field a chip stands in names its kind. `TagChips
 `ContactAvatar` (`xs`) in the place of the icon (the filter bar). A chosen value of the filters is
 one `ChosenFilterChip`, in the rows of the filter bar and above the list alike. A filter's value (`FacetChips`) is a toggle (`pressed`):
 a plain one a `Chip`, a tag, topic or group a `TagChip` in its colour, chosen with a 2 px ring of
-`primary` around it and a bolder name; 24 px (`sm`) on a desktop,
+`primary` at its edge and 2 px of the card inside it, nothing beyond the pill, and a bolder name;
+24 px (`sm`) on a desktop,
 32 px (`md`) with a finger's 44 px on a phone, the rows `gap-y-3` apart. One
 that holds no documents in the choice stays where it stands, greyed and not to choose
 (`disabled`; "Steady layout").
@@ -1056,13 +1057,17 @@ filters' sheet.
   the kind, under it how many documents the choice leaves ("Dokumente in dieser Auswahl: 123",
   none while searching by words). Groups as `FacetChips`; contacts and types as rows
   (`FilterValues`): box, avatar (`ContactAvatar`, `TypeAvatar`), name with its groups below,
-  count, and behind the row a bar (`bg-secondary`) as long as its share; most first, in two
-  columns from `sm`; those without documents in the choice folded at the end (`FoldedGroup`).
+  count, and behind the row a bar (`bg-secondary`) as long as its share; those chosen first, then
+  the rest, each most first, in two columns from `sm`; those without documents in the choice
+  folded at the end (`FoldedGroup`).
   Topics and tags as `FacetChips`; the rest: spaces, field (`Select`), facts (`FactFilter`).
   The chips stand most first as the counts were when the dialog opened, and keep their places
   while it is open: a choice changes the counts, never the order.
-  The rows follow the counts; a contact or type counts without the choice of its kind, and a
-  group chosen narrows the rows to its members, whose counts it leaves as they were.
+  The rows stand as the choice was when the dialog opened, those chosen then first, and keep
+  their places while it is open: one chosen there stays where it stands (among the folded too),
+  one let go as well; the next opening puts it in its part. Their counts stay meanwhile: a
+  contact or type counts without the choice of its kind, and a group chosen narrows the rows to
+  its members, whose counts it leaves as they were.
   A date or period field chosen there takes under it the period its value lies in ("Wert von
   Bezugszeitraum im Zeitraum", a `PeriodInput`: from, to or both, or as written, `2026-Q3`);
   its chip then names the field and the period ("Bezugszeitraum: September 2026").

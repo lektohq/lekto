@@ -41,7 +41,6 @@
 </script>
 
 <script lang="ts">
-	import X from '@lucide/svelte/icons/x';
 	import { mergeProps } from 'bits-ui';
 	import LucideIcon from '#lib/components/LucideIcon.svelte';
 	import Tip from '#lib/components/Tip.svelte';
@@ -50,7 +49,7 @@
 	import type { Tag } from '#lib/masterdata.svelte.ts';
 	import { pathLabel } from '#lib/tags.ts';
 	import type { Snippet } from 'svelte';
-	import { CHIP_REMOVE, CHIP_REMOVE_BESIDE_TEXT } from '#lib/components/Chip.svelte';
+	import ChipRemove from '#lib/components/ChipRemove.svelte';
 	import { steadyText } from '#lib/steady-text.ts';
 	import { TONE_FILL } from '#lib/tones.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -61,7 +60,7 @@
 	// choice (the one topic of a `TagPicker`). On a phone both take a finger's tap
 	// beyond their edges (44 pixels high; the button also to its right, never over the name).
 	// With `pressed` it is a toggle, a filter's value (`FacetChips`): chosen, a ring of the
-	// primary colour around it keeps its own colour readable, and its name turns bolder at the
+	// primary colour inside its edge keeps its own colour readable, and its name turns bolder at the
 	// width it has unchosen (web/DESIGN.md, "Chips", "Steady layout"); `end` follows the name (a
 	// count), `tooltip` names it beyond its name (a tag's path). With `change` it shows a change
 	// of the tags (web/DESIGN.md, "Change preview"): an added tag green, a removed one red and
@@ -128,11 +127,17 @@
 					{disabled}
 					{style}
 					class={cn(
-						// The chosen chip's own ring takes the place of the faint one.
+						// The chosen chip's ring takes the place of the faint one.
 						chipLook(topic ? 'topic' : group ? 'group' : 'tag', tag.color, !pressed),
 						size === 'sm' ? 'h-6 px-2 text-xs' : 'h-8 px-3 text-sm',
 						'relative transition-shadow max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-1.5',
-						pressed && 'ring-2 ring-primary ring-offset-2 ring-offset-card',
+						// Chosen: 2 px of `primary` at the pill's edge and 2 px of the card inside it,
+						// all within the pill (web/DESIGN.md, "Chips"); an edged chip's own edge is one
+						// of the 2 px.
+						pressed &&
+							(topic || group
+								? 'border-primary ring-3 inset-ring-1 ring-card inset-ring-primary ring-inset'
+								: 'ring-4 inset-ring-2 ring-card inset-ring-primary ring-inset'),
 						'disabled:cursor-default disabled:opacity-50'
 					)}
 				>
@@ -167,8 +172,8 @@
 								TONE_FILL[change === 'added' ? 'green' : 'red']
 							)
 						: chipLook(closed ? 'closed' : topic ? 'topic' : group ? 'group' : 'tag', tag.color),
-					size === 'sm' ? 'h-6 px-2 text-xs' : 'h-8 pl-3 text-sm',
-					size === 'md' && (onremove ? 'pr-1' : 'pr-3')
+					size === 'sm' ? 'h-6 pl-2 text-xs' : 'h-8 pl-3 text-sm',
+					onremove ? (size === 'sm' ? 'pr-0.75' : 'pr-1') : size === 'sm' ? 'pr-2' : 'pr-3'
 				)}
 				{style}
 				data-color={tag.color ?? undefined}
@@ -213,14 +218,12 @@
 					</span>
 				{/if}
 				{#if onremove}
-					<button
-						type="button"
-						class={onpick || (interactive && nested) ? CHIP_REMOVE : CHIP_REMOVE_BESIDE_TEXT}
-						aria-label={removeLabel}
+					<ChipRemove
+						{size}
+						overName={!onpick && !(interactive && nested)}
+						label={removeLabel}
 						onclick={onremove}
-					>
-						<X class="size-3.5" aria-hidden="true" />
-					</button>
+					/>
 				{/if}
 			</span>
 		{/snippet}

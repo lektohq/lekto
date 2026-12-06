@@ -65,11 +65,54 @@ describe('FilterValues', () => {
 
 	it('keeps a chosen value without documents in view, and folds nothing without counts', () => {
 		const counted = values([contact('c1', 'Muster Bank', 3), contact('c2', 'Jane Doe', 0)], ['c2']);
-		expect(rows(counted.list)).toEqual(['MB Muster Bank 3', 'JD Jane Doe 0']);
+		expect(rows(counted.list)).toEqual(['JD Jane Doe 0', 'MB Muster Bank 3']);
 		counted.unmount();
 		const uncounted = values([contact('c1', 'Muster Bank', null), contact('c2', 'Jane Doe', null)]);
 		expect(rows(uncounted.list)).toEqual(['JD Jane Doe', 'MB Muster Bank']);
 		expect(within(uncounted.list).queryByRole('button')).toBeNull();
+	});
+
+	it('puts the values chosen first, then the rest, each most first', () => {
+		const { list } = values(
+			[
+				contact('c1', 'Muster Bank', 10),
+				contact('c2', 'Muster Versicherung', 5),
+				contact('c3', 'Jane Doe', 3),
+				contact('c4', 'John Doe', 0),
+				contact('c5', 'Muster Schule', 0)
+			],
+			['c4', 'c3']
+		);
+		expect(rows(list)).toEqual([
+			'JD Jane Doe 3',
+			'JD John Doe 0',
+			'MB Muster Bank 10',
+			'MV Muster Versicherung 5'
+		]);
+	});
+
+	it('moves no row while it stands, whatever is chosen or let go', async () => {
+		const items = [
+			contact('c1', 'Muster Bank', 10),
+			contact('c2', 'Muster Versicherung', 5),
+			contact('c3', 'Jane Doe', 0),
+			contact('c4', 'Muster Schule', 0)
+		];
+		const props = {
+			items,
+			selected: ['c3'],
+			onchange: () => {},
+			label: m.facet_contacts(),
+			searchLabel: m.facet_search_contacts(),
+			folded: { count: () => m.facet_more_contacts_one(), hint: m.facet_folded_hint() }
+		};
+		const { rerender } = render(FilterValues, props);
+		const list = screen.getByRole('group', { name: m.facet_contacts() });
+		const before = ['JD Jane Doe 0', 'MB Muster Bank 10', 'MV Muster Versicherung 5'];
+		expect(rows(list)).toEqual(before);
+		// Let go of the one without documents, choose another and one of the folded ones.
+		await rerender({ ...props, selected: ['c2', 'c4'] });
+		expect(rows(list)).toEqual(before);
 	});
 
 	it('finds a folded value by every word of its name, its search only from six', async () => {
