@@ -288,7 +288,6 @@ describe('a template that sets a field', () => {
 	const amount = field('f1', 'LA_Brutto', 'la_brutto', null) as unknown as FieldDefinition;
 
 	it('is red when text that uses no value cannot be read as the field', async () => {
-		// `props`: a mount option is called `target` too.
 		render(TemplateInput, {
 			props: { id: 'v', maxlength: 500, label: 'Value', value: 'zwölf', target: amount }
 		});
