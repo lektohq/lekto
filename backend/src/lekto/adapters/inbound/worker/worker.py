@@ -12,18 +12,20 @@
   other processes do not arrive (SQLite) it polls, from `poll_interval` up to
   `waiting.IDLE_BACKOFF_MAX`. Once a job is due, every free loop of the group runs until it
   finds nothing; the coordinator looks again as soon as one of them is free again, a signal
-  comes or the next job is due, so a loop on a long job (an OCR, the vision model) holds up
-  none of the others. So an idle worker costs the database nothing but the safety net, and a
-  job starts as soon as its commit is signalled and a loop is free.
+  comes or the next job is due: a loop on a long job (an OCR, the vision model) holds up none
+  of the others. An idle worker reads the database only at the safety net, and a job starts as
+  soon as its commit is signalled and a loop is free.
 - One loop dispatches the outbox (`EventBus.dispatch`) the same way (`waiting.dispatch_events`).
 - After an error, a loop waits longer, doubling up to `backoff.MAX_BACKOFF`, and ends its round;
-  the coordinator looks again when the queue says, so a job that keeps failing is not polled.
+  the coordinator looks again when the queue says: a job that keeps failing is not polled.
 
 `stop()` (on SIGTERM) ends the loops after their current job and every wait at once. Jobs still
 running after `shutdown_timeout` are cancelled: each service gives its job back to run again at
 once.
 
-Each loop runs its units of work one after another, never nested, as SQLite requires.
+Each loop runs its units of work one after another, never nested.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-inbound.md`.
 """
 
 import asyncio
@@ -281,16 +283,9 @@ class Worker:
 
     def _job_services(self) -> tuple[_JobRunner, ...]:
         """The services that run jobs, in the order a free worker loop asks them (one list for
-        `_job_kinds` and `_run_job`, CO-K09). The cleanup first: it is due once per interval and
-        would otherwise wait for a quiet moment, which a long bulk ingest never has. A mailbox's
-        fetch before the pipeline: due every few minutes, it would wait out a long ingest
-        otherwise; it takes at most a few dozen mails a run. The pipeline, rule applications
-        and changes of many documents before the index: people wait for them (an application
-        and a bulk change show their progress), while the index may lag (the document lists do
-        not read it), and its jobs coalesce per document while they wait. Behind the index, an
-        application would wait after every 25 documents for the index jobs they caused.
-        Training waits for a quiet moment: during a bulk ingest it would be outdated soon. A
-        look for a newer Lekto, once an hour, behind everything."""
+        `_job_kinds` and `_run_job`): the cleanup first, a mailbox's fetch before the pipeline,
+        the pipeline, rule applications and changes of many documents before the index,
+        training late, the look for a newer Lekto last."""
         services: tuple[_JobRunner | None, ...] = (
             self._maintenance,
             self._tasks,
