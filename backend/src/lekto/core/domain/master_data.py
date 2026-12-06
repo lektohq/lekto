@@ -5,7 +5,9 @@ is a topic. Tags nest (`parent_id`, a tag of the same scope); only the tag set i
 ancestors are derived (`tag_tree.TagTree`). A contact and a document type are in any number of
 groups (`group_ids`), which their documents inherit. A contact enables topics (`topic_ids`), of
 which a document of the contact carries one at most. Tags and document types carry an icon,
-tags a colour, contacts a logo (`appearance`)."""
+tags a colour, contacts a logo (`appearance`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-master-data.md`."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
@@ -36,7 +38,7 @@ from lekto.core.domain.validation import name_key, one_line, require_name, requi
 MAX_ALIASES = 100
 """Aliases of one contact."""
 MAX_DESCRIPTION = 300
-"""Characters of the description of a document type or a field; it goes into the prompts."""
+"""Characters of the description of a document type or a field."""
 MAX_GROUPS = 100
 """Groups of one contact or document type."""
 MAX_TOPICS = 100
@@ -53,11 +55,11 @@ class Assignment(StrEnum):
 
 
 class TagScope(StrEnum):
-    """What a tag describes, fixed when it is made: a document (`document`, as tags were
-    before 0.3), contacts (`contact`: a contact group, "insurance"), document types
-    (`document_type`: a type group, "invoice" over "medical bill") or what a document is about
-    with its contact (`topic`: "work", "health insurance"; a global catalogue, enabled at
-    contacts, at most one per document). Names are unique per scope."""
+    """What a tag describes, fixed when it is made: a document (`document`), contacts
+    (`contact`: a contact group, "insurance"), document types (`document_type`: a type group,
+    "invoice" over "medical bill") or what a document is about with its contact (`topic`:
+    "work", "health insurance"; a global catalogue, enabled at contacts, at most one per
+    document). Names are unique per scope."""
 
     DOCUMENT = "document"
     CONTACT = "contact"
@@ -373,7 +375,7 @@ class DocumentType(MasterData):
     of a Lucide icon (`appearance.checked_icon`). `relation_target`: documents refer to those of the
     type (a contract, a policy) by a contract or customer number they share
     (`.knowledge/decisions/2026-10-25-relations.md`, decision 8); without it such a number connects
-    no documents (it would connect every invoice with every other)."""
+    no documents."""
 
     id: DocumentTypeId
     description: str | None = None
@@ -575,7 +577,7 @@ def _identifiers(identifiers: Iterable[Identifier]) -> list[Identifier]:
 
 
 MAX_TITLE_PATTERN = 500
-"""At most a rule's text (`rules.MAX_TEXT`): `title_rule` writes the pattern into one."""
+"""At most a rule's text (`rules.MAX_TEXT`)."""
 
 
 def _title_pattern(pattern: str | None) -> str | None:

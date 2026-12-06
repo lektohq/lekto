@@ -25,8 +25,7 @@ describe('ChoiceCard', () => {
 		expect(screen.getByRole('radio')).toHaveProperty('disabled', true);
 	});
 
-	// web/DESIGN.md, "Components": greyed at half, and once (NB-04). The card dimmed itself to
-	// 70 % and its radio dimmed once more inside it, to about 35 %.
+	// web/DESIGN.md, "Components": greyed at half, and once.
 	it('greys whole, once and at half, while it cannot be chosen', () => {
 		render(ChoiceCard, { name: 'scope', disabled: true, children: words });
 		const card = screen.getByText('Every type').closest('label')!;
@@ -50,9 +49,7 @@ describe('ChoiceCard', () => {
 	});
 
 	// A card that cannot be chosen shows no hand and no hover, whether its prop or a disabled
-	// fieldset around it says so (NB-04): they followed the prop only, so a card of FilingBox
-	// that cannot be edited still offered itself. jsdom has no CSS: the classes are read as
-	// Tailwind applies them.
+	// fieldset around it says so. The classes are read as Tailwind applies them.
 	it('shows no pointer and no hover while it cannot be chosen, by its prop or a fieldset', () => {
 		const fieldset = document.createElement('fieldset');
 		document.body.append(fieldset);

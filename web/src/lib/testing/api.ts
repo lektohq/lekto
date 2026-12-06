@@ -1,4 +1,8 @@
-/** A fake of the REST API for tests: JSON answers, a router by `METHOD /path`, the calls made. */
+/**
+ * A fake of the REST API for tests: JSON answers, a router by `METHOD /path`, the calls made.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
+ */
 import { vi } from 'vitest';
 import type { components } from '#lib/api/schema.ts';
 
@@ -191,8 +195,8 @@ export function takeUnrouted(): string[] {
 /**
  * A fetch that answers by `METHOD /path` (`GET /api/v1/inbox`): JSON of what the route returns,
  * or its response. Without a route `otherwise` answers, if given; else nothing does: the
- * request gets a 501 and fails the test (`tests/setup.ts`), so a wrong path or method never
- * passes on a plausible answer. Stub it with `vi.stubGlobal('fetch', …)`.
+ * request gets a 501 and fails the test (`tests/setup.ts`). Stub it with
+ * `vi.stubGlobal('fetch', …)`.
  */
 export function fakeApi(routes: Routes = {}, otherwise?: Route) {
 	return vi.fn(async (request: Request) => {

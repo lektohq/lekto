@@ -5,12 +5,14 @@ importance, as the sender gave it, and its marks on the server, the keywords and
   high, 4 and 5 low), `Priority` (urgent, non-urgent) or `X-MSMail-Priority`; normal without.
 - Keywords are the IMAP keywords of the mail (RFC 3501: flags without a backslash), such as
   Thunderbird's tags or ones of Lekto's own. A server stores keywords of its own only when its
-  PERMANENTFLAGS hold `\\*`. Keywords compare regardless of case, as IMAP has them.
+  PERMANENTFLAGS hold `\\*`. Keywords compare regardless of case.
 - The flag (`\\Flagged`) has a colour as Apple Mail sets it: three keywords `$MailFlagBit0` to
   `$MailFlagBit2` give the number of the colour (0 red, 1 orange, 2 yellow, 3 green, 4 blue,
   5 purple, 6 grey). Other clients show a flag only; it reads as red.
 
 Mail rules and document rules look at these alike (`mail_rules`, `rule_conditions`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-mail.md`.
 """
 
 from collections.abc import Iterable, Mapping
@@ -209,7 +211,7 @@ def _compare(op: str, text: str, wanted: str) -> bool:
             return text.endswith(wanted)
         case "contains":
             return wanted in text
-    # A text's operators are `_TEXT_OPERATORS`: another is a mistake, not a `contains` (DB-K07).
+    # A text's operators are `_TEXT_OPERATORS`: another is a mistake, not a `contains`.
     raise ValueError(f"no operator of a text: {op!r}")
 
 

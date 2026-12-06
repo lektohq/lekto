@@ -6,10 +6,10 @@ Create Date: 2026-11-09 12:00:00.000000
 
 A webhook Lekto switched off after repeated failed deliveries kept the word `failing` in
 `webhooks.disabled_reason`; now it keeps a reason with its code, as mail rules do
-(`{"code": "webhook_failing", "params": {}}`, review 0.12.2, C-07). The text column becomes a
-JSON column of the same name: the reason is written into a new column, the old one dropped and
-the new one renamed (a plain `ALTER TABLE`, which SQLite and PostgreSQL both know). Any other
-value never was written; it becomes none. The downgrade writes `failing` back.
+(`{"code": "webhook_failing", "params": {}}`). The text column becomes a JSON column of the same
+name: the reason is written into a new column, the old one dropped and the new one renamed (a
+plain `ALTER TABLE` on both databases). Any other value never was written; it becomes none. The
+downgrade writes `failing` back.
 """
 
 from collections.abc import Sequence

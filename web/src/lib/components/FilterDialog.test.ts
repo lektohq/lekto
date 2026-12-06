@@ -9,7 +9,7 @@ import { dialog, panel } from '#lib/testing/filter-bar.ts';
 import FilterDialog from './FilterDialog.svelte';
 
 // The dialog of a row of the filter bar, and on a phone its sheet; the cases of the picker
-// before it (`FacetPicker`) that the filter bar must keep (WF-07).
+// before it (`FacetPicker`) that the filter bar must keep.
 
 const children = createRawSnippet(() => ({
 	render: () => '<input type="search" aria-label="Muster durchsuchen" />'

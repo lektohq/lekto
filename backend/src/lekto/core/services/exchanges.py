@@ -1,4 +1,7 @@
-"""What a node sent to a model and got back, kept beside the document (`domain.exchanges`)."""
+"""What a node sent to a model and got back, kept beside the document (`domain.exchanges`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-events.md`.
+"""
 
 import json
 import logging
@@ -24,8 +27,8 @@ async def keep_calls(
     store: ObjectStore, document: Document, node: Node, calls: list[ModelCall]
 ) -> None:
     """Add the calls of the document's current run to the node's file; a run that is there
-    already (the node ran again within it) is replaced. Keeping them is for people who look
-    into a document: it never fails the node, nor hides why the node failed."""
+    already (the node ran again within it) is replaced. A failure to keep them is a warning in
+    the log: it never fails the node, nor hides why the node failed."""
     try:
         await _write(store, document, node, calls)
     except Exception:

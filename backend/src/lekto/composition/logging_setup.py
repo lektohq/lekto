@@ -1,7 +1,8 @@
 """Structured logging: readable console output in development, JSON lines in production.
 
-The core logs through the standard library only. structlog is configured here so that stdlib
-records (core, Uvicorn, third-party libraries) and structlog events share one format.
+The core logs through the standard library only. stdlib records (core, Uvicorn, third-party
+libraries) and structlog events share one format, configured here
+(`.knowledge/architecture/lekto-reasons-composition.md`).
 """
 
 import logging
@@ -16,8 +17,8 @@ from lekto.core.domain.links import TASKS
 
 HTTP_CLIENT_LOGGERS = ("httpx", "httpx2", "httpcore")
 CHATTY_LOGGERS = ("fontTools",)
-"""Libraries that log their every step at INFO: WeasyPrint's font subsetting (fontTools) writes a
-dozen lines for every mail it sets. Only their warnings get through."""
+"""Libraries that log their every step at INFO (fontTools, the font subsetting of WeasyPrint):
+only their warnings get through."""
 
 
 def configure_logging(settings: Settings) -> None:
@@ -27,7 +28,7 @@ def configure_logging(settings: Settings) -> None:
         structlog.stdlib.add_log_level,
         structlog.stdlib.add_logger_name,
         # The core and the adapters pass their context as `extra={"job_id": ...}` (stdlib);
-        # without this processor those fields never reach the output.
+        # this processor puts those fields into the output.
         structlog.stdlib.ExtraAdder(),
         structlog.processors.TimeStamper(fmt="iso", utc=True),
     ]
@@ -58,8 +59,8 @@ def configure_logging(settings: Settings) -> None:
     root = logging.getLogger()
     root.handlers[:] = [handler]
     root.setLevel(settings.log_level)
-    # The HTTP clients log the full URL of every request at INFO. Webhook and model URLs may carry
-    # a credential in their path or query (n8n, Home Assistant), so only warnings get through.
+    # The HTTP clients log the full URL of every request at INFO; only their warnings get
+    # through.
     for name in (*HTTP_CLIENT_LOGGERS, *CHATTY_LOGGERS):
         logging.getLogger(name).setLevel(max(logging.WARNING, root.level))
     access = logging.getLogger("uvicorn.access")

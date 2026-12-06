@@ -1,7 +1,8 @@
 /**
  * Days as the API writes them (`YYYY-MM-DD`) and the small helpers around them. A day has no
- * time zone: read as a calendar day it stays the same day everywhere, which `new Date(day)`
- * (midnight UTC) does not guarantee west of Greenwich.
+ * time zone: read as a calendar day it stays the same day everywhere.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
 
 export const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;

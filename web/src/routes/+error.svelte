@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import { online } from 'svelte/reactivity/window';
 	import { page } from '$app/state';
 	import { nextRetry } from '#lib/backoff.ts';
@@ -39,7 +40,7 @@
 	data-testid="error-page"
 >
 	<!-- A page that does not exist gets the owl in place of the logo; a real error keeps the
-	     logo, the owl would be too playful there (web/DESIGN.md, "Logo and owl"). -->
+	     logo (web/DESIGN.md, "Logo and owl"). -->
 	{#if notFound}
 		<Mascot class="w-20" />
 	{:else}

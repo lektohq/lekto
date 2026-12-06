@@ -1,5 +1,5 @@
 // The look every field shares (web/DESIGN.md, "Fields"): inputs, text areas, selects, pickers and
-// search fields, so that a field looks the same wherever it stands.
+// search fields.
 
 /** A control that is the field itself (`input`, `textarea`, `select`, a picker's trigger). */
 export const FIELD =

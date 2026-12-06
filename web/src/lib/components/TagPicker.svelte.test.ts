@@ -188,8 +188,7 @@ describe('TagPicker on a phone', () => {
 });
 
 describe('TagPicker wider than a phone', () => {
-	// The popover is placed by measuring, which jsdom does not: it counts as hidden, and
-	// hidden things have no computed name; its title names it.
+	// The popover counts as hidden here; its title names it.
 	const hidden = { hidden: true };
 	async function popoverNamed(name: string): Promise<HTMLElement> {
 		const popover = await screen.findByRole('dialog', hidden);
@@ -215,8 +214,6 @@ describe('TagPicker wider than a phone', () => {
 		await waitFor(() => expect(screen.queryByRole('dialog', hidden)).toBeNull());
 	});
 
-	// After the focus scope started over (see "keeps the focus in its search"), bits-ui's own way
-	// back led to the search, gone with the popover: the focus fell onto the page.
 	it('gives the focus back to its button when it closes', async () => {
 		const user = userEvent.setup();
 		picker();
@@ -307,9 +304,6 @@ describe('TagPicker with one choice', () => {
 	const radios = () => [...document.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
 	const field = () => screen.getByRole('group', { name: m.field_topic() });
 
-	// Once it has measured the open popover (its z-index), bits-ui attaches the content anew: the
-	// focus scope ends and starts again while the popover stays open. That end is no closing; the
-	// focus stayed on the opener and, in jsdom 31, on the popover's frame, and keys were lost.
 	it('keeps the focus in its search while the popover stays open', async () => {
 		const user = userEvent.setup();
 		single();
@@ -365,7 +359,7 @@ describe('TagPicker with one choice', () => {
 		const change = within(field()).getByRole('button', { name: m.picker_change({ name: 'Work' }) });
 		await user.click(change);
 		await screen.findByRole('dialog', hidden);
-		// The keys move the choice with a click of no count (jsdom does not move it itself).
+		// The keys move the choice with a click of no count.
 		await fireEvent.click(radios()[1], { detail: 0 });
 		expect(props.selected).toEqual(['p2']);
 		expect(screen.queryByRole('dialog', hidden)).not.toBeNull();

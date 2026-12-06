@@ -1,6 +1,8 @@
 """Middle values of durations and counts for the page "System": the median and the percentile
-by nearest rank (the value below which the share lies, one of the values itself), so that a few
-outliers (a model that timed out for hours) do not move them as they move a mean."""
+by nearest rank (the value below which the share lies, one of the values itself).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-search.md`.
+"""
 
 import math
 from collections.abc import Sequence

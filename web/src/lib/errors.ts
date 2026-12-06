@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
 import { toast } from 'svelte-sonner';
 import { formatNumber } from '#lib/i18n.ts';
 import { ApiError } from '#lib/api/problem.ts';
@@ -12,7 +13,7 @@ export class ReasonError extends Error {
 }
 
 /** A form sent with fields still to fill or fix: it stays open with them marked, and says so
- * (web/DESIGN.md, "Saving and leaving"); its button stays active, so that a person learns what is missing. */
+ * (web/DESIGN.md, "Saving and leaving"); its button stays active. */
 export class FormIncomplete extends Error {
 	constructor() {
 		super('form incomplete');
@@ -68,9 +69,8 @@ export interface LoadFailure {
 
 /**
  * Why a detail page could not load (web/DESIGN.md, "States"). The thing is not there or not the
- * caller's to see (404), or the address holds no id the API can read (422: a load sends nothing
- * else to check): `missing` says so in the page's own words. The caller may not (403): the
- * API's reason. Trying again changes none of these, so they come without a retry.
+ * caller's to see (404), or the address holds no id the API can read (422): `missing` says so in
+ * the page's own words. The caller may not (403): the API's reason. These come without a retry.
  */
 export function describeLoad(error: unknown, missing: () => string): LoadFailure {
 	if (error instanceof ApiError) {
@@ -103,16 +103,14 @@ export function isGatewayError(error: unknown): boolean {
 }
 
 /** Whether `problem` (the text of `describeError`) says that the server cannot be reached: what
- * shows it then asks again by itself (`LoadProblem`). The text is the sign, since a load
- * problem travels through the pages as its text. */
+ * shows it then asks again by itself (`LoadProblem`). */
 export function saysUnreachable(problem: string): boolean {
 	return problem === m.error_network();
 }
 
 /** Whether a failed call may succeed when asked again: no answer at all, or a failure of the
- * server itself (5xx: it restarts, a proxy answers for it). What the API refuses (403, 404,
- * 422) it refuses again. Who follows something that runs asks on after the first, and stops
- * at the second. */
+ * server itself (5xx: it restarts, a proxy answers for it); not what the API refuses (403, 404,
+ * 422). Who follows something that runs asks on after the first, and stops at the second. */
 export function isPassing(error: unknown): boolean {
 	return isNetworkError(error) || (error instanceof ApiError && error.status >= 500);
 }

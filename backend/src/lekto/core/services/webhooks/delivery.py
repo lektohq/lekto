@@ -1,23 +1,22 @@
 """Delivering events to webhooks.
 
-Two steps, both idempotent and safe to repeat (events arrive at least once):
+Two steps, both idempotent and safe to repeat:
 
 1. **Fan-out** (`on_event`, the event bus subscriber `webhooks.fanout`): for an event, queue one
    `webhooks.deliver` job for each active webhook that wants its type and whose owner has the
    document within their reach (`permissions.in_reach`: an admin's webhooks report what the
    admin reaches as a user, not every document), and for a changed relation
    (`document.updated` with `relations`) its other document too. The job's dedup key is
-   `<webhook>:<event>`, so a repeated event adds no second
-   job while the first is queued or running. `document.deleted` uses the readers stored in the
-   event (the document is gone); `document.filed` is skipped while the document has no lane
-   (the pipeline's last `filed` comes after the lane is set).
+   `<webhook>:<event>`: a repeated event adds no second job while the first is queued or
+   running. `document.deleted` uses the readers stored in the event; `document.filed` is
+   skipped while the document has no lane.
 2. **Delivery** (`run_next_job`): each attempt checks the rights again against the current
-   state, so a user who lost access in the meantime gets nothing (`dropped`); for a changed
+   state: a user who lost access in the meantime gets nothing (`dropped`); for a changed
    relation, to both of its documents. Then it makes the
    body (thin, full with the document as it is now, or the webhook's template rendered), signs
    it with the webhook's secret(s) if it has any, sends it with the webhook's own headers,
    writes one delivery log row and settles the job: delivered, repeated later, or given up. A
-   template that cannot be rendered into JSON gives up at once (repeating would not help).
+   template that cannot be rendered into JSON gives up at once.
 
    | answer                                        | result                               |
    | --------------------------------------------- | ------------------------------------ |
@@ -40,6 +39,8 @@ delivered, the request and its token are forgotten.
 
 Secrets are decrypted only for signing; neither they nor the receiver's answer are logged or
 stored.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-webhooks.md`.
 """
 
 import json
@@ -170,8 +171,8 @@ TASK_RETRY = RetryPolicy(
 
 _RETRY_STATUS = frozenset({408, 425, 429})
 ATTEMPT_LEASE_MARGIN = timedelta(seconds=60)
-"""Time a delivery job may take beyond the timeout of its attempt: one request needs no files,
-only writing its outcome (less than `WORK_LEASE_MARGIN` of the jobs that move files)."""
+"""Time a delivery job may take beyond the timeout of its attempt (less than
+`WORK_LEASE_MARGIN` of the jobs that move files)."""
 
 
 class WebhookDeliveryService:
@@ -260,9 +261,9 @@ class WebhookDeliveryService:
 
     async def send_test(self, actor: Actor, id: WebhookId) -> WebhookDelivery:
         """Owner or admin: send a `webhook.test` request now, once, and return the log row. Works
-        for a switched-off webhook too; does not count towards switching it off. A test request
-        goes to any address at once, so each user gets `policy.test_requests` per
-        `policy.test_window`; beyond that TooManyAttemptsError says when the next one may go."""
+        for a switched-off webhook too; does not count towards switching it off. Each user gets
+        `policy.test_requests` per `policy.test_window`; beyond that TooManyAttemptsError says
+        when the next one may go."""
         async with self._uow() as uow:
             webhook = await manageable_webhook(uow, await load_actor(uow, actor), id)
             now = self._clock.now()
@@ -350,7 +351,7 @@ class WebhookDeliveryService:
         async with self._uow() as uow:
             webhook = await uow.webhooks.find(webhook_id)
             if webhook is None:
-                # Deleted since: nothing to log it in.
+                # Deleted since: the job ends without a log row.
                 await uow.jobs.complete(job, now=now)
                 await uow.commit()
                 return
@@ -447,7 +448,7 @@ class WebhookDeliveryService:
     def _task_outcome(self, response: WebhookResponse, attempt: int, task: Task) -> DeliveryOutcome:
         if _is_success(response):
             return DeliveryOutcome.DELIVERED
-        if response.refused:  # the task fails: no attempt would reach the target
+        if response.refused:  # the task fails
             return DeliveryOutcome.GAVE_UP
         next_attempt = TASK_RETRY.next_run(attempt, self._clock.now())
         if (
@@ -471,7 +472,7 @@ class WebhookDeliveryService:
     ) -> None:
         """One transaction: log row (if the webhook is still there), the task (delivered, or
         failed: its node goes on as without an answer), the job. If the task changed at the
-        same moment (answered at once), read it again (`JobRunner.storing`, SC-08)."""
+        same moment (answered at once), read it again (`JobRunner.storing`)."""
 
         async def store() -> None:
             now = self._clock.now()
@@ -640,7 +641,7 @@ class WebhookDeliveryService:
         outcome: DeliveryOutcome,
     ) -> None:
         """One transaction: log row, counter of the webhook, job. If the webhook is changed at
-        the same moment, read it again and retry (`JobRunner.storing`, SC-08)."""
+        the same moment, read it again and retry (`JobRunner.storing`)."""
         switched_off: bool | None = None
         owner: UserId | None = None
 
@@ -717,7 +718,7 @@ class WebhookDeliveryService:
 
 async def takes_tasks(uow: UnitOfWork, webhook: Webhook) -> bool:
     """Whether `webhook` takes tasks: it serves as a model call, or a rule's step asks it (a
-    rule not deleted, enabled or not: it may be enabled again)."""
+    rule not deleted, enabled or not)."""
     if webhook.model_call is not None:
         return True
     rules = await uow.rules.list_for(spaces=None, include_global=True)
@@ -849,7 +850,7 @@ async def _reason_to_drop(
     if event_type in MODEL_CALLS:  # the webhook of a model call sees every document, an admin's
         return None if owner.is_active_admin else because(ReasonCode.DELIVERY_OWNER_NO_ADMIN)
     if not await may_reach(uow, owner, document):
-        return unavailable  # the same reason: gone and hidden must not be told apart
+        return unavailable  # the same reason as for a document that is gone
     return None
 
 

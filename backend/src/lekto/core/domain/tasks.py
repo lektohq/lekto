@@ -15,6 +15,8 @@ over) hands it to a task and waits for its answer ("running externally",
 
 The consumer answers with `POST /api/v1/external/tasks/{id}/result`, the token as
 `Authorization: Bearer`, and an envelope (`parse_answer`).
+
+Why it is built so: `.knowledge/architecture/tasks.md`.
 """
 
 from dataclasses import dataclass, field
@@ -29,7 +31,7 @@ from lekto.core.domain.reasons import Reason
 from lekto.core.domain.validation import breaks_lines, one_line, require_utc
 
 TOKEN_PREFIX = "lkt_"
-"""The beginning of a task's token, so a leaked one is recognised."""
+"""The beginning of a task's token."""
 MAX_ANSWER_BYTES = 1_000_000
 """The largest answer Lekto reads (1 MB); a larger one is refused (413) and counts as none."""
 MAX_REASON = 300

@@ -9,8 +9,8 @@ mailbox's page shows what became of each mail. `mail_records` keeps the rule by 
 (`rule_id`; `rule` stays its name then), when a rule or the fallback decided (`decided_at`, later
 than `fetched_at` for a mail taken afterwards), the steps on the server with why one failed
 (`steps`, JSON; NULL: none) and when a fetch found the mail gone from its folder while no rule had
-taken it (`gone_at`). The records before know none of it. The columns have no keys, so SQLite adds
-them in place; the downgrade drops them.
+taken it (`gone_at`). The records before know none of it. SQLite adds the columns in place; the
+downgrade drops them.
 """
 
 from collections.abc import Sequence
@@ -34,6 +34,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Not batch operations: on SQLite, they would copy the table.
+    # Dropped in place, not as batch operations.
     for name in ("gone_at", "steps", "decided_at", "rule_id"):
         op.drop_column("mail_records", name)

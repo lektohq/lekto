@@ -1,6 +1,9 @@
 """Domain events. They are created by the aggregates and stored with the state change
 (transactional outbox). Receivers recognise repeated deliveries by the event id. One is not
-stored: `SearchMeaningReady` goes from the search straight to the searcher's event streams."""
+stored: `SearchMeaningReady` goes from the search straight to the searcher's event streams.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-events.md`.
+"""
 
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -134,9 +137,8 @@ class DocumentUpdated(DocumentEvent):
 
 @dataclass(frozen=True, kw_only=True)
 class DocumentDeleted(DocumentEvent):
-    """`readers`: who could read the document when it was deleted (the document is gone, so
-    nobody can be checked afterwards). Internal: pushed events and webhook requests do not
-    carry it."""
+    """`readers`: who could read the document when it was deleted. Internal: pushed events and
+    webhook requests do not carry it."""
 
     type: ClassVar[str] = "document.deleted"
     readers: tuple[UserId, ...] = ()
@@ -156,8 +158,7 @@ class ClassifierTrained(DomainEvent):
 class MailboxFetched(DomainEvent):
     """A fetch of a mailbox ended: its page and the intake channels show what
     became of its mails anew. `mails`: the new mails it took in, `later`: the mails without a rule
-    a rule switched on since took. For the active admins' event streams (only they see
-    mailboxes), not for webhooks."""
+    a rule switched on since took. For the active admins' event streams, not for webhooks."""
 
     type: ClassVar[str] = "mailbox.fetched"
     mailbox_id: MailboxId

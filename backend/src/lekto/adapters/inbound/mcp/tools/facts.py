@@ -1,6 +1,5 @@
 """The tools of the domain `facts`: a person's decision about a number a document shows
-(`.knowledge/decisions/2026-11-01-mcp.md`, PR 5). A correction at the contact changes master data
-and stays in the web UI."""
+(`.knowledge/decisions/2026-11-01-mcp.md`). A correction at the contact stays in the web UI."""
 
 from typing import Annotated, Literal
 

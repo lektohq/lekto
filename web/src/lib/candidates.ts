@@ -1,6 +1,8 @@
 /**
  * What the signals proposed for a field (contact, document type, tags) and what each signal
  * said about a value, as chips in the review and behind the info icon of a green field.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import type { components } from '#lib/api/schema.ts';
 import { BASE } from '#lib/base.ts';
@@ -34,10 +36,9 @@ const given = (value: number | null | undefined): value is number =>
 /**
  * The chips of one signal's say: one, or one per thing it measured (the language model, how well
  * the name it read matches; the votes of the similar documents, their highest similarity), for
- * the facts one per identifier and the name: none wider than a card on a phone. They tell the
- * measured value and, where the signal names a value from a threshold on, the threshold: the
- * classifier's probability, how well the name matches (the model gives no probability of its
- * own), the highest similarity. Older checks without them keep the shorter say.
+ * the facts one per identifier and the name. They tell the measured value and, where the signal
+ * names a value from a threshold on, the threshold: the classifier's probability, how well the
+ * name matches, the highest similarity. Older checks without them keep the shorter say.
  */
 export function sourceChips(source: CandidateSource): SourceChip[] {
 	const chip = (text: string, strong = source.names): SourceChip => ({
@@ -114,8 +115,7 @@ export function namedAs<T extends Known>(known: readonly T[], name: string): T |
 
 /**
  * `candidates` with each that did not exist yet (no value: a name the language model read) as
- * the one of `known` named so by now: the check knows it only by its name, which an admin may
- * have made since (from its offer, or elsewhere), and it is taken like any other then.
+ * the one of `known` named so by now, taken like any other then.
  */
 export function resolveNew(candidates: readonly Candidate[], known: readonly Known[]): Candidate[] {
 	return candidates.map((candidate) => {
@@ -127,8 +127,7 @@ export function resolveNew(candidates: readonly Candidate[], known: readonly Kno
 
 /**
  * Whether to mark a candidate as contradicted: a signal names it, and another signal named
- * another value against it. A candidate no signal names (a classifier's 29 %) is only listed:
- * nothing it says stands against anything.
+ * another value against it. A candidate no signal names (a classifier's 29 %) is only listed.
  */
 export function disputed(candidate: Candidate): boolean {
 	return candidate.contradicted && (candidate.sources ?? []).some((source) => source.names);

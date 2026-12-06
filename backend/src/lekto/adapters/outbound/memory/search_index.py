@@ -1,9 +1,9 @@
 """An in-memory search index: words by substring, vectors by cosine similarity.
 
-Simple on purpose: it applies the same rights filter and criteria as the real index and ranks
-roughly alike, and leaves the stop words of its `locales` out as the real index does (a query
-of stop words alone finds nothing), but it knows no synonyms, typos, stemming or compound words
-beyond substrings.
+It applies the same rights filter and criteria as the real index and ranks roughly alike, and
+leaves the stop words of its `locales` out as the real index does (a query of stop words alone
+finds nothing), but it knows no synonyms, typos, stemming or compound words beyond substrings.
+Why it is built so: `.knowledge/architecture/lekto-reasons-memory.md`.
 """
 
 import math
@@ -363,7 +363,7 @@ def _snippet(text: str, terms: list[str]) -> tuple[Segment, ...]:
 
 def _match_spans(text: str, terms: list[str]) -> list[tuple[int, int]]:
     lowered = text.casefold()
-    if len(lowered) != len(text):  # case folding changed the length: positions would shift
+    if len(lowered) != len(text):  # case folding changed the length: lower case instead
         lowered = text.lower()
     spans: list[tuple[int, int]] = []
     for term in terms:

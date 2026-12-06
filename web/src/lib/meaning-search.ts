@@ -2,8 +2,9 @@
  * The search by meaning, where the installation has it (`GET /pipeline`: `meaning_search`):
  * only then does the UI say how a search searched and warm the model while a person types
  * (`POST /documents/search/warm`, at most once a minute from here; the server keeps its own
- * limit), so that the meaning of the query is ready in time. Without it the UI shows nothing
- * of it.
+ * limit). Without it the UI shows nothing of it.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import { api } from '#lib/api/client.ts';
 import { forgetPipeline, pipeline } from '#lib/pipeline.ts';

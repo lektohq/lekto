@@ -201,8 +201,7 @@ describe('FactsPanel', () => {
 		expect(onmark).toHaveBeenLastCalledWith(spans, false, m.identifier_kind_invoice_number());
 	});
 
-	// A long statement brings hundreds of facts; drawn at once they held a phone for seconds
-	// (WP-07).
+	// A long statement brings hundreds of facts.
 	it('shows the first 20 of a long group, the rest on request, anew for the next document', async () => {
 		const pad = (n: number) => String(n).padStart(3, '0');
 		const facts: Facts = {

@@ -2,9 +2,9 @@
 
 Renovate proposes a release 10 days after it came out at the earliest (`renovate.json`). pnpm
 keeps its own age (`web/pnpm-workspace.yaml`, in minutes) at every resolution, transitive packages
-and Renovate's lock runs included; it replaced overrides that held packages at older releases and
-outlived their reason (WK-03). Shorter, it would take what Renovate does not propose yet; longer,
-Renovate's pull requests would fail on the lock."""
+and Renovate's lock runs included; both are the same.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-ci-release.md`."""
 
 import json
 import re

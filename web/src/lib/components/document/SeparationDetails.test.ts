@@ -25,7 +25,7 @@ describe('SeparationDetails', () => {
 		vi.stubGlobal('fetch', api);
 		const shown = render(SeparationDetails, { separation: looked(['doc-9']) });
 		expect(await screen.findByText('Zweiter Teil')).toBeTruthy();
-		// The log read anew gives the same parts in a new list (WA-K05).
+		// The log read anew gives the same parts in a new list.
 		await shown.rerender({ separation: looked(['doc-9']) });
 		expect(screen.getByText('Zweiter Teil')).toBeTruthy();
 		expect(calls(api)).toEqual(['GET /api/v1/documents/doc-9']);

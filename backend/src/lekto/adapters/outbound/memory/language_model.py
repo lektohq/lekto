@@ -4,8 +4,8 @@
 answer the request's schema allows (every nullable value null, every list empty), which is
 "nothing recognised". One that takes no images refuses a request with them, as an endpoint
 does. `FakeEmbeddings` derives vectors from the SHA-256 of each text.
-`BagOfWordsEmbeddings` derives them from the words, so that texts with words in common are
-close: enough to test a search end to end, not to judge a model.
+`BagOfWordsEmbeddings` derives them from the words: texts with words in common are close.
+Why they are built so: `.knowledge/architecture/lekto-reasons-memory.md`.
 """
 
 import hashlib

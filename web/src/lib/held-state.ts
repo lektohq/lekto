@@ -1,8 +1,9 @@
 /**
  * The history entry a navigation of the app was about to make, for a guard that holds the
- * navigation back and lets it go on later (`UnsavedGuard`, "Verwerfen"): SvelteKit tells a guard
- * where a navigation leads, not the state it carries. Without it the words of a search would be
- * lost on the way (`lib/words.ts`: they stand in the entry, never in the address).
+ * navigation back and lets it go on later (`UnsavedGuard`, "Verwerfen"), with the state it
+ * carries (the words of a search, `lib/words.ts`).
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
 import { goto } from '$app/navigation';
 

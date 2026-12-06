@@ -74,7 +74,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Not a batch operation: on SQLite, it would copy the table.
+    # Dropped in place, not as a batch operation.
     op.drop_column("documents", "processing_new_version")
     op.drop_index(op.f("ix_document_versions_sha256"), table_name="document_versions")
     op.drop_table("document_versions")

@@ -98,7 +98,7 @@ async def get_lens(id: UUID, user: CurrentUser, context: Context) -> LensOut:
 )
 async def update_lens(id: UUID, body: LensPatch, user: CurrentUser, context: Context) -> LensOut:
     given = body.model_fields_set
-    # What a lens always has takes no null, as a document's title (RA-K06): left out, it stays.
+    # What a lens always has takes no null, as a document's title: left out, it stays.
     for name in ("name", "filter", "grouping", "layout", "card_field_ids"):
         if name in given and getattr(body, name) is None:
             raise ValidationError(f"{name}: must not be null")

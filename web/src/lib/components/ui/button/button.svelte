@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-ui.md`.
 	import type { VariantProps } from 'tailwind-variants';
 	import { tv } from '#lib/tailwind.ts';
 	import { cn, type WithElementRef } from '#lib/utils.ts';
@@ -70,9 +71,8 @@
 		...restProps
 	}: ButtonProps = $props();
 
-	// While its action runs a button is held with `aria-disabled`, not `disabled`: a disabled
-	// button loses the focus to the page, and after a dialog that follows the keyboard starts at
-	// the top again (WCAG 2.4.3). So the click is swallowed here, the submit of a form with it.
+	// While its action runs a button is held with `aria-disabled`, not `disabled`, and keeps the
+	// focus; the click is swallowed here, the submit of a form with it.
 	function click(event: MouseEvent & { currentTarget: EventTarget & HTMLButtonElement }) {
 		if (busy) {
 			event.preventDefault();

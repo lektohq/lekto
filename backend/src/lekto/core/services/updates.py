@@ -4,6 +4,8 @@ The worker asks the release feed shortly after it starts and then every `interva
 and keeps in the row of the instance when it asked and the newest release that was news to the
 running version. A failure is a warning in the log; the next look comes as planned. Turned off
 (`LEKTO_UPDATE_CHECK=false`) or in a development state it never asks.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-events.md`.
 """
 
 import logging
@@ -25,7 +27,7 @@ log = logging.getLogger(__name__)
 
 UPDATE_CHECK_JOB = "updates.check"
 FIRST_LOOK = timedelta(minutes=1)
-"""How long after the worker's start the first look comes (not in the middle of its start)."""
+"""How long after the worker's start the first look comes."""
 
 
 @dataclass(frozen=True, kw_only=True)

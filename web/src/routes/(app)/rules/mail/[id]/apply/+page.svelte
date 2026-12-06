@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import Power from '@lucide/svelte/icons/power';
 	import RuleSwitch from '#lib/components/rules/RuleSwitch.svelte';
 	import { RuleLoader } from '#lib/rules/page.svelte.ts';
@@ -31,9 +32,9 @@
 	import { phone } from '#lib/phone.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 
-	// The dry run of a mail rule (as the document rules'; web/DESIGN.md, "A
-	// rule's dry run"): what the rule as it is stored would do with the mailbox's latest mails,
-	// as Lekto recorded them; it reads only. The mails it would take stand in one group whose
+	// The dry run of a mail rule (as the document rules'; web/DESIGN.md, "A rule's dry run"):
+	// what the rule as it is stored would do with the mailbox's latest mails, as Lekto recorded
+	// them; it reads only. The mails it would take stand in one group whose
 	// head says what it does to them; mails its conditions hold for but a rule of higher priority
 	// takes first stand last, a yellow group per such rule. Saved, the rule is paused: the bar
 	// switches it on.
@@ -91,7 +92,7 @@
 	// would have taken among the mails already dealt with.
 	const next = $derived(taken.filter((item) => item.waiting));
 	const done = $derived(taken.filter((item) => !item.waiting));
-	/** The mails a rule before it takes, by that rule (its id: names are not unique). */
+	/** The mails a rule before it takes, by that rule's id. */
 	const before = $derived.by(() => {
 		const groups: Record<string, { name: string; items: DryRunMail[] }> = {};
 		for (const item of mails ?? []) {

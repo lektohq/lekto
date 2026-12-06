@@ -2,7 +2,9 @@
 document: not selected, skipped, new (what it becomes, and where each value comes from),
 migrated and the same, migrated and different (what the alignment would change, with the
 rules it sets off, and what was changed in Lekto since and stays), or deleted in Lekto.
-Migrated documents have their texts compared; with `--download`, the files are checked."""
+Migrated documents have their texts compared; with `--download`, the files are checked.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-migration.md`."""
 
 import asyncio
 import re
@@ -26,9 +28,8 @@ from lekto_migration.state import DocumentRow, State
 
 MIGRATED = ("done", "duplicate", "uploaded")
 _WORD = re.compile(r"\w{2,}")
-# What the first bytes of a file say it is; a copy of `lekto.core.domain.media_types` (the
-# client does not import Lekto), kept equal by a parity test in the backend. A PDF is found by
-# `%PDF-` anywhere in the head, below.
+# What the first bytes of a file say it is; a copy of `lekto.core.domain.media_types`, kept
+# equal by a parity test in the backend. A PDF is found by `%PDF-` anywhere in the head, below.
 MAGIC = (
     (b"\xff\xd8\xff", "image/jpeg"),
     (b"\x89PNG\r\n\x1a\n", "image/png"),

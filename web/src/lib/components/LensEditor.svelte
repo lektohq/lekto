@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-lists.md`.
 	import type { LensFilter, LensSort } from '#lib/lenses.ts';
 	import type { Layout } from '#lib/listing.ts';
 
@@ -111,7 +112,7 @@
 		{ value: '', label: m.lens_sort_default() },
 		...(query ? [{ value: 'relevance', label: sortLabel('relevance') }] : []),
 		...LIST_SORTS.map((value) => ({ value, label: sortLabel(value) })),
-		// The search index holds no field values: with words no sort by a field.
+		// With words no sort by a field.
 		...(query
 			? []
 			: fields
@@ -348,7 +349,7 @@
 			<div class="hidden flex-col gap-2 sm:flex">
 				<span class="text-sm font-medium">{m.lens_preview()}</span>
 				<!-- A picture of a card: the card is a link, which neither the pointer nor the
-				     keyboard may reach, or Enter leaves the editor. -->
+				     keyboard reaches. -->
 				<div inert>
 					<DocumentCard document={sample} {lookup} fields={preview} />
 				</div>

@@ -4,6 +4,8 @@ A value counts as found only if the text shows it, in one of the usual ways of w
 dates in German, English and ISO notation, periods (a month, a calendar week, a quarter, a
 year, a span of dates), numbers with German or English separators, currencies as code, symbol
 or word. Everything works on a normalised text (see `normalise`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-judge.md`.
 """
 
 import re
@@ -37,8 +39,7 @@ _HYPHENATION = re.compile(r"(?<=[^\W\d_])-[ \t]*\n[ \t]*(?=[^\W\d_])")
 _WHITESPACE = re.compile(r"\s+")
 # A gap between two columns of a line: the parser sets columns apart by two spaces or more and
 # the words of running text by one (`LayoutParser`); a tab stands between columns too, and so
-# does the `|` between the cells of a Markdown table (a number in one cell does not run on
-# into the amount of the next).
+# does the `|` between the cells of a Markdown table.
 _COLUMN_GAP = re.compile(r"[ \t]*\|[ \t]*|[ \t]{2,}|\t")
 COLUMN_GAP = "\t"
 """Where `normalise(..., columns=True)` keeps a gap between two columns of a line."""
@@ -107,7 +108,7 @@ def _traced_nfkc(traced: Traced) -> Traced:
 
 def _begins_group(character: str) -> bool:
     """A character NFKC does not join to the one before it: not combining, no Hangul vowel or
-    final consonant (they compose with the syllable before)."""
+    final consonant."""
     code = ord(character)
     return unicodedata.combining(character) == 0 and not (
         0x1160 <= code <= 0x11FF or 0xD7B0 <= code <= 0xD7FF
@@ -188,8 +189,8 @@ def _days(years: tuple[int, ...], month: int, day: int) -> Iterator[date]:
 
 def _years(text: str) -> tuple[int, ...]:
     """The years `text` may mean: two digits mean either century. No fixed year divides them
-    (ISO 8601 writes four digits; where a choice is needed, the reading
-    nearest to when the document came in counts, `nearest`)."""
+    (where a choice is needed, the reading nearest to when the document came in counts,
+    `nearest`)."""
     year = int(text)
     return (1900 + year, 2000 + year) if len(text) == 2 else (year,)
 
@@ -212,7 +213,7 @@ def _words(words: tuple[str, ...]) -> str:
 _TO = rf"\s*(?:-|\u2013|\u2014|{_words(SPAN_WORDS)})\s*"
 _YEAR = r"((?:19|20)\d{2})"
 _WHOLE_MONTH = rf"(?<![^\W\d_]){_MONTH}(?![^\W\d_])"
-"""A month's name as a whole word: "Weimar 2025" is no March, "Mainz" no May (DA-10)."""
+"""A month's name as a whole word: "Weimar 2025" is no March, "Mainz" no May."""
 _WEEK_WORD = rf"(?:{_words(WEEK_WORDS)})\.?"
 # A month, week or quarter with its year, or without one (`für September`, `KW 38`).
 _PERIOD_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
@@ -461,9 +462,9 @@ def _reading(token: str, decimal_mark: str, groups: str) -> Decimal | None:
 def amounts_in(text: str, codes: Collection[str] | None = None) -> set[Decimal]:
     """The numbers the normalised `text` writes as amounts: with two decimal places
     (`620,00`, `1,234.56`), or with a currency or a dash beside them (`620 €`, `eur 620`,
-    `620,-`). A bare number (`620`) is none: on a scan it may be any fragment. `codes`: the
-    currency codes that count beside a number (`written_codes`; None: every one); an
-    abbreviation (`Fr.`, `kr`) makes no bare number an amount."""
+    `620,-`). A bare number (`620`) is none. `codes`: the currency codes that count beside a
+    number (`written_codes`; None: every one); an abbreviation (`Fr.`, `kr`) makes no bare
+    number an amount."""
     found: set[Decimal] = set()
     for match in _NUMBER.finditer(text):
         readings = _readings(match.group())
@@ -518,7 +519,7 @@ def currencies_in(
 ) -> set[str]:
     """ISO 4217 codes the normalised `text` shows: as code (`EUR`), sign (`€`) or word
     (`Euro`). `codes`: the codes that count as a word (None: every one); `abbreviations`:
-    whether `Fr.`, `sFr`, `kr` count, words of a text that are no currency as often."""
+    whether `Fr.`, `sFr`, `kr` count."""
     found: set[str] = set()
     for match in _WORD.finditer(text):
         word = match.group()
@@ -535,8 +536,8 @@ def currencies_in(
 
 
 _ABBREVIATIONS = frozenset({"fr.", "sfr", "sfr.", "kr", "kr."})
-"""Currency words that are as often none (`Fr.` Friday, `kr` an initial): a currency only
-right beside an amount with decimals (`Fr. 12.50`, `120,00 kr`)."""
+"""Currency words that count as a currency only right beside an amount with decimals
+(`Fr. 12.50`, `120,00 kr`)."""
 _CODE = re.compile(r"(?<![^\W\d_])[A-Z]{3}(?![^\W\d_])")
 _DECIMALS = r"\d(?:[\d.,'\u202f ]*\d)?[.,]\d{2}(?!\d)"
 _ABBREVIATED = re.compile(
@@ -547,14 +548,14 @@ _ABBREVIATED = re.compile(
 
 def written_codes(raw: str) -> frozenset[str]:
     """The ISO 4217 codes `raw` writes in capitals, as a code is written: a word that is one in
-    lower case (`all`, `top`, `Sek.`) is none (DA-09)."""
+    lower case (`all`, `top`, `Sek.`) is none."""
     return frozenset(code for code in _CODE.findall(raw) if code in _ISO_4217)
 
 
 def text_currencies(raw: str, normalised: str) -> set[str]:
     """The currencies a document's text shows (`raw`, and `normalised` it): its codes in
     capitals, its signs and names of a currency, an abbreviation (`Fr.`, `kr`) only right beside
-    an amount with decimals, not beside a time (`Mo. - Fr. 8-12 Uhr`) (DA-09)."""
+    an amount with decimals, not beside a time (`Mo. - Fr. 8-12 Uhr`)."""
     found = currencies_in(normalised, codes=written_codes(raw), abbreviations=False)
     for match in _ABBREVIATED.finditer(normalised):
         found.update(CURRENCY_WORDS[match["before"] or match["after"]])
@@ -624,8 +625,8 @@ def read_amount(
 ) -> tuple[Decimal, str] | None:
     """The amount and its currency (ISO 4217) in `raw`, read as `read_number` does: `2.111,68
     EUR`, `€ 84,20`. Without a currency in `raw` (or with one standing for several, `kr`),
-    the one currency `facts` shows, or `default` where the text shows none (a pay slip prints
-    bare numbers); None if that does not settle it."""
+    the one currency `facts` shows, or `default` where the text shows none; None if that does
+    not settle it."""
     number = read_number(raw, facts, language=language)
     if number is None:
         return None
@@ -643,7 +644,7 @@ def read_amount(
 
 # --- text -------------------------------------------------------------------------------------
 
-SHORTEST_SPACELESS = 8  # characters; shorter values compared without spaces match too easily
+SHORTEST_SPACELESS = 8  # characters
 
 
 def contains(
@@ -688,7 +689,7 @@ class DocumentText:
     @classmethod
     def searchable(cls, raw: str) -> DocumentText:
         """The text with the forms `contains` searches computed at once: for a worker thread,
-        as the rules read it (SC-05)."""
+        as the rules read it."""
         text = cls(raw)
         text.folded  # noqa: B018
         text.spaceless  # noqa: B018
@@ -696,8 +697,7 @@ class DocumentText:
 
     @classmethod
     def read(cls, raw: str) -> DocumentText:
-        """The text with everything in it found at once: for a worker thread, so that the
-        event loop does not wait for long texts."""
+        """The text with everything in it found at once: for a worker thread."""
         text = cls(raw)
         for name, member in vars(cls).items():
             if isinstance(member, cached_property):

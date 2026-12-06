@@ -90,7 +90,7 @@ def test_an_empty_lekto_needs_everything_of_the_first_plan() -> None:
 @pytest.mark.parametrize("child_first", [True, False])
 def test_three_levels_of_tags_keep_each_its_parent(child_first: bool) -> None:
     """The first plan follows the order Paperless gives the tags in: a child may come before
-    the tag above it, which has a parent of its own (MI-03)."""
+    the tag above it, which has a parent of its own."""
     child = "{to: tag, name: Arzt, parent: Gesundheit, create: true}"
     middle = "{to: tag, name: Gesundheit, parent: Privat, create: true}"
     first, second = (child, middle) if child_first else (middle, child)
@@ -176,7 +176,7 @@ def test_an_existing_space_the_plan_names_gets_its_uploaders_and_keeps_its_membe
         }
     )
     space = by(actions_of(world), "space")["Energie"]
-    # Every uploader edits it, to see their own documents in every lane; bob stays.
+    # Every uploader edits it; bob stays.
     assert (space.status, space.data["id"]) == (UPDATE, "s1")
     assert space.data["members"] == [("erika", "edit"), ("johndoe", "edit")]
     assert space.data["after"] == [("bob", "edit"), ("erika", "edit"), ("johndoe", "edit")]
@@ -329,7 +329,7 @@ def test_names_that_do_not_resolve_are_missing() -> None:
 
 
 def test_a_document_takes_as_many_reasons_for_a_review_as_lekto_does() -> None:
-    """More refuse its upload (MI-08)."""
+    """More refuse its upload."""
     world = World()
     item = world.all()[0]
     reasons = tuple((Review(f"look {n}", None, "test"), None) for n in range(MAX_REVIEWS + 3))

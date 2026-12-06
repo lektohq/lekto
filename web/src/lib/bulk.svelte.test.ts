@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'svelte-sonner';
 import { fakeApi, notFound, problem } from '#lib/testing/api.ts';
@@ -88,7 +89,6 @@ describe('an action on many documents, as the page follows it', () => {
 	});
 
 	it('keeps the action that skipped documents until the next one starts (WZ-06)', async () => {
-		// "Details" stood only in a toast that is gone after four seconds.
 		vi.useFakeTimers();
 		vi.spyOn(toast, 'warning').mockImplementation(() => '');
 		vi.spyOn(toast, 'success').mockImplementation(() => '');

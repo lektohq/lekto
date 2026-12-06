@@ -9,7 +9,7 @@
 
 	// "Auswählen" of a selection bar (web/DESIGN.md, "Choosing many"): a menu of what to choose at
 	// once (`children`, its items: a page, every hit, none), before the count on a desktop, after
-	// it on a phone. Always there, so that nothing moves as the choice changes.
+	// it on a phone. Always there: nothing moves as the choice changes.
 	let { disabled = false, children }: { disabled?: boolean; children: Snippet } = $props();
 </script>
 

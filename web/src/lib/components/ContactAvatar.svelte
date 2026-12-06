@@ -1,9 +1,10 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import { initials } from '#lib/contacts.ts';
 	import { cn } from '#lib/utils.ts';
 
-	// A contact's logo, round on white (logos are drawn for light ground), or its initials when it
-	// has none or the logo cannot be loaded. Decorative: the contact's name is next to it.
+	// A contact's logo, round on white, or its initials when it has none or the logo cannot be
+	// loaded. Decorative: the contact's name is next to it.
 	let {
 		contact,
 		size = 'sm',

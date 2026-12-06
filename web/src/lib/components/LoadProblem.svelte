@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import WifiOff from '@lucide/svelte/icons/wifi-off';
 	import type { Snippet } from 'svelte';
 	import { online } from 'svelte/reactivity/window';

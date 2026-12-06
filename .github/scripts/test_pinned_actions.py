@@ -1,9 +1,9 @@
 """Every action the workflows use is pinned to a commit: `python3 -m unittest discover -s
 .github/scripts`.
 
-A tag can be moved to other code after the fact, a commit cannot; `release.yml` pushes the images
-with `packages: write`. The version stands in a comment beside the commit (`@<sha> # v6.1.0`):
-Renovate reads it to update both, and leaves a commit without one alone."""
+An action stands with its commit and its version in a comment beside it (`@<sha> # v6.1.0`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-ci-release.md`."""
 
 import re
 import unittest

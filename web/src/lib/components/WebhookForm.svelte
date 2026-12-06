@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { untrack } from 'svelte';
@@ -166,9 +167,8 @@
 	}
 
 	// Whether the form differs from how it opened, to ask before that is lost. Held against
-	// what it holds, not against events: a trigger, a kind of body or a model call chosen and a
-	// header removed send no event of a form, and what is typed back is no change. Not asked
-	// once saved or cancelled (`leaving`).
+	// what it holds, not against events; what is typed back is no change. Not asked once saved
+	// or cancelled (`leaving`).
 	const held = () =>
 		JSON.stringify([
 			name,

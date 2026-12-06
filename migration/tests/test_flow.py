@@ -81,8 +81,7 @@ async def test_a_plan_belongs_to_one_paperless_and_one_lekto(setup: Setup) -> No
 async def test_a_plan_file_that_is_no_plan_stops_every_command_alike(
     setup: Setup, written: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Empty, a list or no YAML at all: a problem of the plan for `plan` too, no traceback
-    (MI-06)."""
+    """Empty, a list or no YAML at all: a problem of the plan for `plan` too, no traceback."""
     setup.plan_path.write_text(written, encoding="utf-8")
     for command in ("plan", "check"):
         assert await setup.run(command) == 2
@@ -97,7 +96,7 @@ async def test_an_answer_that_is_no_json_stops_with_a_word_not_a_traceback(
     setup: Setup, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """An address that is sent on (`http` to `https`) or a proxy's sign-in page: what went
-    wrong, exit 2 (MI-07)."""
+    wrong, exit 2."""
     real = setup.paperless.transport
     page = {"text": "<html>Sign in</html>", "headers": {"content-type": "text/html"}}
     for transport, said in (
@@ -344,8 +343,7 @@ async def test_a_member_taken_out_of_a_migration_space_stays_out(setup: Setup) -
 
 
 async def test_a_field_named_notes_is_aligned_as_any_other(setup: Setup) -> None:
-    """Once the notes field of migrations before the plan, which the alignment left alone: a
-    field the plan names `notes` kept its values after `drop` (MI-11)."""
+    """A field the plan names `notes` loses its values after `drop`, as any other."""
     assert await setup.run("plan") == 0
     setup.edit("custom_fields", "Text", "{to: field, name: notes, create: true}")
     assert await setup.migrate() == 0
@@ -359,7 +357,7 @@ async def test_a_field_named_notes_is_aligned_as_any_other(setup: Setup) -> None
 async def test_check_shows_the_alignment_run_makes(
     setup: Setup, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Both stand on one `Basis`: the same base and the same wish for every document (MI-09)."""
+    """Both stand on one `Basis`: the same base and the same wish for every document."""
     assert await setup.migrate() == 0
     setup.edit("custom_fields", "Count", "drop")
     seen: list[str] = []
@@ -403,7 +401,7 @@ async def test_a_changed_plan_aligns_what_was_migrated(setup: Setup) -> None:
 
 
 async def test_a_topic_without_a_contact_is_not_taken_over(setup: Setup) -> None:
-    """Lekto keeps a topic only with a contact: it refused the alignment at every run (MI-04)."""
+    """Lekto keeps a topic only with a contact."""
     assert await setup.run("plan") == 0
     setup.edit("correspondents", "ACME Energy", "drop")
     setup.edit("tags", "tax", "{to: topic, name: Taxes, create: true}")
@@ -552,8 +550,7 @@ async def test_a_wrong_or_read_only_key_cannot_write(setup: Setup) -> None:
 async def test_an_older_or_unreadable_lekto_stops_every_command(
     setup: Setup, capsys: pytest.CaptureFixture[str], api_version: str | None, said: str
 ) -> None:
-    """A migration writes too much to guess what an older API lacks. Messages name Lekto
-    versions only, never the API's (OP-12)."""
+    """Messages name Lekto versions only, never the API's."""
     assert await setup.run("plan") == 0
     setup.lekto.api_version, setup.lekto.lekto_version = api_version, "0.3.0"
     for command in ("plan", "check", "prepare", "run"):
@@ -566,8 +563,7 @@ async def test_an_older_or_unreadable_lekto_stops_every_command(
 async def test_a_newer_lekto_is_warned_about_and_migrated(
     setup: Setup, api_version: str, lekto_version: str
 ) -> None:
-    """The client of an earlier release, or Lekto's own tests between a change of its API and the
-    pylekto release that speaks it (released before Lekto's), run this client against it."""
+    """Every command warns once and goes on."""
     setup.lekto.api_version, setup.lekto.lekto_version = api_version, lekto_version
     for command in ("plan", "prepare", "run", "check"):
         assert await setup.run(command) == 0
@@ -619,8 +615,8 @@ async def test_an_upload_in_progress_is_waited_for_after_the_restart(setup: Setu
 async def test_a_request_lekto_does_not_take_yet_stops_the_run(
     setup: Setup, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """pylekto refuses it before sending: no refusal of one document, so the run stops with it
-    (exit 2) instead of trying every document and marking each failed (OP-02)."""
+    """pylekto refuses it before sending: the run stops with it (exit 2), and no other document
+    is tried."""
     assert await setup.run("plan") == 0 and await setup.run("prepare") == 0
     message = "POST /documents with ?channel needs Lekto 0.99.0 or newer; this is Lekto 0.19.1"
     tried: list[object] = []
@@ -681,7 +677,7 @@ async def test_the_check_names_every_note_of_a_file_and_the_first_of_a_copy_by_i
     setup: Setup,
 ) -> None:
     """A note does not hide another, and which copy comes first does not depend on which
-    download ends first (MI-K06)."""
+    download ends first."""
     assert await setup.migrate() == 0
     twelve = setup.archive.documents[2]
     setup.archive.documents += [

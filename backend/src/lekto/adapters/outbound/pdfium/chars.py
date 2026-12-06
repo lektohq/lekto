@@ -7,8 +7,8 @@ runs in another direction (a table printed across the page, a scan the OCR read 
 turned that way as well (`reading_turn`). A character set at an angle to that (a page number up
 the margin) comes apart, with its angle.
 
-Spaces are left out, also those PDFium adds between words: some PDFs place their words without
-any, so the gaps between the boxes tell where a word ends.
+Spaces are left out, also those PDFium adds between words; the gaps between the boxes tell
+where a word ends.
 """
 
 import ctypes

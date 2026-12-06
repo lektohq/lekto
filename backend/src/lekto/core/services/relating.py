@@ -20,7 +20,9 @@ a number it refers to that only one document anywhere carries as its own (a debt
 reminder of another contact's invoice): a suggestion. A relation never makes a document
 yellow. A pair a person decided, or Lekto related before, stays as it is:
 only a suggestion of Lekto's becomes set when a source is sure now. Relations go from the newer
-to the older document, whichever of the two came in first."""
+to the older document, whichever of the two came in first.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-relations.md`."""
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
@@ -72,8 +74,7 @@ PERIOD_AFTER = 400
 looked for (`_periods`)."""
 
 LIMIT = 200
-"""The most documents a source looks at for one value: a contract number every invoice of a
-series shows connects many, a number far more common than that is no evidence."""
+"""The most documents a source looks at for one value."""
 
 TARGET_KINDS: frozenset[IdentifierKind] = frozenset(
     {kind for kind in IdentifierKind if role_of(kind) is FactRole.TARGET}
@@ -88,12 +89,11 @@ OWN_KINDS: frozenset[IdentifierKind] = frozenset(
 """The numbers that mark a document itself: invoice, credit note, order number."""
 
 THREAD_DIGITS = 4
-"""The fewest digits a file reference, claim or ticket number needs to join a matter: a
-clerk's initials as "our reference" (`SD-H/kr`) join every letter they sign."""
+"""The fewest digits a file reference, claim or ticket number needs to join a matter."""
 
 ACROSS_LENGTH = 6
 """The fewest characters a number another contact's document carries as its own needs to be
-suggested across contacts: `1001` is many senders' first invoice, `RE-2026-04711` one."""
+suggested across contacts."""
 
 
 @dataclass(frozen=True)
@@ -178,8 +178,7 @@ class Relating:
 async def relate(uow: UnitOfWork, document: Document, now: datetime) -> Relating:
     """Store what the sources find for `document` (`recognise`) in the unit, which holds
     `RELATIONS_LOCK`, and drop Lekto's undecided relations of it that neither end finds any
-    more: a document without a contact finds one of a contact that does not find it back
-    (`_with_fact`), and its suggestion stays when the other end looks again."""
+    more."""
     found = await recognise(uow, document)
     seen = {item.other.id for item in found}
     dropped = []
@@ -187,11 +186,10 @@ async def relate(uow: UnitOfWork, document: Document, now: datetime) -> Relating
         other = relation.other(document.id)
         if (
             relation.origin is RelationOrigin.LEKTO
-            and relation.decided_at is None  # its person may be gone (decided_by NULL)
+            and relation.decided_at is None
             and relation.state is not RelationState.REJECTED
             and other not in seen
-            # It holds once made, as the mail did (an attachment Lekto had before has no
-            # origin to find it again by).
+            # One of a mail holds once made.
             and relation.evidence.get("kind") != EvidenceKind.MAIL
             and not await _finds(uow, other, document.id)
         ):
@@ -270,8 +268,8 @@ def relates_between(before: Document, after: Document) -> bool:
 
 
 async def queue_relate(uow: UnitOfWork, document: DocumentId, now: datetime) -> None:
-    """A `RELATE_JOB` for the document, once while one waits; one that runs already finds
-    what it found before the change, so another one is queued."""
+    """A `RELATE_JOB` for the document, once while one waits; while one runs, another is
+    queued."""
     await uow.jobs.enqueue(
         RELATE_JOB, document_payload(document), run_at=now, coalesce_key=f"{document}:relate"
     )
@@ -466,8 +464,8 @@ async def _targets(
         if document.document_type_id not in targets:
             found += [Found(item, _sure(_fits(document, item), alone), evidence) for item in aimed]
             continue
-        # Two relation targets (a car and a house policy) share a customer number of their
-        # contact, which tells nothing; a contract number of both only suggests a relation.
+        # Two relation targets: a customer number relates none, a contract number of both only
+        # suggests a relation.
         if fact.kind is not IdentifierKind.CUSTOMER_NUMBER:
             found += [Found(item, RelationState.SUGGESTED, evidence) for item in aimed]
         # The target came: those that share its number refer to it, sure while it is the only
@@ -517,7 +515,6 @@ async def _periods(
         return []
     found: list[Found] = []
     for field, period in periods:
-        # The original lies near its period; corrections up to a year later.
         others = await uow.documents.query(
             DocumentFilter(
                 contacts=frozenset({document.contact_id}),
@@ -569,7 +566,7 @@ async def _threads(
         others = [
             item for item in shared if item.id != document.id and _fits(document, item) is not False
         ]
-        # As many as the limit: no matter (and the oldest beyond it unknown).
+        # As many as the limit: no matter.
         if not others or len(shared) >= LIMIT:
             continue
         first = min(others, key=_age)

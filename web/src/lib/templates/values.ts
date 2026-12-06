@@ -87,10 +87,10 @@ export function stepNames(steps: readonly string[]): { name: string; label: stri
 /** The parts of a GiroCode a template sees (`facts.girocode.<part>`). */
 const GIROCODE_PARTS = ['amount', 'iban', 'name', 'purpose', 'bic'] as const;
 
-/** What a template sees of the document's facts (#145): its own value of each kind
- * (`facts.<kind>`), the one of another document it refers to (`facts.refers.<kind>`, for the
- * kinds a document refers by), the GiroCode on its pages, and all facts (`fact_list`). A
- * person's kinds alone are not among them. */
+/** What a template sees of the document's facts: its own value of each kind (`facts.<kind>`),
+ * the one of another document it refers to (`facts.refers.<kind>`, for the kinds a document
+ * refers by), the GiroCode on its pages, and all facts (`fact_list`). A person's kinds alone are
+ * not among them. */
 export function factNames(): { name: string; label: string }[] {
 	// A kind that refers to another document by default (`your_reference`, `letter_date`):
 	// only below `facts.refers`.

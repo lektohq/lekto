@@ -7,7 +7,7 @@ import { rows } from '#lib/testing/filter-bar.ts';
 import FilterValues, { type FilterValue } from './FilterValues.svelte';
 
 // The values of one kind as the dialog of a row lists them; the cases of the picker before it
-// (`FacetPicker`) that the filter bar must keep (WF-07).
+// (`FacetPicker`) that the filter bar must keep.
 
 const contact = (id: string, name: string, count: number | null): FilterValue => ({
 	id,

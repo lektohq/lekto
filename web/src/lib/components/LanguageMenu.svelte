@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import Languages from '@lucide/svelte/icons/languages';
 	import LanguageChoices from '#lib/components/LanguageChoices.svelte';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
@@ -8,8 +9,7 @@
 	import { cn } from '#lib/utils.ts';
 
 	const current = getLocale();
-	// What is read on the button comes first in its name: who steers by voice says "DE"
-	// (WCAG 2.5.3).
+	// What is read on the button comes first in its name (WCAG 2.5.3).
 	const shown = current.toUpperCase();
 </script>
 

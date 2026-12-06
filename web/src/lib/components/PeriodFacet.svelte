@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-lists.md`.
 	import type { components } from '#lib/api/schema.ts';
 	import {
 		monthPeriod,
@@ -21,14 +22,13 @@
 
 	// The period of the document date (web/DESIGN.md, "Filter bar"): the quick picks in one row,
 	// then a bar for every year from the oldest with documents to this one, as high as the
-	// documents it holds, so that the whole archive stands in view however many years it spans; the
-	// years before the last gap of five years or more without documents, and those beyond the last
-	// twenty, stand in one bar "Früher" before the others, no higher than the highest year. A tap
-	// on a bar chooses its year (on "Früher" its years), a tap on another one then the years from
-	// the one to the other; a chosen year (or the year of a chosen month) shows its months as bars
-	// to choose from; a second tap lets a choice go. On a phone, where a bar is narrower than a
-	// finger, two handles under the bars choose the years instead. `showCounts`: not while
-	// searching, the counts know no words; the bars then stand alike. A quick pick moves with the
+	// documents it holds; the years before the last gap of five years or more without documents,
+	// and those beyond the last twenty, stand in one bar "Früher" before the others, no higher
+	// than the highest year. A tap on a bar chooses its year (on "Früher" its years), a tap on
+	// another one then the years from the one to the other; a chosen year (or the year of a
+	// chosen month) shows its months as bars to choose from; a second tap lets a choice go. On a
+	// phone two handles under the bars choose the years instead. `showCounts`: not while
+	// searching; the bars then stand alike. A quick pick moves with the
 	// day, a year means its year: "Letztes Jahr" and the bar of that year are two choices, though
 	// the same days today.
 	let {
@@ -42,7 +42,7 @@
 		/** The years of the choice, each with its documents and months. */
 		years: readonly Year[];
 		/** The years of the whole archive with documents: the axis spans them whatever else is
-		 * chosen, so that its bars stay where they stand. */
+		 * chosen. */
 		archive?: readonly number[];
 		undated: number;
 		period: Period;
@@ -77,12 +77,10 @@
 	const thisYear = new Date().getFullYear();
 	const counts = $derived(new Map(years.map((year) => [year.year, year.count])));
 	/** Years without documents between two years with documents from which the years before them
-	 * stand in one bar "Früher" (one document of a far year made a thin bar of
-	 * every year since). */
+	 * stand in one bar "Früher". */
 	const EARLIER_GAP = 5;
 	/** The most years that stand as bars of their own; older ones go to "Früher" too, gap or
-	 * none, so that a bar stays wide enough to hit: thirty years without a long gap made bars of
-	 * 7 px in the sidebar. */
+	 * none. */
 	const MOST_YEARS = 20;
 	// The bar "Früher": the years of the archive before the last such gap or before the last
 	// `MOST_YEARS`, whichever reaches further, from the oldest to the year before the axis, with
@@ -118,7 +116,7 @@
 	/** The place of a year: its own on the axis, "Früher" for one before it. */
 	const placeOf = (year: number) => (earlier && year <= earlier.to ? earlier.to : year);
 	// The scale of the bars: the most documents of a year on the axis. "Früher" sets none and
-	// stands no higher than that, so that the years it gathers never flatten the axis.
+	// stands no higher than that.
 	const most = $derived(
 		Math.max(
 			1,
@@ -141,8 +139,8 @@
 				})
 			: earlierName
 	);
-	// The columns of the bars and the marks: "Früher" and a gap of its own (so that it does not
-	// read as a year), then a column for each year of the axis.
+	// The columns of the bars and the marks: "Früher" and a gap of its own, then a column for
+	// each year of the axis.
 	const APART = 6;
 	const columns = $derived(
 		`${earlier ? `minmax(0, 1fr) ${APART}px ` : ''}repeat(${axis.length}, minmax(0, 1fr))`
@@ -342,7 +340,7 @@
 {/snippet}
 
 <!-- The bar to tap on a desktop, of a year or of "Früher" (in `place`, the year before the
-     axis); its name and count as a tooltip ("Help and tooltips": no title on a button). -->
+     axis); its name and count as a tooltip ("Help and tooltips"). -->
 {#snippet stop(place: number, label: string, pressed: boolean, count: number)}
 	{@const before = place === earlier?.to}
 	<Tooltip.Root>
@@ -456,10 +454,9 @@
 					{/each}
 				</div>
 			{/if}
-			<!-- The marks: the word "Früher" under its bar (a phone shows no tooltip), then the
-			     first year at the start of the axis, moved on where the word is wider than that bar
-			     and the gap after it, so that the two never touch; the middle year under its bar,
-			     the last at the end; a single year under its bar. -->
+			<!-- The marks: the word "Früher" under its bar, then the first year at the start of the
+			     axis, moved on where the word is wider than that bar and the gap after it; the
+			     middle year under its bar, the last at the end; a single year under its bar. -->
 			<div
 				class="grid gap-0.5 text-xs text-muted-foreground tabular-nums"
 				style:grid-template-columns={columns}

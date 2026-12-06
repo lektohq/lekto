@@ -4,7 +4,7 @@ Revision ID: 0071
 Revises: 0070
 Create Date: 2026-11-08 14:00:00.000000
 
-A policy, a membership and a loan are contracts; one kind holds their numbers
+One kind holds the numbers of policies, memberships and loans
 (`.knowledge/decisions/2026-11-08-fewer-contact-identifiers.md`). Every stored value of the kinds
 `policy_number`, `membership_number` and `loan_number` becomes a `contract_number`: the identifiers
 of contacts and of persons' profiles (and those a person declined), the facts of documents, the fact

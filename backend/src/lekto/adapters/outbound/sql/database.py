@@ -4,10 +4,10 @@ Reads run with read-committed semantics on both databases. On Postgres that is t
 isolation level. On SQLite the driver runs in autocommit mode, so reads see the latest
 committed state; a unit of work starts its transaction with `BEGIN IMMEDIATE` right before
 its first write. That takes SQLite's single write lock up front: a read transaction is never
-upgraded to a write transaction, which would fail with SQLITE_BUSY instead of waiting.
+upgraded to a write transaction.
 
-SQLite has one writer. A task that opened a write transaction and starts a second one would
-wait for its own lock until the busy timeout; `begin_write` raises RuntimeError at once instead.
+SQLite has one writer: `begin_write` raises RuntimeError at once when a task that opened a write
+transaction starts a second one. Why it is built so: `.knowledge/architecture/lekto-reasons-sql.md`.
 """
 
 import asyncio
@@ -35,19 +35,16 @@ Tls = ssl.SSLContext | str | bool | None
 SQLITE_BUSY_TIMEOUT = timedelta(seconds=15)
 _SQLITE_BUSY = f"PRAGMA busy_timeout={int(SQLITE_BUSY_TIMEOUT.total_seconds() * 1000)}"
 _SQLITE_PRAGMAS = (
-    "PRAGMA journal_mode=WAL",  # readers do not block the writer and vice versa
-    "PRAGMA synchronous=NORMAL",  # durable with WAL except on power loss, much faster
+    "PRAGMA journal_mode=WAL",
+    "PRAGMA synchronous=NORMAL",
     "PRAGMA foreign_keys=ON",
     _SQLITE_BUSY,
 )
 COMMAND_TIMEOUT = timedelta(minutes=5)
-"""Postgres: how long one statement of the API, the worker and the commands may take (SQ-K07).
-Without it a connection the network lost without a word waits on the TCP keepalive (hours);
-nothing of theirs runs that long (a purge deletes in batches, `purging`), and a write waiting
-this long for the write lock (the outbox's advisory lock) waits behind something stuck. Not for
-`lekto migrate`: a migration of a large database may take longer."""
+"""Postgres: how long one statement of the API, the worker and the commands may take; not for
+`lekto migrate`."""
 
-# A read-only connection leaves the journal mode alone: switching a fresh file to WAL is a write.
+# A read-only connection leaves the journal mode alone.
 _SQLITE_READER_PRAGMAS = (_SQLITE_BUSY,)
 
 
@@ -71,14 +68,10 @@ class Database:
 
     @classmethod
     def sqlite(cls, path: Path, *, read_only: bool = False) -> Database:
-        """A SQLite database file (created by `migrate`). Only on a local volume: WAL mode
-        does not work on network file systems.
+        """A SQLite database file (created by `migrate`), only on a local volume.
 
         `read_only`, for the schema check: the file is opened read-only and its journal mode is
-        left alone, so a check never writes. On a fresh file the switch to WAL is a write; a
-        check polling while the migration created the file switched it too, and SQLite answers
-        the one promoting its read to a write with SQLITE_BUSY at once instead of waiting (it
-        would deadlock), which failed the migration."""
+        left alone; a check never writes."""
         if read_only:
             url = URL.create(
                 "sqlite+aiosqlite", database=f"file:{path}", query={"mode": "ro", "uri": "true"}
@@ -122,8 +115,7 @@ class Database:
         if command_timeout is not None:
             connect["command_timeout"] = command_timeout.total_seconds()
         arguments = {"connect_args": connect} if connect else {}
-        # A connection the database dropped (a restart) is replaced before it is used, not
-        # handed to the first request after it (SQ-K07).
+        # A connection the database dropped (a restart) is replaced before it is used.
         engine = create_async_engine(url, hide_parameters=True, pool_pre_ping=True, **arguments)
         return cls(engine, tls=tls)
 

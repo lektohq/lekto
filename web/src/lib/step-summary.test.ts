@@ -230,7 +230,7 @@ describe('stepSummary', () => {
 				m.summary_rules_matched_one({ count: '3' })
 			].join(' · ')
 		);
-		// WY-02: one rule looked at is named in the singular, never "keine von 1 Regeln".
+		// One rule looked at is named in the singular, never "keine von 1 Regeln".
 		expect(
 			summary(
 				'apply_rules',

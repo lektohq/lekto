@@ -1,7 +1,8 @@
 <script lang="ts">
-	// `DateInput` in component tests: jsdom has no layout for the date picker's segments, so a
-	// plain date input stands in (with a time for `granularity` `minute`), with the same props
-	// (`tests/setup.ts`).
+	// `DateInput` in component tests: a plain date input stands in (with a time for
+	// `granularity` `minute`), with the same props (`tests/setup.ts`).
+	//
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 	let {
 		value = $bindable(''),
 		id,

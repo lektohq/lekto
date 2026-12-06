@@ -1,11 +1,11 @@
 /**
  * Where the header has room for its search field and where only a magnifier, by width: on a
  * phone the magnifier; from md the field instead of the menu; from lg the menu takes the room
- * and the magnifier stands; from 2xl both (an admin's longer menu: from 1720 px; German names
- * are long). The
- * documents page has a field of its own exactly where the header has none: on a phone in its
- * search row (`phone`), on a desktop by the title (`title`). The classes stand here whole, so
- * that Tailwind finds them.
+ * and the magnifier stands; from 2xl both (an admin's longer menu: from 1720 px). The documents
+ * page has a field of its own exactly where the header has none: on a phone in its search row
+ * (`phone`), on a desktop by the title (`title`). The classes stand here whole.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
 export function searchPlaces(admin: boolean): {
 	field: string;

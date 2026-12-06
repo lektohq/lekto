@@ -3,7 +3,9 @@
  * header (`HEADER`, 64 px) stands one line, the tools of the documents list from the desktop on,
  * their row below it. That row steps aside while the page scrolls down and comes back as soon as
  * it scrolls up (`aside`); it only steps aside once it stands at the top, and a few pixels
- * either way (`SLACK`) change nothing, so that a finger resting on the glass does not shake it.
+ * either way (`SLACK`) change nothing.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
 
 /** The height of the app's header (`AppShell`, `h-16`): what sticks stands below it. */

@@ -2,7 +2,10 @@
 series of documents refers to. One kind for every running contract: a contract
 (Vertragsnummer, Vertragskonto), an insurance policy (Versicherungsschein-, Policennummer), a
 membership (Mitgliedsnummer) and a loan (Darlehens-, Kreditnummer). Not a person's insurance
-number: "Renten-" and "Krankenversicherungsnummer" are no label of it."""
+number: "Renten-" and "Krankenversicherungsnummer" are no label of it.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-identifiers.md`.
+"""
 
 from collections.abc import Iterator
 
@@ -17,8 +20,7 @@ from lekto.core.domain.identifiers.base import (
 
 _PERSONS = "sozial|renten|kranken"
 _INSURANCE_DIGITS = 6
-"""Digits a number after an insurance label has at least: not the postcode on the line after
-the label, nor letters of an address."""
+"""Digits a number after an insurance label has at least."""
 
 
 class ContractNumber(LabelledNumber):
@@ -27,7 +29,7 @@ class ContractNumber(LabelledNumber):
     at_contacts = True
     learned = True
     names_user = True
-    fewest_digits = 4  # not a short code of a form ("332")
+    fewest_digits = 4
     compounds = COMPOUND
     labels = (
         r"vertrags[-\s]*(?:nummer|nr|konto(?:[-\s]*(?:nummer|nr))?)|contract[-\s]*(?:no|number|id)"

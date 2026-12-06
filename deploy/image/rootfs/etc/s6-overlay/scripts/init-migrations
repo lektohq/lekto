@@ -1,7 +1,6 @@
 #!/command/with-contenv sh
 # The database schema must be right before API and worker start. `all` and `api` migrate here.
-# A `worker` never migrates; svc-worker waits for the schema itself (a oneshot cannot be stopped
-# by `docker stop`, a service can).
+# A `worker` never migrates; svc-worker waits for the schema itself.
 set -eu
 
 # LEKTO_ROLE as init-lekto resolved it.

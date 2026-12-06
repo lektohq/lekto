@@ -10,7 +10,7 @@ const SETUP = {
 	otpauth_uri: 'otpauth://totp/Lekto:john?secret=JBSWY3DP'
 };
 
-// The password first: a session alone sets up no second factor of its own (XA-K03).
+// The password first: a session alone sets up no second factor of its own.
 describe('TotpCard', () => {
 	it('asks for the password before it shows the secret', async () => {
 		const sent: unknown[] = [];

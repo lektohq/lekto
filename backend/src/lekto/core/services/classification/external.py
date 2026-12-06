@@ -2,10 +2,10 @@
 
 An admin's webhook that serves as `propose` or `extract` (`ModelCallRole`,
 `serving_model_call`) replaces the language model of the configuration for that request: the
-node sends a task with the context, no prompt (the consumer makes its own), and waits for the
-answer ("running externally"). The answer is checked as a model's is: its structure when it
-comes (`check_answer`: one that does not fit is refused with 422 and fails the task), its values
-by the judge and the fields node, as the model's are. An error answer, an invalid one and none
+node sends a task with the context, no prompt, and waits for the answer ("running
+externally"). The answer is checked as a model's is: its structure when it comes
+(`check_answer`: one that does not fit is refused with 422 and fails the task), its values by
+the judge and the fields node, as the model's are. An error answer, an invalid one and none
 by the deadline fail the node (red); there is no second attempt.
 
 What goes out: the text in full, the structure (`content.json`) and the page images as signed
@@ -17,8 +17,7 @@ text and the budget for the text are the consumer's.
 kinds, roles and holders with what they mean, and the IBANs the patterns read in the text
 (`numbers`). The schema asks for `facts` and `holders` like every other part; an answer
 without them is taken too and keeps no facts of the model. The contract stays
-`propose-ext-1`: the facts only add to it, and a consumer that goes by its name keeps working
-(`.knowledge/closed/facts-task-kind.md`).
+`propose-ext-1` (`.knowledge/closed/facts-task-kind.md`).
 """
 
 import asyncio
@@ -193,7 +192,7 @@ def _propose_descriptions(language: str) -> Mapping[str, str]:
 
 def with_facts(schema: JsonObject) -> JsonObject:
     """The schema of `propose` with the parts of the facts call (`facts`, `holders`), required
-    like every other part (strict, usable as structured output)."""
+    like every other part."""
     parts = facts_schema([kind.value for kind in FACT_KINDS], [r.value for r in FACT_ROLES])
     properties = {
         **(as_object(schema.get("properties")) or {}),
@@ -342,8 +341,7 @@ def values_of(task: Task) -> dict[FieldId, Proposal]:
 
 
 def _proposal(context: JsonObject, answer: JsonValue) -> ProposeAnswer:
-    """The proposal, without the facts and holders (`_facts`); the contract of before had
-    none."""
+    """The proposal, without the facts and holders (`_facts`)."""
     proposal = as_object(answer)
     if proposal is not None:
         answer = {key: value for key, value in proposal.items() if key not in (_FACTS, _HOLDERS)}
@@ -557,10 +555,10 @@ async def by_webhook[T](
     context: Callable[[], Awaitable[ModelCallContext]],
     read: Callable[[Task], T],
 ) -> Answered[T] | NodeResult | ExternalCall:
-    """A model call a webhook takes over, as the model's signal and the fields node make it
-    (SA-15): its answer as `read` reads it (kept beside what was sent), why it brought none
-    (failed; unfit when `read` raises AnswerError), the call while it waits, or the call that
-    sends the `context` built now (kept as the request)."""
+    """A model call a webhook takes over, as the model's signal and the fields node make it:
+    its answer as `read` reads it (kept beside what was sent), why it brought none (failed;
+    unfit when `read` raises AnswerError), the call while it waits, or the call that sends the
+    `context` built now (kept as the request)."""
     task = outside.settled
     if task is not None:
         input = outside.input(document, text)

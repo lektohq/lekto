@@ -8,11 +8,13 @@ A new node finds the documents a document refers to, and those that refer to it
 (`.knowledge/decisions/2026-10-25-relations.md`), before the rules see them. Every document gets its
 state: one whose rules ran (or were skipped, or wait for a webhook) has it `skipped`, as revision
 0016 did for the signals; the command `relate` finds the relations of documents from before. One
-whose rules still wait (or were running) gets it waiting: a queued job of its rules is dropped, as
-they are no longer due, and once its fields are read, a job for `relate` takes its place.
+whose rules still wait (or were running) gets it waiting: a queued job of its rules is dropped, and
+once its fields are read, a job for `relate` takes its place.
 
 The downgrade drops the node from the states, the log, the jobs and the undelivered events; a
 document whose `relate` waits gets a job for its rules again once its fields are read.
+
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 import os
@@ -86,7 +88,7 @@ def upgrade() -> None:
 def downgrade() -> None:
     connection = op.get_bind()
     connection.execute(sa.delete(_log).where(_log.c.node == _RELATE))
-    # Finding relations outside processing is unknown before.
+    # The jobs that find relations outside processing go as well.
     connection.execute(sa.delete(_jobs).where(_jobs.c.kind == "pipeline.relate"))
     for row in connection.execute(
         sa.select(_jobs.c.id, _jobs.c.payload).where(_jobs.c.kind.in_(_NODE_JOBS))

@@ -1,10 +1,10 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
 	import { pageImageHref } from '#lib/document-view.ts';
 	import type { CodeFacts } from '#lib/facts.ts';
 
 	// A code as it stands on its (first) page: a square cut from the page image around its
-	// box, with some room. The page images come from the original, the box from the archive; for a
-	// turned or deskewed scan the cut is a little off, so it keeps room around the code.
+	// box, with some room.
 	let {
 		documentId,
 		code,

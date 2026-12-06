@@ -9,9 +9,11 @@ start, and a background job that works through it.
 - Each document goes through the service a person uses on one (`DocumentService`,
   `PipelineService`), in a transaction of its own: rights, events, change rules and decisions
   hold as by hand. A document that is as the action wants it already counts as unchanged and
-  is left alone (a change would confirm it); one being processed is skipped, except to delete
-  it. An error on one document does not stop the others. After `BATCH` documents the job hands
-  the worker back and continues in a new job.
+  is left alone; one being processed is skipped, except to delete it. An error on one document
+  does not stop the others. After `BATCH` documents the job hands the worker back and continues
+  in a new job.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-documents.md`.
 """
 
 import logging
@@ -73,7 +75,7 @@ class Selection:
     all_users: bool = False
 
     def __post_init__(self) -> None:
-        """Ids or a filter and words, not both: neither would be dropped silently (RA-09)."""
+        """Ids or a filter and words, not both."""
         if self.ids is not None and (self.text is not None or self.filter != DocumentFilter()):
             raise ValidationError(because(ReasonCode.BULK_IDS_AND_FILTER))
 
@@ -144,7 +146,7 @@ class BulkService:
         if selection.ids is not None:
             if len(selection.ids) > MAX_IDS:
                 raise ValidationError(because(ReasonCode.BULK_TOO_MANY, max=MAX_IDS))
-            if selection.all_users:  # as a filter over every user's documents asks (RA-09)
+            if selection.all_users:  # as a filter over every user's documents asks
                 async with self._uow() as uow:
                     await load_lister(uow, actor, True, Action.LIST_ALL_DOCUMENTS)
             return tuple(dict.fromkeys(selection.ids))
@@ -190,16 +192,15 @@ class BulkService:
             if await self._jobs.claim_lost(job, error):
                 return
             if isinstance(error, ConcurrencyError) and job.tries < CONFLICT_ATTEMPTS:
-                # Only this worker changes the operation: a deadlock, gone the next time.
                 await self._jobs.again(job, reason_of(error), self._clock.now())
                 return
             log.exception("bulk operation failed", extra={"job_id": str(job.id)})
             await self._abort(job, error)
 
     async def _abort(self, job: Job, error: Exception) -> None:
-        """An unexpected error: end the operation, so it does not run again and again, and fail
-        its job as every given up job fails, the admins told (`JobRunner.end`; SB-08). The
-        payload was read before (`_run` ends an unreadable one as invalid)."""
+        """An unexpected error: end the operation, and fail its job as every given up job
+        fails, the admins told (`JobRunner.end`). The payload was read before (`_run` ends an
+        unreadable one as invalid)."""
 
         async def stop(uow: UnitOfWork) -> None:
             operation = await uow.bulk_operations.find(_operation_id(job))
@@ -329,7 +330,7 @@ def _changes(action: BulkAction, document: Document) -> DocumentChanges:
 async def _check_action(uow: UnitOfWork, user: User, action: BulkAction) -> None:
     """NotFoundError for what the action names that does not exist; for a space, as moving one
     document checks it (`move_target`): NotFoundError for one the person neither sees nor hands
-    over to, SpaceWriteDeniedError for one they only read (XA-K01, SB-K04)."""
+    over to, SpaceWriteDeniedError for one they only read."""
     for tag in sorted(action.add | action.remove):
         await uow.tags.get(tag)
     if action.topic is not None:

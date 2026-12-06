@@ -3,8 +3,8 @@
 How well an AI assistant works with Lekto through MCP, measured: a dozen questions about the
 example documents of one household (`examples/documents`), each with the answer the manifest
 gives, asked through Claude Code with nothing but Lekto's tools. The run counts the right
-answers and the tokens (`.knowledge/decisions/2026-11-01-mcp.md`, decision 13). It costs what the calls cost, so it
-runs by hand, not in CI.
+answers and the tokens (`.knowledge/decisions/2026-11-01-mcp.md`, decision 13). It runs by hand,
+not in CI.
 
 Standard library only, like `examples/model-calls`.
 
@@ -40,7 +40,7 @@ manifest's metadata (channel `migration`); the text is read by OCR as always.
 cd examples/mcp-eval
 python seed.py --url http://localhost:8010 --token lekto_... --documents 40   # a sample; all without
 # wait until the inbox shows nothing in processing, then read the facts: documents taken over
-# from another system keep none until then (the facts signal leaves them to the source system)
+# from another system have none until then
 docker exec lekto-eval lekto-run lekto read-facts
 python tasks.py --documents 40 --out tasks-40.json
 python run.py --url http://localhost:8010 --token lekto_... --tasks tasks-40.json --model sonnet

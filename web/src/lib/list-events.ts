@@ -1,11 +1,11 @@
 /**
- * What an event of a document means for a list of documents (the documents list, the inbox).
- * Events are thin, so a list reads itself anew; but most events of a document being processed
- * are about a node of its graph (`NODE_EVENTS`: started, completed, deferred, delegated). They
- * change how far that document is, not which documents a list holds or how many there are:
- * only a list that shows the document reads its rows again, and no count, facet or lens number
- * is asked for. Every other event (received, updated, filed, lane changed, deleted) may change
- * what the list holds and counts.
+ * What an event of a document means for a list of documents (the documents list, the inbox):
+ * the list reads itself anew. For an event about a node of the document's graph (`NODE_EVENTS`:
+ * started, completed, deferred, delegated) only a list that shows the document reads its rows
+ * again, and no count, facet or lens number is asked for. Every other event (received, updated,
+ * filed, lane changed, deleted) reads the numbers too.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import { NODE_EVENTS, type DocumentEvent } from '#lib/events.svelte.ts';
 

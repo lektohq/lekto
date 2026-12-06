@@ -19,19 +19,17 @@ when its receiving began and stopped where filing ended (green), where the first
 more after every other node of the run had ended is no part of it). Entries written after the
 stop (a page catch-up, facts read again) are no part of it.
 
-Verdicts, for the documents uploaded through the web or the API (a migrated document's changes
-are mostly the migration's own alignment, which judges nothing, and the statistics leave them
-out), walking the log in order with the field checks as the latest judge and fields node had
-them (`domain.first_runs` tells how a verdict is judged):
+Verdicts, for the documents uploaded through the web or the API (not migrated ones), walking
+the log in order with the field checks as the latest judge and fields node had them
+(`domain.first_runs` tells how a verdict is judged):
 
 - A confirmation in the inbox decides every field: accepted is `accepted`; kept is `taken`; an
-  entered value or one changed with it is judged against the automation's value and
-  suggestion, with the value the document holds now if nothing touched the field since (no
-  later decision on it, no rule that set it, no later judge or fields node); otherwise
-  `corrected` tells whether it differs from before. An entered value where there was a
-  suggestion stays unjudged then (the web sends an accepted suggestion as an entered value). An
-  untouched field is `taken`. The space is `taken` where it lay, judged with the signals
-  against that space; one the automation neither chose nor suggested gets no verdict.
+  entered value or one changed with it is judged against the automation's value and suggestion, with
+  the value the document holds now if nothing touched the field since (no later decision on it, no
+  rule that set it, no later judge or fields node); otherwise `corrected` tells whether it differs
+  from before. An entered value where there was a suggestion stays unjudged then. An untouched field
+  is `taken`. The space is `taken` where it lay, judged with the signals against that space; one the
+  automation neither chose nor suggested gets no verdict.
 - A change in the document view that confirms (`rules:change` of a person) decides the fields
   it set, judged the same way, and those the automation had set (`taken`); not the space.
 - A move decides the space: `accepted` if it went to the suggested space, else `corrected`. A
@@ -41,10 +39,12 @@ them (`domain.first_runs` tells how a verdict is judged):
   while the document is still in its first run.
 
 The signals are judged where the person's value is known. Documents are read and written in
-chunks, and only the entries the verdicts need (the model nodes, the rules, the decisions), so
-a large log needs no more memory than one chunk's entries.
+chunks, and only the entries the verdicts need (the model nodes, the rules, the decisions):
+memory holds one chunk's entries at a time.
 
 The downgrade drops both tables.
+
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 import json
@@ -138,7 +138,7 @@ _JUDGED = (_CONTACT, _TYPE, _TOPIC, _DATE, _SPACE, _TAGS_FIELD)
 _NAMED = (_CONTACT, _TYPE, _TOPIC, _SPACE)  # the fields the signals name candidates for
 _CUSTOM = "field:"
 _MIGRATION = "migration"
-# Documents read and written at a time: few enough bound parameters for any SQLite.
+# Documents read and written at a time.
 _CHUNK = 500
 
 
@@ -212,7 +212,7 @@ def _entries(
 ) -> dict[object, list[_Entry]]:
     """The log entries of `documents` in the order they were written; of run 1 only with
     `first_run`, without their output then; otherwise only those the verdicts read: the model
-    nodes, the rules and the decisions (an OCR entry holds the words of every page)."""
+    nodes, the rules and the decisions."""
     output = sa.null() if first_run else _LOG.c.output
     query = sa.select(
         _LOG.c.seq,

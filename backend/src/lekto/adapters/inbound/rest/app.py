@@ -1,5 +1,5 @@
 """The FastAPI application. All routes of the API live below `/api/v1`; the web UI, if there is
-one, below `/ui`."""
+one, below `/ui` (`.knowledge/architecture/lekto-reasons-rest.md`)."""
 
 import asyncio
 import base64
@@ -209,17 +209,17 @@ def create_app(context: ApiContext, mounts: Sequence[Mount] = ()) -> FastAPI:
             ("PUT", master_data.LOGO_PATH),
             ("POST", PREFIX + TASK_RESULT),
         },
-        # The sign-in is public: what it may read and validate stays small.
+        # The sign-in reads at most `LOGIN_MAX_BODY`.
         limits={("POST", LOGIN_PATH): account.LOGIN_MAX_BODY},
     )
     app.add_middleware(
         NoStore,
         prefix=PREFIX,
         public=(HEALTH_PATH, DOCS_PATH, f"{PREFIX}/openapi.json"),
-        # A logo is master data every user sees; its URL changes with it.
+        # Logos may be cached; a logo's URL changes with it.
         cacheable=(master_data.LOGO_PATH,),
     )
-    # Outermost: it sees every answer as it leaves, the web UI's files too.
+    # Outermost: it compresses every answer as it leaves, the web UI's files too.
     app.add_middleware(Compress, plain=(f"{PREFIX}/auth/",))
     for router in (
         account.public,
@@ -233,7 +233,7 @@ def create_app(context: ApiContext, mounts: Sequence[Mount] = ()) -> FastAPI:
         rules.router,
         rules.applications,
         rules.templates,
-        search.router,  # before documents: `/documents/search` is no document id
+        search.router,  # `/documents/search` before documents' `/documents/{id}`
         bulk.router,  # likewise `/documents/bulk`
         stream.router,  # likewise `/documents/stream`
         classifier.router,
@@ -277,8 +277,8 @@ def create_app(context: ApiContext, mounts: Sequence[Mount] = ()) -> FastAPI:
         components.setdefault("EventMessage", EventMessage.model_json_schema())
         # Read by the route itself (an invalid answer uses the token up); described here.
         components.setdefault("TaskAnswer", TaskAnswer.model_json_schema())
-        # The JSON of the form field `metadata` of `POST /documents` (its `contentSchema`), so
-        # that clients get the model by its name.
+        # The JSON of the form field `metadata` of `POST /documents` (its `contentSchema`), as a
+        # component of its own.
         imported = ImportedMetadataIn.model_json_schema(ref_template="#/components/schemas/{model}")
         for name, definition in imported.pop("$defs", {}).items():
             components.setdefault(name, definition)
@@ -359,10 +359,9 @@ def _calls(dependant: Dependant) -> Iterator[Callable[..., object] | None]:
 
 def _docs(title: str, *, ui: bool) -> Callable[[Request], Awaitable[HTMLResponse]]:
     """The API documentation (Swagger UI) as FastAPI draws it, with Lekto's owl in the tab instead
-    of FastAPI's icon, and its script and style from the web UI, not from a CDN: the page runs in
-    the API's origin, where the session cookie holds. Its own Content-Security-Policy lets only
-    those files and the page's one inline script run. Without the web UI there is no page (404);
-    the description stays at `openapi.json`."""
+    of FastAPI's icon, and its script and style from the web UI, not from a CDN. Its own
+    Content-Security-Policy lets only those files and the page's one inline script run. Without
+    the web UI there is no page (404); the description stays at `openapi.json`."""
 
     async def docs(request: Request) -> HTMLResponse:
         if not ui:
@@ -399,6 +398,6 @@ _DOCS_HEADERS = {"Referrer-Policy": "no-referrer", "X-Content-Type-Options": "no
 
 
 def close_event_streams(app: FastAPI) -> None:
-    """End all open event streams, so that the server can shut down at once."""
+    """End all open event streams."""
     hub: EventHub = app.state.hub
     hub.close()

@@ -1,6 +1,6 @@
-"""Contacts, document types, tags, topics and fields by name: the tools take names, not IDs (a
-client has no other way to learn IDs), and give names. A name matches regardless of case; an
-unknown one is an error that names similar ones, so the client need not list them first."""
+"""Contacts, document types, tags, topics and fields by name: the tools take names, not IDs, and
+give names. A name matches regardless of case; an unknown one is an error that names similar
+ones (`.knowledge/architecture/lekto-reasons-inbound.md`)."""
 
 import difflib
 from collections.abc import Iterable
@@ -142,8 +142,7 @@ def similar_names(name: str, names: Iterable[str]) -> list[str]:
 
 def identifier_kind(name: str, what: str) -> IdentifierKind:
     """The kind of identifier `name` names; an error with similar ones for none, naming it a
-    kind of `what` (a fact, an identifier): the kinds are many, their names in a tool's schema
-    would cost every conversation."""
+    kind of `what` (a fact, an identifier)."""
     try:
         return IdentifierKind(name.strip().lower())
     except ValueError:

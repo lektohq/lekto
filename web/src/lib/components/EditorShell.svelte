@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	/** A tall editor with parts keeps this height whatever part shows (a contact's, an account's). */
 	export const TALL = 'h-[min(53.75rem,calc(100dvh-2rem))]';
 	/** The height of `fixed`. */
@@ -225,12 +226,12 @@
 	{/if}
 {/snippet}
 
-<!-- While the action runs nothing closes the editor: the request goes on all the same. -->
+<!-- While the action runs nothing closes the editor. -->
 <Dialog.Root
 	bind:open={() => open, (next) => (next || (!saving && guard.wants(dirty))) && (open = next)}
 >
-	<!-- Without a form of its own the first button (deleting, an API token's "Widerrufen") would
-	     take the focus as it opens: the dialog takes it instead, as a sheet does (WZ-K06). -->
+	<!-- Without a form of its own the dialog takes the focus as it opens, as a sheet does
+	     (WZ-K06). -->
 	<Dialog.Content
 		bind:ref={content}
 		{size}
@@ -252,7 +253,7 @@
 				bind:busy={saving}
 				onchanged={guard.changed}
 				action={async () => {
-					// As it was when the step was submitted: the step may change meanwhile.
+					// As it was when the step was submitted.
 					staying = stay;
 					await action?.();
 				}}

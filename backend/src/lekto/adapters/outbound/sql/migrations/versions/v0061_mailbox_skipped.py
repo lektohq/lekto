@@ -5,8 +5,8 @@ Revises: 0060
 Create Date: 2026-11-05 10:00:00.000000
 
 A mailbox keeps when and which mail it last left out because it was too large (the limit
-follows `LEKTO_UPLOAD_MAX_SIZE`), to show it at the mailbox. None after the update. The columns
-have no keys, so SQLite adds them in place; the downgrade drops them.
+follows `LEKTO_UPLOAD_MAX_SIZE`), to show it at the mailbox. None after the update. SQLite adds
+the columns in place; the downgrade drops them.
 """
 
 from collections.abc import Sequence
@@ -28,6 +28,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Not a batch operation: on SQLite, it would copy the table.
+    # Dropped in place, not as a batch operation.
     op.drop_column("mailboxes", "skipped")
     op.drop_column("mailboxes", "skipped_at")

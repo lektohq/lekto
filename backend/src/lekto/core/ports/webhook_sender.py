@@ -2,6 +2,8 @@
 
 First adapter: httpx2. The sender only transports: it neither signs nor decides about retries
 (that is the delivery service's job), and it never raises for what goes wrong on the way.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-ports.md`.
 """
 
 from collections.abc import Mapping
@@ -13,8 +15,7 @@ from lekto.core.domain.reasons import Reason
 
 REFUSED = "the target has no public address, and this webhook may reach no other"
 """The error of a request refused before it was sent (`WebhookResponse.refused`); every adapter
-says it alike. One text for a target in the own network and a name that does not exist, so that
-it tells nobody which names the own network has (XB-K02)."""
+says it alike, for a target in the own network and for a name that does not exist."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -49,9 +50,8 @@ class WebhookResponse:
 class WebhookSender(Protocol):
     async def send(self, request: WebhookRequest) -> WebhookResponse:
         """Send it once. Redirects are not followed (a 3xx is the answer). A failure on the way
-        is the answer, with `status_code` None and an `error` that does not contain the URL
-        (it may carry a secret in its path). Without `private`, a host that resolves to an address
-        that is not public, or to none, is refused (`refused`); one whose name server does not
-        answer for now is not (it may later). The request goes to the address that was checked,
-        so that a second answer of the name server cannot lead elsewhere. Never raises."""
+        is the answer, with `status_code` None and an `error` that does not contain the URL.
+        Without `private`, a host that resolves to an address that is not public, or to none, is
+        refused (`refused`); one whose name server does not answer for now is not. The request
+        goes to the address that was checked. Never raises."""
         ...

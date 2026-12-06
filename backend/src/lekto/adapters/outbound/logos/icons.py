@@ -5,8 +5,10 @@
 Only raster images over HTTPS count: an SVG (by its type or name), a mask icon, a monochrome
 manifest icon and anything that is not `https:` once resolved are left out, and so is an icon
 declared smaller than the least a logo needs. The rest are ranked by the size they declare,
-largest first (an apple-touch-icon without sizes is 180 px by Apple's convention); those
-without a size follow, `/favicon.ico` last.
+largest first (an apple-touch-icon without sizes counts as `APPLE_TOUCH_SIZE`); those without a
+size follow, `/favicon.ico` last.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-images.md`.
 """
 
 import re

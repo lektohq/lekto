@@ -64,7 +64,7 @@ def _minutes(value: timedelta) -> int:
 type FolderName = Annotated[str, Field(min_length=1, max_length=MAX_FOLDER)]
 
 
-# What signs in to a mail server, alike in creating, changing and testing a mailbox (RB-K11).
+# What signs in to a mail server, alike in creating, changing and testing a mailbox.
 Host = Annotated[str, Field(min_length=1, max_length=MAX_HOST)]
 Port = Annotated[int, Field(ge=MIN_PORT, le=MAX_PORT)]
 Username = Annotated[str, Field(min_length=1, max_length=MAX_USERNAME)]

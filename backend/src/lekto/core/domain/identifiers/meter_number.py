@@ -1,5 +1,8 @@
 """Meter number (Zählernummer, Zählpunkt): a fact of the document, no contact's
-identifier; points to the meter a utility's bills refer to."""
+identifier; points to the meter a utility's bills refer to.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-identifiers.md`.
+"""
 
 from lekto.core.domain.identifiers.base import (
     COMPOUND,
@@ -12,7 +15,6 @@ class MeterNumber(LabelledNumber):
     kind = IdentifierKind.METER_NUMBER
     for_contacts = True
     names_user = True
-    # Not an OBIS code (`1.8.0`, the register a reading is of).
     shortest = 6
     fewest_digits = 4
     longest = 40

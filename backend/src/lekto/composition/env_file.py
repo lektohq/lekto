@@ -2,9 +2,11 @@
 them with `set -a; . FILE`: comments, empty lines, `export`, a value in single quotes (as it is)
 or double quotes (`\\"`, `\\\\`, `\\$` and `` \\` `` unescaped).
 
-Only the command line reads such a file, for the development instance in the devcontainer,
-whose environment holds the test settings; the services and the image take the environment as
-it is. The file's `LEKTO_` variables replace all others: what it does not set is unset.
+Only the command line reads such a file (the development instance in the devcontainer); the
+services and the image take the environment as it is. The file's `LEKTO_` variables replace all
+others: what it does not set is unset.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-composition.md`.
 """
 
 import os
@@ -22,7 +24,7 @@ _UNQUOTED = re.compile(r"(\S*)(.*)", re.DOTALL)
 
 def read_env_file(path: Path) -> dict[str, str]:
     """The `KEY=value` lines of `path`, read as a shell reads them. `lekto_migration.config`
-    keeps a copy (the client does not import Lekto); a parity test keeps both equal."""
+    keeps a copy; a parity test keeps both equal."""
     try:
         text = path.read_text(encoding="utf-8")
     except OSError as error:

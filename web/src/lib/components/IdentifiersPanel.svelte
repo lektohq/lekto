@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-master-data.md`.
 	import Ban from '@lucide/svelte/icons/ban';
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -137,7 +138,7 @@
 	$effect(() => {
 		void query;
 		clearTimeout(typed);
-		// Not a dependency: each load would start the next.
+		// Not a dependency of the effect.
 		const wait = untrack(() => list.loaded) ? 250 : 0;
 		typed = setTimeout(() => void list.reload(), wait);
 		return () => clearTimeout(typed);
@@ -275,8 +276,8 @@
 	</Badge>
 {/snippet}
 
-<!-- The recommendation; with `tip` the reason on hover and focus (the trigger is a button so
-     the keyboard reaches it; on a phone the dialog says it beside the badge). -->
+<!-- The recommendation; with `tip` the reason on hover and focus (the trigger is a button the
+     keyboard reaches; on a phone the dialog says it beside the badge). -->
 {#snippet advice(item: OpenIdentifier, tip: boolean)}
 	{@const advised = item.recommendation}
 	{#if advised && tip}

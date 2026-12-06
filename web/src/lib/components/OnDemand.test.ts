@@ -50,7 +50,6 @@ describe('a part loaded when it is wanted (WP-04)', () => {
 	});
 
 	it('is how the shell takes the Beam and the dialogs of the master data', () => {
-		// Imported plainly, each page loaded both before its first picture: a third more code.
 		expect(appShell).toContain("import('#lib/components/Beam.svelte')");
 		expect(appShell).not.toMatch(/^\s*import Beam from/m);
 		expect(layout).toContain("import('#lib/components/MasterDataDialogHost.svelte')");

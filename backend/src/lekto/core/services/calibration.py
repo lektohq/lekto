@@ -8,7 +8,9 @@ predicts the fifth held out, as the training measures its model (`ClassifierServ
 the similar documents of each held-out one are looked for as a new document's are
 (`NeighboursSignal`: one embedding of its start each), and counted as the judge counts them
 (`majority`, `most` for a tag) among those that vote at each step (`voting`). Tags count one
-by one: each tag a held-out document carries is tested, each tag a signal names is named."""
+by one: each tag a held-out document carries is tested, each tag a signal names is named.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-judge.md`."""
 
 import logging
 from collections import Counter
@@ -110,8 +112,7 @@ class Calibration:
 
 
 class NeighboursFailingError(Exception):
-    """The similar documents could not be looked for `GIVE_UP` times in a row: the index or the
-    embeddings are down, and the rest would only wait for them."""
+    """The similar documents could not be looked for `GIVE_UP` times in a row."""
 
 
 GIVE_UP = 10
@@ -119,7 +120,7 @@ GIVE_UP = 10
 
 _NOTHING = "nothing"
 """What a confirmed document without a contact or type is: a value a signal names for it is
-wrong (the classifier never learns "none", and the judge shows what it names)."""
+wrong."""
 
 
 @dataclass(frozen=True)
@@ -208,7 +209,7 @@ class CalibrationService:
 
 def _truth(example: TrainingExample) -> _Truth:
     """What a person said the document is; one without a contact or type is `_NOTHING` of it
-    (a topic is not counted there: the judge names one only under the contact's)."""
+    (not so for a topic)."""
     return _Truth(
         _NOTHING if example.contact is None else example.contact,
         _NOTHING if example.document_type is None else example.document_type,

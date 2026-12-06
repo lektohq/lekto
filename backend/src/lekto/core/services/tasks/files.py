@@ -31,7 +31,7 @@ def page_file(number: int) -> str:
 
 def file_link(links: Links, cipher: SecretCipher, task: Task, name: str, expires: datetime) -> str:
     """The signed link to the file `name` of `task`'s document, valid until `expires` (a task
-    with a contract has a callback, so there is a public URL)."""
+    with a contract has a callback, and with it a public URL)."""
     stamp = int(expires.timestamp())
     signature = base64url(cipher.encrypt(b"", context=_context(task, name, stamp)))
     query = urlencode({"expires": stamp, "signature": signature})

@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { afterEach, describe, expect, it } from 'vitest';
 import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
 import { emptyValue, isMoney, isPeriod, sameValue, toApi, toInput } from './fields.ts';
@@ -22,8 +23,7 @@ describe('field values', () => {
 		expect(toApi('number', '1.234,5')).toBe('1234.5');
 		expect(toApi('number', '12,5')).toBe('12.5');
 		expect(toInput('number', '1234.5')).toBe('1234,5');
-		// A dot groups only three digits: one typed out of habit is the decimal point, as the
-		// server reads it, not a value a hundred times larger.
+		// A dot groups only three digits; any other is the decimal point, as the server reads it.
 		expect(toApi('number', '12.50')).toBe('12.50');
 		expect(toApi('amount', { amount: '12.50', currency: 'EUR' })).toEqual({
 			amount: '12.50',

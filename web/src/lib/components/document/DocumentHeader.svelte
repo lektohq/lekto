@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
 	import Waypoints from '@lucide/svelte/icons/waypoints';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Download from '@lucide/svelte/icons/download';
@@ -147,7 +148,7 @@
 	const lost = $derived(bySetting ?? m.reprocess_vision_lost());
 	// The text recognition runs again on a document the model read last time: ask whether the
 	// model reads every page again, chosen by default, where it can. Not where it read by
-	// itself and still does: nobody asked for every page then, and the run follows the setting.
+	// itself and still does: the run follows the setting.
 	const askVision = $derived(
 		fromNode === 'ocr' &&
 			(reading?.vision ?? false) &&
@@ -321,9 +322,8 @@
 				/>
 			{/if}
 		</div>
-		<!-- On a phone the actions are icons, so that they stand in one row; their names are read
-		     out and shown as a tooltip there (`named`). One with a single icon is a square of 44 px
-		     there. -->
+		<!-- On a phone the actions are icons in one row; their names are read out and shown as a
+		     tooltip there (`named`). One with a single icon is a square of 44 px there. -->
 		<div class="flex flex-wrap gap-2">
 			{#if document.contact_id}
 				<!-- The stream of its contact. -->

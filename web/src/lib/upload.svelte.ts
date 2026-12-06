@@ -1,10 +1,11 @@
 /**
- * Uploads of documents, from the inbox: a few files at a time (the workers set the real limit),
- * one call each, into the uploader's personal space (the API keeps a space and an uploader for
- * scripts and the migration; the UI offers no choice). What came of them stays in
- * this browser until dismissed, lost on reload: uploaded, duplicates with the document they
- * duplicate, skipped with the reason (another type, hidden, too large), failed with the error.
+ * Uploads of documents, from the inbox: a few files at a time, one call each, into the
+ * uploader's personal space (the UI offers no choice). What came of them stays in this browser
+ * until dismissed, lost on reload: uploaded, duplicates with the document they duplicate,
+ * skipped with the reason (another type, hidden, too large), failed with the error.
  * An uploaded document stands in the inbox from its arrival on, with its progress.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import { api } from '#lib/api/client.ts';
 import { apiError, ApiError } from '#lib/api/problem.ts';
@@ -75,7 +76,7 @@ export class Uploads {
 			this.#push({ name: skipped.name, state: 'skipped', reason: skipped.reason });
 		}
 		for (const { file, name } of intake.files) {
-			// The pushed item is a proxy; keep working on that one so the page sees the changes.
+			// Work goes on with the pushed item, the proxy.
 			const upload = this.#push({ name, state: 'waiting' });
 			this.#queue.push({ upload, file, options });
 		}
@@ -87,7 +88,7 @@ export class Uploads {
 		this.items = this.items.filter((item) => PENDING.includes(item.state));
 	}
 
-	/** Forget everything: another person may sign in next in this browser. */
+	/** Forget everything. */
 	reset(): void {
 		this.#queue = [];
 		this.items = [];

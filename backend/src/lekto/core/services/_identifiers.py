@@ -2,7 +2,10 @@
 profiles (`identifiers.seen_by`): admins see all of them; anyone else what is
 everyone's, their own numbers and what was learned in their spaces. A conflict names another
 contact, or tells that a value is a person's, only to whoever sees that; others learn that the
-value is taken, not whose. And who knows a value, to learn it from its reference (`knows`)."""
+value is taken, not whose. And who knows a value, to learn it from its reference (`knows`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-identifiers.md`.
+"""
 
 from collections.abc import Sequence
 from dataclasses import replace
@@ -42,7 +45,7 @@ async def knows(uow: UnitOfWork, user: User, kind: IdentifierKind, value: str) -
     always; anyone else only a value they find elsewhere, a fact of a document within their
     reach (as the `fact` filter finds it: none a person rejected), an identifier of a contact as
     they see it (`as_seen`) or one of their profile. A reference from someone else's address
-    tells them nothing (WX-02, `.knowledge/closed/identifier-refs-open-to-all.md`). A person's
+    tells them nothing (`.knowledge/closed/identifier-refs-open-to-all.md`). A person's
     kinds are the caller's to refuse first (`check_fact_filter`)."""
     if user.may(TokenRight.ADMIN_MANAGE):
         return True
@@ -53,7 +56,7 @@ async def knows(uow: UnitOfWork, user: User, kind: IdentifierKind, value: str) -
     profile = await uow.profiles.find(user.id)
     if profile is not None and key in {item.key for item in profile.evidence()}:
         return True
-    contact = await uow.contacts.find_by_identifier(kind, value)  # not every contact (BS-11)
+    contact = await uow.contacts.find_by_identifier(kind, value)  # not every contact
     if contact is None:
         return False
     seen = as_seen(contact, user, await member_spaces(uow, user))
@@ -76,10 +79,10 @@ async def claim_identifiers(
 ) -> None:
     """The identifiers of `contacts`, changed together, are theirs: none is a person's (a
     user's profile, `of_person`) and none one another contact entered by hand (ConflictError);
-    another contact's learned or rejected one gives way, in `uow` (a person's choice is the
-    newer word). Those of `contacts` that give way to one another are changed in place, for the
-    caller to store; the others are updated here. A conflict names the other contact, or the
-    person's value, only where `viewer` sees it (None: an admin, who sees everything)."""
+    another contact's learned or rejected one gives way, in `uow`. Those of `contacts` that give
+    way to one another are changed in place, for the caller to store; the others are updated
+    here. A conflict names the other contact, or the person's value, only where `viewer` sees
+    it (None: an admin, who sees everything)."""
     spaces = None
     if viewer is not None and not viewer.may(TokenRight.ADMIN_MANAGE):
         spaces = await member_spaces(uow, viewer)

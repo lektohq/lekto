@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import Check from '@lucide/svelte/icons/check';
 	import { PROFILE_LIMITS } from '#lib/profile.ts';
 	import Plus from '@lucide/svelte/icons/plus';
@@ -90,7 +91,7 @@
 	</PageHeader>
 
 	{#if !session.isAdmin}
-		<!-- No retry: it stays so; the way back is the overview. -->
+		<!-- No retry; the way back is the overview. -->
 		<LoadProblem problem={m.admin_only()}>
 			<Button variant="outline" href={home()}>{m.error_home()}</Button>
 		</LoadProblem>

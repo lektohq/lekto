@@ -1,6 +1,9 @@
 """A contact's or a person's identifier as stored: kind, normalised value, where it comes from
 (`IdentifierSource`), and for a contact's the topic it points to, the user it names and the
-spaces it was learned in."""
+spaces it was learned in.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-identifiers.md`.
+"""
 
 from collections import defaultdict
 from collections.abc import Iterable, Iterator
@@ -64,14 +67,13 @@ class Identifier:
 
 
 CUSTOMER_KINDS = frozenset({IdentifierKind.CONTRACT_NUMBER})
-"""The kinds a customer number once held (its labels): a contact's customer number still
-matches a number of these kinds with its value (the contract number holds the policy and
-membership numbers)."""
+"""The kinds whose number a contact's customer number matches with its value (the contract
+number holds the policy and membership numbers)."""
 
 
 def related_keys(key: Key) -> frozenset[Key]:
-    """`key` and the values it is the same number as across the split of the customer number: a
-    customer number and the contract number of its value (`CUSTOMER_KINDS`)."""
+    """`key` and the values it is the same number as: a customer number and the contract number
+    of its value (`CUSTOMER_KINDS`)."""
     kind, value = key
     if kind is IdentifierKind.CUSTOMER_NUMBER:
         return frozenset({key, *((other, value) for other in CUSTOMER_KINDS)})

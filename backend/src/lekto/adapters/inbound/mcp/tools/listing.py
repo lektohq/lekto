@@ -1,6 +1,5 @@
-"""The tools that look at many documents: list them by filters, or count and sum them
-(`.knowledge/decisions/2026-11-01-mcp.md`, decisions 1 and 7: "Was habe ich 2025 für Strom bezahlt?"
-is answered by the server, not by adding up a hundred answers)."""
+"""The tools that look at many documents: list them by filters, or count and sum them on the
+server (`.knowledge/decisions/2026-11-01-mcp.md`, decisions 1 and 7)."""
 
 from dataclasses import replace
 from datetime import date
@@ -137,7 +136,7 @@ def add_listing_tools(tools: Tools, context: ApiContext) -> None:
             documents = [item.document for item in page.items]
             following = page.next_offset
         else:
-            # In REST's order without `sort`: newest first by when they came in (RA-K10).
+            # In REST's order without `sort`: newest first by when they came in.
             listed = await context.documents.query(
                 user, filter, order=_CREATED, offset=offset, limit=limit + 1
             )

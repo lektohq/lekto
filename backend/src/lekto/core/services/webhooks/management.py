@@ -9,6 +9,8 @@ exists (NotFoundError).
 Only an admin makes an admin's webhook serve as a model call (`ModelCallRole`), and of the
 webhooks that serve (active, an active admin's) at most one serves each kind
 (`serving_model_call`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-webhooks.md`.
 """
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
@@ -54,8 +56,8 @@ from lekto.core.services.tasks.settling import drop_queued, wake_queue
 from lekto.core.services.webhooks.policy import WebhookPolicy
 
 MODEL_CALLS_LOCK = "model-calls"
-"""The name a unit of work locks while it checks which webhook serves a model call, so two
-never come to serve the same kind."""
+"""The name a unit of work locks while it checks which webhook serves a model call: two never
+come to serve the same kind."""
 
 
 @dataclass(frozen=True)
@@ -118,8 +120,7 @@ class WebhookService:
         retention: timedelta,
         links: Links | None = None,
     ) -> None:
-        """`links` (`LEKTO_PUBLIC_URL`): without a public URL no webhook serves a model call,
-        whose consumer answers there."""
+        """`links` (`LEKTO_PUBLIC_URL`): without a public URL no webhook serves a model call."""
         self._uow = uow
         self._clock = clock
         self._cipher = cipher
@@ -237,8 +238,7 @@ class WebhookService:
                 and webhook.header_names
                 and (headers is None or any(value is None for _, value in headers))
             ):
-                # The values of the headers (an `Authorization` for the owner's n8n) are never
-                # shown again: they go to another address only when given anew, or by the owner.
+                # The header values go to another address only when given anew, or by the owner.
                 raise ValidationError(because(ReasonCode.WEBHOOK_HEADERS_AGAIN))
             webhook.change(
                 now=now,
@@ -277,8 +277,7 @@ class WebhookService:
         """ValidationError if the URL names an address that is not public (`localhost`,
         `192.168.…`) and the owner's webhooks may not reach one, or the caller saves it
         through a token without `admin:private_webhooks`. A name is checked when the request is
-        sent, after resolving it, by the owner alone (the token's right cannot change: revoking
-        it deletes the webhook)."""
+        sent, after resolving it, by the owner alone."""
         targets = self._policy.private_targets
         admin = (
             owner is not None
@@ -436,8 +435,7 @@ async def remove_made_through(
     uow: UnitOfWork, tokens: Collection[ApiTokenId], now: datetime
 ) -> None:
     """What `tokens` made, in `uow`, before they are revoked: their webhooks and their push
-    devices (XA-K04); a service such as Home Assistant leaves nothing behind that nobody
-    removes."""
+    devices."""
     await remove_webhooks_of(uow, tokens, now)
     await uow.push_devices.remove_for_tokens(tokens)
 

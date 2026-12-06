@@ -6,6 +6,8 @@ another person signed in there) moves it to whoever subscribes. Each delivery is
 device: a push service that no longer knows it (404, 410) or failures in a row
 (`GIVE_UP_AFTER`) make Lekto forget it. Without a VAPID key the server sends nothing and takes no
 device (`push_off`). Devices are settings: no events.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-auth.md`.
 """
 
 import logging
@@ -55,8 +57,7 @@ SUBSCRIBER = "push"
 
 LEASE = timedelta(minutes=2)
 RETRY = RetryPolicy(max_attempts=3, delay=timedelta(minutes=1))
-"""A notification whose attempt failed: again after one minute, then two; a later one says
-little more (SC-09)."""
+"""A notification whose attempt failed: again after one minute, then two."""
 TITLES = 3
 """Titles of documents a notification names at most."""
 
@@ -139,8 +140,8 @@ class PushService:
             await self._jobs.invalid(job, error)
             return
         try:
-            # Another document noted for the user meanwhile changes their preferences: read
-            # them again (SC-09).
+            # Another document noted for the user meanwhile changes their preferences: they
+            # are read again.
             message = await retrying(
                 lambda: self._message(user, kind, params), attempts=STORE_ATTEMPTS, backoff=True
             )

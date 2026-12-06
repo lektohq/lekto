@@ -15,7 +15,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Sign in with username and password
-		 * @description Starts a session: the cookie is HTTP-only, `SameSite=Lax` and, in production, `Secure`. With TOTP on, a correct password without `code` (or `recovery_code`) answers 401 with `second_factor_required: true`. A session this browser had ends. Failed attempts are counted per account and per address; too many answer 429 with `Retry-After`. A browser that signed in here before is a known device of the account (cookie `__Secure-lekto_device`, HTTP-only, sent only to this address; `lekto_device` without `Secure` cookies): its attempts count apart from the account's, so failures from elsewhere do not lock it out.
+		 * @description Starts a session: the cookie is HTTP-only, `SameSite=Lax` and, in production, `Secure`. With TOTP on, a correct password without `code` (or `recovery_code`) answers 401 with `second_factor_required: true`. A session this browser had ends. Failed attempts are counted per account and per address; too many answer 429 with `Retry-After`. A browser that signed in here before is a known device of the account (cookie `__Secure-lekto_device`, HTTP-only, sent only to this address; `lekto_device` without `Secure` cookies): its attempts count apart from the account's; failures from elsewhere do not lock it out.
 		 */
 		post: operations['login_api_v1_auth_login_post'];
 		delete?: never;
@@ -199,7 +199,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Start setting up TOTP
-		 * @description A new secret for the authenticator app, shown only now. TOTP is on once a code confirms it (`POST /auth/totp/confirm`). Needs the caller's password (403 `wrong_password`, counted as a failed sign-in); 409 `totp_needs_password` for an account without one, whose sign-in through the provider asks for no code of Lekto's. Needs a session; API tokens are refused (403).
+		 * @description A new secret for the authenticator app, shown only now. TOTP is on once a code confirms it (`POST /auth/totp/confirm`). Needs the caller's password (403 `wrong_password`, counted as a failed sign-in); 409 `totp_needs_password` for an account without one. Needs a session; API tokens are refused (403).
 		 */
 		post: operations['begin_totp_api_v1_auth_totp_post'];
 		delete?: never;
@@ -323,12 +323,12 @@ export interface paths {
 		put?: never;
 		/**
 		 * Link the own account to the identity provider
-		 * @description Returns where to send the browser and sets a short-lived cookie; the callback links the provider's account to the caller, who must still be signed in there. Needs the caller's password (403 `wrong_password`, counted as a failed sign-in): a session alone would let whoever holds it link an account of their own; 409 `oidc_password_first` for an account without one, which signs in through the provider and is linked already. Needs a session; API tokens are refused (403).
+		 * @description Returns where to send the browser and sets a short-lived cookie; the callback links the provider's account to the caller, who must still be signed in there. Needs the caller's password (403 `wrong_password`, counted as a failed sign-in); 409 `oidc_password_first` for an account without one, which signs in through the provider and is linked already. Needs a session; API tokens are refused (403).
 		 */
 		post: operations['oidc_link_api_v1_auth_oidc_link_post'];
 		/**
 		 * Remove the own links to the identity provider
-		 * @description Only with a password: without one, the account could not sign in. Needs a session; API tokens are refused (403).
+		 * @description Only for an account with a password (409 `oidc_password_first`). Needs a session; API tokens are refused (403).
 		 */
 		delete: operations['oidc_unlink_api_v1_auth_oidc_link_delete'];
 		options?: never;
@@ -345,7 +345,7 @@ export interface paths {
 		};
 		/**
 		 * List users
-		 * @description Admins see all users with role and state; others see the active users' id, name and personal space (to hand documents over to them).
+		 * @description Admins see all users with role and state; others see the active users' id, name and personal space.
 		 */
 		get: operations['list_users_api_v1_users_get'];
 		put?: never;
@@ -376,7 +376,7 @@ export interface paths {
 		post?: never;
 		/**
 		 * Delete a user
-		 * @description Admins only. The body settles each space that stops it (`GET /users/{id}/removal`; one left open: 409 with `blocking_spaces`): the personal space's documents move into another space (`move_to`); a shared space the user alone edits goes if empty (`remove`), moves its documents and goes (`move_to`), or gets another editor (`editor`). Documents move as an admin moves them by hand. All or nothing. Removes the personal space with its rules, the user's memberships and sign-in data; the documents they uploaded stay, without uploader. It cannot be undone: a token, above all a leaked one, takes no account away. Needs a session; API tokens are refused (403).
+		 * @description Admins only. The body settles each space that stops it (`GET /users/{id}/removal`; one left open: 409 with `blocking_spaces`): the personal space's documents move into another space (`move_to`); a shared space the user alone edits goes if empty (`remove`), moves its documents and goes (`move_to`), or gets another editor (`editor`). Documents move as an admin moves them by hand. All or nothing. Removes the personal space with its rules, the user's memberships and sign-in data; the documents they uploaded stay, without uploader. It cannot be undone. Needs a session; API tokens are refused (403).
 		 */
 		delete: operations['delete_user_api_v1_users__id__delete'];
 		options?: never;
@@ -407,7 +407,7 @@ export interface paths {
 		head?: never;
 		/**
 		 * Change a user's profile
-		 * @description Admins and the user themself (`PATCH /auth/me/profile`), with a session. What is given changes. An admin's API token (a migration, a script) sets only the display name, the e-mail address and the aliases (403 `session_needed_profile` for the rest: a token stays in scripts for long); a user's own token is refused (403, `session_needed`). Only the user and admins see the profile; others see the display name. Of the profile nothing goes to the language model or the search index (the display name does: it labels the user's personal space in the prompt); the processing log keeps only which users a document names and the kinds of evidence, never the values, and shows them to admins and to the user named.
+		 * @description Admins and the user themself (`PATCH /auth/me/profile`), with a session. What is given changes. An admin's API token (a migration, a script) sets only the display name, the e-mail address and the aliases (403 `session_needed_profile` for the rest); a user's own token is refused (403, `session_needed`). Only the user and admins see the profile; others see the display name. Of the profile nothing goes to the language model or the search index (the display name does: it labels the user's personal space in the prompt); the processing log keeps only which users a document names and the kinds of evidence, never the values, and shows them to admins and to the user named.
 		 */
 		patch: operations['change_profile_api_v1_users__id__profile_patch'];
 		trace?: never;
@@ -590,7 +590,7 @@ export interface paths {
 		};
 		/**
 		 * A contact's logo
-		 * @description Everyone reads it (master data is global): WebP, up to 128 px. Unlike the API's other answers it may be cached (`Cache-Control: private, max-age=86400`): its URL in `ContactOut.logo.url` carries its version. 404 without a logo.
+		 * @description Everyone reads it: WebP, up to 128 px. Unlike the API's other answers it may be cached (`Cache-Control: private, max-age=86400`): its URL in `ContactOut.logo.url` carries its version. 404 without a logo.
 		 */
 		get: operations['get_logo_api_v1_contacts__id__logo_get'];
 		/**
@@ -827,7 +827,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Find open identifiers by words
-		 * @description Admins only. The list of `GET` with the words of `q`, which go in the body so that they stay out of addresses and logs. The most documents first, then the newest. `recommended` keeps those whose documents recommend confirming or rejecting them (`recommendation`).
+		 * @description Admins only. The list of `GET` with the words of `q` in the body. The most documents first, then the newest. `recommended` keeps those whose documents recommend confirming or rejecting them (`recommendation`).
 		 */
 		post: operations['search_open_identifiers_api_v1_identifiers_open_search_post'];
 		delete?: never;
@@ -927,7 +927,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * The reference to a value
-		 * @description The reference to an identifier's value, for addresses that name it (the `fact` filter of the documents): the value goes in the body, the reference in the URL, so the value stays out of histories, bookmarks and logs. The same value (normalised) always gives the same reference while the instance's secret key stays. 422 for a value that is none of its kind. A person's kinds (tax ID, social security, health insurance and child benefit numbers, personal e-mail addresses) only for admins (403), as the `fact` filter.
+		 * @description The reference to an identifier's value, for addresses that name it (the `fact` filter of the documents): the value goes in the body, the reference in the URL. The same value (normalised) always gives the same reference while the instance's secret key stays. 422 for a value that is none of its kind. A person's kinds (tax ID, social security, health insurance and child benefit numbers, personal e-mail addresses) only for admins (403), as the `fact` filter.
 		 */
 		post: operations['make_ref_api_v1_identifiers_refs_post'];
 		delete?: never;
@@ -1093,7 +1093,7 @@ export interface paths {
 		post?: never;
 		/**
 		 * Delete a rule
-		 * @description A space rule: the editors of its space and admins (its references are checked for the caller, who saves it). A global rule: admins. The rule never runs again and is no longer listed; its versions stay readable, so the processing log can be read.
+		 * @description A space rule: the editors of its space and admins (its references are checked for the caller, who saves it). A global rule: admins. The rule never runs again and is no longer listed; its versions stay readable.
 		 */
 		delete: operations['delete_rule_api_v1_rules__id__delete'];
 		options?: never;
@@ -1256,7 +1256,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Search documents
-		 * @description Full text and, if the installation has embeddings, meaning in one call. Finds the documents within the caller's reach, the same ones as `GET /documents` lists, with the same filters (they combine; `tag_id`, `contact_group_id`, `document_type_group_id`, `topic_id` and `lane` may repeat, a topic takes the topics below it); admins search every document with `all_users` (others: 403). Each hit is checked against the permissions once more before it is returned. The index follows the documents a moment later, so a new document may take a few seconds to turn up. Pages are by `offset`; at most 1000 hits can be reached. `sort`: by relevance (the default), or by a key as in `GET /documents`, relevance breaking ties. The words go in the body, so that they stay out of addresses and logs; the filters and the rest stay query parameters.
+		 * @description Full text and, if the installation has embeddings, meaning in one call. Finds the documents within the caller's reach, the same ones as `GET /documents` lists, with the same filters (they combine; `tag_id`, `contact_group_id`, `document_type_group_id`, `topic_id` and `lane` may repeat, a topic takes the topics below it); admins search every document with `all_users` (others: 403). Each hit is checked against the permissions once more before it is returned. The index follows the documents a moment later, so a new document may take a few seconds to turn up. Pages are by `offset`; at most 1000 hits can be reached. `sort`: by relevance (the default), or by a key as in `GET /documents`, relevance breaking ties. The words go in the body; the filters and the rest stay query parameters.
 		 */
 		post: operations['search_documents_api_v1_documents_search_post'];
 		delete?: never;
@@ -1560,7 +1560,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Edit a document's pages
-		 * @description Editors of the document's space and admins. Puts parts together from the pages of the document's original and of the files sent along: turned, in another order, without some, split into several. The part that `replaces` the document becomes its next version (as `POST /documents/{id}/versions`); every other part becomes a new document in its space, with its uploader and receipt; without a part that replaces it, the document is deleted. With `documents`, it merges them: the part that replaces (one must) becomes the next version of the `target`; the other documents are deleted, their versions become the target's, their relations name it. The caller needs to edit every one. All of it happens at once, and each document is processed again and waits in the inbox. 409 while a document is processed or if its file changed meanwhile; 415 for a mail (its pages are no file) and for a file that is no PDF or image; 422 for an empty file, for parts that do not fit the pages (a page twice, one a source does not have, more than one part that replaces the document, none in a merge, no page of a document merged, or no change), a document twice or a target that is none of them.
+		 * @description Editors of the document's space and admins. Puts parts together from the pages of the document's original and of the files sent along: turned, in another order, without some, split into several. The part that `replaces` the document becomes its next version (as `POST /documents/{id}/versions`); every other part becomes a new document in its space, with its uploader and receipt; without a part that replaces it, the document is deleted. With `documents`, it merges them: the part that replaces (one must) becomes the next version of the `target`; the other documents are deleted, their versions become the target's, their relations name it. The caller needs to edit every one. All of it happens at once, and each document is processed again and waits in the inbox. 409 while a document is processed or if its file changed meanwhile; 415 for a mail and for a file that is no PDF or image; 422 for an empty file, for parts that do not fit the pages (a page twice, one a source does not have, more than one part that replaces the document, none in a merge, no page of a document merged, or no change), a document twice or a target that is none of them.
 		 */
 		post: operations['edit_pages_api_v1_documents__id__edit_post'];
 		delete?: never;
@@ -1578,7 +1578,7 @@ export interface paths {
 		};
 		/**
 		 * How many documents match a filter
-		 * @description How many documents within the caller's reach match the filter (the parameters of `GET /documents`), as `/facets` counts its total: for the lenses in the sidebar. Admins count every document with `all_users` (others: 403).
+		 * @description How many documents within the caller's reach match the filter (the parameters of `GET /documents`), as `/facets` counts its total. Admins count every document with `all_users` (others: 403).
 		 */
 		get: operations['count_documents_api_v1_documents_count_get'];
 		put?: never;
@@ -3016,7 +3016,7 @@ export interface paths {
 		};
 		/**
 		 * How the automation did
-		 * @description The documents by the lane their first run stopped in, what became of them, the history by month, how long the first runs took and worked (per step too), and how people judged what the automation set, per field, at their first decision on it. For the documents of the channels given (by default `web` and `api`: migrated documents bring the metadata of the source system) and the period (30 days, the current month and the eleven before it, or all time; the history by month reaches back five years at most); the whole system's numbers, naming no document. Counted again at most once a minute.
+		 * @description The documents by the lane their first run stopped in, what became of them, the history by month, how long the first runs took and worked (per step too), and how people judged what the automation set, per field, at their first decision on it. For the documents of the channels given (by default `web` and `api`) and the period (30 days, the current month and the eleven before it, or all time; the history by month reaches back five years at most); the whole system's numbers, naming no document. Counted again at most once a minute.
 		 */
 		get: operations['automation_api_v1_automation_get'];
 		put?: never;
@@ -3036,7 +3036,7 @@ export interface paths {
 		};
 		/**
 		 * How often each signal hit
-		 * @description Per field and signal (language model, classifier, similar documents, facts in the text), how often the signal's best value was the one a person decided at their first decision on the field, and how often another. For the documents of the channels given (by default `web` and `api`: migrated documents bring the metadata of the source system) and the period (30 days, the current month and the eleven before it, or all time; the history by month reaches back five years at most); the whole system's numbers, naming no document. Counted again at most once a minute.
+		 * @description Per field and signal (language model, classifier, similar documents, facts in the text), how often the signal's best value was the one a person decided at their first decision on the field, and how often another. For the documents of the channels given (by default `web` and `api`) and the period (30 days, the current month and the eleven before it, or all time; the history by month reaches back five years at most); the whole system's numbers, naming no document. Counted again at most once a minute.
 		 */
 		get: operations['signals_api_v1_automation_signals_get'];
 		put?: never;
@@ -3892,7 +3892,7 @@ export interface components {
 			names: boolean;
 			/**
 			 * Score
-			 * @description `signal_llm`: how well the name the model read matches the contact (the model gives no probability of its own); `signal_classifier`: the probability; `signal_neighbours`: the share of the voting similar documents that carry the value.
+			 * @description `signal_llm`: how well the name the model read matches the contact, not a probability of the model; `signal_classifier`: the probability; `signal_neighbours`: the share of the voting similar documents that carry the value.
 			 */
 			score?: number | null;
 			/**
@@ -4257,7 +4257,7 @@ export interface components {
 			 */
 			accept_suggestions: boolean;
 			/**
-			 * @description `fields` after correcting the document type, so the fields of the new type are read.
+			 * @description `fields` after correcting the document type: the fields of the new type are read.
 			 * @default apply_rules
 			 */
 			resume_at: components['schemas']['ResumeNode'];
@@ -4538,7 +4538,7 @@ export interface components {
 			started_at: string;
 			/** Duration Ms */
 			duration_ms: number;
-			/** @description `delivered`: answered with 2xx. `retrying`: failed, another attempt follows at `next_attempt_at`. `gave_up`: failed for good. `dropped`: not sent, because the owner may no longer see the document or the webhook is off. */
+			/** @description `delivered`: answered with 2xx. `retrying`: failed, another attempt follows at `next_attempt_at`. `gave_up`: failed for good. `dropped`: not sent: the owner may no longer see the document, or the webhook is off. */
 			outcome: components['schemas']['DeliveryOutcome'];
 			/**
 			 * Status Code
@@ -5051,7 +5051,7 @@ export interface components {
 		/**
 		 * DocumentListSort
 		 * @description The keys of `DocumentSort`, and `field`: by the value of the field `sort_field_id`.
-		 *     Only the list sorts by a field; the search index holds no field values.
+		 *     Only the list sorts by a field.
 		 * @enum {string}
 		 */
 		DocumentListSort:
@@ -5781,7 +5781,7 @@ export interface components {
 			editable: boolean;
 			/**
 			 * Persons
-			 * @description The users the document names, the surest first: for the editors of its space and admins; null for readers. What is private about a person (aliases, birth date, identifiers, a contact's number that names them) finds them only for admins and that person: anyone else sees another user only where the text has their display name (that a number is Erika's tax ID is Erika's).
+			 * @description The users the document names, the surest first: for the editors of its space and admins; null for readers. What is private about a person (aliases, birth date, identifiers, a contact's number that names them) finds them only for admins and that person: anyone else sees another user only where the text has their display name.
 			 */
 			persons?: components['schemas']['FoundPersonOut'][] | null;
 		};
@@ -5919,7 +5919,7 @@ export interface components {
 			label?: components['schemas']['LabelCheckOut'] | null;
 			/**
 			 * Unseen By
-			 * @description `space` only: the users the document names (by an identifier, their birth date or as the model's recipient) who would not see it where the check leads: the suggestion, the space it moves to, or the one it lies in. A warning, it changes no outcome; ids only, as names are the users' own.
+			 * @description `space` only: the users the document names (by an identifier, their birth date or as the model's recipient) who would not see it where the check leads: the suggestion, the space it moves to, or the one it lies in. A warning, it changes no outcome; ids only.
 			 */
 			unseen_by?: string[];
 		};
@@ -6550,7 +6550,7 @@ export interface components {
 		};
 		/**
 		 * IdentifierKeyOut
-		 * @description An identifier by its kind and its value (RA-12).
+		 * @description An identifier by its kind and its value.
 		 */
 		IdentifierKeyOut: {
 			kind: components['schemas']['IdentifierKind'];
@@ -7291,8 +7291,7 @@ export interface components {
 		/**
 		 * LensSort
 		 * @description The sort of a lens: by relevance (only with words), or a key of the documents list,
-		 *     descending with a `-`; `field` sorts by `Lens.sort_field_id` (not with words: the search
-		 *     index holds no field values).
+		 *     descending with a `-`; `field` sorts by `Lens.sort_field_id` (not with words).
 		 * @enum {string}
 		 */
 		LensSort:
@@ -7546,7 +7545,7 @@ export interface components {
 		};
 		/**
 		 * LocationOut
-		 * @description Where something stands on a page of the archive PDF: a quote, a code, a fact (RA-12).
+		 * @description Where something stands on a page of the archive PDF: a quote, a code, a fact.
 		 */
 		LocationOut: {
 			/**
@@ -8814,7 +8813,7 @@ export interface components {
 		};
 		/**
 		 * NamedOut
-		 * @description Something by its id and its name (RA-12).
+		 * @description Something by its id and its name.
 		 */
 		NamedOut: {
 			/**
@@ -9068,7 +9067,7 @@ export interface components {
 			reasons?: components['schemas']['ReasonOut'][];
 			/**
 			 * Fields
-			 * @description Uncertain fields of classification, field extraction and the rules (also `space`, `title`, `review`), and of filing (`space`); of a failed node only where classification recognised nothing (reason `nothing_recognised`): a person decides them and confirms, repeating it would fail again.
+			 * @description Uncertain fields of classification, field extraction and the rules (also `space`, `title`, `review`), and of filing (`space`); of a failed node only where classification recognised nothing (reason `nothing_recognised`): a person decides them and confirms.
 			 */
 			fields: components['schemas']['FieldCheckOut'][];
 		};
@@ -9655,7 +9654,7 @@ export interface components {
 			kinds: ('waiting' | 'mailbox_failed' | 'webhook_disabled' | 'job_failed')[];
 			/**
 			 * Titles
-			 * @description Whether a notification names the documents' titles (it may show on a locked screen).
+			 * @description Whether a notification names the documents' titles.
 			 */
 			titles: boolean;
 		};
@@ -10659,7 +10658,7 @@ export interface components {
 			space_id?: string | null;
 			/**
 			 * Enabled
-			 * @description Switched on or off with the change, in one transaction (the editor saves a change switched off, to try it first); left out: as it was.
+			 * @description Switched on or off with the change, in one transaction; left out: as it was.
 			 */
 			enabled?: boolean | null;
 		};
@@ -10752,7 +10751,7 @@ export interface components {
 			space_id?: string | null;
 			/**
 			 * Enabled
-			 * @description false: saved switched off (to try it first); it never runs before it is switched on.
+			 * @description false: saved switched off; it never runs before it is switched on.
 			 * @default true
 			 */
 			enabled: boolean;
@@ -11841,11 +11840,11 @@ export interface components {
 		};
 		/**
 		 * TagScope
-		 * @description What a tag describes, fixed when it is made: a document (`document`, as tags were
-		 *     before 0.3), contacts (`contact`: a contact group, "insurance"), document types
-		 *     (`document_type`: a type group, "invoice" over "medical bill") or what a document is about
-		 *     with its contact (`topic`: "work", "health insurance"; a global catalogue, enabled at
-		 *     contacts, at most one per document). Names are unique per scope.
+		 * @description What a tag describes, fixed when it is made: a document (`document`), contacts
+		 *     (`contact`: a contact group, "insurance"), document types (`document_type`: a type group,
+		 *     "invoice" over "medical bill") or what a document is about with its contact (`topic`:
+		 *     "work", "health insurance"; a global catalogue, enabled at contacts, at most one per
+		 *     document). Names are unique per scope.
 		 * @enum {string}
 		 */
 		TagScope: 'document' | 'contact' | 'document_type' | 'topic';
@@ -12170,9 +12169,8 @@ export interface components {
 		/**
 		 * TokenScope
 		 * @description A preset of rights for an API token (`rights`): read, read and write, or only upload
-		 *     documents (a shortcut on a phone that sends shared files; it reads nothing, not even what it
-		 *     uploaded). What a token may is its rights; the scope is how they were chosen, or the preset
-		 *     they match.
+		 *     documents (it reads nothing, not even what it uploaded). What a token may is its rights; the
+		 *     scope is how they were chosen, or the preset they match.
 		 * @enum {string}
 		 */
 		TokenScope: 'read' | 'read_write' | 'upload';
@@ -22701,7 +22699,7 @@ export interface operations {
 				topic_id?: string[] | null;
 				document_date_from?: string | null;
 				document_date_to?: string | null;
-				/** @description A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written, so it stays out of logs and histories; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind. */
+				/** @description A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind. */
 				fact?: string[] | null;
 			};
 			header?: never;
@@ -23308,7 +23306,7 @@ export interface operations {
 			query?: {
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not (the search index knows no ids). */
+				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;
 				contact_id?: string[] | null;
 				document_type_id?: string[] | null;
@@ -23325,7 +23323,7 @@ export interface operations {
 				topic_id?: string[] | null;
 				document_date_from?: string | null;
 				document_date_to?: string | null;
-				/** @description A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written, so it stays out of logs and histories; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind. */
+				/** @description A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind. */
 				fact?: string[] | null;
 			};
 			header?: never;
@@ -23578,7 +23576,7 @@ export interface operations {
 				topic_id?: string[] | null;
 				document_date_from?: string | null;
 				document_date_to?: string | null;
-				/** @description A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written, so it stays out of logs and histories; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind. */
+				/** @description A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind. */
 				fact?: string[] | null;
 			};
 			header?: never;
@@ -23926,7 +23924,7 @@ export interface operations {
 				all_users?: boolean;
 				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count and its facets take it; an action on many and the search do not. */
 				in_inbox?: boolean | null;
-				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not (the search index knows no ids). */
+				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;
 				contact_id?: string[] | null;
 				document_type_id?: string[] | null;
@@ -23943,7 +23941,7 @@ export interface operations {
 				topic_id?: string[] | null;
 				document_date_from?: string | null;
 				document_date_to?: string | null;
-				/** @description A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written, so it stays out of logs and histories; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind. */
+				/** @description A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind. */
 				fact?: string[] | null;
 			};
 			header?: never;
@@ -24790,7 +24788,7 @@ export interface operations {
 				all_users?: boolean;
 				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count and its facets take it; an action on many and the search do not. */
 				in_inbox?: boolean | null;
-				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not (the search index knows no ids). */
+				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;
 				contact_id?: string[] | null;
 				document_type_id?: string[] | null;
@@ -24807,7 +24805,7 @@ export interface operations {
 				topic_id?: string[] | null;
 				document_date_from?: string | null;
 				document_date_to?: string | null;
-				/** @description A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written, so it stays out of logs and histories; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind. */
+				/** @description A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind. */
 				fact?: string[] | null;
 			};
 			header?: never;
@@ -24902,7 +24900,7 @@ export interface operations {
 				all_users?: boolean;
 				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count and its facets take it; an action on many and the search do not. */
 				in_inbox?: boolean | null;
-				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not (the search index knows no ids). */
+				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;
 				contact_id?: string[] | null;
 				document_type_id?: string[] | null;
@@ -24919,7 +24917,7 @@ export interface operations {
 				topic_id?: string[] | null;
 				document_date_from?: string | null;
 				document_date_to?: string | null;
-				/** @description A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written, so it stays out of logs and histories; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind. */
+				/** @description A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind. */
 				fact?: string[] | null;
 			};
 			header?: never;

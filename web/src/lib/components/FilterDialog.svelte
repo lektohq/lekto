@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-lists.md`.
 	import type { Snippet } from 'svelte';
 	import { BAR_ACTION } from '#lib/components/PhoneEditorBar.svelte';
 	import PhoneSheet from '#lib/components/PhoneSheet.svelte';
@@ -11,8 +12,8 @@
 	// Every value of one kind of the filters (web/DESIGN.md, "Filter bar"): the dialog the "›" of
 	// a row opens, `lg` for the room of two columns; on a phone a sheet from the bottom, as every
 	// choice from many is there ("Dialogs, sheets, editors"). Choices apply at once; the head
-	// says how many documents the choice leaves (`count`, none while unknown), so that the list it
-	// covers is not missed. "Auswahl leeren" lets go of this kind's values, "Fertig" closes.
+	// says how many documents the choice leaves (`count`, none while unknown). "Auswahl leeren"
+	// lets go of this kind's values, "Fertig" closes.
 	let {
 		open = $bindable(false),
 		title,

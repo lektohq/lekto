@@ -14,7 +14,7 @@ class JobQueue(Protocol):
     Claiming is a transaction of its own: claim, commit, then do the work, then complete or
     reschedule in a new unit of work. A claimed job whose lease runs out can be claimed again.
 
-    First adapter: job table in the database (M2).
+    First adapter: job table in the database.
     """
 
     async def enqueue(

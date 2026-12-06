@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-fields.md`.
 	import type { Snippet } from 'svelte';
 	import SearchField from '#lib/components/SearchField.svelte';
 	import TagChip from '#lib/components/TagChip.svelte';
@@ -72,8 +73,7 @@
 
 	function toggle(id: string, on: boolean) {
 		// The topic chosen already tells nothing new: a click chose it before the change of its
-		// radio followed (WC-K13), whichever ran first in between (a browser runs the
-		// microtasks after the click, a test after both).
+		// radio followed.
 		if (single && on && selected.includes(id)) return;
 		onchange(single ? (on ? [id] : []) : toggled(selected, id, on));
 	}

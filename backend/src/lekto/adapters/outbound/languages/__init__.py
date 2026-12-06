@@ -9,6 +9,8 @@ Lines starting with `#` are comments. A language without a file has none of them
 language is a new folder. Shared infrastructure of the search adapters, not an adapter: the
 Meilisearch adapter hands the words to its index, the in-memory one leaves the stop words out
 itself (`words`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-images.md`.
 """
 
 import re
@@ -18,7 +20,7 @@ from collections.abc import Collection
 from functools import cache
 from importlib.resources import files
 
-MAX_SYNONYMS = 50  # Meilisearch ignores the synonyms of a word beyond
+MAX_SYNONYMS = 50  # synonyms of a word at most
 _WORD = re.compile(r"\w+")
 
 
@@ -52,7 +54,7 @@ def synonym_groups(locale: str) -> tuple[tuple[str, ...], ...]:
 
 
 def stop_words(locales: Collection[str]) -> list[str]:
-    """The stop words of the languages, sorted (as Meilisearch keeps them)."""
+    """The stop words of the languages, sorted."""
     return sorted({word for locale in locales for word in stop_word_list(locale)})
 
 

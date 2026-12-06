@@ -1,6 +1,7 @@
 # lekto backend
 
-Python package `lekto`, structured as ports and adapters.
+Python package `lekto`, structured as ports and adapters. Why it is built so:
+`.knowledge/architecture/lekto-reasons-backend-readme.md`.
 
 ```
 src/lekto/
@@ -72,55 +73,49 @@ What users see and set: [docs/start/sign-in.md](../docs/start/sign-in.md).
 whether it is active and its display name. A deactivated user has no rights and cannot
 authenticate.
 
-- Profiles (`core/domain/profiles.py`, `core/services/profiles.py`): the display name is
-  public (`UserOut.display_name`, shown instead of the username where set); the rest is private
-  to the user and admins: aliases (a maiden name), birth date, e-mail and the person's own
-  identifiers (`iban`, `tax_id`, `social_security_number`, `health_insurance_number`,
-  `email_address`, each checked: the tax ID's and the social security number's check digits,
-  the health insurance number's). A display name is unique across users regardless of case and
-  never another user's username, nor a new username another user's display name (`409`; checked
-  under a lock, so that a name shown stands for one person); choices of a user (members,
+- Profiles (`core/domain/profiles.py`, `core/services/profiles.py`): the display name is public
+  (`UserOut.display_name`, shown instead of the username where set); the rest is private to the user
+  and admins: aliases (a maiden name), birth date, e-mail and the person's own identifiers (`iban`,
+  `tax_id`, `social_security_number`, `health_insurance_number`, `email_address`, each checked: the
+  tax ID's and the social security number's check digits, the health insurance number's). A display
+  name is unique across users regardless of case and never another user's username, nor a new
+  username another user's display name (`409`; checked under a lock); choices of a user (members,
   hand-overs, whose number) show the username beside a display name that differs. Aliases are
-  private and need not be unique: a `409` would tell whose alias it is. An identifier may
-  belong to several users (a joint account), never to a user and a contact: one a contact
-  entered by hand is `409`, a learned one gives way, and training never learns a person's
-  identifier as a contact's, nor a customer or personnel number that is one of a person's
-  values or stands in one (a pension fund's "Versicherungsnummer" is the start of the social
-  security number), nor a person's e-mail domain. A contact's customer or personnel number may
-  name the user it belongs to (`IdentifierOut.user_id`); such a number is private like the
-  profile (`.knowledge/decisions/2026-10-24-private-identifiers.md`): the user keeps their numbers at contacts in it (`ProfileOut.numbers`;
-  `numbers` in the `PATCH` replaces those entered by hand, a learned one given is taken over,
-  `declined_numbers` rejects learned ones that are not theirs), and only they and admins see
-  them, here and at the contact. Who sees a contact's identifier (`identifiers.seen_by`, also in
-  `GET /contacts`): admins all; anyone else the ones entered by hand that name nobody, their own
-  numbers, and the learned ones of the spaces they are a member of; rejected ones only admins. A
-  conflict names another contact only to whoever sees the identifier there, others get
-  `identifier_taken`. An identity provider's `name` and
-  `email` fill a new account's display name and e-mail, once, if free and valid. A profile
-  needs a session: the own one at `/auth/me/profile`, anyone's for admins at
-  `/users/{id}/profile`; an admin's API token (a migration) reads and sets only the display
-  name and the e-mail address, a user's own token nothing. Nothing of a profile goes to the
-  language model or the search index; the display name labels the user's personal space in the
-  prompt.
+  private and need not be unique. An identifier may belong to several users (a joint account), never
+  to a user and a contact: one a contact entered by hand is `409`, a learned one gives way, and
+  training never learns a person's identifier as a contact's, nor a customer or personnel number
+  that is one of a person's values or stands in one, nor a person's e-mail domain. A contact's
+  customer or personnel number may name the user it belongs to (`IdentifierOut.user_id`); such a
+  number is private like the profile (`.knowledge/decisions/2026-10-24-private-identifiers.md`): the
+  user keeps their numbers at contacts in it (`ProfileOut.numbers`; `numbers` in the `PATCH`
+  replaces those entered by hand, a learned one given is taken over, `declined_numbers` rejects
+  learned ones that are not theirs), and only they and admins see them, here and at the contact. Who
+  sees a contact's identifier (`identifiers.seen_by`, also in `GET /contacts`): admins all; anyone
+  else the ones entered by hand that name nobody, their own numbers, and the learned ones of the
+  spaces they are a member of; rejected ones only admins. A conflict names another contact only to
+  whoever sees the identifier there, others get `identifier_taken`. An identity provider's `name`
+  and `email` fill a new account's display name and e-mail, once, if free and valid. A profile needs
+  a session: the own one at `/auth/me/profile`, anyone's for admins at `/users/{id}/profile`; an
+  admin's API token (a migration) reads and sets only the display name and the e-mail address, a
+  user's own token nothing. Nothing of a profile goes to the language model or the search index; the
+  display name labels the user's personal space in the prompt.
 
 - Passwords: Argon2id (`adapters/outbound/crypto`, RFC 9106 low-memory profile: 3 passes,
   64 MiB, 4 lanes), at most four hashes at a time, in a worker thread. Normalised to Unicode
   NFKC; 12 to 256 characters, not the username, no rules on character classes. Hashes with
   older parameters are replaced at the next sign-in.
-- Sign-in: unknown and deactivated users are checked against a dummy hash, so all failures take
+- Sign-in: unknown and deactivated users are checked against a dummy hash; all failures take
   the same time and read the same. Failures are counted per account (also for unknown names;
   from the sixth on, the account backs off from 1 second, doubling up to 15 minutes; no hard
   lock) and per source address (30 within 15 minutes block it for 15 minutes; IPv6 addresses
   count per /64 network); the counts are
   in the database. Every attempt is counted atomically before it is checked (an upsert),
-  blocking as if it fails, and taken back if it does not fail, so attempts that arrive
+  blocking as if it fails, and taken back if it does not fail; attempts that arrive
   together cannot pass the throttle at once. A blocked account refuses every attempt (`429`),
-  also a correct password, so TOTP codes cannot be guessed. A blocked source refuses only wrong
-  sign-ins (`429` instead of `401`, not counted for the source again); a correct sign-in from
-  there succeeds, so failures from an address many users share (a proxy, NAT) lock nobody out.
+  also a correct password. A blocked source refuses only wrong sign-ins (`429` instead of
+  `401`, not counted for the source again); a correct sign-in from there succeeds.
 - Known devices (OWASP's [device cookies](https://owasp.org/www-community/Slow_Down_Online_Guessing_Attacks_with_Device_Cookies)):
-  whoever knows a username could keep its account blocked with a wrong password every 15
-  minutes. So a sign-in with the password makes the browser a known device of the user (a
+  a sign-in with the password makes the browser a known device of the user (a
   random token in the cookie `__Secure-lekto_device`, only its SHA-256 hash in
   `known_devices`); its later attempts as that user count under the device, by the same rule,
   not under the account. Guesses from elsewhere block the account but not its owner's
@@ -137,15 +132,14 @@ authenticate.
   without use, after `LEKTO_SESSION_MAX_AGE`, at sign-out, at deactivation and when the password
   changes or is reset (the caller's own session is renewed). Every sign-in starts a new session.
   Last use is written at most once a minute. The CSRF token of a session is derived from its
-  token (HMAC), so nothing more is stored.
-- API tokens: `lekto_` plus 256 random bits, stored as SHA-256; their rights by area and the
-  admin rights one by one, chosen or from a preset `read`, `read_write` or `upload` (only
-  `POST /documents`: a shortcut that sends shared files from a phone); each operation names the
-  right it needs (`x-right`), `authenticate` checks it, the core the admin rights
-  ([docs/connect/api-tokens.md](../docs/connect/api-tokens.md)); a name, optional expiry, last use. Revoking one
-  deletes the webhooks created through it. Shown once. They survive a password change unless the
-  caller (or the admin resetting it) asks to revoke them, and are refused while the account is
-  deactivated.
+  token (HMAC) and not stored.
+- API tokens: `lekto_` plus 256 random bits, stored as SHA-256; their rights by area and the admin
+  rights one by one, chosen or from a preset `read`, `read_write` or `upload` (only
+  `POST /documents`); each operation names the right it needs (`x-right`), `authenticate` checks it, the
+  core the admin rights ([docs/connect/api-tokens.md](../docs/connect/api-tokens.md)); a name,
+  optional expiry, last use. Revoking one deletes the webhooks created through it. Shown once. They
+  survive a password change unless the caller (or the admin resetting it) asks to revoke them, and
+  are refused while the account is deactivated.
 - Accounts: admins create users (optionally with a password), change roles, reset passwords,
   deactivate, turn TOTP off and remove links to identity providers. Deleting a user settles the
   spaces they leave behind in the same request (`GET /users/{id}/removal` names them; one left
@@ -168,9 +162,9 @@ authenticate.
   `LEKTO_OIDC_ISSUER`; keys are fetched again once for an unknown key id. Accounts are linked by
   issuer and subject, never by e-mail; a signed-in user links their account through the same
   flow. Unknown accounts are refused unless `LEKTO_OIDC_AUTO_CREATE` creates a user named by
-  `LEKTO_OIDC_USERNAME_CLAIM` (a taken name is refused). No local TOTP is asked for: the
-  provider handles that. Unlinking needs a local password. The redirect after the callback goes
-  only to a path on this site.
+  `LEKTO_OIDC_USERNAME_CLAIM` (a taken name is refused). No local TOTP is asked for.
+  Unlinking needs a local password. The redirect after the callback goes only to a path on
+  this site.
 - The cleanup job also removes ended sessions and failure counts past their window.
 
 ## Persistence
@@ -183,15 +177,14 @@ SQLAlchemy 2 Core (async; aiosqlite, asyncpg); the domain classes are not ORM-ma
 - Isolation is read committed with optimistic locking (`version` column) on both databases;
   the records of fetched mails and the origins of documents, only ever inserted, have none.
   On SQLite, reads run in autocommit mode and a unit takes the write lock with
-  `BEGIN IMMEDIATE` before its first write; writers are serialized. A task must not open a
-  second writing unit while its first one is still open: it would wait for its own lock until
-  the busy timeout, so the adapter raises RuntimeError at once instead.
+  `BEGIN IMMEDIATE` before its first write; writers are serialized. A task that opens a
+  second writing unit while its first one is still open gets a `RuntimeError` at once.
 - Uniqueness is enforced by the database. Case-insensitive names are stored with a
   `name_key` column (Unicode case folding) under a unique index.
 - Timestamps are UTC (`timestamptz`; on SQLite fixed-width UTC text), decimals exact (`numeric`;
   on SQLite text).
 - Outbox events are written at commit. On Postgres, an advisory lock makes transactions with
-  events commit one at a time, so `outbox.seq` follows commit order and a subscriber's position
+  events commit one at a time: `outbox.seq` follows commit order, and a subscriber's position
   never skips a late commit. The event bus is polled (`dispatch`); handlers run outside of
   transactions; failed deliveries are kept per subscriber in `event_retries` and repeated with
   growing delay (`DeliveryRetry`) until they are given up. `purge` removes events every
@@ -218,7 +211,7 @@ small objects; files of any size go through `upload`/`download`, which work on l
   next to the target, are flushed to disk and renamed over it, so readers never see a partial
   object.
 - S3 (aioboto3): files above 8 MiB are transferred in parts. Checksums are only sent where S3
-  requires them, for compatibility with servers such as Garage. Path-style addressing is the
+  requires them. Path-style addressing is the
   default (`LEKTO_S3_PATH_STYLE`).
 
 `Container.aclose()` closes the database engine and the S3 client.
@@ -227,43 +220,39 @@ small objects; files of any size go through `upload`/`download`, which work on l
 
 What users see of it: [docs/use/processing.md](../docs/use/processing.md).
 
-A document goes through a graph of nodes (`core/domain/pipeline.py`, `GRAPH`; `GET /pipeline`
-lists it), each node a job (`pipeline.node`): receive → OCR and pages side by side; OCR → parse →
-the four signals side by side → judge → fields → apply rules → file; filing waits for the pages
-too. Nodes that do not
-need each other run as soon as their needs are met, so two workers may process one document at
-once. `processing.nodes` of a document holds the state of every node of the current run
+A document goes through a graph of nodes (`core/domain/pipeline.py`, `GRAPH`; `GET /pipeline` lists
+it), each node a job (`pipeline.node`): receive → OCR and pages side by side; OCR → parse → the four
+signals side by side → judge → fields → apply rules → file; filing waits for the pages too. Nodes
+that do not need each other run as soon as their needs are met, so two workers may process one
+document at once. `processing.nodes` of a document holds the state of every node of the current run
 (`waiting`, `running`, `done` with its outcome, `skipped`) with start and end; the events
-`document.node_started`, `document.node_deferred` (an attempt raised; the node waits for the
-next one) and `document.node_completed` follow it. A node that fails stops the
-document (red): nodes still running finish, nothing new starts. A retry repeats the failed
-nodes, a reprocessing from node X repeats X and every node after it (from the judge also the
-signals that ask no model, so new aliases, identifiers or a new model count); both start a new run, so
-jobs of the old run are recognised as stale. A judge that recognised nothing
-(`nothing_recognised`) leaves its checks open for a person to decide and confirm, as an
-uncertain one does: the same signals would fail it again. A document keeps the lane its first run ended in
-(`first_lane`: green went through without a review, yellow needed one, red failed); neither
-a confirmation nor a later run changes it, so reports can tell how many documents went straight
-through. For the page "System", Lekto keeps more as it happens (`core/domain/first_runs.py`,
-port `ProcessingFacts`): the first run (when receiving began, when the run first stopped, how
-long each node worked; `first_runs`), and per field the verdict at a person's first decision on
-it (`field_verdicts`: `taken`, `accepted`, `corrected`, `added`, or `early` before the first run
-stopped), with whether each signal named the person's value. Confirming in the inbox decides
-every field, a confirming change the fields it sets and those the automation had set, a move the
-space; a field keeps its first verdict. A decision through an API token (a script, an assistant
-over MCP) carries the token beside the person (`ViaToken`: its id and a copy of its name; columns
-`via_token_id`, `via_token_name`, revision 0054), so a verdict through a token stays apart from one
-in the web UI (`.knowledge/decisions/2026-11-01-mcp.md`, decision 11): the verdicts, the confirmation and seen marks of
-the inbox (`GET /inbox` names it under done, `via_token`), relations, bulk operations and rule
-applications (which pass it on to each document), and the log entries of a person (`via_token`
-beside `actor` or `confirmed_by`). The web UI writes "John über Token „Claude“" there. The statistics over both are counted live. `GET /automation`
-shows them on the page "System" to every user (`AutomationService`): the documents by the lane of
-their first run, what became of them, the history by month, the times (median and 90th
-percentile, per step too) and the verdicts per field; `GET /automation/signals` the hits of each
-signal per field. Both take the channels (`channel`, by default `web`, `api` and `mail`), the period
-(`period`: `30d`, `12m`, `all`; the history by month of all time reaches back five years at
-most) and the time zone the months begin in (`tz`); a report is kept for a minute per API
-process (`services/_kept.py`).
+`document.node_started`, `document.node_deferred` (an attempt raised; the node waits for the next
+one) and `document.node_completed` follow it. A node that fails stops the document (red): nodes
+still running finish, nothing new starts. A retry repeats the failed nodes, a reprocessing from node
+X repeats X and every node after it (from the judge also the signals that ask no model); both start
+a new run, so jobs of the old run are recognised as stale. A judge that recognised nothing
+(`nothing_recognised`) leaves its checks open for a person to decide and confirm, as an uncertain
+one does. A document keeps the lane its first run ended in (`first_lane`: green went through without
+a review, yellow needed one, red failed); neither a confirmation nor a later run changes it. For the
+page "System", Lekto keeps more as it happens (`core/domain/first_runs.py`, port `ProcessingFacts`):
+the first run (when receiving began, when the run first stopped, how long each node worked;
+`first_runs`), and per field the verdict at a person's first decision on it (`field_verdicts`:
+`taken`, `accepted`, `corrected`, `added`, or `early` before the first run stopped), with whether
+each signal named the person's value. Confirming in the inbox decides every field, a confirming
+change the fields it sets and those the automation had set, a move the space; a field keeps its
+first verdict. A decision through an API token (a script, an assistant over MCP) carries the token
+beside the person (`ViaToken`: its id and a copy of its name; columns `via_token_id`,
+`via_token_name`, revision 0054; `.knowledge/decisions/2026-11-01-mcp.md`, decision 11) in the
+verdicts, the confirmation and seen marks of the inbox (`GET /inbox` names it under done,
+`via_token`), relations, bulk operations and rule applications (which pass it on to each document),
+and the log entries of a person (`via_token` beside `actor` or `confirmed_by`). The web UI writes
+"John über Token „Claude“" there. The statistics over both are counted live. `GET /automation` shows
+them on the page "System" to every user (`AutomationService`): the documents by the lane of their
+first run, what became of them, the history by month, the times (median and 90th percentile, per
+step too) and the verdicts per field; `GET /automation/signals` the hits of each signal per field.
+Both take the channels (`channel`, by default `web`, `api` and `mail`), the period (`period`: `30d`,
+`12m`, `all`; the history by month of all time reaches back five years at most) and the time zone
+the months begin in (`tz`); a report is kept for a minute per API process (`services/_kept.py`).
 
 | Node | Input | Derivatives (object store) | Outcome |
 | --- | --- | --- | --- |
@@ -284,58 +273,53 @@ process (`services/_kept.py`).
 - OCRmyPDF (`adapters/outbound/ocrmypdf`) runs as a child process per document with a time
   limit (`LEKTO_OCR_TIMEOUT`); on timeout or cancellation the process group is killed. So does
   WeasyPrint (`adapters/outbound/weasyprint`), which sets a mail as a PDF
-  (`LEKTO_MAIL_RENDER_TIMEOUT`): a mail's HTML comes from anyone. So does PDFium wherever it
-  reads the pages of a PDF (`adapters/outbound/pdfium/child.py`, `LEKTO_PDF_TIMEOUT`): a PDF of
-  62 KB can ask for 3.4 GB; a PDF that needs more memory (`LEKTO_CHILD_MAX_MEMORY`) or time
+  (`LEKTO_MAIL_RENDER_TIMEOUT`). So does PDFium wherever it
+  reads the pages of a PDF (`adapters/outbound/pdfium/child.py`, `LEKTO_PDF_TIMEOUT`); a PDF
+  that needs more memory (`LEKTO_CHILD_MAX_MEMORY`) or time
   fails its step at once (`pdf_too_complex`). The job
   lease is the longest limit of a node (OCR, the setting of a mail, or four times
   `LEKTO_LLM_TIMEOUT`, five with `LEKTO_LLM_PAGE_IMAGES`) and `LEKTO_PDF_TIMEOUT` plus two
-  minutes, so a
-  node normally keeps its claim; if it overruns (e.g. a slow S3 transfer), another worker takes
+  minutes; if a node overruns it (e.g. a slow S3 transfer), another worker takes
   the job over and the late result is discarded. The OCR of a document a person has read with
   the vision model extends its claim to `LEKTO_VLM_TIMEOUT` plus two minutes when it starts
-  (`JobQueue.extend`): the job of a worker that died runs again after the short lease. A node interrupted by a stopping worker is
+  (`JobQueue.extend`). A node interrupted by a stopping worker is
   released at once (`JobQueue.release`); that does not count against
   `LEKTO_NODE_MAX_ATTEMPTS`.
 - OCRmyPDF: `--skip-text` (pages with text are not recognised again), `--deskew`,
   `--rotate-pages`, `--output-type pdfa`, languages `LEKTO_OCR_LANGUAGES`. A PDF with invisible
-  text carries the layer of another OCR (a scanner's, an older archive's), which may be poor and
-  says nothing of how well it read: it gets `--redo-ocr` instead (that layer is replaced,
-  visible text kept, no deskewing, which OCRmyPDF does not allow then), and the log says
-  `read_again`. A PDF whose text cannot be read gets `--force-ocr`: at least 30 % of a page's
-  characters map to nothing (a font without a character map, as the ecoDMS PDF printer writes
-  it, gives control characters), `--skip-text` would keep them and `--redo-ocr` keeps visible
-  text. Every page is recognised from its image, the archive holds the pages as images (larger),
-  and the log says why. Documents from before take the new reading when processed again from OCR. Images whose stated resolution gives an implausible page
+  text (the layer of another OCR: a scanner's, an older archive's) gets `--redo-ocr` instead
+  (that layer is replaced, visible text kept, no deskewing), and the log says `read_again`. A
+  PDF whose text cannot be read (at least 30 % of a page's characters map to nothing) gets
+  `--force-ocr`: every page is recognised from its image, the archive holds the pages as images
+  (larger), and the log says why. Images whose stated resolution gives an implausible page
   size (none, or 72 dpi from a phone) are scaled to the long edge of A4; transparency is put on
   white, CMYK is converted, all pages of a TIFF are kept. OCRmyPDF shares the CPU cores among
   `LEKTO_WORKER_CONCURRENCY` jobs.
-- A vision language model (`LEKTO_VLM_*`, off without) reads a document only when a person
-  asks for it (`POST /documents/{id}/vision`, editors and admins); nothing asks on its own. Without
-  `LEKTO_VLM_BASE_URL` and `LEKTO_VLM_MODEL` the request answers `409` ("no vision language
-  model is configured"), and a run that asked before the model was taken away fails at `ocr`
-  ("a person asked for the vision language model, but none is configured"). The
-  document is processed again from OCR, and OCRmyPDF runs with `--force-ocr --deskew` and the
-  plugin `ocrmypdf/plugin.py` as OCR engine: Tesseract still tells orientation and skew, every
-  page image goes to the model at no more than 1.15 megapixels (so that the service does not
-  scale it again), and the model answers with each line and its box in pixels of that image
-  (prompt `read-1`, JSON schema; once more after an answer that does not fit). The words of a
-  line share its box by their length; OCRmyPDF writes the text layer from the lines. The archive holds the pages as images under the model's text, and that text
-  counts as OCR: the checks are the usual ones, words the model marks `[unreadable]` count as
-  unsure (`LEKTO_POOR_READING_THRESHOLD`). The run keeps the request (`processing.vision`,
-  revision 0021), so a retry asks the model again; reprocessing from `parse` and `reparse` keep
-  the model's text (it is the archive's), reprocessing from `ocr` reads with Tesseract (the web UI asks first whether the model shall
-  read again, and then calls `POST /documents/{id}/vision`). The archive's metadata names the
-  reader: `/Creator` and `xmp:CreatorTool` say `Lekto, vision language model <model> (read-1)`. A page
-  the model cannot read fails the node like the language model (`LanguageModelError`: retried,
-  then red). The plugin gets its configuration in the environment of OCRmyPDF's process (the
-  key apart, never logged) and leaves a record per page in a folder of ours. The log names
-  model, endpoint and prompt (`output.vision`) and the tokens per call (`output.tokens`); the calls are kept like those of the
-  language model (`exchanges/ocr.json`, the image as a placeholder). `GET
-  /documents/{id}/reading` gives each recognised page and the advice to read with the model:
-  `no_text` (red, the parse found no text), `nothing_recognised` (red, the judge recognised
-  nothing in the text read) or `poor_page` (yellow or red, with a poorly read page); none once
-  the model has read it.
+- A vision language model (`LEKTO_VLM_*`, off without) reads a document only when a person asks for
+  it (`POST /documents/{id}/vision`, editors and admins); nothing asks on its own. Without
+  `LEKTO_VLM_BASE_URL` and `LEKTO_VLM_MODEL` the request answers `409` ("no vision language model is
+  configured"), and a run that asked before the model was taken away fails at `ocr` ("a person asked
+  for the vision language model, but none is configured"). The document is processed again from OCR,
+  and OCRmyPDF runs with `--force-ocr --deskew` and the plugin `ocrmypdf/plugin.py` as OCR engine:
+  Tesseract still tells orientation and skew, every page image goes to the model at no more than
+  1.15 megapixels, and the model answers with each line and its box in pixels of that image (prompt
+  `read-1`, JSON schema; once more after an answer that does not fit). The words of a line share its
+  box by their length; OCRmyPDF writes the text layer from the lines. The archive holds the pages as
+  images under the model's text, and that text counts as OCR: the checks are the usual ones, words
+  the model marks `[unreadable]` count as unsure (`LEKTO_POOR_READING_THRESHOLD`). The run keeps the
+  request (`processing.vision`, revision 0021), so a retry asks the model again; reprocessing from
+  `parse` and `reparse` keep the model's text, reprocessing from `ocr` reads with Tesseract (the web
+  UI asks first whether the model shall read again, and then calls `POST /documents/{id}/vision`).
+  The archive's metadata names the reader: `/Creator` and `xmp:CreatorTool` say
+  `Lekto, vision language model <model> (read-1)`. A page the model cannot read fails the node like the language
+  model (`LanguageModelError`: retried, then red). The plugin gets its configuration in the
+  environment of OCRmyPDF's process (the key apart, never logged) and leaves a record per page in a
+  folder of ours. The log names model, endpoint and prompt (`output.vision`) and the tokens per call
+  (`output.tokens`); the calls are kept like those of the language model (`exchanges/ocr.json`, the
+  image as a placeholder). `GET /documents/{id}/reading` gives each recognised page and the advice
+  to read with the model: `no_text` (red, the parse found no text), `nothing_recognised` (red, the
+  judge recognised nothing in the text read) or `poor_page` (yellow or red, with a poorly read
+  page); none once the model has read it.
 - Three kinds of file get a further OCRmyPDF run. A digitally signed PDF is processed with
   `--invalidate-digital-signatures`: the original keeps its signature (originals never change),
   the archive has none, and the OCR entry of the log says so (outcome OK, `note`). A file with
@@ -347,20 +331,19 @@ process (`services/_kept.py`).
   written as a plain PDF (`--output-type pdf`); the node is uncertain with the reason. When
   Ghostscript itself refuses a construct of the file (overprint mode, a font with CID 0; exit
   code 10), the archive is a plain PDF as well and the reason comes from Ghostscript's
-  messages. Such a document is yellow until an editor of its space confirms it; the file cannot be made
-  PDF/A without changing its content.
+  messages. Such a document is yellow until an editor of its space confirms it.
 - The text is read from the archive's text layer as it is set (`adapters/outbound/pdfium/
   layout.py`, in a child, milliseconds per page): every line as printed, its words in columns
   on the page's grid, so a label keeps its amount and columns of figures line up; a printout
   in a fixed-pitch font keeps its exact columns; a page whose text runs across it (a table
   printed sideways, a scan OCR read sideways) is read that way, text up the margin along its
-  direction. Words end at the gaps between the characters, not at spaces (some PDFs set none).
+  direction. Words end at the gaps between the characters, not at spaces.
   Pages are separated by a form feed on a line of its own. Headers and footers stay in the
-  text (the identifiers of a letter's footer among them). The structure is Lekto's own JSON:
+  text. The structure is Lekto's own JSON:
   the pages with their size, the lines and words with boxes in fractions of the page as shown.
-  Why not Docling: `.knowledge/decisions/2026-10-14-layout-text-not-docling.md`.
-- Previews: PDFium (pypdfium2) renders, in a child, Pillow encodes WebP. PDFium is not
-  thread-safe; all its use in a process shares one lock.
+  Docling is not used (`.knowledge/decisions/2026-10-14-layout-text-not-docling.md`).
+- Previews: PDFium (pypdfium2) renders, in a child, Pillow encodes WebP. All use of
+  PDFium in a process shares one lock.
 - Codes: `CodeReader` (`adapters/outbound/zxing`) renders, in a child, each page of the archive in grey at
   300 dpi (an edge of at most 5000 px, at most 50 pages) and reads every format zxing-cpp knows
   (QR, Data Matrix, Aztec, PDF417, Code 128/39, EAN, ITF): format, text and box in fractions of
@@ -376,7 +359,7 @@ process (`services/_kept.py`).
   line ends and the marks of Markdown do not matter. Each field check keeps up to five places
   (page and one box per line, fractions of the page as shown, its rotation applied) and whether
   the quote shows the value itself or only leads to it (`quote_shows_value`); `/review`
-  returns both. Documents processed before this have none until they are processed again.
+  returns both.
 - What the model nodes (`signal_llm`, `fields`, and `ocr` when the vision model read) send is
   kept beside the document, one file per node with every run
   (`documents/{id}/exchanges/<node>.json`: what each call sent – the system prompt, the
@@ -394,8 +377,7 @@ process (`services/_kept.py`).
   in the inbox of its space's editors; `document.filed` comes only when it is green. Confirming it (see
   Inbox) lets processing continue up to filing.
 - Known gap: an original is stored before its document is created; if creating fails (e.g.
-  the space's rights changed meanwhile), the object stays without a document. Removing such
-  objects is left to a later cleanup of the object store.
+  the space's rights changed meanwhile), the object stays without a document.
 
 ## Inbox
 
@@ -444,7 +426,7 @@ members of the space it left keep their state, moving is no seeing.
   null with nothing open but documents in processing.
 - Lists and search mark what stands open in the caller's inbox (`in_inbox`), with one query
   for the seen marks of a page.
-- Seen sends no event: it is the caller's own, so the web UI refreshes after its own action;
+- Seen sends no event: the web UI refreshes after its own action;
   another tab or device of the same user sees it with its next refresh. The other changes of
   what is open come with a document event (`document.lane_changed`, `document.deleted`).
 
@@ -487,10 +469,8 @@ Tags nest under a tag of the same scope (`parent_id`), at most five levels, with
   anew (`master_data.normalise_tagged`). Documents are changed 200 per step, each an update
   of its own (`document.updated`, which refreshes its search entry), without touching lane or
   confirmation; a step holds the lock of the tag tree, reads the tree as it is then and queues
-  the next step in the same commit (so a lease covers one step, and a tag moved back meanwhile
-  is left alone). For a group the contacts or types (the index holds their groups with
-  ancestors, which stay the same). A topic needs none: a document carries one, and a contact
-  may enable a topic and one below it.
+  the next step in the same commit; a tag moved back meanwhile is left alone. For a group the
+  contacts or types. A topic needs none.
 
 ## Topics
 
@@ -519,12 +499,13 @@ insurance group that is employer and insurer at once.
 - **Filters, counts and deleting** work as for document tags: a topic finds the documents with
   it or one below it, counts each document once, and is deleted only without topics below it
   and while no document, contact, identifier or rule uses it (`409`). `topic_id` repeats in the
-  list and the search: as a document has one topic, several mean one of them, each with the
+  list and the search: several mean one of them, each with the
   topics below it.
 
 ## Understanding
 
-What users see of it: [docs/use/deciding.md](../docs/use/deciding.md).
+What users see of it: [docs/use/deciding.md](../docs/use/deciding.md). Why it is built so:
+`.knowledge/architecture/lekto-reasons-backend-readme-understanding.md`.
 
 Four signals propose, the judge decides contact, topic, document type, tags, document date
 and the space, the fields node reads the fields of the decided type and the title
@@ -540,40 +521,31 @@ and the space, the fields node reads the fields of the decided type and the titl
   types). With two spaces or more the uploader may file into (their personal space, the spaces
   they edit, the other active users' personal spaces), it also asks for the space: the
   prompt lists them by key (`s1`, ...), the uploader's own personal space first, shared spaces
-  with their description, other users' personal spaces by their user only (what they wrote
-  about theirs is not the uploader's business); the answer is a key or null. The answer must
-  follow a
+  with their description, other users' personal spaces by their user only; the answer is a key or
+  null. The answer must follow a
   JSON schema (`response_format` `json_schema`, or `json_object` for providers without schema
   support); an answer that does not fit is asked for once more, then the signal fails (red).
   Without a configured model (`LEKTO_LLM_BASE_URL` and `LEKTO_LLM_MODEL`) it abstains with "no language
   model is configured", and a person classifies. After the proposal it asks a second time on the
   same beginning (system prompt and document; prompt `facts-1`): the facts of
   the document with their role, each of a listed kind (no person's number, nothing the patterns
-  read surely such as IBAN or VAT ID), the value as written, the quoted passage and its label. A
-  provider's prompt cache serves the second request where the schema of the answer does not
-  stand before the system prompt (`LEKTO_LLM_RESPONSE_FORMAT=json_object`, or a local server
-  that turns the schema into a grammar); with `json_schema` at OpenAI or a Claude model the
-  schemas differ and the document is paid twice. What goes wrong with this request (an unfit
-  answer twice, an error, also one that would pass with time such as a rate limit) is in the
-  output (`facts_error`) and never fails the signal: the document keeps the facts of the
-  patterns, and asking the model again reads them. A webhook that answers `propose` reads no
-  facts: there is no model call `facts` for webhooks (yet). The job of a node is held for four
-  model requests in a row (`LEKTO_LLM_TIMEOUT` each), for five with page images.
+  read surely such as IBAN or VAT ID), the value as written, the quoted passage and its label. What
+  goes wrong with this request (an unfit answer twice, an error, also one that would pass with time
+  such as a rate limit) is in the output (`facts_error`) and never fails the signal: the document
+  keeps the facts of the patterns, and asking the model again reads them. A webhook that answers
+  `propose` reads no facts: there is no model call `facts` for webhooks. The job of a node is held
+  for four model requests in a row (`LEKTO_LLM_TIMEOUT` each), for five with page images.
 - **The form of a request** (`StructuredRequest`): every call to the model sends
   `messages[0]` the system prompt, the same for every call (`prompts.SYSTEM`: data, not
   instructions; one JSON object; no invented values; quotes and labels); `messages[1]` the
   document in its markers, as the person's message, never in the system prompt; `messages[2]`
   the task (the lists, the fields and what each part of the answer is); after an answer that
-  does not fit, the note what was wrong, last. Calls about one document so begin alike (both
-  shorten the text to `LEKTO_LLM_INPUT_BUDGET` the same way), and an endpoint that caches a
-  shared beginning computes system prompt and document once. Lekto sets no cache marks: Ollama
-  (while the model stays loaded) and Groq (for now its GPT-OSS models) cache by themselves; for
+  does not fit, the note what was wrong, last. Calls about one document begin alike (both
+  shorten the text to `LEKTO_LLM_INPUT_BUDGET` the same way). Lekto sets no cache marks; for
   Anthropic a LiteLLM proxy sets them (`cache_control_injection_points` with `index: 1`, the
-  document, which also covers the system prompt before it; by `role: user` every user message
-  would get a mark, the task and a retry too, and each call would write the cache anew).
-  Some providers put a `response_format` schema before the system prompt (OpenAI; Claude behaves
-  alike), and Lekto's schema differs per document and call: there `LEKTO_LLM_RESPONSE_FORMAT=json_object`
-  sends the schema as a message after the task instead, and the beginning is shared. The log
+  document, which also covers the system prompt before it).
+  `LEKTO_LLM_RESPONSE_FORMAT=json_object` sends the schema as a message after the task
+  instead of as `response_format`. The log
   names, per call, the prompt tokens the endpoint took from its cache where it reports them
   (`output.tokens[].cached`: `prompt_tokens_details.cached_tokens`, or
   `cache_read_input_tokens` through LiteLLM); the web UI shows them in the token details.
@@ -581,8 +553,7 @@ and the space, the fields node reads the fields of the decided type and the titl
   for a model served directly:
   - System prompt, document and task must fit the model's context together:
     `LEKTO_LLM_INPUT_BUDGET` is the document's share in characters, and the task with its lists
-    comes on top. Ollama drops older messages whole when a prompt is too long and keeps the
-    last, so the model would get the task without the document. Give the model a context of at
+    comes on top. Give the model a context of at
     least about a third of the budget in tokens plus 4,000 for the task (Ollama:
     `OLLAMA_CONTEXT_LENGTH` or the model's `num_ctx`), or lower the budget.
   - An endpoint whose chat template requires the roles to alternate (some Gemma and Mistral
@@ -593,8 +564,8 @@ and the space, the fields node reads the fields of the decided type and the titl
   facts, the fields): the stored page images as JPEG, each at most 1.15 megapixels and 1568
   pixels on its long side, the size the vision model reads at (`llm.model_image_size`). The
   system prompt then says what they are for (`prompts.IMAGES_RULE`: what the text does not
-  show; quotes and labels come from the text alone), so a value only an image shows makes
-  nothing green alone. Without images a request is what it was. An endpoint whose model
+  show; quotes and labels come from the text alone): a value only an image shows makes
+  nothing green alone. An endpoint whose model
   takes no images refuses such a request in its own words (`adapters/outbound/openai_compat`),
   and one that finds the request with them too large answers 413 (or a proxy before it does);
   the node then asks again without them, for the rest of its run, and says so ("the endpoint
@@ -627,25 +598,25 @@ and the space, the fields node reads the fields of the decided type and the titl
   patterns in a text, how a value of it is written); the registry lists them (`TYPES`, in the
   OpenAPI document as `x-identifier-kinds`). Readers deliver candidates (`Candidate`: the
   patterns in the text, a GiroCode's IBAN), checked against their kind and weighed together
-  (`identifiers_from`), so another reader, a language model, would fit in. It also reads the bar and QR codes on the archive's pages, once (`documents/<id>/codes.json`; the
-  OCR node deletes it with a new archive, a reprocessing from the judge takes it): an
-  identifier in a code counts as one in the text, the payee of a GiroCode as a name in the
-  text, which proposes nothing alone. Reading the codes may fail; the signal warns and goes on
-  without them. The identifiers the document shows are its facts (`document_facts`, `domain.document_facts`): kind and normalised value, the role (`contact`, `target`,
-  `own`, `thread`, `refers`, `person`; the role of the kind unless the language model read the
-  fact), where it comes from (`pattern`, `code`, `model`, `person`), as written and
-  where it stands first in the text (reading order), and whether a person decided it. A run of
-  the signal replaces the facts found before; a person's decision stays. The facts the language
-  model read are checked as a field's value is: of a kind and in a role it was asked for, a
-  value of the kind standing in the text, a quoted passage of the text that shows it (for the
-  day of a letter, one that names the letter), and none of a person's numbers under whatever
-  kind (the person's kinds in the text, the users' profiles); a fact of the same kind and value
-  as a pattern's is one fact with both origins, in the model's role (a reminder's
-  "Rechnungsnummer" of the invoice it reminds of is `refers`). The two signals run side by side:
-  whichever stores its result last keeps both readers' facts (`kept_facts`: the facts signal
-  takes the model's from the log, the model's signal the codes already kept; one lock per
-  document), and names how many of the model's it took and those it refused with why
-  (`read_facts`). The facts tell on the
+  (`identifiers_from`). It also reads the bar and QR codes on the archive's pages, once
+  (`documents/<id>/codes.json`; the OCR node deletes it with a new archive, a reprocessing from the
+  judge takes it): an identifier in a code counts as one in the text, the payee of a GiroCode as a
+  name in the text, which proposes nothing alone. Reading the codes may fail; the signal warns and
+  goes on without them. The identifiers the document shows are its facts (`document_facts`,
+  `domain.document_facts`): kind and normalised value, the role (`contact`, `target`, `own`,
+  `thread`, `refers`, `person`; the role of the kind unless the language model read the fact), where
+  it comes from (`pattern`, `code`, `model`, `person`), as written and where it stands first in the
+  text (reading order), and whether a person decided it. A run of the signal replaces the facts
+  found before; a person's decision stays. The facts the language model read are checked as a
+  field's value is: of a kind and in a role it was asked for, a value of the kind standing in the
+  text, a quoted passage of the text that shows it (for the day of a letter, one that names the
+  letter), and none of a person's numbers under whatever kind (the person's kinds in the text, the
+  users' profiles); a fact of the same kind and value as a pattern's is one fact with both origins,
+  in the model's role (a reminder's "Rechnungsnummer" of the invoice it reminds of is `refers`). The
+  two signals run side by side: whichever stores its result last keeps both readers' facts
+  (`kept_facts`: the facts signal takes the model's from the log, the model's signal the codes
+  already kept; one lock per document), and names how many of the model's it took and those it
+  refused with why (`read_facts`). The facts tell on the
   confirmed documents of how many contacts an identifier stands; `GET /documents/{id}/facts`
   names each identifier's `role` and `origins`. Revision 0047 takes over the rows of
   `document_identifiers` (role of their kind, origin `pattern`).
@@ -686,13 +657,12 @@ and the space, the fields node reads the fields of the decided type and the titl
   document's relations is a verdict (`field_verdicts`, field `relations`, at the newer one):
   added, accepted or corrected, early before the first run stopped. A relation that is set,
   changes or goes sends `document.updated` with `relations` for both documents, to whoever may
-  read both; `lekto relate` over the stock sends none. MCP's `documents_get` lists the relations the caller sees; MCP sets none (an
-  assistant reads text from outside, an instruction there could relate documents unnoticed).
-  Revision 0048 adds the table `document_relations`. An admin marks a document type as a
-  relation target (`relation_target` at `/document-types`, revision 0049; the switch
-  "Relation target" in its dialog): a contract or customer number a document shares connects it only
-  with documents of such a type (a contract, a policy); without it, such a number connects no
-  documents, as it would connect every invoice with every other.
+  read both; `lekto relate` over the stock sends none. MCP's `documents_get` lists the relations the
+  caller sees; MCP sets none. Revision 0048 adds the table `document_relations`. An admin marks a
+  document type as a relation target (`relation_target` at `/document-types`, revision 0049; the
+  switch "Relation target" in its dialog): a contract or customer number a document shares connects
+  it only with documents of such a type (a contract, a policy); without it, such a number connects
+  no documents.
 - **Recognising relations** (`services/relating.py`, node `relate` between
   `fields` and `apply_rules`, revision 0050): in both directions, a number the document refers
   to ("Ihre Rechnung Nr. 4711", role `refers`) as another document's own (invoice, credit note,
@@ -755,32 +725,29 @@ and the space, the fields node reads the fields of the decided type and the titl
   ("Ihr Zeichen", the day of the addressee's letter "Ihr Schreiben vom 18.06.2026" as
   `letter_date`), point to a person (child benefit number). Each is found after its labels
   (German and English); a number written after "Ihr", "Ihre" or "your" ("Ihre Rechnung Nr.
-  4711") refers to another's document (role `refers`). The customer number lost the labels of
+  4711") refers to another's document (role `refers`). The customer number has no labels of
   contracts, policies and memberships; a contact's customer number still matches those kinds
   with its value, and an admin may change its kind in the contact dialog. A value that does not
   fit a kind is refused with `not_of_kind`. The facts report lists the document's numbers that
   are no contact's or person's identifier (`numbers`). It also finds
   persons (`persons`: user id, strength, kinds of evidence, never the values): one of their
   own identifiers, or a contact's customer or personnel number that names them, is `hard`;
-  their birth date in the text `medium`; their display name or an alias `weak` (an address
-  block names a whole household). Only active users are found, also by a contact's number. A
-  tax ID stands after its label (`Steuer-ID`, `IdNr.`, `Identifikationsnummer (IdNr.)`) or in
-  its groups (`12 345 678 901`), a social security number anywhere, a health insurance number
-  after its label (`Versichertennummer`, `Krankenversicherungsnummer`); a customer or personnel
-  number that is one of these, stands in one or overlaps it is none (a pension fund writes
-  "Versicherungsnummer: 12 010145 M 122"). A person's own numbers, a user's IBAN among them, are
-  no unknown identifiers. The judge weighs the persons for the space (below), and adds the
-  model's recipient: every user whose display name or alias stands whole in it, else one whose
-  name matches it from `LEKTO_CONFIDENCE_THRESHOLD` on, unless another user's name matches it
-  nearly as well (within 0.05, as for contacts), is `medium` (never their
-  username; nothing of a profile goes to the model). The judge's entry keeps the persons it
-  weighed (`persons`: user id, strength, and `public`: the strength of what anyone may know,
-  their display name in the text or as the recipient). What is private about a person found
-  them only for admins and that person: the log, the review and the facts show anyone else a
-  user only where the text has their display name (`weak`, or `medium` as the recipient), and
-  `unseen_by` names another user only for a public `medium`; their numbers then show as unknown
-  identifiers. Inherent, and accepted: a suggestion to hand a document over to Erika tells its
-  uploader that something in it is Erika's.
+  their birth date in the text `medium`; their display name or an alias `weak`. Only active users
+  are found, also by a contact's number. A tax ID stands after its label (`Steuer-ID`, `IdNr.`,
+  `Identifikationsnummer (IdNr.)`) or in its groups (`12 345 678 901`), a social security number
+  anywhere, a health insurance number after its label (`Versichertennummer`,
+  `Krankenversicherungsnummer`); a customer or personnel number that is one of these, stands in one
+  or overlaps it is none. A person's own numbers, a user's IBAN among them, are no unknown
+  identifiers. The judge weighs the persons for the space (below), and adds the model's recipient:
+  every user whose display name or alias stands whole in it, else one whose name matches it from
+  `LEKTO_CONFIDENCE_THRESHOLD` on, unless another user's name matches it nearly as well (within
+  0.05, as for contacts), is `medium` (never their username; nothing of a profile goes to the
+  model). The judge's entry keeps the persons it weighed (`persons`: user id, strength, and
+  `public`: the strength of what anyone may know, their display name in the text or as the
+  recipient). What is private about a person found them only for admins and that person: the log,
+  the review and the facts show anyone else a user only where the text has their display name
+  (`weak`, or `medium` as the recipient), and `unseen_by` names another user only for a public
+  `medium`; their numbers then show as unknown identifiers.
 
 A signal *names* a value it is sure of: the model, a contact whose name or alias its sender
 matches at least `LEKTO_CONFIDENCE_THRESHOLD` (legal forms and punctuation aside) with no other
@@ -788,19 +755,16 @@ close, or a type or tag of the lists; the classifier, its best class from the fi
 threshold on (`LEKTO_CLASSIFIER_THRESHOLD_CONTACT`, `_TYPE`, `_TOPIC`, `_SPACE`; a tag by its own
 probability from `_TAGS` on); the neighbours at least `LEKTO_NEIGHBOURS_MIN_SIMILARITY` similar, a
 value at least two and more than half of them carry, a contact only if no other contact is
-carried by two of them as well (neighbours split between senders are alike by their form, a pay
-slip's employee for one, and name no sender). The neighbours name no type: alike by the sender's
-letterhead, they missed the type too often; they still cover the types confirmed documents
-carry, and their votes stay candidates. Less similar neighbours vote on nothing but still show
-that the signal ran. A signal naming another value contradicts: always yellow, with every
+carried by two of them as well. The neighbours name no type; they still cover the types confirmed
+documents carry, and their votes stay candidates. Less similar neighbours vote on nothing but still
+show that the signal ran. A signal naming another value contradicts: always yellow, with every
 candidate and its sources. For a contact the classifier and the neighbours contradict only when a proof of their
-contact stands in the text (its name, an alias or an identifier): similar pay slips from the
-uploader's employer do not stand against the new employer whose personnel number and name the
-text shows. The model always contradicts. The web UI marks a candidate as contradicted only if
-a signal names it. `lekto calibrate` measures on the confirmed documents from which classifier
-threshold (each field's, tags one by one) and from which least similarity of the neighbours at
-least 98 % of what they name is right (a fifth held out, the classifier trained on the rest in
-memory; a report of numbers only), and suggests each setting. The judge's rule:
+contact stands in the text (its name, an alias or an identifier). The model always contradicts. The
+web UI marks a candidate as contradicted only if a signal names it. `lekto calibrate` measures on
+the confirmed documents from which classifier threshold (each field's, tags one by one) and from
+which least similarity of the neighbours at least 98 % of what they name is right (a fifth held out,
+the classifier trained on the rest in memory; a report of numbers only), and suggests each setting.
+The judge's rule:
 
 | Field | Green (no contradiction) | Otherwise |
 | --- | --- | --- |
@@ -809,16 +773,16 @@ memory; a report of numbers only), and suggests each setting. The judge's rule:
 | Document type | two signals name it (the model and the classifier: the neighbours name no type), or only the model and no other signal covers it (the classifier was not trained on it, no confirmed document carries it) | yellow; a type outside the list is proposed as new |
 | Tags (automatic document tags; one set by hand is never proposed) | set as a type is green, without the parent of a tag set | a suggestion (ids); tags never make a document yellow |
 | Document date | a valid date that appears in the text, in a quoted passage that shows it (`31.03.2026`, `31.3.26`, `2026-03-31`, `31. März 2026`, `March 31, 2026`, ...) | suggested |
-| Space (among the uploader's candidates; only with two or more) | sure as a type: two signals name it, or only the model and no other signal covers it. The space it lies in: nothing changes (no model value, so rules file it as they would). One that shows the document to no one new, keeps it with its uploader and is no one else's personal space: it moves there. One with new readers, one its uploader would not see, or another user's personal space (a hand-over): yellow with the space as suggestion ("suggests another space, which shows it to more people", "suggests handing it over into another user's personal space"); more visibility and a hand-over only with a person's click. Reasons and candidates name no space and no person (the editors of the document may not see them; the web names what its viewer sees). A space a person decided is left. The persons the document names (its uploader aside) weigh in: hard evidence backs the one space whose members are exactly those it names (one other person alone: their personal space; else the one smallest space with all of them), with a signal naming it it is sure; hard evidence against a sure space, or against the one it lies in while unsure, makes it yellow with the backed space as suggestion ("names someone who would not see it there; ..."), unless the space it lies in shows it to all of them: then it stays. Medium evidence only warns: `unseen_by` lists who is named but would not see it where the check leads. Weak evidence only breaks ties among spaces the signals name equally. Persons never move a document by themselves | it stays where it is, never yellow (the best candidate is kept in the log); hard evidence of others it does not show it to leaves a warning (`unseen_by`) |
+| Space (among the uploader's candidates; only with two or more) | sure as a type: two signals name it, or only the model and no other signal covers it. The space it lies in: nothing changes (no model value, so rules file it as they would). One that shows the document to no one new, keeps it with its uploader and is no one else's personal space: it moves there. One with new readers, one its uploader would not see, or another user's personal space (a hand-over): yellow with the space as suggestion ("suggests another space, which shows it to more people", "suggests handing it over into another user's personal space"); more visibility and a hand-over only with a person's click. Reasons and candidates name no space and no person (the web names what its viewer sees). A space a person decided is left. The persons the document names (its uploader aside) weigh in: hard evidence backs the one space whose members are exactly those it names (one other person alone: their personal space; else the one smallest space with all of them), with a signal naming it it is sure; hard evidence against a sure space, or against the one it lies in while unsure, makes it yellow with the backed space as suggestion ("names someone who would not see it there; ..."), unless the space it lies in shows it to all of them: then it stays. Medium evidence only warns: `unseen_by` lists who is named but would not see it where the check leads. Weak evidence only breaks ties among spaces the signals name equally. Persons never move a document by themselves | it stays where it is, never yellow (the best candidate is kept in the log); hard evidence of others it does not show it to leaves a warning (`unseen_by`) |
 
 Without the model's proposal the judge is uncertain; it fails (red) only if the model answered
 and no signal recognised anything.
 
 The fields node reads the fields of the decided type and the global ones. If the model asked
-for the type the judge decided, its values are taken over; otherwise (after a type correction,
-or for a document from before the signals) it asks the model for the missing ones (prompt
-`extract-6`, the same system prompt and document as the signal's, its own task). Each field is required or optional per type it is assigned to, a global one by its
-own switch:
+for the type the judge decided, its values are taken over; otherwise (after a type correction) it
+asks the model for the missing ones (prompt `extract-6`, the same system prompt and document as the
+signal's, its own task). Each field is required or optional per type it is assigned to, a global one
+by its own switch:
 
 | Field | Check | Not passed |
 | --- | --- | --- |
@@ -831,20 +795,17 @@ own switch:
 | Text, link, choice, yes/no | the value, or the quoted passage, appears in the text (`ja`/`nein` read as yes or no) | |
 
 The quoted passage must appear in the text as well, and for an amount, number, date, text,
-link or period it must show the value itself: elsewhere in the text the same digits may stand for
-anything, on a broken scan a lone fragment. An amount counts in the quote only as an amount,
+link or period it must show the value itself. An amount counts in the quote only as an amount,
 with decimal places or a currency beside it (`620,00`, `620 €`, `620,-`; a bare `620` is none).
 Without such a quote the value is only suggested. So is a value the OCR did not read sure,
 which takes two conditions; the document date follows the same rules:
 
 - **The value's place is not poorly read, counting content only.** Where the value's words
   are found on the page (see the next condition), its place is the 20 content words nearest to
-  them, its own words not counted; it counts as poorly read from three of them unsure (15 %:
-  among 20 words one stray reading is already 5 %; the page keeps
-  `LEKTO_POOR_READING_THRESHOLD`)
-  (`'Betrag': the text around the value was poorly read (3 of 20 content words unsure)`): on a
-  broken scan a number may be anything, however sure Tesseract was of it. No layout is
-  assumed, neither blocks nor tables: nearness is the gap between the words' boxes, Euclidean
+  them, its own words not counted; it counts as poorly read from three of them unsure (15 %;
+  the page keeps `LEKTO_POOR_READING_THRESHOLD`)
+  (`'Betrag': the text around the value was poorly read (3 of 20 content words unsure)`). No layout
+  is assumed, neither blocks nor tables: nearness is the gap between the words' boxes, Euclidean
   between their nearest edges, the vertical gap in line heights (the content's median hOCR
   `x_size`, without sizes its median box height) and the horizontal one in characters (the
   median width of one in the content's boxes) at half a line each, about the width of a
@@ -864,64 +825,54 @@ which takes two conditions; the document date follows the same rules:
   Noise counts neither as a word nor as unsure: a
   word with fewer than half of its characters letters or digits (rules, marks), a dot, dash or
   underscore leader (`Datum..........`), also one Tesseract read as letters (`«oso:`, `see`,
-  `EEE`: a box under 35 % of its line's height, where a word of small letters still has the
-  x-height) or as digits where specks made its box high (`11111`, `02.00.0000.`: read unsure,
-  at least five characters, four in five of them ones, zeros, dots, commas or colons, at most
-  two different digits, four ones or four zeros in a row; an unsure date or amount stays
-  content), one or two characters without a digit (stray marks read as `gy`, `TI`, `j`), a
-  word right beside a leader on its line, within a line's height (Tesseract reads a clean
-  label beside its dots unsure, `Krankenkasse` at 38 %), and the words of a line under 60 % of the page's typical line height (hOCR `x_size`, the median
-  over the words: a letterhead's small print; lines of the body font lie up to a fifth apart,
-  footnotes stay content). On the pay slip that led to the rule, 10 % of all words were
-  unsure, almost all of them leaders, letterhead and marks; on a synthetic scan shaped like it
-  (`tests/scans.py`), 2 % of the content. Its table of amounts was also read badly: 9 % of the
-  page's content words were unsure, none of the 17 in the header with its date. On a
-  synthetic scan like that (`BAD_TABLE`), the 20 words around the date are all sure and keep
-  it green, while an amount inside the table is only suggested.
+  `EEE`: a box under 35 % of its line's height) or as digits where specks made its box high
+  (`11111`, `02.00.0000.`: read unsure, at least five characters, four in five of them ones, zeros,
+  dots, commas or colons, at most two different digits, four ones or four zeros in a row; an unsure
+  date or amount stays content), one or two characters without a digit (stray marks read as `gy`,
+  `TI`, `j`), a word right beside a leader on its line, within a line's height, and the words of a
+  line under 60 % of the page's typical line height (hOCR `x_size`, the median over the words: a
+  letterhead's small print; footnotes stay content).
 - **The value itself was read sure.** Every word Tesseract read that makes up the value within
   its quote's boxes needs 60 % confidence or more (the shortest runs of the words there that
   show the value, read as the quote check reads it; a currency counts where the amount needs it
   to be one): a date at 96 % passes, an amount at 32 % is
   only suggested (`'Betrag': the value was read unsure (32%)`). Where these words cannot be
-  found, this condition does not apply, and neither does it for the vision language model,
-  which gives no confidences: its pages count all words, with what it marks unreadable as
+  found, this condition does not apply, and neither does it for the vision language model:
+  its pages count all words, with what it marks unreadable as
   unsure.
 
-Tesseract is sure of some misreadings, so a poorly read place still makes every value in it a
-suggestion. A document recognised before content was counted keeps the rule of all words on
-its pages (its log entry has no content counts and no `reading.json` exists) until it is
-reprocessed from `ocr`. One read with `reading.json` gets the rule of the surroundings when it
-is reprocessed from any node after `ocr` (such as `judge` or `fields`): the judge and the
-fields node read the kept words on each run, without reading the scan again.
+A poorly read place makes every value in it a suggestion, however sure Tesseract was. A document
+recognised before content was counted keeps the rule of all words on its pages (its log entry has no
+content counts and no `reading.json` exists) until it is reprocessed from `ocr`. One read with
+`reading.json` gets the rule of the surroundings when it is reprocessed from any node after `ocr`
+(such as `judge` or `fields`): the judge and the fields node read the kept words on each run,
+without reading the scan again.
 
 A field's description (up to 300 characters) goes into both prompts after its name and
 choices: it tells the model what belongs
-in the field, whose name is often an internal one no document shows (`LA_Brutto`: the month's
-gross total, not the base salary). The model is told to copy the quoted passage exactly as it
-stands, numbers unchanged, and where the label and the value stand apart (a table, a form with
-boxes), the line the value stands on; the check stays strict.
+in the field (`LA_Brutto`: the month's gross total, not the base salary). The model is told to copy
+the quoted passage exactly as it stands, numbers unchanged, and where the label and the value stand
+apart (a table, a form with boxes), the line the value stands on; the check stays strict.
 
 The model also gives each field value's label as it stands in the document (`label`,
 `Gesamtbrutto`, or null), and the fields node checks whether the value stands by it
 (`core/domain/labels.py`; **recorded, not enforced**, it changes no outcome,
-lane or reason). Only amounts, numbers, dates and periods are checked, the values a pay slip or
-a form lists among others of their kind, where the quote of the wrong line passes every check
-above. The label is looked for among the words of the parsed text (`content.json`, which every
-document has, digital or scanned), as quotes are located, but as whole words: case and spacing
-evened out, then on letters and digits alone (`Brutto` is not in `Steuerbrutto`; `Gesamtbrutto`
-is in `**Gesamtbrutto:**`). A label over two lines is measured by the line it ends on. The value's words are those at its quote's place that show it, or,
-where it has none, every place the value stands on the pages (an amount in a table and again
-in a sentence: by its label where either place is). The value stands by its label
-on the label's line to its right, or below it in its column (overlapping it, or starting within
-four characters of its left edge) within three lines (`LABEL_LINES`); the line (the usual
-distance between the page's lines) and the character (the median width of one) are measured on
-the page itself. Where the label stands more than once, any place with the value by it passes.
-The outcome goes into the field's check (`label`: `text` and `outcome`, in the processing log,
-`FieldCheckOut.label` of the review and the inbox, and a line of the fields node in the web
-UI's log): `beside`, `apart` (the label stands in the text, the value not by it),
-`label_missing`, `no_label` (the model gave none) or `unknown` (no words with boxes, the value
-not found or not just once, or a type that is not checked). A field the model gave no value for
-has none. An answer without labels (to `propose-3` or `extract-4`) still reads, as without
+lane or reason). Only amounts, numbers, dates and periods are checked. The label is looked for among
+the words of the parsed text (`content.json`), as quotes are located, but as whole words: case and
+spacing evened out, then on letters and digits alone (`Brutto` is not in `Steuerbrutto`;
+`Gesamtbrutto` is in `**Gesamtbrutto:**`). A label over two lines is measured by the line it ends
+on. The value's words are those at its quote's place that show it, or, where it has none, every
+place the value stands on the pages (an amount in a table and again in a sentence: by its label
+where either place is). The value stands by its label on the label's line to its right, or below it
+in its column (overlapping it, or starting within four characters of its left edge) within three
+lines (`LABEL_LINES`); the line (the usual distance between the page's lines) and the character (the
+median width of one) are measured on the page itself. Where the label stands more than once, any
+place with the value by it passes. The outcome goes into the field's check (`label`: `text` and
+`outcome`, in the processing log, `FieldCheckOut.label` of the review and the inbox, and a line of
+the fields node in the web UI's log): `beside`, `apart` (the label stands in the text, the value not
+by it), `label_missing`, `no_label` (the model gave none) or `unknown` (no words with boxes, the
+value not found or not just once, or a type that is not checked). A field the model gave no value
+for has none. An answer without labels (to `propose-3` or `extract-4`) still reads, as without
 them, and a label that is no text counts as none. A failure of the check (a store that cannot
 be read, an error in it) leaves the labels unknown or out and never fails the node. The evaluation counts the outcomes per case and in total.
 
@@ -932,14 +883,14 @@ carries out, made, changed and deleted with the pattern and read-only otherwise
 (`RuleOut.managed_by_document_type_id`, changes 409). It gives way to another rule that sets the
 title (note `yielded`); a value it writes that the document lacks leaves the model's title;
 confirming runs the rules again with the decided values. Every check with its
-candidates and the raw answer is in the processing log (`fields`, `answer`), so a proposal stays
-traceable after a correction; the rules read them with `core.services.inbox.field_checks`.
+candidates and the raw answer is in the processing log (`fields`, `answer`); the rules read them
+with `core.services.inbox.field_checks`.
 
 The document text is sent between markers derived from its hash, and the model is told to treat
 it as data. It can only answer with the fixed schema: there is no field for spaces, users,
 members or actions, and additional fields make the answer unfit. Long documents are shortened to
-`LEKTO_LLM_INPUT_BUDGET` characters, a run of spaces counted once (the columns of the text as it
-is set cost a model little; beginning and end kept, the middle left out); with many
+`LEKTO_LLM_INPUT_BUDGET` characters, a run of spaces counted once (beginning and end kept, the
+middle left out); with many
 tags, at most `LEKTO_LLM_MAX_TAGS` are listed, those named in the text first; of the contacts,
 the 20 the text names most (with their aliases).
 
@@ -955,9 +906,8 @@ fields, taking a document over); green documents do not train. The space is lear
 documents whose space a person decided (`space_confirmed_at`), as the label `own` when it is
 the uploader's personal space; such a document whose metadata nobody confirmed teaches only the
 space (contact, type, topic and tags learn from confirmed documents alone). A change that only adds or
-removes tags set by hand (statuses such as "to pay") confirms nothing: they say nothing about
-contact and type (`documents.confirms`); with an automatic tag or any other confirming value
-it confirms. A recurring job (`classifier.check`,
+removes tags set by hand (statuses such as "to pay") confirms nothing (`documents.confirms`); with
+an automatic tag or any other confirming value it confirms. A recurring job (`classifier.check`,
 every ten minutes) queues the training (`classifier.train`, which may take an hour before another
 worker takes it over) once `LEKTO_CLASSIFIER_MIN_EXAMPLES`
 documents are confirmed (or placed by a person) and no model exists, or
@@ -971,7 +921,7 @@ sees). A learned customer or personnel number belongs to a user when every one o
 is surely theirs alone: in their personal space, or naming them by more than their name (one of
 their numbers, a number entered by hand that names them, their birth date). The model is stored as `npz`
 without pickle (`classifier/model-<n>.npz`, the files of the latest three are kept; every model's row stays, for the history of its accuracy) and predicted with numpy
-alone, so a new scikit-learn version cannot break it. It sees about the first 8,000 and the last
+alone. It sees about the first 8,000 and the last
 4,000 characters of a longer text, a run of spaces counted once (12,000 in all, `TEXT_LIMIT`).
 `GET /classifier` tells its state to every user (the page "System"), `GET /classifier/models`
 what every model learned and how well, oldest first; training on request is for admins.
@@ -986,16 +936,14 @@ paths rendered anew change.
 
 Revision 0036 adds the lane of a document's first run (`documents.first_lane`). It reads it back
 for the documents already there: a document whose first run stopped has its lane, one that ran
-again what the log of its first run tells (filing green, whatever else the run logged, as
-filing runs only when nothing before it is uncertain or failed; otherwise a failed node red, an
-uncertain result yellow; entries of a person or a change and a text read again aside); where the
+again what the log of its first run tells (filing green, whatever else the run logged;
+otherwise a failed node red, an uncertain result yellow; entries of a person or a change and a text read again aside); where the
 log tells nothing, and for a document still in its first run, it stays null.
 
 Revision 0040 adds the spaces a learned identifier was learned in
 (`contact_identifiers.learned_in`) and lets a user's numbers at contacts go with the user
-(`contact_identifiers.user_id` is `ON DELETE CASCADE`: a deleted user's number would otherwise
-be everyone's to see). Identifiers learned before have no spaces: until the next training
-(`lekto train`, `POST /classifier/train`) only admins see them.
+(`contact_identifiers.user_id` is `ON DELETE CASCADE`). Identifiers learned before have no spaces:
+until the next training (`lekto train`, `POST /classifier/train`) only admins see them.
 
 Revision 0042 adds the first runs (`first_runs`) and the verdicts per field (`field_verdicts`)
 and reads them back from the log as far as it tells: the first run of each document whose first
@@ -1003,7 +951,7 @@ lane is known (the first entry of each node in run 1 up to the stop: filing for 
 failed node for red, the last node for yellow); the verdicts of people on documents of the web
 and the API (confirmations, changes, moves; an entered value is judged by the value the document
 holds now if nothing touched the field since, else by whether it differs from before, where that
-tells). Migrated documents get no verdicts: their changes are mostly the migration's alignment.
+tells). Migrated documents get no verdicts.
 
 **Evaluation.** `lekto evaluate [--fake]` runs the synthetic documents in
 `evaluation/` cold and trained and writes a report; see [evaluation/README.md](evaluation/README.md).
@@ -1095,8 +1043,7 @@ where it is and edits where it goes (global: admins); every version names its sp
   (`adapters/outbound/regex`) in a thread with a time limit (`LEKTO_RULES_PATTERN_TIMEOUT`); a
   pattern that times out does not match and is logged. A pattern whose counted repetitions add
   up to more than 10 000 characters (`((a{200}){200}){200}`: eight million) is refused with
-  `pattern_too_large`, a stored one does not match: `regex` spells them out when it compiles,
-  which takes seconds and gigabytes and no time limit stops. All patterns of one run on one
+  `pattern_too_large`, a stored one does not match. All patterns of one run on one
   document get two seconds together, a preview page twenty; the patterns left do not match. The text is the parsed text without
   markup, at most `LEKTO_RULES_MAX_TEXT` characters; it is loaded only if a rule looks at it.
 - **Actions.** `set_space`, `set_contact`, `set_topic`, `set_document_type`, `set_title`,
@@ -1150,7 +1097,7 @@ where it is and edits where it goes (global: admins); every version names its sp
   after 1,000 turns and output after 10,000 characters. Writing a missing value sets nothing
   (note `skipped`); `| default` and `{% if %}` make a part optional; a forced review holds with
   its reason as written. Saving checks the syntax and the values (422, `actions[2]: unknown
-  value field.brutto`); single braces (`{contact}`, as before 0.2.0) are text like any other.
+  value field.brutto`); single braces (`{contact}`) are text like any other.
   Renaming a field rewrites the templates that use it (a new version); a field a template uses
   is not deleted (409). `POST /templates/preview` checks a template and renders it with a
   document the caller may read, and gives that document's values as a template writes them
@@ -1229,22 +1176,18 @@ What users see of it: [docs/use/search.md](../docs/use/search.md).
 
 Hybrid search in Meilisearch: full text and meaning (vectors) in one query. Without
 `LEKTO_MEILISEARCH_URL` there is no search; without `LEKTO_EMBEDDING_BASE_URL` it works on words
-only. `POST /api/v1/documents/search` takes the words in its body (`{"q": …}`: words never stand
-in an address, neither in a log nor in a history) and the filters of `GET /documents`, `limit`,
-`offset` (at most 1000 hits can be reached) and `semantic_ratio` (0 words only, 1 meaning only;
-default `LEKTO_SEARCH_SEMANTIC_RATIO`). Each hit carries the document as `GET /documents/{id}`
-does, a score and a snippet whose matches are marked. The answer tells how it searched
-(`mode`: `hybrid`, or `words`, the fallback that always stays; `semantic` is `mode` as a flag),
-and why by words alone where the meaning was to take part (`reason` with a code:
+only. `POST /api/v1/documents/search` takes the words in its body (`{"q": …}`) and the filters of
+`GET /documents`, `limit`, `offset` (at most 1000 hits can be reached) and `semantic_ratio` (0 words
+only, 1 meaning only; default `LEKTO_SEARCH_SEMANTIC_RATIO`). Each hit carries the document as
+`GET /documents/{id}` does, a score and a snippet whose matches are marked. The answer tells how it
+searched (`mode`: `hybrid`, or `words`, the fallback that always stays; `semantic` is `mode` as a
+flag), and why by words alone where the meaning was to take part (`reason` with a code:
 `search_no_embeddings`, `search_embed_timeout`, `search_embed_failed`,
 `search_embed_dimensions`; none for `semantic_ratio=0`). With the meaning, `word_total` counts
-what the words find: the meaning ranks every document, also for a word that names none, so
-`estimated_total` alone says little. A query of a single word (stop words aside) shows the
-documents that hold it first: Meilisearch scores a word in a long German text so low that
-documents of a similar meaning came before it. A document found by the meaning alone is left out
-below `LEKTO_SEARCH_MEANING_MIN_SCORE`; the floor depends on the model, and `lekto
-evaluate-search` measures it ("The floor of the meaning": for Qwen3-Embedding 4B at the ratio 0.5,
-0.72 keeps every expected document and leaves every nonsense query empty). An unreachable index is `503` with
+what the words find. A query of a single word (stop words aside) shows the documents that hold
+it first. A document found by the meaning alone is left out below
+`LEKTO_SEARCH_MEANING_MIN_SCORE`; the floor depends on the model, and `lekto evaluate-search`
+measures it ("The floor of the meaning"). An unreachable index is `503` with
 `search_index_unavailable` (the list without words works on), a missing one
 `search_not_configured`; what went wrong stays in the log.
 
@@ -1255,10 +1198,10 @@ evaluate-search` measures it ("The floor of the meaning": for Qwen3-Embedding 4B
   lost. A failed job repeats after 30 s,
   doubling up to an hour, ten times; the last attempt writes the words without vectors. Renaming
   a contact, a type or a tag, nesting a tag elsewhere and changing the groups of a contact or
-  type queue the documents concerned: the index holds names for the search by words. A reconciliation compares the index with the database and queues what is
-  missing, stale or gone: every `LEKTO_SEARCH_RECONCILE_INTERVAL` and at every start of a worker.
-  If the embedding endpoint is down, the document is written at once with the vectors it has
-  and the job repeats for the new ones. If Meilisearch loses its data, the adapter sets the
+  type queue the documents concerned. A reconciliation compares the index with the database and
+  queues what is missing, stale or gone: every `LEKTO_SEARCH_RECONCILE_INTERVAL` and at every start
+  of a worker. If the embedding endpoint is down, the document is written at once with the vectors
+  it has and the job repeats for the new ones. If Meilisearch loses its data, the adapter sets the
   index up again; restart the worker or call `POST /search/reindex` to fill it without waiting
   for the next reconciliation.
 - **Layout of an entry.** Each entry carries the layout it was written in (`LAYOUT` in
@@ -1272,11 +1215,9 @@ evaluate-search` measures it ("The floor of the meaning": for Qwen3-Embedding 4B
   value and role and by each part of them (`kind|value|role`, `*` for any:
   `document_facts.fact_tokens`), and `fact_values` searchable, the values normalised (a search
   for `R20260815` finds "R-2026-0815"; a person's numbers are no words of the search). The
-  reconciliation writes older entries again and keeps their vectors, since the embedded text
-  does not change (no document had a topic before layout 5; the facts are not embedded): no
-  embedding calls. A person's decision about a fact, and the facts `read-facts` keeps outside
-  processing, are a change of the document (`document.updated` with the field `facts`): the
-  index takes them in at once.
+  reconciliation writes older entries again and keeps their vectors: no embedding calls. A person's
+  decision about a fact, and the facts `read-facts` keeps outside processing, are a change of the
+  document (`document.updated` with the field `facts`): the index takes them in at once.
 - **Sorting.** `sort` comes first among Meilisearch's ranking rules, so relevance breaks ties,
   also with vectors; document date, arrival and the title's sort key are sortable. Without
   `sort` (or with `relevance`), the hits come by relevance.
@@ -1303,11 +1244,11 @@ evaluate-search` measures it ("The floor of the meaning": for Qwen3-Embedding 4B
 - **Sections.** The text (at most `LEKTO_SEARCH_MAX_TEXT` characters) is cut into sections of
   about `LEKTO_SEARCH_CHUNK_SIZE` characters, at most `LEKTO_SEARCH_MAX_CHUNKS`; each gets a
   vector, and the first one starts with title, contact, type and the tags set (not their
-  ancestors: nesting a tag elsewhere costs no embedding). `LEKTO_SEARCH_MAX_CHUNKS=1`
+  ancestors). `LEKTO_SEARCH_MAX_CHUNKS=1`
   gives one vector per document. A vector is made again only when the model or the text of its
   section changes: a new topic, tag or title costs the first section alone, and the index job
   writes the other vectors back as the index holds them (`embedding_sections` in the index, one
-  digest per section; Meilisearch keeps a document's vectors in the order they were written).
+  digest per section).
   An entry from before these digests is embedded whole at its next change, once; there is no
   need to reindex.
 - **Embeddings.** The query is embedded at request time (`LEKTO_SEARCH_EMBED_TIMEOUT`); if the
@@ -1315,19 +1256,17 @@ evaluate-search` measures it ("The floor of the meaning": for Qwen3-Embedding 4B
   A query too slow goes on being embedded in the background (at most eight at once): the answer
   says `meaning_pending`, and once the vector is ready the searcher's event stream gets
   `search.meaning_ready` with the `query`; the web UI then offers to search again with meaning
-  and keeps the words until asked (the list does not change under one's hands). The vector of a
+  and keeps the words until asked. The vector of a
   query is kept ten minutes in the API process, so paging and the search again do not embed it
   anew. Without embeddings the web UI shows nothing of this (`GET /pipeline`:
   `meaning_search`). `POST /documents/search/warm` (the web UI as soon as one types, at most once a minute)
-  has the model loaded before the search needs it: Ollama unloads an unused model after a
-  while, and loading Qwen3-Embedding 4B takes about seven seconds, one embedding then well under
-  one.
+  has the model loaded before the search needs it.
   The model is Qwen3-Embedding 4B (`hf.co/Qwen/Qwen3-Embedding-4B-GGUF:Q8_0` in Ollama, 2560
   dimensions) with an instruction before each query and none before the documents
   (`LEKTO_EMBEDDING_QUERY_PREFIX='Instruct: Given a search query, retrieve the German personal
   documents (letters, invoices, statements, contracts) that answer it\nQuery:'`, on one line);
-  compared with `snowflake-arctic-embed2` (the model before), `bge-m3` and Qwen3-Embedding 0.6B
-  and 8B in `evaluation/search/reports`.
+  the reports in `evaluation/search/reports` compare it with `snowflake-arctic-embed2`, `bge-m3`
+  and Qwen3-Embedding 0.6B and 8B.
   `LEKTO_EMBEDDING_DIMENSIONS` is the length of the vectors and required with Meilisearch and an
   embedding endpoint; vectors of another length are refused ("the vectors of <model> do not
   have the <n> dimensions configured"; the query then goes by words).
@@ -1351,8 +1290,8 @@ What users see of it: [docs/use/master-data.md](../docs/use/master-data.md#logos
 
 - **Icons.** Tags of every scope and document types carry the name of a Lucide icon
   (`heart-pulse`: lower-case letters and digits in words joined by hyphens, at most 64
-  characters; `appearance.checked_icon`). Only the form is checked: the web UI brings the icons
-  in its own build and shows a stand-in for a name it does not know.
+  characters; `appearance.checked_icon`). Only the form is checked; the web UI shows a stand-in for
+  a name it does not know.
 - **Colours.** A tag carries one of the twelve colours of the palette (`gray`, `red`, `orange`,
   `amber`, `lime`, `green`, `teal`, `sky`, `blue`, `violet`, `fuchsia`, `pink`; the web UI tunes
   each for light and dark) or an own one as `#rrggbb` (stored in lower case).
@@ -1364,7 +1303,7 @@ What users see of it: [docs/use/master-data.md](../docs/use/master-data.md#logos
   contact's row before the file: another change of the contact meanwhile fails the version
   check before the file is replaced, and the step starts again (three times).
   - *Upload* (admins): a PNG, JPEG or WebP image of at most 1 MiB, recognised by content; SVG is
-    refused (`415`: it can carry scripts). The port `ImageNormaliser` (Pillow,
+    refused (`415`). The port `ImageNormaliser` (Pillow,
     `adapters/outbound/pillow`) reads PNG, JPEG, WebP and ICO only, checks the size before it
     decodes (at most 4096 × 4096 pixels; of an ICO every picture by its own header) and writes
     a WebP keeping transparency. An uploaded logo is never replaced by a fetched one.
@@ -1384,14 +1323,13 @@ What users see of it: [docs/use/master-data.md](../docs/use/master-data.md#logos
     standard library's `html.parser`), and `/favicon.ico`, and takes the largest raster icon of
     at least 64 px (at most four tried). The domains whose fetch finds none are noted and
     tried again only on request; a new domain is tried at once. No logo service of a third party is
-    asked: it would learn whom one deals with.
+    asked.
   - *Protection against SSRF.* The domains come from documents. Every request and every
     redirect resolves the name and goes on only if every address it has is public (Python's
     `is_global`, and not shared 100.64.0.0/10, unique local, site-local, with a zone,
     IPv4-compatible, 6to4 or Teredo; a mapped or NAT64 IPv4 address counts as that address),
     then connects to the address it checked with the name as `Host` and for TLS (SNI and the
-    certificate), so that a second answer of the name server cannot lead elsewhere (DNS
-    rebinding). HTTPS on port 443 only, at most three redirects (each checked again), at most
+    certificate). HTTPS on port 443 only, at most three redirects (each checked again), at most
     1 MB and 10 s per request (30 s per fetch), only the content types asked for, no encoding
     but gzip (decoded within the limit), no cookies, no proxies or `.netrc` from the
     environment (`trust_env=False`).
@@ -1415,8 +1353,7 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
   for `LEKTO_SESSION_MAX_AGE`; with `LEKTO_COOKIE_SECURE=false` it is `lekto_session` without
   `Secure`. The known device's cookie is `__Secure-lekto_device` (`lekto_device`): the tokens of
   the browser's known devices joined by dots, HTTP-only, `SameSite=Strict`, sent only to
-  `/api/v1/auth/login`, for a year; signing out leaves it. Sign-in accepts JSON only, so a form
-  on another site cannot sign anyone in.
+  `/api/v1/auth/login`, for a year; signing out leaves it. Sign-in accepts JSON only.
 - Uploads are streamed into a temporary file and hashed on the way; the limit
   `LEKTO_UPLOAD_MAX_SIZE` applies while receiving (`413`), and the type is recognised from the
   content. Since every file exists once per installation, moving, confirming and rules never
@@ -1441,7 +1378,7 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
   with a `Reason`; one raised with a text has none). A request that does not fit (422) lists
   each part in `errors` (`field`: its path joined by `.`; `message` in English; `reason` with
   an `input_*` code from Pydantic's error type, `input_invalid` with the message for the rest);
-  `detail` joins them as `field: message; ...` as before. Codes also for what is not found
+  `detail` joins them as `field: message; ...`. Codes also for what is not found
   (`not_found` with the kind of thing), names that are empty or too long, and what only some
   may do (`admins_only`, `editors_only`, `admins_cannot` with an `action`); a rule disabled
   automatically keeps why with its code (`RuleOut.disabled_reasons`, `rules.disabled_reasons`
@@ -1450,7 +1387,7 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
   (identifiers with the `value` refused, profiles, contacts, tags, fields, spaces, passwords,
   webhook URLs, icons and colours, lenses, rule patterns). Still as text: the checks only a
   faulty client trips (choices, the rule structure, lens filters), the messages of the template
-  engine, and the upload's size and type (the UI words them itself).
+  engine, and the upload's size and type.
   Filing into a space without edit rights (upload, move, confirm, a rule that sets the space)
   is `403` with `space_id`, the space that was refused.
 - Documents and spaces the caller may not see are `404` with the same answer as missing ones;
@@ -1461,10 +1398,9 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
   recovery codes, API tokens), also errors and redirects. The OpenAPI document, the docs and
   `/health` stay public. Every other answer of the API is `no-store` too, but for a contact's
   logo (`GET /contacts/{id}/logo`, successful answers only), which keeps its own
-  `private, max-age=86400`: its URL changes with the logo, so lists need not load it again.
+  `private, max-age=86400`; its URL changes with the logo.
 - Request bodies other than uploads (documents, logos) are bounded by `LEKTO_REQUEST_MAX_SIZE`, by
-  `Content-Length` before anything is read and by the bytes received otherwise (`413`);
-  FastAPI would otherwise read a JSON body of any size into memory.
+  `Content-Length` before anything is read and by the bytes received otherwise (`413`).
 - Downloads go through a temporary file and carry `Content-Security-Policy: sandbox`, besides
   the `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` of every answer.
 - `401` (with `WWW-Authenticate: Bearer`), `429` (with `Retry-After`) and `502` (identity
@@ -1477,7 +1413,7 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
   document when it was deleted (the event carries their ids; the stream message does not).
   `classifier.trained` (a new model: `number`, `examples`) goes to the active admins' streams
   that do not follow one document; webhooks cannot choose it. One API instance
-  is assumed: several would share the `api.sse` subscription. While the API is down, its
+  is assumed. While the API is down, its
   subscription holds back the purge of the outbox.
 - On SIGTERM the event streams end at once, open requests get ten seconds, then the database
   engine and the S3 client are closed.
@@ -1504,11 +1440,9 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
   (sender, subject, recipients, attachments; the rows stay, so no mail is fetched twice). The
   same loop runs the removal of a deleted document's files.
 - Pipeline steps go before index jobs: the search index lags behind a bulk ingest and catches
-  up when no step is due (the document lists read the database, not the index).
+  up when no step is due.
 - Rule applications (`rules.apply`) and changes of many documents (`documents.bulk`) run 25
-  documents per job, then queue the next job, so pipeline nodes do not wait behind them. They
-  go before index jobs as well: someone follows their progress, and the index jobs their
-  changes cause wait until they are done instead of holding them up after every 25 documents.
+  documents per job, then queue the next job. They go before index jobs as well.
 - After a tag moved, `tags.normalise` leaves what carries it and a tag now above it the one
   below (after rule applications; see Tags); a row changed meanwhile fails the version check,
   and the job runs again (five tries, waiting from a minute, doubling).
@@ -1524,7 +1458,7 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
 - Failed event deliveries are repeated with doubling delay from one second up to an hour, at
   most `LEKTO_EVENTS_MAX_ATTEMPTS` times. Several dispatchers under the same subscriber name
   may deliver an event twice (at least once is allowed).
-- Every loop runs its units of work one after another, never nested, as SQLite requires.
+- Every loop runs its units of work one after another, never nested.
 - A job keeps when its latest claim took it, when it was done or given up, and what a done job
   reports (`jobs.started_at`, `finished_at`, `result`; revision 0041). `/jobs` shows them on the
   page "System" to every user (`JobsService`): counts by kind and state (`GET /jobs/summary`,
@@ -1533,15 +1467,14 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
   (`GET /jobs/durations`: median and 90th percentile by nearest rank, from the latest 2000 done
   jobs of each kind, counted at most once a minute per API process), and an admin queues a
   failed one again (`POST /jobs/{id}/retry`; a failed processing step goes through
-  `POST /documents/{id}/retry`, so that its document's processing goes on).
+  `POST /documents/{id}/retry`, which continues its document's processing).
 
 ## Webhooks
 
 What a receiver needs (the events, bodies, headers, signature, attempts, tasks and model calls):
 [docs/connect/webhooks.md](../docs/connect/webhooks.md) and
 [docs/connect/tasks.md](../docs/connect/tasks.md). The requests Lekto sends stand in the OpenAPI
-document under `webhooks` (`adapters/inbound/rest/outgoing.py`, `schemas/outgoing.py`), so a
-consumer can be built against the contract.
+document under `webhooks` (`adapters/inbound/rest/outgoing.py`, `schemas/outgoing.py`).
 
 - `core/domain/webhooks.py`: a webhook, its events, its body (`thin`, `full`, `template`), the
   signature (Standard Webhooks) and the checks of its headers. Secrets and header values are kept
@@ -1562,7 +1495,7 @@ consumer can be built against the contract.
   `extract-ext-1`, apart from the prompts `propose-6` and `extract-6`), with links to the
   document's files (`GET /external/tasks/{id}/files/{name}`) signed with `LEKTO_SECRET_KEY` and
   bound to the task, its document, its run and the file. `signal_llm` waits for the page images
-  (`pages`), so the links work when the task goes. The context (without the task and its links)
+  (`pages`). The context (without the task and its links)
   and the answer lie beside the document as the model's exchanges do.
 
 ## Mail
@@ -1644,7 +1577,7 @@ iPhone and iPad (iOS 16.4 and later), browsers elsewhere. Configured with
   switched off (`webhook_disabled`, to its owner), and for admins a mailbox starts failing to
   fetch (`mailbox_failed`, once until it works again) or a job is given up (`job_failed`). The
   documents noted meanwhile are named in the next notification if they still wait.
-  `/push/preferences` switches each kind off and the titles (they may show on a locked screen);
+  `/push/preferences` switches each kind off and the titles;
   all are on until then.
 - **What a message says**: data only, its kind and parameters, the address to open and the
   number for the app's icon; the service worker words it in the device's language. `POST
@@ -1662,13 +1595,13 @@ document; `LEKTO_MCP_ENABLED=false` removes it.
   as REST, so rights and rules are the same. `registry.py` names each tool's class (`read` or
   `write`) and offers a token the tools its rights open; a call of another is refused.
 - A tool's name is a domain and a verb (`documents_search`), at most `MAX_NAME` characters.
-- The definitions of all tools are loaded into every conversation, so they keep to a budget
-  (`BUDGET` in the guards, about 5,000 tokens): descriptions short, without output schemas; what
+- The definitions of all tools keep to a budget (`BUDGET` in the guards, about 5,000
+  tokens): descriptions short, without output schemas; what
   all tools share stands once in the server's instructions (`server.py`).
 - Answers are compact (`output.py`): JSON without indentation, no key whose value is null or
   empty. Master data goes by name (`names.py`: regardless of case, an unknown name suggests up to
   three similar ones, nothing is created), documents by their short id, the last 8 characters
-  of their id (the random bits; the first are the time of a UUIDv7). A change through a tool
+  of their id. A change through a tool
   carries the token like one over REST (`ViaToken`).
 
 ## Configuration

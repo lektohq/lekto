@@ -104,7 +104,7 @@ describe('the holders against the decisions', () => {
 		expect(testPage.state.holders).toEqual({ measure: 'iban', outcome: 'learned_rejected' });
 		const dialog = await screen.findByRole('dialog');
 		expect(dialog.textContent).toContain(m.holders_cases_learned_rejected());
-		// An expectation in the fake would fail inside fetch, where nothing reports it (WT2-K03).
+		// The request is checked here, not in the fake (WT2-K03).
 		await waitFor(() => expect(asked).toEqual([{ measure: 'iban', outcome: 'learned_rejected' }]));
 		const value = await within(dialog).findByRole('button', {
 			name: m.holders_cases_view({ value: 'DE89 3704 0044 0532 0130 00' })

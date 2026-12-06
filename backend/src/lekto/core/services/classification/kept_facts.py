@@ -1,11 +1,11 @@
 """Keeping a document's facts (`domain.document_facts`) from both readers: the patterns and
 codes of `signal_facts`, and the facts with their role the language model read in `signal_llm`
-(`facts-3`, with the holders of the IBANs). The two signals run side by side,
-so whichever stores its result merges both: the facts signal the model's latest facts and
-holders from the log, the model's signal the codes and the rule's holders (`domain.holders`)
-already kept.
-One lock per document keeps two stores from overwriting each other's half; a person's decisions
-stay either way (`DocumentFactRepository.replace_found`)."""
+(`facts-3`, with the holders of the IBANs). Whichever of the two signals stores its result
+merges both: the facts signal the model's latest facts and holders from the log, the model's
+signal the codes and the rule's holders (`domain.holders`) already kept. Storing holds one lock
+per document (`facts_lock`); a person's decisions stay (`DocumentFactRepository.replace_found`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-classification.md`."""
 
 import asyncio
 from collections.abc import Collection, Iterable, Mapping
@@ -76,8 +76,6 @@ class TextFacts:
                 normalise(text),
             )
 
-        # Every kind's patterns over a long text take a while, and finding where each of
-        # a thousand numbers stands seconds: not in the loop.
         return await asyncio.to_thread(reading)
 
     def found(self, in_codes: Iterable[Key] = ()) -> tuple[DocumentFact, ...]:
@@ -159,10 +157,9 @@ async def keep_facts(
     told: Iterable[ReadHolder] | None = None,
 ) -> JsonObject | None:
     """Keep the document's facts in `uow` (`merged_facts`): `in_codes` the identifiers of its
-    codes, `holders` whose its numbers are by the rule (None: those kept already, the model's
-    signal reads neither codes nor pages), `told` the holders the model told. The users'
-    numbers and the person's kinds in the text are a person's. Returns the report of the
-    model's facts."""
+    codes, `holders` whose its numbers are by the rule (None: those kept already), `told` the
+    holders the model told. The users' numbers and the person's kinds in the text are a
+    person's. Returns the report of the model's facts."""
     await uow.lock(facts_lock(document))
     return await refresh_facts(
         uow, document, text, read, in_codes=in_codes, holders=holders, told=told
@@ -188,7 +185,6 @@ async def refresh_facts(
             holders = {fact.key: fact.holder for fact in kept if fact.holder is not None}
     personal = {key for key in text.in_text if TYPES[key[0]].for_persons}
     personal |= await person_identifiers(uow)
-    # A search of the text for each fact the model read: not in the loop.
     facts, report = await asyncio.to_thread(
         merged_facts, text, in_codes, read, personal, holders, told
     )

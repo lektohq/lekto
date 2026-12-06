@@ -2,11 +2,12 @@
 
 Only the tag set is stored (at a document, a contact or a type); its ancestors are derived from
 here. A document is found by a tag and by each of its ancestors, so filters and rule conditions
-on a tag match its descendants too. Trees are small (a household's tags), so everything is
-computed in memory from all tags.
+on a tag match its descendants too. Everything is computed in memory from all tags.
 
 Stored data is trusted to be a forest (`check_parent` keeps it one); should a cycle get in
 anyway, walking up stops where it would repeat itself.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-master-data.md`.
 """
 
 from collections.abc import Iterable, Iterator
@@ -171,15 +172,14 @@ class TagTree:
 
     def normalise(self, ids: Iterable[TagId]) -> frozenset[TagId]:
         """`ids` without the ancestors of others among them: a child and its parent set
-        together leave the child (it says more, and the parent is derived from it)."""
+        together leave the child."""
         given = frozenset(ids)
         above = {tag.id for id in given for tag in self.ancestors(id)}
         return given - above
 
     def _walk(self, parent: TagId | None) -> Iterator[TagId]:
         """The tags below `parent` (None: all), depth first, each once. Walking all, tags no
-        top-level tag leads to (a cycle in stored data) come last, as if at the top, so that
-        they stay visible and can be fixed."""
+        top-level tag leads to (a cycle in stored data) come last, as if at the top."""
         seen: set[TagId] = set() if parent is None else {parent}
         stacks = [list(reversed(self.children.get(parent, ())))]
         if parent is None:

@@ -1,7 +1,10 @@
-"""Searches run in a worker thread with the GIL released (`concurrent=True`), so a slow pattern
+"""Searches run in a worker thread with the GIL released (`concurrent=True`): a slow pattern
 blocks neither the event loop nor other threads until its time limit stops it. A pattern that
 would spell out more than `MAX_SPELLED_OUT` characters when it compiles is refused before it is
-compiled (`size`): no time limit stops the compiling."""
+compiled (`size`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-services.md`.
+"""
 
 import asyncio
 from functools import lru_cache

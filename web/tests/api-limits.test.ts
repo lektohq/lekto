@@ -1,6 +1,8 @@
 /**
  * The limits of the forms are the API's: each constant against `openapi.json`, which a backend
  * test keeps current, so a changed limit in the backend fails here until the web UI follows.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
  */
 import { describe, expect, it } from 'vitest';
 import openapi from '../openapi.json';
@@ -36,7 +38,7 @@ const schemas = (openapi as unknown as { components: { schemas: Record<string, N
 	.schemas;
 
 /** A node with its reference resolved, of a union the branch that has `key` (a list's
- * `maxItems` beside a text: WT2-08), else the first that is not null. */
+ * `maxItems` beside a text), else the first that is not null. */
 function resolve(node: Node, key?: string): Node {
 	if (node.$ref !== undefined) return resolve(schemas[node.$ref.split('/').pop()!], key);
 	if (node.anyOf !== undefined) {
@@ -49,8 +51,7 @@ function resolve(node: Node, key?: string): Node {
 	return node;
 }
 
-/** `Schema.property.property[]`: `[]` steps into the items. A path that is gone throws, so a
- * rename shows here. */
+/** `Schema.property.property[]`: `[]` steps into the items. A path that is gone throws. */
 function at(path: string, key?: string): Node {
 	const [name, ...steps] = path.split('.');
 	let node = schemas[name];

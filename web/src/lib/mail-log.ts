@@ -75,7 +75,7 @@ const NOTED = new Set<MailItem['outcome']>(['too_large', 'failed', 'taken', 'not
 
 /** A line under the badge that wants attention: the rule that takes a waiting mail at the next
  * fetch, a mail gone from its folder, why it was left out or failed, the attachments a taken
- * one left beyond the limit (SB-K10). */
+ * one left beyond the limit. */
 export function noteOf(item: MailItem): string {
 	if (item.next_rule) return m.mailbox_next_rule({ name: item.next_rule.name });
 	if (item.outcome === 'no_rule' && item.gone_at) return m.mailbox_gone();

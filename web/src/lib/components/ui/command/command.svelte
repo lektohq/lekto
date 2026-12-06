@@ -1,6 +1,6 @@
 <script lang="ts" module>
-	/** The id of a command's list, which its search field controls (WCAG 4.1.2). bits-ui links
-	 * the two only through a viewport nobody uses. */
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-ui.md`.
+	/** The id of a command's list, which its search field controls (WCAG 4.1.2). */
 	export const COMMAND_LIST = Symbol('command list');
 </script>
 
@@ -11,9 +11,7 @@
 
 	export type CommandRootApi = CommandPrimitive.Root;
 
-	// No scroll to the first item as the list mounts: in a popover the list is not placed yet
-	// and stands at the top of the page, so the page jumped there (a phone).
-	// The first item is at the top of the list anyway; arrows and typing still scroll.
+	// No scroll to the first item as the list mounts; arrows and typing still scroll.
 
 	let {
 		api = $bindable(null),

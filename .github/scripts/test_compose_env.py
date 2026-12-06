@@ -1,11 +1,11 @@
 """The two base examples set Lekto up alike: `python3 -m unittest discover -s .github/scripts`.
 
 `docker/compose.yml` (SQLite, one container) and `docker/compose.postgres.yml` (PostgreSQL, API
-and worker) each spell out the settings of `lekto`; a setting the examples show belongs in both
-(review 0.12.2, O-14). Compared is what Compose makes of them (`docker compose config`): the
-same variables with the same values, but for the role and the database. Behind a proxy example,
-every Lekto service (API and worker) knows where browsers and webhook consumers reach it
-(`LEKTO_PUBLIC_URL`, review 0.19, OP-17). Skipped without docker.
+and worker) each spell out the settings of `lekto`; a setting the examples show belongs in both.
+Compared is what Compose makes of them (`docker compose config`): the same variables with the
+same values, but for the role and the database. Behind a proxy example, every Lekto service (API
+and worker) knows where browsers and webhook consumers reach it (`LEKTO_PUBLIC_URL`). Skipped
+without docker.
 """
 
 import json

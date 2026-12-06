@@ -9,12 +9,12 @@ Who sees a contact's identifier follows where it comes from
 documents it was learned from (`contact_identifiers.learned_in`, a JSON list of space ids), and only
 their members see it. Rows learned before have none: until the next training only admins see them. A
 customer or personnel number that names a user is theirs, and it goes with them:
-`contact_identifiers.user_id` is `ON DELETE CASCADE` instead of `SET NULL` (a deleted user's number
-would otherwise be everyone's to see).
+`contact_identifiers.user_id` is `ON DELETE CASCADE` instead of `SET NULL`.
 
-Postgres changes the key and adds the column in place; SQLite builds `contact_identifiers` anew
-for the key (no table refers to it), keeping its rows. The downgrade goes back to `SET NULL`
-and drops the column.
+Postgres changes the key and adds the column in place; SQLite builds `contact_identifiers` anew with
+the key, keeping its rows. The downgrade goes back to `SET NULL` and drops the column.
+
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence

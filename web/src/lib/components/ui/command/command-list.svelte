@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-ui.md`.
 	import { Command as CommandPrimitive } from 'bits-ui';
 	import { getContext } from 'svelte';
 	import { cn } from '#lib/utils.ts';
@@ -10,8 +11,7 @@
 		'aria-label': label,
 		...restProps
 	}: Omit<CommandPrimitive.ListProps, 'aria-label'> & {
-		/** What the list offers, as its picker is titled: bits-ui calls it "Suggestions..."
-		 * otherwise, whatever the language. */
+		/** What the list offers, as its picker is titled. */
 		'aria-label': string;
 	} = $props();
 

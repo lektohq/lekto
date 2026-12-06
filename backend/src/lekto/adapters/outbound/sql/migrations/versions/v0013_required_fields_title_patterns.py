@@ -32,7 +32,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Not batch operations: on SQLite, they would copy the tables, which others refer to.
+    # Dropped in place, not as batch operations.
     op.drop_column("document_types", "title_pattern")
     op.drop_column("field_document_types", "required")
     op.drop_column("field_definitions", "required")

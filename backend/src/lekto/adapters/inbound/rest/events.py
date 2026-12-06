@@ -3,19 +3,18 @@ classifier, and for a searcher that the meaning of their query is ready
 (`search.meaning_ready`, from the search of this process, not the event bus: `deliver`).
 
 `EventHub` subscribes to the event bus (subscriber `api.sse`, dispatched by the API process
-with `waiting.dispatch_events`)
-and hands each document event to the open streams of the users who may read the document at
-that moment, and `classifier.trained` to every stream that does not follow one document (every
-user sees the classifier on the page "System"; a token with `system:read`);
-`mailbox.fetched` to those streams of the active admins (only they see mailboxes; a token with
-`admin:mailboxes`). Events are pushed only to connected clients; there is no replay, so a client
-that reconnects fetches the current state. One API instance is assumed: several instances would
-share the subscription and each would see only part of the events (a broker is the way out).
+with `waiting.dispatch_events`) and hands each document event to the open streams of the users
+who may read the document at that moment, and `classifier.trained` to every stream that does not
+follow one document (a token's only with `system:read`); `mailbox.fetched` to those streams of
+the active admins (a token's only with `admin:mailboxes`). Events are pushed only to connected
+clients; there is no replay: a client that reconnects fetches the current state. One API
+instance is assumed.
 
-Admins may read every document, so they get the events of every document.
-`document.deleted` goes to the users who had the document within their reach when it was deleted
-(the event carries their ids; a deleted document cannot be checked afterwards) and to the active
-admins. The ids are not sent on.
+Admins get the events of every document. `document.deleted` goes to the users who had the
+document within their reach when it was deleted (the event carries their ids) and to the
+active admins. The ids are not sent on.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-rest.md`.
 """
 
 import asyncio
@@ -48,8 +47,8 @@ log = logging.getLogger(__name__)
 SUBSCRIBER = "api.sse"
 QUEUE_SIZE = 100
 MAX_STREAMS = 10
-"""Open streams of one user, over all their sessions and tokens: the web UI holds one per visible
-tab (`.knowledge/closed/m13-hardening.md`)."""
+"""Open streams of one user, over all their sessions and tokens
+(`.knowledge/closed/m13-hardening.md`)."""
 
 _CLOSED = object()
 
@@ -198,7 +197,7 @@ class EventHub:
     def place(self, user: UserId) -> Place | None:
         """One more of `user`'s places, None while they hold `MAX_STREAMS`. Counted and taken in
         one step, with no await between, on the event loop: simultaneous requests cannot take
-        more than the bound between counting and listening (BA-02)."""
+        more than the bound between counting and listening."""
         if self._places[user] >= MAX_STREAMS:
             return None
         return self._take(user)

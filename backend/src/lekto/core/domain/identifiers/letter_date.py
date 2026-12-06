@@ -1,6 +1,9 @@
 """A reference to another's letter by its date ("Ihr Schreiben vom 18.06.2026", "your letter
 of 18 June 2026"): this document refers to the addressee's letter of that day. Its value is the
-day in ISO 8601; a two-digit year is not read (no day it came in to decide its century)."""
+day in ISO 8601; a two-digit year is not read.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-identifiers.md`.
+"""
 
 import re
 from collections.abc import Iterator

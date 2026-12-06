@@ -1,9 +1,10 @@
 """AES-SIV for opaque references to values in addresses (RFC 5297).
 
-The key is derived from the configured secret key with HKDF-SHA-256 for this purpose alone, so
-the key that encrypts TOTP secrets serves nothing else. A reference: one version byte (1), then
-the synthetic IV and the encrypted value, in base64url; the context is authenticated as
-associated data.
+The key is derived from the configured secret key with HKDF-SHA-256, for this purpose alone. A
+reference: one version byte (1), then the synthetic IV and the encrypted value, in base64url;
+the context is authenticated as associated data.
+
+Why it is built so: `.knowledge/architecture/no-plain-data-in-urls.md`.
 """
 
 import binascii

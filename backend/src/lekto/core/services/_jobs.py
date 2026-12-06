@@ -4,6 +4,8 @@ A service keeps what its jobs do; `JobRunner` does the rest the same way for all
 is given back at once when the worker stops (the interrupted claim does not count as an
 attempt); a job whose claim was lost (its lease ran out and another worker took it) is logged
 and changes nothing; an attempt that failed runs again when a `RetryPolicy` says.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-pipeline.md`.
 """
 
 import asyncio
@@ -34,11 +36,11 @@ STOPPED = "interrupted: the worker stopped"
 """The error a job given back when the worker stops carries."""
 CONFLICT_ATTEMPTS = 5
 """Attempts of a long operation's job (bulk, a rule's application) a concurrent change may end
-while the job is still held, each run again at once; then the operation stops (SC-K10)."""
+while the job is still held, each run again at once; then the operation stops."""
 STORE_ATTEMPTS = 10
 STORE_BACKOFF = 0.02
 """Storing a result again while a row changed meanwhile: at most `STORE_ATTEMPTS` times, waiting
-up to `STORE_BACKOFF` seconds times the attempt, at random (workers finishing side by side)."""
+up to `STORE_BACKOFF` seconds times the attempt, at random."""
 
 type Step = Callable[[UnitOfWork], Awaitable[None]]
 """More to do in the commit that ends a job."""
@@ -144,7 +146,7 @@ class JobRunner:
             lost(job)
 
     async def invalid(self, job: Job, error: Exception) -> None:
-        """Fail a job whose payload cannot be read: it would fail every time."""
+        """Fail a job whose payload cannot be read, without running it again."""
         log.error(
             "invalid job", extra={"job_id": str(job.id), "kind": job.kind, "error": str(error)}
         )
@@ -190,7 +192,7 @@ class JobRunner:
         self, job: Job, error: Exception, policy: RetryPolicy, message: str, **extra: str
     ) -> None:
         """An attempt of `job` raised `error`: logged (`message`, with `extra`), and the job runs
-        again as `policy` says, or is given up after its attempts (SA-16)."""
+        again as `policy` says, or is given up after its attempts."""
         log.warning(
             message,
             extra={"job_id": str(job.id), "kind": job.kind, "attempt": job.tries, **extra},
@@ -207,7 +209,7 @@ class JobRunner:
         """Whether `error` ended the attempt because the job's claim was lost: a
         ConcurrencyError while another worker owns the job now (logged). Any other
         ConcurrencyError (a deadlock, a row changed meanwhile) failed this attempt like any
-        error, and the caller runs the job again as it does after one (SA-08, SC-K10)."""
+        error, and the caller runs the job again as it does after one."""
         if isinstance(error, ConcurrencyError) and not await self.still_claimed(job):
             lost(job)
             return True
@@ -261,7 +263,7 @@ async def _backoff(attempt: int) -> None:
 
 async def _tell_admins(uow: UnitOfWork, job: Job, now: datetime) -> None:
     """A job was given up: the admins hear of it (the jobs of the system page), within the
-    quiet once for any number. Not of a notification's own job: that would ask for another."""
+    quiet once for any number. Not of a notification's own job."""
     if job.kind != PUSH_JOB:
         await queue_push(
             uow, now, await active_admins(uow), PushKind.JOB_FAILED, {"kind": job.kind}

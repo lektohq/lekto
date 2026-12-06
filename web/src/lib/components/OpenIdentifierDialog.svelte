@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-master-data.md`.
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
@@ -117,7 +118,7 @@
 			: m.open_suggested_contact({ contact, count: formatNumber(item.documents) });
 	});
 
-	// On a phone the bar on top keeps room for the title: the verb alone, the text names whose.
+	// On a phone the bar on top shows the verb alone; the text names whose.
 	const submitLabel = $derived.by(() => {
 		if (item?.source !== 'suggested' || phone.current) return m.open_confirm();
 		return item.person

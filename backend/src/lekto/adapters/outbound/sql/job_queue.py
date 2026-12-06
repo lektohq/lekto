@@ -15,6 +15,8 @@ in ON CONFLICT is literal SQL (see `_ACTIVE`).
 The overview counts by kind and state in one `GROUP BY`; the state of a queued job (due or
 planned) is a `CASE` on `run_at`. The list orders by the state, then by the time that matters
 for it (`_ORDER`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-sql.md`.
 """
 
 from collections.abc import Collection, Mapping
@@ -49,9 +51,7 @@ from lekto.core.ports.wakeup import Channel
 
 _jobs = t.jobs
 
-# The predicate of the partial dedup index, as literal SQL: Postgres matches the index of
-# ON CONFLICT against it, which fails for bind parameters once a prepared statement is
-# planned generically (from its sixth run on).
+# The predicate of the partial dedup index, as literal SQL.
 _ACTIVE = text("status IN (" + ", ".join(f"'{status}'" for status in t.ACTIVE_JOB_STATUSES) + ")")
 
 
@@ -114,8 +114,7 @@ class SqlJobQueue(JobQueue):
     ) -> Job | None:
         """The due job first in line (by `run_at`), queued or with its lease run out. Looked for
         kind by kind and status by status, each in the order of its index (`kind`, `status`,
-        `run_at`): with thousands of jobs of one kind waiting, a claim of another kind reads
-        none of them, and one of that kind reads one (SQ-07)."""
+        `run_at`): a claim reads no waiting job of another kind, and one of its own."""
         firsts = [
             select(_jobs.c.id, _jobs.c.run_at)
             .where(*where, due)
@@ -236,8 +235,7 @@ class SqlJobQueue(JobQueue):
         return _job(row)
 
     async def overview(self, *, now: datetime) -> JobOverview:
-        # A subquery: Postgres would see two different expressions in the select list and in
-        # GROUP BY, each with its own parameter for `now`.
+        # The state in a subquery, grouped outside it.
         states = select(_jobs.c.kind, _state(require_utc(now, "now")).label("state")).subquery()
         counts = await self._tx.read(
             select(states.c.kind, states.c.state, func.count().label("jobs"))
@@ -366,9 +364,7 @@ def _by_kind(kinds: Collection[str] | None) -> list[tuple[ColumnElement[bool], .
     """The conditions of one look-up each: kind by kind, or (None) one over every kind."""
     if kinds is None:
         return [()]
-    # Each kind written into the statement, not bound: a prepared statement's generic plan does
-    # not know how many jobs a kind has, and Postgres then took the index of status and due time
-    # for a kind with none, reading every waiting job of another.
+    # Each kind written into the statement, not bound.
     return [(_jobs.c.kind == literal(kind, literal_execute=True),) for kind in dict.fromkeys(kinds)]
 
 

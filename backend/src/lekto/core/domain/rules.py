@@ -19,14 +19,16 @@ A rule has a scope, triggers, a tree of conditions and actions:
   the document and sees what its own steps before set; the rules are combined at the end.
 
 The definition (name, priority, triggers, conditions, actions) is versioned: every change makes
-a new version; old versions stay readable so the processing log can refer to them. Enabling and
-disabling are state, not content, and make no version.
+a new version; old versions stay readable, the processing log refers to them. Enabling and
+disabling make no version.
 
 Definitions are stored as JSON (`rules_json`). Values in conditions and actions keep their
 JSON form (field values as `field_to_json` writes them) and are read with the field
 definitions where needed (`check_fields`). A stored definition is read as a valid one: it checks
-itself as it is built. Whoever tightens a limit here brings a revision that turns the stored
-rows into what the limit allows; else the rules could not be read.
+itself as it is built. A limit tightened here comes with a revision that turns the stored rows
+into what the limit allows.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 """
 
 import math
@@ -315,7 +317,7 @@ class Condition:
         for item in items:
             self._check_value(item)
         if self.field in _ID_FIELDS:
-            # One spelling of every id, so conditions compare ids as text.
+            # Every id in one spelling.
             ids = [str(require_uuid(item, self.field.value)) for item in items]
             object.__setattr__(self, "value", ids if self.op is Operator.IN else ids[0])
         if self.field is ConditionField.FACT and self.op in (Operator.IS, Operator.IN):
@@ -444,8 +446,7 @@ class SetTopic:
 @dataclass(frozen=True)
 class SetTitle:
     """The title from a template (Liquid, `domain.templates`): `{{ contact }} {{ document_date
-    | date: '%Y-%m' }}`. Its syntax and values are checked where the rule is saved (the
-    template renderer is a port)."""
+    | date: '%Y-%m' }}`. Its syntax and values are checked where the rule is saved."""
 
     template: str
     type: Literal["set_title"] = "set_title"
@@ -479,7 +480,7 @@ class SetField:
     values are fixed, in the JSON form of the field's type (`field_to_json`): an amount or a
     period as an object, yes or no as a boolean, a number as a JSON number. A fixed value that is
     text in its JSON form (`"12.50"`, `"2026-03-12"`, a choice, a link) is a template that writes
-    itself and reads as it is: rules saved before templates for every type stay as they were."""
+    itself and reads as it is."""
 
     field_id: FieldId
     value: JsonValue
@@ -748,8 +749,8 @@ def _ids(condition: Condition) -> list[UUID]:
 
 
 def _single_key(action: Action) -> str | None:
-    """The field an action sets alone; two such actions in one rule contradict each other (a
-    webhook twice would send twice)."""
+    """What an action sets alone (a field, a webhook it sends to, a step's name); a rule holds
+    each at most once. None for an action that may repeat."""
     match action:
         case SetField(field_id=field):
             return field_key(field)
@@ -824,8 +825,8 @@ def check_fields(
                 if not is_template(field, action.value):
                     (field_from_input if saved else field_from_json)(field, action.value)
                 elif (
-                    # Text without markup writes itself: it must be readable now. A template's
-                    # syntax and values are checked where the rule is saved (a port renders it).
+                    # Text without markup writes itself and must be readable now; a template is
+                    # checked where the rule is saved.
                     not TEMPLATE_MARKUP.search(str(action.value))
                     and read_written(field, str(action.value), writing) is None
                 ):
@@ -886,7 +887,7 @@ def _field(definitions: Mapping[FieldId, FieldDefinition], id: FieldId) -> Field
 @dataclass(frozen=True, kw_only=True)
 class RuleVersion:
     """A saved state of a rule. `space_id`: the space the rule belonged to with it (None:
-    global), so its history shows who moved it from where to where."""
+    global)."""
 
     rule_id: RuleId
     number: int
@@ -1013,7 +1014,7 @@ class Rule:
         self.updated_at = require_utc(now, "updated_at")
 
     def delete(self, now: datetime) -> None:
-        """A deleted rule is no document type's rule any more: the type may get another."""
+        """A deleted rule is no document type's rule any more."""
         self._check_not_deleted()
         self.enabled = False
         self.managed_by = None
@@ -1042,7 +1043,7 @@ class RuleApplication(Progress):
     """A person applies one version of a rule to documents they selected (in the background).
 
     `accept_conflicts`: documents where the rule's value replaces a different value the
-    document has (a deliberate decision, no review). `applied`: documents the rule changed;
+    document has, without a review. `applied`: documents the rule changed;
     the rest as `Progress` counts them. `via`: the API token the person started it through,
     kept in the log entry of each document."""
 

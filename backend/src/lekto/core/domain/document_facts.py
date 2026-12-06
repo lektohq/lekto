@@ -16,6 +16,8 @@ A bank statement names the payees' IBANs beside its own.
 A document keeps one fact per kind and value. The facts the sources find (patterns in the text,
 codes on the pages, the language model) are replaced when either signal stores them again; a
 person's decision (`FactState`) outlasts it.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-facts.md`.
 """
 
 import re
@@ -115,14 +117,11 @@ HOLDER_KINDS = frozenset(
         IdentifierKind.CUSTOMER_NUMBER,
     }
 )
-"""The kinds of facts that have a holder: a contact's as often as another's (an IBAN: whose
-account, a person's too; an e-mail domain: a parent company's, a payment service's,
-a portal's; a customer number in a booking of a bank statement: the payee's). VAT IDs and
-creditor IDs have none: they are no contact's identifiers, nothing needs it."""
+"""The kinds of facts that have a holder. VAT IDs and creditor IDs have none."""
 
 BOOKED_HOLDER_KINDS = frozenset({IdentifierKind.CUSTOMER_NUMBER})
 """The kinds with a holder only where they stand in bookings (`holders.booking_holder`):
-without one they are the document's contact's, as before they had holders."""
+without one they are the document's contact's."""
 
 MODEL_HOLDER_KINDS = frozenset({IdentifierKind.IBAN})
 """The kinds whose holder the language model is asked for (`facts-3`); the others' the rule
@@ -238,8 +237,8 @@ def standing(
 ) -> dict[Key, tuple[int, int] | None]:
     """Where each identifier in `text` (`in_text`) stands first: where its reader took it
     (`places`: in the normalised text, `places_in`), else where its value stands first; None
-    if it stands nowhere as its kind writes it. A search of the whole text for each: one long
-    text with many takes seconds (`kept_facts.TextFacts` keeps it)."""
+    if it stands nowhere as its kind writes it. A search of the whole text for each
+    (`kept_facts.TextFacts` keeps the result)."""
     normalised = normalise(text) if places else ""
     return {
         key: _first(text, normalised, *key, None if places is None else places.get(key))
@@ -401,8 +400,8 @@ def quote_reason(
 ) -> Reason | None:
     """Why the passage a reader quotes for a value of `kind` does not show it in the text
     (`normalised`: the document's, normalised once by the caller): none given, not in the text,
-    or without the value as its kind writes it (`QUOTE_*`); None if it shows it. What the
-    facts and the holders the language model read are checked by alike (DA-08)."""
+    or without the value as its kind writes it (`QUOTE_*`); None if it shows it. The facts and
+    the holders the language model read are checked by it alike."""
     quote = (evidence or "").strip()
     if not quote:
         return because(ReasonCode.QUOTE_MISSING)
@@ -429,7 +428,7 @@ def with_read(found: Iterable[DocumentFact], read: Iterable[DocumentFact]) -> li
     return sorted(facts.values(), key=reading_order)
 
 
-# --- a person's decisions (PR 6) --------------------------------------------------------------
+# --- a person's decisions ---------------------------------------------------------------------
 
 
 def person_fact(
@@ -437,7 +436,7 @@ def person_fact(
 ) -> DocumentFact:
     """The fact a person gives: of `kind`, the value `raw` as they wrote it (ValidationError,
     with the kind's reason, if it is none of the kind), in `role`; where it stands in `text`,
-    if it does, else written as they wrote it (a template gives `R-4711`, not `R4711`)."""
+    if it does, else written as they wrote it."""
     value = normalise_identifier(kind, raw)
     where = _first(text, "", kind, value, None)
     return DocumentFact(
@@ -469,8 +468,7 @@ def corrected(
 ) -> list[DocumentFact]:
     """A person corrects `fact`: another role, the fact in it; another value (`new`, as
     `person_fact` gives it, in its role or the fact's), the fact rejected and the new one
-    corrected, so a run that finds the old value again does not bring it back. Nothing for no
-    change."""
+    corrected. Nothing for no change."""
     if new is not None and new.key != fact.key:
         return [
             rejected(fact),
@@ -499,7 +497,7 @@ def withdrawn(fact: DocumentFact) -> DocumentFact | None:
     return replace(fact, origins=sources, state=FactState.FOUND)
 
 
-# --- finding documents by their facts (PR 7) --------------------------------------------------
+# --- finding documents by their facts ---------------------------------------------------------
 
 
 @dataclass(frozen=True)
@@ -567,7 +565,7 @@ def fact_tokens(facts: Iterable[DocumentFact]) -> frozenset[str]:
 
 
 FOUND_IN_TEXT = frozenset({FactOrigin.PATTERN, FactOrigin.CODE})
-"""Where the facts signal finds an identifier itself: its result holds those already."""
+"""Where the facts signal finds an identifier itself."""
 
 
 def read_identifiers(kept: Iterable[DocumentFact]) -> dict[Key, DocumentFact]:

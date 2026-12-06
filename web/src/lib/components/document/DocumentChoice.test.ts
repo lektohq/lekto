@@ -65,7 +65,7 @@ describe('DocumentChoice', () => {
 		expect(add).toHaveProperty('disabled', false);
 		await user.type(screen.getByRole('searchbox'), 'Grundsteuer');
 		await waitFor(() => expect(screen.queryByRole('radio', { name: /scan_0412/ })).toBeNull());
-		// It stood chosen and is not shown: before, the button closed the dialog without pages.
+		// It stood chosen and is not shown.
 		expect(add).toHaveProperty('disabled', true);
 		expect(onpick).not.toHaveBeenCalled();
 		await user.clear(screen.getByRole('searchbox'));

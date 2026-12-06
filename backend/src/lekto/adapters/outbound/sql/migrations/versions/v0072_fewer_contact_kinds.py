@@ -4,14 +4,12 @@ Revision ID: 0072
 Revises: 0071
 Create Date: 2026-11-08 16:00:00.000000
 
-A kind that only points to the contact is no identifier of it
-(`.knowledge/decisions/2026-11-08-fewer-contact-identifiers.md`); the language model and the
-classifier recognise the contact anyway. A contact keeps its customer, contract and personnel
-numbers and the e-mail domains a person entered (for its logo and as holder). Its identifiers of the
-other kinds go, entered, learned and rejected alike: IBAN, VAT ID, commercial register number, tax
-number, creditor ID, licence plate, meter number, mandate reference; so do learned e-mail domains
-(training learns none any more). They stay facts of the documents; a person's IBAN in a profile
-stays. VAT IDs and creditor IDs have no holder any more: the facts of these kinds lose theirs.
+A contact keeps its customer, contract and personnel numbers and the e-mail domains a person entered
+(`.knowledge/decisions/2026-11-08-fewer-contact-identifiers.md`), for its logo and as holder. Its
+identifiers of the other kinds go, entered, learned and rejected alike: IBAN, VAT ID, commercial
+register number, tax number, creditor ID, licence plate, meter number, mandate reference; so do
+learned e-mail domains. They stay facts of the documents; a person's IBAN in a profile stays. VAT
+IDs and creditor IDs have no holder any more: the facts of these kinds lose theirs.
 
 The downgrade changes nothing: the dropped identifiers are gone.
 """

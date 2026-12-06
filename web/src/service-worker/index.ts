@@ -1,7 +1,8 @@
 // The service worker of the installed app (web/DESIGN.md, "App"). It keeps the files of one
-// version of the app, so that the app starts without a connection, and nothing else: what the
-// API answers never lands on the device (`lib/app-cache.ts`). A new version waits until the
-// person reloads (`lib/app-update.ts`).
+// version of the app and nothing else: what the API answers never lands on the device
+// (`lib/app-cache.ts`). A new version waits until the person reloads (`lib/app-update.ts`).
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
 
 import { version } from '$app/env';
 import { assets } from '$app/manifest';
@@ -57,8 +58,8 @@ worker.addEventListener('activate', (event) => {
 				}
 			}
 			await forgetShares(null);
-			// The first version takes the open pages over at once, so that what they load from
-			// now on is kept; a later one comes only when the person reloads.
+			// The first version takes the open pages over at once; a later one comes only when the
+			// person reloads.
 			await worker.clients.claim();
 		})()
 	);
@@ -160,7 +161,7 @@ async function share(request: Request): Promise<Response> {
 		)
 	);
 	await forgetShares(id);
-	// The page says how many went beyond the limits: they are not left out in silence.
+	// The page says how many went beyond the limits.
 	return Response.redirect(shareAddress(base, id, given.length - files.length), 303);
 }
 
@@ -180,8 +181,8 @@ async function forgetShares(newest: string | null): Promise<void> {
 	}
 }
 
-/** A notification from Lekto (`services.push`): data, worded in the device's language. On
- * iPhone and iPad every push must show one; the app's icon gets the number of the inbox. */
+/** A notification from Lekto (`services.push`): data, worded in the device's language. Every push
+ * shows one; the app's icon gets the number of the inbox. */
 worker.addEventListener('push', (event) => {
 	event.waitUntil(show(event.data));
 });
@@ -226,10 +227,8 @@ async function open(url: string): Promise<void> {
 		return;
 	}
 	await app.focus();
-	// The app goes there itself, through its router (`lib/app-open.ts`): loading the address
-	// would start it anew, end its uploads and ask about unsaved changes in the browser's
-	// words. A window that does not answer is loaded; one this worker does not control
-	// cannot be, and gets a window of its own.
+	// The app goes there itself, through its router (`lib/app-open.ts`). A window that does not
+	// answer is loaded; one this worker does not control gets a window of its own.
 	if (await askToOpen(app, url)) return;
 	await app.navigate(url).catch(() => worker.clients.openWindow(url));
 }

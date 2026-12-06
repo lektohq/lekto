@@ -13,8 +13,6 @@ const sources = import.meta.glob<string>('/src/**/*.svelte', {
 
 describe('a button while its action runs (WZ-01)', () => {
 	it('is held and says so, but keeps the focus', async () => {
-		// A button disabled while it works loses the focus to the page: after a dialog that
-		// follows, the keyboard starts at the top again.
 		const onclick = vi.fn();
 		const props = $state({ children, onclick, busy: false });
 		render(Button, props);

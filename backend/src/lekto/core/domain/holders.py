@@ -24,6 +24,8 @@ rule does not know the contact, those who use the holder compare (`Holder`). A n
 is that of its places (`holders`): a recipient's at one place is theirs; places that differ
 between sender and another party leave it unclear. A person's own number (their profile) is
 theirs wherever it stands, and the name of a GiroCode that holds one is its holder's.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-facts.md`.
 """
 
 import re
@@ -97,7 +99,7 @@ _TARGET = re.compile(
 )
 # The label of the number just before it, left out of the name before it.
 _LABEL = re.compile(r"(?i)iban\s*[:=.]?\s*$")
-"""The label before a number `holder_at` places: it places IBANs alone (DA-07)."""
+"""The label before a number `holder_at` places: it places IBANs alone."""
 _WORD = re.compile(r"[a-z]{3,}")
 _ANOTHER_NUMBER = re.compile(r"\b[A-Z]{2}\d{2}[ A-Z0-9]{12,}")
 # A column: words apart by one or two spaces; columns apart by three spaces or a table's `|`.
@@ -136,7 +138,7 @@ class Parties:
         contact_names: Iterable[str] = (),
         contacts: Iterable[Party] = (),
     ) -> None:
-        # A login name or a lone first name names no one: names of two words or more.
+        # Names of two words or more.
         self._persons = [words for words in map(_words, person_names) if len(words) >= 2]
         self._contacts = [words for words in map(_words, contact_names) if words]
         self.person_numbers = frozenset(person_numbers)
@@ -210,8 +212,7 @@ def holders(
 def booking_holder(places: Sequence[Place]) -> Holder | None:
     """Whose a customer number is by where it stands: another party's where each of its places
     is a booking (a line with a date or an amount: "KdNr 4711 Lastschrift 01.02.2026 -24,99",
-    the payee's number on a bank statement), else none told (the document's contact's, as
-    before customer numbers had holders)."""
+    the payee's number on a bank statement), else none told (the document's contact's)."""
     if places and all(_BOOKING.search(place.line) for place in places):
         return Holder(HolderKind.THIRD_PARTY, HolderSource.RULE)
     return None
@@ -245,8 +246,7 @@ def held_by(holder: Holder | None, names: Iterable[str]) -> HolderKind | None:
 
 @lru_cache(maxsize=4096)
 def _contact_parties(names: tuple[str, ...]) -> Parties:
-    """A contact by its names, kept: `held_by` is asked about the same contact for each of
-    its facts (training, the open identifiers, the evaluation)."""
+    """A contact by its names, kept for `held_by`."""
     return Parties(contact_names=names)
 
 
@@ -294,9 +294,8 @@ def domain_owner(domain: str, contacts: Iterable[Party]) -> str | None:
     """The name of the contact an e-mail domain is: one a person gave it, else the one with the
     most letters of its names' words (three letters or more, without legal forms) in the
     domain's name before its top level (`stadtwerke-nordheim` of `stadtwerke-nordheim.de` for
-    "Stadtwerke Nordheim GmbH"), as long as they make up at least half of it (`spinnerei`
-    holds "Inn", yet is no domain of "Hotel Inn"); None where none or two of them do as
-    much."""
+    "Stadtwerke Nordheim GmbH"), as long as they make up at least half of it; None where none
+    or two of them do as much."""
     domain = domain.lower()
     contacts = list(contacts)
     for party in contacts:
@@ -342,8 +341,7 @@ def _at(place: Place, parties: Parties) -> tuple[HolderKind, str | None]:
             kind = HolderKind.THIRD_PARTY if booking or listed else HolderKind.SENDER
             return kind, name
     # A person's name anywhere in its block, in any column: the account holder's name and
-    # address beside the IBAN at the foot of a statement. (A contact's name there may be
-    # another booking's or the bank's: only beside it.)
+    # address beside the IBAN at the foot of a statement. A contact's name counts only beside it.
     for raw in (line, *place.above):
         if any(parties.person(part) for part in _COLUMNS.split(raw.strip())):
             return HolderKind.RECIPIENT, None
@@ -376,7 +374,7 @@ def _names_beside(place: Place) -> list[tuple[str, bool]]:
     head = head[:start].strip()
     head = _COLUMNS.split(head)[-1] if head else ""
     candidates = [(head, place.line)]
-    # Above a booking stand other bookings: their names are not this number's.
+    # The lines above count only where its line is no booking.
     if not _BOOKING.search(place.line):
         candidates += [(_segment(raw, start), raw) for raw in place.above]
     found = []
@@ -453,7 +451,7 @@ def _words(text: str) -> frozenset[str]:
 
 def _named(text: str, names: Iterable[frozenset[str]]) -> bool:
     """Whether every word of one of `names` stands in `text`, a letter off allowed in long
-    words (OCR)."""
+    words."""
     mine = _words(text)
     if not mine:
         return False

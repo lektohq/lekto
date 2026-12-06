@@ -3,8 +3,8 @@
 	import { cn } from '#lib/utils.ts';
 
 	// The dark box of a tooltip, as the info tips have it (web/DESIGN.md, "Help and tooltips"). It
-	// fades in after its delay but goes at once, so that it never stands beside the next one:
-	// hidden the moment it closes, before bits-ui takes it out a frame later.
+	// fades in after its delay but goes at once: hidden the moment it closes, before bits-ui takes
+	// it out a frame later (`.knowledge/decisions/2026-10-31-one-tip-at-a-time.md`).
 	let {
 		ref = $bindable(null),
 		class: className,

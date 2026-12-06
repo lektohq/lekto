@@ -82,7 +82,7 @@ describe('ProfileForm', () => {
 		expect(screen.getByRole('group', { name: m.profile_identifiers() })).toBeTruthy();
 		expect(screen.getByRole('group', { name: m.profile_numbers() })).toBeTruthy();
 		own.unmount();
-		// An admin at another person's profile: no name or address of their own (WC-K06, K07).
+		// An admin at another person's profile: no name or address of their own.
 		render(ProfileForm, { data, userId: 'john' });
 		const theirs = (await screen.findByLabelText(m.profile_display_name())) as HTMLInputElement;
 		expect(theirs.autocomplete).toBe('off');

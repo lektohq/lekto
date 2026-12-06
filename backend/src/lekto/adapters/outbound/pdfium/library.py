@@ -1,6 +1,7 @@
-"""The PDFium library is not thread-safe, not even for different documents: every use in this
-process goes through `LOCK`. What reads the pages of a PDF runs in a child (`child`); in the
-worker itself it only counts pages."""
+"""Every use of the PDFium library in this process goes through `LOCK`, for any document. What
+reads the pages of a PDF runs in a child (`child`); in the worker itself it only counts pages.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`."""
 
 import threading
 import unicodedata
@@ -55,9 +56,8 @@ def unreadable_share(text: str) -> float:
 
 def has_unreadable_text(path: Path) -> bool:
     """Whether a page of the PDF has text that cannot be read (`UNREADABLE_SHARE`): a font
-    without a character map (`/ToUnicode`), as some PDF printers write them, gives its codes,
-    which come out as control characters (blocking). False for a PDF, or a page of it, that
-    cannot be read: OCRmyPDF says why."""
+    without a character map (`/ToUnicode`) gives its codes, which come out as control
+    characters (blocking). False for a PDF, or a page of it, that cannot be read."""
     with LOCK:
         try:
             document = pypdfium2.PdfDocument(path)
@@ -76,7 +76,7 @@ def has_unreadable_text(path: Path) -> bool:
 
 def has_hidden_text(path: Path) -> bool:
     """Whether a page of the PDF has invisible text, the layer an OCR puts over a scan
-    (blocking). False for a PDF, or a page of it, that cannot be read: OCRmyPDF says why."""
+    (blocking). False for a PDF, or a page of it, that cannot be read."""
     with LOCK:
         try:
             document = pypdfium2.PdfDocument(path)

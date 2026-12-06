@@ -3,7 +3,9 @@
 The default parameters are the RFC 9106 low-memory profile (3 passes, 64 MiB, 4 lanes). A hash
 records its parameters: when they change here, older hashes still verify and `needs_rehash`
 reports them, so they are replaced at the next sign-in. Hashing runs in a worker thread; at most
-`max_concurrency` hashes run at once, which bounds the memory a burst of sign-ins can take.
+`max_concurrency` hashes run at once.
+
+Why it is built so: `.knowledge/architecture/authentication.md`.
 """
 
 import asyncio

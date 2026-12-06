@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import KeyRound from '@lucide/svelte/icons/key-round';
 	import { tick } from 'svelte';
@@ -60,8 +61,7 @@
 			if (signedIn) {
 				session.start(signedIn);
 				password = '';
-				// Another person than this tab knew before: the app starts afresh, so that nothing
-				// it holds in memory of the one before stays.
+				// Another person than this tab knew before: the app starts afresh.
 				if (session.another) window.location.replace(data.next);
 				else await goto(data.next, { replace: true });
 			} else if (response.status === 401 && error?.second_factor_required) {

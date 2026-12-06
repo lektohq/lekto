@@ -3,9 +3,9 @@
 sheets when it comes in, before OCR and the page images read it.
 
 It looks for sheets only in a document that came in as it is, in the run it came in with: not
-one taken over from another system (the migration splits before), not after a new version (the
-node runs again then, as every node after receiving, and is done at once), not pages split off
-another document, and not a mail. First it counts the pages of every file but a mail: one of
+one taken over from another system, not after a new version (the node runs again then, as
+every node after receiving, and is done at once), not pages split off another document, and not
+a mail. First it counts the pages of every file but a mail: one of
 more than `MAX_DOCUMENT_PAGES` fails, before OCR and the page images read it. A person cannot
 process it again (`Document.reprocess_from`), but a retry after it failed runs it again. It
 reads the codes of every page of the original (an image's frames put together as a PDF first),
@@ -17,6 +17,8 @@ gets the first part as version 2 (`VersionKind.SEPARATED`), and every other part
 document with the uploader, space, channel, receipt and mail of the stack (`VersionKind.SPLIT`),
 processed as any new one. A stack of nothing but sheets stays as it is, and the document waits
 in the inbox. If the stack is deleted before the result is stored, the parts' files go again.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-documents.md`.
 """
 
 import asyncio
@@ -67,8 +69,7 @@ SEPARATORS = "separators"
 """Key of the separator codes looked for, in the node's output."""
 CODES = "codes"
 """Key of the codes read on the pages, in the node's output: each with its `page`, `format` and
-whether it is a separator sheet's (`separator`), once per page and format; not their text, which
-may be anything (a payment's QR code)."""
+whether it is a separator sheet's (`separator`), once per page and format; not their text."""
 STACK_PAGES = "stack_pages"
 """Key of how many pages the stack had, in the detail of a part's version and in the output of
 its run."""
@@ -300,8 +301,7 @@ class Separation:
         )
 
     async def discard(self) -> None:
-        """Remove the parts' files that no document names: storing the result may have gone
-        through after all (cancelled while the database answered the commit)."""
+        """Remove the parts' files that no document names."""
         await remove_unnamed(self.uow, self.store, [part.file.sha256 for part in self.parts])
 
     async def _split_off(

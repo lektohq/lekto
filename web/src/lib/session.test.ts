@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/closed/audit-frontend-lib-b.md`.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '#lib/api/client.ts';
 import { CSRF_HEADER, setSessionHooks } from '#lib/api/fetch.ts';
@@ -62,7 +63,7 @@ describe('loading the session', () => {
 });
 
 describe('a proxy answering for a Lekto that is not there', () => {
-	// WH-01: Caddy, nginx and Traefik answer 502 while the API restarts. That is no sign-out.
+	// A 502 of the proxy while the API restarts is no sign-out.
 	const gateway = () => new Response('Bad Gateway', { status: 502 });
 
 	it('keeps user and token when the session cannot be read', async () => {
@@ -83,7 +84,7 @@ describe('a proxy answering for a Lekto that is not there', () => {
 		await session.load();
 		fetchMock.mockResolvedValueOnce(problem(401));
 
-		expect(await session.load()).toBeNull(); // no account: nothing to show (WF-K05)
+		expect(await session.load()).toBeNull(); // no account: nothing to show
 
 		expect(session.user).toBeNull();
 		expect(session.csrfToken).toBeNull();

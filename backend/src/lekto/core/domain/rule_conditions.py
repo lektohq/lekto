@@ -6,8 +6,9 @@ below it too (the document has the tag set and its ancestors; its contact and ty
 groups and theirs; its topic has its ancestors). The result of a condition is three-valued: with
 `distrust`, a condition on a contact, type, topic or tag that the model set and no person
 confirmed is unknown, and so is one on the groups of such a contact or type. A rule that matches
-only with such values does not file into a space that others see (the accepted risk of M5: a
-text can name a wrong contact and make it green; see `rule_planner`).
+only with such values does not file into a space that others see (`rule_planner`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 """
 
 from collections.abc import Mapping, Sequence
@@ -209,7 +210,7 @@ def distrusted_fields(
 ) -> tuple[str, ...]:
     """The unconfirmed model fields the conditions depend on: those of the conditions that are
     unknown with `distrust` and known without, as `evaluate` sees them. A condition on a tag a
-    person confirmed does not depend on another tag the model set (DB-05)."""
+    person confirmed does not depend on another tag the model set."""
     found = [
         _DISTRUSTED[condition.field]
         for condition in group.conditions()
@@ -272,7 +273,7 @@ def _condition(
             assert condition.path is not None
             return _step(op, step_value(facts.steps, condition.path), values)
         case ConditionField.RELATION:
-            # Found by Lekto or set by a person: never unknown.
+            # Never unknown.
             match op:
                 case Operator.PRESENT:
                     return bool(facts.referred_types)
@@ -303,7 +304,7 @@ def _condition(
                 mail_trait(condition.field), op.value, str(condition.value)
             )
         case ConditionField.FACT:
-            # Read from the text (or decided by a person): never unknown.
+            # Never unknown.
             held = [fact.value for fact in fact_values(condition, facts.kept_facts)]
             match op:
                 case Operator.PRESENT:

@@ -1,4 +1,5 @@
-"""Documents with their field values, and the processing log."""
+"""Documents with their field values, and the processing log (why:
+`.knowledge/architecture/lekto-reasons-sql.md`)."""
 
 from collections.abc import Collection, Mapping, Sequence
 from datetime import date, datetime
@@ -635,7 +636,7 @@ def _matching(filter: DocumentFilter) -> list[ColumnElement[bool]]:
     if filter.spaces is not None:
         criteria.append(documents.c.space_id.in_(sorted(filter.spaces)))
     if filter.ids is not None:
-        # The id as hex: Postgres writes a uuid with hyphens, SQLite keeps 32 characters.
+        # The id as 32 hex digits on both databases.
         hex = func.replace(cast(documents.c.id, String), "-", "")
         whole = [UUID(hex=reference) for reference in filter.ids if len(reference) == 32]
         ends = [
@@ -716,8 +717,8 @@ def _open_in_inbox(criterion: InboxCriterion) -> ColumnElement[bool]:
     """Whether the document stands open in the criterion's inbox, on the documents table
     (`domain.inbox.open_tab`, as `inbox._conditions` has the open tabs on its join): no lane
     yet, yellow, red, or green, new and without a seen mark of the viewer since it became new;
-    without `everyone` only in the spaces the viewer edits. Never NULL, so that its negation
-    holds for every other document."""
+    without `everyone` only in the spaces the viewer edits. Never NULL: its negation holds for
+    every other document."""
     documents, seen = t.documents, t.inbox_seen
     lane, new_at = documents.c.lane, documents.c.new_at
     seen_since_new = (
@@ -795,7 +796,7 @@ def _sorting(
             if after is not None and after.value is None:
                 behind = and_(value.is_(None), beyond(id_, after.id))
             elif after is not None:
-                # The cursor's value as the database reads it, so that ties compare equal.
+                # The cursor's value as the database reads it: a tie compares equal.
                 mark = _sort_value(order.field, after.id, numeric=numeric)
                 behind = or_(
                     beyond(value, mark),
@@ -809,7 +810,7 @@ def _sort_value(
     field: FieldId | None, document: ColumnElement[Any] | UUID, *, numeric: bool
 ) -> ColumnElement[Any]:
     """The value of `field` that a document sorts by: its day (a period's first) or its number
-    (an amount's value; SQLite holds decimals as text, so as a float on both databases)."""
+    (an amount's value, as a float on both databases)."""
     values = t.document_fields
     column: ColumnElement[Any] = (
         cast(values.c.value_decimal, Float) if numeric else values.c.value_date

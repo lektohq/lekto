@@ -8,7 +8,7 @@ of a SEPA credit transfer (`BCD`), names payee, IBAN, BIC, amount and purpose. I
 code count like identifiers in the text: the identifiers its text shows (`identifiers_in`) and
 the IBAN of a GiroCode.
 
-A code's content is someone else's: it is shown as text and never followed.
+A code's content is shown as text and never followed.
 """
 
 import re

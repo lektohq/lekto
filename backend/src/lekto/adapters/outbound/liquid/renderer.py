@@ -3,12 +3,13 @@ are not tags here), no attributes of Python objects (Liquid looks up keys only),
 and output, and bounded results of filters (`_Bounded`).
 
 Values come as the domain has them and are given to Liquid in forms its filters understand: a
-number is a float that writes itself as its exact decimal text (Liquid's arithmetic filters
-know no `Decimal`), an amount a mapping of `amount` and `currency` that writes itself in the
-locale (`3.650,00 EUR` in `de`), a date stays a date. The filters `datetime`, `currency` and
-`decimal` format in the locale (Babel); `datetime` takes a date without shifting it into a time
-zone. `json` writes a value as JSON in the forms of the API (`fields.field_to_json`), for the
-bodies of webhooks.
+number is a float that writes itself as its exact decimal text, an amount a mapping of `amount`
+and `currency` that writes itself in the locale (`3.650,00 EUR` in `de`), a date stays a date.
+The filters `datetime`, `currency` and `decimal` format in the locale (Babel); `datetime` takes
+a date without shifting it into a time zone. `json` writes a value as JSON in the forms of the
+API (`fields.field_to_json`), for the bodies of webhooks.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-services.md`.
 """
 
 import json
@@ -49,8 +50,7 @@ def parse_locale(text: str) -> str:
 
 def language_name(locale: str) -> str:
     """The English name of the language of `locale` (`de_AT`: German), as a prompt names it;
-    ValueError if it names none, or a language without an English name in Babel (`skr`: the
-    prompt would name "None", BA-04)."""
+    ValueError if it names none, or a language without an English name in Babel (`skr`)."""
     name = Locale(Locale.parse(parse_locale(locale)).language).english_name
     if name is None:
         raise ValueError(f"no English name for the language of {locale!r}")
@@ -71,12 +71,9 @@ _MAX_NUMBER = 10**MAX_RESULT
 
 
 class _Bounded:
-    """A filter whose result stops the render once it is larger than `MAX_RESULT`. Liquid's own
-    limits look at what is assigned and written out, not at what the filters of an expression
-    make on the way: three `replace` made 1.6 billion characters of 200, 3 GB, before the output
-    was refused. `before` looks at the arguments of a filter that multiplies in a single call,
-    before it runs. Everything else of the filter (`with_context`, `with_environment`) is the
-    filter's own."""
+    """A filter whose result stops the render once it is larger than `MAX_RESULT`. `before` looks
+    at the arguments of a filter that multiplies in a single call, before it runs. Everything else
+    of the filter (`with_context`, `with_environment`) is the filter's own."""
 
     def __init__(
         self, name: str, inner: Callable[..., object], before: _Before | None = None
@@ -127,7 +124,8 @@ def _text(value: object) -> str:
 def _before_replace(
     name: str, left: object, seq: object = "", sub: object = "", *_: object
 ) -> None:
-    """`replace` writes `sub` for every `seq`: 10 000 characters for each of 10 000."""
+    """Refuse a `replace` whose result would be larger than `MAX_RESULT`: it writes `sub` for
+    every `seq`."""
     text, seq, sub = _text(left), _text(seq), _text(sub)
     grows = len(sub) - len(seq)
     if grows > 0 and len(text) + text.count(seq) * grows > MAX_RESULT:
@@ -135,7 +133,8 @@ def _before_replace(
 
 
 def _before_join(name: str, left: object, separator: object = " ", *_: object) -> None:
-    """`join` writes the separator between every two entries: 10 000 characters 10 000 times."""
+    """Refuse a `join` whose result would be larger than `MAX_RESULT`: it writes the separator
+    between every two entries."""
     if isinstance(left, (list, tuple)):
         texts = sum(len(item) for item in left if isinstance(item, str))
         if texts + max(0, len(left) - 1) * len(_text(separator)) > MAX_RESULT:
@@ -146,7 +145,7 @@ _BEFORE: Mapping[str, _Before] = {"replace": _before_replace, "join": _before_jo
 
 
 class _DateTime(DateTime):
-    """Babel's `datetime`, with a date as a date (Liquid's would make it midnight, UTC)."""
+    """Babel's `datetime`, with a date formatted as a date, not as a moment."""
 
     def __init__(self, locale: str) -> None:
         super().__init__(default_locale=locale, default_timezone="UTC")
@@ -240,8 +239,7 @@ class LiquidTemplateRenderer(TemplateRenderer):
             raise  # a filter's result too large (`_Bounded`)
         except Exception as error:
             # A valid template can still fail on its values: a time pattern on a date (`HH:mm`,
-            # or `mm` meant as the month), a sum over text, a date out of range. The callers
-            # handle a `ValidationError` (a rule's step, a preview, a webhook body).
+            # or `mm` meant as the month), a sum over text, a date out of range.
             raise ValidationError(f"invalid template: a filter failed: {error}") from None
 
     def _parsed(self, template: str) -> BoundTemplate:

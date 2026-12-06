@@ -3,11 +3,12 @@ import { BASE } from '#lib/base.ts';
 
 /**
  * The files another app shared with the installed one (web/DESIGN.md, "App"), as the service
- * worker keeps them under the share's id. Reading leaves them where they are: any website can
- * post files to the share target, so the page `/share` shows them and asks before anything is
- * uploaded. A file leaves the device once its upload has a result (`forgetSharedFile`), a
- * share the person discards at once (`forgetShared`); what failed stays to be tried again,
- * until the worker removes the share after its hour.
+ * worker keeps them under the share's id. Reading leaves them where they are; the page `/share`
+ * shows them and asks before anything is uploaded. A file leaves the device once its upload has
+ * a result (`forgetSharedFile`), a share the person discards at once (`forgetShared`); what
+ * failed stays to be tried again, until the worker removes the share after its hour.
+ *
+ * Why it is built so: `.knowledge/architecture/pwa-and-push.md`.
  */
 
 /** Where a file read from a share lies on the device, to remove that one alone. */

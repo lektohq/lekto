@@ -67,7 +67,6 @@ describe('a text that may be cut off (no native title)', () => {
 		const text = screen.getByText(NAME);
 		sized(text, 400, 120);
 		expect(await tooltipOf(user, text)).toBe(NAME);
-		// A tooltip that never learned its element opens too, but stands nowhere and stays.
 		await user.pointer({ target: document.body, coords: { x: 300, y: 300 } });
 		await waitFor(() => expect(shown()).toBeNull());
 	});

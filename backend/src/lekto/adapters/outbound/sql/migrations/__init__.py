@@ -1,12 +1,12 @@
 """Schema migrations with Alembic: one chain for SQLite and Postgres.
 
 `migrate` brings a database to the newest revision in one transaction (`downgrade` takes it
-back the same way). On SQLite, Alembic's
-batch mode recreates tables for changes SQLite cannot make in place; foreign keys are switched
-off meanwhile (as SQLite requires) and checked before the commit.
+back the same way). On SQLite, Alembic's batch mode recreates tables for changes SQLite cannot
+make in place; foreign keys are switched off meanwhile and checked before the commit.
 
-A revision writes what it wrote when it was made: revisions do not import domain functions;
-they keep their own copies (`_key` in 0019, `_sort_key` in 0023, `_new_id` in 0016 and 0019).
+Revisions do not import domain functions; they keep their own copies (`_key` in 0019,
+`_sort_key` in 0023, `_new_id` in 0016 and 0019). Why the revisions are built so:
+`.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Callable
@@ -29,7 +29,7 @@ def alembic_config(connection: Connection | None = None) -> Config:
     """Alembic configuration without an ini file; env.py uses `connection`."""
     config = Config()
     config.set_main_option("script_location", str(SCRIPT_LOCATION))
-    # Module names must be valid identifiers (mypy, ruff): v0002_add_rules.py
+    # Module names that are valid identifiers: v0002_add_rules.py
     config.set_main_option("file_template", "v%%(rev)s_%%(slug)s")
     config.attributes["connection"] = connection
     return config

@@ -1,7 +1,7 @@
 /**
  * Applying a rule to existing documents: what the preview selects and what the request holds
- * (decision E3: documents with a conflict are only applied with their own consent, which
- * becomes `accept_conflicts`), how often the progress is asked for, what a queued application
+ * (documents with a conflict are only applied with their own consent, which becomes
+ * `accept_conflicts`), how often the progress is asked for, what a queued application
  * waits for and what a finished one did.
  */
 import type { components } from '#lib/api/schema.ts';

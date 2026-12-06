@@ -1,6 +1,6 @@
 """Metadata persistence: one repository per aggregate, all reached through the unit of work.
 
-First adapter: SQLAlchemy on SQLite or Postgres (M2).
+First adapter: SQLAlchemy on SQLite or Postgres.
 
 Common rules for every adapter:
 - Reads return copies; changing an entity has no effect until `update` and commit.
@@ -11,10 +11,12 @@ Common rules for every adapter:
   users (that none is another user's username the services check under a lock); names of the
   spaces that are nobody's personal one; one personal space per user; names of contacts,
   document types and field definitions, and of tags per scope; the original (SHA-256).
-  Names compare regardless of case. The services look a name up before they write, for a
-  message that names it ("'X' already exists"); the adapter's rule is the net for two
-  requests at once, which the look-up cannot see.
+  Names compare regardless of case. The services look a name up before they write and name it
+  in their message ("'X' already exists"); the adapter's rule holds for two requests at once
+  as well.
 - `get` raises NotFoundError, `find` returns None.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-ports.md`.
 """
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
@@ -198,7 +200,7 @@ class DocumentFilter:
 
     `contacts`, `document_types`, `spaces`: the document's is one of them. `tags`: sets of
     tags; the document carries one tag of each set. The core gives a tag with its descendants
-    as one set (`TagTree.with_descendants`), so no adapter walks the tree.
+    as one set (`TagTree.with_descendants`); no adapter walks the tree.
     `contact_groups`, `document_type_groups` likewise: the document's contact (type) is in one
     group of each set. `topics`: the document's topic is one of them (a topic with its
     descendants). `lanes`: one of them, where None stands for documents still in processing.
@@ -250,7 +252,7 @@ class DocumentFilter:
     ) -> DocumentFilter:
         """The filter of what a person chose in a list of documents (a lens, the REST list,
         MCP): several contacts, types, topics, spaces or groups of a kind, one of them; each
-        tag a set of its own, all of them; a kind none of which is chosen, any (SB-12)."""
+        tag a set of its own, all of them; a kind none of which is chosen, any."""
         return cls(
             contacts=frozenset(contacts) or None,
             document_types=frozenset(document_types) or None,
@@ -745,8 +747,8 @@ class InboxRepository(Protocol):
         (`domain.inbox.left_at`), ties by id; those after `after` in that order, at most
         `limit`. `grouped` (not under done): each once in each of its groups instead
         (`domain.inbox.groups`, a yellow one once per question, with `InboxEntry.group`), by
-        group in their order, then newest first; a yellow document that names no question (from
-        before questions were kept) stands under other."""
+        group in their order, then newest first; a yellow document that names no question
+        stands under other."""
         ...
 
     async def entry(self, viewer: UserId, document: DocumentId) -> InboxEntry | None:
@@ -859,15 +861,14 @@ class LaneCount:
 
 
 MICROSECOND = timedelta(microseconds=1)
-"""The unit of the processing times the adapters store and `RunTimes` gives (PM-K07)."""
+"""The unit of the processing times the adapters store and `RunTimes` gives."""
 
 
 @dataclass(frozen=True)
 class RunTimes:
     """The times of the first runs in microseconds, one value per document, in no particular
     order: how long each took (`durations`) and worked (`work`); per node, how long it worked in
-    each first run it ran in (`steps`). Plain numbers: a page reads them by the hundred
-    thousand."""
+    each first run it ran in (`steps`). Plain numbers."""
 
     durations: list[int]
     work: list[int]
@@ -899,8 +900,7 @@ class ProcessingFacts(Protocol):
         ...
 
     async def first_run(self, document: DocumentId) -> FirstRun | None:
-        """The document's first run, for tests and diagnosis: the services read the counts
-        (SQ-03)."""
+        """The document's first run, for tests and diagnosis; the services read the counts."""
         ...
 
     async def verdicts(self, document: DocumentId) -> list[FieldVerdict]:
@@ -1111,9 +1111,8 @@ class MailRecordRepository(Protocol):
     async def settle(self, record: MailRecord) -> None:
         """Store what became of the mail since it was recorded: its outcome, reason, rule,
         documents, when it was decided, its steps on the server (done and due) and whether it
-        is gone. What the mail's head said stays as stored (the cleanup may have let go of it
-        meanwhile). Only the fetch of its mailbox changes a record, one at a time. NotFoundError
-        if there is none."""
+        is gone. What the mail's head said stays as stored. Only the fetch of its mailbox changes
+        a record, one at a time. NotFoundError if there is none."""
         ...
 
     async def forget_beyond(self, mailbox: MailboxId, *, keep: int, now: datetime) -> int:
@@ -1206,8 +1205,7 @@ class WebhookRepository(Protocol):
         ...
 
     async def add_delivery(self, delivery: WebhookDelivery) -> None:
-        """Log an attempt. The webhook must exist (NotFoundError otherwise): one that was
-        deleted meanwhile has nothing to log for."""
+        """Log an attempt. The webhook must exist (NotFoundError otherwise)."""
         ...
 
     async def deliveries(

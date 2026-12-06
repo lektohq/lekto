@@ -1,5 +1,5 @@
 // The languages' strategy is given twice: to the Vite plugin and to the script "paraglide" that
-// compiles the messages for svelte-check. Both must say the same (WK-K11).
+// compiles the messages for svelte-check. Both must say the same.
 import { describe, expect, it } from 'vitest';
 import packageText from '../package.json?raw';
 import config from '../vite.config.ts?raw';

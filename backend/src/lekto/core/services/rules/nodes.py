@@ -1,4 +1,7 @@
-"""The pipeline nodes `apply_rules` and `file`."""
+"""The pipeline nodes `apply_rules` and `file`.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
+"""
 
 import copy
 from collections.abc import Mapping, Sequence
@@ -71,8 +74,8 @@ class ApplyRulesNode:
     document waits in the inbox before it is filed. So does a required field set by hand that
     has no value after the rules (`.knowledge/architecture/fields.md`), and a rule's request through
     a webhook whose owner may not read the document, unless a person decided in this run (it is only
-    reported then: no click can grant the right). The requests the rules send go when the document
-    is filed (`FileNode`), from the output's `sends`.
+    reported then). The requests the rules send go when the document is filed (`FileNode`), from
+    the output's `sends`.
 
     A rule whose steps ask a webhook (`steps`) has the node hand the request to a task and wait
     (`Delegation`): the chain is first walked on a copy of the document; while a rule waits for
@@ -236,10 +239,9 @@ class RulesResult:
             target = run.plan.space
             if target is not None and target != document.space_id and target in visited:
                 loop = await looped(uow, visited, target)
-                # Confirming runs the rules again, and they move it back and forth again: after
-                # a person decided it is only reported and the document stays where the chain
-                # stopped, the space the person saw; else it never leaves the inbox (as SC-11,
-                # `.knowledge/closed/audit-leftovers.md`, question 3).
+                # After a person decided it is only reported and the document stays where the
+                # chain stopped, the space the person saw
+                # (`.knowledge/closed/audit-leftovers.md`, question 3).
                 if document.processing.decided:
                     output[BACK_AND_FORTH] = reasons_to_json([loop])
                 else:
@@ -251,7 +253,7 @@ class RulesResult:
                 break
             problem = await apply_plan(uow, document, run.plan, definitions, now, arrive=not probe)
             if problem is not None:
-                unfit.append(problem)  # nothing applied: its requests do not go either (SC-02)
+                unfit.append(problem)  # nothing applied: its requests do not go either
             else:
                 ok, not_sent = await deliverable(uow, run.sends, document)
                 sends += ok
@@ -289,9 +291,7 @@ class RulesResult:
                 reasons += refused
         if unfit:
             output[CHANGES_UNFIT] = reasons_to_json(unfit)
-            # Confirming runs the rules again, and their change does not fit again: after a
-            # person decided it is only reported, else the document never leaves the inbox
-            # (SC-11).
+            # After a person decided it is only reported.
             if not document.processing.decided:
                 reasons += unfit
         # A new version of the original ends in the inbox, whatever it reads, until a person
@@ -416,10 +416,9 @@ def _waiting_for_hand(
 
 
 class FileNode:
-    """Files the document into its space. Rights hang on the space; whoever put the document
-    there (an upload, a person, a rule) was allowed to, so filing always succeeds. The requests
-    the rules of this run send through webhooks go now: a green document at
-    once, a yellow one once a person confirmed it, a red one never, and none twice."""
+    """Files the document into its space; filing always succeeds. The requests the rules of
+    this run send through webhooks go now: a green document at once, a yellow one once a person
+    confirmed it, a red one never, and none twice."""
 
     async def run(self, document: Document) -> FileResult:
         return FileResult()

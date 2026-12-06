@@ -1,4 +1,7 @@
-"""A signed-in IMAP connection for the time of a fetch: every call in a thread, one at a time."""
+"""A signed-in IMAP connection for the time of a fetch: every call in a thread, one at a time.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-services.md`.
+"""
 
 import asyncio
 import imaplib
@@ -37,7 +40,7 @@ class ImapMailSession(MailSession):
         self._run = run
         self._selected: str | None = None
         self._keywords: dict[str, tuple[tuple[str, ...], bool]] = {}
-        # As the SELECT answered: `imaplib` hands its untagged answers out once.
+        # Each folder's UIDVALIDITY as its SELECT answered.
         self._uidvalidity: dict[str, int] = {}
         self._raw: dict[str, bytes] | None = None  # the folders as the server lists them
         self._lock = asyncio.Lock()
@@ -157,7 +160,6 @@ class ImapMailSession(MailSession):
     def _move(self, folder: str, uid: int, target: str) -> None:
         self._select(folder)
         if "MOVE" in self._imap.capabilities:
-            # imaplib sends bytes as they are (a name in UTF-8); its stubs say str only.
             status, _ = self._imap.uid("MOVE", str(uid), self._mailbox(target))  # type: ignore[arg-type]
         else:
             status, _ = self._imap.uid("COPY", str(uid), self._mailbox(target))  # type: ignore[arg-type]
@@ -175,8 +177,7 @@ class ImapMailSession(MailSession):
 
     def _delete(self, folder: str, uid: int) -> None:
         """Mark the mail deleted and expunge it alone (`UID EXPUNGE`, RFC 4315). A server
-        without UIDPLUS keeps it marked until a client expunges the folder: EXPUNGE would take
-        every mail anyone marked."""
+        without UIDPLUS keeps it marked until a client expunges the folder."""
         self._store(folder, uid, "+FLAGS", "(\\Deleted)")
         if "UIDPLUS" in self._imap.capabilities:
             status, answer = self._imap.uid("EXPUNGE", str(uid))

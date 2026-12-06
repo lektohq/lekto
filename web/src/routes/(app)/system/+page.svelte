@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/closed/audit-frontend-performance-2.md`.
 	import { page } from '$app/state';
 	import UpdateNotice from '#lib/components/system/UpdateNotice.svelte';
 	import IntakeTab from '#lib/components/system/IntakeTab.svelte';
@@ -11,10 +12,9 @@
 	import { systemTab, systemTabs, type SystemTab } from '#lib/system.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 
-	// The page "System": what Lekto does by itself, for every user; acting
-	// on it (training, trying jobs again, the maintenance) is for admins, and so is the tab of the
-	// intake channels. The jobs come first, the maintenance is their dialog. The tab stands in
-	// the URL.
+	// The page "System": what Lekto does by itself, for every user; acting on it (training,
+	// trying jobs again, the maintenance) is for admins, and so is the tab of the intake channels.
+	// The jobs come first, the maintenance is their dialog. The tab stands in the URL.
 	const tab = $derived(systemTab(page.url.searchParams, session.isAdmin));
 	const LABELS: Record<SystemTab, () => string> = {
 		jobs: m.system_tab_jobs,
@@ -40,8 +40,7 @@
 		current={tab}
 	/>
 	{#key tab}
-		<!-- The charts of these two (LayerChart, d3: some 300 KB) load when their tab is shown, not
-		     with the page, which opens on the jobs. -->
+		<!-- The charts of these two load when their tab is shown, not with the page. -->
 		{#if tab === 'automation'}
 			<OnDemand load={() => import('#lib/components/system/AutomationTab.svelte')} wanted />
 		{:else if tab === 'classifier'}

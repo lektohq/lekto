@@ -3,6 +3,8 @@
  * lies and who sees it, and, while the judge's space check waits for a person, the choices the
  * signals offer, each with what speaks for it and what it changes. A suggestion is chosen from
  * the start; a disagreement chooses nothing, the person decides.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import type { components } from '#lib/api/schema.ts';
 import { formatList, formatPercent } from '#lib/i18n.ts';
@@ -295,8 +297,7 @@ export function whereText(current: string, lookup: Lookup, viewer: Viewer, green
 		: m.filing_where({ space: spaceName(current, lookup, viewer), visible });
 }
 
-/** A member of the space as a chip; `key` is the member's user id (two members may share a
- * display name). */
+/** A member of the space as a chip; `key` is the member's user id. */
 export interface MemberChip {
 	key: string;
 	text: string;

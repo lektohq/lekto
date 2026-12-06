@@ -6,7 +6,7 @@ Create Date: 2026-10-15 18:00:00.000000
 
 A person can have a document read again with the vision language model (`POST
 /documents/{id}/vision`). The processing run that does it keeps the request in
-`documents.processing_vision`, so that a retry of the OCR node reads with the model too.
+`documents.processing_vision`; a retry of the OCR node reads with the model too.
 Documents processed before were read by Tesseract: false.
 """
 
@@ -29,5 +29,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Not a batch operation: on SQLite, it would copy the table, which others refer to.
+    # Dropped in place, not as a batch operation.
     op.drop_column("documents", "processing_vision")

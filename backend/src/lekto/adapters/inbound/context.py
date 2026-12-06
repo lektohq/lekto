@@ -55,9 +55,8 @@ STREAM_RECHECK = timedelta(seconds=5)
 no more events after this long."""
 
 STREAM_KEEP_ALIVE = timedelta(seconds=15)
-"""How long an event stream stays silent at most: then it sends the comment `: ping`, so a client
-can take twice as long without anything as a broken connection (pylekto's read timeout is 30 s,
-`.knowledge/closed/events-keep-alive.md`). Lekto's own, not FastAPI's: that one may change."""
+"""How long an event stream stays silent at most: then it sends the comment `: ping`
+(`.knowledge/closed/events-keep-alive.md`)."""
 
 
 @dataclass(frozen=True, kw_only=True)

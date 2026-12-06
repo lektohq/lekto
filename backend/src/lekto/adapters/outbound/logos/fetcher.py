@@ -1,25 +1,25 @@
 """Fetches the logo of a contact from its own website over httpx2, guarded against server-side
-request forgery: the domain comes from identifiers learned from documents.
+request forgery.
 
 Every request (the page, the manifest, each icon, each redirect):
 
 - goes over HTTPS to port 443 only, without credentials in the address;
 - resolves the host name and refuses it unless every address it has is public
   (`core.domain.addresses.is_public`), then connects to the address it checked, with the host
-  name as `Host` and for TLS (SNI and the certificate), so that a second answer of the name
-  server cannot lead elsewhere (DNS rebinding);
+  name as `Host` and for TLS (SNI and the certificate);
 - follows at most `MAX_REDIRECTS` redirects itself, each checked like the first;
 - takes at most `TIMEOUT` with its redirects, reads at most `MAX_SIZE` bytes as sent and as
-  decoded (a page longer than that is read as far as that, its head is what counts; a longer
-  image is refused), accepts only the content types it asks for, and no encoding but gzip;
+  decoded (of a longer page that much; a longer image is refused), accepts only the content
+  types it asks for, and no encoding but gzip;
 - sends no cookies (each request has a client of its own) and ignores the environment's
   proxies and `.netrc` (`trust_env=False`).
 
 The whole fetch takes at most `DEADLINE` and `MAX_TRIES` icons. Pages and manifests are read
-as UTF-8 whatever charset the server names (the link tags are ASCII; a codec it chooses could
-be slow). An icon's size comes from its header alone, in a thread (of an ICO from its
-directory: Pillow would decode the largest picture to open it). Failures are LogoFetchError
-with a short reason; no other error leaves.
+as UTF-8 whatever charset the server names. An icon's size comes from its header alone, in a
+thread (of an ICO from its directory). Failures are LogoFetchError with a short reason; no other
+error leaves.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-images.md`.
 """
 
 import asyncio
@@ -134,7 +134,7 @@ class HttpLogoFetcher(LogoFetcher):
         candidates: list[Candidate] = []
         base = httpx2.URL(f"https://{domain}/") if page is None else page.url
         if page is not None:
-            # Parsing a page of up to a megabyte takes a while: not in the loop.
+            # Parsed in a thread, not in the event loop.
             icons, manifest = await asyncio.to_thread(page_icons, page.text, str(page.url))
             candidates += icons
             if manifest is not None:
@@ -246,7 +246,7 @@ class HttpLogoFetcher(LogoFetcher):
                     chunk = decoder.decompress(chunk, limit + 1 - len(body))
                     over = bool(decoder.unconsumed_tail)
                 body += chunk
-                # The bytes as sent count too: a stream of empty blocks is no shorter.
+                # The bytes as sent count too.
                 over = over or len(body) > limit or sent > limit
                 if over or (decoder is not None and decoder.eof):
                     break
@@ -273,8 +273,8 @@ def _https(url: httpx2.URL) -> httpx2.URL:
 
 def _pixels(data: bytes) -> int | None:
     """The longer side of a raster image a logo can be made from, by its header alone; of an
-    ICO the largest its directory names (opening it, Pillow would decode a picture). None for
-    anything else, and for an image larger than a logo is made from."""
+    ICO the largest its directory names. None for anything else, and for an image larger than a
+    logo is made from."""
     kind = media_types.detect_image(data[: media_types.SNIFF_SIZE])
     if kind is None:
         return None

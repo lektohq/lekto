@@ -1,6 +1,8 @@
 /**
  * The `fetch` of the API client: cookies of this site, the CSRF header on every change, one
  * retry when the CSRF token went stale, and a hook for an expired sign-in.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
  */
 
 import { BASE_API } from '#lib/api/base.ts';
@@ -40,8 +42,8 @@ function isSignIn(url: string): boolean {
 /** The reason the API gives for a change without the session's current token. */
 const CSRF_MISSING = 'csrf_missing';
 
-/** Whether the API refused a change for its token: by the reason's code, the contract; the
- * sentence beside it is for people and may change (.knowledge/architecture/reasons-with-codes.md). */
+/** Whether the API refused a change for its token, by the reason's code
+ * (.knowledge/architecture/reasons-with-codes.md). */
 async function isStaleCsrf(response: Response): Promise<boolean> {
 	if (response.status !== 403) return false;
 	try {
@@ -66,7 +68,7 @@ function withCsrf(request: Request, token: string | null): Request {
 
 export async function apiFetch(input: Request): Promise<Response> {
 	const request = new Request(input, { credentials: 'same-origin' });
-	// A copy for the retry: a request body can be read once.
+	// A copy for the retry.
 	const retry = isChange(request.method) ? request.clone() : null;
 	let response = await fetch(withCsrf(request, hooks?.csrfToken() ?? null));
 	if (retry && hooks && (await isStaleCsrf(response))) {

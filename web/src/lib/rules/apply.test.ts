@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '#lib/api/problem.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -81,8 +82,6 @@ describe('applying a rule', () => {
 	});
 
 	it('asks on after a failure that passes, and stops at a refusal (WD-04)', async () => {
-		// One failed answer (the connection, a 502 while the server restarts) ended the
-		// following: the bar stood at "running" for good.
 		const answers: (() => Application)[] = [
 			() => application('running', 1),
 			() => {

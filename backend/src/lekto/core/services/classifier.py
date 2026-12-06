@@ -6,6 +6,8 @@ A recurring check queues a training once enough documents were confirmed since t
 learns identifiers of contacts from the same documents (`identifiers.mine_identifiers`), and
 keeps the files of the latest `KEPT_MODELS` models; every model's row stays, for the history of
 what the models learned and how well (the page "System").
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-judge.md`.
 """
 
 import asyncio
@@ -69,7 +71,7 @@ _MODEL_TYPE = "application/octet-stream"
 
 TEXT_LIMIT = 12_000
 """Characters of a document's text the classifier sees: the beginning and the end of a longer
-text, where it says what it is and from whom (`shorten`)."""
+text (`shorten`)."""
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -277,7 +279,7 @@ class ClassifierService:
         until: datetime | None,
     ) -> tuple[ClassifierModel, int, list[ClassifierModel]]:
         """Store the model with the next number, the identifiers learned, the pruning and the
-        event `classifier.trained` in one commit. One training at a time does it (a lock), so two
+        event `classifier.trained` in one commit. One training at a time does it (a lock): two
         trainings, the worker's and the command's, never take the same number."""
         async with self._uow() as uow:
             await uow.lock(TRAIN_JOB)
@@ -343,7 +345,6 @@ class ClassifierService:
         ]
         examples = []
         async with self._uow() as uow:
-            # In one query, not one for each document (SA-04).
             kept = await uow.document_facts.of_documents([document.id for document in documents])
         for document in documents:
             try:
@@ -446,7 +447,7 @@ class ClassifierService:
     async def _forget(self, key: str) -> None:
         try:
             await self._store.delete(key)
-        except Exception:  # an old model left behind costs space, nothing else
+        except Exception:
             log.warning("an old classifier model could not be deleted", extra={"key": key})
 
     # --- predicting -------------------------------------------------------------------------------
@@ -480,7 +481,7 @@ class ClassifierService:
             await self._jobs.end(job, error=str(error), also=self._after(job))
             return
         except Exception as error:
-            if job.kind == CHECK_JOB:  # the next check comes anyway
+            if job.kind == CHECK_JOB:
                 log.warning("classifier check failed", extra={"kind": job.kind}, exc_info=True)
                 await self._jobs.end(job, error=reason_of(error), also=self._next_check)
             else:
@@ -537,7 +538,7 @@ def _first_type(prediction: Prediction) -> object:
 def space_label(document: Document, space: Space | None) -> str | None:
     """What the classifier learns of the document's space: `OWN_SPACE` if it lies in its
     uploader's personal space, otherwise the space's id; None if no person decided the space
-    or its uploader is gone (a personal space would then be no one's own)."""
+    or its uploader is gone."""
     if document.space_confirmed_at is None or document.uploaded_by is None or space is None:
         return None
     return OWN_SPACE if space.personal_of == document.uploaded_by else str(space.id)

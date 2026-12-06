@@ -1,5 +1,5 @@
-# The documentation site docs.lekto.dev, built with Zensical from docs/ (plain GitHub Markdown, so
-# the pages read the same on GitHub). Preview from the repository root (8000 is the API's):
+# The documentation site docs.lekto.dev, built with Zensical from docs/ (plain GitHub Markdown).
+# Preview from the repository root (8000 is the API's):
 #   uv run --project backend zensical serve -a localhost:8001
 # .github/workflows/docs.yml builds the latest release and deploys it (docs-site/README.md).
 [project]
@@ -68,8 +68,7 @@ nav = [
   ] },
 ]
 
-# GitHub's Markdown and no more: no admonitions, tabs or diagrams (a diagram would load
-# mermaid from a CDN).
+# GitHub's Markdown and no more: no admonitions, tabs or diagrams.
 markdown_extensions = [
   "tables",
   "footnotes",

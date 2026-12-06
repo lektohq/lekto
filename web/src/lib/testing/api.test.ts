@@ -1,15 +1,15 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { describe, expect, it } from 'vitest';
 import { fakeApi, masterData, notFound, problem, takeUnrouted } from './api.ts';
 
 describe('the fake API of the tests', () => {
 	it('answers nothing it has no route for, and tells the setup so (WT1-05)', async () => {
-		// A wrong path or method got an empty list or a 204 and passed for a plausible answer.
 		const api = fakeApi({ 'GET /api/v1/tags': () => [] });
 		expect((await api(new Request('http://lekto/api/v1/tags'))).status).toBe(200);
 		const wrong = await api(new Request('http://lekto/api/v1/tags', { method: 'POST' }));
 		expect(wrong.status).toBe(501);
 		expect((await api(new Request('http://lekto/api/v1/tag'))).status).toBe(501);
-		// Taken here, so this test does not fail for them.
+		// Taken here; `tests/setup.ts` then finds none.
 		expect(takeUnrouted()).toEqual(['POST /api/v1/tags', 'GET /api/v1/tag']);
 		expect(takeUnrouted()).toEqual([]);
 	});

@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { render, screen, waitFor } from '@testing-library/svelte';
 import { toast } from 'svelte-sonner';
 import userEvent from '@testing-library/user-event';
@@ -196,7 +197,7 @@ describe("a rule's dry run", () => {
 		await user.click(apply);
 
 		expect(await screen.findByText(m.rule_apply_waiting())).toBeTruthy();
-		// Shown in the bar, and said to a screen reader in the region that stays (WD-12).
+		// Shown in the bar, and said to a screen reader in the region that stays.
 		const ahead = await screen.findAllByText(new RegExp(m.rule_apply_ahead({ count: '3' })));
 		expect(ahead).toHaveLength(2);
 		expect(ahead.some((element) => element.getAttribute('aria-live') === 'polite')).toBe(true);
@@ -205,8 +206,6 @@ describe("a rule's dry run", () => {
 	});
 
 	it('chooses no more documents than one application takes, and says so (WD-03)', async () => {
-		// Every hit was chosen, and applying more than the server's limit only failed, in
-		// English, with hundreds to deselect by hand.
 		const { api, release } = held(
 			[preview(['a', 'b'], 'next', 3), preview(['c', 'd', 'e'], null, 3)],
 			{
@@ -241,8 +240,6 @@ describe("a rule's dry run", () => {
 	});
 
 	it('switches a paused rule on only once applying is taken (WD-03)', async () => {
-		// "Activate and apply" switched the rule on first: a refused application left it on,
-		// with nothing applied.
 		const { api, release } = held([preview(['a'], null)], {
 			'POST /api/v1/rules/r1/apply': () =>
 				problem(422, {

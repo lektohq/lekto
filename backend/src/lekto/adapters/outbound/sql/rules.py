@@ -113,7 +113,7 @@ class SqlRuleRepository(SqlRepository[RuleId, Rule], RuleRepository):
         if not rows:
             return []
         versions = t.rule_versions
-        # Only the current versions: older ones are neither needed nor read again.
+        # Only the current versions.
         current = {
             (row.rule_id, row.number): _version(row)
             for row in (

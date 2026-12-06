@@ -1,6 +1,8 @@
-"""A report kept for a short while: what the page "System" shows is counted over many rows and
-asked for by every open page, so a count that is at most a minute old is answered again
-instead of counted again. One cache per process; with several API processes, each counts."""
+"""A report kept for a short while: a count that is at most a minute old is answered again
+instead of counted again. One cache per process; with several API processes, each counts.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-judge.md`.
+"""
 
 from collections.abc import Awaitable, Callable, Hashable
 from datetime import datetime, timedelta

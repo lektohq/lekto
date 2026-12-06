@@ -2,16 +2,18 @@
 
 - Passwords are stored as hashes (Argon2id, see the `PasswordHasher` port), checked against a
   minimum policy and normalised (Unicode NFKC) before hashing and verifying.
-- TOTP is optional per user. Its secret must stay readable, so it is stored encrypted (see the
-  `SecretCipher` port). A code is accepted once: its time step must be later than the last one
-  used. Recovery codes are stored as SHA-256 hashes and work once each.
+- TOTP is optional per user. Its secret is stored encrypted (see the `SecretCipher` port). A
+  code is accepted once: its time step must be later than the last one used. Recovery codes are
+  stored as SHA-256 hashes and work once each.
 - Sessions (web UI) and API tokens (CLI, MCP) are random 256-bit values; only their SHA-256
-  hashes are stored. They are high-entropy, so a fast hash suffices.
+  hashes are stored.
 - A user can be linked to accounts at an external identity provider (OIDC) by issuer and
   subject, never by e-mail address.
-- Failed sign-ins are counted per account and per source to slow down guessing. A browser
-  that signed in with the password before (a known device) counts under itself instead of the
-  account, so guesses from elsewhere that block the account do not lock its owner out.
+- Failed sign-ins are counted per account and per source; too many block further attempts for a
+  while. A browser that signed in with the password before (a known device) counts under itself
+  instead of the account.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-auth.md`.
 """
 
 import base64
@@ -62,14 +64,13 @@ _TOKEN_BYTES = 32  # 256 bits
 
 
 def normalize_password(password: str) -> str:
-    """The form that is hashed: NFKC, so that equal-looking input from different keyboards
-    matches."""
+    """The form that is hashed: NFKC."""
     return unicodedata.normalize("NFKC", password)
 
 
 def check_new_password(password: str, username: str) -> str:
-    """The normalised password if it meets the policy (NIST SP 800-63B): 12 to 256 characters
-    and not the username. No rules on character classes."""
+    """The normalised password if it meets the policy: 12 to 256 characters and not the
+    username. No rules on character classes."""
     normalized = normalize_password(password)
     if len(normalized) < PASSWORD_MIN_LENGTH:
         raise ValidationError(because(ReasonCode.PASSWORD_TOO_SHORT, min=PASSWORD_MIN_LENGTH))
@@ -213,8 +214,7 @@ class Session:
 
 
 def csrf_token(session_token: str) -> str:
-    """The CSRF token of a session, derived from its token, so nothing more is stored. Only
-    someone who knows the session token (sent in an HTTP-only cookie) can compute it."""
+    """The CSRF token of a session, an HMAC of its token; nothing more is stored."""
     return hmac.new(session_token.encode(), b"lekto-csrf", hashlib.sha256).hexdigest()
 
 
@@ -223,9 +223,8 @@ def csrf_matches(session_token: str, candidate: str) -> bool:
 
 
 def same_secret(expected: str, given: str) -> bool:
-    """Whether `given` is `expected`, compared in constant time; also for a `given` that is not
-    ASCII (a header, a query parameter), which `hmac.compare_digest` refuses as text with a
-    TypeError (RB-02)."""
+    """Whether `given` is `expected`, compared in constant time as UTF-8 bytes; also for a
+    `given` that is not ASCII (a header, a query parameter)."""
     return hmac.compare_digest(
         expected.encode("utf-8", "surrogatepass"), given.encode("utf-8", "surrogatepass")
     )
@@ -233,9 +232,8 @@ def same_secret(expected: str, given: str) -> bool:
 
 class TokenScope(StrEnum):
     """A preset of rights for an API token (`rights`): read, read and write, or only upload
-    documents (a shortcut on a phone that sends shared files; it reads nothing, not even what it
-    uploaded). What a token may is its rights; the scope is how they were chosen, or the preset
-    they match."""
+    documents (it reads nothing, not even what it uploaded). What a token may is its rights; the
+    scope is how they were chosen, or the preset they match."""
 
     READ = "read"
     READ_WRITE = "read_write"
@@ -320,9 +318,8 @@ class ApiToken:
 @dataclass(frozen=True)
 class ViaToken:
     """The API token a person acted through: kept with what records their decision
-    (`.knowledge/decisions/2026-11-01-mcp.md`, decision 11), so that a verdict through a script or
-    an assistant stays apart from one in the web UI. The name is a copy as it was then: it stays
-    readable once the token is renamed or revoked."""
+    (`.knowledge/decisions/2026-11-01-mcp.md`, decision 11). The name is a copy as it was then;
+    it stays when the token is renamed or revoked."""
 
     id: ApiTokenId
     name: str
@@ -378,8 +375,8 @@ class OidcIdentity:
 
 
 def safe_redirect(target: str | None) -> str:
-    """`target` if it is a path on this site (`/inbox?x=1`), else `/`. Guards the redirect after
-    signing in through an identity provider against sending the browser elsewhere."""
+    """`target` if it is a path on this site (`/inbox?x=1`), else `/`: where the browser goes
+    after signing in through an identity provider."""
     if (
         not target
         or not target.startswith("/")
@@ -415,10 +412,8 @@ class ThrottleRule:
 
 
 # Per account (also for unknown usernames): back off from the sixth failure on, doubling from
-# one second to 15 minutes. A blocked account refuses the right password too, so that neither
-# passwords nor TOTP codes can be guessed through it; whoever knows a username can keep it
-# blocked, which is why the account's known devices count apart (`device_key`), each by the
-# same rule.
+# one second to 15 minutes. A blocked account refuses the right password too. The account's
+# known devices count apart (`device_key`), each by the same rule.
 ACCOUNT_THROTTLE = ThrottleRule(
     free=5, window=timedelta(days=1), base=timedelta(seconds=1), limit=timedelta(minutes=15)
 )
@@ -437,8 +432,8 @@ def device_key(device: KnownDeviceId) -> str:
 
 
 def source_key(address: str) -> str:
-    """IPv6 addresses count per /64 network, the smallest block one subscriber usually gets;
-    IPv4 addresses and anything else (not an address) count as they are."""
+    """IPv6 addresses count per /64 network (an IPv4-mapped one as its IPv4 address); IPv4
+    addresses and anything else (not an address) count as they are."""
     try:
         parsed = ipaddress.ip_address(address)
     except ValueError:
@@ -455,7 +450,7 @@ class LoginFailures:
     """Failed sign-ins under one key (`account:<name>` or `source:<address>`). How an attempt
     counts (`ThrottleRule`, the port's `reserve` and `release`) each adapter applies
     atomically: SQL in one statement (`SqlLoginFailureRepository`), the memory in
-    `MemoryLoginFailureRepository` (PM-11)."""
+    `MemoryLoginFailureRepository`."""
 
     key: str
     failures: int
@@ -470,18 +465,18 @@ class LoginFailures:
 KNOWN_DEVICE_LIFETIME = timedelta(days=365)
 """How long a known device stays known after its last sign-in with the password."""
 KNOWN_DEVICES_PER_BROWSER = 5
-"""Accounts a browser stays known for at most (a household's browser); the oldest go first."""
+"""Accounts a browser stays known for at most; the oldest go first."""
 KNOWN_DEVICES_PER_USER = 20
 """Known devices a user keeps at most; a new one replaces the oldest. Each counts its failed
-sign-ins by itself (`device_key`): many would give one who knew the password many guesses."""
+sign-ins by itself (`device_key`)."""
 
 
 @dataclass(kw_only=True)
 class KnownDevice:
-    """A browser that signed in as the user with the password (OWASP's device cookies): its
-    sign-ins as that user count under the device rather than the account. Its token, which only
-    the browser keeps, is a random 256-bit value; only the hash is stored. Known until
-    `expires_at`; every sign-in through it moves that a lifetime ahead."""
+    """A browser that signed in as the user with the password: its sign-ins as that user count
+    under the device rather than the account. Its token, which only the browser keeps, is a
+    random 256-bit value; only the hash is stored. Known until `expires_at`; every sign-in
+    through it moves that a lifetime ahead."""
 
     id: KnownDeviceId
     user_id: UserId

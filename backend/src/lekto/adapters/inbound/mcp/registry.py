@@ -8,8 +8,9 @@ a token sees the tools its rights open, a session every tool its user may use. T
 is filtered per caller, and a call of a tool the caller does not see is refused with the reason
 (`Visibility`).
 
-A name is `<domain>_<verb>`: one of `DOMAINS`, then one of `VERBS`. The underscore separates
-them; the protocol allows dots, but clients refuse them.
+A name is `<domain>_<verb>`: one of `DOMAINS`, then one of `VERBS`, separated by an underscore.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-inbound.md`.
 """
 
 import functools
@@ -65,7 +66,7 @@ VERBS = (
     "status",
 )
 MAX_NAME = 40
-"""Characters of a name: Claude Code puts `mcp__lekto__` before it, and 64 is the limit."""
+"""Characters of a name at most."""
 
 
 class ToolClass(StrEnum):
@@ -121,9 +122,8 @@ class ToolSpec:
         return None
 
     def unknown(self, arguments: object) -> str | None:
-        """Why `arguments` do not fit: one the tool does not take (a name the model guessed or
-        mistyped would drop out silently, and a filter count everything), with a name it may
-        have meant; None if they fit."""
+        """Why `arguments` do not fit: one the tool does not take, with a name it may have
+        meant; None if they fit."""
         if not isinstance(arguments, Mapping):
             return None
         for name in arguments:
@@ -180,8 +180,7 @@ class Tools:
                 name=spec.name,
                 description=description,
                 annotations=spec.annotations,
-                # What a tool returns is its text (`output.compact`); an output schema would
-                # more than double the definitions every conversation loads.
+                # What a tool returns is its text (`output.compact`), without an output schema.
                 structured_output=False,
             )(_guarded(tool))
             self._specs[spec.name] = replace(spec, parameters=_parameters(tool))
@@ -201,7 +200,7 @@ def _parameters(tool: Tool) -> frozenset[str]:
 
 def _guarded(tool: Tool) -> Tool:
     """Turn the core's errors into the tool's error text; refuse a NUL in a text of the
-    arguments, as a REST body does (`refuse_nul`, RB-08)."""
+    arguments, as a REST body does (`refuse_nul`)."""
 
     @functools.wraps(tool)
     async def run(*args: Any, **kwargs: Any) -> Any:
@@ -236,9 +235,8 @@ def _principal(request: object) -> Principal | None:
 
 class Visibility:
     """Middleware: lists the tools the caller may use, and refuses a call of any other. The list
-    is slimmer than the schemas pydantic writes, since the definitions are loaded into every
-    conversation (`_slim`); the SDK checks arguments against the schemas as they were
-    registered."""
+    is slimmer than the schemas pydantic writes (`_slim`); the SDK checks arguments against the
+    schemas as they were registered."""
 
     def __init__(self, specs: Mapping[str, ToolSpec]) -> None:
         self._specs = specs
@@ -279,12 +277,11 @@ _NULL = {"type": "null"}
 
 
 def _slim(value: Any) -> Any:
-    """`value` without what a client needs no telling: the titles (the key `title` where it is
-    text, a schema's, not a parameter named so: in `properties` that is a schema), which repeat
-    the names; the docstrings of enums; and null beside the type of a parameter whose default
-    is null, which a client leaves out instead (the server takes null all the same). A
-    parameter where null means something (`documents_update` removes a value) has no default
-    and keeps it."""
+    """`value` without the titles (the key `title` where it is text, a schema's, not a parameter
+    named so: in `properties` that is a schema), the docstrings of enums, and null beside the
+    type of a parameter whose default is null (the server takes null all the same). A parameter
+    where null means something (`documents_update` removes a value) has no default and keeps
+    it."""
     if isinstance(value, list):
         return [_slim(item) for item in value]
     if not isinstance(value, dict):
@@ -296,7 +293,7 @@ def _slim(value: Any) -> Any:
     }
     definitions = slim.get("$defs")
     if isinstance(definitions, dict):
-        # An enum's docstring is the code's, not the client's.
+        # Enums without their docstring.
         slim["$defs"] = {
             name: {key: item for key, item in definition.items() if key != "description"}
             if isinstance(definition, dict) and "enum" in definition

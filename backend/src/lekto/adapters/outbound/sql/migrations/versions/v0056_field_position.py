@@ -5,9 +5,9 @@ Revises: 0055
 Create Date: 2026-11-03 12:00:00.000000
 
 A field carries a position: fields are listed by it, smaller first, the same
-by name. Fields from before get 0, so they stay in the order of their names.
+by name. Fields from before get 0 and stay in the order of their names.
 
-The column has no keys, so SQLite adds it in place. The downgrade drops it.
+SQLite adds the column in place. The downgrade drops it.
 """
 
 from collections.abc import Sequence
@@ -29,5 +29,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Not a batch operation: on SQLite, it would copy the table.
+    # Dropped in place, not as a batch operation.
     op.drop_column("field_definitions", "position")

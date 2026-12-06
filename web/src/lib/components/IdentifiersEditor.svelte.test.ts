@@ -36,8 +36,8 @@ const WORK = {
 
 afterEach(() => phone.override(null));
 
-/** The editor with IBANs among its kinds, as a profile's offers them (a contact's no longer
- * does since #215): the lines of an IBAN show how a value is printed. */
+/** The editor with IBANs among its kinds, as a profile's offers them: the lines of an IBAN
+ * show how a value is printed. */
 const KINDS: readonly IdentifierKind[] = ['iban', ...IDENTIFIER_KINDS];
 
 function editor(rows: IdentifierRow[], extra: Record<string, unknown> = {}) {
@@ -136,7 +136,7 @@ describe('IdentifiersEditor', () => {
 		expect(screen.getByRole('alert').textContent).toContain('is not a valid IBAN');
 		const field = screen.getByLabelText(m.identifier_value());
 		expect(field.getAttribute('aria-invalid')).toBe('true');
-		// The error belongs to the field: who lands on it hears why (WB-13).
+		// The error belongs to the field: who lands on it hears why.
 		expect(
 			globalThis.document.getElementById(field.getAttribute('aria-describedby') ?? '')?.textContent
 		).toContain('is not a valid IBAN');
@@ -208,7 +208,7 @@ describe('IdentifiersEditor, a user’s identifiers at contacts', () => {
 		expect(group('Muster Versicherung').getAttribute('aria-expanded')).toBe('true');
 		expect(line(/P3/)).toBeTruthy();
 		expect(screen.queryByRole('button', { name: /^Stadtwerke/ })).toBeNull();
-		// Closed by hand during the search, it stays closed (WB-K01); a new search opens it.
+		// Closed by hand during the search, it stays closed; a new search opens it.
 		await user.click(group('Muster Versicherung'));
 		expect(group('Muster Versicherung').getAttribute('aria-expanded')).toBe('false');
 		expect(screen.queryByRole('button', { name: /P3/ })).toBeNull();

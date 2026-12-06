@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
 	import { tick, untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -51,9 +52,9 @@
 	type Reading = components['schemas']['ReadingOut'];
 
 	// The processing of a document: how the run went at a glance (one
-	// sentence, the band, the counts, what changed), its steps in four phases as the cards of the
-	// log before, each opening what it did (when, with which model, the tokens and the prompt,
-	// why, what it said), and which signal named what. The runs stand in their box as before.
+	// sentence, the band, the counts, what changed), its steps in four phases as cards, each
+	// opening what it did (when, with which model, the tokens and the prompt, why, what it said),
+	// and which signal named what. The runs stand in their box.
 	// Live with the events in the current run. On a desktop the view fills the window and only
 	// its columns scroll; narrower, everything stands one below the other and the steps run down
 	// a line. A step the run did not start again shows what it did in the earlier run the run
@@ -217,7 +218,7 @@
 	const counts = $derived(countsOf(steps));
 	// Whether the steps the shown run kept from an earlier one are known: by the log (a reader
 	// never loads it, an editor until it is there), or in the first run, which kept none.
-	// Otherwise their times would count as this run's: no times then.
+	// Unknown, there are no times.
 	const timed = $derived(entries !== null || shownRun === 1);
 	const changes = $derived(
 		manageable && entries !== null ? changesOf(entries, graph, shownRun, runs, lookup) : null
@@ -253,8 +254,7 @@
 	);
 
 	// The step whose details are open: the one the link names; else, in the current run when it
-	// stopped for a person, the step that keeps it (as the log opened what was uncertain or
-	// failed), until the viewer closes it.
+	// stopped for a person, the step that keeps it, until the viewer closes it.
 	const wide = $derived(desktop.current);
 	const named = $derived(stepOf(page.url, nodes) as Node | null);
 	let closed = $state<{ document: string; run: number } | null>(null);
@@ -504,7 +504,7 @@
 			</div>
 		</div>
 	{:else if wide}
-		<!-- A laptop: the runs above the steps, so that their four columns keep the width. -->
+		<!-- A laptop: the runs above the steps; their four columns keep the width. -->
 		<div class="relative flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto pr-1">
 			{@render summary()}
 			{@render runBox()}

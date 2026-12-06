@@ -3,6 +3,8 @@
  * with where they stand in the text and on the pages, and the codes on the pages. Spans count
  * characters (code points) of the whole text, as `GET /documents/{id}/text` does; the text view
  * counts in JavaScript's units and splits the text into pages.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import type { components } from '#lib/api/schema.ts';
 import type { Mark } from '#lib/document-view.ts';
@@ -360,7 +362,7 @@ export function parseFactFilter(fact: string): {
 /** A fact of the filter in words: "Rechnungsnummer R1001 · verweist auf ein Dokument", the value
  * as the API names its reference ("…" until it has); a kind or role this UI does not know (an
  * old link, one written by hand) as written, without a value. Known is what the tables
- * themselves hold: `valueOf` or `__proto__` from a link must not reach the prototype's members. */
+ * themselves hold: `valueOf` or `__proto__` from a link is unknown. */
 export function factFilterLabel(fact: string): string {
 	const { kind, ref, role } = parseFactFilter(fact);
 	const known = kind !== null && Object.hasOwn(KIND_ROLES, kind);

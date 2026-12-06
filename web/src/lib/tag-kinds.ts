@@ -1,9 +1,11 @@
 /**
  * The Tags tab of the master data: every kind of tag in one place. The kind filter stands in
  * the URL (`?tab=tags&kind=contact-groups`, none: all kinds); which kinds' sections are
- * collapsed is remembered in this browser (a convenience: without storage all are open). A
- * search matches a tag's path, so a parent's name finds the tags below it; the tree shows each
- * match with the tags above it.
+ * collapsed is remembered in this browser (without storage all are open). A search matches a
+ * tag's path, so a parent's name finds the tags below it; the tree shows each match with the tags
+ * above it.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-masterdata.md`.
  */
 import type { TagKind } from '#lib/masterdata-api.ts';
 import type { Tag } from '#lib/masterdata.svelte.ts';

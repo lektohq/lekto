@@ -1,6 +1,8 @@
 """A small stand-in for the Lekto API: the endpoints the migration uses, in memory. Every answer
-goes through pylekto's model of it, so the stand-in cannot drift from what pylekto reads. The
-real API is exercised by the flow tests in the backend's test suite."""
+goes through pylekto's model of it. The real API is exercised by the flow tests in the backend's
+test suite.
+
+Why the tests are built so: `.knowledge/architecture/lekto-reasons-migration.md`."""
 
 import hashlib
 import json

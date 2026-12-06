@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-system.md`.
 	import { untrack } from 'svelte';
 	import PlugZap from '@lucide/svelte/icons/plug-zap';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
@@ -74,9 +75,9 @@
 		mailbox ? m.mailbox_edit_title({ name: mailbox.name }) : m.mailbox_new_title()
 	);
 
-	// The form starts when the dialog opens, and for another mailbox. The page behind it reads
-	// its mailbox anew after every fetch and every reconnect of the event stream: that is the
-	// same mailbox as a new object, and must not empty what is being typed.
+	// The form starts when the dialog opens, and for another mailbox; the same mailbox as a new
+	// object (the page reads it anew after every fetch and every reconnect of the event stream)
+	// keeps what is being typed.
 	const mailboxId = $derived(mailbox?.id ?? null);
 	$effect(() => {
 		void mailboxId;

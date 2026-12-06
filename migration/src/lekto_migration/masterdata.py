@@ -1,7 +1,9 @@
 """What Lekto needs before the documents come: the users, contacts, document types, tags with
 their hierarchy, groups, fields and spaces the plan and the selected documents name. `needs`
 works it out (`check` shows it, `run` refuses while anything is open); `prepare` creates it.
-A missing object the plan may not create (no `create: true`) is an error of the plan."""
+A missing object the plan may not create (no `create: true`) is an error of the plan.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-migration.md`."""
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -236,8 +238,7 @@ def _objects(
     for target, where in named.values():
         assert target.name is not None
         add(target.name, target.create, where, target.parent)
-    # A tag the plan names only as the one above another, after every one it names: a child
-    # named first would take the middle of three levels without the tag above it.
+    # A tag the plan names only as the one above another, after every one it names.
     for target, _ in named.values():
         if scope is not None and target.parent is not None:
             add(target.parent, target.create, f"the tag above {target.name}")
@@ -339,12 +340,12 @@ def _spaces(
     """The shared spaces the documents go to, with the members `prepare` adds or raises
     (`members`; edit wins, never fewer) and those the space has afterwards (`after`).
 
-    Every uploader edits the space their documents go to, so they see their own documents,
-    in a space the plan names too, whether it exists or not. The members Paperless'
-    permissions name join a space the migration has not touched yet; a space an earlier
-    `prepare` created or completed (`recorded`, by Lekto id) gets only missing uploaders, so
-    a member an editor took out since stays out. The notes say who gains access and who sees
-    documents Paperless kept from them."""
+    Every uploader edits the space their documents go to, in a space the plan names too,
+    whether it exists or not. The members Paperless' permissions name join a space the
+    migration has not touched yet; a space an earlier `prepare` created or completed
+    (`recorded`, by Lekto id) gets only missing uploaders: a member an editor took out since
+    stays out. The notes say who gains access and who sees documents Paperless kept from
+    them."""
     spaces: dict[str, _Space] = {}
     admin = str(directory.admin["username"])
     for item in taken:
@@ -500,9 +501,8 @@ async def prepare(
     """Create and change what is open, in order (users, objects with their parents, fields,
     groups, spaces). A failure is noted at its action; the rest goes on.
 
-    Lekto adds only active users to a space: users the migration created (`ours`, by id) and
-    deactivated before are active while their spaces are made, and deactivated again at the
-    end."""
+    Users the migration created (`ours`, by id) and deactivated before are active while their
+    spaces are made, and deactivated again at the end."""
     woken = await _wake(actions, lekto, directory, ours, progress)
     try:
         for action in actions:
@@ -531,7 +531,7 @@ async def _fill_profile(lekto: Lekto, id: str, action: Action) -> None:
     """Give the user the display name and e-mail of `action` that their profile lacks; a name
     Lekto refuses as another user's (409) and an e-mail address it refuses (422) are left out
     (noted). Once Lekto answered, `action.data["profiled"]` is set and the state remembers
-    it, so later loads do not ask again; a failure without an answer is tried again."""
+    it: later loads do not ask again; a failure without an answer is tried again."""
     wanted = action.data.get("profile") or {}
     if not wanted:
         return

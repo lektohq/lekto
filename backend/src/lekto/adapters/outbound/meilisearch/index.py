@@ -1,25 +1,26 @@
 """The search index on Meilisearch, over its REST API with httpx2 (no SDK).
 
 - Documents are written with `PUT /documents` (an update that sets every field it names; the
-  vectors are only named when the document brings new ones). Meilisearch
-  processes writes as tasks; every write here waits for its task, so a change is searchable when
-  the call returns and a failed task raises `SearchIndexError` instead of getting lost.
+  vectors are only named when the document brings new ones). Meilisearch processes writes as
+  tasks; every write here waits for its task: a change is searchable when the call returns, and
+  a failed task raises `SearchIndexError`.
 - Settings (searchable, filterable and sortable attributes, languages, the stop words and
   synonyms of `adapters/outbound/languages/`, the embedder) are applied by the adapter itself,
-  on first use and only when they differ from what the index has, so that a restart does not
-  index again.
+  on first use and only when they differ from what the index has.
 - Vectors are computed by Lekto and handed over (embedder `userProvided`, named `default`); a
   document may have several, one per section. A document without vectors opts out with `null`.
 - The rights filter is part of every search and built from `Visibility`. Values in filters are
   ids and lane names only; the text of the user goes into `q`.
-- A rebuild fills `<index>-rebuild` and replaces the active index with `swap-indexes`, so
-  searches never see a half-built index.
+- A rebuild fills `<index>-rebuild` and replaces the active index with `swap-indexes`; a
+  search never sees a half-built index.
 - `stats` reads `GET /indexes/<index>/stats`: documents, those with vectors
   (`numberOfEmbeddedDocuments`), the vectors and the size; versions that lack a number count 0.
 - `states` takes entries Lekto did not write as it writes (someone wrote into its index): one
-  with a document id but without a usable state is stale (`UNREADABLE_VERSION`), so the next
+  with a document id but without a usable state is stale (`UNREADABLE_VERSION`): the next
   reconciliation writes it anew or removes it; one without a document id is left out and
-  counted in the log (M13 2-01, `.knowledge/closed/m13-hardening.md`).
+  counted in the log (`.knowledge/closed/m13-hardening.md`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-services.md`.
 """
 
 import asyncio
@@ -68,7 +69,7 @@ from lekto.core.ports.search_index import (
 log = logging.getLogger(__name__)
 
 EMBEDDER = "default"
-HIGHLIGHT_START = "\ue000"  # private-use characters: they cannot occur in a document by chance
+HIGHLIGHT_START = "\ue000"  # private-use characters, removed from every indexed text
 HIGHLIGHT_END = "\ue001"
 CROP_WORDS = 30
 FETCH_PAGE = 1000
@@ -109,21 +110,18 @@ SORTABLE = ["document_date", "created_at", "title_key"]
 # Sorting comes first: without `sort` in a query it does nothing, with it the hits are in its
 # order and relevance only breaks ties.
 RANKING_RULES = ["sort", "words", "typo", "proximity", "attribute", "exactness"]
-# Which words a query may do without when no document has them all: the most frequent first, so
-# the rare word that decides stays ("Rechnung für das neue Sofa"); Meilisearch's default drops
-# the last words first. With the parts of German compounds counted as words, the most frequent
-# first can end with nothing ("Zahnreinigung beim Zahnarzt"); a query that finds nothing so is
-# asked again with the default, which keeps its first word. By the total, not the page, so every
-# page of a search goes by the same strategy.
+# Which words a query may do without when no document has them all: the most frequent first. A
+# query that finds nothing so (by its total, not its page) is asked again with Meilisearch's
+# default, which drops the last words first and keeps the first.
 MATCHING_STRATEGY = "frequency"
 MATCHING_FALLBACK = "last"
 HYBRID_DEPTH = 200  # candidates of a search with the meaning, for the order of its pages
 MATCHED_WORDS = 10  # words of a query asked alone for where they stand in a document
-# The point of an ordinal before a word: Meilisearch splits a query there, so "13. Gehalt" would
-# not meet its synonyms; dates and amounts ("31.12.2025", "1.297,42") keep theirs.
+# The point of an ordinal before a word, dropped from a query; dates and amounts ("31.12.2025",
+# "1.297,42") keep theirs.
 _ORDINAL_POINT = re.compile(r"(?<=\d)\.(?=\s)")
 SORTED_BY = {
-    SortKey.ARRIVAL: "created_at",  # nearest to the ids, which the index does not sort by
+    SortKey.ARRIVAL: "created_at",
     SortKey.CREATED: "created_at",
     SortKey.DOCUMENT_DATE: "document_date",
     SortKey.TITLE: "title_key",
@@ -202,8 +200,8 @@ class MeilisearchIndex(SearchIndex):
         return _state_of(_json(_checked(response)))
 
     async def section_vectors(self, id: DocumentId) -> Mapping[str, tuple[float, ...]]:
-        # One read, so that the digests belong to these vectors. Meilisearch gives them back in
-        # the order they were written (the contract test of the port holds it to that).
+        # The digests and the vectors in one read. Meilisearch gives the vectors back in the
+        # order they were written (the contract test of the port holds it to that).
         await self._ensure_ready()
         response = await self._send(
             "GET",
@@ -286,7 +284,7 @@ class MeilisearchIndex(SearchIndex):
         for how many they find and which documents they find. A query of a single word shows
         those first, and a document found by the meaning alone below `meaning_min_score` is left
         out. The candidates are the first `HYBRID_DEPTH` (or as many as the page reaches) of
-        both, so that every page of a search is cut from the same order."""
+        both; every page of a search is cut from their order."""
         depth = min(MAX_HITS, max(HYBRID_DEPTH, query.offset + query.limit))
         words_body = {**body, "offset": 0, "limit": depth}
         hybrid_body = {
@@ -345,10 +343,8 @@ class MeilisearchIndex(SearchIndex):
             "attributesToSearchOn": ["text"],
             "showMatchesPosition": True,
         }
-        # The whole query (its synonyms of more than one word), then each word alone: the
-        # strategy may drop a word the text holds for one it lacks ("13. Gehalt"). Each as whole
-        # words: a space after the last keeps it from standing for the start of others ("13"
-        # in "4.139,02").
+        # The whole query (its synonyms of more than one word), then each word alone; each with
+        # a space after its last word, which then matches whole words only.
         query = _ORDINAL_POINT.sub("", text)
         words = list(dict.fromkeys(query.split()))[:MATCHED_WORDS]
         indexed = ""
@@ -388,8 +384,7 @@ class MeilisearchIndex(SearchIndex):
         return _json(_checked(response))
 
     def _decides(self, text: str) -> bool:
-        """Whether a word of `text` is left after the stop words: Meilisearch answers a query
-        without one ("und", "wie ich") with every document, as if nothing were asked."""
+        """Whether a word of `text` is left after the stop words ("und", "wie ich" leave none)."""
         return bool(words(text, self._stop_words))
 
     async def similar(self, query: SimilarQuery) -> list[SearchHit]:
@@ -491,8 +486,8 @@ class MeilisearchIndex(SearchIndex):
 
     async def _ensure_ready(self) -> None:
         """Create the index and apply the settings if needed. Checked again every `READY_FOR`
-        seconds and after an answer "index not found", so a Meilisearch that lost its data
-        (a new volume) is set up again and the reconciliation can fill it."""
+        seconds and after an answer "index not found": a Meilisearch that lost its data (a new
+        volume) is set up again."""
         if monotonic() < self._ready_until:
             return
         async with self._lock:
@@ -511,8 +506,8 @@ class MeilisearchIndex(SearchIndex):
             if response.status_code != 200 or _json(response).get("embedders"):
                 raise  # an embedder is there: another model or length, an admin rebuilds
             # A write created the index again after a loss, without an embedder, and its
-            # documents lack the vectors the embedder wants. The index is derived data: start
-            # again, the reconciliation fills it.
+            # documents lack the vectors the embedder wants: delete it and set it up anew; the
+            # reconciliation fills it.
             log.warning("search index recreated, it was set up without an embedder")
             await self._delete_index(index)
             await self._apply_settings(index)
@@ -680,8 +675,7 @@ def _day(day: date) -> int:
 
 
 def _date_key(field: FieldId) -> str:
-    """The key of a field's value under `field_dates`: its id as hex behind a letter, so that
-    the dotted name in a filter holds no hyphen and starts with no digit."""
+    """The key of a field's value under `field_dates`: its id as hex behind a letter."""
     return f"f{field.hex}"
 
 
@@ -747,8 +741,8 @@ def _spaces(spaces: Collection[UUID]) -> str:
 
 
 def _normalised(key: str, setting: Any) -> Any:
-    """Meilisearch keeps the sets of filterable and sortable attributes, the stop words and the
-    synonyms in its own order, and the stop words decomposed ("für" as "fu" and a diaeresis)."""
+    """A setting in a form to compare with Meilisearch's: the sets of filterable and sortable
+    attributes, the stop words and the synonyms sorted and composed (NFC)."""
     if key in _UNORDERED and isinstance(setting, list):
         return sorted(unicodedata.normalize("NFC", str(item)) for item in setting)
     if key == "synonyms" and isinstance(setting, dict):
@@ -772,10 +766,8 @@ def _estimate(
 ) -> int:
     """How many hits the hybrid search has: all of `items` where the candidates ran out
     (`exhausted`); where the floor of the meaning `cut` some, `items` and the words' hits
-    beyond them (`worded` holds the first page of the words, `word_total` counts them all): the
-    meaning's documents beyond the candidates lie below the floor too, as the order is by score
-    (sorted otherwise, nothing is known of them, and they do not count); else what Meilisearch
-    estimates."""
+    beyond them (`worded` holds the first page of the words, `word_total` counts them all), not
+    the meaning's documents beyond the candidates; else what Meilisearch estimates."""
     if exhausted:
         return len(items)
     if cut:
@@ -822,8 +814,7 @@ def _stamp(document: IndexDocument, part: str) -> str | None:
 
 
 def _unmarked(text: str) -> str:
-    """The text without the characters that mark matches in a snippet, so a document cannot
-    forge a match."""
+    """The text without the characters that mark matches in a snippet."""
     return text.replace(HIGHLIGHT_START, "").replace(HIGHLIGHT_END, "")
 
 

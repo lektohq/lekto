@@ -1,16 +1,13 @@
 """Rules with trigger `change`: when a person changes a document's metadata.
 
-- Only on documents whose processing is complete; while processing runs (or waits in the
-  inbox), the node `apply_rules` sees the change anyway.
-- Edge, not state: a rule acts only if it holds after the change and did not hold before. A
-  title change does not apply every rule again, and a new rule does not act silently on old
-  documents.
+- Only on documents whose processing is complete.
+- Edge, not state: a rule acts only if it holds after the change and did not hold before.
 - The person wins: fields they set in this change, or decided before in this processing run,
   are not changed by a rule (the rule is logged as overruled).
 - Nothing turns yellow: conflicts, refused actions and forced reviews change nothing and are
-  only reported (a filed document would disappear for everyone else).
+  only reported.
 - The change, the rules' change, the events and the log entry are stored together. The log
-  entry also records what the person changed, for later rule runs.
+  entry also records what the person changed; later rule runs read it.
 
 A completed document that enters a space outside processing (a person moves or hands it over,
 change rules or a rule applied to existing documents file it) runs that space's own rules with
@@ -18,6 +15,8 @@ trigger `ingest` the same way (`after_arrival`): as on arrival, but nothing turn
 space at most once in the chain; a person's move fixes the space (the rules leave it). Values
 rules set on unconfirmed values stay unconfirmed along the chain (`running.Chain`). It returns
 the steps (`ArrivalStep`), which the preview of applying a rule shows.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-rules.md`.
 """
 
 from collections.abc import Mapping, Sequence
@@ -123,7 +122,7 @@ class ChangeRules:
 
     async def arrival_rules(self, uow: UnitOfWork, document: Document, space: Space) -> list[Rule]:
         """The rules `document` may meet when it enters `space` (see `after_arrival`): none
-        while its processing is not complete (the node `apply_rules` runs them then)."""
+        while its processing is not complete."""
         if document.processing.status is not ProcessingStatus.COMPLETED:
             return []
         return await reachable_rules(uow, space.id, Trigger.INGEST, include_global=False)
@@ -182,7 +181,7 @@ class ChangeRules:
             looping = target is not None and target != here and target in visited
             plan = replace(run.plan, space=None) if looping else run.plan
             problem = await apply_plan(uow, document, plan, definitions, now)
-            # Neither a change that does not fit nor rules that move it back send (SC-02).
+            # Neither a change that does not fit nor rules that move it back send.
             if problem is None and not looping:
                 output |= await send_now(uow, run.sends, document, now)
             chain.record(plan, document)

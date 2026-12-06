@@ -1,6 +1,4 @@
-# Stop words of the search, German: a word per line. The search leaves them out: they stand in
-# almost every document and in the questions people ask ("Wie viel Hundesteuer zahle ich?"), so
-# they decide nothing and, kept, push the words that do decide out of a long query.
+# Stop words of the search, German: a word per line. The search leaves them out.
 #
 # The stop word list of the Snowball project (https://snowballstem.org/algorithms/german/stop.txt),
 # and "dass" beside "daß" and the forms of "unser" beside the list's "unse", "unsem", "unsen" and

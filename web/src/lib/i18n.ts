@@ -105,7 +105,7 @@ function separators(): { decimal: string; group: string } {
 	return { decimal: of('decimal', '.'), group: of('group', ',') };
 }
 
-/** A number typed in the user's format as the API writes it (WG-K05), read as the server reads
+/** A number typed in the user's format as the API writes it, read as the server reads
  * a number a model wrote (`evidence.read_number`): "1.234,5" in German and "1,234.5" in English
  * are "1234.5". A separator groups only three digits after it: what only the other format fits
  * is read in that one ("12.50" in German is "12.50", not 1250), what both fit in the user's
@@ -141,8 +141,8 @@ function notation(text: string, mark: string, groups: string): string | null {
 	return parts.join('') + (at >= 0 ? `.${fraction}` : '');
 }
 
-/** A number of the API ("1234.5") in the user's format for a field, without groups, so that
- * it reads as typed ("1234,5" in German). */
+/** A number of the API ("1234.5") in the user's format for a field, without groups, as one types
+ * it ("1234,5" in German). */
 export function shownNumber(value: string): string {
 	const { decimal } = separators();
 	return decimal === '.' ? value : value.replace('.', decimal);

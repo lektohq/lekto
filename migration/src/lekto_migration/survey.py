@@ -1,6 +1,8 @@
 """The first migration plan from what Paperless and Lekto hold, and what changed in Paperless
 since: new objects get their default entry, gone ones a note. A person's entries and comments
-stay as they are."""
+stay as they are.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-migration.md`."""
 
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -66,7 +68,7 @@ def flow(**items: Any) -> CommentedMap:
 
 def defaults(snapshot: Snapshot, directory: Directory) -> dict[str, dict[str, Any]]:
     """The default entry of every Paperless object, by section and name; the first spelling
-    of a name stands for all (Lekto's names are unique regardless of case)."""
+    of a name stands for all."""
     out: dict[str, dict[str, Any]] = {section: {} for section in SECTIONS}
 
     def put(section: str, name: str, entry: Any) -> None:

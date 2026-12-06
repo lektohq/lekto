@@ -50,7 +50,7 @@ class Period:
     @classmethod
     def between(cls, start: date | None, end: date | None) -> Self | None:
         """The days from `start` to `end`, both included, either end open (from the first day
-        or to the last there is); None with both open (SB-12)."""
+        or to the last there is); None with both open."""
         if start is None and end is None:
             return None
         return cls(start or date.min, end or date.max)
@@ -110,9 +110,8 @@ class Period:
 
     @property
     def notation(self) -> str:
-        """The period in ISO 8601, a quarter as is usual (ISO has no short form for it): `2026`,
-        `2026-Q3`, `2026-09`, `2026-W38`, a day as `2026-09-15`, else its ends,
-        `2026-09-01/2026-09-14`."""
+        """The period in ISO 8601, a quarter as `2026-Q3`: `2026`, `2026-Q3`, `2026-09`,
+        `2026-W38`, a day as `2026-09-15`, else its ends, `2026-09-01/2026-09-14`."""
         start = self.start
         match self.kind:
             case PeriodKind.DAY:

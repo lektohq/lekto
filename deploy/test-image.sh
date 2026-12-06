@@ -13,9 +13,11 @@
 # container's configuration, the modes of what Lekto writes to /data, a `docker stop` in the
 # middle of the processing (the document goes on after the start and ends as if never stopped),
 # health `degraded` without the search, invalid configuration and a clean `docker stop`. The
-# containers start side by side at the beginning, so that their waits
-# (migration, health) overlap; the checks follow one after another. Needs docker, curl and
-# python3 on the host; takes one to two minutes. No language model, no other service.
+# containers start side by side at the beginning, their waits (migration, health) overlapping;
+# the checks follow one after another. Needs docker, curl and python3 on the host; takes one to
+# two minutes. No language model, no other service.
+#
+# Why it is built so: `.knowledge/architecture/lekto-reasons-image.md`.
 set -euo pipefail
 
 image=${1:?usage: test-image.sh IMAGE}
@@ -107,7 +109,7 @@ url() { echo "$(origin "$1")/api/v1"; }
 header() { curl -fsSI "$2" | tr -d '\r' | awk -v name="$1" 'tolower($1) == tolower(name) ":" { $1 = ""; sub(/^ /, ""); print }'; }
 
 # Uid:gid and command line of every process whose command line contains $2; fails, printing
-# nothing, when `docker exec` does (a count of 0 must not pass then).
+# nothing, when `docker exec` does.
 processes() { # processes NAME PATTERN
   local found
   found=$(docker exec "$prefix-$1" sh -c '
@@ -142,9 +144,7 @@ fi
 check "the image runs s6-overlay as PID 1" \
   test "$(docker image inspect --format '{{json .Config.Entrypoint}}' "$image")" = '["/init"]'
 # What the image holds, without starting it; `end` tells an empty finding from a failed run.
-# `-d`, `wait` and `logs`: `docker run --rm` alone at times gives a short container's output
-# back empty (Docker outside of Docker, .knowledge/ops/image-test-in-devcontainer.md). Named
-# with the prefix, so that the cleanup finds it should the test stop in between, and removed
+# Through `-d`, `wait` and `logs`, not `docker run --rm` alone; named with the prefix, and removed
 # with its anonymous volume (the image declares `VOLUME /data`).
 inside() {
   local name=$prefix-inside
@@ -176,7 +176,7 @@ secret=(-e LEKTO_SECRET_KEY_FILE=/run/secrets/secret_key -v "$work/secret_key:/r
 invalid nokey -e PUID=$uid -e PGID=$gid
 invalid root -e PUID=0 "${secret[@]}"
 # Valid but for the path: init-lekto runs Lekto's own check of the settings before its guard of
-# the folders, and that check would name LEKTO_FORWARDED_ALLOW_IPS first.
+# the folders.
 valid=("${secret[@]}" -e LEKTO_COOKIE_SECURE=false)
 invalid path -e LEKTO_DB_SQLITE_PATH=/lekto.db "${valid[@]}"
 invalid dots -e LEKTO_STORAGE_PATH=/data/../etc/objects "${valid[@]}"
@@ -189,7 +189,7 @@ orderly_stop waiter 20 "while it waits for the schema"
 wait_for 60 "the worker waits for the schema" bash -c "docker logs $prefix-worker 2>&1 | grep -q 'waiting for the database schema'"
 check "no migration by the worker" test "$(logs worker | grep -c 'database migrated')" -eq 0
 check "not healthy yet" bash -c "[ \"\$(docker inspect --format '{{.State.Health.Status}}' $prefix-worker)\" != healthy ]"
-# Its health is checked after the other roles: the API container migrates meanwhile.
+# Its health is checked after the other roles.
 VOLUME=$prefix-shared start migrator LEKTO_ROLE=api
 
 step "role all: SQLite, configuration from secret files, PUID=$uid PGID=$gid"
@@ -226,7 +226,7 @@ for name in secret_key admin_password; do
 done
 check "\`lekto-run lekto\` runs the commands of the composition root as the same user" \
   docker exec "$prefix-all" lekto-run lekto check-schema
-# As root (`docker exec` without `lekto-run`), what lekto wrote would belong to root.
+# As root: `docker exec` without `lekto-run`.
 root_stops() { ! out=$(docker exec "$prefix-all" lekto check-schema 2>&1) && grep -q 'lekto-run lekto' <<<"$out"; }
 check "\`lekto\` as root warns and stops" root_stops
 
@@ -329,7 +329,7 @@ fi
 
 step "docker stop: orderly, no kill"
 orderly_stop all 20 "when idle"
-# Only what the container logged since its start: the first stop logged the same lines.
+# Only what the container logged since its start.
 check "the worker and Uvicorn logged their shutdown" \
   bash -c "docker logs --since $restarted $prefix-all 2>&1 | grep -q 'worker stopped' && docker logs --since $restarted $prefix-all 2>&1 | grep -q 'Finished server process'"
 

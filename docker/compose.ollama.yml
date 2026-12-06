@@ -23,7 +23,7 @@ services:
     #         - driver: nvidia
     #           count: all
     #           capabilities: [gpu]
-    # The CLI asks the local server: healthy once it answers, so that the models are pulled then.
+    # The CLI asks the local server: healthy once it answers; then the models are pulled.
     healthcheck:
       test: ["CMD", "ollama", "list"]
       interval: 10s

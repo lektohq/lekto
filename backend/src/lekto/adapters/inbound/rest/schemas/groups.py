@@ -3,8 +3,9 @@
 around (`condition_tree` in the domain). One pair of models for every kind: the kind gives the
 condition (`C`); the document rules have `AllGroup[ConditionSchema]`, the mail rules
 `AllGroup[MailConditionBody]`, which OpenAPI names `AllGroup_ConditionSchema_`,
-`AllGroup_MailConditionBody_` and the items `GroupItems_…_`. The items
-stand in a type alias, evaluated late, so that the two models can refer to each other."""
+`AllGroup_MailConditionBody_` and the items `GroupItems_…_`. The two models refer to each
+other through the items, a type alias evaluated late. Why it is built so:
+`.knowledge/architecture/lekto-reasons-rest-schemas.md`."""
 
 from typing import Annotated
 
@@ -41,8 +42,8 @@ AnyGroup.model_rebuild()
 
 
 def resolve(*models: type[BaseModel], condition: type[BaseModel]) -> None:
-    """Resolve the references of a kind's two group models to each other and to its
-    `condition`: they are made in the kind's module, not here, where the names stand."""
+    """Resolve the references of a kind's two group models, made in the kind's module, to each
+    other and to its `condition`."""
     namespace = {
         "AllGroup": AllGroup,
         "AnyGroup": AnyGroup,

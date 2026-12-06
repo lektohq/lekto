@@ -143,13 +143,13 @@ describe('TemplateInput', () => {
 			name: m.template_insert({ name: 'Netto' })
 		});
 		// The focus shows as the ring every target has, and a finger hits a row and a filter on a
-		// phone (WD-07): the row 44 px tall, the filter with the hit area of a small button.
+		// phone: the row 44 px tall, the filter with the hit area of a small button.
 		expect(row.className).not.toContain('outline-none');
 		expect(row.className.split(' ')).toContain('max-sm:min-h-11');
 		expect(within(sheet).getByRole('button', { name: 'upcase' }).className).toContain(
 			'max-sm:after:-inset-y-1.5'
 		);
-		// Its footer is a dialog's: "Abbrechen" as a ghost before the action (WD-08).
+		// Its footer is a dialog's: "Abbrechen" as a ghost before the action.
 		const cancel = within(sheet).getByRole('button', { name: m.cancel() });
 		expect(cancel.className).toContain('hover:bg-muted');
 		expect(cancel.className).not.toContain('border-border');
@@ -288,7 +288,6 @@ describe('a template that sets a field', () => {
 	const amount = field('f1', 'LA_Brutto', 'la_brutto', null) as unknown as FieldDefinition;
 
 	it('is red when text that uses no value cannot be read as the field', async () => {
-		// `props`: a mount option is called `target` too.
 		render(TemplateInput, {
 			props: { id: 'v', maxlength: 500, label: 'Value', value: 'zwölf', target: amount }
 		});

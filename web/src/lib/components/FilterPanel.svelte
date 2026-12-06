@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-lists.md`.
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import type { components } from '#lib/api/schema.ts';
 	import Chip from '#lib/components/Chip.svelte';
@@ -102,7 +103,7 @@
 		);
 
 	/** Tags as their chips (colour, icon): every one but a closed tag (one chosen stays to take
-	 * off), so that nothing moves; one without documents in the choice greyed (web/DESIGN.md,
+	 * off), and nothing moves; one without documents in the choice greyed (web/DESIGN.md,
 	 * "Steady layout"). */
 	function chips(list: readonly KindValue<Tag>[], chosen: readonly string[]): ChipItem[] {
 		return list.map(({ id, label, count, value: tag }) => ({
@@ -220,7 +221,7 @@
 	let dialogOpen = $state(false);
 	let kind = $state<Kind>('contact');
 	// The places of the chips in the dialog: most first as the counts stood when it opened, kept
-	// while it is open, so that a choice, which changes the counts, moves none of them (web/DESIGN.md,
+	// while it is open; a choice, which changes the counts, moves none of them (web/DESIGN.md,
 	// "Chips": a value without documents "stays where it stands").
 	let places = $state.raw(new Map<string, number>());
 	function openKind(next: Kind) {
@@ -283,7 +284,7 @@
 	const kindChosen = $derived(chosen.some((chip) => chip.kind === kind));
 
 	// "123 von 12.345 Dokumenten" while something is filtered, else how many there are; none
-	// while searching by words, as in the dialog (the count of a search is an estimate).
+	// while searching by words, as in the dialog.
 	const countLine = $derived(
 		!showCounts || shown === null
 			? null

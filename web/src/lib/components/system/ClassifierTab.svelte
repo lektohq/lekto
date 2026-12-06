@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-system.md`.
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import { LineChart, Spline } from 'layerchart';
 	import { onMount, untrack } from 'svelte';
@@ -109,7 +110,7 @@
 		}
 	}
 
-	// Again after a break of the stream: the end of a training may have been missed.
+	// Again after a break of the stream.
 	$effect(() => {
 		void events.generation;
 		untrack(() => void load());
@@ -424,7 +425,7 @@
 									tickMultiline: true,
 									tickOcclusion: { priority: 'start-end', padding: 8 }
 								},
-								// The floor's label would touch the name of the first model below it.
+								// The floor has no label.
 								yAxis: {
 									ticks: 4,
 									format: (value: number) => (value === floor ? '' : percent(value))

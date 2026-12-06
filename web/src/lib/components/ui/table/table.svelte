@@ -1,11 +1,11 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-ui.md`.
 	import { cn, type WithElementRef } from '#lib/utils.ts';
 	import type { HTMLTableAttributes } from 'svelte/elements';
 
 	// A table in a container that scrolls sideways where the table is wider. While it does, the
 	// container is a region with a name that the keyboard reaches (`label`; web/DESIGN.md,
-	// "Tables"): else a table without anything to focus in it keeps its right columns from who
-	// does not use a pointer, and a screen reader lands on a scroller without a name.
+	// "Tables").
 	let {
 		ref = $bindable(null),
 		class: className,
@@ -32,7 +32,7 @@
 	});
 </script>
 
-<!-- Focusable only while it scrolls, as a scroller is; then it is no static element. -->
+<!-- Focusable only while it scrolls. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
 	bind:this={container}

@@ -293,7 +293,7 @@ describe('DocumentHeader', () => {
 			const onchanged = vi.fn();
 			render(DocumentHeader, props({ lookup, onchanged }));
 			const user = userEvent.setup();
-			// On a phone it is its icon alone: a square a finger hits (WA-05).
+			// On a phone it is its icon alone: a square a finger hits.
 			expect(screen.getByRole('button', { name: m.move_title() }).className.split(' ')).toEqual(
 				expect.arrayContaining(['max-sm:h-11', 'max-sm:w-11'])
 			);

@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import type { Snippet } from 'svelte';
 	import AsyncForm from '#lib/components/AsyncForm.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -31,7 +32,7 @@
 	let saving = $state(false);
 </script>
 
-<!-- While the action runs nothing closes the dialog: the request goes on all the same. -->
+<!-- While the action runs nothing closes the dialog. -->
 <Dialog.Root bind:open={() => open, (next) => (next || !saving) && (open = next)}>
 	<Dialog.Content size="md">
 		<AsyncForm

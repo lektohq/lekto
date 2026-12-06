@@ -8,7 +8,7 @@
 	// for free values and search words, `outline` for a group or a quiet value, `selected` for
 	// what is chosen (an active filter), `add` the dashed "+ …" that opens a picker. With
 	// `pressed` it is a toggle (`aria-pressed`): on, it takes the selected look and a bolder name
-	// at the width it has off, so that the chips beside it stay (web/DESIGN.md, "Steady layout");
+	// at the width it has off, and the chips beside it stay (web/DESIGN.md, "Steady layout");
 	// with `onremove` it has a ✕. With `href` it is a link in the look of a toggle, `current` the
 	// chosen one (`aria-current`): the lenses on a phone.
 	// Tags and topics in their colours are `TagChip`, drawn in the same shape.

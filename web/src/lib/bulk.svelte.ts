@@ -1,8 +1,9 @@
 /**
  * An action on many documents as the page follows it (`POST /documents/bulk`, then its state
- * every second until it is done or failed). The page owns the run, not the bar that shows it:
- * the bar is rendered anew when the window crosses the phone width, and a poll must not go on
- * after the page is left. `stop()` ends the following; a poll in flight changes nothing after it.
+ * every second until it is done or failed). The page owns the run, not the bar that shows it.
+ * `stop()` ends the following; a poll in flight changes nothing after it.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 import { toast } from 'svelte-sonner';
 import { api } from '#lib/api/client.ts';
@@ -34,7 +35,7 @@ export class BulkRun {
 	/** The finished operation whose skipped documents are shown ("Details"). */
 	skipped = $state<BulkOperation | null>(null);
 	/** The last action that skipped documents, until the next one starts: the bar keeps its
-	 * "Details", since the toast that offers them is gone after a few seconds. */
+	 * "Details". */
 	last = $state<BulkOperation | null>(null);
 	#stopped = false;
 	#timer: ReturnType<typeof setTimeout> | undefined;
@@ -86,8 +87,8 @@ export class BulkRun {
 				}
 			} catch (error) {
 				// A hiccup of the connection or the server restarting: ask again. What the API
-				// refuses (the operation is gone, the session another's) it refuses every time:
-				// say so and end, the list shows what became of the documents.
+				// refuses (the operation is gone, the session another's) is reported and ends the
+				// following; the list loads again.
 				if (!isPassing(error)) {
 					if (this.#stopped) return;
 					this.operation = null;

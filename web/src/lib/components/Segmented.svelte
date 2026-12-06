@@ -1,4 +1,5 @@
 <script lang="ts" module>
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-fields.md`.
 	import type FileIcon from '@lucide/svelte/icons/file';
 
 	export interface Segment {
@@ -57,7 +58,7 @@
 		onchange?: (value: string) => void;
 	} = $props();
 
-	// Spelled out, for Tailwind to find them.
+	// The class names in full.
 	const ROOM = {
 		wide: 'sr-only sm:not-sr-only',
 		'@xl': 'sr-only @xl:not-sr-only',
@@ -119,7 +120,7 @@
 {/snippet}
 
 <!-- The room the bar scrolls in; on a phone as much taller as the hit areas reach beyond the
-     bar, so that it does not cut them. -->
+     bar: it does not cut them. -->
 <div
 	bind:this={room}
 	{@attach sideways}

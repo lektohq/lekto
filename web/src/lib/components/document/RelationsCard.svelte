@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
 	import Check from '@lucide/svelte/icons/check';
 	import Link2 from '@lucide/svelte/icons/link-2';
 	import X from '@lucide/svelte/icons/x';
@@ -39,7 +40,7 @@
 	/** The sources of Lekto's relations that rest on a number both documents show. */
 	const NUMBERED: readonly string[] = ['fact', 'target', 'thread'];
 
-	// The relations of the document (#145): the older documents it refers to, the newer ones
+	// The relations of the document: the older documents it refers to, the newer ones
 	// that refer to it, and Lekto's suggestions, each with what Lekto had as evidence. Who edits
 	// the document relates it with another (the newer refers to the older), accepts or rejects a
 	// suggestion, removes a relation, where they edit the newer of the two. A related document's
@@ -91,7 +92,7 @@
 		});
 	});
 
-	// After a break of the stream a change may have been missed.
+	// Read anew after a break of the stream.
 	$effect(() => {
 		if (events.generation === 0) return;
 		untrack(() => void load());
@@ -104,7 +105,7 @@
 			toast.success(done);
 		} catch (error) {
 			reportError(error);
-			await load(); // as it is now: another may have changed it
+			await load(); // as it is now
 		} finally {
 			busy = false;
 		}

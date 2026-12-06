@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import OctagonX from '@lucide/svelte/icons/octagon-x';
 	import Pencil from '@lucide/svelte/icons/pencil';
@@ -54,12 +55,11 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
 
-	// The page of a mailbox, built as
-	// the page of a webhook: its head with the state of its fetches, "Bearbeiten" (the dialog),
-	// "Jetzt abrufen" and delete; a note when mails without a rule now match a rule (they come at
-	// the next fetch); then its log, a table with pages: what became of each mail it fetched, by
-	// outcome and by rule, with the documents it made and the steps on the server. The end of
-	// each fetch of it shows at once (`mailbox.fetched`).
+	// The page of a mailbox, built as the page of a webhook: its head with the state of its
+	// fetches, "Bearbeiten" (the dialog), "Jetzt abrufen" and delete; a note when mails without a
+	// rule now match a rule (they come at the next fetch); then its log, a table with pages: what
+	// became of each mail it fetched, by outcome and by rule, with the documents it made and the
+	// steps on the server. The end of each fetch of it shows at once (`mailbox.fetched`).
 	const id = $derived(page.params.id ?? '');
 	let mailbox = $state<Mailbox | null>(null);
 	let failure = $state<LoadFailure | null>(null);
@@ -145,8 +145,7 @@
 		});
 	}
 
-	// Live: the end of a fetch of this mailbox shows what became of its mails
-	// at once; after a break of the stream the page loads anew, an end may have been missed.
+	// Live: the end of a fetch of this mailbox shows what became of its mails at once.
 	$effect(() => {
 		const wanted = id;
 		return events.on('mailbox.fetched', (event) => {
@@ -157,8 +156,7 @@
 		});
 	});
 
-	// Again after a break of the stream (a fetch may have been missed); not when the page opens,
-	// which loads by itself, though the stream broke before.
+	// Again after a break of the stream; not when the page opens, even if the stream broke before.
 	onChange(
 		() => events.generation,
 		() =>
@@ -290,7 +288,7 @@
 			tableClass="min-w-[900px] text-meta"
 		>
 			{#snippet tip()}
-				<!-- The tip names how many the log keeps, which the summary brings: shown with it. -->
+				<!-- The tip names how many the log keeps; shown once the summary is there. -->
 				{#if summary}
 					<InfoTip label={m.hint_about({ name: m.mailbox_log() })} size="sm" class="w-80">
 						<p>{m.mailbox_log_info({ kept: formatNumber(summary.kept) })}</p>

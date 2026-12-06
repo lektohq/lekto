@@ -121,7 +121,7 @@ describe('StreamView', () => {
 			name: m.stream_more({ count: formatNumber(2) })
 		});
 		expect(more.getAttribute('aria-expanded')).toBe('false');
-		// A `Button` of the row's size, with its hit area on a phone (WA-12).
+		// A `Button` of the row's size, with its hit area on a phone.
 		expect(more.getAttribute('data-slot')).toBe('button');
 		expect(more.className.split(' ')).toContain('h-8');
 		await fireEvent.click(more);

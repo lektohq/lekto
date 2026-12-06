@@ -1,10 +1,10 @@
-"""Waiting for work instead of polling for it: the worker's job loops and the event dispatch
-of worker and API (`dispatch_events`).
+"""Waiting for work: the worker's job loops and the event dispatch of worker and API
+(`dispatch_events`; `.knowledge/architecture/jobs-and-outbox.md`).
 
 A loop that finds nothing asks when something is due next (`JobQueue.next_due`,
 `EventBus.due_in`) and waits until then, or until a signal says that a commit queued
-something (`Wakeup`), whichever comes first. Signals can be lost, so the wait ends after
-`SAFETY_NET` at the latest and the loop looks again. Where signals from other processes do
+something (`Wakeup`), whichever comes first. The wait ends after `SAFETY_NET` at the latest
+and the loop looks again. Where signals from other processes do
 not arrive (SQLite; Postgres while the listening connection is down) the loop polls instead,
 starting at its poll interval and waiting longer after every idle round, at most
 `IDLE_BACKOFF_MAX`; a round that finds work starts over.

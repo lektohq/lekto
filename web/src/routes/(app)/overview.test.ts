@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -78,7 +79,7 @@ describe('Übersicht', () => {
 			'/ui/documents'
 		);
 
-		// The suggestions alone: the learned ones work already.
+		// The suggestions alone.
 		const identifiers = screen.getByRole('region', { name: m.master_identifiers() });
 		expect(await within(identifiers).findByText('2')).toBeTruthy();
 		expect(identifiers.textContent).toContain(m.overview_identifiers_suggestions());
@@ -154,7 +155,7 @@ describe('Übersicht', () => {
 		signIn('user');
 		const api = routes();
 		vi.stubGlobal('fetch', api);
-		// The header's counter failed and nothing was read before: the tile loaded without end.
+		// The header's counter failed and nothing was read before.
 		inbox.failure = new TypeError('Failed to fetch');
 		render(Page);
 		const tile = screen.getByRole('region', { name: m.nav_inbox() });

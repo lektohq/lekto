@@ -22,8 +22,7 @@ describe('SecretDialog', () => {
 		expect(screen.getByRole('button', { name: m.secret_copy() })).toBeTruthy();
 	});
 
-	// That a click beside the dialog leaves it open is checked in a browser: jsdom has no
-	// layout, and bits-ui takes no click of it for one outside.
+	// That a click beside the dialog leaves it open is checked in a browser.
 	it('closes on "Ist gesichert"', async () => {
 		const user = userEvent.setup();
 		const onclose = vi.fn();

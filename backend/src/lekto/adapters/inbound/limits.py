@@ -1,7 +1,7 @@
 """Limits more than one inbound adapter (REST, MCP) names, and how their texts spell numbers.
 
-The descriptions of the API are the contract clients read: they take the numbers from the
-constants, so that a changed limit changes its text too.
+The descriptions of the API take the numbers from the constants
+(`.knowledge/architecture/lekto-reasons-inbound.md`).
 """
 
 MAX_SELECTED = 100

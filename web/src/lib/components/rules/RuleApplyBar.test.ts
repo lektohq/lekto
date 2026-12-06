@@ -35,8 +35,7 @@ describe('what the bar of a dry run tells a screen reader (WD-12)', () => {
 			RuleApplyBar,
 			props({ loading: true, complete: false, loaded: 10 })
 		);
-		// The region is there before there is anything to say: one that comes with its text is
-		// often not read.
+		// The region is there before there is anything to say.
 		expect(said().getAttribute('aria-live')).toBe('polite');
 		expect(said().textContent).toBe('');
 		const region = said();

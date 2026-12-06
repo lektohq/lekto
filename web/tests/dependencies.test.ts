@@ -1,6 +1,7 @@
 // The web UI's packages: what lands in build/ stands in `dependencies`, the tools in
-// `devDependencies` (.knowledge/process/dependencies.md). Renovate labels the updates by the
-// group (`dependencies` or `dev-deps`), and `pnpm audit --prod` sees only the first.
+// `devDependencies` (.knowledge/process/dependencies.md).
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { describe, expect, it } from 'vitest';
 import packageText from '../package.json?raw';
 import appCss from '../src/app.css?raw';
@@ -11,7 +12,7 @@ const sources = import.meta.glob<string>(
 		'!/src/**/*.test.ts',
 		// Helpers of the tests only.
 		'!/src/lib/testing/**',
-		// Paraglide's half for a server; the app has none.
+		// Paraglide's half for a server.
 		'!/src/lib/paraglide/server.js'
 	],
 	{ query: '?raw', import: 'default', eager: true }
@@ -82,8 +83,6 @@ describe('the groups of the packages', () => {
 		}
 	});
 
-	// Svelte, SvelteKit's client, bits-ui and others stood among the tools: Renovate labelled
-	// their updates as development dependencies (WK-04).
 	it('lists what lands in build/ in dependencies, and only that', () => {
 		expect([...shipped()].sort()).toEqual(Object.keys(dependencies).sort());
 	});

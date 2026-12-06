@@ -1,18 +1,20 @@
 /**
- * What the service worker (`src/service-worker/index.ts`) does with a request. A pure function, so that
- * the rule of the app (web/DESIGN.md, "App") has a test of its own: nothing the API answers is
- * ever kept on the device, only the files of the app itself.
+ * What the service worker (`src/service-worker/index.ts`) does with a request, as a pure function.
+ * The rule of the app (web/DESIGN.md, "App"): nothing the API answers is ever kept on the device,
+ * only the files of the app itself.
  *
  * - `network`: to the network, untouched, nothing kept. Every request to the API, every method
  *   but GET, other origins, the version check, PDF.js's decoders and fonts, the service worker.
  * - `file`: a file of the app, from the cache, else from the network and then kept. Files below
  *   `_app/immutable/` carry a hash in their name and never change; the others (`shell`) belong
  *   to one version of the app, whose cache goes with it.
- * - `page`: a page of the app, from the network, so that a reload always gets the newest app;
- *   without a connection the app's page from the cache, which then says it is offline. The same
- *   when a proxy answers for a Lekto that is not there (`unreachable`).
+ * - `page`: a page of the app, from the network; without a connection the app's page from the
+ *   cache, which then says it is offline. The same when a proxy answers for a Lekto that is not
+ *   there (`unreachable`).
  * - `share`: files another app shares with the installed one (the manifest's `share_target`,
  *   `POST <base>/share`): kept until the page `<base>/share` hands them to the upload.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
  */
 export type Strategy = 'network' | 'file' | 'page' | 'share';
 
@@ -50,8 +52,7 @@ export function strategy(
  * after an update), not from Lekto: 502, 503 or 504 (Caddy, nginx), and any other 5xx that is
  * no JSON (Traefik answers a plain 500 while its service is empty). Lekto's own failure always
  * carries its problem details as JSON (`rest/problems.py`). For a page of the app that is the
- * same as no connection: the proxy's error page has no way back in the installed app (no
- * reload button, no address bar), the app's own page says so and tries again. */
+ * same as no connection: the app's own page says so and tries again. */
 export function unreachable(status: number, contentType: string | null = null): boolean {
 	if (status === 502 || status === 503 || status === 504) return true;
 	return status >= 500 && !(contentType ?? '').includes('json');
@@ -66,7 +67,7 @@ export function shellPaths(assets: readonly string[], base: string): string[] {
 }
 
 /** The files the page loads before anything else (`modulepreload`, style sheets): kept when the
- * app is installed, so that it starts without a connection. */
+ * app is installed. */
 export function pageFiles(html: string, base: string): string[] {
 	const found = new Set<string>();
 	for (const match of html.matchAll(/<link\b[^>]*\bhref="([^"]+)"[^>]*>/g)) {
@@ -77,8 +78,7 @@ export function pageFiles(html: string, base: string): string[] {
 }
 
 /** The files of the app among loaded addresses (`performance` entries of the page): the page
- * hands them to the service worker once it is in control, so that what loaded before is kept
- * too. */
+ * hands them to the service worker once it is in control: what loaded before is kept too. */
 export function appFiles(urls: readonly string[], origin: string, base: string): string[] {
 	const found = new Set<string>();
 	for (const href of urls) {
@@ -102,8 +102,7 @@ export const SHARED_CACHE = 'lekto-shared';
 /** How long shared files wait for the page that uploads them. */
 export const SHARED_FOR_MS = 60 * 60 * 1000;
 
-/** How much shared files may wait on the device, all shares together: any website can post files
- * to the share target, also from a hidden frame and again and again (WX-01). */
+/** How much shared files may wait on the device, all shares together. */
 export const SHARED_MAX_FILES = 50;
 export const SHARED_MAX_BYTES = 500 * 1024 * 1024;
 
@@ -122,7 +121,7 @@ export function fittingFiles<T extends { size: number }>(files: readonly T[]): T
 }
 
 /** The page a new share goes to: its id and, where the limits left files of it out, how many
- * (`left`, a count that names no file), so that the page says so (web/DESIGN.md, "App"). */
+ * (`left`, a count that names no file), for the page to say so (web/DESIGN.md, "App"). */
 export function shareAddress(base: string, id: string, left: number): string {
 	const address = `${sharePath(base)}?id=${id}`;
 	return left > 0 ? `${address}&left=${left}` : address;
@@ -152,11 +151,9 @@ export interface KeptEntry<R> {
 
 /**
  * The shares among the kept addresses, by their id, each with the requests of its files. An
- * address without an answer is skipped: the page removes a file once its upload has a result,
- * also between the worker listing the cache and reading it, and counted with no time it would
- * make its share look past its hour, so that the share's other files went too (WR-03). An
- * address of no share (only `share` writes to this cache, so none should be there) counts as a
- * share of its own, without a time it came, and goes.
+ * address without an answer is skipped. An address of no share (only `share` writes to this
+ * cache, so none should be there) counts as a share of its own, without a time it came, and
+ * goes.
  */
 export function groupShares<R>(
 	entries: readonly KeptEntry<R>[],
@@ -180,7 +177,7 @@ export function groupShares<R>(
 }
 
 /** The shares that go: those past their hour, then the oldest while all together hold more
- * than the limits. `newest`, the share that just came, stays: its page is about to ask. */
+ * than the limits. `newest`, the share that just came, stays. */
 export function sharesToForget(
 	shares: readonly KeptShare[],
 	newest: string | null,

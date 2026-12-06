@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -8,9 +9,7 @@ import { NO_FILTERS } from '#lib/filters.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { lookupOf } from '#lib/testing/master-data.ts';
 
-// The language of the lists as one whose order of umlauts differs from the order of the
-// characters' codes and from English: Swedish puts "Ä" after "Z". Whatever sorts by name
-// without it (`localeCompare` alone) puts "Ärzte" first.
+// The language of the lists is Swedish, which puts "Ä" after "Z".
 vi.mock('#lib/i18n.ts', async (original) => ({
 	...(await original<typeof import('#lib/i18n.ts')>()),
 	listLocale: () => 'sv-SE'

@@ -1,3 +1,8 @@
+"""The event bus: it delivers committed events to their subscribers; the outbox records them.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-ports.md`.
+"""
+
 from collections.abc import Awaitable, Callable, Iterable
 from datetime import datetime, timedelta
 from typing import Protocol
@@ -33,8 +38,7 @@ class EventBus(Protocol):
       attempt the event is given up for that subscriber and logged as an error. Receivers
       recognise repetitions by the event id.
 
-    First adapter: outbox table in the database with in-process dispatch (M2).
-    Later adapters: Valkey Streams, NATS.
+    First adapter: outbox table in the database with in-process dispatch.
     """
 
     def subscribe(self, subscriber: str, handler: EventHandler) -> None:
@@ -56,8 +60,8 @@ class EventBus(Protocol):
     async def purge(self, *, before: datetime) -> int:
         """Remove events recorded before `before` that every subscription has handled (delivered
         or given up); returns how many. Without subscriptions, every such event counts as
-        handled. Keep `before` well in the past: a subscription is created on its first
-        dispatch and only then holds back events.
+        handled. A subscription is created on its first dispatch and only then holds back
+        events; keep `before` well in the past.
 
         A subscription goes first, with its retries, if it is orphaned: no subscriber of this
         bus serves it, and an event recorded before `before` still waits for it (a subscriber

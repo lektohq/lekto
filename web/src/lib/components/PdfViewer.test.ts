@@ -6,8 +6,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { pdfjsAssets } from '../../../vite-pdfjs.js';
 import PdfViewer from './PdfViewer.svelte';
 
-// pdf.js needs a worker and a canvas; the test watches only how a document is opened and
-// dropped.
+// pdf.js replaced: the test watches only how a document is opened and dropped.
 const pdfjs = vi.hoisted(() => ({
 	getDocument: vi.fn(),
 	GlobalWorkerOptions: { workerSrc: '' }
@@ -76,7 +75,6 @@ describe('PdfViewer', () => {
 		expect(loading.destroy).toHaveBeenCalled();
 	});
 
-	// Without the profile, pdf.js reckons CMYK colours (print files) roughly: they shift (WK-02).
 	it('hands pdf.js the CMYK profile with the decoders, fonts and maps, each one served', async () => {
 		vi.stubGlobal(
 			'fetch',

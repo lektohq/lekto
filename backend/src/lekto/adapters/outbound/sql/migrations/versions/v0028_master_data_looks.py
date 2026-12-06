@@ -8,9 +8,8 @@ Tags and document types get an icon (the name of a Lucide icon), tags a colour (
 palette or `#rrggbb`), contacts a logo: where it came from, the domain of a fetched one and when
 it was stored, and the domains whose fetch found none. Nothing has any of them yet.
 
-The columns are nullable and without keys, so both databases add them in place (not as a batch
-operation: on SQLite that would copy the tables, which others refer to). The downgrade drops
-them; the logo files stay in the object store, unreferenced.
+The columns are nullable and without keys; both databases add them in place, not as a batch
+operation. The downgrade drops them; the logo files stay in the object store, unreferenced.
 """
 
 from collections.abc import Sequence

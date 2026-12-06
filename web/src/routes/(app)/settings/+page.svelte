@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { page } from '$app/state';
@@ -39,8 +40,8 @@
 	import Loading from '#lib/components/Loading.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 
-	// The settings: the account, then tabs for the profile, the sign-in, the
-	// API tokens and, last, the identifiers at contacts; the tab stands in the URL.
+	// The settings: the account, then tabs for the profile, the sign-in, the API tokens and, last,
+	// the identifiers at contacts; the tab stands in the URL.
 	type Me = components['schemas']['Me'];
 	type Oidc = components['schemas']['OidcInfo'];
 
@@ -87,8 +88,7 @@
 		}
 	}
 
-	// Linking asks for the password first: who only holds the session (a browser left open)
-	// would link an account of their own and sign in through it from then on (M13 1-02).
+	// Linking asks for the password first.
 	let linking = $state(false);
 
 	async function link(password: string) {
@@ -160,7 +160,7 @@
 			{#if tab === 'profile'}
 				<Card.Root>
 					<Card.Header>
-						<!-- The hint beside the heading, not in it: its name is no part of "Profil". -->
+						<!-- The hint beside the heading, not in it. -->
 						<div class="flex items-center gap-1">
 							<Card.Title>{m.profile_title()}</Card.Title>
 							<InfoHint text={m.profile_own_hint()} about={m.profile_title()} />

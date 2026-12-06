@@ -8,22 +8,22 @@ event that is committed later.
 A dispatch reads events, calls the handler outside of any transaction (handlers may open
 units of work themselves), then records the outcome in a short transaction. The position
 moves by compare-and-set: if another dispatcher moved it meanwhile, nothing is recorded and
-the events may be delivered twice, which at-least-once delivery allows. Failed events are
-due again at `retry_at` (`RetryPolicy`: growing delay, limited attempts; given up events are
-removed from `event_retries` and logged). Due retries go fewest attempts first, so events that
-keep failing do not starve newer failures.
+the events may be delivered twice (at least once). Failed events are due again at `retry_at`
+(`RetryPolicy`: growing delay, limited attempts; given up events are removed from
+`event_retries` and logged). Due retries go fewest attempts first.
 
 `purge` deletes events below the lowest subscription position that no subscriber still retries,
 after removing orphaned subscriptions (`EventBus.purge`).
 
 Rows of an unknown event type (written by a newer version) cannot be turned into events; they
-are logged and skipped, as receivers ignore unknown types anyway.
+are logged and skipped.
 
-`subscribe` cannot reach the database, so it notes the time. The subscription row is created
-on the next dispatch, starting after the last event recorded before that time. Both times
-come from the system clocks of the processes involved; with clock skew between hosts, a *new*
-subscription may start a little early (harmless) or late. Existing subscriptions resume by
-position and are not affected.
+`subscribe` notes the time. The subscription row is created on the next dispatch, starting
+after the last event recorded before that time. Both times come from the system clocks of the
+processes involved; with clock skew between hosts, a *new* subscription may start a little
+early or late. Existing subscriptions resume by position and are not affected.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-sql.md`.
 """
 
 import asyncio
@@ -143,7 +143,7 @@ class SqlEventBus(EventBus):
         before `before` still waits for, with their retries (`EventBus.purge`)."""
         names = list(self._subscribers)
         if not names:
-            return  # a process that serves none cannot tell
+            return  # a process that serves none removes none
         waiting = exists().where(
             _outbox.c.seq > _subscriptions.c.position, _outbox.c.recorded_at < before
         )

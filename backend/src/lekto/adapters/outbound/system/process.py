@@ -1,22 +1,19 @@
 """Run a program in a process of its own, with a time limit.
 
-Compute-heavy steps (OCR, parsing) run in child processes, so the event loop stays free and a
-step that hangs can be stopped. The child starts a new session; on timeout or cancellation the
-whole process group is killed, including the programs it started (Tesseract, Ghostscript).
+Compute-heavy steps (OCR, parsing) run in child processes. The child starts a new session; on
+timeout or cancellation the whole process group is killed, including the programs it started
+(Tesseract, Ghostscript).
 
-A child gets the process's environment without Lekto's own settings (`LEKTO_*`): they carry the
-secret key and the database and storage credentials, and OCRmyPDF, Ghostscript and Tesseract,
-which process documents of unknown origin, have no use for them. What a child needs beyond that
-(the vision plugin's configuration) the caller passes in `env`.
+A child gets the process's environment without Lekto's own settings (`LEKTO_*`). What a child
+needs beyond that (the vision plugin's configuration) the caller passes in `env`.
 
 A child may get a limit of its address space (`memory`, `LEKTO_CHILD_MAX_MEMORY`), which the
-programs it starts inherit: a document built to make them allocate without end fails the child,
-not the worker. A short Python prelude (`_LIMITED`) sets it in the child and then becomes the
-program (`exec`): the limit holds from the program's first instruction. Set from the parent
-after the start (`prlimit`), it came late on a busy machine, and a child allocated without it;
-set before the start in the parent's fork (`preexec_fn`), it would not be safe in a process
-with threads. Where the process's own hard limit is lower (a container's `--ulimit as=`), the
-child gets that one: it cannot be raised.
+programs it starts inherit. A short Python prelude (`_LIMITED`) sets it in the child and then
+becomes the program (`exec`): the limit holds from the program's first instruction. Where the
+process's own hard limit is lower (a container's `--ulimit as=`), the child gets that one: it
+cannot be raised.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-services.md`.
 """
 
 import asyncio
@@ -106,9 +103,8 @@ async def _converse(
     process: asyncio.subprocess.Process, input: bytes | None, tail: int
 ) -> tuple[bytes, bytes]:
     """`input` to the child, all of its output and the end of its error output (enough bytes
-    for `tail` characters), until it ends. Read as it comes: what a program writes about a
-    document of unknown origin (OCRmyPDF passes on Ghostscript's and Tesseract's messages)
-    would otherwise be held in the worker in full, whatever the child's own limit (XB-07)."""
+    for `tail` characters), until it ends. The error output is read as it comes; only its end
+    is held."""
     assert process.stdout is not None and process.stderr is not None
 
     async def feed() -> None:
@@ -147,5 +143,5 @@ def child_environment(extra: Mapping[str, str] | None = None) -> dict[str, str]:
 async def _kill(process: asyncio.subprocess.Process) -> None:
     with contextlib.suppress(ProcessLookupError):
         os.killpg(process.pid, signal.SIGKILL)
-    # Reap the child; shielded, so a second cancellation does not leave a zombie behind.
+    # Reap the child, shielded from a second cancellation.
     await asyncio.shield(process.wait())

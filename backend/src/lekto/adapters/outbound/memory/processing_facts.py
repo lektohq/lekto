@@ -106,7 +106,7 @@ class MemoryProcessingFacts(ProcessingFacts):
 
     def _first_runs(self, scope: FactsScope) -> Iterator[tuple[Document, Lane, FirstRun]]:
         """The documents of `scope` with their first lanes and runs (not copied); not one whose
-        first lane is unknown, as the port says and SQL's `_runs_of` does (PM-05)."""
+        first lane is unknown, as the port says and SQL's `_runs_of` does."""
         runs = self._runs()
         for document in self._uow._rows(DOCUMENTS):
             run = runs.get(document.id)

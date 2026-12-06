@@ -359,7 +359,7 @@ def test_a_day_is_a_date_or_a_text_that_starts_with_one() -> None:
 
 
 def test_the_bounds_of_a_custom_field_fit_its_type() -> None:
-    """Which type a field has, only Paperless knows: the plan takes either."""
+    """A day fits a date field, a number the others, by the type Paperless gives the field."""
     fitting = {"Due": {"from": "2024-06-01"}, "Amount": {"from": 10, "to": "20.5"}}
     assert mismatches(plans.Selection(include={"custom_fields": fitting}), NAMES) == []
     swapped = {"Due": {"from": 2024}, "amount": {"to": "2024-12-31"}, "Missing": {"to": 1}}

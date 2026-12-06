@@ -46,7 +46,7 @@ describe('completion', () => {
 		]);
 		const filters = complete('{{ contact | ');
 		expect(filters?.options.find((option) => option.label === 'date')?.apply).toBe("date: '%Y-%m'");
-		// `json` is for the body of a webhook: only where the editor says so (WD-14).
+		// `json` is for the body of a webhook: only where the editor says so.
 		expect(filters?.options.map((option) => option.label)).not.toContain('json');
 		const state = EditorState.create({ doc: '{{ title | ' });
 		const body = completionSource(() => ({ ...lists(), filters: filtersFor('webhook') }))(

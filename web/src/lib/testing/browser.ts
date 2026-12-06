@@ -1,4 +1,8 @@
-/** Stand-ins for what a browser differs in, each given back once the test finished. */
+/**
+ * Stand-ins for what a browser differs in, each given back once the test finished.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
+ */
 import { onTestFinished, vi } from 'vitest';
 
 /** `run` without storage, as in a private window or with blocked site data: reading
@@ -18,7 +22,7 @@ export function withoutStorage(run: () => void): void {
 	}
 }
 
-/** The browser of a device: its user agent and its touch points (jsdom has none). */
+/** The browser of a device: its user agent and its touch points. */
 export function deviceOf(agent: string, touchPoints = 0): void {
 	vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(agent);
 	const before = Object.getOwnPropertyDescriptor(navigator, 'maxTouchPoints');

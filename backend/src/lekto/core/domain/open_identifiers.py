@@ -6,7 +6,10 @@ an e-mail domain whose name fits the contact of its documents, for that contact 
 none entered (`_domains`). A person's value (a user's profile, `of_person`) and a free mail
 domain are never open. A recommendation counts a document only where the number is its
 contact's (`domain.holders`: not a payee's customer number in the bookings of a bank
-statement)."""
+statement).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-identifiers.md`.
+"""
 
 import re
 from collections import defaultdict
@@ -40,7 +43,7 @@ from lekto.core.domain.profiles import Person
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 
 MAX_DECISIONS = 200
-"""Decisions about open identifiers in one call at most (RA-03)."""
+"""Decisions about open identifiers in one call at most."""
 REACH = 120
 """Characters of text shown before and after an identifier where it stands."""
 
@@ -59,8 +62,7 @@ class Recommendation(StrEnum):
 
 
 RECOMMEND_FROM = 2
-"""Confirmed documents of its contact an identifier must stand in to be recommended: in dev one that
-stood in one document was rejected 17 times and confirmed once."""
+"""Confirmed documents of its contact an identifier must stand in to be recommended."""
 
 _OF_CONTACTS = frozenset({FactRole.CONTACT, FactRole.TARGET})
 
@@ -185,8 +187,7 @@ def _domains(
     """The e-mail domains to suggest for a contact: one in its confirmed documents whose
     name fits its name (`holders.domain_owner`: its words make up at least half of the domain's
     name), while the contact has no domain entered; not one a contact has (entered or rejected),
-    a person's or a free mail provider's. A contact without a domain shows no logo and names no
-    sender by it: the suggestion is how one notices."""
+    a person's or a free mail provider's."""
     parties = {
         contact.id: Party(contact.name, tuple(contact.names()))
         for contact in contacts
@@ -271,12 +272,11 @@ def _recommended(
     None where they do not tell:
 
     - to confirm one at its contact that stands in `RECOMMEND_FROM` documents of it or more, as
-      a contact's or a contract's number (not an invoice's or a file's: they change with each
-      document), at no other contact that holds it as its own, and, of a kind with a holder,
-      its contact's in each of them (a customer number: no other's in any); a suggested one
-      that as many documents name;
+      a contact's or a contract's number (not an invoice's or a file's), at no other contact
+      that holds it as its own, and, of a kind with a holder, its contact's in each of them (a
+      customer number: no other's in any); a suggested one that as many documents name;
     - to reject a learned one that a document of its contact gives someone else (a person, a
-      third party: in dev all 29 such were rejected), or that other contacts hold as theirs.
+      third party), or that other contacts hold as theirs.
     """
     documents = {seen.document for seen in item.seen}
     if item.source is OpenSource.SUGGESTED:

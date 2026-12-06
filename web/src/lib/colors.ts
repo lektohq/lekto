@@ -5,6 +5,8 @@
  * colour for its writing, in Oklab as the CSS does (`.chip-own` in `app.css`); as much of the
  * colour goes into the writing as keeps it readable, in light and in dark, so the writing
  * follows the contrast (WCAG AA, 4.5:1, with a margin).
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
 
 export const PALETTE = [
@@ -44,7 +46,7 @@ export type Theme = keyof typeof THEMES;
 export const GROUND_SHARE = 0.22;
 /** Of an own colour, the most that goes into the writing. */
 export const WRITING_SHARE = 0.7;
-/** The contrast aimed at: WCAG AA (4.5:1) with a margin for rounding in the browser. */
+/** The contrast aimed at: WCAG AA (4.5:1) with a margin. */
 export const AIM = 4.6;
 
 type Rgb = readonly [number, number, number];

@@ -8,6 +8,8 @@ natural ones (a correspondent's contact, the date Paperless has, the space its p
 need) set a value; a reinterpretation only fills what is empty, unless it has `override`.
 Where several compete on equal terms, the value stays as it would be without them, with a
 note.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-migration.md`.
 """
 
 import hashlib
@@ -268,7 +270,6 @@ def expect(document: dict[str, Any], context: Context) -> Expected:
     for kind, offered in collected.single.items():
         _apply(kind, offered, expected)
     if expected.topic is not None and expected.contact is None:
-        # Lekto refuses it: its topics are a contact's.
         expected.notes.append(
             f"topic '{expected.topic}' is not taken over: a topic is one of the contact's, "
             "and the document has none"
@@ -347,9 +348,9 @@ def _uploader(document: dict[str, Any], context: Context, expected: Expected) ->
 
 
 def _space_name(template: str, members: tuple[tuple[str, str], ...], users: str) -> str:
-    """The name of the shared space of a combination of members; it names all of them, so the
-    same combination gets the same space and another one another space (names of shared
-    spaces are unique in Lekto), and a long one ends in a short hash to stay apart."""
+    """The name of the shared space of a combination of members; it names all of them: the
+    same combination gets the same space, another one another space, and a long one ends in a
+    short hash."""
     name = template.replace(MEMBERS, users)
     if len(name) <= NAME_LIMIT:
         return name

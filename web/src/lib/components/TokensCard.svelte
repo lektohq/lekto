@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import Check from '@lucide/svelte/icons/check';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import Minus from '@lucide/svelte/icons/minus';
@@ -44,8 +45,7 @@
 	const tokens = $derived(store.list);
 	const problem = $derived(store.failure === null ? null : describeError(store.failure));
 	let creating = $state(false);
-	// Where the focus goes once a token's secret was seen, or its row is gone with it: the
-	// dialogs before have closed, and the keyboard would start at the top of the page.
+	// Where the focus goes once a token's secret was seen, or its row is gone with it.
 	let newToken = $state<HTMLElement | null>(null);
 	let name = $state('');
 	// A preset, or the rights one by one (`own`; `.knowledge/plans/token-rights.md`).

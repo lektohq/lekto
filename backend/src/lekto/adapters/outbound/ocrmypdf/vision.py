@@ -2,10 +2,8 @@
 it as OCR engine (`plugin`) when a person has a document read by the model
 (`OcrmypdfEngine.make_archive`, `vision`).
 
-The image goes to the model at the size `model_image_size` gives, so that the service does not
-scale it once more, and the model gives the box of each line in pixels of the image it sees:
-boxes in thousandths of the image drifted on a dense statement and on a photo, pixel boxes fit
-every line (measured on synthetic documents, `.knowledge/architecture/vlm-reading.md`).
+The image goes to the model at the size `model_image_size` gives, and the model gives the box
+of each line in pixels of the image it sees (`.knowledge/architecture/vlm-reading.md`).
 
 The model answers in JSON (`SCHEMA`); an answer that does not fit is asked for once more. Each
 page leaves a record in the folder the configuration names (`page-<n>.json`): its lines with
@@ -14,12 +12,12 @@ share of its line's box (`line_words`), sure except those the model could not re
 (`UNREADABLE`). Where OCRmyPDF runs once more on a document (`engine`), that run takes each
 page from its record (`read_record`): the model is asked once per page. A page the model
 cannot read leaves the reason there (`error.json`, `write_error`). The configuration comes
-in the environment (`CONFIG_ENV`), since the plugin runs in OCRmyPDF's process and its workers.
-The key does not: the environment goes on to Ghostscript, Tesseract and the other programs
-OCRmyPDF starts, which parse the document. It stands in a file of the records folder that only
-Lekto's user may read (`KEY_FILE`), which the environment names, and goes with the folder; the
-folder is no path Ghostscript may read in its safe mode (`-dSAFER`, as OCRmyPDF runs it).
-Neither the key nor the page's text is logged.
+in the environment (`CONFIG_ENV`) to OCRmyPDF's process and its workers, where the plugin runs.
+The key does not: it stands in a file of the records folder that only Lekto's user may read
+(`KEY_FILE`), which the environment names, and goes with the folder. Neither the key nor the
+page's text is logged.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-pdf.md`.
 """
 
 import base64
@@ -56,10 +54,10 @@ PROMPT = "read-1"
 CONFIG_ENV = "LEKTO_OCR_VISION"
 KEY_FILE = "key"
 """The file of the records folder that holds the key."""
-MAX_TOKENS = 16_000  # a dense page with its boxes takes about 2,500
+MAX_TOKENS = 16_000  # of the answer for a page
 UNREADABLE = "[unreadable]"
 SURE = 100
-"""The confidence of a word the model read: it gives none; one it could not read has 0."""
+"""The confidence of a word the model read; one it could not read has 0."""
 _ATTEMPTS = 2
 _ERROR_FILE = "error.json"
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$")
@@ -239,7 +237,8 @@ def _record_path(records: Path, page: int) -> Path:
 
 
 def write_record(records: Path, record: PageRecord) -> None:
-    """Leave `record` in `records`, whole or not at all: a further run reads it."""
+    """Leave `record` in `records`, whole or not at all; a further run reads it
+    (`read_record`)."""
     path = _record_path(records, record.page)
     partial = path.with_suffix(".part")
     partial.write_text(json.dumps(record.to_json()), encoding="utf-8")

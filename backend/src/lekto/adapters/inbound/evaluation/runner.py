@@ -10,6 +10,8 @@ trained: the training corpus is taken over first as by a migration, indexed, and
 classifier trained on it. After each case a person sets the expected values (confirming in
 the inbox, or changing a green document), and the log tells which automatic values they
 corrected.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-inbound.md`.
 """
 
 import json
@@ -314,8 +316,8 @@ async def _take_over(
     owner: User,
 ) -> dict[DocumentId, str]:
     """Take the corpus over with its metadata (as the migration does: it counts as confirmed),
-    a topic set by a person afterwards (a migration brings none), index it and train the
-    classifier on it. Return the documents' names as relations name them: `corpus:<name>`."""
+    a topic set by a person afterwards, index it and train the classifier on it. Return the
+    documents' names as relations name them: `corpus:<name>`."""
     assert environment.indexing is not None and environment.classifier is not None
     pipeline = environment.pipeline_for(None)
     contacts = _ids(master.contacts)
@@ -369,7 +371,7 @@ async def _receive(
     on a fixed grid: the words a label check looks at."""
     with tempfile.TemporaryDirectory(prefix="lekto-evaluation-") as directory:
         path = Path(directory) / "case.pdf"
-        # A distinct file per document: every file exists once per installation.
+        # A distinct file per document.
         path.write_bytes(f"%PDF-1.7\n% evaluation {marker}\n%%EOF\n".encode())
         received = await pipeline.receive(
             Actor(actor),

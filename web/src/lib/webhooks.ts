@@ -1,5 +1,7 @@
 // What the webhook pages share: sending a test delivery and telling how it went, and the names
 // of the events a webhook reports or logs.
+//
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
 import { toast } from 'svelte-sonner';
 import { formatNumber } from '#lib/i18n.ts';
 import { api } from '#lib/api/client.ts';
@@ -72,7 +74,7 @@ const LOGGED_LABELS: Record<string, () => string> = {
 
 /** The name of an event in the log of a webhook; an unknown one as it is. */
 export function eventLabel(type: string): string {
-	// Only the tables' own entries: `toString` is no event (WT3-04).
+	// Only the tables' own entries: `toString` is no event.
 	const label = own<() => string>(EVENT_LABELS, type) ?? own(LOGGED_LABELS, type);
 	return label ? label() : type;
 }
@@ -85,8 +87,6 @@ interface Volume {
 	run?: boolean;
 }
 
-// From how processing goes and what a fresh document sent to a webhook:
-// 1 received, 26 steps started and 27 done, 7 lane changes, 4 updates, 3 reviews, 2 confirmed.
 const STEPS = 13;
 export const EVENT_VOLUME: Record<WebhookEventType, Volume> = {
 	'document.received': { least: 1, most: 1 },

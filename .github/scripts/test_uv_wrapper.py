@@ -3,9 +3,9 @@
 
 The wrapper (`.devcontainer/uv`) picks the environment by the project, which `--directory` and
 `--project` name among uv's own arguments, not among those of the program `uv run` starts; any
-uv project below /workspaces gets one by its folder, so no unknown one installs into the
-backend's (review 0.19, OP-11). Run on a copy whose paths point into a temporary folder, with a
-stand-in for the real uv that prints what it got.
+uv project below /workspaces gets one by its folder; none installs into the backend's. Run on a
+copy whose paths point into a temporary folder, with a stand-in for the real uv that prints what
+it got.
 """
 
 import os

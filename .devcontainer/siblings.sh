@@ -9,12 +9,14 @@
 #
 # It clones what is missing, moves a vault still checked out inside this repository
 # (lekto/.knowledge, its old place) next to it once, and links `.knowledge` in each of the
-# three projects to the vault (`../lekto-knowledge`, relative: it holds on the host and in the
-# container, where compose.yml mounts all four below /workspaces). Nothing of it is committed: the
+# three projects to the vault (`../lekto-knowledge`, relative; compose.yml mounts all four below
+# /workspaces). Nothing of it is committed: the
 # link is ignored by lekto's .gitignore and by the siblings' .git/info/exclude. An existing
 # checkout is never touched; what cannot be cloned is reported and left out, and tried again at
 # the next start: Compose's bind mount leaves an empty directory where a clone failed, which
 # counts as missing (anything else in the way is reported and left as it is).
+#
+# Why it is built so: `.knowledge/architecture/lekto-reasons-devcontainer.md`.
 set -euo pipefail
 
 parent=$(cd "$(dirname "$0")/../.." && pwd)
@@ -43,7 +45,7 @@ clone() { # clone NAME: lektohq/NAME next to this repository, unless it is check
     return 0
   fi
   echo "cloning lektohq/$1 into $target"
-  # No prompt for credentials: the start does not wait for an answer nobody gives.
+  # No prompt for credentials.
   GIT_TERMINAL_PROMPT=0 git clone --quiet "https://github.com/lektohq/$1.git" "$target" ||
     echo "could not clone lektohq/$1; the container starts without it" >&2
 }

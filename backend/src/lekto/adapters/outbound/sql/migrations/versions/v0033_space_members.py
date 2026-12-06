@@ -37,6 +37,8 @@ of its user, any other space is owned by its oldest editor and shared with the r
 otherwise by its space's owner; a space rule is a user rule of its space's owner. It stops if
 that gives an owner the same file twice, and where 0.4 could not load the data: a shared
 personal space, a global rule that does more than tag, set fields and force a review.
+
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 import os
@@ -178,7 +180,7 @@ def downgrade() -> None:
     users = {row.id: row for row in connection.execute(sa.select(_users))}
     spaces = _spaces_down(connection, users)
     _check_way_back(connection, spaces, users)
-    # Not batch operations: on SQLite, they would copy tables others refer to.
+    # Dropped in place, not as batch operations.
     op.drop_column("inbox_seen", "silent")
     op.drop_column("rule_versions", "space_id")
     owners = {space.id: space.owner for space in spaces}
@@ -317,8 +319,8 @@ _new_documents_at = sa.table(
 
 
 def _add_version_spaces() -> None:
-    """Every version names the space its rule belongs to (a rule moves since 0.5); the versions
-    before name the space the rule has now."""
+    """Every version names the space its rule belongs to; the versions before name the space the
+    rule has now."""
     op.add_column("rule_versions", sa.Column("space_id", sa.Uuid(), nullable=True))
     versions = sa.table("rule_versions", sa.column("rule_id", sa.Uuid()), sa.column("space_id"))
     rules = sa.table("rules", sa.column("id", sa.Uuid()), sa.column("space_id", sa.Uuid()))
@@ -1061,7 +1063,7 @@ def _template(template: str, old: str, new: str) -> str:
     try:
         places = sorted(variable.span.index for variable in _globals(template).get(old, []))
     except LiquidError:
-        return template  # never saved like this (templates are checked); leave it as it is
+        return template  # a template that does not parse stays as it is
     if not places:
         return template
     pieces, start, expected = [], 0, []

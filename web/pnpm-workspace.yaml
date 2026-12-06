@@ -4,7 +4,7 @@
 # (.knowledge/process/dependencies.md).
 minimumReleaseAge: 14400
 
-# swagger-ui-dist depends on Scarf, whose install script reports the installation to scarf.sh:
-# never run it (08.11.2026).
+# The install script of Scarf, a dependency of swagger-ui-dist, never runs.
+# Why it is built so: `.knowledge/architecture/lekto-reasons-web-build.md`.
 allowBuilds:
   '@scarf/scarf': false

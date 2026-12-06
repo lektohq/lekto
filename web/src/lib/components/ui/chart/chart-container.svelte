@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-ui.md`.
 	import { cn, type WithElementRef } from '#lib/utils.ts';
 	import type { HTMLAttributes } from 'svelte/elements';
 	import type { ChartConfig } from './chart-utils.ts';
@@ -13,8 +14,7 @@
 		config: ChartConfig;
 	} = $props();
 
-	// The colors as custom properties in the style attribute, not in an inserted `<style>`
-	// element (as shadcn-svelte's `ChartStyle`): the CSP forbids those. A color is a token
+	// The colors as custom properties in the style attribute. A color is a token
 	// (`var(--chart-1)`), which follows the theme itself.
 	const colors = $derived(
 		Object.entries(config)
@@ -36,21 +36,16 @@
 		// override the default stroke color of lines
 		'[&_.lc-line]:stroke-border/50',
 
-		// by default, layerchart shows a line intersecting the point when hovering, this hides that
+		// Hides the line layerchart draws through a hovered point
 		'[&_.lc-highlight-line]:stroke-0',
 
-		// by default, when you hover a point on a stacked series chart, it will drop the opacity
-		// of the other series, this overrides that
+		// The other series of a stacked chart keep their opacity while a point is hovered
 		'[&_.lc-area-path]:opacity-100 [&_.lc-highlight-line]:opacity-100 [&_.lc-highlight-point]:opacity-100 [&_.lc-spline-path]:opacity-100 [&_.lc-text]:text-xs [&_.lc-text-svg]:overflow-visible',
 
-		// We don't want the little tick lines between the axis labels and the chart, so we remove
-		// the stroke. The alternative is to manually disable `tickMarks` on the x/y axis of every
-		// chart.
+		// No tick lines between the axis labels and the chart
 		'[&_.lc-axis-tick]:stroke-0',
 
-		// We don't want to display the rule on the x/y axis, as there is already going to be
-		// a grid line there and rule ends up overlapping the marks because it is rendered after
-		// the marks
+		// No rule on the x/y axis, only its grid line
 		'[&_.lc-rule-x-line:not(.lc-grid-x-rule)]:stroke-0 [&_.lc-rule-y-line:not(.lc-grid-y-rule)]:stroke-0',
 		'[&_.lc-grid-x-radial-circle]:stroke-border [&_.lc-grid-x-radial-line]:stroke-border',
 		'[&_.lc-grid-y-radial-circle]:stroke-border [&_.lc-grid-y-radial-line]:stroke-border',

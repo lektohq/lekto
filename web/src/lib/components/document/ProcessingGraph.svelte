@@ -16,7 +16,7 @@
 	import IconButton from '#lib/components/IconButton.svelte';
 
 	// The steps of a run on a desktop: the four phases as columns, one
-	// after another, their steps as the cards of the log before. A card opens its details in a
+	// after another, their steps as cards. A card opens its details in a
 	// panel right below, with a point towards the card's column.
 	let {
 		groups,

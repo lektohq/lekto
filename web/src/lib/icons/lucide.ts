@@ -1,9 +1,11 @@
 /**
  * The Lucide icons of the build, each its own file loaded when it is shown: the names come from
  * `import.meta.glob` over the per-icon modules of `@lucide/svelte`, so every icon is in the
- * build (no CDN, the CSP allows `'self'` only) and none is loaded before it is needed. The map
- * of all 2,052 is large (about 50 KB gzip): only the icon picker imports it, and `load.ts` for
- * an icon beyond those offered first (`curated-modules.ts`), both when they need it.
+ * build and none is loaded before it is needed. Only the icon picker imports the map of all of
+ * them, and `load.ts` for an icon beyond those offered first (`curated-modules.ts`), both when
+ * they need it.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-masterdata.md`.
  */
 import type { Component } from 'svelte';
 import { currentName } from '#lib/icons/renamed.ts';

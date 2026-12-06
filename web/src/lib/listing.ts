@@ -2,11 +2,13 @@
  * How the document view sorts and shows its documents. The sort stands in the URL (`sort`);
  * without it, the one this browser last chose for a list or for a search, else the default:
  * a search by relevance, a list by document date, newest first. Grid or list is remembered
- * too. Remembering is a convenience: without storage the defaults hold. A list (not a search)
- * sorts by the value of a field with `field` or `-field` and the field in `sort_field`, as a
- * lens may; that is not remembered. The filters and whether the panel of filters beside the
- * list is collapsed are remembered too: the filters as their query string,
- * for opening the documents without any (the page decides when they apply).
+ * too. Without storage the defaults hold. A list (not a search) sorts by the value of a field
+ * with `field` or `-field` and the field in `sort_field`, as a lens may; that is not remembered.
+ * The filters and whether the panel of filters beside the list is collapsed are remembered too:
+ * the filters as their query string, for opening the documents without any (the page decides
+ * when they apply).
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
 
 import { isoDayLocal } from '#lib/dates.ts';
@@ -194,8 +196,7 @@ export function rememberLayout(layout: Layout): void {
 }
 
 /** Remember `filters` of `user` for the next opening of the documents; none forgets them. They
- * are kept with the user they belong to: a filter can name a contact or a fact of a document,
- * and the next person to sign in in this browser must not get it. */
+ * are kept with the user they belong to. */
 export function rememberFilters(filters: Filters, user: string | undefined): void {
 	store(
 		KEYS.filters,

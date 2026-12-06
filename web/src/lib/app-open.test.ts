@@ -1,4 +1,4 @@
-// A tap on a notification moves the open app through its router (WM-04).
+// A tap on a notification moves the open app through its router.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { answerOpen, askToOpen, OPEN, pathToOpen } from './app-open.ts';
 

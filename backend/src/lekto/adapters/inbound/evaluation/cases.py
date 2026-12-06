@@ -15,7 +15,7 @@ Layout of a set directory:
   `evaluation` profiling the uploader of the documents.
 - `training/<name>.md` and `training/<name>.json`: the corpus the trained run takes over
   before the cases, a document's text and its metadata (`contact`, `document_type`, `tags`,
-  `document_date`, `topic`: set by a person after the takeover, as a migration brings none).
+  `document_date`, `topic`: set by a person after the takeover).
 - `cases/<name>.md`: the document text, as the parse node would produce it.
 - `cases/<name>.json`: `description`, `expected` (`lane`, `contact`, `document_type`,
   `topic`, `tags`, `document_date`, `fields` by name, in the JSON form of the API, `space`:
@@ -36,6 +36,8 @@ Layout of a set directory:
   document of the training corpus as `corpus:<its name>`; a case without them expects none.
   `expected` and `fake` may give `lanes` by run where a run differs; `runs` names the runs a
   case belongs to (default: both).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-inbound.md`.
 """
 
 import json
@@ -273,13 +275,12 @@ def load_set(path: Path) -> EvaluationSet:
     return EvaluationSet(path, master, cases, training)
 
 
-# The fixed answer learns the field keys it is asked for only from the rendered task, so the
+# The fixed answer learns the field keys it is asked for only from the rendered task: the
 # functions below follow the wording of `core/services/classification/prompts.py`
 # (`propose_task`, `extract_task`): the field lines `- a1: "Name"`, the headings "Fields",
 # "Document types" and "Fields for every document", and a type's keys after `FIELDS_OF_TYPE`;
-# the spaces under `SPACES_HEADING` as `- s1: label`. A change there leaves the fields of the
-# fixed answers empty; `tests/unit/test_evaluation.py` renders the tasks to hold the two
-# together.
+# the spaces under `SPACES_HEADING` as `- s1: label`. `tests/unit/test_evaluation.py` renders
+# the tasks to hold the two together.
 
 
 _KEY_LINE = re.compile(r'^\s*- (a\d+): "([^"\n]*)"', re.M)

@@ -165,7 +165,7 @@ describe('PageEditor', () => {
 		};
 		await choose(m.page_edit_select_all());
 		expect(screen.getByRole('region', { name: m.page_edit_chosen({ count: 3 }) })).toBeTruthy();
-		// The count is said as it changes, also by "Alle wählen" (WZ-K10).
+		// The count is said as it changes, also by "Alle wählen".
 		expect(within(bar()).getByRole('status').textContent).toBe(m.page_edit_chosen({ count: 3 }));
 		expect(tools()).toEqual(before);
 		await choose(m.bulk_select_none());
@@ -263,8 +263,7 @@ describe('PageEditor', () => {
 	});
 
 	it('adds the pages of a file after the chosen page and sends the file along', async () => {
-		// A form with a file of the test's DOM reaches the fake API unreadable: what goes into it
-		// is checked instead.
+		// What goes into the form is checked, not what reaches the fake API.
 		const appended = vi.spyOn(FormData.prototype, 'append');
 		const user = userEvent.setup();
 		open();

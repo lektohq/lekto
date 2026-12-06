@@ -76,7 +76,6 @@ describe('UnsavedGuard', () => {
 		expect(leave(LIST, { type: 'popstate', delta: -1 })).toBe(true);
 		await discard();
 		await waitFor(() => expect(go).toHaveBeenCalledWith(-1));
-		// A `goto` would add an entry, and a second "back" would return into the discarded form.
 		expect(kit.goto).not.toHaveBeenCalled();
 	});
 

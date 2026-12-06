@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-rules.md`.
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -12,8 +13,7 @@
 		$props();
 </script>
 
-<!-- A long name of a type is cut within the row (`max-w-full`, `truncate`): uncut, the badge
-     stuck out of the list at 320 px and the page scrolled sideways. -->
+<!-- A long name of a type is cut within the row (`max-w-full`, `truncate`). -->
 <Badge variant="note" class="max-w-full">
 	{#if session.isAdmin}
 		<button

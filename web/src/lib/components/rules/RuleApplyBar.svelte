@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-rules.md`.
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import ChevronsDown from '@lucide/svelte/icons/chevrons-down';
 	import CircleStop from '@lucide/svelte/icons/circle-stop';
@@ -105,9 +106,9 @@
 	// On a desktop the bar has room for an icon button before the count; a box or a mark stands
 	// where its text would start.
 	const inset = $derived(phone.current ? undefined : 'ml-2.5');
-	// What a screen reader is told, in one region that stays (a region that comes with its text
-	// is often not read): the end of the dry run or that it stopped, not every page of it; then
-	// what the application waits for and how it ended. The progress and a failure say themselves.
+	// What a screen reader is told, in one region that stays: the end of the dry run or that it
+	// stopped, not every page of it; then what the application waits for and how it ended. The
+	// progress and a failure say themselves.
 	const said = $derived.by(() => {
 		if (!application) {
 			if (loading) return '';

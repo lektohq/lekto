@@ -1,10 +1,9 @@
 #!/command/with-contenv sh
 # S6_STAGE2_HOOK: runs before s6-rc compiles and starts the services. Writes the bundle `user` for
-# LEKTO_ROLE to S6_RUNTIME_BUNDLEDIR (/run, so that /etc stays as built): a service the role does
-# not run is not in it, and s6 never starts it. Started only to stop at once, it raced s6-rc's wait
-# for it ("s6-ftrigrd: fatal: unable to flush asyncout: Broken pipe" in the log). An unknown role
-# keeps every service; init-lekto refuses it. It runs before init-lekto, so it reads the role as
-# Lekto does itself (whitespace removed, a blank value as not set, any case).
+# LEKTO_ROLE to S6_RUNTIME_BUNDLEDIR (/run; /etc stays as built): a service the role does not run
+# is not in it, and s6 never starts it. An unknown role keeps every service; init-lekto refuses
+# it. It runs before init-lekto and reads the role as Lekto does itself (whitespace removed, a
+# blank value as not set, any case).
 set -eu
 source=/etc/s6-overlay/user-bundles.d
 target=$(printenv S6_RUNTIME_BUNDLEDIR)

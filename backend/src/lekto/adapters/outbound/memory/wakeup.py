@@ -1,4 +1,5 @@
-"""In-process signals: a MemoryDatabase tells its wakeups what every commit queued."""
+"""In-process signals: a MemoryDatabase tells its wakeups what every commit queued (why:
+`.knowledge/architecture/lekto-reasons-memory.md`)."""
 
 from collections.abc import Collection
 
@@ -8,8 +9,8 @@ from lekto.core.ports.wakeup import Channel, Wakeup
 
 
 class MemoryWakeup(Wakeup):
-    """Signals of one in-memory database. Every process has its own database, so its signals
-    reach every receiver there is: the subscriptions are `live`."""
+    """Signals of one in-memory database; they reach every receiver of it: the subscriptions
+    are `live`."""
 
     def __init__(self, database: MemoryDatabase) -> None:
         self._signals: list[InProcessSignal] = []

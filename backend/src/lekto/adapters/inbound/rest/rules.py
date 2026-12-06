@@ -1,4 +1,5 @@
-"""`/rules`: rules that tag, file and check documents; their versions."""
+"""`/rules`: rules that tag, file and check documents; their versions
+(`.knowledge/architecture/lekto-reasons-rest.md`)."""
 
 from typing import Annotated
 from uuid import UUID
@@ -177,7 +178,7 @@ async def patch_rule(id: UUID, body: RulePatch, user: CurrentUser, context: Cont
     summary="Delete a rule",
     description=(
         WHO_CHANGES + " The rule never runs again and is no longer listed; its versions stay "
-        "readable, so the processing log can be read."
+        "readable."
     ),
     responses=problem_responses(401, 403, 404, 409, 422),
 )

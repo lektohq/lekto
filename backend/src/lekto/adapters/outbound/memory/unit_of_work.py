@@ -4,7 +4,8 @@ Behaves like a database transaction with read-committed isolation and optimistic
 reads see committed data plus the unit's own changes; commit checks that every row written
 still has the version it had when the unit first touched it, that uniqueness holds, and that
 every reference points to a row, after removing what goes with a removed one
-(`references.REFERENCES`, as the SQL schema's foreign keys).
+(`references.REFERENCES`, as the SQL schema's foreign keys). Why it is built so:
+`.knowledge/architecture/lekto-reasons-memory.md`.
 """
 
 import asyncio
@@ -165,7 +166,7 @@ class MemoryUnitOfWork(UnitOfWork):
     def __init__(self, database: MemoryDatabase) -> None:
         self._db = database
         self._closed = False
-        self._failed = False  # a write broke a constraint: only rollback remains (PM-04)
+        self._failed = False  # a write broke a constraint: only rollback remains
         self._writes: dict[str, dict[UUID, Identified[UUID] | None]] = {}
         self._tables: dict[str, Table[Any]] = {}  # the tables written to, of any kind
         self._base_versions: dict[tuple[str, UUID], int | None] = {}
@@ -338,7 +339,7 @@ class MemoryUnitOfWork(UnitOfWork):
     def _violated(self, message: str) -> ConflictError:
         """The error of a write that breaks a constraint of the SQL schema (a key, a foreign
         key, a unique index); the unit fails with it, as the database's transaction does: only
-        rollback remains (PM-04)."""
+        rollback remains."""
         self._failed = True
         return ConflictError(message)
 
@@ -356,7 +357,7 @@ class MemoryUnitOfWork(UnitOfWork):
         """ConcurrencyError if a job this unit changed was changed meanwhile. A job this unit
         added whose key another unit's job took meanwhile (an active one's `dedup_key`, a queued
         one's `coalesce_key`) is dropped, the rest commits: SQL's insert with ON CONFLICT DO
-        NOTHING waits for the other unit and adds nothing (PM-10). A job changed here whose key
+        NOTHING waits for the other unit and adds nothing. A job changed here whose key
         another took is a ConflictError, as the unique index refuses the update."""
         for id, base in self._job_base.items():
             if self._db.jobs.get(id) != base:
@@ -399,7 +400,7 @@ class MemoryUnitOfWork(UnitOfWork):
         """Move `field` of the row `id` forward to `value` (`row`: the row with it, which this
         unit reads from now on). No change: no base version; on a row this unit did not write
         otherwise, the commit lays the timestamp on the row as it then is, and on none if
-        another unit removed it meanwhile, as SQL's update of no row (PM-09)."""
+        another unit removed it meanwhile, as SQL's update of no row."""
         self._check_open()
         key = (table.name, id)
         if key not in self._base_versions:
@@ -454,7 +455,7 @@ class MemoryUnitOfWork(UnitOfWork):
     def _cascade(self) -> None:
         """Remove the rows that refer to a row this unit removed where the foreign key cascades
         (`OnDelete.CASCADE`), also those other units committed meanwhile, as the database does
-        on the removal. Without a base version: a cascade conflicts with no change (PM-03)."""
+        on the removal. Without a base version: a cascade conflicts with no change."""
         gone = self._removed()
         while gone:
             more: dict[str, set[UUID]] = {}
@@ -472,7 +473,7 @@ class MemoryUnitOfWork(UnitOfWork):
     def _check_references(self) -> None:
         """ConflictError if a row this unit wrote refers to a row that does not exist (any
         more), or a row refers to one this unit removed, or a processing log entry to no
-        document: the SQL schema's foreign keys refuse such a commit (PM-03)."""
+        document: the SQL schema's foreign keys refuse such a commit."""
         removed = self._removed()
         existing: dict[str, set[UUID]] = {}
 

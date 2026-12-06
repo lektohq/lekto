@@ -1,6 +1,8 @@
 /**
- * Contacts, document types, tags, fields and spaces, as the pickers and filters need them.
- * They are few per household; loaded in full, once per page that needs them.
+ * Contacts, document types, tags, fields and spaces, as the pickers and filters need them,
+ * loaded in full, once per page that needs them.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-masterdata.md`.
  */
 import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';
@@ -29,10 +31,10 @@ export interface Lookup {
 	spaces: Space[];
 	users: UserName[];
 	/** The webhooks the caller sees (their own; an admin's: everybody's), where a page loaded
-	 * them (the rule pages: a rule sends through its author's webhooks). */
+	 * them (the rule pages). */
 	webhooks?: WebhookName[];
-	/** The mailboxes, for an admin on the rule pages: a document rule's mail conditions name
-	 * them (only admins read them), with the keywords their folders know. */
+	/** The mailboxes, for an admin on the rule pages (for a document rule's mail conditions),
+	 * with the keywords their folders know. */
 	mailboxes?: { id: string; name: string; keywords: string[] }[];
 }
 
@@ -88,9 +90,8 @@ export async function loadRuleLookup(): Promise<Lookup> {
 
 const indexes = new WeakMap<readonly { id: string }[], ReadonlyMap<string, { id: string }>>();
 
-/** The entries of a list of master data by id, built once per list: a grid of fifty cards
- * resolves its contacts, types and spaces from it in O(1) on every render instead of scanning
- * thousands of entries each. A list loaded anew (`loadLookup`) gets an index of its own. */
+/** The entries of a list of master data by id, built once per list. A list loaded anew
+ * (`loadLookup`) gets an index of its own. */
 export function byId<T extends { id: string }>(list: readonly T[]): ReadonlyMap<string, T> {
 	let index = indexes.get(list) as ReadonlyMap<string, T> | undefined;
 	if (!index) {
@@ -124,8 +125,7 @@ export function spaceLabel(
 	return userName(users, space.personal_of);
 }
 
-/** A user's name by id; "unknown" for one the list lacks (none, or a user deleted since): an
- * id says nothing to a reader. */
+/** A user's name by id; "unknown" for one the list lacks (none, or a user deleted since). */
 export function userName(users: readonly UserName[], id: string | null | undefined): string {
 	const user = id ? byId(users).get(id) : undefined;
 	return user ? userLabel(user) : m.user_unknown();
@@ -137,8 +137,7 @@ export function userLabel(user: { username: string; display_name?: string | null
 }
 
 /** How a user is offered for a choice (a member, a hand-over, whose number): the display name
- * with the username beside it where they differ ("Jane Doe (erika)"), so that a display name
- * chosen to look like another user's cannot pass for them. */
+ * with the username beside it where they differ ("Jane Doe (erika)"). */
 export function userChoice(user: { username: string; display_name?: string | null }): string {
 	const shown = userLabel(user);
 	return shown.toLowerCase() === user.username.toLowerCase()
@@ -183,8 +182,8 @@ export function foreignSpace(
 }
 
 /** What a listed document's card or row names (`DocumentCard`, `DocumentRow`): its contact and
- * type, by the indexes of the lists (one of many must not scan them on every render), and for
- * an admin the space it stands in when they are no member of it. */
+ * type, by the indexes of the lists (`byId`), and for an admin the space it stands in when they
+ * are no member of it. */
 export function documentParts(
 	document: { contact_id?: string | null; document_type_id?: string | null; space_id: string },
 	lookup: Lookup | null,

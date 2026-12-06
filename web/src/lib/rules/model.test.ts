@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { describe, expect, it } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { ApiError } from '#lib/api/problem.ts';
@@ -176,7 +177,7 @@ describe('the rule model', () => {
 	});
 
 	it('offers the comparisons of each field in this order, the first as its default', () => {
-		// Which comparisons, the core's: backend/tests/unit/test_rule_operators_web.py (WT2-09).
+		// Which comparisons, the core's: backend/tests/unit/test_rule_operators_web.py.
 		expect(CONDITION_FIELD_OPERATORS).toEqual({
 			contact: ['is', 'in', 'present', 'missing'],
 			contact_group: ['contains', 'in', 'present', 'missing'],
@@ -530,8 +531,7 @@ describe('errors of saving', () => {
 	});
 
 	it("says an invalid pattern in the user's language, at the conditions that hold it (WD-01)", () => {
-		// The API names no place, but its reason with a code: the English text stood as a
-		// general line, and no condition was marked.
+		// The API names no place, but its reason with a code.
 		const refused = (code: ReasonCode, params: Record<string, unknown>, detail: string) =>
 			failed(422, detail, { code, params });
 		const patterned = fromApi(
@@ -564,8 +564,7 @@ describe('errors of saving', () => {
 	});
 
 	it("says a value templates do not know in the user's language, at its action (WD-11)", () => {
-		// The API's own message has a code and names its place; before, the English text stood
-		// at the block.
+		// The API's own message has a code and names its place.
 		const params = { at: 'actions[0]', value: 'contct', known: ['contact', 'title'] };
 		const detail = "actions[0]: unknown value contct; templates know 'contact', 'title'";
 		const refused = failed(422, detail, { code: 'template_unknown_value_at', params });

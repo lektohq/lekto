@@ -10,6 +10,8 @@
  * Design tokens of Lekto, direction "Papier": warm paper white, petrol as the
  * one accent, round shapes, airy spacing. Every colour pair used for text meets WCAG AA (4.5:1) in
  * light and dark. Lanes are never told apart by colour alone: the badge carries an icon and text.
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
 :root {
 	--radius: 0.75rem;
@@ -54,7 +56,7 @@
 	--lane-red-foreground: #a11d17;
 	--lane-running: #efeeea;
 	--lane-running-foreground: #5f5c55;
-	/* Notes and tips (alerts `note` and `tip`): blue, as GitHub and Docusaurus draw notes. */
+	/* Notes and tips (alerts `note` and `tip`): blue. */
 	--note: #e7f0fb;
 	--note-foreground: #1d4f91;
 	/* Charts (the page "System"): the lanes as solid marks, a second line, the pale band of a
@@ -111,8 +113,7 @@
 
 /*
  * The edge of a small mark in a tone (a dot of the timeline, of the counts, of the matrix):
- * 1.5 px, between the hairline that vanishes at that size and the 2 px that swallow the ground
- * (web/DESIGN.md, "Colour roles"). The one width outside Tailwind's scale.
+ * 1.5 px (web/DESIGN.md, "Colour roles"). The one width outside Tailwind's scale.
  */
 @utility border-dot {
 	border-style: var(--tw-border-style);
@@ -201,8 +202,7 @@
 	--color-chart-5: var(--chart-5);
 }
 
-/* LayerChart's tooltip (charts on the page "System"): its own background mixes colors with
-   `light-dark()`, which comes out transparent here; it takes the popover's (the doubled class
+/* LayerChart's tooltip (charts on the page "System"): the popover's background (the doubled class
    outweighs the component's scoped rule). */
 .lc-tooltip-root {
 	--color-surface-content: var(--popover-foreground);
@@ -215,8 +215,8 @@
 }
 
 /* Sonner's toasts and their buttons: the focus ring every control has (`:focus-visible` in the
-   base layer) in place of the library's faint grey shadow, which it draws with `outline: none`
-   outside any layer; the extra attributes outweigh its selectors. */
+   base layer) in place of the library's faint grey shadow; the extra attributes outweigh its
+   selectors. */
 [data-sonner-toaster] [data-sonner-toast]:focus-visible,
 [data-sonner-toaster]
 	[data-sonner-toast][data-styled]
@@ -230,8 +230,7 @@
 	* {
 		@apply border-border outline-ring/50;
 	}
-	/* The room of a scroll bar stays reserved, so that a page does not shift sideways when it
-	   grows longer than the window or a dialog locks it (web/DESIGN.md, "Steady layout"). */
+	/* The room of a scroll bar stays reserved (web/DESIGN.md, "Steady layout"). */
 	html {
 		@apply bg-background font-sans text-foreground antialiased;
 		scrollbar-gutter: stable;
@@ -245,9 +244,8 @@
 	:focus-visible {
 		@apply outline-2 outline-offset-2 outline-ring;
 	}
-	/* Safari on iOS sizes a date field by its own native control: wider than its column (two
-	   side by side overlap) and taller than the other fields. Without that look it takes the
-	   size it is given; the picker still opens on a tap. Only there (`-webkit-touch-callout`). */
+	/* A date field on iOS (`-webkit-touch-callout`) without its native look: it takes the size it
+	   is given; the picker still opens on a tap. */
 	@supports (-webkit-touch-callout: none) {
 		input:is([type='date'], [type='datetime-local'], [type='month'], [type='time']) {
 			-webkit-appearance: none;
@@ -286,9 +284,9 @@
 @layer components {
 	/*
 	 * A mark on a document's image (the page count on a card, a mark on a page): its colour of
-	 * the design on glass, so that the text of the page below blurs, and an edge dark outside and
-	 * light inside with a shadow, so that it stands apart from light and dark pages alike. The
-	 * ground (82 % of its colour) comes with it. Tags stand below the image (web/DESIGN.md).
+	 * the design on glass that blurs the text of the page below, and an edge dark outside and
+	 * light inside with a shadow. The ground (82 % of its colour) comes with it. Tags stand below
+	 * the image (web/DESIGN.md).
 	 */
 	.mark-glass {
 		-webkit-backdrop-filter: blur(10px) saturate(1.4);
@@ -300,9 +298,9 @@
 	}
 
 	/*
-	 * A label that turns bolder when chosen (a link of the menu, a tab, a pill) keeps its width,
-	 * so that what stands beside it stays where it is (web/DESIGN.md, "Steady layout"): an
-	 * invisible copy of it (`data-text`) in the chosen weight holds the room. `SteadyText`.
+	 * A label that turns bolder when chosen (a link of the menu, a tab, a pill) keeps its width
+	 * (web/DESIGN.md, "Steady layout"): an invisible copy of it (`data-text`) in the chosen
+	 * weight holds the room. `SteadyText`.
 	 */
 	.steady-weight {
 		display: inline-flex;
@@ -353,7 +351,7 @@
  * writing that meet 4.5:1 in light and dark (a test reads them here). An own colour (`#rrggbb`)
  * is mixed with the card for the ground and with the text colour for the writing; how much of
  * it goes into the writing, per theme, comes from `lib/colors.ts` as `--chip-light` and
- * `--chip-dark`, so that the writing stays readable.
+ * `--chip-dark`.
  */
 :root {
 	--tag-gray: #eceef0;

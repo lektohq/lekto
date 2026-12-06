@@ -16,9 +16,9 @@ class FetchedLogo:
 class LogoFetcher(Protocol):
     """Asks a contact's website for its icon. First adapter: httpx2.
 
-    The domain comes from the contact's identifiers, which training learns from documents: it
-    is not trusted. Adapters go only over HTTPS to public addresses, follow few redirects and
-    check each of them again, and bound every answer in size and time (see the adapter)."""
+    The domain comes from the contact's identifiers, which training learns from documents.
+    Adapters go only over HTTPS to public addresses, follow few redirects and check each of them
+    again, and bound every answer in size and time (see the adapter)."""
 
     async def fetch(self, domain: str) -> FetchedLogo:
         """The largest raster icon of at least `MIN_LOGO_SIZE` pixels the website at `domain`

@@ -3,6 +3,8 @@
 Derived data: it can always be rebuilt from the repository and the object store, and it lags
 behind them a little (updates run as jobs). Every search needs a `Visibility`; the core also
 checks every hit against the repository before showing it. First adapter: Meilisearch.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-ports.md`.
 """
 
 from collections.abc import AsyncIterator, Mapping, Sequence
@@ -42,11 +44,10 @@ class SearchQuery:
     the request or the setting). `order`: sorted by it
     instead of by relevance (ties by relevance); documents without a date come last.
     `meaning_min_score`: a document found by the meaning alone, not by a word, is left out below
-    it (the meaning ranks every document, what is asked or not).
+    it.
 
     With the meaning, a query of a single word (stop words aside) shows the documents that hold
-    it first: Meilisearch scores a word in a long German text so low that documents of a
-    similar meaning come before it ("Urlaubsgeld").
+    it first.
     """
 
     text: str

@@ -4,10 +4,9 @@ Revision ID: 0060
 Revises: 0059
 Create Date: 2026-11-04 23:00:00.000000
 
-A fetched mail's record keeps the sender's and the recipients' addresses and names and the
-names of the attachments Lekto takes, for the dry run of a mail rule over the latest mails.
-Mails fetched before have none. The columns have no keys, so SQLite adds them in place; the
-downgrade drops them.
+A fetched mail's record keeps the sender's and the recipients' addresses and names and the names of
+the attachments Lekto takes, for the dry run of a mail rule over the latest mails. Mails fetched
+before have none. SQLite adds the columns in place; the downgrade drops them.
 """
 
 from collections.abc import Sequence
@@ -34,6 +33,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Not a batch operation: on SQLite, it would copy the table.
+    # Dropped in place, not as a batch operation.
     for name in reversed(COLUMNS):
         op.drop_column("mail_records", name)

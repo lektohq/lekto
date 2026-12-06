@@ -1,4 +1,7 @@
-"""Loading entities, together with the caller's rights where they matter."""
+"""Loading entities, together with the caller's rights where they matter.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-permissions.md`.
+"""
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -87,7 +90,7 @@ class ReadableDocuments:
 
 async def load_actor(uow: UnitOfWork, actor: Actor) -> User:
     """The caller, with the rights they act with (`User.rights`); AuthenticationError if the
-    account is gone or deactivated (it may have changed since the request was authenticated)."""
+    account is gone or deactivated."""
     user = await uow.users.find(actor.id)
     if user is None or not user.active:
         raise AuthenticationError(because(ReasonCode.AUTHENTICATION_REQUIRED))
@@ -136,7 +139,7 @@ async def load_lister(
 
 async def may_reach(uow: UnitOfWork, user: User, document: Document) -> bool:
     """Whether `user` has `document` within reach where it lies now (`permissions.in_reach`);
-    False if its space is gone. What a webhook's owner must have to hear of it (SC-07)."""
+    False if its space is gone. What a webhook's owner must have to hear of it."""
     space = await uow.spaces.find(document.space_id)
     return space is not None and in_reach(user, document, space)
 
@@ -157,7 +160,7 @@ async def controllable_document(
     """The document and its space, if `user` edits it (`can_edit_document`: an editor of its
     space or an admin); NotFoundError if they cannot read it, PermissionDeniedError ("only
     editors and admins <action>") if they only read it: one code for every change of a
-    document, the action says which (review 0.12.2, C-13)."""
+    document, the action says which."""
     document, space = await readable_document(uow, user, id)
     if not can_edit_document(user, document, space):
         raise PermissionDeniedError(because(ReasonCode.EDITORS_ONLY, action=action.value))
@@ -318,7 +321,7 @@ async def readable_log(uow: UnitOfWork, user: User, log: Sequence[NodeRun]) -> l
     (`_persons_seen`): what is private about a person found them for admins and that person
     alone. The relations `relate` made name only documents they may read. Admins see
     everything (as caller: the documents with `admin:documents_all`, the persons with
-    `admin:manage`); the stored log keeps everything for reprocessing."""
+    `admin:manage`); the stored log keeps everything."""
     persons_whole = user.may(TokenRight.ADMIN_MANAGE)
     if persons_whole and user.may(TokenRight.ADMIN_DOCUMENTS_ALL):
         return list(log)
@@ -369,7 +372,7 @@ async def _identifiers_seen(
 ) -> dict[str, JsonValue]:
     """`output` of the facts signal with the identifiers at a contact that `user` sees there
     (`seen_by`: entered by hand, naming them, learned in a space of theirs); any other as an
-    unknown one, as the facts show it to them (XA-01)."""
+    unknown one, as the facts show it to them."""
     spaces = frozenset(space.id for space in await uow.spaces.list_accessible(user.id))
     contacts: dict[str, Contact | None] = {}
 

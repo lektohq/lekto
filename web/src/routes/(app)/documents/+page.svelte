@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import { scrollBehavior } from '#lib/motion.ts';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import LayoutGrid from '@lucide/svelte/icons/layout-grid';
@@ -129,11 +130,10 @@
 
 	// The documents (the archive): listed (newest document date first) or, with words in `q`,
 	// searched (by relevance), with the same filters; sorted as chosen, as a grid or a list, by
-	// month under headings while sorted by a date. The
-	// URL holds the words, the filters and the sort; grid or list and the last sort are
-	// remembered, and so are the filters: they apply when the page is opened
-	// without any, see `onMount`. No lanes here: a document that stands open in the inbox says
-	// so, with a link. Documents are uploaded in the inbox.
+	// month under headings while sorted by a date. The URL holds the words, the filters and the
+	// sort; grid or list and the last sort are remembered, and so are the filters: they apply
+	// when the page is opened without any, see `onMount`. No lanes here: a document that stands
+	// open in the inbox says so, with a link. Documents are uploaded in the inbox.
 	type Document = components['schemas']['ListedDocument'];
 	type Segment = components['schemas']['SnippetSegment'];
 	type Item = { document: Document; snippet: Segment[] };
@@ -281,14 +281,14 @@
 		};
 	});
 
-	// Opening a lens shows its layout (not remembered: that is the choice outside lenses).
+	// Opening a lens shows its layout, without remembering it.
 	let shownLens: string | null = null;
 	$effect(() => {
 		if (lens && lens.id !== shownLens) layout = lens.layout;
 		shownLens = lens?.id ?? null;
 	});
-	// The filter bar stands beside the list (a desktop, not collapsed): it shows the chosen
-	// values, the chips above the list need not.
+	// The chips above the list stand while values are chosen and the filter bar does not stand
+	// beside the list (a desktop, not collapsed).
 	const barBeside = $derived(desktop.current && !collapsed);
 	const chipsAbove = $derived(isFiltered(filters) && !barBeside);
 	// How many values are chosen: as many as their chips.
@@ -442,9 +442,9 @@
 	);
 
 	// Documents chosen for an action on many (web/DESIGN.md, "Choosing many"), in the selection
-	// mode the button beside the sort turns on (as Home Assistant has it): by id
-	// across the pages, or every hit of the search and filters (`allHits`). What the list shows
-	// changing lets go of them; the mode stays until the person ends it.
+	// mode the button beside the sort turns on: by id across the pages, or every hit of the
+	// search and filters (`allHits`). What the list shows changing lets go of them; the mode stays
+	// until the person ends it.
 	let selecting = $state(false);
 	let chosen = $state<string[]>([]);
 	let allHits = $state(false);
@@ -572,8 +572,8 @@
 	);
 	const note = $derived(meaning && searching ? searchNote.about(query) : null);
 
-	// Reload when the words, filters or sort change: what the list shows changed, so the choice
-	// is let go and its first page shows. Another page of the same list only loads that page.
+	// Reload when the words, filters or sort change: the choice is let go and the first page
+	// shows. Another page of the same list only loads that page.
 	// After a reconnect of the event stream the page shown is loaded again as it stands: nobody
 	// is thrown back to the first page by it.
 	let shownKey: string | null = null;
@@ -619,7 +619,7 @@
 		if (place.wanted && list.loaded && !list.loading) void place.reach();
 	});
 
-	// Again when an admin switches the reach: the spaces of the filter follow it.
+	// Again when an admin switches the reach.
 	onChange(
 		() => scope.allUsers,
 		() => {
@@ -648,10 +648,10 @@
 		// from it on another page, the field takes the focus at once.
 		const withdrawSearch = offerPageSearch(showSearch);
 		if (location.hash === '#search') void tick().then(showSearch);
-		// Events are thin: fetch the list again, at most once in a while. Its numbers (the
-		// count, the facets, the lenses, the stream) only for an event that may change them; a
-		// step of a document being processed reads the rows alone, and only if the page shows
-		// that document (`lib/list-events.ts`).
+		// An event fetches the list again, at most once in a while. Its numbers (the count, the
+		// facets, the lenses, the stream) only for an event that may change them; a step of a
+		// document being processed reads the rows alone, and only if the page shows that
+		// document (`lib/list-events.ts`).
 		let numbers = false;
 		const refresh = coalesced(() => {
 			void list.refresh();
@@ -699,10 +699,9 @@
 	}
 
 	function search(term: string) {
-		// Built and handed on at once, nothing reacts to it.
 		// eslint-disable-next-line svelte/prefer-svelte-reactivity
 		const next = new URLSearchParams(page.url.search);
-		// A list sort may not suit a search and back: the remembered one of the mode holds.
+		// Between a list and a search the remembered sort of the mode holds.
 		next.delete('sort');
 		next.delete('sort_field');
 		// Words search every document: a selection by link ends.
@@ -781,8 +780,7 @@
 	// down and comes back as it scrolls up (`sticky-head.ts`). The group titles stick on that
 	// line, or below the row; while the selection bar of a desktop stands, it owns the line and
 	// the titles stick below it.
-	// Below `xl` the sort and "Lens bearbeiten" are icons, so that the title of a group keeps
-	// room beside the tools on their line.
+	// Below `xl` the sort and "Lens bearbeiten" are icons.
 	const roomy = new MediaQuery('(width >= 80rem)');
 	let pageHead = $state<HTMLElement | null>(null);
 	let toolRow = $state<HTMLElement | null>(null);
@@ -808,8 +806,7 @@
 	$effect(() => keepClear('top', groupTop + GROUP_TITLE));
 
 	function scrolled() {
-		// The band once the head of the page (title, count, lenses) has gone below the header:
-		// earlier it would hide what of it passes the line (a long count of hits).
+		// The band once the head of the page (title, count, lenses) has gone below the header.
 		moved = (pageHead?.getBoundingClientRect().bottom ?? 0) <= HEADER;
 		const row = toolRow?.offsetParent ? toolRow : null;
 		rowStuck = row !== null && row.getBoundingClientRect().top <= HEADER + 0.5;
@@ -975,8 +972,9 @@ is its own. -->
 
 <div class="flex flex-col gap-6" data-roomy>
 	<!-- From the desktop on (web/DESIGN.md, "Sticky heads"): once the head of the page has gone
-	below the header, a band behind the line below it, across the list. The tools beside the title stay on that
-	line; while the selection bar owns it, they scroll away with the title. Neither takes room. -->
+	below the header, a band behind the line below it, across the list. The tools beside the
+	title stay on that line; while the selection bar owns it, they scroll away with the title.
+	Neither takes room. -->
 	<div class="sticky top-16 z-20 -order-2 -mb-6 hidden h-0 lg:block" aria-hidden="true">
 		<div
 			class={['absolute right-0 border-b bg-background', collapsed ? 'left-0' : 'left-80']}
@@ -1054,9 +1052,9 @@ is its own. -->
 		</div>
 	</div>
 
-	<!-- The tools of a desktop. In the document they follow the title and the search, so that
-	Tab and a screen reader reach them in that order; on the page they stand before the head
-	(`-order-1`), where their holder of no height sticks to the line below the header. -->
+	<!-- The tools of a desktop. In the document they follow the title and the search; on the
+	page they stand before the head (`-order-1`), where their holder of no height sticks to the
+	line below the header. -->
 	<div class={['z-30 -order-1 -mb-6 hidden h-0 lg:block', barOnTop ? 'relative' : 'sticky top-18']}>
 		<div
 			bind:clientWidth={toolsWidth}
@@ -1100,9 +1098,9 @@ is its own. -->
 		{/if}
 		<div class="flex min-w-0 flex-1 flex-col gap-6" style:--group-top={`${groupTop}px`}>
 			<!-- Below the desktop the filters, sort and layout stand in a row, on a phone beside
-			the page's own search (the header has only a magnifier there). It sticks below the
-			header, steps aside while the page scrolls down and comes back as it scrolls up
-			(web/DESIGN.md, "Sticky heads"); not while the selection bar of a tablet owns the line. -->
+			the page's own search. It sticks below the header, steps aside while the page scrolls
+			down and comes back as it scrolls up (web/DESIGN.md, "Sticky heads"); not while the
+			selection bar of a tablet owns the line. -->
 			<div
 				bind:this={toolRow}
 				bind:offsetHeight={toolRowHeight}
@@ -1134,8 +1132,8 @@ is its own. -->
 				</IconButton>
 				<!-- Title and close stay at the top, reset and show at the bottom; between them the
 				filters scroll. -->
-				<!-- Always 85 % high: the search of the filters changes what stands in it with every
-				letter, and the sheet keeps its height meanwhile. -->
+				<!-- Always 85 % high, also while the search of the filters changes what stands in
+				it. -->
 				<PhoneSheet bind:open={filtersOpen} title={m.filters_title()}>
 					{#snippet close()}
 						<IconButton label={m.close()} onclick={() => (filtersOpen = false)}>

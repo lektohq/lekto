@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-# Lekto image, one Dockerfile for development and operation so both use the same system packages.
+# Lekto image, one Dockerfile for development and operation, with the same system packages.
 #   base            Python and the system packages OCRmyPDF needs
 #   deps            the locked dependencies in /opt/lekto/venv, no dev group
 #   app             deps + the Lekto package
@@ -19,13 +19,14 @@
 # `init-migrations` once, then `svc-api` and `svc-worker` as LEKTO_ROLE says. The Lekto
 # processes run as PUID:PGID (default 1000:1000), never as root. No secret is part of the
 # image or of its build arguments: configuration is read from the environment at run time.
+#
+# Why it is built so: `.knowledge/architecture/lekto-reasons-image.md`.
 
 FROM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS node
 FROM ghcr.io/astral-sh/uv:0.11.33@sha256:77280f2f771df71f90786c314fe1bbc1e023feac652969bbf139c280babf2eb7 AS uv
 
 # The pnpm web/package.json names (`packageManager`, Renovate raises it there), for the stages
-# that install it. Only this line is copied on: a change of the dependencies alone keeps their
-# layers.
+# that install it. Only this line is copied on.
 FROM --platform=$BUILDPLATFORM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS pnpm
 COPY web/package.json /tmp/package.json
 RUN node -p "require('/tmp/package.json').packageManager" > /pnpm-version
@@ -39,8 +40,7 @@ ENV PYTHONUNBUFFERED=1 \
 # Only for the build: keeps debconf from warning about a missing terminal.
 ARG DEBIAN_FRONTEND=noninteractive
 
-# apt gives up on a mirror that stops answering and tries again, instead of waiting without end
-# (on the CI runner it waited 15 minutes for one, 06.11.2026); the stages on `base` keep this.
+# apt gives up on a mirror that stops answering and tries again; the stages on `base` keep this.
 # The job `integration` installs the same packages but ca-certificates on the runner (`PACKAGES` in
 # .github/scripts/ocr-packages.sh); .github/scripts/test_ocr_packages.py compares the two.
 RUN printf 'Acquire::Retries "3";\nAcquire::http::Timeout "30";\nAcquire::https::Timeout "30";\n' \
@@ -114,7 +114,7 @@ RUN mkdir /s6 && for archive in /archives/*.tar.xz; do tar -C /s6 -Jxpf "$archiv
 
 # --- web: the web UI, built on the build machine's platform -----------------------------------
 # The result is static files, the same for every target platform: no emulation for arm64.
-# Dependencies first, so that a change of the code alone keeps the install layer.
+# Dependencies first, then the code.
 FROM --platform=$BUILDPLATFORM node:26.13.1-trixie-slim@sha256:abe7e5a82b61a8ef67b315b85497c9e65173387ccf2f4a029248184b8e020be5 AS web
 COPY --from=pnpm /pnpm-version /tmp/pnpm-version
 RUN npm install --global "$(cat /tmp/pnpm-version)"
@@ -135,7 +135,7 @@ RUN apt-get update \
         sudo \
     && rm -rf /var/lib/apt/lists/*
 
-# Non-root user; passwordless sudo is needed by the devcontainer docker-outside-of-docker feature.
+# Non-root user with passwordless sudo, for the devcontainer feature docker-outside-of-docker.
 RUN useradd --create-home --uid 1000 --shell /bin/bash vscode \
     && echo "vscode ALL=(root) NOPASSWD:ALL" > /etc/sudoers.d/vscode \
     && chmod 0440 /etc/sudoers.d/vscode
@@ -155,9 +155,7 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && npm install --global "$(cat /tmp/pnpm-version)" \
     && rm /tmp/pnpm-version
 
-# The virtual environment lives outside the bind-mounted workspace: a `.venv` created on the
-# host (e.g. macOS) must not clash with it, and it stays fast on Docker Desktop. It sits in the
-# home directory so that it follows the user if the devcontainer remaps the UID.
+# The virtual environment lives outside the bind-mounted workspace, in the home directory.
 ENV UV_PROJECT_ENVIRONMENT=/home/vscode/.venv \
     UV_LINK_MODE=copy \
     PATH="/home/vscode/.venv/bin:$PATH"
@@ -166,16 +164,14 @@ RUN mkdir -p /home/vscode/.venv /home/vscode/.venvs /home/vscode/.cache/uv \
 
 USER vscode
 
-# Mount targets for the persistent auth volumes (see "volumes" in
-# .devcontainer/compose.yml). Created here as vscode so a fresh named volume inherits
-# vscode ownership; otherwise Docker creates them root-owned and Claude Code /
-# gh cannot write their credentials.
+# Mount targets for the persistent auth volumes (see "volumes" in .devcontainer/compose.yml),
+# created as vscode.
 RUN mkdir -p /home/vscode/.claude /home/vscode/.config/gh
 
 # Claude Code CLI for the terminal (~/.local/bin/claude); the VS Code extension brings its own
-# binary, and both share the login stored in the claude-config volume. Pinned (O-12): the
-# release's binary, checked against the checksum of its manifest, installs itself; Anthropic's
-# installer script would fetch the newest binary first. Renovate raises the version.
+# binary, and both share the login stored in the claude-config volume. Pinned: the release's
+# binary, checked against the checksum of its manifest, installs itself. Renovate raises the
+# version.
 # renovate: datasource=npm depName=@anthropic-ai/claude-code
 ARG CLAUDE_CODE_VERSION=2.1.329
 RUN set -eu; \
@@ -207,28 +203,25 @@ COPY --from=web /web/build /opt/lekto/ui
 # The s6 services and scripts.
 COPY deploy/image/rootfs/ /
 
-# No program runs with the rights of its owner (setuid, setgid): the Lekto processes leave root
-# through s6-applyuidgid, and none needs su, passwd, mount and the like (M13 3.4). Only
-# s6-overlay-suexec keeps its bit: s6-overlay needs it in a container started with --user, and
-# it runs as PID 1 only. Nothing of Lekto is writable for others (uv leaves its lock file so,
-# M13 3.10). deploy/test-image.sh checks both.
+# No program runs with the rights of its owner (setuid, setgid) but s6-overlay-suexec, for a
+# container started with --user, as PID 1 only. Nothing of Lekto is writable for others.
+# deploy/test-image.sh checks both.
 RUN find / -xdev -perm /6000 -type f ! -name s6-overlay-suexec -exec chmod a-s {} + \
     && find /opt/lekto ! -type l -perm /022 -exec chmod go-w {} +
 
 # The version of the release, from its tag (`.github/workflows/release.yml`); `lekto.__version__`
-# reads it. Late in the file, so that another version only changes the last layers.
+# reads it. Late in the file.
 ARG LEKTO_VERSION=0.0.0.dev0
 
 # /command holds the s6 programs (`docker exec` shells need it in PATH).
 # s6-overlay: a failing init service stops the container (exit code 1, reason in the log).
 # Shutdown on `docker stop`: the worker gets LEKTO_WORKER_SHUTDOWN_TIMEOUT (30 s) to finish
-# its jobs, so s6 waits 40 s for the services; Compose `stop_grace_period` is 60 s. s6 sits out the
-# whole S6_KILL_GRACETIME before it ends, so that stays short (1 s). Raise the first two together.
+# its jobs, s6 waits 40 s for the services, Compose `stop_grace_period` is 60 s, and
+# S6_KILL_GRACETIME is 1 s. Raise the first two together.
 # Before the services start, `stage2-hook` writes the bundle `user` for LEKTO_ROLE to
 # S6_RUNTIME_BUNDLEDIR: the service a role does not run is never started.
-# The database and the objects live on the volume /data (the defaults of settings.py are
-# relative paths). The API serves the web UI below /ui. PUID and PGID are not Lekto settings:
-# the user of the Lekto processes.
+# The database and the objects live on the volume /data. The API serves the web UI below /ui.
+# PUID and PGID are not Lekto settings: the user of the Lekto processes.
 ENV PATH="/command:/opt/lekto/venv/bin:$PATH" \
     S6_BEHAVIOUR_IF_STAGE2_FAILS=2 \
     S6_SERVICES_GRACETIME=40000 \

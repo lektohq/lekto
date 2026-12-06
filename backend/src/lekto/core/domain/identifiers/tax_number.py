@@ -1,7 +1,9 @@
-"""A company's tax number (Steuernummer), on all its letters: it tells which contact a document
-comes from, never whose it is, so it names no user. Found after its label
-("Steuernummer", "St.-Nr."), compared as its digits (`123/456/78901` is `12345678901`). A
-person's tax ID written after "Steuernummer" is none (`tax_id_valid`)."""
+"""A company's tax number (Steuernummer), on all its letters; it names no user. Found after its
+label ("Steuernummer", "St.-Nr."), compared as its digits (`123/456/78901` is `12345678901`). A
+person's tax ID written after "Steuernummer" is none (`tax_id_valid`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-identifiers.md`.
+"""
 
 import re
 

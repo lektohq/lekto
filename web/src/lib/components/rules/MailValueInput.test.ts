@@ -14,7 +14,6 @@ afterEach(() => phone.override(null));
 
 describe('the value of a mark of a mail (WD-05)', () => {
 	it('is a choice for importance and flag: "Bitte wählen …" first, in every editor', async () => {
-		// The two editors each drew it: the importance once with and once without it.
 		phone.override(true);
 		for (const trait of ['importance', 'flag'] as const) {
 			const onchange = vi.fn();

@@ -1,4 +1,7 @@
-"""Tuning of webhooks."""
+"""Tuning of webhooks.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-core-webhooks.md`.
+"""
 
 from dataclasses import dataclass
 from datetime import timedelta
@@ -7,13 +10,13 @@ from lekto.core.domain.webhooks import PrivateTargets
 
 TEST_REQUESTS = 10
 TEST_WINDOW = timedelta(minutes=1)
-"""Test requests a user may send per window: they go out at once, to any address."""
+"""Test requests a user may send per window."""
 
 
 @dataclass(frozen=True, kw_only=True)
 class WebhookPolicy:
     """The fields without a value are configuration: the composition sets them from the
-    settings, whose defaults are the one source. The others are constants (README)."""
+    settings, which hold their defaults. The others are constants (README)."""
 
     per_user: int  # webhooks a user may have
     secret_grace: timedelta  # the old secret still signs after renewing

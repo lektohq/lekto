@@ -1,6 +1,7 @@
 """What Lekto sends to webhooks (`webhooks` of the OpenAPI document): the events, a rule's
 request, a rule step's task and the model calls. Lekto makes these bodies itself
-(`domain.webhooks.event_body`, `classification.external`); the models only describe them."""
+(`domain.webhooks.event_body`, `classification.external`); the models only describe them.
+Why it is built so: `.knowledge/architecture/lekto-reasons-rest-schemas.md`."""
 
 from datetime import date, datetime
 from typing import Any, Literal
@@ -52,8 +53,7 @@ class SentDocument(Sent):
     )
 
 
-# The fields of `Named`, but its own type: what a webhook receives is a contract of its own,
-# not the shape of an answer of the API (RB-K03).
+# The fields of `Named`, in a type of its own.
 class SentRule(Sent):
     id: UUID
     name: str
