@@ -1,8 +1,8 @@
 """Signals of a SQL database (`Wakeup`).
 
 On Postgres a connection of its own, outside SQLAlchemy's pool, listens on the channels of
-`NOTIFY_CHANNELS` (`LISTEN` needs a session: through a connection pooler in transaction
-pooling the notifications never arrive, and the receivers poll at their safety net instead).
+`NOTIFY_CHANNELS`; through a connection pooler in transaction pooling the notifications never
+arrive, and the receivers poll at their safety net.
 When the connection breaks, the listener connects again, waiting longer after each failure
 in a row, and then raises every subscription once: whatever was committed meanwhile is
 looked at. Every `KEEPALIVE` it runs `SELECT 1` on the listening connection (one transaction
@@ -12,6 +12,8 @@ a minute), so a connection that died silently is noticed: one that does not answ
 On SQLite there is nothing to listen on: a commit of this process signals its subscriptions
 directly (`Database.listeners`), and they are never `live`, so receivers poll for the
 commits of other processes.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-sql.md`.
 """
 
 import asyncio
@@ -89,7 +91,7 @@ class SqlWakeup(Wakeup):
 
     def _failed(self) -> timedelta:
         """One more break in a row: how long to wait before connecting again, longer after
-        each (`_listen` counts anew once it listens; SQ-02)."""
+        each (`_listen` counts anew once it listens)."""
         self._failures += 1
         delay = min(RECONNECT_DELAY * (1 << min(self._failures, 10)), RECONNECT_MAX_DELAY)
         log.warning(

@@ -5,11 +5,11 @@ Outbox events are kept in memory and written in `commit`, right before COMMIT:
 - On Postgres, the transaction first takes an advisory lock that is held until the commit
   ends. Transactions that write events therefore commit one after another, each with higher
   `outbox.seq` values than all events committed before it. So `seq` follows commit order and a
-  subscriber's position in the outbox never passes an event that is committed later. Without
-  the lock, a transaction that drew a lower `seq` could commit after a higher one was already
-  delivered, and that event would be skipped.
-- On SQLite, writers are serialized by the database anyway. Writing the events late also keeps
-  a unit that only adds events from holding the single write lock while it is open.
+  subscriber's position in the outbox never passes an event that is committed later.
+- On SQLite, the database serializes writers. Writing the events late keeps a unit that only
+  adds events from holding the single write lock while it is open.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-sql.md`.
 """
 
 from collections.abc import Iterable
