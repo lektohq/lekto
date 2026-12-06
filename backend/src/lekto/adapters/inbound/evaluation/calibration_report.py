@@ -1,5 +1,5 @@
 """The Markdown report of `lekto calibrate`: numbers only, no names of contacts, types or
-documents, so it can leave the instance (`.knowledge/plans/calibration.md`)."""
+documents (`.knowledge/plans/calibration.md`)."""
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
