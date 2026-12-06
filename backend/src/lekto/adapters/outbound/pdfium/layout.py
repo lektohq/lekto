@@ -1,13 +1,12 @@
 """The text of a PDF as it is set, from its text layer with PDFium: the parser of the archive.
 
 Every line of a page as it is set, its words in columns on the page's grid (like `pdftotext
--layout`), so that a label and its amount, a column of figures or the letterhead beside the
-address stay where they are printed. The characters and their lines come from `chars`.
+-layout`). The characters and their lines come from `chars`.
 
 - A word ends where the gap to the next character is wider than `WORD_GAP` character heights.
 - After a gap of up to `SPACE` grid columns the next word follows after one space (running
-  text); after a wider gap it starts at its column on the grid, at least two spaces on, so that
-  columns line up. The grid is the usual width of a character on the page.
+  text); after a wider gap it starts at its column on the grid, at least two spaces on. The
+  grid is the usual width of a character on the page.
 - A block of fixed-pitch lines (a printout, see `fixed_pitch`) keeps its own columns exactly.
 - A gap between two lines wider than `BLANK_LINE` usual line distances is a blank line.
 - A page most of whose text runs across it is read in that direction (`chars.reading_turn`);
@@ -18,6 +17,8 @@ address stay where they are printed. The characters and their lines come from `c
 Pages are separated by a form feed on a line of its own (`PAGE_BREAK`). The structure is Lekto's
 own JSON: the pages with their size in points, their lines with text, box and words, each word
 with its box; a box is `[x1, y1, x2, y2]` in fractions of the page as shown, from its top left.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-files.md`.
 """
 
 import asyncio
@@ -50,7 +51,7 @@ from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.ports.parser import DocumentParser, ParseResult
 
 VERSION = 1
-"""The version of the rules above, in the processing log: a change of them shows."""
+"""The version of the rules above, in the processing log."""
 
 WORD_GAP = 0.12
 SPACE = 2.0
@@ -170,7 +171,7 @@ def _page(
 ) -> tuple[str, list[dict[str, Any]]]:
     text: list[str] = []
     structure: list[dict[str, Any]] = []
-    # A box is a fraction of the page: a page without area keeps its text, but no lines (AD-K03).
+    # A page without area keeps its text, but has no lines.
     measured = width > 0 and height > 0
     if chars:
         lines = page_lines(chars)

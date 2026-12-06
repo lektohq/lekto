@@ -1,5 +1,7 @@
 """Page images with PDFium (PDFs) and Pillow (images). The pages of a PDF are rendered in a
-child (`child`), those of an image in a thread."""
+child (`child`), those of an image in a thread.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-files.md`."""
 
 import asyncio
 import io
@@ -33,17 +35,16 @@ DEFAULT_WIDTH = 1200
 DEFAULT_PREVIEW_WIDTH = 400
 _QUALITY = 80
 _MODEL_QUALITY = 85
-"""Of a page image as JPEG for a language model: small print stays legible."""
+"""The JPEG quality of a page image for a language model."""
 PIXELS_PER_POINT = 2
-"""How fine a page is rendered at most: enough for the page width of an A4 page."""
+"""How fine a page is rendered at most, in pixels per point."""
 MAX_EDGE = 10_000
-"""Pixels of a page image's long edge at most: a page eight times as high as wide keeps the
-full width, and a page of any size a PDF may give (14 400 points a side) renders within about
-50 MB. Rendered at a fixed scale, such a page of a file of 553 bytes asked for 3.3 GB."""
+"""Pixels of a page image's long edge at most."""
 
 
 _SCRATCH = ".rendering"
-"""Everything goes to this directory in `target` first, so `target` stays empty on an error."""
+"""Everything goes to this directory in `target` first and moves into `target` once all pages
+are rendered; on an error `target` stays empty."""
 
 
 class PdfiumPageRenderer(PageRenderer):
@@ -75,7 +76,7 @@ class PdfiumPageRenderer(PageRenderer):
                 MODULE, "pages", args, timeout=self._timeout, memory=self._memory
             )
         except BaseException:
-            # A child ended by its limits leaves what it rendered so far.
+            # Removes what a child ended by its limits rendered so far.
             await asyncio.to_thread(shutil.rmtree, target / _SCRATCH, ignore_errors=True)
             raise
         if not (
@@ -147,15 +148,15 @@ def render(
 
 def page_scale(width: float, height: float, target: int) -> float:
     """Pixels per point for a page `width` by `height` points: at most `PIXELS_PER_POINT`, no
-    wider than `target` pixels, its long edge at most `MAX_EDGE`. From the page's size, which
-    the file gives as it likes."""
+    wider than `target` pixels, its long edge at most `MAX_EDGE`. From the page's size as the
+    file states it."""
     return min(PIXELS_PER_POINT, target / max(width, 1.0), MAX_EDGE / max(width, height, 1.0))
 
 
 @contextmanager
 def _pdf_pages(source: Path, width: int) -> Iterator[Iterator[Image.Image]]:
     """The pages of a PDF, rendered one at a time at `page_scale` for `width` pixels; the
-    caller fits them (rendering rounds up)."""
+    caller fits them to `width` (rendering may round up past it)."""
     try:
         with LOCK:
             document = pypdfium2.PdfDocument(source)
@@ -206,10 +207,8 @@ _SIDEWAYS = (5, 6, 7, 8)  # orientations that swap width and height
 @contextmanager
 def _image_pages(source: Path, width: int) -> Iterator[Iterator[Image.Image]]:
     """The frames of an image (a TIFF may have several), the right way up, on white, at most
-    `width` wide. Each is made small first and turned and laid on white then: a file of a few
-    hundred kilobytes may hold a picture of `MAX_DOCUMENT_PIXELS` (one larger is refused), of
-    which every full-size copy took another 480 MB. A JPEG is decoded at the smallest scale that
-    still gives `width`."""
+    `width` wide. Each is made small first, then turned and laid on white. A JPEG is decoded at
+    the smallest scale that still gives `width`."""
     try:
         opened = Image.open(source, formats=DOCUMENT_FORMATS)
     except (OSError, Image.DecompressionBombError) as error:
@@ -227,7 +226,7 @@ def _image_pages(source: Path, width: int) -> Iterator[Iterator[Image.Image]]:
                 if orientation in _UPRIGHT:
                     small = small.transpose(_UPRIGHT[orientation])
                 yield flatten_on_white(small).convert("RGB")
-        # A later frame over Pillow's limit is found only when it is loaded.
+        # Also what a later frame raises as it is loaded.
         except (OSError, Image.DecompressionBombError) as error:
             raise image_unreadable(error) from None
 
@@ -239,8 +238,7 @@ def _image_pages(source: Path, width: int) -> Iterator[Iterator[Image.Image]]:
 
 def _shrunk(frame: Image.Image, width: int, *, sideways: bool) -> Image.Image:
     """`frame` no wider than `width` once upright (`sideways`: turned by a quarter). A palette
-    or bilevel image is converted first, so that it is not shrunk by its palette's nearest
-    colours."""
+    image is converted to RGB (RGBA with transparency) first, a bilevel one to grey."""
     if frame.mode == "P":
         frame = frame.convert("RGBA" if "transparency" in frame.info else "RGB")
     elif frame.mode == "1":
