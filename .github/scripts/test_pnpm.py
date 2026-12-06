@@ -1,8 +1,9 @@
 """The image installs the pnpm `web/package.json` names: `python3 -m unittest discover -s
 .github/scripts`.
 
-Renovate raises `packageManager` there; a version of the Dockerfile's own stayed behind it
-(OP-K06)."""
+Renovate raises `packageManager` there.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-ci-release.md`."""
 
 import re
 import unittest

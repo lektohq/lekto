@@ -2,10 +2,11 @@
 
     python3 .github/scripts/pylekto_api.py
 
-pylekto X.Y.Z speaks Lekto's API X.Y, and it is released before the Lekto release whose API it
-speaks, so that release's `lekto-migration` brings the client of its own API. Prints a warning
-for GitHub Actions (`::warning::`) when the pylekto in `migration/uv.lock` speaks another API
-than `API_VERSION`; the release goes on (a stop would leave a published release without images).
+pylekto X.Y.Z speaks Lekto's API X.Y and is released before the Lekto release whose API it
+speaks. Prints a warning for GitHub Actions (`::warning::`) when the pylekto in
+`migration/uv.lock` speaks another API than `API_VERSION`; the release goes on.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-ci-release.md`.
 """
 
 import re

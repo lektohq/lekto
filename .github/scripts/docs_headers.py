@@ -7,11 +7,12 @@ Cloudflare serves the built site (`zensical build`) as static assets and sends t
 for the repository's release, stars and forks, which the theme's script asks for beside the search
 (`repo_url` in zensical.toml). Zensical writes a few small scripts into every page (the scope of
 its storage, the colour scheme); the policy allows exactly those by their hash, nothing else
-inline. Inline styles are allowed, as on lekto.dev: the theme's script sets some. Exits 1, before
-anything is written, when a page or a stylesheet loads something from another host, when a page
-has an inline event handler, when the policy grows past the length Cloudflare reads (it drops a
-longer line with only a warning), or when the site has no page at all (a wrong directory). HTML is
-read without regard to case, as browsers read it.
+inline. Inline styles are allowed, as on lekto.dev. Exits 1, before anything is written, when a
+page or a stylesheet loads something from another host, when a page has an inline event handler,
+when the policy grows past the length Cloudflare reads, or when the site has no page at all (a
+wrong directory). HTML is read without regard to case, as browsers read it.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-ci-release.md`.
 """
 
 import base64
@@ -39,8 +40,7 @@ _EXECUTABLE = {
 # What loads from another host: an absolute URL (`https://`, `http://` or `//`) in src, in any
 # candidate of a srcset, in <object data> and <video poster>, in CSS url() (spaces allowed inside)
 # and @import (with or without url()), and every <link> to one but those that only name a page
-# (canonical, alternate, prev, next). A preconnect counts: it opens a connection the CSP does not
-# stop.
+# (canonical, alternate, prev, next). A preconnect counts.
 _ABSOLUTE = r"(?:https?:)?//"
 _EXTERNAL = re.compile(
     rf"""(?<![\w-])(?:src|data|poster)\s*=\s*["']?{_ABSOLUTE}"""
@@ -57,8 +57,8 @@ _LINK = re.compile(r"<link\b[^>]*>", re.IGNORECASE)
 _LINK_HREF = re.compile(rf"""\bhref\s*=\s*["']?{_ABSOLUTE}""", re.IGNORECASE)
 _LINK_REL = re.compile(r"""\brel\s*=\s*["']?(?P<rel>[^"'>]+)""", re.IGNORECASE)
 _PAGE_RELS = {"canonical", "alternate", "prev", "next"}
-# An inline event handler (onclick=…) needs 'unsafe-inline' or 'unsafe-hashes'; a slash parts
-# attributes as a space does (`<img/onerror=…>`).
+# An inline event handler (onclick=…); a slash parts attributes as a space does
+# (`<img/onerror=…>`).
 _HANDLER = re.compile(r"<[a-z][^>]*[\s/]on[a-z]+\s*=", re.DOTALL | re.IGNORECASE)
 
 # Cloudflare's limit for a line of `_headers`.

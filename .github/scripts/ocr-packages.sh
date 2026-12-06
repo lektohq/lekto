@@ -6,15 +6,14 @@
 #   ocr-packages.sh install DIR    install them, from DIR when it holds them
 #   ocr-packages.sh download DIR   only fetch their .deb files into DIR (to fill the cache)
 #
-# The files fit the runner image they were fetched on (the packages it has, their versions), so
-# the key names it; a new image (about weekly) fetches them again.
+# The key names the runner image the files were fetched on; a new image (about weekly) fetches
+# them again.
 #
-# apt has no limit of its own: once it waited three times for a mirror that had stopped
-# answering, until the job's limit (15 minutes) cancelled it, without its log. Here every
-# connection may stand still for 20 seconds, every attempt takes at most LIMIT, and the log is
-# shown when the last of ATTEMPTS fails. A mirror can also trickle, which no timeout of apt's
-# notices (the same day, Azure's sent 2 of 66 MB a minute): the attempts after the first go to
-# Ubuntu's own archive instead of the runner's mirror.
+# Every connection may stand still for 20 seconds, every attempt takes at most LIMIT, and the log
+# is shown when the last of ATTEMPTS fails. The attempts after the first go to Ubuntu's own
+# archive instead of the runner's mirror.
+#
+# Why it is built so: `.knowledge/architecture/lekto-reasons-ci-release.md`.
 set -euo pipefail
 
 # The packages of the Dockerfile's stage `base` but ca-certificates (test_ocr_packages.py).
@@ -23,7 +22,7 @@ PACKAGES=(
   libharfbuzz-subset0 libpango-1.0-0 libpangoft2-1.0-0
 )
 ATTEMPTS=3
-LIMIT=60s  # a fetch from a mirror that answers takes 10 to 30 seconds
+LIMIT=60s  # the longest attempt
 
 mode=${1:?key, install or download}
 if [ "$mode" = key ]; then
@@ -41,7 +40,7 @@ apt_options=(
   -o APT::Update::Error-Mode=any -o DPkg::Lock::Timeout=60
   -o Dir::Cache::archives="$dir" -o APT::Keep-Downloaded-Packages=true
 )
-# Only the Ubuntu archive: the runner's other sources (Microsoft, Docker, ...) add nothing here.
+# Only the Ubuntu archive, not the runner's other sources (Microsoft, Docker, ...).
 if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
   parts=$(mktemp -d)
   cp /etc/apt/sources.list.d/ubuntu.sources "$parts/"
@@ -72,7 +71,7 @@ from_archive() {  # $@: further options of the install (--download-only)
   return 1
 }
 
-# The trigger of man-db rebuilds the index of the manual pages: slow, and nobody reads them.
+# Without the trigger of man-db, which rebuilds the index of the manual pages.
 "${sudo[@]}" rm -f /var/lib/man-db/auto-update
 
 case $mode in
