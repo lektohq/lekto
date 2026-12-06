@@ -4,6 +4,7 @@
 </script>
 
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-ui.md`.
 	import { setContext } from 'svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Dialog as DialogPrimitive } from 'bits-ui';
@@ -49,7 +50,8 @@
 		bind:ref
 		data-slot="dialog-content"
 		class={cn(
-			'fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh_-_2rem)] w-full max-w-[calc(100%_-_2rem)] -translate-x-1/2 -translate-y-1/2 grid-cols-1 gap-4 overflow-y-auto overscroll-contain rounded-2xl border bg-popover p-5 text-sm text-popover-foreground shadow-lg duration-100 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-safe:data-[state=closed]:zoom-out-95 motion-safe:data-[state=open]:zoom-in-95',
+			// Centred on a phone; from `sm` on the top stands fixed and the dialog grows downward only.
+			'fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh_-_2rem)] w-full max-w-[calc(100%_-_2rem)] -translate-x-1/2 -translate-y-1/2 grid-cols-1 gap-4 overflow-y-auto overscroll-contain rounded-2xl border bg-popover p-5 text-sm text-popover-foreground shadow-lg duration-100 outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 motion-safe:data-[state=closed]:zoom-out-95 motion-safe:data-[state=open]:zoom-in-95 sm:top-(--dialog-top) sm:max-h-(--dialog-max-height) sm:origin-top sm:translate-y-0',
 			WIDTHS[size],
 			className
 		)}

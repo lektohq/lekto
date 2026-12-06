@@ -105,7 +105,7 @@
 				event.preventDefault();
 				search?.focus();
 			}}
-			class="flex h-[min(36rem,calc(100dvh-2rem))] flex-col gap-0 overflow-hidden p-0"
+			class="flex h-[min(36rem,var(--dialog-max-height))] flex-col gap-0 overflow-hidden p-0"
 		>
 			<div class="flex shrink-0 items-center justify-between gap-2 py-2 pr-2 pl-4">
 				<Dialog.Title class="text-base font-semibold">{title}</Dialog.Title>

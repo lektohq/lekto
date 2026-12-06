@@ -1,9 +1,9 @@
 <script lang="ts" module>
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	/** A tall editor with parts keeps this height whatever part shows (a contact's, an account's). */
-	export const TALL = 'h-[min(53.75rem,calc(100dvh-2rem))]';
+	export const TALL = 'h-[min(53.75rem,var(--dialog-max-height))]';
 	/** The height of `fixed`. */
-	const FIXED = 'h-[min(46.25rem,calc(100dvh-2rem))]';
+	const FIXED = 'h-[min(46.25rem,var(--dialog-max-height))]';
 </script>
 
 <script lang="ts">
@@ -244,7 +244,7 @@
 		}}
 		class={cn(
 			'flex flex-col gap-0 overflow-hidden p-0',
-			phone.current ? FULL_SCREEN : cn('max-h-[calc(100dvh-2rem)]', fixed && FIXED, className)
+			phone.current ? FULL_SCREEN : cn(fixed && FIXED, className)
 		)}
 	>
 		{#if action}

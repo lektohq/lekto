@@ -587,6 +587,29 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
+	it('places every dialog by its top line, not by a place or a height of its own', () => {
+		// DESIGN.md, "Dialogs, sheets, editors": the base components fix the top from `sm` on.
+		const bases = [
+			'/src/lib/components/ui/dialog/dialog-content.svelte',
+			'/src/lib/components/ui/alert-dialog/alert-dialog-content.svelte'
+		];
+		for (const path of bases) {
+			expect(sources[path]).toContain('sm:top-(--dialog-top)');
+			expect(sources[path]).toContain('sm:max-h-(--dialog-max-height)');
+		}
+		const own = /(?<![\w:-])(?:sm:)?(?:top-|-?translate-y-|max-h-)|\d+d?vh\b/;
+		expect(
+			offenders((source, path) => {
+				if (bases.includes(path)) return null;
+				const tagged = ['Dialog.Content', 'AlertDialog.Content'].flatMap((name) =>
+					tags(source, name)
+				);
+				// A fixed height stops at the dialog's reach, not at the window's edge.
+				return tagged.find((tag) => own.test(tag)) ?? line(source, /\bh-\[min\([^\]]*100dvh/);
+			})
+		).toEqual([]);
+	});
+
 	it('shows the eye only where a click shows a document in the Beam', () => {
 		expect(
 			offenders((source, path) => (EYE.has(path) ? null : line(source, /icons\/scan-eye['"]/)))

@@ -64,7 +64,7 @@
 	</PhoneSheet>
 {:else}
 	<Dialog.Root bind:open>
-		<Dialog.Content size="lg" class="flex max-h-[85dvh] flex-col gap-4">
+		<Dialog.Content size="lg" class="flex flex-col gap-4">
 			<Dialog.Header>
 				<Dialog.Title>{title}</Dialog.Title>
 				{@render counted()}
