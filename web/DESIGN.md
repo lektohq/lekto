@@ -759,14 +759,22 @@ list pages the same way (see [Lists](#lists)).
 
 | Need                                                                                             | Component                                                                              | Desktop                          | Phone                                                                                                                                                                                        |
 | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ask before a destructive action                                                                  | `ConfirmDialog` (alert dialog)                                                         | centred, `size="md"`             | centred with gutter                                                                                                                                                                          |
-| A short form (space, token, code, move, reprocess, new user)                                     | `FormDialog`                                                                           | centred, `size` `sm`/`md`/`lg`   | full screen with the editor bar                                                                                                                                                              |
+| Ask before a destructive action                                                                  | `ConfirmDialog` (alert dialog)                                                         | `size="md"`                      | centred with gutter                                                                                                                                                                          |
+| A short form (space, token, code, move, reprocess, new user)                                     | `FormDialog`                                                                           | `size` `sm`/`md`/`lg`            | full screen with the editor bar                                                                                                                                                              |
 | An editor of master data, lenses, a mailbox                                                      | `EditorShell`                                                                          | dialog with sticky head and foot | full screen with the editor bar                                                                                                                                                              |
-| A secret shown once                                                                              | `SecretDialog`                                                                         | centred, `size="md"`             | centred with gutter                                                                                                                                                                          |
+| A secret shown once                                                                              | `SecretDialog`                                                                         | `size="md"`                      | centred with gutter                                                                                                                                                                          |
 | A choice from many (tags, facets, topic; contact, type; a document to relate, a field to assign) | `TagPickerDialog`, `PickerShell` (`SearchSelect`, `ReferencePicker`, `AssignmentList`) | dialog or popover                | sheet from the bottom (`PhoneSheet`; `SearchSelect`: see [Fields](#fields))                                                                                                                  |
 | Filters                                                                                          | `FilterPanel` ([Filter bar](#filter-bar)); every value of a kind `FilterDialog`        | sidebar; the dialog `size="lg"`  | sheet from the bottom (`PhoneSheet`, 85 % high whatever it shows), title and close fixed on top, "Zurücksetzen" and "Ergebnisse anzeigen (N)" fixed at the bottom; the dialog a `PhoneSheet` |
 | A document's pages without leaving the place                                                     | `Beam`                                                                                 | sheet from the right, 640 px     | full screen                                                                                                                                                                                  |
 
+- **Place:** from `sm` on every dialog stands in the middle across, its top fixed at
+  `--dialog-top` (`app.css`: 9rem, 16 % of a window lower than 900 px), below the header and a
+  toast above it; it grows downward only, to 1rem above the window's edge
+  (`--dialog-max-height`). What changes inside (a choice, a search, a fold, what loads) moves
+  only its foot. `ui/dialog` and `ui/alert-dialog` place it; no dialog sets a place or a height
+  of its own beyond that: a fixed height stops there, `min(…, var(--dialog-max-height))`
+  (`TALL`, `fixed`, the tag picker; `design-system.test.ts`). On a phone a dialog is full
+  screen, a sheet or, a small one, centred with a gutter.
 - **Scrolling:** a dialog's body scrolls in an area as wide as the dialog, with its own padding,
   so the scrollbar stands at the dialog's edge, never over a field; title, parts and footer stay
   (`FormDialog`, `EditorShell`). A dialog with parts keeps one height (`TALL`).
@@ -925,7 +933,8 @@ version of the app ([App](#app)). **A toast never replaces a load error on the p
 stays within reach above a dialog or a sheet: it takes the tap (to answer it, to close it), and
 a tap on it is none on the page behind, so the layer stays open (`lib/toasts.ts`).
 Toasts stand at the top in the middle, just below the header (`position="top-center"`, 12 px
-under its 64 px and its line, 8 px on a phone, where they take the whole width). No toast
+under its 64 px and its line, 8 px on a phone, where they take the whole width). Above an open
+dialog one toast fits into the gap over its top ([Dialogs, sheets, editors](#dialogs-sheets-editors)). No toast
 where what an action made stands where the person acted: a contact, type or tag made for a
 picker (the dialog a field opens for a name not there yet) stands in it.
 
