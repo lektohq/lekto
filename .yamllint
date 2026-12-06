@@ -3,15 +3,15 @@
 # `yaml`.
 extends: default
 
-# Whatever git ignores is not ours to lint (installed packages, builds, `.knowledge`, a local
-# migration-plan.yaml with real data).
+# Whatever git ignores stays out (installed packages, builds, `.knowledge`, a local
+# migration-plan.yaml).
 ignore-from-file: [.gitignore, web/.gitignore]
 
 rules:
   # Compose files and workflows start without `---`.
   document-start: disable
-  # These files hold shell scripts, patterns, HTML and Compose substitutions that cannot be
-  # wrapped without changing them; prose comments keep to 100 columns as everywhere.
+  # Off for the shell scripts, patterns, HTML and Compose substitutions these files hold; prose
+  # comments keep to 100 columns as everywhere.
   line-length: disable
   # `on:` of the workflows is a key, not a boolean.
   truthy:

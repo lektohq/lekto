@@ -1,8 +1,9 @@
 # docs.lekto.dev
 
 The documentation site: the pages of [`docs/`](../docs/), built with [Zensical](https://zensical.org)
-and served by Cloudflare. The pages stay plain GitHub Markdown, so they read the same on GitHub; no
-admonitions, tabs or diagrams.
+and served by Cloudflare. The pages stay plain GitHub Markdown: no admonitions, tabs or diagrams.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-docs-site.md`.
 
 | Path | Content |
 | --- | --- |
@@ -32,13 +33,13 @@ A link from `docs/` to a file outside it is a dead link for Zensical; such links
 The latest release: `docs.yml` runs when a release is published and checks out the newest release
 that is not a prerelease (as lekto.dev shows it). Changes on `main`, the theme's too, go live with
 the next release. A manual run (Actions → Docs → Run workflow) deploys the latest release again,
-or the given tag or `main` (nothing else, so no other branch runs with the Cloudflare token).
+or the given tag or `main`, nothing else.
 
 ## Rules
 
 - **Nothing from other hosts but the GitHub API.** `font = false` keeps Google Fonts out, Geist
-  comes from `theme/assets/fonts` (OFL, `Geist-OFL.txt`) and is preloaded, so the text does not
-  switch fonts after the first paint. The repository beside the search (`repo_url`) shows its
+  comes from `theme/assets/fonts` (OFL, `Geist-OFL.txt`) and is preloaded. The repository beside
+  the search (`repo_url`) shows its
   release, stars and forks: the visitor's browser asks `api.github.com` for them.
   The CSP allows the site itself, that host for requests only, and the inline scripts Zensical
   writes by their hash; inline styles are allowed, as on lekto.dev.
@@ -48,15 +49,15 @@ or the given tag or `main` (nothing else, so no other branch runs with the Cloud
 - The look follows lekto.dev (`assets/css/main.css` of `lektohq/lekto.dev`): colours, Geist, the
   header (owl and "lekto", 64px; `site_name` is "lekto", and scrolled past a page's heading the
   header shows the page's title instead), grey navigation, its buttons for the search field, its footer.
-  The column is 100px wider than lekto.dev's, for the configuration's tables. Light and dark by the
-  system, with the theme's toggle.
+  The column is 100px wider than lekto.dev's. Light and dark by the system, with the theme's
+  toggle.
 
 ## One-time setup
 
 1. The environment `docs` (Settings → Environments): deployment branches and tags "Selected
    branches and tags" with the branch `main` and the tags `v*`; its secrets
    `CLOUDFLARE_API_TOKEN` (template "Edit Cloudflare Workers") and `CLOUDFLARE_ACCOUNT_ID`, not
-   as repository secrets (those reach every workflow).
+   as repository secrets.
 2. The first deploy: the first release that has `zensical.toml`, or a manual run with the ref
    `main` before it (older releases cannot be built).
 3. After the first deploy: Cloudflare dashboard → Workers & Pages → `lekto-docs` → Settings →
