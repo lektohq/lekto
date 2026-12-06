@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import RuleSwitch from '#lib/components/rules/RuleSwitch.svelte';
 	import { switchRule } from '#lib/rules/switch.ts';
 	import { onDestroy, untrack } from 'svelte';
@@ -53,15 +54,15 @@
 	// A rule's dry run (web/DESIGN.md, "Choosing many"): what its current version would change on
 	// existing documents, loaded page by page until all are there or the reader stops it; the
 	// choice and the actions in the bar (`RuleApplyBar`), the rule's switch in the head. Applying
-	// runs in the background; the bar follows it, and the link keeps it (`?application=`), so that
-	// coming back shows it again.
+	// runs in the background; the bar follows it, and the link keeps it (`?application=`): coming
+	// back shows it again.
 	type Rule = components['schemas']['RuleOut'];
 	const PAGE = 50;
 	/** How often a queued application asks what comes before it. */
 	const QUEUE_POLL = 5000;
 
 	const id = $derived(page.params.id ?? '');
-	/** Right after saving (decision E2): saved switched off, to switch on here or leave off. */
+	/** Right after saving: saved switched off, to switch on here or leave off. */
 	const saved = $derived(page.url.searchParams.get('saved') === '1');
 
 	let rule = $state<Rule | null>(null);
@@ -113,7 +114,7 @@
 			? { jobs: ahead(summary), still: workersStill(summary) }
 			: null
 	);
-	// From the start of the dry run: rules that hit few documents look at many pages first.
+	// From the start of the dry run on.
 	const showBar = $derived(
 		application !== null || items.length > 0 || (started && !complete && !previewError)
 	);
@@ -126,7 +127,7 @@
 				() => unwrap(api.GET('/api/v1/rules/{id}', { params: { path: { id: wanted } } })),
 				(found, loaded) => {
 					rule = found;
-					// Only who may apply the rule gets its preview (the API refuses the others).
+					// Only who may apply the rule gets its preview.
 					if (!canApplyRule(found, session.user, loaded.spaces)) {
 						loader.refuse(m.error_forbidden());
 						return;
@@ -177,7 +178,7 @@
 				})
 			);
 			if (version !== null && preview.version !== version) {
-				// The rule changed between pages: what was loaded no longer holds.
+				// The rule changed between pages: the dry run starts over.
 				restart();
 				toast.info(m.rule_preview_restarted());
 				return;

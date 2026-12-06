@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import CheckCheck from '@lucide/svelte/icons/check-check';
 	import Upload from '@lucide/svelte/icons/upload';
 	import { onMount } from 'svelte';
@@ -103,7 +104,7 @@
 		void list.reload();
 	});
 
-	// Again when an admin switches the reach: names of spaces follow it.
+	// Again when an admin switches the reach.
 	onChange(
 		() => scope.allUsers,
 		() => void lookup.load()
@@ -129,8 +130,8 @@
 	onMount(() => {
 		place.want(page.state.place);
 		void lookup.load();
-		// Events are thin: fetch the list again, at most once in a while; for a step of a
-		// document being processed only if the inbox shows that document (`lib/list-events.ts`).
+		// An event fetches the list again, at most once in a while; a step of a document being
+		// processed only if the inbox shows that document (`lib/list-events.ts`).
 		const refresh = coalesced(() => void list.refresh(), 400);
 		const stop = events.subscribe((event) => {
 			const wanted = listRefresh(event, (id) => list.items.some((item) => item.document.id === id));
@@ -142,8 +143,7 @@
 		};
 	});
 
-	// After seen or new again the list starts over: a document moved between the tabs, and
-	// "done" (ordered by when a document left) answers 422 for a cursor no longer in it.
+	// After seen or new again the list starts over.
 	async function changed() {
 		await Promise.all([list.reload(), inbox.refresh()]);
 	}

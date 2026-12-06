@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import { toast } from 'svelte-sonner';
 	import { TEXT_HINT, type TextHint } from '#lib/viewer/text-hint.ts';
 	import { leaveDocument } from '#lib/way-back.ts';
@@ -91,8 +92,8 @@
 
 	// One view for every document, from the inbox and from the list: the document (on the left
 	// its pages or its text, on the right its details or its facts), its properties (the file
-	// passport) and its processing. The view of the document tab is in the link; without one, the pages
-	// and the details: the browser remembers none.
+	// passport) and its processing. The view of the document tab is in the link; without one,
+	// the pages and the details: the browser remembers none.
 	const id = $derived(page.params.id ?? '');
 	const tab = $derived(tabOf(page.url));
 	const view = $derived(viewOf(page.url));
@@ -120,7 +121,7 @@
 	let listPlaces = $state<{ id: string }[] | null>(null);
 	let listReach: boolean | null = null;
 	// Documents of the list found gone when opened (out of reach, no event said so): left out
-	// once one steps on from them. Plain bookkeeping: nothing in the markup reads it.
+	// once one steps on from them.
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	const gone = new Set<string>();
 	let problem = $state<unknown>(null);
@@ -212,10 +213,10 @@
 			}
 		} catch (error) {
 			if (wanted === id && request === latest) {
-				// The document is on the screen and was only read anew (an event, a reconnect of
-				// the stream): one failed attempt must not take it away, with what is typed into
-				// its form. It stays, the failure is said, and the next event reads it again.
-				// Gone or out of reach is another matter: then the page says so.
+				// A document on the screen that was only read anew (an event, a reconnect of the
+				// stream) stays after a failed attempt, with what is typed into its form; the
+				// failure is said, and the next event reads it again. Gone or out of reach, the
+				// page says so.
 				const lost = error instanceof ApiError && (error.status === 404 || error.status === 403);
 				if (document?.id === wanted && !lost) reportError(error);
 				else problem = error;
@@ -265,7 +266,7 @@
 
 	async function loadInbox() {
 		try {
-			// Page by page up to `INBOX_PLACES_MAX`: the open document may stand far back.
+			// Page by page up to `INBOX_PLACES_MAX`.
 			const now: InboxPlace[] = [];
 			const seen = new Set<string>();
 			let cursor: string | null = null;
@@ -307,9 +308,9 @@
 	}
 
 	// Opening the view counts as seen (a read through the API does not), from anywhere: the
-	// inbox, the archive, a search, a link. Seen while the document is processed does not count
-	// (it is not new yet), so it is reported again when the open document turns green. Opened
-	// from the inbox, after the inbox is known: the document keeps its place there.
+	// inbox, the archive, a search, a link. Seen while the document is processed does not count;
+	// it is reported again when the open document turns green. Opened from the inbox, after the
+	// inbox is known: the document keeps its place there.
 	let reported: { id: string; green: boolean } | null = null;
 	function reportSeen(loaded: Document) {
 		const green = loaded.lane === 'green';
@@ -322,7 +323,7 @@
 				if (response.ok) void inboxSummary.refresh();
 			})
 			.catch(() => {
-				// Seen is bookkeeping; the next opening reports it again.
+				// A failure is let go; the next opening reports it again.
 			});
 	}
 
@@ -352,8 +353,7 @@
 		void load();
 	});
 
-	// Again on every document opened: what changed at the one before (confirmed) came while it
-	// was no longer shown.
+	// Again on every document opened.
 	$effect(() => {
 		void id;
 		void events.generation;
@@ -362,8 +362,8 @@
 		if (fromList) untrack(() => void loadList());
 	});
 
-	// Again after a master data dialog saved here (a contact opened from its facts): names,
-	// aliases and identifiers decide what the facts show.
+	// Again after a master data dialog saved here (a contact opened from its facts): the names
+	// and the facts.
 	onChange(
 		() => masterDataDialogs.changed,
 		() => {
@@ -372,7 +372,7 @@
 		}
 	);
 
-	// Again when an admin switches the reach: the spaces offered follow it.
+	// Again when an admin switches the reach.
 	onChange(
 		() => scope.allUsers,
 		() => void pageLookup.load()
@@ -384,7 +384,7 @@
 			graph = value.nodes;
 			vision = value.vision;
 		}, reportError);
-		// A run sends a burst of events: the document is loaded once after it.
+		// A burst of events loads the document once after it.
 		const reload = coalesced(() => void load());
 		const reloadInbox = coalesced(() => void loadInbox());
 		const reloadList = coalesced(() => void loadList());
@@ -408,8 +408,7 @@
 			if (fromList && !NODE_EVENTS.has(event.type)) reloadList();
 		});
 		/** Another document of the inbox or the list: a deleted one leaves both at once; one of
-		 * the inbox that changed may have left it, which the inbox read anew says (whether it
-		 * holds a document is the server's to say, for this person). */
+		 * the inbox that changed may have left it, which the inbox read anew says. */
 		function otherDocument(event: DocumentEvent) {
 			if (event.type === 'document.deleted') {
 				inboxPlaces = dropPlace(inboxPlaces, event.document_id);
@@ -511,7 +510,7 @@
 	}
 
 	async function confirmed(next: string | null) {
-		// It waits for no decision any more, whatever the next list says.
+		// It leaves the inbox's places at once, whatever the next list says.
 		const left = id;
 		inboxPlaces = dropPlace(inboxPlaces, left);
 		await goto(next ? inboxDocument(next) : `${BASE}/inbox`);

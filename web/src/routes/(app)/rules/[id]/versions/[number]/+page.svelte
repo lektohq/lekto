@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import { untrack } from 'svelte';
 	import { page } from '$app/state';
 	import { api } from '#lib/api/client.ts';
@@ -15,7 +16,7 @@
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import Loading from '#lib/components/Loading.svelte';
 
-	// One saved version of a rule, to read (decision E4: no restoring).
+	// One saved version of a rule, to read; it offers no restoring.
 	const id = $derived(page.params.id ?? '');
 	const number = $derived(Number(page.params.number ?? '0'));
 	let version = $state<components['schemas']['RuleVersionOut'] | null>(null);

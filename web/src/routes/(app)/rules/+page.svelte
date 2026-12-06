@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import Plus from '@lucide/svelte/icons/plus';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -41,7 +42,7 @@
 		session.isAdmin && page.url.searchParams.get('kind') === 'mail' ? 'mail' : 'documents'
 	);
 	let mailRules = $state<MailRule[] | null>(null);
-	// What a mail rule names (every space: admins read them all, whoever is a member).
+	// What a mail rule names (every space).
 	let mailLookup = $state<MailRuleLookup | null>(null);
 
 	// Its own count, as `load`: an answer overtaken by a later load is dropped.
@@ -103,8 +104,7 @@
 		}
 	}
 
-	// Again after a master data dialog saved (a title pattern's rule follows its type), and
-	// when the scope setting changes.
+	// Again after a master data dialog saved, and when the scope setting changes.
 	$effect(() => {
 		void masterDataDialogs.changed;
 		void scope.allUsers;

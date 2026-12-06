@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
 	import { setAppBadge } from '#lib/app-badge.ts';
 	import { retryDelay } from '#lib/backoff.ts';
 	import AppShell from '#lib/components/AppShell.svelte';
@@ -13,13 +14,12 @@
 
 	let { children } = $props();
 
-	// The effects below follow the signed-in user, not the user object: asking the server anew
-	// who is signed in (`recheckSession`) must not restart the stream or drop the uploads.
+	// The effects below follow the signed-in user's id, not the user object.
 	const userId = $derived(session.user?.id ?? null);
 
-	// The installed app's icon shows the caller's own inbox, as a notification sets it, also
-	// while the counter counts everyone's (web/DESIGN.md, "App"). Nothing waits any more: the
-	// notification that said so goes, since no message can take it back while the app is closed.
+	// The installed app's icon shows the caller's own inbox, also while the counter counts
+	// everyone's (web/DESIGN.md, "App"). With nothing waiting, the notification that said so
+	// closes.
 	$effect(() => {
 		if (!userId) return;
 		setAppBadge(inbox.own);
@@ -32,8 +32,7 @@
 		if (userId) void endForeignSubscription();
 	});
 
-	// After a reconnect the counter may be stale, and so may the user: the API closes the stream
-	// of a session that ended, and the browser reconnects as whoever holds the cookie now.
+	// After a reconnect the session is asked for anew and the counter read again.
 	$effect(() => {
 		const reconnected = events.generation > 0;
 		// At the start `inbox.start()` reads the counter itself.
@@ -42,7 +41,7 @@
 		void inbox.refresh();
 	});
 
-	// Back in front: in another tab someone else may have signed in meanwhile.
+	// Back in front, the session is asked for anew.
 	$effect(() => {
 		if (!userId) return;
 		const seen = () => {
@@ -60,8 +59,7 @@
 
 	// One event stream while someone is signed in; it closes with the session (sign-out, 401).
 	// A tab that is hidden for a while lets go of it and opens it again when it is shown, as a
-	// reconnect (the pages read anew): over HTTP/1.1 a browser opens at most six connections to
-	// a host, and six tabs each holding one left none for any request (`lib/visible.ts`).
+	// reconnect (the pages read anew; `lib/visible.ts`).
 	$effect(() => {
 		if (!userId) return;
 		let retry: ReturnType<typeof setTimeout> | undefined;
@@ -98,7 +96,8 @@
 <AppShell>
 	{@render children()}
 </AppShell>
-<!-- The dialogs of the master data open from any page, but most never open one (`OnDemand`). -->
+<!-- The dialogs of the master data open from any page, loaded once one is asked for
+     (`OnDemand`). -->
 {#if userId}
 	<OnDemand
 		load={() => import('#lib/components/MasterDataDialogHost.svelte')}
