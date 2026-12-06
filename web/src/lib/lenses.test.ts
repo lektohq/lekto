@@ -23,7 +23,7 @@ describe('periods that move with the day', () => {
 	});
 
 	// The cases of the core (`test_a_relative_period_as_the_web_ui_reckons_it`), one day of
-	// documents apart on a leap day before (WT3-05).
+	// documents apart on a leap day before.
 	it.each([
 		['this_year', new Date(2026, 10, 1), '2026-01-01', '2026-12-31'],
 		['last_year', new Date(2026, 0, 1), '2025-01-01', '2025-12-31'],
@@ -153,7 +153,7 @@ describe('a page and its lens', () => {
 		]) {
 			expect(lensDiffers(open, new URLSearchParams(other), '', TODAY)).toBe(true);
 		}
-		// WG-02: a further page of the list is the same lens.
+		// A further page of the list is the same lens.
 		expect(
 			lensDiffers(open, new URLSearchParams('lens=l1&sort=title&tag=t2&tag=t1&page=2'), '', TODAY)
 		).toBe(false);

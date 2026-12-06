@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { waitFor } from '@testing-library/svelte';
 import type { UserEvent } from '@testing-library/user-event';
 import { expect } from 'vitest';
@@ -8,10 +9,8 @@ export function shownTooltip(): string | null {
 	return box?.textContent?.trim() ?? null;
 }
 
-/** The app tooltip `element` opens for a pointer that comes from elsewhere: one resting where it
- * clicked opens none (web/DESIGN.md, "Help and tooltips"), and user-event clicks and hovers at
- * the same place in jsdom. Elsewhere is its dialog where it stands in one: a modal dialog takes
- * the pointer from the body. */
+/** The app tooltip `element` opens for a pointer that comes from elsewhere: from its dialog
+ * where it stands in one, else from the body. */
 export async function tooltipOf(user: UserEvent, element: Element): Promise<string> {
 	const away = element.closest('[role="dialog"]') ?? document.body;
 	await user.pointer({ target: away, coords: { x: 200, y: 200 } });
@@ -32,9 +31,9 @@ Range.prototype.getBoundingClientRect = function (this: Range): DOMRect {
 	return width === undefined ? unsized.call(this) : new DOMRect(0, 0, width, 0);
 };
 
-/** `node` with `scroll` pixels of text in `client` pixels of room (jsdom lays out nothing): a
- * `CutText` with `scroll` above `client` is cut off. As a browser tells the widths: those of the
- * element in whole pixels, those of its box and of a range over its text in fractions. */
+/** `node` with `scroll` pixels of text in `client` pixels of room: a `CutText` with `scroll`
+ * above `client` is cut off. As a browser tells the widths: those of the element in whole
+ * pixels, those of its box and of a range over its text in fractions. */
 export function sized(node: HTMLElement, scroll: number, client: number) {
 	Object.defineProperty(node, 'scrollWidth', { configurable: true, value: Math.round(scroll) });
 	Object.defineProperty(node, 'clientWidth', { configurable: true, value: Math.round(client) });

@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/closed/audit-frontend-lib-a.md`.
 import { describe, expect, it } from 'vitest';
 import {
 	codeSpans,
@@ -285,7 +286,7 @@ describe('a fact of the filter', () => {
 		expect(factFilterLabel('iban:DeF:')).toBe(`${kindLabel('iban')} DE89 3704 0044 0532 0130 00`);
 	});
 
-	// What every object has is no kind and no role: such a name in a link once broke the list.
+	// What every object has is no kind and no role.
 	it.each([
 		'__proto__',
 		'__defineGetter__',

@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { describe, expect, it } from 'vitest';
 import {
 	byLetter,
@@ -57,8 +58,6 @@ describe('searchWords and matchesWords', () => {
 	});
 
 	it('finds every word wherever it stands, in any order (WH-04)', () => {
-		// The pickers held the query as one piece: "Bäckerei Muster" did not find "Muster
-		// Bäckerei", and an admin was offered to create the contact a second time.
 		const words = searchWords('Bäckerei  muster');
 		expect(matchesWords('Muster Bäckerei', words)).toBe(true);
 		expect(matchesWords('Muster Bäckerei GmbH', words)).toBe(true);
@@ -88,7 +87,7 @@ describe('markedWords (WF-06)', () => {
 	});
 
 	it('moves no mark for a letter whose lower case is longer', () => {
-		// "İ" is two letters in lower case: a mark taken from the lower case slid one along.
+		// "İ" is two letters in lower case.
 		expect('İ'.toLocaleLowerCase()).toHaveLength(2);
 		expect(marks('İstanbul Muster', 'stanbul')).toEqual(['stanbul']);
 		expect(marks('İstanbul Muster', 'muster')).toEqual(['Muster']);

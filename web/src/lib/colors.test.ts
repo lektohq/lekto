@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { describe, expect, it } from 'vitest';
 import CSS from '../app.css?raw';
 import {
@@ -89,7 +90,7 @@ describe('colors', () => {
 					}
 				}
 		expect(worst).toBeGreaterThanOrEqual(AIM);
-		// Extremes the 70 % of the approved preview would make unreadable.
+		// Extremes stay readable, with less than the preview's 70 %.
 		expect(writing('#ffffff', 'light')).toBeGreaterThanOrEqual(4.5);
 		expect(writing('#000000', 'dark')).toBeGreaterThanOrEqual(4.5);
 		expect(writingShare('#ffffff', 'light')).toBeLessThan(0.7);

@@ -15,7 +15,7 @@ describe('nameKey', () => {
 	});
 
 	// The API compares by `strip().casefold()`: "ß" and "ss" are one, as are other letters
-	// lower case alone keeps apart (WR-05).
+	// lower case alone keeps apart.
 	it('folds what Python’s casefold folds beyond lower case', () => {
 		expect(nameKey('MUSTER STRASSENBAU')).toBe(nameKey('Muster Straßenbau'));
 		expect(nameKey('MUSTER STRAẞENBAU')).toBe(nameKey('muster strassenbau'));

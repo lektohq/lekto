@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { afterEach, describe, expect, it } from 'vitest';
 import { ApiError, type Problem } from '#lib/api/problem.ts';
 import { problemOf } from '#lib/testing/api.ts';
@@ -120,7 +121,7 @@ describe('describeError', () => {
 		]) {
 			expect(describeError(new TypeError(words))).toBe(m.error_network());
 		}
-		// A fault in the code is no unreachable server (WG-05).
+		// A fault in the code is no unreachable server.
 		expect(describeError(new TypeError("Cannot read properties of undefined (reading 'id')"))).toBe(
 			m.error_unexpected({ status: 0 })
 		);
@@ -131,8 +132,8 @@ describe('describeError', () => {
 	});
 
 	it('names an unreachable server when a proxy answers for it', () => {
-		// WM-01: 502, 503 and 504 without problem details come from the proxy in front.
-		// Traefik answers a plain 500 while its service is empty: any 5xx without them.
+		// 502, 503 and 504 without problem details come from the proxy in front; so does any
+		// other 5xx without them.
 		for (const status of [500, 502, 503, 504]) {
 			expect(describeError(new ApiError(status, null, null))).toBe(m.error_network());
 		}
@@ -188,8 +189,7 @@ describe('fieldErrors', () => {
 			}),
 			null
 		);
-		// The validator's own words are English: a value it refuses without a code of its own says
-		// so in the words of the UI (WY-K03).
+		// A value the validator refuses without a code of its own says so in the words of the UI.
 		expect(fieldErrors(error)).toEqual({
 			name: 'Höchstens 200 Zeichen.',
 			'field:abc-1': 'Dieser Wert ist ungültig.'

@@ -1,7 +1,7 @@
 /**
- * Time in tests without waiting a fixed while (WT1-K16, WT2-K01, WT3-K03): what a component does
- * after a delay is brought about with fake timers (`fakeTime`, `elapse`); what follows an answer
- * is waited for until the answers settled (`settled`).
+ * Time in tests without waiting a fixed while: what a component does after a delay is brought
+ * about with fake timers (`fakeTime`, `elapse`); what follows an answer is waited for until the
+ * answers settled (`settled`).
  */
 
 import { expect, onTestFinished, vi, type Mock } from 'vitest';

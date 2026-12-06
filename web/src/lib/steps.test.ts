@@ -50,7 +50,7 @@ function confirmation(node: Node, run: number, before: LogEntry['outcome']): Log
 
 const judgeOf = (steps: ReturnType<typeof current>) => steps.find((step) => step.node === 'judge');
 
-/** A fixed moment: nothing here depends on the clock (WT3-K05). */
+/** A fixed moment: nothing here depends on the clock. */
 const NOW = new Date('2026-10-13T10:00:00Z');
 
 describe('stepsOf and phasesOf', () => {

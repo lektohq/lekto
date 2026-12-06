@@ -1,4 +1,4 @@
-// A scroll that code starts glides, or jumps for who asked for less motion (WZ-10).
+// A scroll that code starts glides, or jumps for who asked for less motion.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { reducedMotion, scrollBehavior } from './motion.ts';
 

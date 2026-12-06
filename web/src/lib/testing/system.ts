@@ -75,7 +75,7 @@ export function webhookOf(overrides: Partial<Webhook> = {}): Webhook {
 	};
 }
 
-/** The jobs of each kind, the counts not given 0, as of 24.10.2026 12:00. */
+/** The jobs of each kind, the counts not given 0, as of 2026-10-24 12:00. */
 export function jobsSummaryOf(
 	kinds: Record<string, Partial<Omit<KindSummary, 'kind'>>>,
 	overrides: Partial<JobsSummary> = {}

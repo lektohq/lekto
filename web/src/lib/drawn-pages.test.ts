@@ -1,9 +1,9 @@
+// Why it is built so: `.knowledge/closed/audit-frontend-overview.md`.
 import { describe, expect, it } from 'vitest';
 import { DrawnPages, KEPT_PAGES } from './drawn-pages.ts';
 
 describe('the pages of a PDF that stay drawn (WC-05)', () => {
 	it('lets go of the page looked at longest ago, beyond what is kept', () => {
-		// Every page ever shown stayed drawn: 40 pages held 2.6 GB.
 		const pages = new DrawnPages<string>(3);
 		const gone: number[] = [];
 		for (let number = 1; number <= 6; number++) {

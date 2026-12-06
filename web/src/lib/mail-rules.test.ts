@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { afterEach, describe, expect, it } from 'vitest';
 import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
 import { m } from '#lib/paraglide/messages.js';
@@ -189,8 +190,6 @@ describe('the form of a mail rule', () => {
 	});
 
 	it('puts what the API refuses next to the field, the condition or the step it names (WD-05)', () => {
-		// The editor of a mail rule saved by itself: a 422 stood as one line above the buttons,
-		// never at its block, as a document rule's does.
 		const form = formOf(RULE);
 		const refused = (detail: string) => new ApiError(422, problemOf(422, { detail }), null);
 		const [, second] = form.conditions.items;

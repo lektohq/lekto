@@ -1,7 +1,8 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { afterEach, describe, expect, it } from 'vitest';
 import { centre, sideways, SIDEWAYS_FADE } from './sideways.ts';
 
-/** A row of `scrollWidth` in a room of `clientWidth`, which jsdom does not lay out. */
+/** A row of `scrollWidth` in a room of `clientWidth`. */
 function row(scrollWidth: number, clientWidth: number) {
 	const room = document.createElement('div');
 	Object.defineProperties(room, {

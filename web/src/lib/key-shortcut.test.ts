@@ -1,3 +1,4 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { afterEach, describe, expect, it } from 'vitest';
 import { isShortcut } from './key-shortcut.ts';
 
@@ -56,10 +57,10 @@ describe('a shortcut of one key (WF-02)', () => {
 			<button role="combobox" aria-expanded="true" id="select">Feld</button>
 		`);
 		const at = (id: string) => body.querySelector(`#${id}`)!;
-		// The focus would leave the dialog for a field behind it.
+		// Not from a dialog to a field behind it; to one inside it.
 		expect(isShortcut(press(at('done')), 'f', at('behind'))).toBe(false);
 		expect(isShortcut(press(at('done')), 'f', at('inside'))).toBe(true);
-		// A letter picks an entry of a list or a menu, also of a `Select`, which keeps the focus.
+		// Not in a list or a menu, also not in a `Select`, which keeps the focus.
 		expect(isShortcut(press(at('option')), 'f', at('behind'))).toBe(false);
 		expect(isShortcut(press(at('item')), 'f', at('behind'))).toBe(false);
 		expect(isShortcut(press(at('select')), 'f', at('behind'))).toBe(false);
