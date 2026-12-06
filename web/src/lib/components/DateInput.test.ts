@@ -56,8 +56,6 @@ describe('DateInput', () => {
 	});
 
 	it('names its parts, its calendar and the month buttons in the UI’s words (WY-03)', async () => {
-		// The library names them in English whatever the locale ("day, ", "Empty", "Event …",
-		// "Previous"), and lays that over a name passed to it.
 		render(DateInput, { value: '', label: 'Geburtsdatum' });
 		const field = screen.getByRole('group', { name: 'Geburtsdatum' });
 		const part = (name: string) => field.querySelector<HTMLElement>(`[data-segment="${name}"]`)!;

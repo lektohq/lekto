@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import CalendarIcon from '@lucide/svelte/icons/calendar';
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -61,10 +62,9 @@
 
 	const locale = regionalLocale(getLocale());
 
-	// bits-ui names the parts of the field and the buttons of the calendar in English, whatever
-	// the locale, and lays its own names over those passed to it ("day, ", "Empty", "Previous").
-	// So the field draws these elements itself (`child`) and names them after the library's
-	// attributes. What it announces after a choice ("Selected Date: …") has no option.
+	// The field draws the parts of the field and the buttons of the calendar itself (`child`)
+	// and names them after the library's attributes. What it announces after a choice ("Selected
+	// Date: …") stays the library's.
 	const PARTS: Record<string, () => string> = {
 		day: m.date_part_day,
 		month: m.date_part_month,
@@ -75,11 +75,8 @@
 	/** The library's word for a part nobody has typed yet. */
 	const EMPTY = 'Empty';
 
-	// bits-ui (2.19 to 2.20.6) pads a segment with a zero when the focus leaves it and marks it as
-	// being typed then; a day picked in the calendar afterwards shows that segment's old digits
-	// although the value took the new day (a segment had the focus, the calendar opened). It clears
-	// the mark at that reading of the value: once the calendar has closed, the value is read again.
-	// Not while a date is half typed, which bits-ui would clear at that reading.
+	// Once the calendar has closed, the value is read again, which clears a segment's mark of
+	// being typed; not while a date is half typed.
 	let fresh = $state(0);
 </script>
 
@@ -183,7 +180,7 @@
 		>
 			<DatePicker.Calendar>
 				{#snippet children({ months, weekdays })}
-					<!-- A <div>: a <header> in the portal below the body would be a second banner. -->
+					<!-- A <div>, not a <header>. -->
 					<DatePicker.Header>
 						{#snippet child({ props })}
 							<div {...props} class="flex items-center justify-between gap-2 pb-2">

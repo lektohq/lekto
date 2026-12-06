@@ -1,12 +1,13 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-lists.md`.
 	import Clock from '@lucide/svelte/icons/clock';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-exclamation-point';
 	import { dueDay, dueText, type CardLine, type Due } from '#lib/card-fields.ts';
 
 	// The fields a lens shows on a card (`card-fields.ts`): an amount with its deadline on one
 	// line, the others as name and value. The deadline says how soon in words, red with a
-	// warning once passed, yellow with a clock within seven days; the day is read out with them
-	// (no room beside them in a card). In a narrow card what does not
+	// warning once passed, yellow with a clock within seven days; the day is read out with them.
+	// In a narrow card what does not
 	// fit wraps rather than being cut.
 	let { lines }: { lines: readonly CardLine[] } = $props();
 </script>

@@ -13,7 +13,7 @@ import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import Beam from './Beam.svelte';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
-// pdf.js needs a worker and a canvas: the archive opens as two A4 pages that are never drawn.
+// pdf.js stands in: the archive opens as two A4 pages that are never drawn.
 vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({
 	getDocument: () => ({
 		promise: Promise.resolve({
@@ -161,7 +161,7 @@ describe('Beam', () => {
 		expect(screen.getAllByRole('img', { name: /1|2/ }).length).toBeGreaterThan(0);
 		expect(screen.queryByRole('button', { name: m.beam_open_document() })).toBeNull();
 		expect(calls(vi.mocked(fetch))).toEqual([]);
-		leaveBeam(); // the entry it pushed, so that the next test starts without one
+		leaveBeam(); // the entry it pushed; the next test starts without one
 	});
 
 	it('stays closed without a Beam in the history entry', () => {
@@ -367,8 +367,8 @@ describe('Beam', () => {
 	});
 
 	it('marks the same document anew for another source (WB-02)', async () => {
-		// The Beam lives across all pages: the document seen for one search showed the places
-		// of those words when another search, a rule or the inbox opened it again.
+		// The Beam lives across all pages: the same document, opened again for another search,
+		// a rule or the inbox, marks the places of that one.
 		goTo(LIST, {}, { beam: { ...beam(0), source: { kind: 'search', words: 'Strom Rechnung' } } });
 		render(Beam);
 		const sheet = await screen.findByRole('dialog', { name: 'Stromrechnung März' });

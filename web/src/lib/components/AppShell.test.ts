@@ -240,7 +240,7 @@ describe('AppShell', () => {
 		const menu = await openAccountMenu();
 		await fireEvent.click(within(menu).getByRole('menuitem', { name: m.sign_out() }));
 
-		// The device first: the server only takes it back from someone signed in.
+		// The device first, then the session.
 		await vi.waitFor(() => expect(order).toEqual(['device', 'session']));
 	});
 

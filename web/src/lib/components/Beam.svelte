@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import { setContext } from 'svelte';
 	import ArrowRight from '@lucide/svelte/icons/arrow-right';
 	import X from '@lucide/svelte/icons/x';
@@ -94,8 +95,7 @@
 	);
 	// What the document shown has to mark, where its source tells it for each document: the place
 	// of a value, the open fields of the inbox; the names of the fields. Kept for one document
-	// of one source: the Beam lives across all pages, and the same document opened from another
-	// search, another rule or the inbox has other places to mark.
+	// of one source.
 	let ownMarks = $state<{
 		id: string;
 		source: string;
@@ -253,8 +253,7 @@
 		void loadOwn(source, id);
 	});
 
-	// Closed: what was marked is over; opened again, the document is asked anew (the fields
-	// that kept it in the inbox may be decided meanwhile).
+	// Closed: what was marked is over; opened again, the document is asked anew.
 	$effect(() => {
 		if (!beam) ownMarks = null;
 	});
@@ -393,8 +392,7 @@
 >
 	<!-- The sheet itself takes the focus: ← → work at once, and no tooltip shows unasked. Above
 	     every dialog (z-60, web/DESIGN.md "Beam"), whichever was mounted last; the page behind
-	     stays sharp. No shadow: Safari paints it solid black beside the sheet once the pages are
-	     drawn anew at another zoom; its border and the backdrop set it off. -->
+	     stays sharp. No shadow: its border and the backdrop set it off. -->
 	<Sheet.Content
 		bind:ref={sheet}
 		data-beam
@@ -409,8 +407,7 @@
 			sheet?.focus();
 		}}
 		onCloseAutoFocus={(event) => {
-			// Back to what opened it, where it stands: a card half below the sticky head of a list
-			// would otherwise pull the page by that much.
+			// Back to what opened it, without scrolling.
 			event.preventDefault();
 			if (opener?.isConnected) opener.focus({ preventScroll: true });
 			opener = null;

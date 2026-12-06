@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-lists.md`.
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
 	import Shapes from '@lucide/svelte/icons/shapes';
@@ -46,7 +47,7 @@
 	// "PDF bearbeiten" with the pages of every chosen document (`merge`); where it cannot be, it
 	// stands pale with why. Each action but confirming opens its
 	// dialog; deleting and reprocessing name the exact count. The action runs in the background
-	// (`run`, owned by the page: the bar is rendered anew across the phone width): the bar shows
+	// (`run`, owned by the page): the bar shows
 	// how far it has come in place of its actions.
 	let {
 		count,
@@ -212,8 +213,8 @@
 	{/if}
 {/snippet}
 
-<!-- What the last action skipped stays within reach until the next one: its toast is gone
-after a few seconds, with the only way to the details (web/DESIGN.md, "Choosing many"). -->
+<!-- What the last action skipped stays within reach until the next one (web/DESIGN.md,
+"Choosing many"). -->
 {#snippet idle()}
 	{#if run.last}
 		{@const last = run.last}

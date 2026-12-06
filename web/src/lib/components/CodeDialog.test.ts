@@ -7,9 +7,7 @@ import CodeDialog from './CodeDialog.svelte';
 const PROPS = { title: 'Turn on', description: 'The code from the app.', submitLabel: 'Turn on' };
 
 // A code of the second factor goes once its dialog closes, whichever way, as the password of
-// PasswordDialog does (NB-03). The field is read as the closing dialog leaves it: one that
-// cleared the code only when it opened again would keep it until then, which the reopened field
-// alone does not show.
+// PasswordDialog does (NB-03). The field is read as the closing dialog leaves it.
 describe('CodeDialog', () => {
 	it('hands the code to the step without spaces and forgets it as it closes', async () => {
 		const user = userEvent.setup();

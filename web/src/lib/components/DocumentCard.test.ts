@@ -25,7 +25,7 @@ describe('the archive', () => {
 		// To the document, as opened from the inbox.
 		const mark = screen.getByRole('link', { name: m.in_inbox() });
 		expect(mark.getAttribute('href')).toBe('/ui/documents/doc-1?from=inbox');
-		// A badge on the card's corner: beside the card, which cuts off what overflows it.
+		// A badge on the card's corner, beside the card, not inside it.
 		const card = screen.getByRole('link', { name: /Stromrechnung/ }).parentElement!;
 		expect(card.contains(mark)).toBe(false);
 		expect(card.parentElement!.contains(mark)).toBe(true);

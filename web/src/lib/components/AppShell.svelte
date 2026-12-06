@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import SteadyText from '#lib/components/SteadyText.svelte';
 	import type { Snippet } from 'svelte';
 	import BookOpen from '@lucide/svelte/icons/book-open';
@@ -161,8 +162,8 @@
 	class="flex min-h-dvh flex-col pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] lg:has-[[data-wide]]:h-dvh"
 >
 	<header class="sticky top-0 z-40 border-b bg-card">
-		<!-- Narrower gaps on a phone, and a little narrower below 380 pixels, so that the wordmark,
-		     the magnifier and the menu fit beside each other down to 360. -->
+		<!-- Narrower gaps on a phone, and a little narrower below 380 pixels: the wordmark, the
+		     magnifier and the menu fit beside each other down to 360. -->
 		<div class="flex h-16 items-center gap-2 px-4 max-[380px]:px-3 sm:gap-4 sm:px-8 lg:gap-7">
 			<a href={home()} class="relative rounded-md text-lg after:absolute after:-inset-y-1.5">
 				<Logo />
@@ -175,8 +176,7 @@
 			{/if}
 
 			<!-- The menu in the header from lg (web/DESIGN.md, "Navigation"): the work, then
-			     administering and operating; below xl that second group behind "More" (German names
-			     are long). -->
+			     administering and operating; below xl that second group behind "More". -->
 			<nav aria-label={m.nav_main()} class="hidden min-w-0 flex-1 items-center gap-1 lg:flex">
 				{#each workSections as section (section.path)}
 					{@render pill(section, false)}
@@ -316,8 +316,8 @@
 					</DropdownMenu.Root>
 				{/if}
 
-				<!-- The menu below xl, at the outer right where the thumb is; the sheet opens from
-				     the right. On a phone it holds the account too. -->
+				<!-- The menu below xl, at the outer right; the sheet opens from the right. On a phone
+				     it holds the account too. -->
 				<Sheet.Root bind:open={menuOpen}>
 					<Sheet.Trigger>
 						{#snippet child({ props })}
@@ -332,8 +332,7 @@
 							</IconButton>
 						{/snippet}
 					</Sheet.Trigger>
-					<!-- `data-[side=right]:` to beat the sheet's own width of three quarters, which
-					     left the theme's buttons no room on a phone. -->
+					<!-- `data-[side=right]:` beats the sheet's own width of three quarters. -->
 					<Sheet.Content
 						side="right"
 						class="gap-2 overflow-y-auto p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] data-[side=right]:w-80 data-[side=right]:pr-[max(1rem,env(safe-area-inset-right))]"
@@ -464,7 +463,7 @@
 		</div>
 	</main>
 </div>
-<!-- The Beam opens over any page, but most never open it (`OnDemand`). -->
+<!-- The Beam opens over any page, loaded when first wanted (`OnDemand`). -->
 <OnDemand
 	load={() => import('#lib/components/Beam.svelte')}
 	wanted={page.state.beam !== undefined}

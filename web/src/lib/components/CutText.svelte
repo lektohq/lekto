@@ -1,11 +1,11 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import { mergeProps } from 'bits-ui';
 	import Tip from '#lib/components/Tip.svelte';
 
 	// A text that may be cut off (`truncate`, `line-clamp-2` in `class`): in full as the app's
 	// tooltip, and only where it is cut off (web/DESIGN.md, "Help and tooltips").
-	// Whether it is, the pointer measures as it comes: the width a card or a column leaves changes
-	// with the window.
+	// Whether it is, the pointer measures as it comes.
 	let {
 		text,
 		id,
@@ -18,9 +18,8 @@
 
 	let cut = $state(false);
 
-	/** Whether a line of `node` is cut at its end. The widths the DOM tells in whole pixels miss
-	 * a cut of less than one, which draws the ellipsis all the same: so the width of the text
-	 * itself against the room it has, both in fractions of a pixel. */
+	/** Whether a line of `node` is cut at its end: the width of the text itself against the room
+	 * it has, both in fractions of a pixel. */
 	function cutAtEnd(node: HTMLElement, style: CSSStyleDeclaration): boolean {
 		if (node.scrollWidth > node.clientWidth) return true;
 		const text = document.createRange();
@@ -37,7 +36,7 @@
 		const node = event.currentTarget as HTMLElement;
 		const style = getComputedStyle(node);
 		// One line (`truncate`) is cut at its end; lines that wrap (`line-clamp-2`) at their
-		// last. The height only counts for the latter: a descender may stand a pixel below one.
+		// last. The height only counts for the latter.
 		const wraps = style.whiteSpace !== 'nowrap';
 		cut = cutAtEnd(node, style) || (wraps && node.scrollHeight > node.clientHeight);
 	}
