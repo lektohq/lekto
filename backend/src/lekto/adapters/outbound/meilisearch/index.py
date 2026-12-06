@@ -675,8 +675,7 @@ def _day(day: date) -> int:
 
 
 def _date_key(field: FieldId) -> str:
-    """The key of a field's value under `field_dates`: its id as hex behind a letter, so that
-    the dotted name in a filter holds no hyphen and starts with no digit."""
+    """The key of a field's value under `field_dates`: its id as hex behind a letter."""
     return f"f{field.hex}"
 
 

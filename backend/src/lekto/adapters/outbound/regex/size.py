@@ -64,7 +64,7 @@ class _Group:
         self.last = size
 
     def repeat(self, times: int) -> None:
-        # Nothing to repeat (`|{3}`): `regex` refuses it; count an item rather than none.
+        # Nothing to repeat (`|{3}`): counted as one item.
         item = max(self.last, 1)
         self.current += item * times - self.last
         self.last = item * times
