@@ -1,5 +1,5 @@
 """Contract suite for the `TemplateRenderer` port: templates of rules, title patterns and webhook
-bodies, from users, in Liquid."""
+bodies, from users, in Liquid (`.knowledge/architecture/lekto-reasons-tests-contracts.md`)."""
 
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -35,8 +35,7 @@ VALUES: dict[str, TemplateValue] = {
 
 
 class TemplateRendererContract:
-    """Needs the fixture `template_renderer`, set to the locale `de` (the expected texts are
-    German)."""
+    """Needs the fixture `template_renderer`, set to the locale `de`."""
 
     @pytest.mark.parametrize(
         ("data_type", "value"),
@@ -158,7 +157,7 @@ class TemplateRendererContract:
         self, template_renderer: TemplateRenderer, template: str
     ) -> None:
         """A valid template a filter fails with on its values is an invalid template, not
-        whatever the filter raised: a rule's step or a preview handles that."""
+        whatever the filter raised."""
         template_renderer.check(template)
         with pytest.raises(ValidationError, match="invalid template"):
             template_renderer.render(template, VALUES)

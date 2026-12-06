@@ -1,3 +1,5 @@
+"""Contract of the job queue (`.knowledge/architecture/lekto-reasons-tests-contracts.md`)."""
+
 import asyncio
 from datetime import datetime, timedelta
 
@@ -107,7 +109,7 @@ class JobQueueContract:
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
         """Looked for kind by kind and status by status, the first in line of all of them; one
-        whose lease ran out before one due after it (SQ-07)."""
+        whose lease ran out before one due after it."""
         late = await enqueue(uow_factory, "a", run_at=timedelta(minutes=2))
         first = await enqueue(uow_factory, "b")
         await enqueue(uow_factory, "c", run_at=-timedelta(hours=1))  # not asked for
@@ -347,7 +349,7 @@ class JobQueueContract:
         self, uow_factory: UnitOfWorkFactory, key: str
     ) -> None:
         """Two units enqueue a job with the same key at once: both commit, with the change
-        they make besides, and one job stands (PM-10)."""
+        they make besides, and one job stands."""
 
         async def enqueue_with(name: str) -> None:
             async with uow_factory() as uow:

@@ -1,5 +1,5 @@
 """Contract suites for identity: the repositories in the unit of work and the cryptography
-ports."""
+ports (`.knowledge/architecture/lekto-reasons-tests-contracts.md`)."""
 
 import asyncio
 import re
@@ -136,7 +136,7 @@ class IdentityRepositoriesContract:
     ) -> None:
         """Signing out in one tab while a request in another touches the session (or renews the
         device): the touch changes nothing, its commit goes through, and what was removed
-        stays removed (PM-09)."""
+        stays removed."""
         user = await a_user(uow_factory)
         session = a_session(user)
         device, token = KnownDevice.issue(user_id=user.id, now=NOW)

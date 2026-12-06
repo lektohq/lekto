@@ -1,4 +1,5 @@
-"""Contract suites for web push: the repository of devices and the sender."""
+"""Contract suites for web push: the repository of devices and the sender
+(`.knowledge/architecture/lekto-reasons-tests-contracts.md`)."""
 
 import base64
 
@@ -107,7 +108,7 @@ class PushDeviceRepositoryContract:
                 await uow.push_devices.remove(device.id)
 
     async def test_the_devices_of_tokens_go_with_them(self, uow_factory: UnitOfWorkFactory) -> None:
-        """Those registered through the tokens; the others stay (XA-K04)."""
+        """Those registered through the tokens; the others stay."""
         user = await a_user(uow_factory)
         token, _ = ApiToken.issue(
             user_id=user.id, name="Home Assistant", rights=frozenset(), now=NOW

@@ -1,5 +1,5 @@
 """Contract of the facts of processing (`ProcessingFacts`): the first runs and verdicts, kept
-once, and the statistics over them."""
+once, and the statistics over them (`.knowledge/architecture/lekto-reasons-tests-contracts.md`)."""
 
 from dataclasses import replace
 from datetime import timedelta
@@ -290,7 +290,7 @@ class ProcessingFactsContract:
     async def test_run_times_give_each_documents_duration_work_and_steps(
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
-        """Not of a document whose first lane is unknown (PM-05)."""
+        """Not of a document whose first lane is unknown."""
         owner, space = await owner_with_space(uow_factory)
         quick, slow = green(owner, space), green(owner, space)
         unknown = builders.document(owner, space)

@@ -1,4 +1,5 @@
-"""Contract suite for `MailRecordRepository` and `MailOriginRepository` in the unit of work."""
+"""Contract suite for `MailRecordRepository` and `MailOriginRepository` in the unit of work
+(`.knowledge/architecture/lekto-reasons-tests-contracts.md`)."""
 
 from dataclasses import replace
 
@@ -464,7 +465,7 @@ class MailRuleRepositoryContract:
         )
         full.pause(because(ReasonCode.MAIL_RULE_TYPE_GONE), now=NOW + HOUR)
         later, earlier = rule(first, "b", 5), rule(first, "A", 5)
-        # Umlauts as their letters, whatever the database's collation says (A-10).
+        # Umlauts as their letters, whatever the database's collation says.
         umlauts = [rule(first, name, 5) for name in ("zahnarzt", "Öl", "öko", "Ärzte")]
         other = rule(
             second, "Other", 0, parts=MailParts.NOTHING, after=(MailStep(MailAction.TRASH),)

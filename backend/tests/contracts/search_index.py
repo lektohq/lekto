@@ -1,5 +1,6 @@
-"""Contract of the search index. Needs the fixture `search_index`: an empty index that takes
-vectors of three numbers (`DIMENSIONS`)."""
+"""Contract of the search index (`.knowledge/architecture/lekto-reasons-tests-contracts.md`).
+Needs the fixture `search_index`: an empty index that takes vectors of three numbers
+(`DIMENSIONS`)."""
 
 from collections.abc import Iterable
 from dataclasses import replace
@@ -696,8 +697,7 @@ class SearchIndexContract:
 
     async def test_stop_words_are_left_out_of_the_query(self, search_index: SearchIndex) -> None:
         """ "Rechnung für die Stadtwerke" asks for the invoice and the utility, not for "für"
-        and "die"; a query of stop words alone asks nothing (Meilisearch would answer it
-        with every document)."""
+        and "die"; a query of stop words alone asks nothing."""
         owner = SpaceId(new_id())
         invoice = index_document(
             space_id=owner, title="Rechnung Stadtwerke", text="Abschlag für die Stadtwerke."

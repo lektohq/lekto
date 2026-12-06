@@ -1,5 +1,6 @@
 """Contract suite for the rule repositories in the unit of work: `RuleRepository` (rules with
-their versions) and `RuleApplicationRepository`."""
+their versions) and `RuleApplicationRepository`
+(`.knowledge/architecture/lekto-reasons-tests-contracts.md`)."""
 
 from dataclasses import replace
 from datetime import timedelta
@@ -256,7 +257,7 @@ class RuleRepositoriesContract:
             listed = await uow.rules.list_for(spaces=[], include_global=True)
         assert stored == rule and stored.managed_by == kind.id
         assert [item.managed_by for item in listed] == [kind.id]
-        # A second living rule of the same type is refused (PM-08).
+        # A second living rule of the same type is refused.
         second = Rule.create(
             scope=RuleScope.GLOBAL,
             space_id=None,
@@ -561,7 +562,7 @@ class RuleRepositoriesContract:
             assert await uow.rules.versions(rule.id) == [rule.current]
 
     async def test_versions_are_copies(self, uow_factory: UnitOfWorkFactory) -> None:
-        """A version is frozen, but values in its conditions are JSON lists and objects."""
+        """A version is a copy, also of the JSON lists and objects among its conditions' values."""
         owner, owned = await owner_with_space(uow_factory)
         rule = space_rule(owner, owned.id, full())
         await store(uow_factory, rule)
