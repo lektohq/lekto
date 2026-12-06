@@ -26,7 +26,8 @@ value without any stays folded away. **Search filters** finds a value in all of 
 - **Period** offers **This year**, **12 months** and **Last year**, the years as tiles and the
   months of a year as bars, or a span with **From** and **To**. A quick choice moves with the
   day, in a lens and a bookmark too.
-- **Contacts** and **Document types** show their groups first, then the most frequent values.
+- **Contacts** and **Document types** show their groups first, then their values: those chosen
+  when the list opens first, then the rest, each the most frequent first.
 - The chosen filters stand as chips above the list; **Reset filters** clears them.
 - Outside a lens, the browser keeps the filters and whether the sidebar is open. A link with
   filters, a search or a lens goes first.
