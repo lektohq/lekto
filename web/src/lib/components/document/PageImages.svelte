@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
 	import type { Snippet } from 'svelte';
 	import PageViewer from '#lib/components/PageViewer.svelte';
 	import PageImage from '#lib/components/pages/PageImage.svelte';
@@ -42,7 +43,7 @@
 			height: WIDTH * (sideways(page) ? 1 / aspectOf(index + 1) : aspectOf(index + 1))
 		}))
 	);
-	// Spelled out, for Tailwind to find them.
+	// The class names in full.
 	const TURNED = { 0: '', 90: 'rotate-90', 180: 'rotate-180', 270: '-rotate-90' } as const;
 
 	let viewer = $state<PageViewer | null>(null);

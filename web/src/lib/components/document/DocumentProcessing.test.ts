@@ -328,8 +328,8 @@ describe('DocumentProcessing', () => {
 				name: (name) => name.startsWith(`${m.node_signal_llm()}: ${m.matrix_suggests()} – `)
 			})
 		).toBeTruthy();
-		// The neighbours name MUSTERVEREIN without a proof in the text: another value, not against it
-		// (the 0.5.0 contact rule).
+		// The neighbours name MUSTERVEREIN without a proof in the text: another value, not against
+		// it.
 		expect(
 			within(matrix).getByRole('button', {
 				name: (name) => name.startsWith(`${m.node_signal_neighbours()}: ${m.matrix_other()} – `)

@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
 	import Copy from '@lucide/svelte/icons/copy';
 	import FileText from '@lucide/svelte/icons/file-text';
 	import ListTodo from '@lucide/svelte/icons/list-todo';
@@ -148,7 +149,7 @@
 				onchange={(next) => (chosenPart = next as Part)}
 			/>
 			{#if calls.length > 2 && phone.current}
-				<!-- More than two calls do not fit side by side on a phone: a list to choose. -->
+				<!-- On a phone more than two calls are a list to choose. -->
 				<Select
 					class="w-auto min-w-40"
 					aria-label={m.prompt_attempt_choice()}

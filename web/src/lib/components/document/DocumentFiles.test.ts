@@ -178,8 +178,7 @@ describe('DocumentFiles', () => {
 		const onchanged = vi.fn();
 		render(DocumentFiles, { documentId: 'doc-1', editable: true, onchanged });
 		await userEvent.click(await screen.findByRole('button', { name: m.files_received_edit() }));
-		// jsdom never places the popover: it stays invisible to the queries by role, and its
-		// name with it.
+		// The popover counts as hidden here; its name is read by hand.
 		const dialog = await screen.findByRole('dialog', { hidden: true });
 		const title = globalThis.document.getElementById(dialog.getAttribute('aria-labelledby')!);
 		expect(title?.textContent).toBe(m.files_received_label());

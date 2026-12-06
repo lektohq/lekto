@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
 	import { NODE_LABELS } from '#lib/node-labels.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { stepLook, type Tone } from '#lib/step-look.ts';
@@ -6,13 +7,13 @@
 	import type { Step } from '#lib/steps.ts';
 	import { cn } from '#lib/utils.ts';
 
-	// One step of a run as a card, as in the log before: its state by icon and word (not by
+	// One step of a run as a card: its state by icon and word (not by
 	// colour alone), its name, how long it took, what it found in one line, and whether it is
 	// an earlier run's. A button: it opens the step's details (`controls`, named while open).
 	// In a narrow card (below 15.5rem inside: a column of the steps on a laptop, two cards side
-	// by side on a phone) the state and the time go below the name, which keeps the width; else
-	// the name could keep a few pixels and break letter by letter. Pointed at or focused, it tells the band (`onhighlight`); lit up
-	// (`highlighted`) while its segment in the band is.
+	// by side on a phone) the state and the time go below the name, which keeps the width.
+	// Pointed at or focused, it tells the band (`onhighlight`); lit up (`highlighted`) while its
+	// segment in the band is.
 	let {
 		step,
 		summary,

@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
 	import ScanEye from '@lucide/svelte/icons/scan-eye';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import FileOutput from '@lucide/svelte/icons/file-output';
@@ -70,8 +71,8 @@
 	// reorder (dragging, or Ctrl + arrow), cut into parts and add the pages of a file from the
 	// device or of another document to; then the parts, each replacing the document or becoming a
 	// new one. With other documents' pages it merges them ("2 Dokumente zusammenführen"): each
-	// page carries its document's letter, and one part becomes the next version of the document
-	// chosen as "Neue Fassung von" (it must: else every original would go). "Übernehmen" first
+	// page carries its document's letter, and one part (there must be one) becomes the next
+	// version of the document chosen as "Neue Fassung von". "Übernehmen" first
 	// says what becomes of each part and what is deleted, in the dialog a document's form asks
 	// with before saving (`ChangeDialog`); nothing is stored before it is agreed to. Every result
 	// waits in the inbox.
@@ -204,7 +205,7 @@
 
 	const place = (key: string) => stack.findIndex((page) => page.key === key);
 
-	// Spelled out, for Tailwind to find them.
+	// The class names in full.
 	const TURNED = { 0: '', 90: 'rotate-90', 180: 'rotate-180', 270: '-rotate-90' } as const;
 
 	function chooseAll() {
@@ -887,7 +888,7 @@
 {#snippet deleted()}
 	<!-- Struck through in red, as a removed tag in the question before saving a document. -->
 	<span class="flex flex-wrap gap-x-2">
-		<!-- By place: documents made by one title pattern share their title. -->
+		<!-- Keyed by place, not by title. -->
 		{#each gone?.titles ?? [] as title, index (index)}
 			<span class="text-destructive line-through">{quoted(title)}</span>
 		{/each}

@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
 	import Copy from '@lucide/svelte/icons/copy';
 	import { tick, untrack, type Snippet } from 'svelte';
 	import { toast } from 'svelte-sonner';
@@ -17,8 +18,8 @@
 	import Eyebrow from '#lib/components/page/Eyebrow.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 
-	// What was read from the document: the text as it is set, in a fixed-pitch font so that its
-	// columns line up, page by page; `marks` (what a fact points to) and `quotes` (those of the
+	// What was read from the document: the text as it is set, in a fixed-pitch font with its
+	// columns lined up, page by page; `marks` (what a fact points to) and `quotes` (those of the
 	// fields) marked in it.
 	// The text comes as soon as the document is parsed.
 	let {
@@ -135,8 +136,7 @@
 	// text scrolls itself on a wide screen, with the window on a narrow one.
 	let current = $state(1);
 	function follow() {
-		// Hidden (another tab of the page) everything measures nothing, which reads as the last
-		// page: then it tells nothing.
+		// Hidden (another tab of the page): it tells nothing.
 		if (!textBox || textBox.checkVisibility?.() === false) return;
 		const box = textBox.getBoundingClientRect();
 		const top = Math.max(box.top, 0);
@@ -152,7 +152,7 @@
 		void pages;
 		void tick().then(follow);
 	});
-	// Scrolling fires far more often than a frame is drawn: measured once a frame.
+	// Measured once a frame while scrolling.
 	let frame = 0;
 	function followSoon() {
 		if (frame !== 0) return;
@@ -215,7 +215,7 @@
 			<p class="p-6 text-sm text-muted-foreground">{loading ? m.loading() : m.text_none()}</p>
 		{:else}
 			{#each pages as page, index (index)}
-				<!-- No region of its own: a landmark per page would crowd the page's (WA-K06). -->
+				<!-- No region of its own (WA-K06). -->
 				<div data-page={index + 1} class="px-7 py-6">
 					{#if pages.length > 1}
 						<Eyebrow class="mb-3">{m.content_page({ page: index + 1 })}</Eyebrow>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
 	import Check from '@lucide/svelte/icons/check';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import FoldedGroup from '#lib/components/FoldedGroup.svelte';
@@ -81,7 +82,7 @@
 		lookup: Lookup | null;
 		/** The document's topic: an identifier attached points to it, if the contact has it. */
 		topicId?: string | null;
-		/** Admins attach identifiers (they are master data). */
+		/** Admins attach identifiers. */
 		admin: boolean;
 		/** The spans to mark in the text and on the pages under `label`, none to mark nothing;
 		 * `reveal` after a click. */
@@ -108,8 +109,7 @@
 	// the document is shown.
 	let thirdOpen = $state(false);
 	let adding = $state(false);
-	// A long statement brings hundreds of facts: each group shows its first ones, the rest on
-	// request, so that the tab opens at once however many there are.
+	// Each group shows its first ones, the rest on request.
 	const SHOWN = 20;
 	type Group = 'own' | 'others' | 'unknown' | 'third' | 'numbers' | 'decided';
 	// The groups shown in full, for this document only: the page keeps this panel when it goes
@@ -448,7 +448,7 @@
 				{@render decideButton(id, identifier)}
 			{/if}
 			{#if identifier && !identifier.contact_id && !identifier.rejected_at && admin && identifier.state !== 'rejected'}
-				<!-- Only the pin: the label would repeat on every line. -->
+				<!-- Only the pin, its label as the hint. -->
 				<IconButton
 					variant="outline"
 					size="sm"

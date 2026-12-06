@@ -264,7 +264,7 @@
 		{/each}
 	</div>
 	<!-- The bracket below the lit segment, and the reading line it points at: their room is
-	     always kept, so that nothing moves when a step lights up. -->
+	     always kept, and nothing moves when a step lights up. -->
 	<div class="relative h-2.5" aria-hidden="true">
 		{#if lit && span}
 			<span
