@@ -1,6 +1,9 @@
-"""What the adapters that speak HTTP over httpx2 share: describing a failure (without the URL,
-whose path may carry a secret), a shortened excerpt of a service's error message, the host and
-port of an endpoint, and the protocol of OpenAI-compatible endpoints (`openai`)."""
+"""What the adapters that speak HTTP over httpx2 share: describing a failure (without the URL),
+a shortened excerpt of a service's error message, the host and port of an endpoint, and the
+protocol of OpenAI-compatible endpoints (`openai`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-services.md`.
+"""
 
 import ssl
 from urllib.parse import urlsplit

@@ -1,7 +1,6 @@
 """Resolving host names for adapters that connect only where an address check allows
 (`core.domain.addresses`): they resolve first, check every address, then connect to the one
-they checked, so that a second answer of the name server cannot lead elsewhere (DNS
-rebinding)."""
+they checked (`.knowledge/architecture/security-baseline.md`)."""
 
 import asyncio
 import socket
@@ -32,7 +31,7 @@ class NotPublicError(Exception):
 async def checked_address(resolve: Resolver, host: str) -> str:
     """The address to connect to for `host`: its own, or the first its name resolves to, once
     every one of them is public; the request then goes to it (`pinned`). OSError if the name
-    resolves to none (it may later); NotPublicError if an address is not public (AD-13)."""
+    resolves to none (it may later); NotPublicError if an address is not public."""
     own = literal(host)
     addresses = [own] if own is not None else list(await resolve(host))
     if not addresses:
