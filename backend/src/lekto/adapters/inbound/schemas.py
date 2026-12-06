@@ -17,9 +17,8 @@ from lekto.core.services.rules.running import Send
 
 def refuse_nul(value: object, where: str = "") -> None:
     """ValueError if a text in `value` (a body or a tool's arguments as read: texts, lists,
-    objects, their keys too) holds a NUL character. Postgres takes none, in `text` nor in
-    `jsonb`, and its driver's error is no DomainError: a 500. Checked where a request comes in,
-    not in the core: `require_name` also reads stored documents (RB-08)."""
+    objects, their keys too) holds a NUL character. Checked where a request comes in, not in
+    the core."""
     if isinstance(value, str):
         if "\x00" in value:
             raise ValueError(f"{where or 'a text'} holds a NUL character")
@@ -33,9 +32,9 @@ def refuse_nul(value: object, where: str = "") -> None:
 
 
 class RequestBody(BaseModel):
-    """A JSON request body of the REST API: no key it does not know (`extra="forbid"`, the
-    security baseline; RB-06) and no NUL in any of its texts (`refuse_nul`, RB-08). What a
-    body holds (a condition, a value) forbids unknown keys itself."""
+    """A JSON request body of the REST API: no key it does not know (`extra="forbid"`) and no
+    NUL in any of its texts (`refuse_nul`). What a body holds (a condition, a value) forbids
+    unknown keys itself."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -48,8 +47,7 @@ class RequestBody(BaseModel):
 
 MAX_POSITION = 2**31 - 1
 """The largest offset into a list and the largest version number REST and MCP take: what a
-column `integer` holds on Postgres. Beyond it a number reached the database and failed there
-with a 500 (RB-04); no list and no rule has that many."""
+column `integer` holds on Postgres."""
 
 
 class MoneyValue(BaseModel):
