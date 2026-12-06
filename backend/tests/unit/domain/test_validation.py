@@ -1,3 +1,7 @@
+"""Checks of moments, names, file names and text from outside.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
+
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
@@ -48,7 +52,7 @@ def test_to_utc_moves_an_offset_to_utc() -> None:
     ],
 )
 def test_to_utc_refuses_what_has_no_moment_in_utc(value: datetime) -> None:
-    """At the edge of the calendar, or without an offset (RB-01, RA-13)."""
+    """At the edge of the calendar, or without an offset."""
     with pytest.raises(ValidationError, match="created_at"):
         to_utc(value, "created_at")
 

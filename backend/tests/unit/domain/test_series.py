@@ -1,4 +1,6 @@
-"""Series and the next document (`domain.series`)."""
+"""Series and the next document (`domain.series`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
 from datetime import date
 
@@ -49,7 +51,7 @@ def test_two_documents_or_scattered_ones_are_no_series() -> None:
 
 
 def test_a_series_whose_next_step_lies_beyond_the_calendar_is_none() -> None:
-    """Not an error for whoever reads the expected documents or the stream (DB-10)."""
+    """Not an error for whoever reads the expected documents or the stream."""
     for days in (
         (date(9999, 9, 30), date(9999, 10, 31), date(9999, 11, 30)),
         (date(9999, 10, 31), date(9999, 11, 30), date(9999, 12, 31)),

@@ -1,6 +1,8 @@
 """What the tests of the rule conditions and of the rule planner share: fixed ids, spaces,
 field definitions, tag trees, and helpers that build conditions, rules, documents and
-situations."""
+situations.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
 import itertools
 from datetime import timedelta
@@ -30,7 +32,7 @@ from tests.builders import NOW
 
 
 def _fixed(number: int) -> UUID:
-    """A fixed id, so parametrized test ids are the same in every xdist worker."""
+    """A fixed id."""
     return UUID(f"00000000-0000-7000-8000-{number:012d}")
 
 

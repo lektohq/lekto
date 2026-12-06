@@ -1,4 +1,6 @@
-"""A lens: its parts must fit together, a change applies whole or not at all."""
+"""A lens: its parts must fit together, a change applies whole or not at all.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
 from datetime import date
 
@@ -89,7 +91,7 @@ def test_a_change_applies_what_it_sets() -> None:
 
 
 def test_a_part_left_out_is_unset_as_in_every_change() -> None:
-    """One marker for every change given part by part, not one of the lenses' own (DB-07)."""
+    """One marker for every change given part by part, not one of the lenses' own."""
     left_out = LensChanges()
     assert all(value is UNSET for value in vars(left_out).values())
 
@@ -126,7 +128,7 @@ def test_a_relative_period_as_the_web_ui_reckons_it(
 
 
 def test_a_period_between_two_days_may_stay_open_at_either_end() -> None:
-    """As the lists take a document date from and to (SB-12)."""
+    """As the lists take a document date from and to."""
     assert Period.between(None, None) is None
     assert Period.between(date(2026, 1, 1), None) == Period(date(2026, 1, 1), date.max)
     assert Period.between(None, date(2026, 1, 31)) == Period(date.min, date(2026, 1, 31))
@@ -136,7 +138,7 @@ def test_a_period_between_two_days_may_stay_open_at_either_end() -> None:
 
 def test_a_filter_is_built_alike_from_what_a_person_chose() -> None:
     """Each tag a set of its own, groups one set, a kind none of which is chosen any: for a
-    lens, the REST list and MCP alike (SB-12)."""
+    lens, the REST list and MCP alike."""
     first, second, group = TagId(new_id()), TagId(new_id()), TagId(new_id())
     chosen = DocumentFilter.chosen(
         tags=[first, second, first], contact_groups=[group], topics=[first]

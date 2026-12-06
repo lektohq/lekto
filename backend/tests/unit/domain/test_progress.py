@@ -1,5 +1,7 @@
 """Working through selected documents in the background: a rule applied to them and a bulk
-action count alike (DB-06)."""
+action count alike.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
 from collections.abc import Callable
 

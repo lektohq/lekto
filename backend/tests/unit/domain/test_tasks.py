@@ -1,3 +1,7 @@
+"""Tasks, requests through a webhook that expect an answer: their states, deadline and answer.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
+
 from datetime import timedelta
 
 import pytest
@@ -99,7 +103,7 @@ def test_an_answer_is_an_envelope() -> None:
     error = parse_answer({"status": "error", "reason": "down\nfor\tmaintenance " + "x" * 400})
     assert not error.ok and error.reason is not None
     assert error.reason.startswith("down for maintenance") and len(error.reason) == MAX_REASON
-    # C1 controls and the Unicode line separators break a line too, as in a prompt (DB-K03).
+    # C1 controls and the Unicode line separators break a line too, as in a prompt.
     broken = parse_answer({"status": "error", "reason": "down\x85for\u2028maintenance"})
     assert broken.reason == "down for maintenance"
 

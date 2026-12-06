@@ -1,3 +1,7 @@
+"""Custom fields: values of each data type, periods, amounts and the values templates write.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
+
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
@@ -94,7 +98,7 @@ def test_only_a_field_of_dates_or_periods_holds_dates() -> None:
 def test_a_currency_given_now_is_an_active_code_and_one_stored_still_loads() -> None:
     """Three capitals that are no currency (`PCS`) are refused where a value comes in, as
     reading a text refuses them; stored before, in a suggestion, a rule or imported metadata,
-    such a value still loads (DA-K09)."""
+    such a value still loads."""
     amount = definition(FieldType.AMOUNT)
     given = {"amount": "7", "currency": "PCS"}
     with pytest.raises(ValidationError, match="does not accept"):

@@ -1,4 +1,6 @@
-"""Persons: their identifiers with check digits, their profiles, and finding them in a text."""
+"""Persons: their identifiers with check digits, their profiles, and finding them in a text.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
 from datetime import date
 
@@ -307,8 +309,7 @@ def test_a_person_in_public_form_is_found_by_their_display_name_alone() -> None:
     assert facts_in(text, [contact], persons=[erika.public()]).persons == ()
     named = facts_in(f"An Erika Mustermann. {text}", [contact], persons=[erika.public()])
     assert [(p.strength, p.evidence) for p in named.persons] == [(Strength.WEAK, ("name",))]
-    # Her IBAN shows nowhere as hers: that it is hers is private (and no contact carries IBANs
-    # now, so it is no identifier of the facts either).
+    # Her IBAN shows nowhere as hers, nor as an identifier of the facts.
     iban = facts_in("IBAN DE89 3704 0044 0532 0130 00", [], persons=[erika.public()])
     assert iban.identifiers == () and iban.persons == ()
 

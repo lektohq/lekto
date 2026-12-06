@@ -1,4 +1,6 @@
-"""Width and height from an image's head, without decoding it (DB-09)."""
+"""Width and height from an image's head, without decoding it.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
 import io
 

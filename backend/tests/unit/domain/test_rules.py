@@ -1,3 +1,7 @@
+"""Rule definitions: conditions, groups, limits, actions, scope, fields and references.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
+
 import json
 from datetime import timedelta
 from uuid import UUID
@@ -198,8 +202,8 @@ def test_in_takes_up_to_max_list_values() -> None:
     ],
 )
 def test_channel_value_of_wrong_shape_is_a_validation_error(value: JsonValue) -> None:
-    # A JSON object (or a list inside `in`) as channel must be rejected like any other value,
-    # not crash with TypeError (unhashable dict/list in a set membership test).
+    # A JSON object (or a list inside `in`) as channel is rejected like any other value, not
+    # with a TypeError.
     op = "in" if isinstance(value, list) else "is"
     with pytest.raises(ValidationError, match="unknown channel"):
         condition_from_json({"field": "channel", "op": op, "value": value})
@@ -336,7 +340,7 @@ def test_repeatable_actions() -> None:
     ],
 )
 def test_a_title_template_is_kept_as_written(template: str) -> None:
-    """Its syntax and values are checked where the rule is saved (the renderer is a port)."""
+    """Its syntax and values are checked where the rule is saved."""
     assert SetTitle(template).template == template
 
 
@@ -532,9 +536,8 @@ def test_set_field_value_must_fit(data_type: FieldType, value: JsonValue, fits: 
 
 
 def test_an_amount_in_no_currency_is_refused_when_saved_and_kept_after() -> None:
-    """A rule saved now names an active currency (DA-K09); one saved before with three
-    capitals that are none still fits, so that it is not switched off when the field changes
-    (`references.misfits`)."""
+    """A rule saved now names an active currency; one saved before with three capitals that
+    are none still fits (`references.misfits`)."""
     attr = field(FieldType.AMOUNT)
     given: JsonValue = {"amount": "10", "currency": "XYZ"}
     for rule in (
@@ -561,7 +564,6 @@ def test_missing_field_is_rejected() -> None:
 
 
 def test_errors_of_stored_data_and_scope_name_the_place() -> None:
-    """So that a client puts the message next to the condition or action concerned."""
     number = field(FieldType.NUMBER)
     condition = Condition(
         field=ConditionField.FIELD, op=Operator.IS, value="abc", field_id=number.id

@@ -1,4 +1,6 @@
-"""The judge's rule for the space (`verdict.judge_space`)."""
+"""The judge's rule for the space (`verdict.judge_space`).
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
 from lekto.core.domain.classification import SPACE
 from lekto.core.domain.ids import SpaceId, new_id
@@ -42,7 +44,7 @@ def test_two_signals_that_name_a_wider_space_suggest_it_without_naming_anyone() 
     assert check.outcome is Outcome.UNCERTAIN
     assert check.value is None
     assert check.suggestion == str(HOUSEHOLD)
-    # Who reads the check may not see the space or its members: the web names them. That the
+    # The reason names neither the space nor its members: the web names them. That the
     # candidates name no one, the service shows (`test_space_suggestion.named_by_kind`).
     assert check.reason == "suggests another space, which shows it to more people or more of it"
     assert check.confidence < 0.9

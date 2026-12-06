@@ -1,4 +1,6 @@
-"""What Lekto takes from a mail: the id of a mail's record."""
+"""What Lekto takes from a mail: the id of a mail's record.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
 import io
 import os
@@ -17,7 +19,7 @@ def test_a_mail_has_the_same_record_id_at_every_fetch() -> None:
 
 
 def test_a_record_id_is_the_same_in_every_version_of_lekto() -> None:
-    # Ids computed before the repository moved (12.11.2026) stay what they were.
+    # Ids computed by earlier versions stay what they were.
     mailbox = MailboxId(UUID("00000000-0000-0000-0000-000000000001"))
     assert record_id(mailbox, "INBOX", 1700000000, 42) == UUID(
         "3f25cb33-b1c3-567d-9dba-43a6d4e13817"
@@ -45,8 +47,7 @@ def noise(width: int, height: int) -> bytes:
 
 
 def test_small_images_are_left_out_by_their_bytes_or_their_edges() -> None:
-    """A logo or a signature: under 20 KB, or with no edge of 300 pixels ([[mail-intake]];
-    DB-09)."""
+    """A logo or a signature: under 20 KB, or with no edge of 300 pixels."""
     logo, picture = noise(200, 80), noise(300, 40)
     assert len(logo) > SMALL_IMAGE and len(picture) > SMALL_IMAGE
     assert not kept(MailPart("logo.png", "image/png", logo))
@@ -58,8 +59,7 @@ def test_small_images_are_left_out_by_their_bytes_or_their_edges() -> None:
 
 
 def test_a_letter_takes_at_most_max_attachments_and_names_the_others() -> None:
-    """The others are named in the head of the cover letter, as those Lekto cannot read
-    (SB-K10)."""
+    """The others are named in the head of the cover letter, as those Lekto cannot read."""
     pdfs = [MailPart(f"{n}.pdf", "application/pdf", b"%PDF-1.7") for n in range(1, 103)]
     zip_ = MailPart("x.zip", "application/zip", b"PK\x03\x04")
     letter = Letter(

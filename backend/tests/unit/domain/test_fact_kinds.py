@@ -1,5 +1,7 @@
 """The kinds of facts: found after their labels (or anywhere, where their form tells),
-normalised, with their roles; a reference "Ihre Rechnung Nr." refers to another's document."""
+normalised, with their roles; a reference "Ihre Rechnung Nr." refers to another's document.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
 import pytest
 
@@ -193,8 +195,8 @@ def test_only_a_document_s_own_number_refers_after_ihre() -> None:
 
 @pytest.mark.parametrize("kind", [K.CONTRACT_NUMBER])
 def test_a_contact_s_customer_number_still_matches_what_it_was(kind: IdentifierKind) -> None:
-    """A contract, policy or membership number was once a customer number (now a contract
-    number): a contact's customer number of that value is still its identifier."""
+    """A contact's customer number is still its identifier where a contract number of that
+    value stands."""
     customer = Identifier.parse(K.CUSTOMER_NUMBER, "123-456-789")
     assert matches(customer, (kind, "123456789"))
     assert not matches(customer, (kind, "123456788"))

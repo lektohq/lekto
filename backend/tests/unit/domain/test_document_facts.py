@@ -1,4 +1,6 @@
-"""Facts as values of a document: found in the text and the codes, with role and origin."""
+"""Facts as values of a document: found in the text and the codes, with role and origin.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
 from dataclasses import replace
 
@@ -205,7 +207,7 @@ def test_the_model_decides_the_role_of_what_the_patterns_found() -> None:
 def test_the_identifiers_read_are_those_of_a_contact_s_kinds_the_patterns_missed() -> None:
     """`read_identifiers`: what the language model read, or a person added, of a kind a contact
     carries; not a meter number or an IBAN (no contact's kinds), none a person
-    rejected, none the patterns or a code found (BT-12)."""
+    rejected, none the patterns or a code found."""
 
     def fact(
         kind: IdentifierKind, value: str, origin: FactOrigin, state: FactState = FactState.FOUND
@@ -299,6 +301,6 @@ def test_a_criterion_finds_a_fact_by_its_parts() -> None:
 def test_a_quote_shows_the_value_in_the_text(
     evidence: str | None, reason: ReasonCode | None
 ) -> None:
-    """What the facts and the holders a reader gives are checked by alike (DA-08)."""
+    """What the facts and the holders a reader gives are checked by alike."""
     found = quote_reason(normalise(TEXT), evidence, *IBAN)
     assert (found.code if found else None) is reason

@@ -1,5 +1,7 @@
 """The words Lekto reads in documents stand in `vocabulary` alone, not in the modules that
-build their patterns from them."""
+build their patterns from them.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
 from pathlib import Path
 
@@ -15,8 +17,7 @@ CORE = Path(lekto.core.__file__).parent
     "word", ['"Januar"', '"nein"', '"KW ', "kalenderwoche", '"pfund"', "jänner", "okt"]
 )
 def test_no_module_of_the_core_holds_words_of_its_own(word: str) -> None:
-    """Forms no docstring has: every word in lower case would hit "may", "no" or "true" in the
-    text of a hundred modules (TB-01)."""
+    """Forms no docstring has."""
     words = Path(vocabulary.__file__)
     holding = [
         str(path.relative_to(CORE))

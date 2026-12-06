@@ -1,3 +1,7 @@
+"""Reading a text: normalising it, its dates, numbers, amounts, currencies and periods.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
+
 from datetime import date
 from decimal import Decimal
 
@@ -138,7 +142,6 @@ def test_amounts_as_amounts(written: str, amount: str) -> None:
 
 @pytest.mark.parametrize("written", ["620", "1.234", "Kto.-Nr.: 620", "84,2", "Seite 620"])
 def test_a_bare_number_is_no_amount(written: str) -> None:
-    """On a broken scan a lone fragment like `620` may stand for anything."""
     assert amounts_in(normalise(f"Gesamt-Brutto\n{written}\nNetto")) == set()
 
 
@@ -268,8 +271,8 @@ def test_an_amount_in_a_text_without_currency_is_in_the_default_one() -> None:
 def test_a_text_shows_a_currency_by_its_code_in_capitals_or_beside_an_amount(
     text: str, shown: set[str]
 ) -> None:
-    """A word that is a code in lower case, or an abbreviation beside no amount, showed a
-    currency, and an amount without one was read in it, or not at all (DA-09)."""
+    """A word that is a code in lower case, or an abbreviation beside no amount, shows no
+    currency: an amount without one is read in the default."""
     assert DocumentText(text).currencies == shown
     if not shown:
         assert read_amount("84,20", DocumentText(text), default="EUR") == (Decimal("84.20"), "EUR")
@@ -385,7 +388,7 @@ def test_a_text_read_at_once_has_found_everything() -> None:
 
 
 def test_a_month_s_name_is_a_whole_word() -> None:
-    """ "Weimar 2025" was March 2025, "Mainz" May of the document's year (DA-10)."""
+    """ "Weimar 2025" is the year 2025, not March; "Mainz" is no May of the document's year."""
     assert periods_in(normalise("Stadt Weimar 2025")) == {Period.year(2025)}
     assert read_period("Weimar 2025") == (Period.year(2025), False)
     assert read_period("März 2025") == (Period.month(2025, 3), False)
