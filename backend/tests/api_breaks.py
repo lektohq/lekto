@@ -1,7 +1,8 @@
 """What breaks a client between two OpenAPI documents of Lekto (`web/api-history`,
-`.knowledge/decisions/2026-12-03-client-compatibility.md`): the guard does not forbid a break, it
-names it, so that pylekto gets a variant for it. Each break is a key (`"field removed: Document.
-title"`) that `web/api-history/breaks.json` must list for the API version that brings it.
+`.knowledge/decisions/2026-12-03-client-compatibility.md`,
+`.knowledge/architecture/lekto-reasons-tests.md`): the guard does not forbid a break, it names
+it. Each break is a key (`"field removed: Document.title"`) that `web/api-history/breaks.json`
+must list for the API version that brings it.
 
 A break, for a client that speaks the older API:
 
@@ -284,8 +285,7 @@ def _outline(value: Any, *, names: bool = False) -> Any:
 def _lost_values(old: Any, new: Any) -> list[str]:
     """The values of the enumerations in `old` that `new` no longer has at the same place, as
     `place=value`: the place is the path of fields to the enumeration (`.kind`, empty for `old`
-    itself). A place where `new` has no enumeration lost nothing (it takes any value, or its type
-    changed, which is a break of its own)."""
+    itself). A place where `new` has no enumeration lost nothing."""
     kept: dict[str, set[str]] = {}
     for place, value in _enums(new):
         kept.setdefault(place, set()).add(value)
@@ -298,7 +298,7 @@ def _lost_values(old: Any, new: Any) -> list[str]:
 
 def _enums(value: Any, place: str = "") -> Iterator[tuple[str, str]]:
     """The values of the enumerations in a schema with their places: also in lists, unions and
-    nested fields, not behind a reference (each component counts on its own)."""
+    nested fields, not behind a reference."""
     if isinstance(value, list):
         for item in value:
             yield from _enums(item, place)

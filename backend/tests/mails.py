@@ -1,4 +1,5 @@
-"""Mails for the tests, built with `email` of the standard library."""
+"""Mails for the tests, built with `email` of the standard library
+(`.knowledge/architecture/lekto-reasons-tests.md`)."""
 
 import base64
 import hashlib
@@ -154,8 +155,7 @@ def named_attachments_mail(*names: str, subject: str = "Ihre Unterlagen") -> byt
 
 
 def nested_mail(depth: int) -> bytes:
-    """A mail attached in a mail, `depth` deep, written by hand: building it with `email` would
-    recurse as deep as reading it does."""
+    """A mail attached in a mail, `depth` deep, written by hand."""
     data = plain_mail("Innen")
     for level in range(depth):
         boundary = f"level-{level}".encode()
