@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
 	import { scrollBehavior } from '#lib/motion.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { cardVariants } from '#lib/components/ui/card/index.ts';
@@ -195,8 +196,7 @@
 
 	/** Scroll by `top` where the viewer does not scroll itself: on a page the window, which
 	 * scrolls the page with it (the document view on a phone); in a dialog (the Beam) the
-	 * nearest part of it that scrolls, if any, never the page behind it, which jumped with
-	 * every Beam that revealed a place. */
+	 * nearest part of it that scrolls, if any, never the page behind it. */
 	function scrollOutside(top: number, smooth: boolean) {
 		if (!container) return;
 		const behavior = smooth ? scrollBehavior() : 'auto';
@@ -234,7 +234,7 @@
 	}
 
 	function keydown(event: KeyboardEvent) {
-		// Ctrl/⌘ + and − zoom the browser; Alt + a key is a shortcut of the system or the browser.
+		// Not with Ctrl, ⌘ or Alt.
 		if (event.ctrlKey || event.metaKey || event.altKey) return;
 		if (event.key === '+' || event.key === '=') void zoomTo(zoom * 1.25, center());
 		else if (event.key === '-') void zoomTo(zoom / 1.25, center());
@@ -290,8 +290,7 @@
 			const node = entry.target as HTMLElement;
 			const number = Number(node.dataset.page);
 			if (!entry.isIntersecting) {
-				// Also for a page a new observer finds outside at once: whoever keeps count of
-				// the pages near the view must not keep one that never came.
+				// Also for a page a new observer finds outside at once.
 				inView.delete(number);
 				onhide?.(number);
 				continue;
@@ -376,7 +375,7 @@
 			<Minus aria-hidden="true" />
 		</IconButton>
 		<!-- The zoom as a button that resets it: what it does as tooltip, the percent as its face
-		     and first in its name, so that who steers by voice says what they read. -->
+		     and first in its name. -->
 		<Tooltip.Root>
 			<Tooltip.Trigger>
 				{#snippet child({ props })}

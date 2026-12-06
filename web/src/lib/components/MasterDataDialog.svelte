@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-master-data.md`.
 	import ChoiceCard from '#lib/components/ChoiceCard.svelte';
 	import { untrack } from 'svelte';
 	import Workflow from '@lucide/svelte/icons/workflow';
@@ -103,7 +104,7 @@
 		deleteDescription?: string;
 	} = $props();
 
-	// Ids of this dialog's fields: a second one may stand over it (a tag made from a picker).
+	// Ids of this dialog's fields, its own.
 	const uid = $props.id();
 	let name = $state('');
 	let aliases = $state<string[]>([]);
@@ -193,8 +194,7 @@
 	const part = $derived(tabs ? tab : 'general');
 
 	// The form starts from the item when the dialog opens or shows another one, never again
-	// while it is open: the lists it is given change under it (a group made in a dialog over
-	// this one loads the tags again), and what the person typed and chose stays.
+	// while it is open; what the person typed and chose stays.
 	let filledFor: string | null = null;
 	$effect(() => {
 		const key = open ? (initial?.id ?? `new:${presetName}`) : null;

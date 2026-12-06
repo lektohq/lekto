@@ -6,11 +6,11 @@ import { TEXT_HINT } from '#lib/viewer/text-hint.ts';
 import PageViewer from './PageViewer.svelte';
 import { elapse, fakeTime } from '#lib/testing/time.ts';
 
-// jsdom lays nothing out: the viewer gets a width and its paddings by hand.
+// The viewer gets a width and its paddings by hand.
 let clientWidth: PropertyDescriptor | undefined;
 
 beforeEach(() => {
-	// Zooming keeps its place by scrolling the window, which jsdom does not do.
+	// Zooming keeps its place by scrolling the window.
 	vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
 	clientWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
 	Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 800 });
@@ -42,7 +42,7 @@ const page = createRawSnippet(() => ({ render: () => '<span></span>' }));
 
 describe('PageViewer', () => {
 	it('names each page and says where the text of the pages stands (WZ-08)', () => {
-		// The pages are images of the document: without names the region read as empty.
+		// The pages are images of the document.
 		const sizes = [1, 2, 3].map(() => ({ width: 600, height: 800 }));
 		render(PageViewer, {
 			props: { sizes, label: 'Pages of “Muster Versicherung”', page },

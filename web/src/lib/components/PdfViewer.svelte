@@ -1,5 +1,5 @@
 <script lang="ts">
-	// The legacy build runs in browsers without the newest JavaScript features.
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-document.md`.
 	import type {
 		PDFDocumentLoadingTask,
 		PDFDocumentProxy,
@@ -18,9 +18,9 @@
 	import { m } from '#lib/paraglide/messages.js';
 
 	// Shows a PDF (PDF.js, worker and data files from this site) in the page viewer: its pages
-	// side by side, zoomed by gesture. The file comes through the API client's fetch, so the
-	// session and a lost sign-in are handled as elsewhere. A page is drawn when it comes near
-	// the view, and anew at its size once a zoom has come to rest; until then it is scaled.
+	// side by side, zoomed by gesture. The file comes through the API client's fetch. A page is
+	// drawn when it comes near the view, and anew at its size once a zoom has come to rest;
+	// until then it is scaled.
 	let {
 		sources,
 		label,
@@ -42,7 +42,7 @@
 		onpage?: (current: number, total: number) => void;
 	} = $props();
 
-	/** PDF.js on demand (about half a megabyte), so the page around the viewer does not wait for it. */
+	/** PDF.js on demand (about half a megabyte). */
 	async function library() {
 		const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
 		pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
@@ -96,8 +96,8 @@
 			if (!response) throw new MissingFile();
 			const data = new Uint8Array(await response.arrayBuffer());
 			const pdfjs = await loaded;
-			// The viewer may have closed while the file was on its way: then no document is opened
-			// (it would never be destroyed), and one that finished opening meanwhile is dropped.
+			// The viewer may have closed while the file was on its way: then no document is opened,
+			// and one that finished opening meanwhile is dropped.
 			if (destroyed) return;
 			loadingTask = pdfjs.getDocument({
 				data,
@@ -131,7 +131,7 @@
 	async function measure() {
 		if (!doc) return;
 		const pdf = doc;
-		// All at once: pdf.js's worker reads them side by side.
+		// All at once.
 		const pages = await Promise.all(
 			Array.from({ length: pdf.numPages }, (_, index) => pdf.getPage(index + 1))
 		);
@@ -142,7 +142,7 @@
 		});
 	}
 
-	/** Draw a page for the width it stands at now; aside, then copied over at once, so a page
+	/** Draw a page for the width it stands at now; aside, then copied over at once: a page
 	 * never stands blank while it sharpens. */
 	async function draw(number: number, node: HTMLElement) {
 		const canvas = node.querySelector('canvas');

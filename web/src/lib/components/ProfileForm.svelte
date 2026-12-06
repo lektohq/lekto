@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import { untrack } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
@@ -122,8 +123,7 @@
 	}
 </script>
 
-<!-- The API checks the address and says so in the language of the UI; the browser's own
-     message would come in the browser's language. -->
+<!-- The API checks the address and says so in the language of the UI. -->
 <form class="flex flex-col gap-4" novalidate onsubmit={save}>
 	{#if person}
 		<Field.Field>
