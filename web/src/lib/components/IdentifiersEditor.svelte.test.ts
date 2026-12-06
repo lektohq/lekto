@@ -36,8 +36,8 @@ const WORK = {
 
 afterEach(() => phone.override(null));
 
-/** The editor with IBANs among its kinds, as a profile's offers them (a contact's no longer
- * does since #215): the lines of an IBAN show how a value is printed. */
+/** The editor with IBANs among its kinds, as a profile's offers them: the lines of an IBAN
+ * show how a value is printed. */
 const KINDS: readonly IdentifierKind[] = ['iban', ...IDENTIFIER_KINDS];
 
 function editor(rows: IdentifierRow[], extra: Record<string, unknown> = {}) {

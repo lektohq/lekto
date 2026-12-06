@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-lists.md`.
 	import Plus from '@lucide/svelte/icons/plus';
 	import Select from '#lib/components/Select.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -17,9 +18,9 @@
 	import { describeError } from '#lib/errors.ts';
 	import { refOf } from '#lib/fact-refs.svelte.ts';
 
-	// The facts the documents have (#145): those chosen, each to let go, and one more by its
-	// kind, value and role, any of them open (a value needs its kind). A person's kinds only
-	// for admins: the API refuses them to anyone else. A typed value enters the filter as its
+	// The facts the documents have: those chosen, each to let go, and one more by its kind,
+	// value and role, any of them open (a value needs its kind). A person's kinds only for
+	// admins. A typed value enters the filter as its
 	// reference, never as written (web/DESIGN.md, "No plain data in addresses"); one that is
 	// none of its kind says why below the field.
 	let {

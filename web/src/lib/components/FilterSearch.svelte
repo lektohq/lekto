@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-lists.md`.
 	import Check from '@lucide/svelte/icons/check';
 	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
 	import CalendarDays from '@lucide/svelte/icons/calendar-days';
@@ -37,7 +38,7 @@
 	// groups, contacts, type groups, types, topics, tags, spaces and fields. While words stand, the
 	// matches stand under the field by kind, each in its form (a group, topic or tag its `TagChip`,
 	// a contact with its `ContactAvatar` and group, a type with its `TypeAvatar`), the matched
-	// letters marked in the colour of their text, so that they show on every chip; counts from the
+	// letters marked in the colour of their text, which shows on every chip; counts from the
 	// facets of the choice. A combobox: the arrows move through the matches, Enter takes the marked
 	// one (the first at first), Escape clears the words; a match taken toggles its value. The key F
 	// brings the focus here, as `/` does to the search of the documents (not while one types).
@@ -211,8 +212,7 @@
 		}
 		onchange(next);
 		query = '';
-		// Back into the field for the next words; not under a finger, where the keyboard of the
-		// screen would come up again over what the match changed.
+		// Back into the field for the next words; not under a finger.
 		if (!coarsePointer.current) input?.focus();
 	}
 

@@ -114,7 +114,7 @@ describe('FieldsPanel', () => {
 		expect(screen.getByText(m.field_def_no_type())).toBeTruthy();
 		// The types come from a search, each then required or not.
 		await userEvent.click(screen.getByRole('button', { name: m.field_def_add_type() }));
-		// The popover is placed by measuring, which jsdom does not: its options are found by text.
+		// The popover's options are found by their text.
 		await userEvent.click(
 			(await screen.findByText('Mahnung', { selector: '[role="option"] span' })).closest(
 				'[role="option"]'

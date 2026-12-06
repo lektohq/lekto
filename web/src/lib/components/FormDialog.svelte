@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import PhoneEditorBar, { FULL_SCREEN } from '#lib/components/PhoneEditorBar.svelte';
 	import type { Snippet } from 'svelte';
 	import AsyncForm from '#lib/components/AsyncForm.svelte';
@@ -93,8 +94,8 @@
 	}
 </script>
 
-<!-- While the action runs nothing closes the dialog (X, Escape, a click beside it, "Abbrechen"):
-the request goes on and takes effect all the same. -->
+<!-- While the action runs nothing closes the dialog (X, Escape, a click beside it,
+"Abbrechen"). -->
 <Dialog.Root
 	bind:open={
 		() => open, (next) => (next || (!saving && (!guarded || guard.wants()))) && (open = next)

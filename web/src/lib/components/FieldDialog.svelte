@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-master-data.md`.
 	import { cardVariants } from '#lib/components/ui/card/index.ts';
 	import { cn } from '#lib/utils.ts';
 	import ChoiceCard from '#lib/components/ChoiceCard.svelte';
@@ -46,7 +47,7 @@
 	let required = $state(false);
 	let requiredTypes = $state<string[]>([]);
 	let choices = $state('');
-	// What belongs in the field, for the language model (its name is often an internal one).
+	// What belongs in the field, for the language model.
 	let description = $state('');
 	// Set by hand only: the language model is never asked for it.
 	let manual = $state(false);

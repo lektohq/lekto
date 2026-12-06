@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import { tick } from 'svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import LucideIcon from '#lib/components/LucideIcon.svelte';

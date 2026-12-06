@@ -51,7 +51,7 @@ describe('FormDialog', () => {
 		await user.click(save);
 		await user.click(save);
 		expect(action).toHaveBeenCalledOnce();
-		// Held, but not disabled: a disabled button would lose the focus to the page (WZ-01).
+		// Held, but not disabled (WZ-01).
 		expect(save.getAttribute('aria-disabled')).toBe('true');
 		expect((save as HTMLButtonElement).disabled).toBe(false);
 		expect(document.activeElement).toBe(save);
@@ -219,8 +219,7 @@ describe('FormDialog', () => {
 });
 
 describe('a dialog while its action runs (WB-03)', () => {
-	// "Abbrechen", the X and Escape closed the dialog while "Speichern" ran: the request went
-	// on and took effect all the same (a lens was saved, an action on many documents began).
+	// "Abbrechen", the X and Escape leave the dialog open while "Speichern" runs.
 	const body = createRawSnippet(() => ({ render: () => `<p>What it is about</p>` }));
 	const FRAMES = [
 		['FormDialog', FormDialog, { title: 'Space', children }],

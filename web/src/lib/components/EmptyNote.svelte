@@ -1,4 +1,5 @@
 <script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import type { Snippet } from 'svelte';
 	import type { HTMLAttributes } from 'svelte/elements';
 	import Mascot from '#lib/components/Mascot.svelte';
@@ -10,8 +11,8 @@
 	// ("Logo and owl"): the inbox with nothing waiting, the documents before the first one. `icon`
 	// stands there instead where the box says what a gesture does (dropping files on the inbox).
 	// `size="sm"` inside a dialog or beside a field (no identifiers yet, nothing assigned);
-	// `size="line"` inside a dense card, where the box would outweigh what it stands beside: the
-	// words alone, as a line of the card ("Keine Bezüge."). Its `class` takes only what aligns it
+	// `size="line"` inside a dense card: the words alone, as a line of the card ("Keine
+	// Bezüge."). Its `class` takes only what aligns it
 	// with the rows around it (their inset, their rule). Further attributes go to the box (a drop
 	// target's handlers).
 	let {
