@@ -12,8 +12,8 @@ esac
 
 # The worker never migrates: wait until the database is at this version's schema (an `all` or
 # `api` container does that). Gives up after ten minutes and tries again; a database from a newer
-# version fails at once, with a pause so that the log does not fill. The marker file tells the
-# healthcheck that the worker proper has started. SIGTERM ends the wait.
+# version fails at once. Either way the service ends after a pause of 10 s. The marker file tells
+# the healthcheck that the worker proper has started. SIGTERM ends the wait.
 marker=/run/lekto-worker-ready
 rm -f "$marker"
 child=
