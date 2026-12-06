@@ -12,7 +12,7 @@ changes the table in place; SQLite builds it anew, keeping its rows.
 The downgrade turns a tree of conditions only, not turned around, back into the list and
 `any`; a rule with subgroups or `not` goes.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence

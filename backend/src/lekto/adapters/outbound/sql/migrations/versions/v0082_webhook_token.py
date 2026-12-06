@@ -7,7 +7,7 @@ Create Date: 2026-11-19 18:00:00.000000
 Revoking an API token deletes the webhooks created through it (`.knowledge/plans/token-rights.md`).
 Webhooks created before know no token.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence

@@ -18,7 +18,7 @@ undecided. Every other document stays undecided: green documents nobody placed.
 
 SQLite adds the columns in place. The downgrade drops them.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 import json

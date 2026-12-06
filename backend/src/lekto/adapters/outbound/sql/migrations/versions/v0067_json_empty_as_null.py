@@ -8,7 +8,7 @@ The JSON column type writes `None` as SQL NULL; this turns the stored JSON `null
 column that may be empty into NULL. The downgrade leaves NULL, which the type read as `None` before
 as well.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence

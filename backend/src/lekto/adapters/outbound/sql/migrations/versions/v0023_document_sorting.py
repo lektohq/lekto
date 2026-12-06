@@ -8,7 +8,7 @@ The document list sorts by document date, by when a document came in, or by titl
 sorts by `title_key` (`sort_key`: case and accents aside), which this revision fills for every
 document; the two sorted lists page by an index each.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 import unicodedata

@@ -9,7 +9,7 @@ contact, type and tag, the queries by field (`field_in_use`, the field filter an
 the deletion checks by them; on `outbox`, `sessions` and `event_retries` for the cleanup; on
 `jobs` for claiming a job whose lease ran out.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence

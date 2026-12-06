@@ -14,7 +14,7 @@ customer or personnel number that names a user is theirs, and it goes with them:
 Postgres changes the key and adds the column in place; SQLite builds `contact_identifiers` anew with
 the key, keeping its rows. The downgrade goes back to `SET NULL` and drops the column.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence

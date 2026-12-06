@@ -6,7 +6,7 @@ make in place; foreign keys are switched off meanwhile and checked before the co
 
 Revisions do not import domain functions; they keep their own copies (`_key` in 0019,
 `_sort_key` in 0023, `_new_id` in 0016 and 0019). Why the revisions are built so:
-`.knowledge/architecture/lekto-reasons-migrations.md`.
+`.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Callable

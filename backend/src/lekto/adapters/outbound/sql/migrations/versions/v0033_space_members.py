@@ -38,7 +38,7 @@ otherwise by its space's owner; a space rule is a user rule of its space's owner
 that gives an owner the same file twice, and where 0.4 could not load the data: a shared
 personal space, a global rule that does more than tag, set fields and force a review.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 import os

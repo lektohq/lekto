@@ -14,7 +14,7 @@ filled in: until a user or an admin enters it, a user is shown by their username
 On SQLite the users' columns are added in place (the unique index apart); `contact_identifiers` is
 built anew with its foreign key. The downgrade drops all of it.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence

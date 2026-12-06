@@ -14,7 +14,7 @@ once its fields are read, a job for `relate` takes its place.
 The downgrade drops the node from the states, the log, the jobs and the undelivered events; a
 document whose `relate` waits gets a job for its rules again once its fields are read.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 import os

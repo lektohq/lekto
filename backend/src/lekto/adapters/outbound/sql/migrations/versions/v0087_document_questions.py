@@ -15,7 +15,7 @@ processing (a change by a person, a rule applied on request, a space chosen by h
 as `ProcessingHistory.latest` leaves them out. The mapping of a check to its question is the one of
 `domain.inbox.question_of` at this revision. The downgrade drops the table and the open fields.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence

@@ -8,7 +8,7 @@ Create Date: 2026-11-08 10:00:00.000000
 became of the mail (`steps_due`, JSON; NULL: none); the next fetch runs them. The records before
 have none. SQLite adds the column in place; the downgrade drops it.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence

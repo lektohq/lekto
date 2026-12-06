@@ -18,7 +18,7 @@ place, never by a bare value a person may have written:
 The downgrade restores the tables and these names, except the key `attributes`: a key `fields`
 stays.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 import re

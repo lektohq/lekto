@@ -7,7 +7,7 @@ Create Date: 2026-11-05 22:00:00.000000
 The columns `version` of `mail_records` and `mail_origins` go; the downgrade adds them back at 0.
 SQLite drops and adds them in place.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence

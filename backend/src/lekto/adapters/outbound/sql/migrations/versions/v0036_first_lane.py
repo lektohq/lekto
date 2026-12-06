@@ -18,7 +18,7 @@ chunk's entries at a time.
 
 SQLite adds the column in place. The downgrade drops it.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 import json

@@ -7,7 +7,7 @@ Create Date: 2026-11-19 14:00:00.000000
 An index of kind, status, due time and id (the order a claim takes them in): a worker claims the
 jobs of each kind it runs on its own, and each claim reads one row.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence

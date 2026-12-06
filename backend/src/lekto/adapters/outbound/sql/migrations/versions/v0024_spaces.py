@@ -16,7 +16,7 @@ keys off meanwhile and checks them before the commit; the rows that refer to a d
 
 A template that already uses `space` for something else stops the revision.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence

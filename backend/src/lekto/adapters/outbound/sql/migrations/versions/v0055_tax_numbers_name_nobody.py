@@ -10,7 +10,7 @@ one a user entered as theirs is dropped.
 
 The downgrade changes nothing: whom a number named is gone.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence

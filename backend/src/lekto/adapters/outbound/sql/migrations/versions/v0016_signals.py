@@ -17,7 +17,7 @@ The downgrade renames back and drops the signals from the states, the log, the j
 undelivered events; a document whose judge waits gets a job for `classify` again once its
 text is parsed.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 import os

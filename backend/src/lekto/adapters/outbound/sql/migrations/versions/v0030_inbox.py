@@ -16,7 +16,7 @@ before makes no document new unless it is its first. Nothing is seen or confirme
 
 SQLite adds the columns in place. The downgrade drops tables and columns.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence

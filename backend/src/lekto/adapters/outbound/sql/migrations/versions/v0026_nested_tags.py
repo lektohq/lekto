@@ -18,7 +18,7 @@ foreign keys off meanwhile and checks them before the commit; the rows that refe
 The downgrade drops the groups with their tags and the nesting; rules that use groups are left
 as they are (as 0020 leaves rules on periods).
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence

@@ -16,7 +16,7 @@ the rows that refer to a document stay.
 The downgrade drops the columns and `contact_topics`, and deletes the topics; rules that use
 topics are left as they are (as 0026 leaves rules on groups).
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence

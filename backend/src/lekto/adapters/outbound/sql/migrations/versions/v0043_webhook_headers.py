@@ -13,7 +13,7 @@ Postgres changes the table in place; SQLite builds `webhooks` anew, keeping its 
 run with foreign keys off; the deliveries that refer to it stay). The downgrade drops the
 headers; a webhook without a secret goes, with its deliveries.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence

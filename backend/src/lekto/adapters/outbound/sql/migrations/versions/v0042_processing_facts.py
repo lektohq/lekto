@@ -44,7 +44,7 @@ memory holds one chunk's entries at a time.
 
 The downgrade drops both tables.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 import json

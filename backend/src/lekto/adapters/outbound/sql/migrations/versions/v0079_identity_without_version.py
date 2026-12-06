@@ -7,7 +7,7 @@ Create Date: 2026-11-19 12:00:00.000000
 The columns `version` of these five tables go, as in revision 0066; the downgrade adds them back
 at 1 (on SQLite by copying the table, without a default). SQLite drops them in place.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence

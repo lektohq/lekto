@@ -19,7 +19,7 @@ and `file` (reprocessed from the pages) has no job for `file` under 0.1: reproce
 Columns are added and dropped in place (SQLite 3.35 or newer drops columns), never by
 recreating the table.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence

@@ -10,7 +10,7 @@ A period (`FieldType.PERIOD`: a day, a week, a month, any span) keeps its start 
 The downgrade makes every period field a date field and every period its start. The ends are lost;
 rules that compare a period are disabled by the code before.
 
-Why: `.knowledge/architecture/lekto-reasons-migrations.md`.
+Why: `.knowledge/architecture/lekto-reasons-sql-migrations.md`.
 """
 
 from collections.abc import Sequence
