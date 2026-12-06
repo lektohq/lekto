@@ -38511,6 +38511,7 @@
           },
           "token": {
             "type": "string",
+            "format": "password",
             "title": "Token",
             "description": "One-time token (`lkt_…`)."
           },
@@ -42971,6 +42972,7 @@
           },
           "token": {
             "type": "string",
+            "format": "password",
             "title": "Token",
             "description": "One-time token (`lkt_…`)."
           },
@@ -44808,6 +44810,7 @@
           },
           "token": {
             "type": "string",
+            "format": "password",
             "title": "Token",
             "description": "The token itself; shown only now.",
             "examples": [
@@ -44992,6 +44995,7 @@
         "properties": {
           "secret": {
             "type": "string",
+            "format": "password",
             "title": "Secret",
             "examples": [
               "JBSWY3DPEHPK3PXP"
@@ -44999,7 +45003,9 @@
           },
           "otpauth_uri": {
             "type": "string",
+            "format": "password",
             "title": "Otpauth Uri",
+            "description": "The same secret as an address for an authenticator app.",
             "examples": [
               "otpauth://totp/Lekto:alice?secret=JBSWY3DPEHPK3PXP"
             ]
@@ -45681,7 +45687,8 @@
           "secret": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "format": "password"
               },
               {
                 "type": "null"

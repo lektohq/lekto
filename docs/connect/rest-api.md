@@ -42,6 +42,9 @@ the version of the API (`api_version`). `GET /api/v1/health` answers without sig
 - A document's id is a UUID. Its last 8 characters are its short id, which the MCP server names
   and `GET /documents?ids=` takes.
 - Answers are not cached (`Cache-Control: no-store`), except a contact's logo.
+- Secrets Lekto shows once (a new API token, a webhook's signing secret, the TOTP secret) and a
+  task's token are marked `format: password` in the OpenAPI document, as passwords are: a
+  generated client can keep them out of its logs.
 
 ## Uploads
 

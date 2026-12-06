@@ -8700,6 +8700,7 @@ export interface components {
 			callback: string;
 			/**
 			 * Token
+			 * Format: password
 			 * @description One-time token (`lkt_…`).
 			 */
 			token: string;
@@ -11236,6 +11237,7 @@ export interface components {
 			callback: string;
 			/**
 			 * Token
+			 * Format: password
 			 * @description One-time token (`lkt_…`).
 			 */
 			token: string;
@@ -12095,6 +12097,7 @@ export interface components {
 			last_used_at: string | null;
 			/**
 			 * Token
+			 * Format: password
 			 * @description The token itself; shown only now.
 			 * @example lekto_<token shown once>
 			 */
@@ -12194,11 +12197,14 @@ export interface components {
 		TotpSetupOut: {
 			/**
 			 * Secret
+			 * Format: password
 			 * @example JBSWY3DPEHPK3PXP
 			 */
 			secret: string;
 			/**
 			 * Otpauth Uri
+			 * Format: password
+			 * @description The same secret as an address for an authenticator app.
 			 * @example otpauth://totp/Lekto:alice?secret=JBSWY3DPEHPK3PXP
 			 */
 			otpauth_uri: string;
