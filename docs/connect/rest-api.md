@@ -62,8 +62,10 @@ background.
 `GET /api/v1/events` is a stream of server-sent events about the documents the caller may read,
 as they happen: a document came in, a step of its processing ran, its lane changed, it was filed,
 changed or deleted. `?document_id=` follows one document. The events are thin: fetch the document
-for its state. There is no replay: after reconnecting, fetch the current state. For a service
-that is not connected all the time, [webhooks](webhooks.md) fit better.
+for its state. There is no replay: after reconnecting, fetch the current state. The stream
+starts with the comment `: ready`; every event after it arrives, and one from a moment before may
+still follow. A stream whose token is revoked or whose session ends stops within 5 seconds. For a
+service that is not connected all the time, [webhooks](webhooks.md) fit better.
 
 ## Versions
 

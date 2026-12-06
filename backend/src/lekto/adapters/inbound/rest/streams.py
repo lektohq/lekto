@@ -9,7 +9,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
-from lekto.adapters.inbound.context import STREAM_KEEP_ALIVE
+from lekto.adapters.inbound.context import STREAM_KEEP_ALIVE, STREAM_RECHECK
 from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area, still_authenticated
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.events import MAX_STREAMS, EventHub, Place, message
@@ -87,10 +87,13 @@ async def _visible_document(
         "Each event has the event type as `event`, the event id as `id`, and JSON as `data` "
         "(see `EventMessage`). Events are thin: fetch the document for its state. There is "
         "no replay; after reconnecting, fetch the current state. The stream starts with the "
-        f"comment `: {READY}` once it is registered: every event after that reaches it. Without "
+        f"comment `: {READY}` once it is registered: every event after that reaches it, and an "
+        "event from shortly before may still follow, as events reach the streams a moment "
+        "after they happened. Without "
         f"events it sends the comment `: {PING}` every {_seconds(STREAM_KEEP_ALIVE)} seconds: a "
         f"client may take {_seconds(2 * STREAM_KEEP_ALIVE)} seconds of silence as a broken "
-        "connection. It checks regularly that its session or token is still valid and ends "
+        "connection. It checks every "
+        f"{_seconds(STREAM_RECHECK)} seconds that its session or token is still valid and ends "
         f"otherwise. A user holds at most {MAX_STREAMS} streams open, over all their sessions "
         "and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`)."
     ),
