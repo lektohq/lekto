@@ -6,8 +6,9 @@
 - **VAPID** (RFC 8292): a JWT (ES256) for the push service's origin, valid 12 hours, signed with
   Lekto's private key, with the subject (`mailto:` or `https:`) the push service may contact.
 - One POST, no redirects, no proxy settings from the environment, certificates verified. The
-  device's address stays out of errors and the log: whoever has it may send to the device's push
-  service (it still needs Lekto's key to be accepted).
+  device's address stays out of errors and the log.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-services.md`.
 """
 
 import asyncio

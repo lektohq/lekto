@@ -1,17 +1,18 @@
 """Sends webhook requests over httpx2.
 
-- One POST per call, no redirects (a 3xx is the answer: the signature would not hold for
-  another target), no retries, no proxy settings from the environment.
+- One POST per call, no redirects (a 3xx is the answer), no retries, no proxy settings from
+  the environment.
 - The response body is neither read nor kept; leaving the request closes the connection.
 - `https` certificates are verified. The timeout covers the whole exchange; connecting may take
   `connect_timeout` of it.
-- Errors name the kind of failure only. The URL stays out of them and out of the log: its path
-  may carry a secret of the receiver.
+- Errors name the kind of failure only. The URL stays out of them and out of the log.
 - A request that may not reach the own network (`private` False) resolves the host first and is
   refused unless every address is public (`core.domain.addresses.is_public`), a name without
   any too; a name server that does not answer for now is a failure that is tried again. Then
   it goes to the address that was checked, with the host as `Host` and for TLS (SNI and the
-  certificate), as the logo fetcher does (DNS rebinding).
+  certificate), as the logo fetcher does.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-services.md`.
 """
 
 import asyncio
@@ -64,8 +65,7 @@ class HttpWebhookSender(WebhookSender):
                     except OSError as failure:
                         if _answers_later(failure):
                             raise _UnresolvedError from None
-                        # A name that does not exist is refused too: else the log would tell
-                        # which names the own network has (XB-K02).
+                        # A name that does not exist is refused too.
                         refused = True
                         raise _RefusedError from None
                     except NotPublicError:
@@ -113,8 +113,7 @@ UNRESOLVED = "the name server gave no answer for the target's name for now"
 
 def _answers_later(failure: OSError) -> bool:
     """Whether the name server failed for now (`EAI_AGAIN`: no answer, or a failure of its own)
-    rather than said the name has no address. Someone who may not reach the own network
-    cannot bring that about for a name there only, so it tells nothing about them."""
+    rather than said the name has no address."""
     return isinstance(failure, socket.gaierror) and failure.errno == socket.EAI_AGAIN
 
 
