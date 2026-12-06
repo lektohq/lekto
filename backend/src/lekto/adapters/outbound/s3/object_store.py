@@ -2,11 +2,12 @@
 
 One client per store, opened on first use and closed with `aclose`. Files are uploaded and
 downloaded by aioboto3's transfer functions, in parts above 8 MiB. S3 replaces objects
-atomically, so readers never see a partial object; a download goes to a temporary file next to
-the target that is renamed when complete.
+atomically: readers never see a partial object; a download goes to a temporary file next to the
+target that is renamed when complete.
 
-Checksums are only sent and checked where S3 requires them: newer botocore versions add CRC
-checksums to every request by default, which not every S3-compatible server supports.
+Checksums are only sent and checked where S3 requires them.
+
+Why it is built so: `.knowledge/architecture/lekto-reasons-outbound-services.md`.
 """
 
 import asyncio
@@ -27,7 +28,7 @@ ATTEMPTS = 3
 READ_TIMEOUT = 30.0
 """Seconds the store may take between two pieces of an answer. With `CONNECT_TIMEOUT` and
 `ATTEMPTS`, a call to a store that does not answer ends after about 105 s, within
-`WORK_LEASE_MARGIN` (botocore's defaults, 60 s each, took over three minutes; AD-10)."""
+`WORK_LEASE_MARGIN`."""
 
 _NOT_FOUND = {"404", "NoSuchKey", "NotFound"}
 
