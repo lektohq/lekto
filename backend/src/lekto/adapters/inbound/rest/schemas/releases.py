@@ -40,8 +40,8 @@ class VersionOut(BaseModel):
     lekto_version: str = Field(description="The version of Lekto that answers (its release).")
     api_version: str = Field(description="The version of this API (`info.version`).")
     update_check: bool = Field(
-        description="Whether this instance looks for releases (`LEKTO_UPDATE_CHECK`, and not a "
-        "development state)."
+        description="Whether this instance looks for releases (`LEKTO_UPDATE_CHECK_ENABLED`, and "
+        "not a development state)."
     )
     checked_at: datetime | None = Field(description="The last look; null before the first.")
     latest: ReleaseOut | None = Field(

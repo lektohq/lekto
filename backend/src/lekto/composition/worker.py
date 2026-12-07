@@ -49,7 +49,7 @@ def build_worker(container: Container, settings: Settings, services: Services) -
         wakeup=container.wakeup,
         concurrency=settings.worker_concurrency,
         poll_interval=settings.worker_poll_interval,
-        dispatch_interval=settings.events_poll_interval,
+        dispatch_interval=settings.event_poll_interval,
         shutdown_timeout=settings.worker_shutdown_timeout,
         indexing=services.indexing,
         rules=services.rule_applications,

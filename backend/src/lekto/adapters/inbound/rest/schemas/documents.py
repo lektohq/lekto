@@ -816,7 +816,7 @@ class PageReadingOut(BaseModel):
     )
     poor: bool = Field(
         description=(
-            "The page counts as poorly read (`LEKTO_POOR_READING_THRESHOLD`): by its content "
+            "The page counts as poorly read (`LEKTO_OCR_POOR_READING_THRESHOLD`): by its content "
             "words where counted, else by all."
         )
     )
@@ -849,7 +849,7 @@ class ReadingOut(BaseModel):
     asked: bool = Field(
         description=(
             "A person asked the model for that reading (`POST /documents/{id}/vision`): it "
-            "read every page. False where the model read by itself as `LEKTO_VLM_READ` says "
+            "read every page. False where the model read by itself as `LEKTO_VISION_READ` says "
             "(`read` in `GET /pipeline`), and where it did not read."
         )
     )

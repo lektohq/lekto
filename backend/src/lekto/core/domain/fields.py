@@ -403,8 +403,8 @@ def _numeric(value: object) -> bool:
 @dataclass(frozen=True)
 class Writing:
     """How templates write values (`TemplateRenderer.writing`): `language` (ISO 639-1, of
-    `LEKTO_TEMPLATE_LOCALE`) the way an ambiguous number is meant, `currency` the one an amount
-    without its own has (`LEKTO_DEFAULT_CURRENCY`). No defaults."""
+    `LEKTO_LOCALE_CODE`) the way an ambiguous number is meant, `currency` the one an amount
+    without its own has (`LEKTO_LOCALE_CURRENCY`). No defaults."""
 
     language: str
     currency: str

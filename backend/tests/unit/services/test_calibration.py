@@ -298,10 +298,10 @@ async def test_the_report_names_numbers_and_the_suggestions() -> None:
         min_similarity=0.85,
     )
     report = render_calibration(await measure(items, near), info)
-    assert "- `LEKTO_CLASSIFIER_THRESHOLD_CONTACT` now 0.65, suggested **0.60**." in report
-    assert "- `LEKTO_CLASSIFIER_THRESHOLD_TYPE` now 0.70, suggested **0.50**." in report
-    assert "- `LEKTO_CLASSIFIER_THRESHOLD_TOPIC` now 0.75, suggested none: too few" in report
-    assert "- `LEKTO_CLASSIFIER_THRESHOLD_TAGS` now 0.85, suggested **0.50**." in report
+    assert "- `LEKTO_CLASSIFIER_CONTACT_THRESHOLD` now 0.65, suggested **0.60**." in report
+    assert "- `LEKTO_CLASSIFIER_DOCUMENT_TYPE_THRESHOLD` now 0.70, suggested **0.50**." in report
+    assert "- `LEKTO_CLASSIFIER_TOPIC_THRESHOLD` now 0.75, suggested none: too few" in report
+    assert "- `LEKTO_CLASSIFIER_TAG_THRESHOLD` now 0.85, suggested **0.50**." in report
     assert (
         f"| 0.55 | 25 (100%) · 20 (80.0%) | 25 (100%) · 25 (100.0%) | {NONE} | {NONE} | "
         "25 (100%) · 25 (100.0%) |"

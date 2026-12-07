@@ -1,4 +1,4 @@
-"""`LEKTO_DB_SSLMODE` and `LEKTO_DB_SSLROOTCERT` become asyncpg's `ssl` as libpq's modes mean."""
+"""`LEKTO_DB_SSL_MODE` and `LEKTO_DB_SSL_ROOT_CERT` become asyncpg's `ssl` as libpq's modes mean."""
 
 import datetime
 import ssl

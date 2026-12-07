@@ -1,4 +1,4 @@
-"""`LEKTO_DB_SSLMODE` reaches the connections: the Postgres of the devcontainer and CI speaks
+"""`LEKTO_DB_SSL_MODE` reaches the connections: the Postgres of the devcontainer and CI speaks
 no TLS, so a mode that does not insist connects and one that does is refused."""
 
 import pytest

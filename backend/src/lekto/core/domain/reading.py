@@ -269,7 +269,7 @@ class PageReading:
 
     def poor(self, threshold: float) -> bool:
         """Whether the page counts as poorly read: at least `threshold` of its content words
-        unsure (`LEKTO_POOR_READING_THRESHOLD`), with enough of them to tell; of all its words
+        unsure (`LEKTO_OCR_POOR_READING_THRESHOLD`), with enough of them to tell; of all its words
         where content was not counted (read before it was)."""
         return self.counted[0] >= MIN_WORDS and self.share >= threshold
 
@@ -508,7 +508,7 @@ def surroundings(
 # `.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`
 class VisionRead(StrEnum):
     """When the vision language model reads a document's pages without being asked
-    (`LEKTO_VLM_READ`). It reads only where OCR
+    (`LEKTO_VISION_READ`). It reads only where OCR
     reads (a scan, a photo, a layer read again), never the text of a digital PDF or a mail, and
     never in a migration (`Processing.vision_by_setting`). A person can have every page read in
     any case (`Document.read_with_vision`). The names say the model's part beside Tesseract."""

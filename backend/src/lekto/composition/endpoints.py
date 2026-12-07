@@ -24,7 +24,7 @@ def is_local_host(host: str) -> bool:
 def external_endpoints(settings: Settings) -> dict[str, str]:
     """The configured endpoints that are not local: variable name to host."""
     found: dict[str, str] = {}
-    for name in ("llm_base_url", "embedding_base_url", "vlm_base_url", "meilisearch_url"):
+    for name in ("llm_base_url", "embedding_base_url", "vision_base_url", "meilisearch_url"):
         url = getattr(settings, name)
         if url is not None and url.host is not None and not is_local_host(url.host):
             found[_variable(name)] = url.host

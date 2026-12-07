@@ -227,16 +227,16 @@ def filesystem_store(settings: Settings) -> Opened[FilesystemObjectStore]:
 
 def s3_store(settings: Settings) -> Opened[S3ObjectStore]:
     # Settings guarantee these for s3.
-    assert settings.s3_endpoint_url and settings.s3_bucket
-    assert settings.s3_access_key_id and settings.s3_secret_access_key
+    assert settings.storage_s3_endpoint_url and settings.storage_s3_bucket
+    assert settings.storage_s3_access_key_id and settings.storage_s3_secret_access_key
     return _closing(
         S3ObjectStore(
-            endpoint_url=str(settings.s3_endpoint_url),
-            region=settings.s3_region,
-            bucket=settings.s3_bucket,
-            access_key_id=settings.s3_access_key_id.get_secret_value(),
-            secret_access_key=settings.s3_secret_access_key.get_secret_value(),
-            path_style=settings.s3_path_style,
+            endpoint_url=str(settings.storage_s3_endpoint_url),
+            region=settings.storage_s3_region,
+            bucket=settings.storage_s3_bucket,
+            access_key_id=settings.storage_s3_access_key_id.get_secret_value(),
+            secret_access_key=settings.storage_s3_secret_access_key.get_secret_value(),
+            path_style=settings.storage_s3_path_style,
         )
     )
 
@@ -313,38 +313,44 @@ def _cores_per_job(settings: Settings) -> int:
 
 def ocrmypdf_engine(settings: Settings) -> OcrmypdfEngine:
     vision = None
-    if settings.vlm_base_url is not None and settings.vlm_model is not None:
+    if settings.vision_base_url is not None and settings.vision_model is not None:
         vision = VisionSettings(
-            base_url=str(settings.vlm_base_url),
-            model=settings.vlm_model,
-            api_key=_secret(settings.vlm_api_key),
-            timeout=min(VISION_REQUEST_TIMEOUT, settings.vlm_timeout),
+            base_url=str(settings.vision_base_url),
+            model=settings.vision_model,
+            api_key=_secret(settings.vision_api_key),
+            timeout=min(VISION_REQUEST_TIMEOUT, settings.vision_timeout),
         )
     return OcrmypdfEngine(
         languages=settings.ocr_languages.split("+"),
         timeout=settings.ocr_timeout,
         jobs=_cores_per_job(settings),
         vision=vision,
-        vision_timeout=settings.vlm_timeout,
-        memory=int(settings.child_max_memory),
+        vision_timeout=settings.vision_timeout,
+        memory=int(settings.worker_max_child_memory),
         pdf_timeout=settings.pdf_timeout,
     )
 
 
 def layout_parser(settings: Settings) -> LayoutParser:
-    return LayoutParser(timeout=settings.pdf_timeout, memory=int(settings.child_max_memory))
+    return LayoutParser(timeout=settings.pdf_timeout, memory=int(settings.worker_max_child_memory))
 
 
 def page_renderer(settings: Settings) -> PdfiumPageRenderer:
-    return PdfiumPageRenderer(timeout=settings.pdf_timeout, memory=int(settings.child_max_memory))
+    return PdfiumPageRenderer(
+        timeout=settings.pdf_timeout, memory=int(settings.worker_max_child_memory)
+    )
 
 
 def text_locator(settings: Settings) -> PdfiumTextLocator:
-    return PdfiumTextLocator(timeout=settings.pdf_timeout, memory=int(settings.child_max_memory))
+    return PdfiumTextLocator(
+        timeout=settings.pdf_timeout, memory=int(settings.worker_max_child_memory)
+    )
 
 
 def code_reader(settings: Settings) -> ZxingCodeReader:
-    return ZxingCodeReader(timeout=settings.pdf_timeout, memory=int(settings.child_max_memory))
+    return ZxingCodeReader(
+        timeout=settings.pdf_timeout, memory=int(settings.worker_max_child_memory)
+    )
 
 
 OCR_ENGINES: dict[str, Factory[Ocr]] = {"ocrmypdf": ocrmypdf_engine}
@@ -433,9 +439,10 @@ class Container:
     language_model: LanguageModel | None
     embeddings: Embeddings | None
     classifier: Classifier | None
-    # With `LEKTO_LOGO_FETCH`: Lekto asks the websites of contacts for their logos.
+    # With `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED`: Lekto asks the websites of contacts
+    # for their logos.
     logo_fetcher: LogoFetcher | None = None
-    # With `LEKTO_UPDATE_CHECK`: the worker asks for Lekto's releases.
+    # With `LEKTO_UPDATE_CHECK_ENABLED`: the worker asks for Lekto's releases.
     release_feed: ReleaseFeed | None = None
     closers: tuple[Closer, ...] = field(default=(), repr=False)
 
@@ -475,7 +482,7 @@ def build_container(settings: Settings) -> Container:
     # The head of a mail set as a PDF speaks the language of the templates' locale (`de` of
     # `de_AT`), not the locale as written.
     templates = LiquidTemplateRenderer(
-        locale=settings.template_locale, currency=settings.default_currency
+        locale=settings.locale_code, currency=settings.locale_currency
     )
     return Container(
         unit_of_work=persistence.unit_of_work,
@@ -508,10 +515,10 @@ def build_container(settings: Settings) -> Container:
         mail_renderer=WeasyPrintMailRenderer(
             templates.writing.language,
             timeout=settings.mail_render_timeout,
-            memory=int(settings.child_max_memory),
+            memory=int(settings.worker_max_child_memory),
         ),
         totp=PyotpTotp(),
-        patterns=RegexPatternMatcher(settings.rules_pattern_timeout.total_seconds()),
+        patterns=RegexPatternMatcher(settings.rule_pattern_timeout.total_seconds()),
         templates=templates,
         oidc=(_select("authlib", OIDC_PROVIDERS, settings) if settings.oidc_enabled else None),
         search_index=search_index,
@@ -519,11 +526,17 @@ def build_container(settings: Settings) -> Container:
         embeddings=embeddings,
         classifier=(
             None
-            if settings.classifier == "none"
-            else _select(settings.classifier, CLASSIFIERS, settings)
+            if settings.classifier_type == "none"
+            else _select(settings.classifier_type, CLASSIFIERS, settings)
         ),
-        logo_fetcher=(_select("httpx2", LOGO_FETCHERS, settings) if settings.logo_fetch else None),
-        release_feed=GitHubReleaseFeed(user_agent=USER_AGENT) if settings.update_check else None,
+        logo_fetcher=(
+            _select("httpx2", LOGO_FETCHERS, settings)
+            if settings.master_data_contact_logo_fetch_enabled
+            else None
+        ),
+        release_feed=GitHubReleaseFeed(user_agent=USER_AGENT)
+        if settings.update_check_enabled
+        else None,
         closers=tuple(closers),
     )
 
@@ -557,9 +570,9 @@ def build_memory_container(
         mail_server=MemoryMailServer(),
         mail_renderer=FakeMailRenderer(),
         totp=FakeTotp(),
-        patterns=RegexPatternMatcher(settings.rules_pattern_timeout.total_seconds()),
+        patterns=RegexPatternMatcher(settings.rule_pattern_timeout.total_seconds()),
         templates=LiquidTemplateRenderer(
-            locale=settings.template_locale, currency=settings.default_currency
+            locale=settings.locale_code, currency=settings.locale_currency
         ),
         oidc=None,
         search_index=MemorySearchIndex(locales=settings.search_locales.split("+")),
@@ -631,10 +644,13 @@ def vision_lease(settings: Settings) -> timedelta | None:
     """How long a worker holds the OCR of a document the vision model may read: Tesseract reads
     first, then the model, each after reading the PDF's text layer; None without a vision
     model, or if the lease of every node is as long."""
-    if settings.vlm_base_url is None:
+    if settings.vision_base_url is None:
         return None
     lease = (
-        settings.ocr_timeout + settings.vlm_timeout + 2 * settings.pdf_timeout + WORK_LEASE_MARGIN
+        settings.ocr_timeout
+        + settings.vision_timeout
+        + 2 * settings.pdf_timeout
+        + WORK_LEASE_MARGIN
     )
     return lease if lease > node_lease(settings) else None
 
@@ -644,11 +660,11 @@ def classifier_policy_of(settings: Settings) -> ClassifierPolicy:
         min_examples=settings.classifier_min_examples,
         retrain_after=settings.classifier_retrain_after,
         thresholds=ClassifierThresholds(
-            contact=settings.classifier_threshold_contact,
-            document_type=settings.classifier_threshold_type,
-            topic=settings.classifier_threshold_topic,
-            space=settings.classifier_threshold_space,
-            tags=settings.classifier_threshold_tags,
+            contact=settings.classifier_contact_threshold,
+            document_type=settings.classifier_document_type_threshold,
+            topic=settings.classifier_topic_threshold,
+            space=settings.classifier_space_threshold,
+            tags=settings.classifier_tag_threshold,
         ),
     )
 
@@ -656,8 +672,8 @@ def classifier_policy_of(settings: Settings) -> ClassifierPolicy:
 def thresholds_of(settings: Settings) -> Thresholds:
     """The judge's thresholds; the classifier's are the ones of its policy."""
     return Thresholds(
-        accept=settings.confidence_threshold,
-        suggest=settings.contact_suggest_threshold,
+        accept=settings.master_data_contact_match_threshold,
+        suggest=settings.master_data_contact_suggest_threshold,
         classifier=classifier_policy_of(settings).thresholds,
         similarity=settings.neighbours_min_similarity,
     )
@@ -665,13 +681,15 @@ def thresholds_of(settings: Settings) -> Thresholds:
 
 def retry_policy_of(settings: Settings) -> RetryPolicy:
     """Automatic retries of a node that raised."""
-    return RetryPolicy(max_attempts=settings.node_max_attempts, delay=settings.node_retry_delay)
+    return RetryPolicy(
+        max_attempts=settings.pipeline_max_attempts, delay=settings.pipeline_retry_delay
+    )
 
 
 def event_retry_of(settings: Settings) -> RetryPolicy:
     """Repeated delivery of an event whose handler failed."""
     return RetryPolicy(
-        max_attempts=settings.events_max_attempts,
+        max_attempts=settings.event_max_attempts,
         delay=DELIVERY_DELAY,
         max_delay=DELIVERY_MAX_DELAY,
     )
@@ -684,11 +702,11 @@ def session_policy_of(settings: Settings) -> SessionPolicy:
 def policy_of(settings: Settings) -> ClassificationPolicy:
     """Thresholds and limits of classification and field extraction."""
     return ClassificationPolicy(
-        input_budget=settings.llm_input_budget,
+        input_budget=settings.llm_max_text,
         max_tags=settings.llm_max_tags,
-        default_currency=settings.default_currency,
-        poor_reading=settings.poor_reading_threshold,
-        naming_language=language_name(settings.template_locale),
+        default_currency=settings.locale_currency,
+        poor_reading=settings.ocr_poor_reading_threshold,
+        naming_language=language_name(settings.locale_code),
         page_images=settings.llm_page_images,
     )
 
@@ -706,7 +724,7 @@ def links_of(settings: Settings) -> Links:
 
 def webhook_policy_of(settings: Settings) -> WebhookPolicy:
     return WebhookPolicy(
-        per_user=settings.webhooks_per_user,
+        per_user=settings.webhook_max_per_user,
         secret_grace=settings.webhook_secret_grace,
         max_attempts=settings.webhook_max_attempts,
         retry_delay=settings.webhook_retry_delay,
@@ -723,7 +741,7 @@ def _prefix(value: str | None) -> str:
 def neighbours_policy_of(settings: Settings) -> NeighboursPolicy:
     """The neighbours' vector is made as the index makes the first section's."""
     return NeighboursPolicy(
-        count=settings.neighbours,
+        count=settings.neighbours_count,
         chunk_size=settings.search_chunk_size,
         document_prefix=_prefix(settings.embedding_document_prefix),
         dimensions=settings.embedding_dimensions,
@@ -741,7 +759,7 @@ def indexing_policy_of(settings: Settings) -> IndexingPolicy:
         job_lease=INDEX_ROUNDS * (settings.embedding_timeout + settings.meilisearch_task_timeout)
         + WORK_LEASE_MARGIN,
         rebuild_lease=settings.search_rebuild_timeout,
-        durations_window=settings.retention,
+        durations_window=settings.cleanup_retention,
     )
 
 
@@ -751,7 +769,7 @@ def search_policy_of(settings: Settings) -> SearchPolicy:
         embed_timeout=settings.search_embed_timeout,
         query_prefix=_prefix(settings.embedding_query_prefix),
         dimensions=settings.embedding_dimensions,
-        meaning_min_score=settings.search_meaning_min_score,
+        meaning_min_score=settings.search_min_meaning_score,
     )
 
 
@@ -806,8 +824,8 @@ def classification_nodes(
 
 
 def separators_of(settings: Settings) -> tuple[str, ...]:
-    """The codes of separator sheets (`LEKTO_SEPARATOR_CODES`); none: stacks are never split."""
-    return tuple(code.strip() for code in settings.separator_codes.split(",") if code.strip())
+    """The codes of separator sheets (`LEKTO_PDF_SEPARATOR_CODES`); none: stacks are never split."""
+    return tuple(code.strip() for code in settings.pdf_separator_codes.split(",") if code.strip())
 
 
 def build_services(container: Container, settings: Settings | None = None) -> Services:
@@ -818,7 +836,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
     """
     settings = settings or Settings.model_construct()
     uow, clock, store = container.unit_of_work, container.clock, container.object_store
-    vision_read = VisionRead(settings.vlm_read)
+    vision_read = VisionRead(settings.vision_read)
     classifier = (
         None
         if container.classifier is None
@@ -850,7 +868,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             container.ocr,
             container.mail_renderer,
             read=vision_read,
-            poor_reading=settings.poor_reading_threshold,
+            poor_reading=settings.ocr_poor_reading_threshold,
         ),
         Node.PAGES: PagesNode(store, container.pages, container.mail_renderer),
         Node.PARSE: ParseNode(store, container.parser),
@@ -871,7 +889,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             store,
             container.patterns,
             container.templates,
-            max_text=settings.rules_max_text,
+            max_text=settings.rule_max_text,
             desk=desk,
             links=links,
         ),
@@ -889,7 +907,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         store,
         container.patterns,
         container.templates,
-        max_text=settings.rules_max_text,
+        max_text=settings.rule_max_text,
         pipeline_version=__version__,
     )
     master_data = MasterDataService(
@@ -906,7 +924,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         store,
         metadata=container.metadata,
         rules=change_rules,
-        text_max=settings.mcp_text_max,
+        text_max=settings.api_max_text,
     )
     pipeline = PipelineService(
         uow,
@@ -914,7 +932,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         store,
         executors,
         pipeline_version=__version__,
-        suggest_contact=settings.contact_suggest_threshold,
+        suggest_contact=settings.master_data_contact_suggest_threshold,
         retry=retry_policy_of(settings),
         # Longer than any node may take: a running node never loses its claim.
         # The model's signal asks the model up to four times (proposal and facts, each once
@@ -924,7 +942,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         vision=container.ocr.vision,
         vision_read=vision_read,
         vision_lease=vision_lease(settings),
-        poor_reading=settings.poor_reading_threshold,
+        poor_reading=settings.ocr_poor_reading_threshold,
         facts=facts,
     )
     search = (
@@ -969,7 +987,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             container.cipher,
             webhook_policy,
             container.templates,
-            retention=settings.retention,
+            retention=settings.cleanup_retention,
             links=links,
         ),
         lenses=LensService(uow, clock),
@@ -979,7 +997,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         expected=ExpectedService(uow, clock),
         stream=StreamService(uow, clock),
         tasks=TaskService(uow, clock, container.cipher, store),
-        jobs=JobsService(uow, clock, retention=settings.retention),
+        jobs=JobsService(uow, clock, retention=settings.cleanup_retention),
         automation=AutomationService(uow, clock),
         webhook_delivery=WebhookDeliveryService(
             uow,
@@ -997,8 +1015,8 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             store,
             container.patterns,
             container.templates,
-            max_text=settings.rules_max_text,
-            max_documents=settings.rules_apply_max_documents,
+            max_text=settings.rule_max_text,
+            max_documents=settings.rule_max_apply_documents,
             pipeline_version=__version__,
         ),
         documents=documents,
@@ -1019,7 +1037,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             container.cipher,
             container.mail_server,
             pipeline,
-            max_attachment=int(settings.upload_max_size),
+            max_attachment=int(settings.api_max_upload_size),
         ),
         bulk=BulkService(uow, clock, documents, pipeline, search),
         updates=UpdateService(uow, clock, container.release_feed, running=__version__),
@@ -1028,7 +1046,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             clock,
             container.event_bus,
             interval=settings.cleanup_interval,
-            retention=settings.retention,
+            retention=settings.cleanup_retention,
             session_idle=settings.session_idle_timeout,
             object_store=store,
         ),

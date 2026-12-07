@@ -45,8 +45,8 @@ def engine(
         languages=["deu", "eng"],
         timeout=timeout,
         vision=settings,
-        vision_timeout=DEFAULT_SETTINGS.vlm_timeout,
-        memory=int(DEFAULT_SETTINGS.child_max_memory),  # as in production
+        vision_timeout=DEFAULT_SETTINGS.vision_timeout,
+        memory=int(DEFAULT_SETTINGS.worker_max_child_memory),  # as in production
     )
 
 

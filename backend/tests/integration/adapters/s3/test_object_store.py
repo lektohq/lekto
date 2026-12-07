@@ -27,7 +27,7 @@ async def test_the_content_type_is_stored(s3_settings: Settings) -> None:
     prefix = f"tests/{secrets.token_hex(8)}/"
     async with s3_test_store(s3_settings, prefix) as store, s3_client(s3_settings) as s3:
         await store.put("a.pdf", b"%PDF", content_type="application/pdf")
-        head = await s3.head_object(Bucket=s3_settings.s3_bucket, Key=prefix + "a.pdf")
+        head = await s3.head_object(Bucket=s3_settings.storage_s3_bucket, Key=prefix + "a.pdf")
     assert head["ContentType"] == "application/pdf"
 
 
@@ -39,7 +39,7 @@ async def test_the_store_can_be_closed_and_reused(object_store: S3ObjectStore) -
 
 async def test_check_needs_the_bucket(object_store: S3ObjectStore, s3_settings: Settings) -> None:
     await object_store.check()
-    missing = s3_store(s3_settings.model_copy(update={"s3_bucket": "lekto-missing"}), "")
+    missing = s3_store(s3_settings.model_copy(update={"storage_s3_bucket": "lekto-missing"}), "")
     try:
         with pytest.raises(Exception, match=r"404|NoSuchBucket|Not Found"):
             await missing.check()

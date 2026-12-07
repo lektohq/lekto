@@ -359,7 +359,7 @@ documents = Table(
     Column("processing_nodes", json_type(), nullable=False, server_default="{}"),
     # The current run reads the pages with the vision language model (`Processing.vision`).
     Column("processing_vision", Boolean, nullable=False, server_default=false()),
-    # The current run may have pages read by that model as `LEKTO_VLM_READ` says
+    # The current run may have pages read by that model as `LEKTO_VISION_READ` says
     # (`Processing.vision_by_setting`); revision 0089 set it false for migrated documents.
     Column("processing_vision_by_setting", Boolean, nullable=False, server_default=true()),
     # The current run reads a new version of the original (`Processing.new_version`).

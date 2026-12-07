@@ -275,8 +275,8 @@ def test_a_contradiction_is_never_green(signals: Signals, reason: str) -> None:
 
 
 def test_an_uncertain_value_shows_a_confidence_below_the_threshold() -> None:
-    """`LEKTO_CONFIDENCE_THRESHOLD` set lower: an uncertain contact stays below it all the
-    same (the classifier is surer, yet another contact's identifier stands in the text)."""
+    """`LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD` set lower: an uncertain contact stays below it
+    all the same (the classifier is surer, yet another contact's identifier stands in the text)."""
     signals = Signals(
         model=model(sender="Stadtwerke Musterstadt"),
         classifier=classifier(UTILITY.id),

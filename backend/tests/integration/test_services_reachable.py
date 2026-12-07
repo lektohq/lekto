@@ -17,7 +17,7 @@ def test_postgres_is_reachable(postgres_settings: Settings) -> None:
 def test_garage_s3_is_reachable(s3_settings: Settings) -> None:
     # An unauthenticated request is answered with an error status (403); any status proves
     # that the S3 API listens.
-    assert probes.http_status(str(s3_settings.s3_endpoint_url)) is not None
+    assert probes.http_status(str(s3_settings.storage_s3_endpoint_url)) is not None
 
 
 def test_meilisearch_is_reachable(meilisearch_settings: Settings) -> None:

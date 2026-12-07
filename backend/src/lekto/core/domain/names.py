@@ -92,7 +92,7 @@ def related(a: str, b: str, *, threshold: float) -> bool:
     """Whether two name keys belong together: they share a word of at least three letters, or
     are at least `threshold` similar ("Nord Krankenversicherung AG" and "Nord
     Versicherungsgruppe" are; "Max Mustermann" and either are not). The threshold is the one from
-    which a name suggests a contact (`LEKTO_CONTACT_SUGGEST_THRESHOLD`)."""
+    which a name suggests a contact (`LEKTO_MASTER_DATA_CONTACT_SUGGEST_THRESHOLD`)."""
     words = {word for word in a.split() if len(word) >= _SHORTEST_WORD}
     return bool(words & set(b.split())) or similarity(a, b) >= threshold
 

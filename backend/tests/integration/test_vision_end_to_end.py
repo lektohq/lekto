@@ -150,7 +150,7 @@ async def scene(tmp_path: Path, stub: VisionStub, case: Case, read: str = "reque
             languages=["deu", "eng"],
             timeout=timedelta(minutes=5),
             vision=settings,
-            vision_timeout=DEFAULT_SETTINGS.vlm_timeout,
+            vision_timeout=DEFAULT_SETTINGS.vision_timeout,
         ),
         parser=LayoutParser(),
         pages=PdfiumPageRenderer(),
@@ -158,7 +158,7 @@ async def scene(tmp_path: Path, stub: VisionStub, case: Case, read: str = "reque
         language_model=answers(case),
     )
     configured = DEFAULT_SETTINGS.model_copy(
-        update={"vlm_base_url": stub.url, "vlm_model": stub.model, "vlm_read": read}
+        update={"vision_base_url": stub.url, "vision_model": stub.model, "vision_read": read}
     )
     services = build_services(container, configured)
     owner = await builders.seed_user(container.unit_of_work)
@@ -228,7 +228,8 @@ async def test_the_vision_model_reads_what_tesseract_cannot(
 async def test_fallback_has_the_model_read_where_tesseract_found_no_text(
     tmp_path: Path, stub: VisionStub
 ) -> None:
-    """`LEKTO_VLM_READ=fallback`: in the same run, before the language model, without a person."""
+    """`LEKTO_VISION_READ=fallback`: in the same run, before the language model, without a
+    person."""
     lekto = await scene(tmp_path, stub, INVOICE, read="fallback")
     services, owner = lekto.services, lekto.owner
     data = (SAMPLES / INVOICE.sample).read_bytes()

@@ -38,7 +38,7 @@ WHO = (
     summary="Jobs by kind and state",
     description=(
         "How many jobs of each kind are running, due, planned, failed and done (failed and "
-        "done ones within the retention period, `LEKTO_RETENTION`), and when a worker last "
+        "done ones within the retention period, `LEKTO_CLEANUP_RETENTION`), and when a worker last "
         "claimed one. Cheap enough to ask every few seconds."
     ),
     response_model=JobsSummaryOut,

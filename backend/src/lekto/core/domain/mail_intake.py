@@ -38,7 +38,7 @@ HEADROOM = 1024 * 1024
 
 def mail_limit(upload_max: int) -> int:
     """The largest mail Lekto fetches: one whose attachment is as large as an upload may be
-    (`LEKTO_UPLOAD_MAX_SIZE`), in Base64 (a third larger), with its header and text. A larger
+    (`LEKTO_API_MAX_UPLOAD_SIZE`), in Base64 (a third larger), with its header and text. A larger
     one is not fetched; its record and the mailbox say so."""
     return upload_max * 4 // 3 + HEADROOM
 

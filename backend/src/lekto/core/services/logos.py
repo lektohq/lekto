@@ -7,14 +7,14 @@ one lock per contact (`logo_lock`). The row is written before the file: another 
 contact meanwhile (it takes no logo lock) fails the row's version check, and the step starts
 again on the new state (`_jobs.retrying`).
 
-Fetching (with a `LogoFetcher`, `LEKTO_LOGO_FETCH`) runs as the job `contacts.logo`, queued
-when a contact without a logo, or with a fetched one, gets a domain entered among its
-identifiers (by hand, attached from a document or a learned one taken over: `queue_logo_fetch`;
-a domain training learned is not asked until someone confirms it), when an admin asks
-(`request_fetch`) and for every contact without one (`request_all`, the command
-`fetch-logos`). An uploaded logo is never replaced. The domains whose fetch found nothing are
-noted (`Contact.logo_failure`); they are tried again only when an admin asks. A job that runs
-while fetching is off ends at once, with a note.
+Fetching (with a `LogoFetcher`, `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED`) runs as the job
+`contacts.logo`, queued when a contact without a logo, or with a fetched one, gets a domain entered
+among its identifiers (by hand, attached from a document or a learned one taken over:
+`queue_logo_fetch`; a domain training learned is not asked until someone confirms it), when an admin
+asks (`request_fetch`) and for every contact without one (`request_all`, the command `fetch-logos`).
+An uploaded logo is never replaced. The domains whose fetch found nothing are noted
+(`Contact.logo_failure`); they are tried again only when an admin asks. A job that runs while
+fetching is off ends at once, with a note.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-master-data.md`.
 """
@@ -100,7 +100,8 @@ class LogoService:
 
     @property
     def fetching(self) -> bool:
-        """Whether logos are fetched from websites (`LEKTO_LOGO_FETCH`)."""
+        """Whether logos are fetched from websites
+        (`LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED`)."""
         return self._fetcher is not None
 
     async def upload(self, actor: Actor, id: ContactId, data: bytes) -> Contact:

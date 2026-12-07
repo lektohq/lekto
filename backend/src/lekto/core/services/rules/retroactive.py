@@ -191,8 +191,8 @@ class ApplyPreview:
 
 MAX_APPLY_DOCUMENTS = 100_000
 """Documents one retroactive application of a rule names at most: the upper bound of
-`LEKTO_RULES_APPLY_MAX_DOCUMENTS`, which the service takes as its own (`max_documents`). A
-request of `LEKTO_REQUEST_MAX_SIZE` (1 MiB) holds about 26,000 ids."""
+`LEKTO_RULE_MAX_APPLY_DOCUMENTS`, which the service takes as its own (`max_documents`). A
+request of `LEKTO_API_MAX_REQUEST_SIZE` (1 MiB) holds about 26,000 ids."""
 
 
 class RuleApplicationService:
@@ -227,7 +227,7 @@ class RuleApplicationService:
 
     @property
     def max_documents(self) -> int:
-        """Documents one application takes at most (`LEKTO_RULES_APPLY_MAX_DOCUMENTS`); the
+        """Documents one application takes at most (`LEKTO_RULE_MAX_APPLY_DOCUMENTS`); the
         preview names it."""
         return self._max_documents
 

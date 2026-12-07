@@ -25,7 +25,7 @@ class TestWeasyPrintMailRenderer(MailRendererContract):
         return WeasyPrintMailRenderer(
             "de",
             timeout=DEFAULT_SETTINGS.mail_render_timeout,
-            memory=int(DEFAULT_SETTINGS.child_max_memory),
+            memory=int(DEFAULT_SETTINGS.worker_max_child_memory),
         )
 
 

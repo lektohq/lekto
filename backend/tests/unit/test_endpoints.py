@@ -60,9 +60,12 @@ def test_search_index_content_leaves_the_network() -> None:
 
 def test_page_images_for_the_vision_model_leave_the_network() -> None:
     """Only when a person asks, but then the pages themselves."""
-    external: dict[str, Any] = {"vlm_base_url": "https://chat.example.com/api", "vlm_model": "v"}
-    assert external_endpoints(Settings(**external)) == {"LEKTO_VLM_BASE_URL": "chat.example.com"}
-    local: dict[str, Any] = {"vlm_base_url": "http://ollama:11434/v1", "vlm_model": "v"}
+    external: dict[str, Any] = {
+        "vision_base_url": "https://chat.example.com/api",
+        "vision_model": "v",
+    }
+    assert external_endpoints(Settings(**external)) == {"LEKTO_VISION_BASE_URL": "chat.example.com"}
+    local: dict[str, Any] = {"vision_base_url": "http://ollama:11434/v1", "vision_model": "v"}
     assert external_endpoints(Settings(**local)) == {}
 
 

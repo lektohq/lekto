@@ -40,8 +40,10 @@ class CalibrationRun:
 async def run_calibration(
     settings: Settings, *, output: Path | None = None, progress: bool = False
 ) -> CalibrationRun:
-    if settings.classifier == "none":
-        raise ConfigurationError("LEKTO_CLASSIFIER is none: there is no classifier to calibrate")
+    if settings.classifier_type == "none":
+        raise ConfigurationError(
+            "LEKTO_CLASSIFIER_TYPE is none: there is no classifier to calibrate"
+        )
     report = (output or DEFAULT_OUTPUT).resolve()
     # Before measuring: where the report goes must take it.
     if not report.parent.is_dir() or not os.access(report.parent, os.W_OK):
@@ -58,7 +60,7 @@ async def run_calibration(
                 container.embeddings,
                 neighbours_policy_of(settings),
             )
-            if settings.neighbours
+            if settings.neighbours_count
             and container.search_index is not None
             and container.embeddings is not None
             else None
@@ -76,7 +78,7 @@ async def run_calibration(
         at=datetime.now(UTC),
         method=method,
         classifier=classifier_policy_of(settings).thresholds,
-        neighbours=settings.neighbours,
+        neighbours=settings.neighbours_count,
         min_similarity=settings.neighbours_min_similarity,
     )
     text = render_calibration(calibration, info)

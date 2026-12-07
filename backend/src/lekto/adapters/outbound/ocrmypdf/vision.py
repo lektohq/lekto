@@ -102,7 +102,7 @@ SCHEMA: dict[str, Any] = {
 
 @dataclass(frozen=True, kw_only=True)
 class VisionSettings:
-    """An OpenAI-compatible endpoint with a vision model (`LEKTO_VLM_*`); `timeout` per
+    """An OpenAI-compatible endpoint with a vision model (`LEKTO_VISION_*`); `timeout` per
     request."""
 
     base_url: str

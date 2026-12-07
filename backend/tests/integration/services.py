@@ -55,14 +55,18 @@ async def drop_database(settings: Settings, name: str) -> None:
 
 
 def s3_store(settings: Settings, prefix: str) -> S3ObjectStore:
-    assert settings.s3_bucket and settings.s3_access_key_id and settings.s3_secret_access_key
+    assert (
+        settings.storage_s3_bucket
+        and settings.storage_s3_access_key_id
+        and settings.storage_s3_secret_access_key
+    )
     return S3ObjectStore(
-        endpoint_url=str(settings.s3_endpoint_url),
-        region=settings.s3_region,
-        bucket=settings.s3_bucket,
-        access_key_id=settings.s3_access_key_id.get_secret_value(),
-        secret_access_key=settings.s3_secret_access_key.get_secret_value(),
-        path_style=settings.s3_path_style,
+        endpoint_url=str(settings.storage_s3_endpoint_url),
+        region=settings.storage_s3_region,
+        bucket=settings.storage_s3_bucket,
+        access_key_id=settings.storage_s3_access_key_id.get_secret_value(),
+        secret_access_key=settings.storage_s3_secret_access_key.get_secret_value(),
+        path_style=settings.storage_s3_path_style,
         prefix=prefix,
     )
 
@@ -70,21 +74,21 @@ def s3_store(settings: Settings, prefix: str) -> S3ObjectStore:
 @asynccontextmanager
 async def s3_client(settings: Settings) -> AsyncIterator[Any]:
     """A client of the S3 service, beside the stores."""
-    assert settings.s3_access_key_id and settings.s3_secret_access_key
+    assert settings.storage_s3_access_key_id and settings.storage_s3_secret_access_key
     session = aioboto3.Session(
-        aws_access_key_id=settings.s3_access_key_id.get_secret_value(),
-        aws_secret_access_key=settings.s3_secret_access_key.get_secret_value(),
-        region_name=settings.s3_region,
+        aws_access_key_id=settings.storage_s3_access_key_id.get_secret_value(),
+        aws_secret_access_key=settings.storage_s3_secret_access_key.get_secret_value(),
+        region_name=settings.storage_s3_region,
     )
-    async with session.client("s3", endpoint_url=str(settings.s3_endpoint_url)) as s3:
+    async with session.client("s3", endpoint_url=str(settings.storage_s3_endpoint_url)) as s3:
         yield s3
 
 
 async def remove_prefix(settings: Settings, prefix: str) -> None:
     async with s3_client(settings) as s3:
-        listing = await s3.list_objects_v2(Bucket=settings.s3_bucket, Prefix=prefix)
+        listing = await s3.list_objects_v2(Bucket=settings.storage_s3_bucket, Prefix=prefix)
         for item in listing.get("Contents", []):
-            await s3.delete_object(Bucket=settings.s3_bucket, Key=item["Key"])
+            await s3.delete_object(Bucket=settings.storage_s3_bucket, Key=item["Key"])
 
 
 @asynccontextmanager

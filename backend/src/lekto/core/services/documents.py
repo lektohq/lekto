@@ -152,7 +152,7 @@ _SHOWN_ALIKE = 5
 
 TEXT_MAX = 20_000
 """The most characters of a document's text one piece holds, unless set otherwise
-(`LEKTO_MCP_TEXT_MAX`)."""
+(`LEKTO_API_MAX_TEXT`)."""
 AGGREGATE_MAX = 10_000
 """Documents `DocumentService.aggregate` counts at most, as many as an action on many takes."""
 _AMONG_PER_QUERY = 200

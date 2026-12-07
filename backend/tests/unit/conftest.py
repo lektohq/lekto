@@ -22,7 +22,7 @@ def clean_environment(monkeypatch: pytest.MonkeyPatch) -> None:
             monkeypatch.delenv(name)
     # Required for the API; tests that check the requirement remove it.
     monkeypatch.setenv("LEKTO_SECRET_KEY", SECRET_KEY)
-    monkeypatch.setenv("LEKTO_FORWARDED_ALLOW_IPS", TRUSTED_PROXY)
+    monkeypatch.setenv("LEKTO_API_FORWARDED_ALLOW_IPS", TRUSTED_PROXY)
     # Whoever runs pytest, `lekto` runs as a user here; the test of the check for root sets
     # the uid itself.
     monkeypatch.delenv("PUID", raising=False)

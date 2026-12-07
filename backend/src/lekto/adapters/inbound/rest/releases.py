@@ -21,7 +21,8 @@ router = APIRouter(
     summary="The version and whether a newer one is out",
     description=(
         "The running versions of Lekto and of this API, and what the last look at Lekto's "
-        "releases found (the worker asks GitHub every hour unless `LEKTO_UPDATE_CHECK` is off)."
+        "releases found (the worker asks GitHub every hour unless "
+        "`LEKTO_UPDATE_CHECK_ENABLED` is off)."
     ),
     response_model=VersionOut,
     responses=problem_responses(401, 403),

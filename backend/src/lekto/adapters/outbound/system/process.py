@@ -7,7 +7,7 @@ timeout or cancellation the whole process group is killed, including the program
 A child gets the process's environment without Lekto's own settings (`LEKTO_*`). What a child
 needs beyond that (the vision plugin's configuration) the caller passes in `env`.
 
-A child may get a limit of its address space (`memory`, `LEKTO_CHILD_MAX_MEMORY`), which the
+A child may get a limit of its address space (`memory`, `LEKTO_WORKER_MAX_CHILD_MEMORY`), which the
 programs it starts inherit. A short Python prelude (`_LIMITED`) sets it in the child and then
 becomes the program (`exec`): the limit holds from the program's first instruction. Where the
 process's own hard limit is lower (a container's `--ulimit as=`), the child gets that one: it

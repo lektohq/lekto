@@ -48,7 +48,7 @@ meant.
   before the node `relate`, and after a document type became a relation target).
 - `fetch-logos`: queue fetching the logo of every contact without one that has a domain entered
   among its identifiers (one whose fetch failed is not tried again); the worker asks the websites.
-  Needs `LEKTO_LOGO_FETCH=true`.
+  Needs `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED=true`.
 - `reparse`: queue reading the text of every document again (after an update of the parser);
   the worker reads them, and the search index takes up the new texts. Train the classifier
   afterwards (`train`).
@@ -418,7 +418,9 @@ async def _fetch_logos(services: Services) -> int:
     try:
         return await services.logos.request_all()
     except LogoFetchDisabledError as error:
-        raise ConfigurationError(f"{error}: set LEKTO_LOGO_FETCH=true") from None
+        raise ConfigurationError(
+            f"{error}: set LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED=true"
+        ) from None
 
 
 QUEUES: dict[str, Command] = {

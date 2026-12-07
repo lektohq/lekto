@@ -197,8 +197,8 @@ def _plain(value: object) -> object:
 
 class LiquidTemplateRenderer(TemplateRenderer):
     def __init__(self, *, locale: str, currency: str) -> None:
-        """`locale` writes dates and amounts (`LEKTO_TEMPLATE_LOCALE`); `currency` is that
-        of the `currency` filter where a template names none (`LEKTO_DEFAULT_CURRENCY`)."""
+        """`locale` writes dates and amounts (`LEKTO_LOCALE_CODE`); `currency` is that
+        of the `currency` filter where a template names none (`LEKTO_LOCALE_CURRENCY`)."""
         self._locale = parse_locale(locale)
         environment = _Environment(undefined=FalsyStrictUndefined)
         for tag in _FORBIDDEN_TAGS:

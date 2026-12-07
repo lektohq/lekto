@@ -392,7 +392,7 @@ class Processing:
     earlier run are recognised as stale. `nodes` holds the state of every node in the current
     run. `vision`: a person asked that this run read the pages with the vision language model
     (`Document.read_with_vision`); a retry keeps it, another reprocessing does not.
-    `vision_by_setting`: the run may have the model read pages as `LEKTO_VLM_READ` says
+    `vision_by_setting`: the run may have the model read pages as `LEKTO_VISION_READ` says
     (`reading.VisionRead`): every run but the one that migrates a document, however many
     documents a person reprocesses at once; a retry keeps it.
     `new_version`: the run reads a new version of the original (`Document.new_version`), or the

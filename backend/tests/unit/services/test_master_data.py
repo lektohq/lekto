@@ -37,7 +37,7 @@ from tests import builders
 from tests.builders import incoming
 from tests.unit.services.support import World
 
-SUGGEST = builders.DEFAULT_SETTINGS.contact_suggest_threshold
+SUGGEST = builders.DEFAULT_SETTINGS.master_data_contact_suggest_threshold
 
 MANUAL, LEARNED = IdentifierSource.MANUAL, IdentifierSource.LEARNED
 REJECTED = IdentifierSource.REJECTED

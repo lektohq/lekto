@@ -24,7 +24,7 @@ class VisionOut(BaseModel):
     endpoint: str = Field(description="Where the page images go: host and port.")
     read: VisionRead = Field(
         description=(
-            "When the model reads pages without being asked (`LEKTO_VLM_READ`): `request` "
+            "When the model reads pages without being asked (`LEKTO_VISION_READ`): `request` "
             "never; `fallback` where Tesseract read a page poorly or found no text; `primary` "
             "wherever OCR reads (a scan, a photo, the pages of a PDF without text of their "
             "own), Tesseract only to check it. Never a digital PDF's text or a mail, never in "
@@ -68,7 +68,7 @@ class PipelineOut(BaseModel):
     logo_fetch: bool = Field(
         description=(
             "Whether Lekto fetches the logos of contacts from their websites "
-            "(`LEKTO_LOGO_FETCH`; `POST /contacts/{id}/logo/fetch`)."
+            "(`LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED`; `POST /contacts/{id}/logo/fetch`)."
         )
     )
     meaning_search: bool = Field(

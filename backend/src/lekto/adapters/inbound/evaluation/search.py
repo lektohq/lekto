@@ -45,7 +45,7 @@ NONSENSE = (
     "Kribbelmops",
 )
 """Words that name no document: with the meaning, every result is noise. The best score of
-each shows where the floor of the meaning (`LEKTO_SEARCH_MEANING_MIN_SCORE`) leaves them out."""
+each shows where the floor of the meaning (`LEKTO_SEARCH_MIN_MEANING_SCORE`) leaves them out."""
 FLOORS = tuple(round(0.60 + 0.02 * step, 2) for step in range(11))
 
 

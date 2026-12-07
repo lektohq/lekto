@@ -362,9 +362,9 @@ async def test_the_text_is_read_in_pieces(api: Api) -> None:
 
 
 async def test_one_piece_of_text_holds_what_the_setting_allows() -> None:
-    """`LEKTO_MCP_TEXT_MAX` limits a piece over REST as over MCP: a larger `limit` gives a
+    """`LEKTO_API_MAX_TEXT` limits a piece over REST as over MCP: a larger `limit` gives a
     whole piece, the rest follows from `next_offset`."""
-    async with api_with(settings=Settings.model_construct(mcp_text_max=4)) as api:
+    async with api_with(settings=Settings.model_construct(api_max_text=4)) as api:
         client, owner = api.client, await api.admin()
         response = await client.post(DOCUMENTS, files=sample_file(), headers=auth(owner))
         await api.drain()

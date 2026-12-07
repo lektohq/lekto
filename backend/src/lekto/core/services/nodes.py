@@ -69,10 +69,10 @@ class OcrNode:
       (`Processing.vision`); without a model configured the node fails, and so it does when
       the model cannot read (the run may be repeated). It needs none of Tesseract's reading,
       so it reads where Tesseract's run failed too;
-    - the pages Tesseract read, as `read` (`LEKTO_VLM_READ`) says, in a run that may
+    - the pages Tesseract read, as `read` (`LEKTO_VISION_READ`) says, in a run that may
       (`Processing.vision_by_setting`): `primary` whenever Tesseract read a page, `fallback`
       where it recognised no text in the whole document (`_no_text`) or read a page poorly
-      (`poor_reading`, `LEKTO_POOR_READING_THRESHOLD`). A digital PDF, whose pages all have
+      (`poor_reading`, `LEKTO_OCR_POOR_READING_THRESHOLD`). A digital PDF, whose pages all have
       text of their own, is not read. Should the run with the model fail, whatever fails in
       it, Tesseract's reading stays and the log says why: the run goes on.
 

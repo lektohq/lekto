@@ -1,4 +1,4 @@
-"""The vision language model reading pages without being asked, as `LEKTO_VLM_READ` says
+"""The vision language model reading pages without being asked, as `LEKTO_VISION_READ` says
 (`OcrNode`): `primary` wherever Tesseract read, `fallback` where it read a page poorly or found
 no text; never a digital PDF nor a migration. Tesseract's reading stays when the model fails,
 and numbers Tesseract read otherwise count as unsure.
@@ -44,7 +44,7 @@ def pipeline(
     return world.pipeline(
         {
             Node.OCR: OcrNode(
-                store, ocr, read=read, poor_reading=DEFAULT_SETTINGS.poor_reading_threshold
+                store, ocr, read=read, poor_reading=DEFAULT_SETTINGS.ocr_poor_reading_threshold
             ),
             Node.PAGES: PagesNode(store, FakePageRenderer()),
             Node.PARSE: ParseNode(store, FakeParser("Rechnung 4711")),
