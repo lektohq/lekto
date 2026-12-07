@@ -92,8 +92,8 @@ const EYE = new Set([
 
 /** Where a link to one document stands (DESIGN.md, "Beam"): the cards and rows of the lists and
  * the stream's chips build it for `DocumentLink`; "Dokument öffnen" of the Beam; the mark "Im
- * Eingang" and the paging through the inbox. Elsewhere a document's title opens the Beam
- * (`BeamTitle`). */
+ * Eingang", the paging through the inbox and Shift+Enter on a row of the inbox. Elsewhere a
+ * document's title opens the Beam (`BeamTitle`). */
 const DOCUMENT_LINKS = new Set([
 	'/src/lib/components/DocumentCard.svelte',
 	'/src/lib/components/DocumentRow.svelte',
@@ -102,7 +102,8 @@ const DOCUMENT_LINKS = new Set([
 	'/src/lib/components/Beam.svelte',
 	'/src/lib/components/InboxMark.svelte',
 	'/src/lib/components/document/DocumentPlace.svelte',
-	'/src/routes/(app)/documents/[id]/+page.svelte'
+	'/src/routes/(app)/documents/[id]/+page.svelte',
+	'/src/routes/(app)/inbox/+page.svelte'
 ]);
 const DOCUMENT_LINK = /documentHref\(|inboxDocument\(|BASE\}\/documents\/(?:\{|\$\{)/;
 

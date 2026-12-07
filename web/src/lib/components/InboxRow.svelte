@@ -4,6 +4,8 @@
 	import Eye from '@lucide/svelte/icons/eye';
 	import Undo2 from '@lucide/svelte/icons/undo-2';
 	import DocumentRow from '#lib/components/DocumentRow.svelte';
+	import ShortcutTip from '#lib/components/ShortcutTip.svelte';
+	import { SHORTCUTS } from '#lib/shortcuts.ts';
 	import LaneBadge from '#lib/components/LaneBadge.svelte';
 	import ProcessingProgress from '#lib/components/ProcessingProgress.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -103,10 +105,21 @@
 				<LaneBadge lane={document.lane} class="shrink-0" />
 			</span>
 		{:else if item.tab === 'new'}
-			<Button variant="outline" size="sm" class={action} {busy} onclick={() => onseen(document.id)}>
-				<Check aria-hidden="true" />
-				<span class="max-sm:sr-only">{m.inbox_seen()}</span>
-			</Button>
+			<ShortcutTip shortcut={SHORTCUTS.inboxSeen} label={m.inbox_seen()}>
+				{#snippet children(props)}
+					<Button
+						{...props}
+						variant="outline"
+						size="sm"
+						class={action}
+						{busy}
+						onclick={() => onseen(document.id)}
+					>
+						<Check aria-hidden="true" />
+						<span class="max-sm:sr-only">{m.inbox_seen()}</span>
+					</Button>
+				{/snippet}
+			</ShortcutTip>
 		{:else if done?.how === 'seen'}
 			<Button variant="ghost" size="sm" class={action} {busy} onclick={() => onunseen(document.id)}>
 				<Undo2 aria-hidden="true" />

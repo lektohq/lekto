@@ -15,7 +15,7 @@
 	import { onDestroy, onMount, tick, untrack } from 'svelte';
 	import { MediaQuery, SvelteMap } from 'svelte/reactivity';
 	import { toast } from 'svelte-sonner';
-	import { beforeNavigate } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api } from '#lib/api/client.ts';
 	import { keepClear } from '#lib/clear-room.svelte.ts';
@@ -65,6 +65,8 @@
 	import { NO_LOOKUP } from '#lib/masterdata.svelte.ts';
 	import { searchPlaces } from '#lib/header-search.ts';
 	import { isShortcut } from '#lib/key-shortcut.ts';
+	import { listKeys } from '#lib/list-keys.ts';
+	import { SHORTCUTS } from '#lib/shortcuts.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { cardLines } from '#lib/card-fields.ts';
 	import { groupDocuments } from '#lib/grouping.ts';
@@ -191,7 +193,7 @@
 	// them and goes into their search, where it would do nothing else (`isShortcut`); beside the
 	// list the search takes it itself.
 	async function filterKey(event: KeyboardEvent) {
-		if (!desktop.current || !collapsed || !isShortcut(event, 'f')) return;
+		if (!desktop.current || !collapsed || !isShortcut(event, SHORTCUTS.filters.keys[0][0])) return;
 		event.preventDefault();
 		toggleFilters();
 		await tick();
@@ -487,6 +489,22 @@
 		const ids = list.items.map((item) => item.document.id);
 		const source = searching ? { kind: 'search' as const, words: query } : undefined;
 		openBeam(ids, id, lens?.name ?? m.nav_documents(), { list: true, ...(source && { source }) });
+	}
+
+	// J, K, Shift+Enter and X through the list (`lib/list-keys.ts`); X turns on the selection mode.
+	let listElement = $state<HTMLElement | null>(null);
+	const listKey = listKeys({
+		list: () => listElement,
+		open: (id) => void goto(listDocument(id)),
+		choose: (id) => {
+			selecting = true;
+			choose(id, !isChosen(id));
+		}
+	});
+
+	function keydown(event: KeyboardEvent) {
+		void filterKey(event);
+		void listKey(event);
 	}
 
 	function selection(): BulkSelection {
@@ -832,7 +850,7 @@
 	}
 </script>
 
-<svelte:window onscroll={scrolled} onkeydown={filterKey} />
+<svelte:window onscroll={scrolled} onkeydown={keydown} />
 
 <svelte:head><title>{m.nav_documents()} · {m.app_name()}</title></svelte:head>
 
@@ -1291,7 +1309,7 @@ is its own. -->
 					{/snippet}
 				</EmptyNote>
 			{:else}
-				<div class="flex flex-col gap-6" aria-busy={list.loading}>
+				<div bind:this={listElement} class="flex flex-col gap-6" aria-busy={list.loading}>
 					{#each groups as group (group.key)}
 						<section class="flex flex-col gap-3" aria-label={group.label ?? undefined}>
 							{#if group.label !== null}
@@ -1307,7 +1325,7 @@ is its own. -->
 									class="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(13rem,1fr))]"
 								>
 									{#each group.items as item (item.document.id)}
-										<li class="min-w-0">
+										<li class="min-w-0 scroll-my-24" data-list-item={item.document.id}>
 											<DocumentCard
 												document={item.document}
 												{lookup}
@@ -1325,7 +1343,7 @@ is its own. -->
 							{:else}
 								<ul class="flex flex-col gap-2">
 									{#each group.items as item (item.document.id)}
-										<li>
+										<li class="scroll-my-24" data-list-item={item.document.id}>
 											<DocumentRow
 												document={item.document}
 												{lookup}

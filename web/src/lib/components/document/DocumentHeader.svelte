@@ -23,6 +23,7 @@
 	import { moveTargets, retryProcessing } from '#lib/components/document/actions.ts';
 	import LaneBadge from '#lib/components/LaneBadge.svelte';
 	import ReprocessFields from '#lib/components/ReprocessFields.svelte';
+	import ShortcutKeys from '#lib/components/ShortcutKeys.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import ProcessingProgress from '#lib/components/ProcessingProgress.svelte';
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
@@ -31,6 +32,9 @@
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import { documentApi, tabHref, type Neighbours } from '#lib/document-view.ts';
 	import { reportError } from '#lib/errors.ts';
+	import { isShortcut } from '#lib/key-shortcut.ts';
+	import { hinted, keyshortcuts } from '#lib/shortcut-hints.svelte.ts';
+	import { SHORTCUTS, type Shortcut } from '#lib/shortcuts.ts';
 	import { readersLaterText, visibleText, type Viewer } from '#lib/filing.ts';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import { spaceLabel, userLabel, userName, type Lookup } from '#lib/masterdata.svelte.ts';
@@ -109,6 +113,7 @@
 	let fromNode = $state<ReprocessNode>('ocr');
 	let busy = $state(false);
 	let editing = $state(false);
+	let downloading = $state(false);
 	let upload = $state<ReturnType<typeof VersionUpload> | null>(null);
 
 	const base = $derived(documentApi(document.id));
@@ -189,6 +194,23 @@
 		if (!manageable || targets.length === 0) return;
 		target = targets[0].value;
 		moveOpen = true;
+	}
+
+	// What the menus offer, and their keys (`lib/shortcuts.ts`): R, P and # as in "…", D opens the
+	// download's menu.
+	const canReprocess = $derived(manageable && status !== 'processing' && nodes.length > 0);
+	const canEditPages = $derived(fileOfPages && Boolean(document.page_count));
+
+	function keydown(event: KeyboardEvent) {
+		const key = (shortcut: Shortcut) => isShortcut(event, shortcut.keys[0][0]);
+		let act: (() => void) | null = null;
+		if (key(SHORTCUTS.documentDownload)) act = () => (downloading = true);
+		else if (key(SHORTCUTS.documentReprocess) && canReprocess && !busy) act = startReprocess;
+		else if (key(SHORTCUTS.documentPages) && canEditPages && !busy) act = () => (editing = true);
+		else if (key(SHORTCUTS.documentDelete) && manageable) act = () => (confirmDelete = true);
+		if (!act) return;
+		event.preventDefault();
+		act();
 	}
 
 	/** Open the reprocessing dialog (also from the log). */
@@ -283,6 +305,8 @@
 	}
 </script>
 
+<svelte:window onkeydown={keydown} />
+
 <div class="flex flex-col gap-3.5">
 	<div class="flex min-h-9 items-center gap-3">
 		<DocumentBackLink inbox={Boolean(inbox)} />
@@ -339,7 +363,7 @@
 				{/snippet}
 				{@render named(m.doc_show_stream(), stream)}
 			{/if}
-			<DropdownMenu.Root>
+			<DropdownMenu.Root bind:open={downloading}>
 				<DropdownMenu.Trigger>
 					{#snippet child({ props: menu })}
 						{#snippet trigger(props: Record<string, unknown>)}
@@ -352,7 +376,7 @@
 								<ChevronDown aria-hidden="true" />
 							</button>
 						{/snippet}
-						{@render named(m.doc_download(), trigger)}
+						{@render named(m.doc_download(), trigger, SHORTCUTS.documentDownload)}
 					{/snippet}
 				</DropdownMenu.Trigger>
 				<DropdownMenu.Content align="end">
@@ -396,16 +420,26 @@
 								{m.retry_node()}
 							</DropdownMenu.Item>
 						{/if}
-						{#if status !== 'processing' && nodes.length > 0}
-							<DropdownMenu.Item disabled={busy} onSelect={startReprocess}>
+						{#if canReprocess}
+							<DropdownMenu.Item
+								disabled={busy}
+								onSelect={startReprocess}
+								aria-keyshortcuts={keyshortcuts(SHORTCUTS.documentReprocess)}
+							>
 								<RefreshCw aria-hidden="true" />
 								{m.reprocess_title()}
+								<ShortcutKeys shortcut={SHORTCUTS.documentReprocess} class="ml-auto" />
 							</DropdownMenu.Item>
 						{/if}
-						{#if fileOfPages && document.page_count}
-							<DropdownMenu.Item disabled={busy} onSelect={() => (editing = true)}>
+						{#if canEditPages}
+							<DropdownMenu.Item
+								disabled={busy}
+								onSelect={() => (editing = true)}
+								aria-keyshortcuts={keyshortcuts(SHORTCUTS.documentPages)}
+							>
 								<FilePenLine aria-hidden="true" />
 								{m.page_edit_menu()}
+								<ShortcutKeys shortcut={SHORTCUTS.documentPages} class="ml-auto" />
 							</DropdownMenu.Item>
 						{/if}
 						{#if fileOfPages}
@@ -428,9 +462,14 @@
 						{#if actions}
 							<DropdownMenu.Separator />
 						{/if}
-						<DropdownMenu.Item variant="destructive" onSelect={() => (confirmDelete = true)}>
+						<DropdownMenu.Item
+							variant="destructive"
+							onSelect={() => (confirmDelete = true)}
+							aria-keyshortcuts={keyshortcuts(SHORTCUTS.documentDelete)}
+						>
 							<Trash2 aria-hidden="true" />
 							{m.delete_title()}
+							<ShortcutKeys shortcut={SHORTCUTS.documentDelete} class="ml-auto" />
 						</DropdownMenu.Item>
 					</DropdownMenu.Content>
 				</DropdownMenu.Root>
@@ -444,13 +483,23 @@
 	<VersionUpload bind:this={upload} documentId={document.id} title={document.title} {onchanged} />
 {/if}
 
-<!-- An action whose name the phone hides: its name as a tooltip there. -->
-{#snippet named(label: string, trigger: Snippet<[Record<string, unknown>]>)}
-	<Tooltip.Root disabled={!phone.current}>
+<!-- An action whose name the phone hides: its name as a tooltip there; with a shortcut, its
+     name and key wherever the key acts (`ShortcutKeys`). -->
+{#snippet named(
+	label: string,
+	trigger: Snippet<[Record<string, unknown>]>,
+	shortcut: Shortcut | undefined = undefined
+)}
+	<Tooltip.Root disabled={!phone.current && !hinted(shortcut)}>
 		<Tooltip.Trigger>
-			{#snippet child({ props })}{@render trigger(props)}{/snippet}
+			{#snippet child({ props })}
+				{@render trigger({ ...props, 'aria-keyshortcuts': keyshortcuts(shortcut) })}
+			{/snippet}
 		</Tooltip.Trigger>
-		<Tooltip.Content>{label}</Tooltip.Content>
+		<Tooltip.Content>
+			{label}
+			<ShortcutKeys {shortcut} plain class="ml-1.5" />
+		</Tooltip.Content>
 	</Tooltip.Root>
 {/snippet}
 

@@ -4,7 +4,7 @@
 	import Upload from '@lucide/svelte/icons/upload';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
-	import { beforeNavigate } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { api } from '#lib/api/client.ts';
@@ -17,6 +17,7 @@
 	import GroupTitle from '#lib/components/documents/GroupTitle.svelte';
 	import { GROUP_TITLES, documentsOnce, groupTone, sections } from '#lib/inbox-groups.ts';
 	import TabBar from '#lib/components/TabBar.svelte';
+	import ShortcutTip from '#lib/components/ShortcutTip.svelte';
 	import UploadDialog from '#lib/components/UploadDialog.svelte';
 	import UploadSummary from '#lib/components/UploadSummary.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -27,6 +28,10 @@
 	import { inbox, type InboxSummary } from '#lib/inbox.svelte.ts';
 	import { inboxTabHref, inboxTabOf, type InboxItem, type InboxTab } from '#lib/inbox-view.ts';
 	import { readDrop } from '#lib/intake.ts';
+	import { inboxDocument } from '#lib/document-view.ts';
+	import { isShortcut } from '#lib/key-shortcut.ts';
+	import { listKeys } from '#lib/list-keys.ts';
+	import { SHORTCUTS } from '#lib/shortcuts.ts';
 	import { PageLookup } from '#lib/lookup.svelte.ts';
 	import { ListPlace, type Place } from '#lib/list-place.svelte.ts';
 	import { PagedList } from '#lib/paging.svelte.ts';
@@ -36,6 +41,7 @@
 	import { phone } from '#lib/phone.svelte.ts';
 	import { scope } from '#lib/scope.svelte.ts';
 	import { uploads } from '#lib/upload.svelte.ts';
+	import { uploadDialog } from '#lib/upload-dialog.svelte.ts';
 	import { onChange } from '#lib/watch.svelte.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import Loading from '#lib/components/Loading.svelte';
@@ -52,10 +58,9 @@
 	// The document whose row runs an action.
 	let busy = $state<string | null>(null);
 	let askAll = $state(false);
-	let uploadOpen = $state(false);
 	let dragging = $state(false);
 	// Dropping on the page: not on a phone, and not while the dialog takes drops itself.
-	const droppable = $derived(!phone.current && !uploadOpen);
+	const droppable = $derived(!phone.current && !uploadDialog.open);
 
 	$effect(() => {
 		if (!droppable) dragging = false;
@@ -140,6 +145,8 @@
 		return () => {
 			refresh.cancel();
 			stop();
+			// The dialog belongs to the inbox: away from it, it is closed.
+			uploadDialog.open = false;
 		};
 	});
 
@@ -188,6 +195,28 @@
 			{ tab: 'processing', label: m.inbox_processing, count: (summary) => summary.processing },
 			{ tab: 'done', label: m.inbox_done, count: (summary) => summary.done }
 		];
+	// J, K, Shift+Enter and M through the list (`lib/list-keys.ts`): M for a new one, as its
+	// button; 1 to 6 to the tabs.
+	let listElement = $state<HTMLElement | null>(null);
+	const listKey = listKeys({
+		list: () => listElement,
+		open: (id) => void goto(inboxDocument(id)),
+		seen: (id) => {
+			const item = list.items.find((entry) => entry.document.id === id);
+			if (item?.tab === 'new' && busy === null) void mark(id, true);
+		}
+	});
+
+	function keydown(event: KeyboardEvent) {
+		const at = SHORTCUTS.inboxTabs.keys.findIndex(([key]) => isShortcut(event, key));
+		if (at >= 0) {
+			event.preventDefault();
+			void goto(inboxTabHref(TABS[at].tab));
+			return;
+		}
+		void listKey(event);
+	}
+
 	const EMPTY: Record<InboxTab | 'all', () => string> = {
 		all: m.inbox_empty,
 		new: m.inbox_empty_new,
@@ -205,15 +234,19 @@
 
 <svelte:head><title>{m.nav_inbox()} · {m.app_name()}</title></svelte:head>
 
-<svelte:window ondragenter={dragOver} ondragover={dragOver} ondrop={drop} />
+<svelte:window ondragenter={dragOver} ondragover={dragOver} ondrop={drop} onkeydown={keydown} />
 
 <div class="flex flex-col gap-6">
 	<PageHeader title={m.nav_inbox()} subtitle={m.upload_page_hint()} subtitleClass="max-sm:hidden">
 		{#snippet actions()}
-			<Button onclick={() => (uploadOpen = true)}>
-				<Upload aria-hidden="true" />
-				{m.upload_title()}
-			</Button>
+			<ShortcutTip shortcut={SHORTCUTS.upload} label={m.upload_title()}>
+				{#snippet children(props)}
+					<Button {...props} onclick={() => (uploadDialog.open = true)}>
+						<Upload aria-hidden="true" />
+						{m.upload_title()}
+					</Button>
+				{/snippet}
+			</ShortcutTip>
 		{/snippet}
 	</PageHeader>
 
@@ -245,7 +278,7 @@
 		<!-- The owl only when nothing at all waits (web/DESIGN.md, "Logo and owl"). -->
 		<EmptyNote mascot={!tab}>{EMPTY[tab ?? 'all']()}</EmptyNote>
 	{:else}
-		<div class="flex flex-col gap-6" aria-busy={list.loading}>
+		<div bind:this={listElement} class="flex flex-col gap-6" aria-busy={list.loading}>
 			{#each grouped as section (section.group ?? 'all')}
 				{@const group = titled ? section.group : null}
 				<section class="flex flex-col gap-3" aria-label={group ? GROUP_TITLES[group]() : undefined}>
@@ -259,7 +292,7 @@
 					{/if}
 					<ul class="flex flex-col gap-2">
 						{#each section.items as item (`${item.document.id}:${item.group}`)}
-							<li>
+							<li class="scroll-my-24" data-list-item={item.document.id}>
 								<InboxRow
 									{item}
 									lookup={lookup.value}
@@ -303,7 +336,7 @@
 	onconfirm={markAll}
 />
 
-<UploadDialog bind:open={uploadOpen} />
+<UploadDialog bind:open={uploadDialog.open} />
 
 {#if dragging}
 	<div

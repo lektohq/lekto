@@ -66,6 +66,8 @@
 	import { inbox as inboxSummary } from '#lib/inbox.svelte.ts';
 	import { PageLookup } from '#lib/lookup.svelte.ts';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
+	import { isShortcut } from '#lib/key-shortcut.ts';
+	import { SHORTCUTS } from '#lib/shortcuts.ts';
 	import { canEdit } from '#lib/permissions.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { scope } from '#lib/scope.svelte.ts';
@@ -521,6 +523,28 @@
 		{ tab: 'properties', label: m.tab_properties },
 		{ tab: 'processing', label: m.tab_processing }
 	];
+	// 1 to 3 to the tabs; E into the form, in the document tab (`lib/shortcuts.ts`).
+	async function keydown(event: KeyboardEvent) {
+		if (!document) return;
+		const at = SHORTCUTS.documentTabs.keys.findIndex(([key]) => isShortcut(event, key));
+		if (at >= 0) {
+			event.preventDefault();
+			void goto(tabHref(page.url, tabs[at].tab));
+			return;
+		}
+		if (!editable || !isShortcut(event, SHORTCUTS.documentEdit.keys[0][0])) return;
+		event.preventDefault();
+		// `viewHref` leads into the document tab too.
+		if (phone.current && tab === 'document') showOnPhone('form');
+		else await show({ ...view, right: 'form' });
+		await tick();
+		panes
+			?.querySelector<HTMLElement>(
+				'form :is(input, textarea, button[role="combobox"]):not([disabled])'
+			)
+			?.focus();
+	}
+
 	const attention = $derived(
 		document?.processing.nodes.some(
 			(state) => state.outcome === 'uncertain' || state.outcome === 'failed'
@@ -537,6 +561,8 @@
 </script>
 
 <svelte:head><title>{document?.title ?? m.nav_documents()} · {m.app_name()}</title></svelte:head>
+
+<svelte:window onkeydown={keydown} />
 
 <!-- From the desktop width on the view fills the window; only its cards scroll. -->
 <div class="flex flex-col gap-4 lg:h-full lg:min-h-0" data-wide>
