@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { choose, optionsOf } from '#lib/testing/select.ts';
-import BulkFieldDialog from './BulkFieldDialog.svelte';
+import BulkFieldDialog, { countTypes, hitTypes, type TypeCount } from './BulkFieldDialog.svelte';
 
 const field = (
 	id: string,
@@ -19,7 +19,7 @@ const FIELDS = [
 	field('salary', 'Brutto', 'amount', ['payslip'])
 ];
 
-function renderDialog(types: (string | null)[] | null) {
+function renderDialog(types: TypeCount[] | null) {
 	const start = vi.fn(async () => {});
 	render(BulkFieldDialog, { open: true, fields: FIELDS, types, documents: '3 Dokumente', start });
 	return { start, picker: () => screen.getByLabelText(m.bulk_field()) };
@@ -28,7 +28,7 @@ function renderDialog(types: (string | null)[] | null) {
 describe('setting a field on many documents', () => {
 	it('offers the fields that fit, those for all first, and sets for those it fits', async () => {
 		const user = userEvent.setup();
-		const { start, picker } = renderDialog(['invoice', 'invoice', null]);
+		const { start, picker } = renderDialog(countTypes(['invoice', 'invoice', null]));
 
 		const offered = await optionsOf(picker());
 		expect(offered.map((option) => option.value)).toStrictEqual(['paid', 'total']);
@@ -62,5 +62,43 @@ describe('setting a field on many documents', () => {
 		await waitFor(() =>
 			expect(start).toHaveBeenCalledWith({ kind: 'set_field', field_id: 'paid', value: null })
 		);
+	});
+
+	it('counts every hit by the facets of its filter', async () => {
+		const user = userEvent.setup();
+		const facets = [
+			{ id: 'invoice', count: 40 },
+			{ id: 'payslip', count: 12 },
+			{ id: null, count: 3 }
+		];
+		const { picker } = renderDialog(hitTypes(facets, []));
+
+		const offered = await optionsOf(picker());
+		expect(offered.map((option) => option.value)).toStrictEqual(['paid', 'total', 'salary']);
+		await choose(user, picker(), 'salary');
+		expect(
+			screen.getByText(m.bulk_field_skips({ count: '43', total: '55' }), { exact: false })
+		).toBeTruthy();
+		await user.type(screen.getByLabelText(m.bulk_field_value()), '3000');
+		expect(screen.getByRole('button', { name: m.bulk_field_set_some({ fit: '12' }) })).toBeTruthy();
+	});
+});
+
+describe('the types of the chosen documents', () => {
+	it('counts those of chosen documents', () => {
+		expect(countTypes(['a', null, 'a'])).toStrictEqual([
+			{ type: 'a', count: 2 },
+			{ type: null, count: 1 }
+		]);
+	});
+
+	it('takes the hits of the chosen types only, as the facets count without that choice', () => {
+		const facets = [
+			{ id: 'a', count: 5 },
+			{ id: 'b', count: 2 },
+			{ id: null, count: 1 }
+		];
+		expect(hitTypes(facets, [])).toHaveLength(3);
+		expect(hitTypes(facets, ['b'])).toStrictEqual([{ type: 'b', count: 2 }]);
 	});
 });

@@ -1,3 +1,33 @@
+<script lang="ts" module>
+	/** How many of the chosen documents have a document type (null: none). */
+	export interface TypeCount {
+		type: string | null;
+		count: number;
+	}
+
+	/** The types of chosen documents, counted. */
+	export function countTypes(types: readonly (string | null)[]): TypeCount[] {
+		const counts: TypeCount[] = [];
+		for (const type of types) {
+			const known = counts.find((entry) => entry.type === type);
+			if (known) known.count += 1;
+			else counts.push({ type, count: 1 });
+		}
+		return counts;
+	}
+
+	/** The types of every hit, from the facets of the hits' filter: they count each type
+	 * without the filter's own choice of types, so a type outside a choice has no hits. */
+	export function hitTypes(
+		facets: readonly { id: string | null; count: number }[],
+		chosen: readonly string[]
+	): TypeCount[] {
+		return facets
+			.filter((facet) => chosen.length === 0 || (facet.id !== null && chosen.includes(facet.id)))
+			.map((facet) => ({ type: facet.id, count: facet.count }));
+	}
+</script>
+
 <script lang="ts">
 	import FieldTypeTile from '#lib/components/FieldTypeTile.svelte';
 	import FieldValueInput from '#lib/components/FieldValueInput.svelte';
@@ -13,7 +43,8 @@
 
 	// "Feld setzen" of the selection mode (web/DESIGN.md, "Choosing many"): a field, then its
 	// value in the input of the document's form (`FieldValueInput`); left empty, it removes the
-	// value. Where the page knows the types of the chosen documents (`types`; null: every hit),
+	// value. Where the page knows the types of the chosen documents (`types`, of every hit from the
+	// facets; null: words search),
 	// each field says for how many it fits, those for all first, and a warning names how many
 	// are skipped; the button says for how many it sets.
 	let {
@@ -25,8 +56,8 @@
 	}: {
 		open?: boolean;
 		fields: readonly FieldDefinition[];
-		/** The document types of the chosen documents (null: no type); null: not known. */
-		types: readonly (string | null)[] | null;
+		/** The document types of the chosen documents, counted; null: not known. */
+		types: readonly TypeCount[] | null;
 		/** The chosen documents in words: "3 Dokumente". */
 		documents: string;
 		start: (action: BulkAction) => Promise<void>;
@@ -36,12 +67,15 @@
 	let value = $state<InputValue>('');
 
 	const field = $derived(fields.find((entry) => entry.id === fieldId) ?? null);
+	const total = $derived(types?.reduce((sum, entry) => sum + entry.count, 0) ?? 0);
 	/** For how many of the chosen documents `definition` fits; null: not known. */
 	function fitting(definition: FieldDefinition): number | null {
 		if (types === null) return null;
 		const only = definition.document_type_ids;
-		if (only === null || only === undefined) return types.length;
-		return types.filter((type) => type !== null && only.includes(type)).length;
+		if (only === null || only === undefined) return total;
+		return types
+			.filter((entry) => entry.type !== null && only.includes(entry.type))
+			.reduce((sum, entry) => sum + entry.count, 0);
 	}
 	const options = $derived(
 		fields
@@ -54,17 +88,17 @@
 				value: definition.id,
 				label: definition.name,
 				hint:
-					fit === null || types === null || fit === types.length
+					fit === null || fit === total
 						? fieldTypeLabel(definition.data_type)
 						: m.bulk_field_fits({
 								type: fieldTypeLabel(definition.data_type),
 								fit: formatNumber(fit),
-								total: formatNumber(types.length)
+								total: formatNumber(total)
 							})
 			}))
 	);
 	const fit = $derived(field ? fitting(field) : null);
-	const skipped = $derived(types !== null && fit !== null ? types.length - fit : 0);
+	const skipped = $derived(fit !== null ? total - fit : 0);
 	const apiValue = $derived(field ? toApi(field.data_type, value) : null);
 	const submitLabel = $derived(
 		apiValue === null
@@ -117,10 +151,10 @@
 			<Alert.Root variant="warning">
 				<Alert.Description>
 					{skipped === 1
-						? m.bulk_field_skips_one({ total: formatNumber(types?.length ?? 0) })
+						? m.bulk_field_skips_one({ total: formatNumber(total) })
 						: m.bulk_field_skips({
 								count: formatNumber(skipped),
-								total: formatNumber(types?.length ?? 0)
+								total: formatNumber(total)
 							})}
 				</Alert.Description>
 			</Alert.Root>

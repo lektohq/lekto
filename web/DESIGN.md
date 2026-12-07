@@ -629,7 +629,8 @@ Space, Bestätigen, Neu verarbeiten, and after a separator Löschen in `destruct
 setzen" (`BulkFieldDialog`) takes a field (`SearchSelect`, its data type as the chosen one's
 `FieldTypeTile`) and its value in the input the document's form has for its data type; left
 empty, the button says "Wert entfernen". Where the page knows the types of the chosen
-documents, each field's second line says "Betrag · passt zu 2 von 3", those for all first, a
+documents (those it has shown; of all hits, the type facet of their filter, but not while words
+search), each field's second line says "Betrag · passt zu 2 von 3", those for all first, a
 `warning` alert names how many are skipped and the button "Für 2 setzen". On the
 phone the bar sits at the bottom: X, the count and "Auswählen" above, the hint as a line of its
 own, the four actions sharing the width below. With all hits chosen the choice is the search
