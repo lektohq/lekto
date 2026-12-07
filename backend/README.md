@@ -37,9 +37,11 @@ Rules for the code:
   `tests/contracts` that every real adapter passes. Two adapters need no service and serve the
   memory container as well: the pattern matcher (`regex`, a search with a time limit) and the
   template renderer (`liquid`).
-- Configuration is environment variables with the prefix `LEKTO_` only, no configuration file;
-  a secret also as `LEKTO_<NAME>_FILE`, both set is an error (`composition/settings.py`). Every
-  variable has a row in `docs/reference/configuration.md`; a test checks names, roles, values and secrets.
+- Configuration is environment variables with the prefix `LEKTO_`, below them a configuration
+  file (`composition/config_file.py`: YAML, TOML or JSON, every value read as text); a secret
+  also as `LEKTO_<NAME>_FILE` or `<name>_file`, both set is an error (`composition/settings.py`).
+  Every variable has a row in `docs/reference/configuration.md`; a test checks names, roles,
+  values and secrets.
 - Async throughout: FastAPI, SQLAlchemy async, async HTTP clients.
 - A state change, its domain events and follow-up jobs go through one `UnitOfWork` and one commit.
 - A schema change edits `adapters/outbound/sql/tables.py` and adds an Alembic revision (see
@@ -1606,12 +1608,14 @@ document; `LEKTO_MCP_ENABLED=false` removes it.
 
 ## Configuration
 
-Environment variables with the prefix `LEKTO_` only; there is no configuration file. Every
-variable with its role, default, values and meaning, how secrets come from files and the least a
-production setup sets: [docs/reference/configuration.md](../docs/reference/configuration.md) (a test checks it
-against `settings.py`). `lekto` (`lekto check`) validates the configuration and prints it
-without secrets; `lekto --env-file FILE` takes the variables from a file, for the development
-instance in the devcontainer (`.devcontainer/dev.local.env`).
+Environment variables with the prefix `LEKTO_`, and below them the configuration file that
+`LEKTO_CONFIG_FILE` or `lekto --config FILE` names. Every variable with its role, default,
+values and meaning, the file, how secrets come from files and the least a production setup
+sets: [docs/reference/configuration.md](../docs/reference/configuration.md) (a test checks it
+against `settings.py`). `lekto` (`lekto check`) validates the configuration and logs it
+without secrets, with the file and which settings came from it and which from the environment
+(`Settings.sources`); `lekto --env-file FILE` takes the variables from a file, for the
+development instance in the devcontainer (`.devcontainer/dev.local.env`).
 
 ## Tests
 

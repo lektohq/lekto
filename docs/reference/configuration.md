@@ -1,10 +1,11 @@
 # Configuration
 
-Lekto is configured with environment variables only; there is no configuration file. Every
-variable starts with `LEKTO_`. This page lists them all, with their defaults, the values they
-take and what they do.
+Lekto is configured with environment variables and, below them, an optional configuration
+file. Every variable starts with `LEKTO_`; in the file a setting goes by the same name without
+it. This page lists them all, with their defaults, the values they take and what they do.
 
-- [How the variables are read](#how-the-variables-are-read)
+- [How the variables are read](#how-the-variables-are-read) ·
+  [The configuration file](#the-configuration-file)
 - [The least a production setup sets](#the-least-a-production-setup-sets)
 - Lekto: [Services and logs](#services-and-logs) · [Database](#database) ·
   [Object store](#object-store) · [API and web UI](#api-and-web-ui) ·
@@ -53,7 +54,56 @@ The column Values names what a variable takes:
 | URL | `http://` or `https://`, e.g. `http://ollama:11434/v1` |
 | path | a path in the file system of the container |
 | text | any text |
-| *secret* | also as `LEKTO_<NAME>_FILE`; never shown in logs or by `lekto check` |
+| *secret* | also as `LEKTO_<NAME>_FILE` (in the file `<name>_file`); never shown in logs or by `lekto check` |
+
+## The configuration file
+
+`LEKTO_CONFIG_FILE=/etc/lekto/lekto.yaml` or `lekto --config FILE` names a file in YAML
+(`.yaml`, `.yml`), TOML (`.toml`) or JSON (`.json`). It sets what the environment does not: a
+variable that is set wins over the file, the file over the default.
+
+A key is a variable's name without `LEKTO_`, in any case. Sections are joined with `_`, so both
+of these set `LEKTO_DB_PORT`, `LEKTO_OCR_LANGUAGES` and
+`LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED`:
+
+```yaml
+db:
+  port: 5433
+ocr:
+  languages: [deu, eng]
+master_data:
+  contact:
+    logo_fetch_enabled: true
+```
+
+```toml
+db_port = 5433
+ocr_languages = ["deu", "eng"]
+
+[master_data.contact]
+logo_fetch_enabled = true
+```
+
+- A value is read as the variable's text would be, by the rules above. YAML resolves no types:
+  `no` is the text `no` (a switch that is off), `3.10` stays `3.10`. A number or switch of TOML
+  or JSON counts as written. An empty value or `null` counts as not set.
+- The settings of several values take a list as well: `ocr_languages` and `search_locales`
+  (joined with `+`), `pdf_separator_codes` and `api_forwarded_allow_ips` (with `,`),
+  `oidc_scopes` (with a space).
+- A secret stands in the file, or `<name>_file: /run/secrets/…` names a file of its own, read as
+  `LEKTO_<NAME>_FILE` is; both is an error. A file that holds a secret and that every user of
+  the machine can read is warned about: let only Lekto's user read it (`chmod 600`), or name
+  files of the secrets.
+- A key that is no setting stops the start and names the likeliest one meant; a renamed one
+  names its new name ([Renamed variables](#renamed-variables)). A setting a later version
+  removes is only warned about.
+- A relative path is taken from the working directory, as in a variable.
+- `lekto check` logs the file and which settings came from it and which from the environment.
+
+In the image, mount the file read-only and name it in `LEKTO_CONFIG_FILE`; it must be readable
+by `PUID`:`PGID`. [docker/lekto.example.yaml](https://github.com/lektohq/lekto/blob/main/docker/lekto.example.yaml)
+is a start, and [docker/compose.yml](https://github.com/lektohq/lekto/blob/main/docker/compose.yml)
+has the lines to uncomment.
 
 ## The least a production setup sets
 

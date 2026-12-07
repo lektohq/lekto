@@ -51,9 +51,10 @@ with secure cookies.
 
 ## Configuration
 
-Lekto reads environment variables with the prefix `LEKTO_`; there is no configuration file. The
-Compose files pass on what they name from `.env`. Every variable, with its default, values and
-meaning: [Configuration](../reference/configuration.md).
+Lekto reads environment variables with the prefix `LEKTO_`, and below them an optional
+[configuration file](../reference/configuration.md#the-configuration-file) in YAML, TOML or JSON.
+The Compose files pass on what they name from `.env`. Every variable, with its default, values
+and meaning: [Configuration](../reference/configuration.md).
 
 An invalid or contradictory value stops the start with a message that names every variable
 concerned: see it with `docker compose up` without `-d`, or with `docker compose logs lekto`. A
