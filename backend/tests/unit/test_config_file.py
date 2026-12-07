@@ -16,7 +16,10 @@ from lekto.composition.settings import (
     Settings,
     find_unknown_variables,
     load_settings,
+    read_settings_file,
 )
+
+EXAMPLE = Path(__file__).parents[3] / "docker" / "lekto.example.yaml"
 
 # The same settings in each format.
 SAME = {
@@ -308,3 +311,16 @@ def test_secrets_everyone_can_read_are_warned_about(
 def test_the_variable_of_the_file_is_no_unknown_variable(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(CONFIG_FILE_VARIABLE, "/etc/lekto.yaml")
     assert find_unknown_variables() == []
+
+
+def test_the_example_of_the_compose_files_is_valid(monkeypatch: pytest.MonkeyPatch) -> None:
+    """docker/lekto.example.yaml: every key is a setting, every value valid, no secret in it."""
+    file = read_settings_file(EXAMPLE)
+    assert file.values
+    assert file.warnings == ()
+    settings = with_file(monkeypatch, EXAMPLE)
+    assert {name for name, source in settings.sources.items() if source == "file"} == set(
+        file.values
+    )
+    secrets = {name for name, field in Settings.model_fields.items() if "SecretStr" in str(field)}
+    assert not set(file.values) & secrets
