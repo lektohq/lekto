@@ -568,6 +568,33 @@ def test_a_file_that_is_no_setting_exits_one(
     assert "needs quotes" in capsys.readouterr().err
 
 
+def test_the_settings_can_come_from_a_configuration_file(
+    environment: None, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    path = tmp_path / "lekto.yaml"
+    path.write_text(f"db:\n  sqlite_path: {tmp_path / 'lekto.db'}\nllm_api_key: inline\n")
+    path.chmod(0o644)
+
+    assert main(["check", "--config", str(path)]) == 0
+
+    events = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    warning, valid = events[-2], events[-1]
+    assert warning["event"].startswith(f"{path} holds secrets (llm_api_key)")
+    assert valid["config_file"] == str(path)
+    assert valid["sources"]["file"] == ["db_sqlite_path", "llm_api_key"]
+    assert "secret_key" in valid["sources"]["environment"]
+    assert valid["llm_api_key"] == "**********"
+
+
+def test_an_invalid_configuration_file_exits_one(
+    environment: None, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    path = tmp_path / "lekto.yaml"
+    path.write_text("db_prot: 5\n")
+    assert main(["--config", str(path)]) == 1
+    assert "db_prot is no setting; did you mean db_port?" in capsys.readouterr().err
+
+
 def test_as_root_it_warns_and_stops_unless_root_is_meant(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -1,14 +1,19 @@
-"""Configuration: environment variables prefixed `LEKTO_`, no configuration file
+"""Configuration: environment variables prefixed `LEKTO_`, and a configuration file below them
 (`.knowledge/architecture/lekto-reasons-composition.md`).
 
-Secrets can also be passed as `LEKTO_<NAME>_FILE` (Docker secrets): the file content is the value.
-Setting both `LEKTO_<NAME>` and `LEKTO_<NAME>_FILE` is an error.
+A setting comes from the environment, else from the configuration file that `LEKTO_CONFIG_FILE`
+names (`config_file`), else its default. Secrets can also be passed as `LEKTO_<NAME>_FILE`
+(Docker secrets), in the file as `<name>_file`: the content of the file named is the value.
+Setting both is an error.
 """
 
+import difflib
 import functools
 import os
 import re
+import stat
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 from types import UnionType
@@ -20,6 +25,7 @@ from pydantic import (
     BeforeValidator,
     ByteSize,
     Field,
+    PrivateAttr,
     SecretStr,
     ValidationError,
     model_validator,
@@ -33,12 +39,29 @@ from pydantic_settings import (
 from lekto.adapters.outbound.crypto import decode_key
 from lekto.adapters.outbound.liquid import language_name
 from lekto.adapters.outbound.webpush.sender import private_key_of as vapid_key_of
+from lekto.composition.config_file import read_config_file
 from lekto.composition.errors import ConfigurationError
 from lekto.core.services.documents import TEXT_MAX
 from lekto.core.services.rules.retroactive import MAX_APPLY_DOCUMENTS
 
 ENV_PREFIX = "LEKTO_"
 FILE_SUFFIX = "_FILE"
+# The variable that names the configuration file (`lekto --config FILE` sets it); no setting.
+CONFIG_FILE_VARIABLE = ENV_PREFIX + "CONFIG_FILE"
+
+# Where a setting's value comes from: the environment wins over the file, the file over the
+# default.
+type Source = Literal["environment", "file", "default"]
+
+# The settings that hold several values in one text, and what joins them; the configuration
+# file may give them as a list.
+LIST_SEPARATORS = {
+    "api_forwarded_allow_ips": ",",
+    "oidc_scopes": " ",
+    "ocr_languages": "+",
+    "pdf_separator_codes": ",",
+    "search_locales": "+",
+}
 
 # The secret key of the devcontainer (`.devcontainer/compose.yml`); refused with secure cookies.
 DEVELOPMENT_SECRET_KEY = "ZGV2LWtleS1kZXYta2V5LWRldi1rZXktZGV2LWtleS0="
@@ -115,6 +138,11 @@ class Settings(BaseSettings):
 
     # Which services run in this container (read by the s6 init scripts).
     role: Literal["all", "api", "worker"] = "all"
+
+    # Where the values came from (`load_settings`).
+    _config_file: Path | None = PrivateAttr(default=None)
+    _sources: dict[str, Source] = PrivateAttr(default_factory=dict)
+    _config_warnings: tuple[str, ...] = PrivateAttr(default=())
 
     log_format: Literal["console", "json"] = "json"
     log_level: LogLevel = "INFO"
@@ -516,7 +544,28 @@ class Settings(BaseSettings):
         dotenv_settings: PydanticBaseSettingsSource,
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
-        return (init_settings, env_settings, _SecretFileSource(settings_cls))
+        return (
+            init_settings,
+            env_settings,
+            _SecretFileSource(settings_cls),
+            _ConfigFileSource(settings_cls),
+        )
+
+    @property
+    def config_file(self) -> Path | None:
+        """The configuration file read (`LEKTO_CONFIG_FILE`); None without one."""
+        return self._config_file
+
+    @property
+    def sources(self) -> Mapping[str, Source]:
+        """Where each setting's value came from, by name; empty unless `load_settings` made
+        the settings."""
+        return self._sources
+
+    @property
+    def config_warnings(self) -> tuple[str, ...]:
+        """What is wrong with the configuration file without stopping Lekto."""
+        return self._config_warnings
 
     def describe(self) -> dict[str, Any]:
         """The effective configuration for logging; secrets are masked."""
@@ -547,6 +596,117 @@ class _SecretFileSource(PydanticBaseSettingsSource):
                 )
             values[name] = _read_secret(file_variable, path)
         return values
+
+
+class _ConfigFileSource(PydanticBaseSettingsSource):
+    """Reads the configuration file named by `LEKTO_CONFIG_FILE`, below the environment."""
+
+    def get_field_value(self, field: Any, field_name: str) -> tuple[Any, str, bool]:
+        raise NotImplementedError  # unused: __call__ handles all fields at once
+
+    def __call__(self) -> dict[str, Any]:
+        path = config_file_path()
+        return {} if path is None else dict(read_settings_file(path).values)
+
+
+def config_file_path(environ: Mapping[str, str] | None = None) -> Path | None:
+    """The configuration file `LEKTO_CONFIG_FILE` names; None without one."""
+    environ = os.environ if environ is None else environ
+    value = {key.upper(): value for key, value in environ.items()}.get(CONFIG_FILE_VARIABLE, "")
+    return Path(value.strip()) if value.strip() else None
+
+
+@dataclass(frozen=True)
+class SettingsFile:
+    """The settings of a configuration file, checked against the names of the settings."""
+
+    path: Path
+    values: Mapping[str, str]
+    """By name: the text of each setting given (a list joined), a secret's `_file` read."""
+    warnings: tuple[str, ...]
+
+
+def read_settings_file(path: Path) -> SettingsFile:
+    """The settings `path` gives. ConfigurationError for a file that cannot be read, a name
+    that is no setting (with the likeliest meant), one renamed (with its new name), a list for
+    a setting of one value, a secret given twice or its file unreadable; a setting removed only
+    warns."""
+    file = read_config_file(path)
+    secrets = set(_secret_fields(Settings))
+    values: dict[str, str] = {}
+    problems: list[str] = []
+    warnings: list[str] = []
+    for key, value in file.items():
+        name = key.removesuffix("_file")
+        if key != name and name in secrets:
+            if file.get(name) is not None:
+                problems.append(f"{name} and {key} are both set; use only one of them")
+            elif isinstance(value, list):
+                problems.append(f"{key}: one path, not a list")
+            elif value is not None:
+                try:
+                    values[name] = _read_secret(key, value.strip())
+                except ConfigurationError as error:
+                    problems.append(str(error))
+        elif key in Settings.model_fields:
+            if isinstance(value, list):
+                if key not in LIST_SEPARATORS:
+                    problems.append(f"{key}: one value, not a list")
+                    continue
+                value = LIST_SEPARATORS[key].join(item.strip() for item in value) or None
+            if value is not None:
+                values[key] = value
+        elif (problem := _unknown_key(key)) is not None:
+            problems.append(problem)
+        else:
+            warnings.append(f"{key} is no setting any more and is left alone: {_removed(key)}")
+    if problems:
+        raise ConfigurationError(_report(problems, f"Invalid configuration file {path}"))
+    given = sorted(name for name in values if name in secrets and f"{name}_file" not in file)
+    if given and _readable_by_all(path):
+        warnings.append(
+            f"{path} holds secrets ({', '.join(given)}) and every user of the machine can read "
+            "it; let only Lekto's user read it (chmod 600) or name files of the secrets "
+            "(<name>_file)"
+        )
+    return SettingsFile(path, values, tuple(warnings))
+
+
+def _key(variable: str) -> str:
+    """A variable's key in the configuration file: `LEKTO_DB_HOST` is `db_host`."""
+    return variable.removeprefix(ENV_PREFIX).lower()
+
+
+def _unknown_key(key: str) -> str | None:
+    """Why `key` (no setting) stops Lekto; None for a setting removed, which only warns."""
+    variable = ENV_PREFIX + key.upper()
+    base, suffix = (
+        (variable.removesuffix(FILE_SUFFIX), "_file")
+        if variable.endswith(FILE_SUFFIX)
+        else (variable, "")
+    )
+    if base in RENAMED:
+        return f"{key} was renamed to {_key(RENAMED[base])}{suffix}"
+    if base in SPLIT:
+        return f"{key} was split into {', '.join(_key(new) for new in SPLIT[base])}"
+    if base in REMOVED:
+        return None
+    if variable == CONFIG_FILE_VARIABLE:
+        return f"{key} is set in the environment or with `lekto --config FILE`, not in the file"
+    names = list(Settings.model_fields) + [f"{name}_file" for name in _secret_fields(Settings)]
+    likely = difflib.get_close_matches(key, names, n=1)
+    return f"{key} is no setting" + (f"; did you mean {likely[0]}?" if likely else "")
+
+
+def _removed(key: str) -> str:
+    return REMOVED[(ENV_PREFIX + key.upper()).removesuffix(FILE_SUFFIX)]
+
+
+def _readable_by_all(path: Path) -> bool:
+    try:
+        return bool(path.stat().st_mode & stat.S_IROTH)
+    except OSError:
+        return False
 
 
 def _read_secret(variable: str, path: str) -> str:
@@ -610,7 +770,8 @@ def find_unknown_variables(environ: Mapping[str, str] | None = None) -> list[str
     `LEKTO_MIGRATION_*` and the image's `LEKTO_VERSION` are left alone."""
     environ = os.environ if environ is None else environ
     secrets = {_env(name) + FILE_SUFFIX for name in _secret_fields(Settings)}
-    known = {_env(name) for name in Settings.model_fields} | secrets | {VERSION_VARIABLE}
+    known = {_env(name) for name in Settings.model_fields} | secrets
+    known |= {VERSION_VARIABLE, CONFIG_FILE_VARIABLE}
     return sorted(
         key
         for key in environ
@@ -686,11 +847,17 @@ SPLIT: dict[str, tuple[str, ...]] = {
 """Variables of earlier versions that became several, one for each of what they set; setting
 an old one is an error, as for `RENAMED`."""
 
+REMOVED: dict[str, str] = {}
+"""Variables of earlier versions that are gone, and what to do instead. In the configuration file
+they are warned about and left alone (any other name that is no setting stops Lekto); in the
+environment they are unknown variables, as every other."""
+
 
 def load_settings() -> Settings:
-    """Read and validate the configuration from the process environment.
+    """Read and validate the configuration from the process environment and the configuration
+    file it names.
 
-    Raises ConfigurationError with a message that names the offending variables.
+    Raises ConfigurationError with a message that names the offending variables or keys.
     """
     renamed = [
         f"{old}{suffix} was renamed to {new}"
@@ -705,22 +872,46 @@ def load_settings() -> Settings:
     ]
     if renamed:
         raise ConfigurationError("; ".join(renamed))
+    path = config_file_path()
+    file = None if path is None else read_settings_file(path)
+    sources = _sources(os.environ, {} if file is None else file.values)
     try:
-        return Settings()
+        settings = Settings()
     except ValidationError as error:
-        raise ConfigurationError(_format(error)) from error
+        raise ConfigurationError(_format(error, sources, path)) from error
+    settings._config_file = path
+    settings._sources = sources
+    settings._config_warnings = () if file is None else file.warnings
+    return settings
 
 
-def _report(lines: list[str]) -> str:
-    return "Invalid configuration:\n" + "\n".join(f"  - {line}" for line in lines)
+def _sources(environ: Mapping[str, str], file: Mapping[str, str]) -> dict[str, Source]:
+    """Where each setting's value comes from, as `Settings` reads them."""
+    given = {key.upper() for key, value in environ.items() if value}
+    secrets = set(_secret_fields(Settings))
+    sources: dict[str, Source] = {}
+    for name in Settings.model_fields:
+        variable = _env(name)
+        if variable in given or (name in secrets and variable + FILE_SUFFIX in given):
+            sources[name] = "environment"
+        else:
+            sources[name] = "file" if name in file else "default"
+    return sources
 
 
-def _format(error: ValidationError) -> str:
+def _report(lines: list[str], heading: str = "Invalid configuration") -> str:
+    return f"{heading}:\n" + "\n".join(f"  - {line}" for line in lines)
+
+
+def _format(error: ValidationError, sources: Mapping[str, Source], path: Path | None) -> str:
+    """The errors by setting: under its key in the configuration file where the value came
+    from there, else under its variable."""
     secrets = set(_secret_fields(Settings))
     lines: list[str] = []
     for item in error.errors():
         name = str(item["loc"][0])
-        line = f"{_env(name)}: {item['msg']}"
+        where = f"{name} in {path}" if sources.get(name) == "file" else _env(name)
+        line = f"{where}: {item['msg']}"
         if name not in secrets:
             line += f" (got {_mask_userinfo(repr(item['input']))})"
         lines.append(line)

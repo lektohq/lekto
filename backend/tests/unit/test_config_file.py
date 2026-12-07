@@ -1,0 +1,310 @@
+"""The configuration file: YAML, TOML or JSON read as text, below the environment.
+
+Why it is built so: `.knowledge/decisions/2026-12-07-config-file-and-names.md`."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from lekto.composition import settings as settings_module
+from lekto.composition.config_file import read_config_file
+from lekto.composition.errors import ConfigurationError
+from lekto.composition.settings import (
+    CONFIG_FILE_VARIABLE,
+    LIST_SEPARATORS,
+    Settings,
+    find_unknown_variables,
+    load_settings,
+)
+
+# The same settings in each format.
+SAME = {
+    "yaml": "log_level: debug\ndb:\n  port: 5433\nocr:\n  languages: [deu, fra]\n",
+    "yml": "log_level: debug\ndb:\n  port: 5433\nocr:\n  languages: [deu, fra]\n",
+    "toml": 'log_level = "debug"\n[db]\nport = 5433\n[ocr]\nlanguages = ["deu", "fra"]\n',
+    "json": '{"log_level": "debug", "db": {"port": 5433}, "ocr": {"languages": ["deu", "fra"]}}',
+}
+
+
+def write(tmp_path: Path, name: str, text: str, mode: int = 0o600) -> Path:
+    path = tmp_path / name
+    path.write_text(text, encoding="utf-8")
+    path.chmod(mode)
+    return path
+
+
+def with_file(monkeypatch: pytest.MonkeyPatch, path: Path) -> Settings:
+    monkeypatch.setenv(CONFIG_FILE_VARIABLE, str(path))
+    return load_settings()
+
+
+def refused(monkeypatch: pytest.MonkeyPatch, path: Path) -> str:
+    monkeypatch.setenv(CONFIG_FILE_VARIABLE, str(path))
+    with pytest.raises(ConfigurationError) as info:
+        load_settings()
+    return str(info.value)
+
+
+@pytest.mark.parametrize("suffix", sorted(SAME))
+def test_each_format_gives_the_same_settings(tmp_path: Path, suffix: str) -> None:
+    path = write(tmp_path, f"lekto.{suffix}", SAME[suffix])
+    assert read_config_file(path) == {
+        "log_level": "debug",
+        "db_port": "5433",
+        "ocr_languages": ["deu", "fra"],
+    }
+
+
+def test_yaml_resolves_no_types(tmp_path: Path) -> None:
+    """`no` is no switch, `3.10` no number, a date no date: each is the text written, as an
+    environment variable holds it."""
+    path = write(tmp_path, "lekto.yaml", "a: no\nb: 3.10\nc: 2026-12-07\nd: 0o17\ne: '007'\n")
+    assert read_config_file(path) == {
+        "a": "no",
+        "b": "3.10",
+        "c": "2026-12-07",
+        "d": "0o17",
+        "e": "007",
+    }
+
+
+def test_toml_and_json_values_become_text(tmp_path: Path) -> None:
+    toml = write(tmp_path, "lekto.toml", "a = true\nb = 1.5\nc = 2026-12-07\nd = false\n")
+    assert read_config_file(toml) == {"a": "true", "b": "1.5", "c": "2026-12-07", "d": "false"}
+    path = write(tmp_path, "lekto.json", '{"a": true, "b": 30, "c": null}')
+    assert read_config_file(path) == {"a": "true", "b": "30", "c": None}
+
+
+def test_sections_are_joined_and_names_lower_cased(tmp_path: Path) -> None:
+    path = write(
+        tmp_path,
+        "lekto.yaml",
+        "Master_Data:\n  contact:\n    SUGGEST_THRESHOLD: 0.7\nstorage:\n  s3:\n    bucket: b\n",
+    )
+    assert read_config_file(path) == {
+        "master_data_contact_suggest_threshold": "0.7",
+        "storage_s3_bucket": "b",
+    }
+
+
+@pytest.mark.parametrize("text", ["a:\nb: ''\nc: ~\nd: null\n", ""])
+def test_empty_values_and_files_set_nothing(tmp_path: Path, text: str) -> None:
+    values = read_config_file(write(tmp_path, "lekto.yaml", text))
+    assert all(value is None for value in values.values())
+
+
+def test_a_list_keeps_its_values(tmp_path: Path) -> None:
+    path = write(tmp_path, "lekto.yaml", "a: [x, '', 2]\nb: []\n")
+    assert read_config_file(path) == {"a": ["x", "2"], "b": []}
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "message"),
+    [
+        ("lekto.ini", "a=1", "ends in .yaml, .yml, .toml or .json"),
+        ("lekto.yaml", "a: [1\n", "not valid YAML"),
+        ("lekto.toml", "a = \n", "not valid TOML"),
+        ("lekto.json", "{a: 1}", "not valid JSON"),
+        ("lekto.yaml", "- a\n", "holds no settings, only a list"),
+        ("lekto.yaml", "db:\n  host: a\ndb_host: b\n", "db_host is set twice"),
+        ("lekto.yaml", "a: [[1]]\n", "a: a list holds single values only"),
+        ("lekto.yaml", "a: [{b: 1}]\n", "a: a list holds single values only"),
+        ("lekto.json", '{"": 1}', "is no name of a setting"),
+    ],
+)
+def test_a_file_that_cannot_be_read_is_refused(
+    tmp_path: Path, name: str, text: str, message: str
+) -> None:
+    path = write(tmp_path, name, text)
+    with pytest.raises(ConfigurationError, match=message) as info:
+        read_config_file(path)
+    assert str(path) in str(info.value)
+
+
+def test_a_missing_or_unreadable_file_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(ConfigurationError, match="no such configuration file"):
+        read_config_file(tmp_path / "missing.yaml")
+    binary = tmp_path / "lekto.yaml"
+    binary.write_bytes(b"\xff")
+    with pytest.raises(ConfigurationError, match="not valid UTF-8"):
+        read_config_file(binary)
+    folder = tmp_path / "folder.yaml"
+    folder.mkdir()
+    with pytest.raises(ConfigurationError, match="cannot read it"):
+        read_config_file(folder)
+
+
+def test_the_file_sets_what_the_environment_does_not(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = write(tmp_path, "lekto.yaml", "log_level: debug\ndb:\n  port: 5433\n")
+    monkeypatch.setenv("LEKTO_DB_PORT", "5434")
+    settings = with_file(monkeypatch, path)
+    assert settings.log_level == "DEBUG"
+    assert settings.db_port == 5434
+    assert settings.config_file == path
+    assert settings.sources["log_level"] == "file"
+    assert settings.sources["db_port"] == "environment"
+    assert settings.sources["log_format"] == "default"
+    assert set(settings.sources) == set(Settings.model_fields)
+
+
+def test_without_a_file_there_is_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(CONFIG_FILE_VARIABLE, "  ")
+    settings = load_settings()
+    assert settings.config_file is None
+    assert "file" not in settings.sources.values()
+    assert settings.config_warnings == ()
+
+
+def test_a_value_in_the_file_is_read_as_its_variable_would_be(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = write(
+        tmp_path,
+        "lekto.yaml",
+        "role: ' API '\nsession:\n  cookie_secure: no\nwebhook_timeout: 20\n"
+        "meilisearch_index: ''\n",
+    )
+    settings = with_file(monkeypatch, path)
+    assert settings.role == "api"
+    assert settings.session_cookie_secure is False
+    assert settings.webhook_timeout.total_seconds() == 20
+    assert settings.meilisearch_index == "lekto-documents"
+    assert settings.sources["meilisearch_index"] == "default"
+
+
+@pytest.mark.parametrize("name", sorted(LIST_SEPARATORS))
+def test_a_setting_of_several_values_takes_a_list(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str
+) -> None:
+    values = {
+        "api_forwarded_allow_ips": ["10.0.0.1", "10.0.0.2"],
+        "oidc_scopes": ["openid", "email"],
+        "ocr_languages": ["deu", "fra"],
+        "pdf_separator_codes": ["PATCHT", "NEXT"],
+        "search_locales": ["deu", "fra"],
+    }[name]
+    path = write(tmp_path, "lekto.json", json.dumps({name: values}))
+    monkeypatch.delenv(f"LEKTO_{name.upper()}", raising=False)
+    assert getattr(with_file(monkeypatch, path), name) == LIST_SEPARATORS[name].join(values)
+
+
+def test_a_setting_of_one_value_takes_no_list(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    message = refused(monkeypatch, write(tmp_path, "lekto.yaml", "log_level: [debug]\n"))
+    assert message.startswith(f"Invalid configuration file {tmp_path / 'lekto.yaml'}:")
+    assert "log_level: one value, not a list" in message
+
+
+def test_an_invalid_value_names_its_key_and_the_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = write(tmp_path, "lekto.toml", "[db]\nport = 99999\n")
+    monkeypatch.setenv("LEKTO_WEBHOOK_TIMEOUT", "0.5")
+    message = refused(monkeypatch, path)
+    assert f"db_port in {path}: Input should be less than or equal to 65535" in message
+    assert "LEKTO_WEBHOOK_TIMEOUT: Input should be" in message
+
+
+def test_a_secret_stands_in_the_file_or_in_a_file_it_names(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    secret = write(tmp_path, "key", "from-the-file\n")
+    path = write(
+        tmp_path, "lekto.yaml", f"meilisearch:\n  api_key_file: {secret}\nllm_api_key: inline\n"
+    )
+    settings = with_file(monkeypatch, path)
+    assert settings.meilisearch_api_key is not None
+    assert settings.meilisearch_api_key.get_secret_value() == "from-the-file"
+    assert settings.llm_api_key is not None
+    assert settings.llm_api_key.get_secret_value() == "inline"
+    assert settings.sources["meilisearch_api_key"] == settings.sources["llm_api_key"] == "file"
+
+
+def test_a_secret_set_twice_or_unreadable_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    secret = write(tmp_path, "key", "k")
+    path = write(
+        tmp_path,
+        "lekto.yaml",
+        f"llm_api_key: inline\nllm_api_key_file: {secret}\n"
+        f"vision_api_key_file: {tmp_path / 'missing'}\nembedding_api_key_file: [a]\n",
+    )
+    message = refused(monkeypatch, path)
+    assert "llm_api_key and llm_api_key_file are both set; use only one of them" in message
+    assert f"vision_api_key_file: cannot read '{tmp_path / 'missing'}'" in message
+    assert "embedding_api_key_file: one path, not a list" in message
+
+
+def test_the_environment_wins_over_a_secret_in_the_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    secret = write(tmp_path, "key", "from-a-file")
+    monkeypatch.setenv("LEKTO_LLM_API_KEY_FILE", str(secret))
+    settings = with_file(monkeypatch, write(tmp_path, "lekto.yaml", "llm_api_key: inline\n"))
+    assert settings.llm_api_key is not None
+    assert settings.llm_api_key.get_secret_value() == "from-a-file"
+    assert settings.sources["llm_api_key"] == "environment"
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("db_prot: 5\n", "db_prot is no setting; did you mean db_port?"),
+        ("colour: blue\n", "colour is no setting"),
+        ("role_file: x\n", "role_file is no setting; did you mean"),
+        ("neighbours: 3\n", "neighbours was renamed to neighbours_count"),
+        ("s3:\n  bucket: b\n", "s3_bucket was renamed to storage_s3_bucket"),
+        ("vlm_api_key_file: x\n", "vlm_api_key_file was renamed to vision_api_key_file"),
+        ("classifier_threshold: 0.5\n", "classifier_threshold was split into classifier_contact"),
+        ("config_file: x\n", "config_file is set in the environment or with `lekto --config"),
+    ],
+)
+def test_a_name_that_is_no_setting_is_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str, message: str
+) -> None:
+    assert message in refused(monkeypatch, write(tmp_path, "lekto.yaml", text))
+
+
+def test_every_problem_of_the_file_is_reported_at_once(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    message = refused(monkeypatch, write(tmp_path, "lekto.yaml", "a: 1\nb: 2\nlog_level: [x]\n"))
+    assert message.count("\n  - ") == 3
+
+
+def test_a_removed_setting_only_warns(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setitem(settings_module.REMOVED, "LEKTO_OLD_THING", "Lekto does it by itself")
+    settings = with_file(monkeypatch, write(tmp_path, "lekto.yaml", "old_thing: 1\n"))
+    assert settings.config_warnings == (
+        "old_thing is no setting any more and is left alone: Lekto does it by itself",
+    )
+
+
+@pytest.mark.parametrize(
+    ("text", "mode", "warns"),
+    [
+        ("llm_api_key: inline\n", 0o644, True),
+        ("llm_api_key: inline\n", 0o640, False),
+        ("log_level: debug\n", 0o644, False),
+        ("llm_api_key_file: {secret}\n", 0o644, False),
+    ],
+)
+def test_secrets_everyone_can_read_are_warned_about(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str, mode: int, warns: bool
+) -> None:
+    secret = write(tmp_path, "key", "k")
+    path = write(tmp_path, "lekto.yaml", text.format(secret=secret), mode)
+    warnings = with_file(monkeypatch, path).config_warnings
+    assert bool(warnings) == warns
+    if warns:
+        assert warnings[0].startswith(f"{path} holds secrets (llm_api_key) and every user")
+
+
+def test_the_variable_of_the_file_is_no_unknown_variable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(CONFIG_FILE_VARIABLE, "/etc/lekto.yaml")
+    assert find_unknown_variables() == []
