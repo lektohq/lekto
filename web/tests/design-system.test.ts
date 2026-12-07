@@ -116,6 +116,7 @@ const TOGGLE_CHIPS = new Set([
 	'/src/lib/components/FilterPanel.svelte',
 	'/src/lib/components/PeriodFacet.svelte',
 	'/src/lib/components/system/AutomationTab.svelte',
+	'/src/lib/components/system/ConfigurationTab.svelte',
 	'/src/routes/(app)/dev/components/+page.svelte'
 ]);
 

@@ -2,22 +2,25 @@
 	import { onMount } from 'svelte';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
-	import DetailList, { type DetailRow } from '#lib/components/DetailList.svelte';
+	import AlertDot from '#lib/components/AlertDot.svelte';
+	import Chip from '#lib/components/Chip.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 	import SearchField from '#lib/components/SearchField.svelte';
 	import Segmented from '#lib/components/Segmented.svelte';
-	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
-	import * as Table from '#lib/components/ui/table/index.ts';
 	import {
 		bySection,
-		inView,
+		bySource,
+		CONFIGURATION_REFERENCE,
+		departs,
+		isSet,
 		matches,
-		variableOf,
+		sharedRole,
+		type ConfigSection,
 		type ConfigSetting,
 		type ConfigValue,
 		type Configuration,
@@ -26,15 +29,19 @@
 	import { describeError } from '#lib/errors.ts';
 	import { formatMoment, formatNumber } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
+	import { cn } from '#lib/utils.ts';
 
-	// The tab "Konfiguration" of the page "System", for admins (web/DESIGN.md, "System page"):
-	// every setting as the API reads it and where it came from, beside the worker's as it kept it
-	// at its start; secrets only as set or not, and their file. Read only: the settings come from
-	// the environment and the configuration file.
+	// The tab "Konfiguration" of the page "System", for admins (web/DESIGN.md, "System page"): what
+	// differs in the worker first, then the settings set, by where they come from, or all of them
+	// by section, narrowed by the chips of the sections; a row is the name over its value on a
+	// phone. Secrets only as set or
+	// not, and their file. Read only: the settings come from the environment and the file.
 	let configuration = $state<Configuration | null>(null);
 	let problem = $state<string | null>(null);
-	let view = $state<ConfigurationView>('all');
+	let view = $state<ConfigurationView>('set');
 	let query = $state('');
+	/** The sections "Alle" is narrowed to, by `keyOf`; none: every section. */
+	let chosen = $state<string[]>([]);
 
 	async function load() {
 		problem = null;
@@ -48,10 +55,25 @@
 	onMount(load);
 
 	const settings = $derived(configuration?.settings ?? []);
-	const differing = $derived(settings.filter((setting) => setting.differs).length);
+	const differing = $derived(settings.filter((setting) => setting.differs));
+	const setCount = $derived(settings.filter(isSet).length);
+	const found = $derived(settings.filter((setting) => matches(setting, query)));
+	const searching = $derived(query.trim() !== '');
+	const groups = $derived(bySource(found.filter(isSet)));
+	const sections = $derived(bySection(settings));
 	const shown = $derived(
-		bySection(settings.filter((setting) => inView(setting, view) && matches(setting, query)))
+		bySection(found).filter((one) => chosen.length === 0 || chosen.includes(keyOf(one)))
 	);
+
+	/** A section by its name, '' for the settings without one. */
+	function keyOf(one: ConfigSection): string {
+		return one.name ?? '';
+	}
+
+	function toggle(one: ConfigSection) {
+		const key = keyOf(one);
+		chosen = chosen.includes(key) ? chosen.filter((other) => other !== key) : [...chosen, key];
+	}
 	const SOURCES: Record<ConfigValue['source'], () => string> = {
 		environment: m.configuration_source_environment,
 		file: m.configuration_source_file,
@@ -67,69 +89,200 @@
 		return m.configuration_service_line({ host: service.host, version: service.version });
 	}
 
-	const facts = $derived.by((): DetailRow[] => {
+	const facts = $derived.by(() => {
 		if (!configuration) return [];
 		const { api: own, worker } = configuration;
 		return [
-			[m.configuration_file(), own.config_file ?? m.configuration_file_none()],
-			[m.configuration_col_api(), serviceLine(own)],
-			[
-				m.configuration_col_worker(),
-				worker
+			{
+				label: m.configuration_file(),
+				text: own.config_file ?? m.configuration_file_none(),
+				mono: own.config_file !== null
+			},
+			{ label: m.configuration_col_api(), text: serviceLine(own), mono: false },
+			{
+				label: m.configuration_col_worker(),
+				text: worker
 					? m.configuration_worker_recorded({
 							service: serviceLine(worker),
 							moment: formatMoment(worker.recorded_at ?? '')
 						})
-					: m.configuration_worker_none()
-			]
+					: m.configuration_worker_none(),
+				mono: false
+			}
 		];
 	});
+
+	/** A value as words: a secret as set or not, an empty one as not set. */
+	function valueText(setting: ConfigSetting, value: ConfigValue): string {
+		if (setting.secret)
+			return value.is_set ? m.configuration_secret_set() : m.configuration_unset();
+		return value.value ?? m.configuration_unset();
+	}
+
+	interface Part {
+		text: string;
+		mono: boolean;
+	}
+
+	/** What follows a value: where it comes from (unless its group says so), the file of a
+	 * secret or the default where the value departs from it, and who reads it (where the
+	 * services of its section differ). */
+	function noteOf(
+		setting: ConfigSetting,
+		own: ConfigValue,
+		source: boolean,
+		role: boolean
+	): Part[] {
+		const parts: Part[] = [];
+		if (source) parts.push({ text: SOURCES[own.source](), mono: false });
+		if (own.secret_file) {
+			parts.push({ text: m.configuration_secret_file({ path: own.secret_file }), mono: true });
+		} else if (departs(setting, own)) {
+			const text = m.configuration_default_value({ value: setting.default ?? '' });
+			parts.push({ text, mono: true });
+		}
+		if (role) parts.push({ text: ROLES[setting.role](), mono: false });
+		return parts;
+	}
+
+	function sectionName(name: string | null): string {
+		return name ?? m.configuration_no_section();
+	}
+
+	/** What a section's head says: which service reads it, where all agree, and how many set. */
+	function sectionLine(one: ConfigSection): string {
+		const role = sharedRole(one.settings);
+		const set = m.configuration_section_set({
+			set: formatNumber(one.settings.filter(isSet).length),
+			total: formatNumber(one.settings.length)
+		});
+		return role ? m.configuration_section_line({ role: ROLES[role](), state: set }) : set;
+	}
 </script>
 
-{#snippet valueOf(setting: ConfigSetting, value: ConfigValue)}
-	<span class="flex flex-col items-start gap-1">
-		{#if setting.secret}
-			<span>{value.is_set ? m.configuration_secret_set() : m.configuration_unset()}</span>
-			{#if value.secret_file}
-				<span class="font-mono break-all text-muted-foreground">
-					{m.configuration_secret_file({ path: value.secret_file })}
-				</span>
-			{/if}
-		{:else if value.value === null}
-			<span class="text-muted-foreground">{m.configuration_unset()}</span>
-		{:else}
-			<span class="font-mono break-all">{value.value}</span>
-		{/if}
-		<Badge variant={value.source === 'default' ? 'muted' : 'note'}>{SOURCES[value.source]()}</Badge>
+{#snippet value(setting: ConfigSetting, own: ConfigValue)}
+	<span
+		class={cn(
+			'min-w-0 break-all',
+			!setting.secret && own.value !== null && 'font-mono',
+			!own.is_set && 'text-muted-foreground'
+		)}
+	>
+		{valueText(setting, own)}
 	</span>
 {/snippet}
 
-<section class="flex flex-col gap-4" aria-labelledby="configuration-title">
-	<SectionTitle
-		size="card"
-		id="configuration-title"
-		tip={{ name: m.system_tab_configuration(), text: m.configuration_info() }}
-	>
-		{m.system_tab_configuration()}
-	</SectionTitle>
+<!-- The parts after a value, between dots: see `noteOf`. -->
+{#snippet note(parts: Part[])}
+	<span class="text-xs text-muted-foreground">
+		{#each parts as part, index (index)}
+			{#if index > 0}
+				·
+			{/if}
+			<span class={cn(part.mono && 'font-mono break-all')}>{part.text}</span>
+		{/each}
+	</span>
+{/snippet}
 
+{#snippet row(setting: ConfigSetting, all: boolean, role: boolean)}
+	<li
+		class="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 border-t py-2.5 text-meta sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)] sm:gap-x-4"
+	>
+		<span class="basis-full font-mono font-medium break-all">{setting.name}</span>
+		{@render value(setting, setting.api)}
+		{@render note(noteOf(setting, setting.api, all, role))}
+		{#if setting.differs}
+			<span class="basis-full text-xs text-lane-yellow-foreground sm:col-span-2 sm:col-start-2">
+				{setting.worker
+					? m.configuration_worker_says({
+							value: valueText(setting, setting.worker),
+							source: SOURCES[setting.worker.source]()
+						})
+					: m.configuration_worker_unknown()}
+			</span>
+		{/if}
+	</li>
+{/snippet}
+
+{#snippet sectionRows(one: ConfigSection)}
+	{@const mixed = sharedRole(one.settings) === null}
+	<h2 class={cn('text-md font-medium', one.name !== null && 'font-mono')}>
+		{sectionName(one.name)}
+	</h2>
+	<p class="text-meta text-muted-foreground">{sectionLine(one)}</p>
+	<ul class="mt-2">
+		{#each one.settings as setting (setting.name)}
+			{@render row(setting, true, mixed)}
+		{/each}
+	</ul>
+{/snippet}
+
+<section class="flex flex-col gap-4" aria-label={m.system_tab_configuration()}>
 	{#if problem}
 		<LoadProblem {problem} onretry={load} />
 	{:else if !configuration}
 		<Loading />
 	{:else}
-		<Card.Root size="lg">
-			<DetailList rows={facts} class="sm:grid-cols-[10rem_minmax(0,1fr)]" />
-		</Card.Root>
+		<dl
+			class="grid grid-cols-[3.75rem_minmax(0,1fr)] gap-x-2.5 gap-y-1 text-meta sm:flex sm:flex-wrap sm:gap-x-7"
+		>
+			{#each facts as fact (fact.label)}
+				<div class="contents sm:flex sm:gap-2">
+					<dt class="text-muted-foreground">{fact.label}</dt>
+					<dd class={cn('break-words', fact.mono && 'font-mono')}>{fact.text}</dd>
+				</div>
+			{/each}
+		</dl>
 
-		{#if differing > 0}
-			<Alert.Root variant="warning" role="status">
-				<Alert.Description>
-					{differing === 1
-						? m.configuration_differs_note_one()
-						: m.configuration_differs_note({ count: formatNumber(differing) })}
-				</Alert.Description>
-			</Alert.Root>
+		{#if differing.length > 0}
+			<Card.Root size="lg" as="section" aria-labelledby="configuration-differs">
+				<div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+					<Card.Title id="configuration-differs">{m.configuration_differs_title()}</Card.Title>
+					<Badge variant="yellow">{formatNumber(differing.length)}</Badge>
+					<Card.Description class="basis-full sm:basis-auto">
+						{m.configuration_differs_hint()}
+					</Card.Description>
+				</div>
+				<div
+					aria-hidden="true"
+					class="mt-3 grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)] gap-x-4 pb-1.5 text-xs text-muted-foreground max-sm:hidden"
+				>
+					<span>{m.configuration_col_name()}</span>
+					<span>{m.configuration_col_api()}</span>
+					<span>{m.configuration_col_worker()}</span>
+				</div>
+				<ul class="max-sm:mt-2">
+					{#each differing as setting (setting.name)}
+						<li
+							class="grid grid-cols-2 gap-x-4 gap-y-1 border-t py-2.5 text-meta sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)]"
+						>
+							<span class="col-span-2 font-mono font-medium break-all sm:col-span-1">
+								{setting.name}
+							</span>
+							<span class="flex flex-col">
+								<span class="text-xs text-muted-foreground sm:sr-only">
+									{m.configuration_col_api()}
+								</span>
+								{@render value(setting, setting.api)}
+								<span class="text-xs text-muted-foreground">
+									{SOURCES[setting.api.source]()}
+								</span>
+							</span>
+							<span class="flex flex-col text-lane-yellow-foreground">
+								<span class="text-xs sm:sr-only">{m.configuration_col_worker()}</span>
+								{#if setting.worker}
+									<span class={cn('break-all', !setting.secret && 'font-mono')}>
+										{valueText(setting, setting.worker)}
+									</span>
+									<span class="text-xs">{SOURCES[setting.worker.source]()}</span>
+								{:else}
+									<span>{m.configuration_worker_unknown()}</span>
+								{/if}
+							</span>
+						</li>
+					{/each}
+				</ul>
+			</Card.Root>
 		{/if}
 
 		<div class="flex flex-wrap items-center justify-between gap-3">
@@ -138,93 +291,109 @@
 				value={view}
 				onchange={(value) => (view = value as ConfigurationView)}
 				options={[
+					{ value: 'set', label: m.configuration_view_set(), count: formatNumber(setCount) },
 					{
 						value: 'all',
 						label: m.configuration_view_all(),
 						count: formatNumber(settings.length)
-					},
-					{
-						value: 'set',
-						label: m.configuration_view_set(),
-						count: formatNumber(settings.filter((setting) => inView(setting, 'set')).length)
-					},
-					{
-						value: 'differs',
-						label: m.configuration_view_differs(),
-						count: formatNumber(differing)
 					}
 				]}
 			/>
-			<SearchField bind:value={query} label={m.configuration_search()} class="w-full sm:w-72" />
+			<SearchField
+				bind:value={query}
+				label={m.configuration_search()}
+				placeholder={m.configuration_search_placeholder()}
+				class="w-full sm:w-72"
+			/>
 		</div>
 
 		<Card.Root size="lg">
-			{#if shown.length === 0}
-				<EmptyNote>{m.configuration_none_found()}</EmptyNote>
-			{:else}
-				<Table.Root label={m.system_tab_configuration()} class="min-w-[720px] text-meta">
-					<Table.Header>
-						<Table.Row class="text-xs text-muted-foreground">
-							<Table.Head class="pl-0">{m.configuration_col_name()}</Table.Head>
-							<Table.Head>{m.configuration_col_api()}</Table.Head>
-							{#if configuration.worker}
-								<Table.Head>{m.configuration_col_worker()}</Table.Head>
-							{/if}
-							<Table.Head class="pr-0">{m.configuration_col_default()}</Table.Head>
-						</Table.Row>
-					</Table.Header>
-					<Table.Body>
-						{#each shown as section (section.name)}
-							<Table.Row class="hover:bg-transparent">
-								<Table.Cell
-									colspan={configuration.worker ? 4 : 3}
-									class="pt-4 pl-0 font-mono text-xs font-medium text-muted-foreground"
-								>
-									{section.name ?? m.configuration_no_section()}
-								</Table.Cell>
-							</Table.Row>
-							{#each section.settings as setting (setting.name)}
-								<Table.Row>
-									<Table.Cell class="pl-0 align-top">
-										<span class="flex flex-col gap-0.5">
-											<span class="font-mono font-medium break-all">{setting.name}</span>
-											<span class="font-mono text-xs break-all text-muted-foreground">
-												{variableOf(setting.name)}
-											</span>
-											<span class="text-xs text-muted-foreground">{ROLES[setting.role]()}</span>
-										</span>
-									</Table.Cell>
-									<Table.Cell class="align-top">
-										{@render valueOf(setting, setting.api)}
-									</Table.Cell>
-									{#if configuration.worker}
-										<Table.Cell class="align-top">
-											{#if setting.differs}
-												<span class="flex flex-col items-start gap-1">
-													<Badge variant="yellow">{m.configuration_differs()}</Badge>
-													{#if setting.worker}
-														{@render valueOf(setting, setting.worker)}
-													{:else}
-														<span class="text-muted-foreground">
-															{m.configuration_worker_unknown()}
-														</span>
-													{/if}
-												</span>
-											{:else}
-												<span class="text-muted-foreground">{m.configuration_same()}</span>
-											{/if}
-										</Table.Cell>
-									{/if}
-									<Table.Cell class="pr-0 align-top font-mono break-all text-muted-foreground">
-										{setting.default ?? '–'}
-									</Table.Cell>
-								</Table.Row>
-							{/each}
+			{#if view === 'set'}
+				{#if groups.length === 0}
+					<EmptyNote>
+						{searching ? m.configuration_none_found() : m.configuration_none_set()}
+					</EmptyNote>
+				{/if}
+				{#each groups as group, index (group.source)}
+					<div class={cn('flex flex-wrap items-baseline gap-x-2.5 pb-2', index > 0 && 'pt-5')}>
+						<h2 class="text-sm font-semibold">
+							{group.source === 'environment'
+								? m.configuration_from_environment()
+								: m.configuration_from_file({ path: configuration.api.config_file ?? '' })}
+						</h2>
+						<span class="text-meta text-muted-foreground tabular-nums">
+							{formatNumber(group.settings.length)}
+						</span>
+						<span class="text-xs text-muted-foreground">
+							{group.source === 'environment'
+								? m.configuration_from_environment_hint()
+								: m.configuration_from_file_hint()}
+						</span>
+					</div>
+					<ul>
+						{#each group.settings as setting (setting.name)}
+							{@render row(setting, false, false)}
 						{/each}
-					</Table.Body>
-				</Table.Root>
+					</ul>
+				{/each}
+				{#if setCount > 0 && setCount < settings.length}
+					<div
+						class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 border-t pt-3 text-meta text-muted-foreground"
+					>
+						<span>
+							{settings.length - setCount === 1
+								? m.configuration_defaults_rest_one()
+								: m.configuration_defaults_rest({
+										count: formatNumber(settings.length - setCount)
+									})}
+						</span>
+						<Button variant="outline" size="sm" onclick={() => (view = 'all')}>
+							{m.configuration_show_all()}
+						</Button>
+					</div>
+				{/if}
+			{:else}
+				<h2 class="mb-2.5 text-sm font-semibold">{m.configuration_sections()}</h2>
+				<div
+					role="group"
+					aria-label={m.configuration_sections()}
+					class="flex flex-wrap gap-x-2 gap-y-3"
+				>
+					{#each sections as one (keyOf(one))}
+						<Chip pressed={chosen.includes(keyOf(one))} onclick={() => toggle(one)}>
+							<span class={cn(one.name !== null && 'font-mono')}>{sectionName(one.name)}</span>
+							<span class="font-normal text-muted-foreground tabular-nums">
+								{formatNumber(one.settings.length)}
+							</span>
+							{#if one.settings.some((setting) => setting.differs)}
+								<AlertDot
+									tone="yellow"
+									label={m.configuration_differs_title()}
+									class="inline-block"
+								/>
+							{/if}
+						</Chip>
+					{/each}
+				</div>
+				{#if shown.length === 0}
+					<EmptyNote class="mt-4">{m.configuration_none_found()}</EmptyNote>
+				{/if}
+				{#each shown as one (keyOf(one))}
+					<div class="mt-4 border-t pt-3">{@render sectionRows(one)}</div>
+				{/each}
 			{/if}
 		</Card.Root>
-		<p class="text-meta text-muted-foreground">{m.configuration_read_only()}</p>
+
+		<p class="text-meta text-muted-foreground">
+			{m.configuration_read_only()}
+			<a
+				href={CONFIGURATION_REFERENCE}
+				target="_blank"
+				rel="noopener noreferrer"
+				class="text-brand underline-offset-2 hover:underline"
+			>
+				{m.configuration_reference()}
+			</a>
+		</p>
 	{/if}
 </section>
