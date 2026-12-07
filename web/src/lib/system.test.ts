@@ -13,9 +13,17 @@ describe('the tab of the page "System"', () => {
 		expect(systemTab(new URLSearchParams('tab=intake'), false)).toBe('jobs');
 	});
 
-	it('keeps the intake channels to admins', () => {
-		expect(systemTabs(true)).toContain('intake');
-		expect(systemTabs(false)).not.toContain('intake');
+	it('keeps the intake channels and the configuration to admins', () => {
+		expect(systemTabs(true)).toEqual([
+			'jobs',
+			'automation',
+			'classifier',
+			'search',
+			'intake',
+			'configuration'
+		]);
+		expect(systemTabs(false)).toEqual(['jobs', 'automation', 'classifier', 'search']);
+		expect(systemTab(new URLSearchParams('tab=configuration'), false)).toBe('jobs');
 	});
 });
 

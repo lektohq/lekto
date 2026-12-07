@@ -1320,6 +1320,7 @@ class Action(StrEnum):
     RESET_OWN_PASSWORD = "reset_own_password"
     TURN_OFF_OWN_TOTP = "turn_off_own_totp"
     MANAGE_MAILBOXES = "manage_mailboxes"
+    READ_CONFIGURATION = "read_configuration"
 
 
 ACTIONS: Mapping[Action, str] = {
@@ -1360,6 +1361,7 @@ ACTIONS: Mapping[Action, str] = {
     Action.RESET_OWN_PASSWORD: "reset their own password here",
     Action.TURN_OFF_OWN_TOTP: "turn off their own TOTP here",
     Action.MANAGE_MAILBOXES: "manage the mailboxes Lekto fetches from",
+    Action.READ_CONFIGURATION: "read the configuration of the API and the worker",
 }
 
 

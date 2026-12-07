@@ -4,6 +4,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-composition.md`.
 """
 
 import asyncio
+import logging
 import signal
 
 from lekto.adapters.inbound.worker import Worker
@@ -13,13 +14,17 @@ from lekto.core.services.indexing import SUBSCRIBER
 from lekto.core.services.push import SUBSCRIBER as PUSH_SUBSCRIBER
 from lekto.core.services.webhooks import SUBSCRIBER as WEBHOOK_SUBSCRIBER
 
+log = logging.getLogger(__name__)
+
 
 async def run_worker(settings: Settings) -> None:
     """Run the worker until it receives SIGTERM or SIGINT; then finish running jobs (up to
-    `LEKTO_WORKER_SHUTDOWN_TIMEOUT`) and close the database engine and the object store."""
+    `LEKTO_WORKER_SHUTDOWN_TIMEOUT`) and close the database engine and the object store. First
+    it keeps its configuration for the admins' page of the settings."""
     container = build_container(settings)
     try:
         services = build_services(container, settings)
+        await record_configuration(services)
         worker = build_worker(container, settings, services)
         loop = asyncio.get_running_loop()
         for signum in (signal.SIGTERM, signal.SIGINT):
@@ -31,6 +36,15 @@ async def run_worker(settings: Settings) -> None:
                 loop.remove_signal_handler(signum)
     finally:
         await container.aclose()
+
+
+async def record_configuration(services: Services) -> None:
+    """Keep the worker's configuration; a failure (the database not ready yet) is only a
+    warning: the worker runs without it, and the page says so."""
+    try:
+        await services.configuration.record()
+    except Exception:
+        log.warning("the worker's configuration could not be kept", exc_info=True)
 
 
 def build_worker(container: Container, settings: Settings, services: Services) -> Worker:

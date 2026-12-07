@@ -1,0 +1,152 @@
+"""The configuration of the API and the worker (`GET /configuration`)."""
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from lekto.core.domain.configuration import (
+    ConfigurationOverview,
+    ConfigurationView,
+    SettingRow,
+    SettingValue,
+)
+
+
+class SettingValueOut(BaseModel):
+    value: str | None = Field(
+        description="The value as text, as the variable would be written (`true`, `PT30S`, "
+        "`104857600`); null when not set, and always for a secret. Credentials in URLs are "
+        "masked."
+    )
+    is_set: bool = Field(description="Whether it has a value; for a secret the only sign of it.")
+    source: Literal["environment", "file", "default"] = Field(
+        description="Where the value came from: the environment wins over the configuration "
+        "file, the file over the default."
+    )
+    secret_file: str | None = Field(
+        description="The file a secret was read from (`LEKTO_<NAME>_FILE`, `<name>_file`)."
+    )
+
+    @classmethod
+    def of(cls, value: SettingValue) -> SettingValueOut:
+        return cls(
+            value=value.value,
+            is_set=value.is_set,
+            source=value.source,
+            secret_file=value.secret_file,
+        )
+
+
+class SettingOut(BaseModel):
+    name: str = Field(
+        description="The key in the configuration file; the variable is `LEKTO_` and the name in "
+        "upper case.",
+        examples=["log_level"],
+    )
+    section: str | None = Field(
+        description="The section of the configuration file the name starts with; null for "
+        "`role`, `secret_key` and `public_url`.",
+        examples=["log"],
+    )
+    role: Literal["api", "worker", "both"] = Field(description="Which service reads it.")
+    secret: bool
+    default: str | None = Field(description="The default as text; null: none.")
+    api: SettingValueOut = Field(description="The value in the API that answers.")
+    worker: SettingValueOut | None = Field(
+        description="The value in the worker that started last; null without its view."
+    )
+    differs: bool = Field(
+        description="Whether the worker's value is not the API's (a secret: set or not, its file)."
+    )
+
+    @classmethod
+    def of(cls, row: SettingRow) -> SettingOut:
+        setting = row.setting
+        return cls(
+            name=setting.name,
+            section=setting.section,
+            role=setting.role,
+            secret=setting.secret,
+            default=setting.default,
+            api=SettingValueOut.of(setting.current),
+            worker=None if row.worker is None else SettingValueOut.of(row.worker),
+            differs=row.differs,
+        )
+
+
+class ServiceOut(BaseModel):
+    host: str = Field(description="The host name of its process (in Docker: the container).")
+    version: str = Field(description="Its version of Lekto.")
+    config_file: str | None = Field(description="The configuration file it read; null: none.")
+    recorded_at: datetime | None = Field(
+        description="When the worker kept its view, at its start; null for the API."
+    )
+
+    @classmethod
+    def of(cls, view: ConfigurationView) -> ServiceOut:
+        return cls(
+            host=view.host,
+            version=view.version,
+            config_file=view.config_file,
+            recorded_at=view.recorded_at,
+        )
+
+
+class ConfigurationOut(BaseModel):
+    model_config = ConfigDict(
+        json_schema_extra={
+            "examples": [
+                {
+                    "api": {
+                        "host": "lekto",
+                        "version": "0.17.0",
+                        "config_file": "/config/lekto.yaml",
+                        "recorded_at": None,
+                    },
+                    "worker": {
+                        "host": "lekto",
+                        "version": "0.17.0",
+                        "config_file": "/config/lekto.yaml",
+                        "recorded_at": "2026-12-07T21:00:00Z",
+                    },
+                    "settings": [
+                        {
+                            "name": "log_level",
+                            "section": "log",
+                            "role": "both",
+                            "secret": False,
+                            "default": "INFO",
+                            "api": {
+                                "value": "DEBUG",
+                                "is_set": True,
+                                "source": "file",
+                                "secret_file": None,
+                            },
+                            "worker": {
+                                "value": "INFO",
+                                "is_set": True,
+                                "source": "default",
+                                "secret_file": None,
+                            },
+                            "differs": True,
+                        }
+                    ],
+                }
+            ]
+        }
+    )
+
+    api: ServiceOut
+    worker: ServiceOut | None = Field(
+        description="The worker that started last; null while none has kept its view."
+    )
+    settings: list[SettingOut] = Field(description="Every setting, in the order of the reference.")
+
+    @classmethod
+    def of(cls, overview: ConfigurationOverview) -> ConfigurationOut:
+        return cls(
+            api=ServiceOut.of(overview.api),
+            worker=None if overview.worker is None else ServiceOut.of(overview.worker),
+            settings=[SettingOut.of(row) for row in overview.rows],
+        )

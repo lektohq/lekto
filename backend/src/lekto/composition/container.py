@@ -71,6 +71,7 @@ from lekto.adapters.outbound.weasyprint import WeasyPrintMailRenderer
 from lekto.adapters.outbound.webhooks import HttpWebhookSender
 from lekto.adapters.outbound.webpush.sender import WebPushSender
 from lekto.adapters.outbound.zxing import ZxingCodeReader
+from lekto.composition.configuration import configuration_view
 from lekto.composition.database import open_database
 from lekto.composition.settings import Settings
 from lekto.core.domain.jobs import WORK_LEASE_MARGIN, RetryPolicy
@@ -128,6 +129,7 @@ from lekto.core.services.classification.signals import (
     NeighboursSignal,
 )
 from lekto.core.services.classifier import ClassifierPolicy, ClassifierService
+from lekto.core.services.configuration import ConfigurationService
 from lekto.core.services.documents import DocumentService
 from lekto.core.services.editing import EditingService
 from lekto.core.services.expected import ExpectedService
@@ -614,6 +616,7 @@ class Services:
     editing: EditingService
     maintenance: MaintenanceService
     updates: UpdateService
+    configuration: ConfigurationService
     jobs: JobsService
     automation: AutomationService
     indexing: IndexingService | None  # with a search index
@@ -1041,6 +1044,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         ),
         bulk=BulkService(uow, clock, documents, pipeline, search),
         updates=UpdateService(uow, clock, container.release_feed, running=__version__),
+        configuration=ConfigurationService(uow, clock, configuration_view(settings)),
         maintenance=MaintenanceService(
             uow,
             clock,

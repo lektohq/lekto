@@ -4,7 +4,7 @@
 what the classifier has learned and the state of the search index. Every user sees it; a
 document shows there by its title only to those who may read it. Acting on it is for admins:
 trying a job again, **Maintenance**, **Train now**, checking and rebuilding the search index, and
-the tab **Intake channels**. Admins also see when a newer Lekto is out
+the tabs **Intake channels** and **Configuration**. Admins also see when a newer Lekto is out
 ([Updating](../run/updating.md)).
 
 ## Jobs
@@ -76,3 +76,24 @@ The search itself: [Search](search.md).
 ## Intake channels
 
 Admins only: the mailboxes Lekto fetches documents from ([Adding documents](adding.md#mail)).
+
+## Configuration
+
+Admins only: every setting as Lekto reads it, to check a setup without a shell in the
+container. Nothing can be changed here: the settings come from the environment and the
+configuration file ([Configuration](../reference/configuration.md)).
+
+- At the top: the configuration file, if there is one, and where the API and the worker run,
+  with their versions. The worker reports its settings each time it starts; until it has,
+  only the API's column shows.
+- Each setting stands under its section, with its variable (`LEKTO_…`), which service reads it,
+  its value and where the value comes from: **Environment**, **File** or **Default**. A secret
+  shows only whether it is set and the file it was read from, never its value. The last column
+  is the default.
+- The column **Worker** says "as the API", or shows the worker's own value, marked
+  **Different**. A notice above the list counts the differences. They usually mean that the
+  two containers have different environments, or that the worker has not restarted since a
+  change.
+- **All**, **Set** and **Different** narrow the list: **Set** keeps what does not come from the
+  default. The search finds a setting by its name, its variable or a value.
+

@@ -864,6 +864,9 @@ instance = Table(
     Column("latest_version", Text, nullable=True),
     Column("latest_published_at", UtcDateTime, nullable=True),
     Column("latest_url", Text, nullable=True),
+    # The configuration the worker kept when it last started, without secrets (revision 0092).
+    Column("worker_configuration", json_type(), nullable=True),
+    Column("worker_configuration_at", UtcDateTime, nullable=True),
 )
 
 api_tokens = Table(

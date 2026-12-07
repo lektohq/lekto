@@ -24,6 +24,7 @@ from lekto.adapters.inbound.rest import (
     automation,
     bulk,
     classifier,
+    configuration,
     documents,
     expected,
     external,
@@ -252,6 +253,7 @@ def create_app(context: ApiContext, mounts: Sequence[Mount] = ()) -> FastAPI:
         expected.router,
         jobs.router,
         releases.router,
+        configuration.router,
         automation.router,
         health.router,
     ):

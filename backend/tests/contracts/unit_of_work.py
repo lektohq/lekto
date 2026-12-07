@@ -15,6 +15,7 @@ import pytest
 from lekto.core.domain.appearance import ContactLogo, FailedLogoFetch, LogoSource
 from lekto.core.domain.bulk import BulkAction, BulkKind, BulkOperation
 from lekto.core.domain.classifier import ClassifierModel
+from lekto.core.domain.configuration import ConfigurationView, Setting, SettingValue
 from lekto.core.domain.document_facts import (
     DocumentFact,
     FactCriterion,
@@ -261,6 +262,58 @@ class UnitOfWorkContract:
             await uow.commit()
         async with uow_factory() as uow:
             assert await uow.instance.update_check() == nothing
+            assert await uow.instance.id() == id  # the id stays
+
+    async def test_the_instance_keeps_the_last_configuration_of_the_worker(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        async with uow_factory() as uow:
+            assert await uow.instance.worker_configuration() is None
+
+        def view(at: datetime, level: str) -> ConfigurationView:
+            return ConfigurationView(
+                host="worker-1",
+                version="0.17.0",
+                config_file="/etc/lekto/lekto.yaml",
+                recorded_at=at,
+                settings=(
+                    Setting(
+                        name="log_level",
+                        section="log",
+                        role="both",
+                        secret=False,
+                        default="INFO",
+                        current=SettingValue(value=level, is_set=True, source="file"),
+                    ),
+                    Setting(
+                        name="llm_api_key",
+                        section="llm",
+                        role="worker",
+                        secret=True,
+                        default=None,
+                        current=SettingValue(
+                            value=None,
+                            is_set=True,
+                            source="environment",
+                            secret_file="/run/secrets/llm",
+                        ),
+                    ),
+                ),
+            )
+
+        first = view(datetime(2026, 12, 7, 21, tzinfo=UTC), "DEBUG")
+        async with uow_factory() as uow:
+            await uow.instance.record_worker_configuration(first)
+            await uow.commit()
+        async with uow_factory() as uow:
+            assert await uow.instance.worker_configuration() == first
+            id = await uow.instance.id()
+        second = view(datetime(2026, 12, 7, 22, tzinfo=UTC), "INFO")
+        async with uow_factory() as uow:
+            await uow.instance.record_worker_configuration(second)
+            await uow.commit()
+        async with uow_factory() as uow:
+            assert await uow.instance.worker_configuration() == second
             assert await uow.instance.id() == id  # the id stays
 
     async def test_the_instance_has_one_id_that_stays(self, uow_factory: UnitOfWorkFactory) -> None:

@@ -15,7 +15,7 @@ class Excluded(StrEnum):
     ACCOUNT = "one's own account and signing in"
     MANAGING = (
         "managing Lekto: users, spaces, webhooks, lenses, mailboxes and their rules, "
-        "pipeline runs, training, index"
+        "pipeline runs, training, index, the settings"
     )
     MASTER_DATA = "master data is only read"
     RULES = "rules are only read; made, changed and applied in the web UI"
@@ -192,6 +192,7 @@ ENDPOINTS: dict[str, str | Excluded] = {
     "GET /lenses/{id}": "lenses_list",
     "PATCH /lenses/{id}": MANAGING,
     "DELETE /lenses/{id}": MANAGING,
+    "GET /configuration": MANAGING,
     "GET /mailboxes": MANAGING,
     "POST /mailboxes": MANAGING,
     "POST /mailboxes/test": MANAGING,

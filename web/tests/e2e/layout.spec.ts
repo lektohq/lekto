@@ -39,6 +39,7 @@ const PATHS = [
 	'/ui/system?tab=search',
 	'/ui/system?tab=jobs',
 	'/ui/system?tab=intake',
+	'/ui/system?tab=configuration',
 	'/ui/admin/master-data',
 	'/ui/admin/master-data?tab=document-types',
 	'/ui/admin/master-data?tab=tags',
