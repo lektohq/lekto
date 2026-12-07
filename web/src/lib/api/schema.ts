@@ -3067,6 +3067,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/configuration': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * The settings of the API and the worker
+		 * @description Every setting as the API that answers reads it, beside the worker's as it kept it at its start: the value as text (a secret only whether it is set, and its file), where it came from (environment, configuration file or default), the default, section and role. `differs` marks where the worker's is not the API's. Read only: the settings come from the environment and the configuration file. Only admins (403).
+		 */
+		get: operations['configuration_api_v1_configuration_get'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/automation': {
 		parameters: {
 			query?: never;
@@ -4314,6 +4334,52 @@ export interface components {
 			conditions:
 				| components['schemas']['AllGroup_ConditionSchema_-Output']
 				| components['schemas']['AnyGroup_ConditionSchema_-Output'];
+		};
+		/**
+		 * ConfigurationOut
+		 * @example {
+		 *       "api": {
+		 *         "config_file": "/config/lekto.yaml",
+		 *         "host": "lekto",
+		 *         "version": "0.17.0"
+		 *       },
+		 *       "settings": [
+		 *         {
+		 *           "api": {
+		 *             "is_set": true,
+		 *             "source": "file",
+		 *             "value": "DEBUG"
+		 *           },
+		 *           "default": "INFO",
+		 *           "differs": true,
+		 *           "name": "log_level",
+		 *           "role": "both",
+		 *           "secret": false,
+		 *           "section": "log",
+		 *           "worker": {
+		 *             "is_set": true,
+		 *             "source": "default",
+		 *             "value": "INFO"
+		 *           }
+		 *         }
+		 *       ],
+		 *       "worker": {
+		 *         "config_file": "/config/lekto.yaml",
+		 *         "host": "lekto",
+		 *         "recorded_at": "2026-12-07T21:00:00Z",
+		 *         "version": "0.17.0"
+		 *       }
+		 *     }
+		 */
+		ConfigurationOut: {
+			api: components['schemas']['ServiceOut'];
+			/** @description The worker that started last; null while none has kept its view. */
+			worker: components['schemas']['ServiceOut'] | null;
+			/**
+			 * Settings
+			 * @description Every setting, in the order of the reference.
+			 */
+			settings: components['schemas']['SettingOut'][];
 		};
 		/**
 		 * ConfirmRequest
@@ -11453,6 +11519,29 @@ export interface components {
 		 * @enum {string}
 		 */
 		SeriesState: 'overdue' | 'soon' | 'later' | 'ended';
+		/** ServiceOut */
+		ServiceOut: {
+			/**
+			 * Host
+			 * @description The host name of its process (in Docker: the container).
+			 */
+			host: string;
+			/**
+			 * Version
+			 * @description Its version of Lekto.
+			 */
+			version: string;
+			/**
+			 * Config File
+			 * @description The configuration file it read; null: none.
+			 */
+			config_file: string | null;
+			/**
+			 * Recorded At
+			 * @description When the worker kept its view, at its start; null for the API.
+			 */
+			recorded_at: string | null;
+		};
 		/**
 		 * SessionOut
 		 * @description A new session; its token is in the cookie only.
@@ -11570,6 +11659,67 @@ export interface components {
 			 * @description A tag of scope `topic`.
 			 */
 			topic_id: string;
+		};
+		/** SettingOut */
+		SettingOut: {
+			/**
+			 * Name
+			 * @description The key in the configuration file; the variable is `LEKTO_` and the name in upper case.
+			 * @example log_level
+			 */
+			name: string;
+			/**
+			 * Section
+			 * @description The section of the configuration file the name starts with; null for `role`, `secret_key` and `public_url`.
+			 * @example log
+			 */
+			section: string | null;
+			/**
+			 * Role
+			 * @description Which service reads it.
+			 * @enum {string}
+			 */
+			role: 'api' | 'worker' | 'both';
+			/** Secret */
+			secret: boolean;
+			/**
+			 * Default
+			 * @description The default as text; null: none.
+			 */
+			default: string | null;
+			/** @description The value in the API that answers. */
+			api: components['schemas']['SettingValueOut'];
+			/** @description The value in the worker that started last; null without its view. */
+			worker: components['schemas']['SettingValueOut'] | null;
+			/**
+			 * Differs
+			 * @description Whether the worker's value is not the API's (a secret: set or not, its file).
+			 */
+			differs: boolean;
+		};
+		/** SettingValueOut */
+		SettingValueOut: {
+			/**
+			 * Value
+			 * @description The value as text, as the variable would be written (`true`, `PT30S`, `104857600`); null when not set, and always for a secret. Credentials in URLs are masked.
+			 */
+			value: string | null;
+			/**
+			 * Is Set
+			 * @description Whether it has a value; for a secret the only sign of it.
+			 */
+			is_set: boolean;
+			/**
+			 * Source
+			 * @description Where the value came from: the environment wins over the configuration file, the file over the default.
+			 * @enum {string}
+			 */
+			source: 'environment' | 'file' | 'default';
+			/**
+			 * Secret File
+			 * @description The file a secret was read from (`LEKTO_<NAME>_FILE`, `<name>_file`).
+			 */
+			secret_file: string | null;
 		};
 		/**
 		 * Signal
@@ -34326,6 +34476,77 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['VersionOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	configuration_api_v1_configuration_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ConfigurationOut'];
 				};
 			};
 			/** @description Unauthorized */

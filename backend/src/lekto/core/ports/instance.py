@@ -3,6 +3,7 @@
 from typing import Protocol
 from uuid import UUID
 
+from lekto.core.domain.configuration import ConfigurationView
 from lekto.core.domain.releases import UpdateCheck
 
 
@@ -18,4 +19,12 @@ class InstanceRepository(Protocol):
 
     async def record_update_check(self, check: UpdateCheck) -> None:
         """Keep `check` as the last look at the releases."""
+        ...
+
+    async def worker_configuration(self) -> ConfigurationView | None:
+        """The configuration the worker kept when it last started; None if none did yet."""
+        ...
+
+    async def record_worker_configuration(self, view: ConfigurationView) -> None:
+        """Keep `view` as the worker's configuration, in place of the one before."""
         ...

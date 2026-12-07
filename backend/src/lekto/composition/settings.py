@@ -53,6 +53,52 @@ CONFIG_FILE_VARIABLE = ENV_PREFIX + "CONFIG_FILE"
 # default.
 type Source = Literal["environment", "file", "default"]
 
+# Which service reads a setting (`docs/reference/configuration.md`, column Role): these only the
+# API, these only the worker, every other both.
+API_ONLY = frozenset({
+    "admin_password", "admin_username", "api_forwarded_allow_ips", "api_host",
+    "api_max_request_size", "api_max_text", "api_max_upload_size", "api_port",
+    "embedding_query_prefix", "mcp_enabled", "oidc_auto_create", "oidc_client_id",
+    "oidc_client_secret", "oidc_display_name", "oidc_issuer", "oidc_scopes", "oidc_username_claim",
+    "search_embed_timeout", "search_min_meaning_score", "search_semantic_ratio",
+    "session_cookie_secure", "session_idle_timeout", "session_max_age", "ui_dir",
+    "ui_shortcut_url", "webhook_max_per_user", "webhook_secret_grace",
+})  # fmt: skip
+WORKER_ONLY = frozenset({
+    "classifier_contact_threshold", "classifier_document_type_threshold",
+    "classifier_space_threshold", "classifier_tag_threshold", "classifier_topic_threshold",
+    "cleanup_interval", "cleanup_retention", "embedding_document_prefix", "llm_api_key",
+    "llm_base_url", "llm_max_tags", "llm_max_text", "llm_model", "llm_page_images",
+    "llm_response_format", "llm_seed", "llm_temperature", "llm_timeout", "mail_render_timeout",
+    "master_data_contact_match_threshold", "master_data_contact_suggest_threshold",
+    "meilisearch_task_timeout", "neighbours_count", "neighbours_min_similarity", "ocr_languages",
+    "ocr_poor_reading_threshold", "ocr_timeout", "pdf_separator_codes", "pdf_timeout",
+    "pipeline_max_attempts", "pipeline_retry_delay", "search_chunk_size", "search_max_chunks",
+    "search_max_text", "search_rebuild_timeout", "search_reconcile_interval", "vision_api_key",
+    "vision_timeout", "webhook_concurrency", "webhook_disable_after", "webhook_max_attempts",
+    "webhook_retry_delay", "webhook_timeout", "worker_concurrency", "worker_max_child_memory",
+    "worker_poll_interval", "worker_shutdown_timeout",
+})  # fmt: skip
+
+# Sections of two words; every other section is the first word of a name.
+LONG_SECTIONS = ("master_data", "update_check")
+# The settings without a section.
+UNSECTIONED = frozenset({"role", "secret_key", "public_url"})
+
+
+def role_of(name: str) -> Literal["api", "worker", "both"]:
+    """Which service reads the setting `name`."""
+    return "api" if name in API_ONLY else "worker" if name in WORKER_ONLY else "both"
+
+
+def section_of(name: str) -> str | None:
+    """The section of the setting `name`, as in the configuration file: the first word of its
+    name (`master_data` and `update_check` two); None for those without one."""
+    if name in UNSECTIONED:
+        return None
+    return next((long for long in LONG_SECTIONS if name.startswith(long + "_")), name.split("_")[0])
+
+
 # The settings that hold several values in one text, and what joins them; the configuration
 # file may give them as a list.
 LIST_SEPARATORS = {
@@ -142,6 +188,7 @@ class Settings(BaseSettings):
     # Where the values came from (`load_settings`).
     _config_file: Path | None = PrivateAttr(default=None)
     _sources: dict[str, Source] = PrivateAttr(default_factory=dict)
+    _secret_files: dict[str, str] = PrivateAttr(default_factory=dict)
     _config_warnings: tuple[str, ...] = PrivateAttr(default=())
 
     log_format: Literal["console", "json"] = "json"
@@ -400,7 +447,7 @@ class Settings(BaseSettings):
                     continue
                 if name in _lowercase_choices(cls):
                     value = value.strip().lower()
-                elif name not in _secret_fields(cls):
+                elif name not in secret_fields(cls):
                     value = value.strip()
             values[name] = value
         return values
@@ -563,6 +610,12 @@ class Settings(BaseSettings):
         return self._sources
 
     @property
+    def secret_files(self) -> Mapping[str, str]:
+        """The file each secret read from a file came from (`LEKTO_<NAME>_FILE`, `<name>_file`),
+        by name; empty unless `load_settings` made the settings."""
+        return self._secret_files
+
+    @property
     def config_warnings(self) -> tuple[str, ...]:
         """What is wrong with the configuration file without stopping Lekto."""
         return self._config_warnings
@@ -584,7 +637,7 @@ class _SecretFileSource(PydanticBaseSettingsSource):
     def __call__(self) -> dict[str, Any]:
         environ = {key.upper(): value for key, value in os.environ.items() if value}
         values: dict[str, Any] = {}
-        for name in _secret_fields(self.settings_cls):
+        for name in secret_fields(self.settings_cls):
             variable = _env(name)
             file_variable = variable + FILE_SUFFIX
             path = environ.get(file_variable)
@@ -623,6 +676,8 @@ class SettingsFile:
     path: Path
     values: Mapping[str, str]
     """By name: the text of each setting given (a list joined), a secret's `_file` read."""
+    secret_files: Mapping[str, str]
+    """By name: the file of each secret given as `<name>_file`."""
     warnings: tuple[str, ...]
 
 
@@ -632,8 +687,9 @@ def read_settings_file(path: Path) -> SettingsFile:
     a setting of one value, a secret given twice or its file unreadable; a setting removed only
     warns."""
     file = read_config_file(path)
-    secrets = set(_secret_fields(Settings))
+    secrets = set(secret_fields(Settings))
     values: dict[str, str] = {}
+    secret_files: dict[str, str] = {}
     problems: list[str] = []
     warnings: list[str] = []
     for key, value in file.items():
@@ -648,6 +704,7 @@ def read_settings_file(path: Path) -> SettingsFile:
                     values[name] = _read_secret(key, value.strip())
                 except ConfigurationError as error:
                     problems.append(str(error))
+                secret_files[name] = value.strip()
         elif key in Settings.model_fields:
             if isinstance(value, list):
                 if key not in LIST_SEPARATORS:
@@ -669,7 +726,7 @@ def read_settings_file(path: Path) -> SettingsFile:
             "it; let only Lekto's user read it (chmod 600) or name files of the secrets "
             "(<name>_file)"
         )
-    return SettingsFile(path, values, tuple(warnings))
+    return SettingsFile(path, values, secret_files, tuple(warnings))
 
 
 def _key(variable: str) -> str:
@@ -693,7 +750,7 @@ def _unknown_key(key: str) -> str | None:
         return None
     if variable == CONFIG_FILE_VARIABLE:
         return f"{key} is set in the environment or with `lekto --config FILE`, not in the file"
-    names = list(Settings.model_fields) + [f"{name}_file" for name in _secret_fields(Settings)]
+    names = list(Settings.model_fields) + [f"{name}_file" for name in secret_fields(Settings)]
     likely = difflib.get_close_matches(key, names, n=1)
     return f"{key} is no setting" + (f"; did you mean {likely[0]}?" if likely else "")
 
@@ -724,7 +781,7 @@ def _read_secret(variable: str, path: str) -> str:
     return value
 
 
-def _secret_fields(settings_cls: type[BaseSettings]) -> list[str]:
+def secret_fields(settings_cls: type[BaseSettings]) -> list[str]:
     return [
         name
         for name, field in settings_cls.model_fields.items()
@@ -769,7 +826,7 @@ def find_unknown_variables(environ: Mapping[str, str] | None = None) -> list[str
     """`LEKTO_` variables that match no setting; usually typos. The migration client's
     `LEKTO_MIGRATION_*` and the image's `LEKTO_VERSION` are left alone."""
     environ = os.environ if environ is None else environ
-    secrets = {_env(name) + FILE_SUFFIX for name in _secret_fields(Settings)}
+    secrets = {_env(name) + FILE_SUFFIX for name in secret_fields(Settings)}
     known = {_env(name) for name in Settings.model_fields} | secrets
     known |= {VERSION_VARIABLE, CONFIG_FILE_VARIABLE}
     return sorted(
@@ -881,14 +938,29 @@ def load_settings() -> Settings:
         raise ConfigurationError(_format(error, sources, path)) from error
     settings._config_file = path
     settings._sources = sources
+    settings._secret_files = _secret_files(os.environ, sources, file)
     settings._config_warnings = () if file is None else file.warnings
     return settings
+
+
+def _secret_files(
+    environ: Mapping[str, str], sources: Mapping[str, Source], file: SettingsFile | None
+) -> dict[str, str]:
+    """The file each secret came from, where it came from one."""
+    variables = {key.upper(): value for key, value in environ.items() if value}
+    found: dict[str, str] = {}
+    for name in secret_fields(Settings):
+        if sources[name] == "environment" and _env(name) not in variables:
+            found[name] = variables[_env(name) + FILE_SUFFIX].strip()
+        elif sources[name] == "file" and file is not None and name in file.secret_files:
+            found[name] = file.secret_files[name]
+    return found
 
 
 def _sources(environ: Mapping[str, str], file: Mapping[str, str]) -> dict[str, Source]:
     """Where each setting's value comes from, as `Settings` reads them."""
     given = {key.upper() for key, value in environ.items() if value}
-    secrets = set(_secret_fields(Settings))
+    secrets = set(secret_fields(Settings))
     sources: dict[str, Source] = {}
     for name in Settings.model_fields:
         variable = _env(name)
@@ -906,7 +978,7 @@ def _report(lines: list[str], heading: str = "Invalid configuration") -> str:
 def _format(error: ValidationError, sources: Mapping[str, Source], path: Path | None) -> str:
     """The errors by setting: under its key in the configuration file where the value came
     from there, else under its variable."""
-    secrets = set(_secret_fields(Settings))
+    secrets = set(secret_fields(Settings))
     lines: list[str] = []
     for item in error.errors():
         name = str(item["loc"][0])

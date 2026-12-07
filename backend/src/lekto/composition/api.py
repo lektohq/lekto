@@ -107,6 +107,7 @@ def api_context(container: Container, settings: Settings, services: Services) ->
         stream=services.stream,
         jobs=services.jobs,
         updates=services.updates,
+        configuration=services.configuration,
         automation=services.automation,
         event_bus=container.event_bus,
         wakeup=container.wakeup,

@@ -1,4 +1,5 @@
-"""The instance's id, kept with the in-memory database."""
+"""The instance's id, the last look at the releases and the worker's configuration, kept with
+the in-memory database."""
 
 import uuid
 from dataclasses import dataclass, replace
@@ -6,6 +7,7 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from lekto.adapters.outbound.memory.database import Table
+from lekto.core.domain.configuration import ConfigurationView
 from lekto.core.domain.releases import UpdateCheck
 from lekto.core.ports.instance import InstanceRepository
 
@@ -19,6 +21,7 @@ class InstanceRow:
 
     id: UUID
     update_check: UpdateCheck | None = None
+    worker_configuration: ConfigurationView | None = None
 
 
 INSTANCE: Table[InstanceRow] = Table("instance", lambda _: ["the instance"])
@@ -44,3 +47,12 @@ class MemoryInstanceRepository(InstanceRepository):
         id = await self.id()
         row = next(row for row in self._uow._rows(INSTANCE) if row.id == id)
         self._uow._write(INSTANCE, id, replace(row, update_check=check))
+
+    async def worker_configuration(self) -> ConfigurationView | None:
+        rows = self._uow._rows(INSTANCE)
+        return rows[0].worker_configuration if rows else None
+
+    async def record_worker_configuration(self, view: ConfigurationView) -> None:
+        id = await self.id()
+        row = next(row for row in self._uow._rows(INSTANCE) if row.id == id)
+        self._uow._write(INSTANCE, id, replace(row, worker_configuration=view))

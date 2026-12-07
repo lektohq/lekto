@@ -19,6 +19,7 @@ from lekto.core.services.auth import AuthService
 from lekto.core.services.automation import AutomationService
 from lekto.core.services.bulk import BulkService
 from lekto.core.services.classifier import ClassifierService
+from lekto.core.services.configuration import ConfigurationService
 from lekto.core.services.documents import DocumentService
 from lekto.core.services.editing import EditingService
 from lekto.core.services.expected import ExpectedService
@@ -91,6 +92,7 @@ class ApiContext:
     stream: StreamService
     jobs: JobsService
     updates: UpdateService
+    configuration: ConfigurationService
     automation: AutomationService
     event_bus: EventBus
     wakeup: Wakeup

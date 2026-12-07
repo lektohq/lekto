@@ -26823,6 +26823,85 @@
         ]
       }
     },
+    "/api/v1/configuration": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "The settings of the API and the worker",
+        "description": "Every setting as the API that answers reads it, beside the worker's as it kept it at its start: the value as text (a secret only whether it is set, and its file), where it came from (environment, configuration file or default), the default, section and role. `differs` marks where the worker's is not the API's. Read only: the settings come from the environment and the configuration file. Only admins (403).",
+        "operationId": "configuration_api_v1_configuration_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "system:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
     "/api/v1/automation": {
       "get": {
         "tags": [
@@ -29676,6 +29755,74 @@
           "conditions"
         ],
         "title": "ConditionStepAction"
+      },
+      "ConfigurationOut": {
+        "properties": {
+          "api": {
+            "$ref": "#/components/schemas/ServiceOut"
+          },
+          "worker": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ServiceOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The worker that started last; null while none has kept its view."
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/SettingOut"
+            },
+            "type": "array",
+            "title": "Settings",
+            "description": "Every setting, in the order of the reference."
+          }
+        },
+        "type": "object",
+        "required": [
+          "api",
+          "worker",
+          "settings"
+        ],
+        "title": "ConfigurationOut",
+        "examples": [
+          {
+            "api": {
+              "config_file": "/config/lekto.yaml",
+              "host": "lekto",
+              "version": "0.17.0"
+            },
+            "settings": [
+              {
+                "api": {
+                  "is_set": true,
+                  "source": "file",
+                  "value": "DEBUG"
+                },
+                "default": "INFO",
+                "differs": true,
+                "name": "log_level",
+                "role": "both",
+                "secret": false,
+                "section": "log",
+                "worker": {
+                  "is_set": true,
+                  "source": "default",
+                  "value": "INFO"
+                }
+              }
+            ],
+            "worker": {
+              "config_file": "/config/lekto.yaml",
+              "host": "lekto",
+              "recorded_at": "2026-12-07T21:00:00Z",
+              "version": "0.17.0"
+            }
+          }
+        ]
       },
       "ConfirmRequest": {
         "properties": {
@@ -43931,6 +44078,53 @@
         ],
         "title": "SeriesState"
       },
+      "ServiceOut": {
+        "properties": {
+          "host": {
+            "type": "string",
+            "title": "Host",
+            "description": "The host name of its process (in Docker: the container)."
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "description": "Its version of Lekto."
+          },
+          "config_file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Config File",
+            "description": "The configuration file it read; null: none."
+          },
+          "recorded_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded At",
+            "description": "When the worker kept its view, at its start; null for the API."
+          }
+        },
+        "type": "object",
+        "required": [
+          "host",
+          "version",
+          "config_file",
+          "recorded_at"
+        ],
+        "title": "ServiceOut"
+      },
       "SessionOut": {
         "properties": {
           "user": {
@@ -44127,6 +44321,142 @@
         ],
         "title": "SetTopicAction",
         "description": "User rules only, as contact and type. Applied only if the document's contact (as the\nrules leave it) enables the topic; otherwise skipped and noted."
+      },
+      "SettingOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "The key in the configuration file; the variable is `LEKTO_` and the name in upper case.",
+            "examples": [
+              "log_level"
+            ]
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section",
+            "description": "The section of the configuration file the name starts with; null for `role`, `secret_key` and `public_url`.",
+            "examples": [
+              "log"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "api",
+              "worker",
+              "both"
+            ],
+            "title": "Role",
+            "description": "Which service reads it."
+          },
+          "secret": {
+            "type": "boolean",
+            "title": "Secret"
+          },
+          "default": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default",
+            "description": "The default as text; null: none."
+          },
+          "api": {
+            "$ref": "#/components/schemas/SettingValueOut",
+            "description": "The value in the API that answers."
+          },
+          "worker": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SettingValueOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The value in the worker that started last; null without its view."
+          },
+          "differs": {
+            "type": "boolean",
+            "title": "Differs",
+            "description": "Whether the worker's value is not the API's (a secret: set or not, its file)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "section",
+          "role",
+          "secret",
+          "default",
+          "api",
+          "worker",
+          "differs"
+        ],
+        "title": "SettingOut"
+      },
+      "SettingValueOut": {
+        "properties": {
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value",
+            "description": "The value as text, as the variable would be written (`true`, `PT30S`, `104857600`); null when not set, and always for a secret. Credentials in URLs are masked."
+          },
+          "is_set": {
+            "type": "boolean",
+            "title": "Is Set",
+            "description": "Whether it has a value; for a secret the only sign of it."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "environment",
+              "file",
+              "default"
+            ],
+            "title": "Source",
+            "description": "Where the value came from: the environment wins over the configuration file, the file over the default."
+          },
+          "secret_file": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Secret File",
+            "description": "The file a secret was read from (`LEKTO_<NAME>_FILE`, `<name>_file`)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "is_set",
+          "source",
+          "secret_file"
+        ],
+        "title": "SettingValueOut"
       },
       "Signal": {
         "type": "string",
@@ -48573,6 +48903,7 @@
     "manage_mailboxes",
     "manage_users",
     "move_document",
+    "read_configuration",
     "read_exchanges",
     "read_facts_all",
     "read_processing_log",
