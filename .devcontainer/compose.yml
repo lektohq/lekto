@@ -45,6 +45,9 @@ services:
       dockerfile: Dockerfile
       target: dev
     command: sleep infinity
+    # The group of the host's Docker socket under OrbStack (root:root): `vscode` reaches it
+    # directly (`DOCKER_HOST` in devcontainer.json).
+    group_add: ["0"]
     environment: *test-environment
     volumes:
       - ..:/workspaces/lekto:cached
