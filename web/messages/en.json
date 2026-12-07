@@ -1235,6 +1235,8 @@
 	"field_def_type_choice": "Choice",
 	"field_def_type_link": "Link",
 	"field_def_type_period": "Period",
+	"field_types_all": "All",
+	"field_types_hint": "Filled: the type requires the field. Outlined: Lekto reads it where the document holds it (optional).",
 	"field_period_from": "From",
 	"field_period_to": "To",
 	"field_period_notation": "Period",
