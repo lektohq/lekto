@@ -1,9 +1,11 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
+	import ShortcutKeys from '#lib/components/ShortcutKeys.svelte';
 	import SteadyText from '#lib/components/SteadyText.svelte';
 	import type { Snippet } from 'svelte';
 	import BookOpen from '@lucide/svelte/icons/book-open';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
+	import Keyboard from '@lucide/svelte/icons/keyboard';
 	import Languages from '@lucide/svelte/icons/languages';
 	import LogOut from '@lucide/svelte/icons/log-out';
 	import Menu from '@lucide/svelte/icons/menu';
@@ -43,6 +45,9 @@
 	import { href, isCurrent, SETTINGS, visibleSections, type Section } from '#lib/sections.ts';
 	import { forgetFilters } from '#lib/listing.ts';
 	import { session } from '#lib/session.svelte.ts';
+	import { keyshortcuts } from '#lib/shortcut-hints.svelte.ts';
+	import { shortcutsDialog } from '#lib/shortcuts-dialog.svelte.ts';
+	import { SHORTCUTS } from '#lib/shortcuts.ts';
 	import { cn } from '#lib/utils.ts';
 	import { onChange } from '#lib/watch.svelte.ts';
 	import { Separator } from '#lib/components/ui/separator/index.ts';
@@ -289,6 +294,14 @@
 							<DropdownMenu.Item onSelect={() => goto(href(SETTINGS))}>
 								<SETTINGS.icon aria-hidden="true" />
 								{SETTINGS.label()}
+							</DropdownMenu.Item>
+							<DropdownMenu.Item
+								onSelect={() => (shortcutsDialog.open = true)}
+								aria-keyshortcuts={keyshortcuts(SHORTCUTS.help)}
+							>
+								<Keyboard aria-hidden="true" />
+								{m.shortcuts_title()}
+								<ShortcutKeys shortcut={SHORTCUTS.help} class="ml-auto" />
 							</DropdownMenu.Item>
 							<!-- The API's own documentation (Swagger UI), in a new tab. -->
 							<DropdownMenu.Item>

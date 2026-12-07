@@ -12,6 +12,7 @@
 	import PasswordCard from '#lib/components/PasswordCard.svelte';
 	import PasswordDialog from '#lib/components/PasswordDialog.svelte';
 	import InfoHint from '#lib/components/InfoHint.svelte';
+	import KeyboardShortcutsCard from '#lib/components/KeyboardShortcutsCard.svelte';
 	import ProfileForm from '#lib/components/ProfileForm.svelte';
 	import TabBar from '#lib/components/TabBar.svelte';
 	import NotificationsCard from '#lib/components/NotificationsCard.svelte';
@@ -170,6 +171,7 @@
 						<ProfileForm data={profile} part="person" onsaved={saved} />
 					</Card.Content>
 				</Card.Root>
+				<KeyboardShortcutsCard />
 			{:else if tab === 'sign-in'}
 				{#if me.has_password}<PasswordCard />{/if}
 				<TotpCard enabled={me.totp_enabled} hasPassword={me.has_password} onchanged={load} />

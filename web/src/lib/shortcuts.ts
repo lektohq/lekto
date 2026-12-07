@@ -1,0 +1,183 @@
+/**
+ * Every keyboard shortcut of the web UI, in one place (web/DESIGN.md, "Keyboard shortcuts"):
+ * the handlers take their keys from here, and the dialog "Tastenkürzel" lists them by area.
+ *
+ * A key is the `KeyboardEvent.key` in lower case (`j`, `?`, `/`), or one of `enter`,
+ * `shift+enter`, `mod+enter` (⌘ on Apple devices, Ctrl elsewhere) and `escape`. A shortcut has
+ * one or more ways to press it, each one key or a sequence of two (`g` then `i`). A key of one
+ * character without a modifier is a character key (WCAG 2.1.4): it acts only while the user has
+ * them on (`session.characterKeys`), and only where nobody types (`isShortcut`).
+ *
+ * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
+ */
+import { m } from '#lib/paraglide/messages.js';
+import { session } from '#lib/session.svelte.ts';
+
+/** Where a shortcut acts; the dialog lists them in these groups. */
+export type ShortcutArea = 'everywhere' | 'lists' | 'document' | 'viewer' | 'dialogs';
+
+export interface Shortcut {
+	/** The ways to press it: each a key, or a sequence of keys one after another. */
+	keys: readonly (readonly string[])[];
+	area: ShortcutArea;
+	label: () => string;
+	/** Only for admins: others neither see it in the dialog nor can press it. */
+	admin?: boolean;
+	/** Acts only while its element has the focus (the page view): no switch turns it off. */
+	focused?: boolean;
+}
+
+const one = (...keys: string[]): readonly (readonly string[])[] => keys.map((key) => [key]);
+const go = (key: string): readonly (readonly string[])[] => [['g', key]];
+
+export const SHORTCUTS = {
+	help: { keys: one('?'), area: 'everywhere', label: m.shortcut_help },
+	search: { keys: one('/'), area: 'everywhere', label: m.shortcut_search },
+	upload: { keys: one('u'), area: 'everywhere', label: m.shortcut_upload },
+	goOverview: { keys: go('h'), area: 'everywhere', label: m.overview_title },
+	goInbox: { keys: go('i'), area: 'everywhere', label: m.nav_inbox },
+	goDocuments: { keys: go('d'), area: 'everywhere', label: m.nav_documents },
+	goSpaces: { keys: go('s'), area: 'everywhere', label: m.nav_spaces },
+	goRules: { keys: go('r'), area: 'everywhere', label: m.nav_rules },
+	goWebhooks: { keys: go('w'), area: 'everywhere', label: m.nav_webhooks },
+	goMasterData: { keys: go('m'), area: 'everywhere', label: m.nav_master_data, admin: true },
+	goUsers: { keys: go('u'), area: 'everywhere', label: m.nav_users, admin: true },
+	listNext: { keys: one('j'), area: 'lists', label: m.shortcut_list_next },
+	listPrevious: { keys: one('k'), area: 'lists', label: m.shortcut_list_previous },
+	listOpen: { keys: one('enter'), area: 'lists', label: m.shortcut_list_open },
+	listOpenPage: { keys: one('shift+enter'), area: 'lists', label: m.shortcut_list_open_page },
+	listChoose: { keys: one('x'), area: 'lists', label: m.shortcut_list_choose },
+	filters: { keys: one('f'), area: 'lists', label: m.shortcut_filters },
+	inboxTabs: {
+		keys: one('1', '2', '3', '4', '5', '6'),
+		area: 'lists',
+		label: m.shortcut_inbox_tabs
+	},
+	inboxSeen: { keys: one('m'), area: 'lists', label: m.inbox_seen },
+	documentNext: { keys: one('j'), area: 'document', label: m.doc_next },
+	documentPrevious: { keys: one('k'), area: 'document', label: m.doc_previous },
+	documentBack: { keys: one('escape'), area: 'document', label: m.shortcut_document_back },
+	documentTabs: { keys: one('1', '2', '3'), area: 'document', label: m.shortcut_document_tabs },
+	documentEdit: { keys: one('e'), area: 'document', label: m.shortcut_document_edit },
+	documentConfirm: { keys: one('mod+enter'), area: 'document', label: m.shortcut_confirm },
+	documentReprocess: { keys: one('r'), area: 'document', label: m.shortcut_reprocess },
+	documentPages: { keys: one('p'), area: 'document', label: m.shortcut_pages },
+	documentDownload: { keys: one('d'), area: 'document', label: m.doc_download },
+	documentDelete: { keys: one('#'), area: 'document', label: m.shortcut_delete },
+	zoomIn: { keys: one('+'), area: 'viewer', label: m.shortcut_zoom_in, focused: true },
+	zoomOut: { keys: one('-'), area: 'viewer', label: m.shortcut_zoom_out, focused: true },
+	twoPages: { keys: one('0'), area: 'viewer', label: m.shortcut_two_pages, focused: true },
+	dialogSubmit: { keys: one('mod+enter'), area: 'dialogs', label: m.shortcut_dialog_submit },
+	dialogClose: { keys: one('escape'), area: 'dialogs', label: m.close }
+} as const satisfies Record<string, Shortcut>;
+
+export type ShortcutName = keyof typeof SHORTCUTS;
+
+/** The areas in the order the dialog shows them, after the page's own. */
+export const AREAS: readonly ShortcutArea[] = [
+	'everywhere',
+	'lists',
+	'document',
+	'viewer',
+	'dialogs'
+];
+
+const NAMED = new Set(['enter', 'shift+enter', 'mod+enter', 'escape']);
+
+/** Whether `key` is a character key: one character, no modifier but Shift. */
+export function isCharacterKey(key: string): boolean {
+	return !NAMED.has(key);
+}
+
+/** Whether every way to press `shortcut` is made of character keys. */
+export function isCharacterShortcut(shortcut: Shortcut): boolean {
+	return shortcut.keys.every((way) => way.every(isCharacterKey));
+}
+
+/** Whether the switch of the shortcuts of a single key turns `shortcut` off: one of character
+ * keys that acts on the whole page, not only on the element with the focus (WCAG 2.1.4). */
+export function switchable(shortcut: Shortcut): boolean {
+	return isCharacterShortcut(shortcut) && !shortcut.focused;
+}
+
+/** Whether `shortcut` acts for this user now: an admin's only for admins, character keys only
+ * while the user has them on. */
+export function acts(shortcut: Shortcut): boolean {
+	if (shortcut.admin && !session.isAdmin) return false;
+	return session.characterKeys || !switchable(shortcut);
+}
+
+/** Whether this is an Apple device, where the modifier of a shortcut is ⌘, not Ctrl. */
+export function apple(): boolean {
+	return typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
+}
+
+/** Whether `event` is the key `key` that is no character key (`enter`, `shift+enter`,
+ * `mod+enter`, `escape`); a character key is `isShortcut`'s. */
+export function isNamedKey(event: KeyboardEvent, key: string): boolean {
+	if (event.altKey || event.isComposing) return false;
+	const mod = apple() ? event.metaKey : event.ctrlKey;
+	const other = apple() ? event.ctrlKey : event.metaKey;
+	if (other) return false;
+	switch (key) {
+		case 'enter':
+			return event.key === 'Enter' && !mod && !event.shiftKey;
+		case 'shift+enter':
+			return event.key === 'Enter' && !mod && event.shiftKey;
+		case 'mod+enter':
+			return event.key === 'Enter' && mod && !event.shiftKey;
+		case 'escape':
+			return event.key === 'Escape' && !mod && !event.shiftKey;
+		default:
+			return false;
+	}
+}
+
+/** The parts of `key` as the keyboard shows them: `⌘` `↵` on Apple, `Strg` `↵` elsewhere in
+ * German. */
+export function keyCaps(key: string): string[] {
+	const mod = apple() ? '⌘' : m.shortcut_key_ctrl();
+	switch (key) {
+		case 'enter':
+			return ['↵'];
+		case 'shift+enter':
+			return ['⇧', '↵'];
+		case 'mod+enter':
+			return [mod, '↵'];
+		case 'escape':
+			return ['Esc'];
+		case '-':
+			return ['−'];
+		default:
+			return [key.toUpperCase()];
+	}
+}
+
+/** `aria-keyshortcuts` of a shortcut (alternatives by spaces); a sequence has no such form. */
+export function ariaKeys(shortcut: Shortcut): string | undefined {
+	const ways = shortcut.keys.filter((way) => way.length === 1).map(([key]) => ariaKey(key));
+	return ways.length > 0 ? ways.join(' ') : undefined;
+}
+
+function ariaKey(key: string): string {
+	const mod = apple() ? 'Meta' : 'Control';
+	switch (key) {
+		case 'enter':
+			return 'Enter';
+		case 'shift+enter':
+			return 'Shift+Enter';
+		case 'mod+enter':
+			return `${mod}+Enter`;
+		case 'escape':
+			return 'Escape';
+		default:
+			return key.length === 1 && /[a-z]/.test(key) ? key.toUpperCase() : key;
+	}
+}
+
+/** The shortcuts of `area` the user may press, in the order of `SHORTCUTS`. */
+export function shortcutsOf(area: ShortcutArea, isAdmin: boolean): Shortcut[] {
+	return Object.values(SHORTCUTS as Record<string, Shortcut>).filter(
+		(shortcut) => shortcut.area === area && (!shortcut.admin || isAdmin)
+	);
+}

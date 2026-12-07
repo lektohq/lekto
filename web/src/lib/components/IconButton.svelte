@@ -8,7 +8,10 @@
 	import { mergeProps } from 'bits-ui';
 	import type { Snippet } from 'svelte';
 	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
+	import ShortcutKeys from '#lib/components/ShortcutKeys.svelte';
 	import { Button, type ButtonVariant } from '#lib/components/ui/button/index.ts';
+	import { keyshortcuts } from '#lib/shortcut-hints.svelte.ts';
+	import type { Shortcut } from '#lib/shortcuts.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import { cn } from '#lib/utils.ts';
 
@@ -16,6 +19,7 @@
 	// A rectangle like every button: 40 px (`default`) on pages and in bars, 32 px (`sm`) in rows
 	// and cards. On a phone it takes 44 px, a small one by a larger invisible hit area. Spread a
 	// trigger's props on it (a menu's "…") to open something; they are merged with the tooltip's.
+	// A `shortcut` stands in the tooltip beside the name, while it acts (`ShortcutKeys`).
 	let {
 		label,
 		hint,
@@ -23,6 +27,7 @@
 		size = 'default',
 		tooltip = true,
 		side = 'top',
+		shortcut,
 		class: className,
 		ref = $bindable(null),
 		children,
@@ -37,6 +42,8 @@
 			/** Off where the label already stands next to it. */
 			tooltip?: boolean;
 			side?: 'top' | 'bottom' | 'left' | 'right';
+			/** The shortcut that presses it. */
+			shortcut?: Shortcut;
 			ref?: HTMLElement | null;
 			children: Snippet;
 		} = $props();
@@ -53,6 +60,7 @@
 					bind:ref
 					{...mergeProps(props, rest)}
 					aria-label={label}
+					aria-keyshortcuts={keyshortcuts(shortcut)}
 					{variant}
 					size={size === 'sm' ? 'icon-sm' : 'icon'}
 					class={look}
@@ -61,7 +69,10 @@
 				</Button>
 			{/snippet}
 		</Tooltip.Trigger>
-		<Tooltip.Content {side}>{hint ?? label}</Tooltip.Content>
+		<Tooltip.Content {side}>
+			{hint ?? label}
+			<ShortcutKeys {shortcut} plain class="ml-1.5" />
+		</Tooltip.Content>
 	</Tooltip.Root>
 {:else}
 	<Button

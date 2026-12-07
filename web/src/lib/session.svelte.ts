@@ -6,6 +6,7 @@
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-app.md`.
  */
 import { api } from '#lib/api/client.ts';
+import { unwrap } from '#lib/api/call.ts';
 import { apiError, ApiError } from '#lib/api/problem.ts';
 import { setSessionHooks } from '#lib/api/fetch.ts';
 import type { components } from '#lib/api/schema.ts';
@@ -21,6 +22,9 @@ class Session {
 	/** The link of the shortcut for iPhone, iPad and Mac (`LEKTO_SHORTCUT_URL`); null: the server
 	 * offers none, and the web UI shows nothing of it. */
 	shortcutUrl = $state<string | null>(null);
+	/** Whether the shortcuts of a single character key act (`lib/shortcuts.ts`); the user's
+	 * preference from `GET /auth/me`, on until it is known. */
+	characterKeys = $state(true);
 	#csrf: string | null = null;
 	/** The user this tab last knew; kept when the session ends. */
 	#known: string | null = null;
@@ -56,6 +60,7 @@ class Session {
 			this.#csrf = data.csrf_token;
 			this.version = data.lekto_version;
 			this.shortcutUrl = data.shortcut_url;
+			this.characterKeys = data.preferences.character_keys;
 			return data;
 		}
 		if (response.status !== 401) throw await apiError(response, error);
@@ -75,7 +80,24 @@ class Session {
 		this.user = null;
 		this.version = null;
 		this.shortcutUrl = null;
+		this.characterKeys = true;
 		this.#csrf = null;
+	}
+
+	/** Turn the shortcuts of a single character key on or off for the user, on every device.
+	 * The switch follows at once; a failure puts it back and is thrown. */
+	async setCharacterKeys(on: boolean): Promise<void> {
+		const before = this.characterKeys;
+		this.characterKeys = on;
+		try {
+			const saved = await unwrap(
+				api.PUT('/api/v1/auth/me/preferences', { body: { character_keys: on } })
+			);
+			this.characterKeys = saved.character_keys;
+		} catch (failure) {
+			this.characterKeys = before;
+			throw failure;
+		}
 	}
 
 	/** Sign out on the server, then forget the session; also when the server says it has gone.

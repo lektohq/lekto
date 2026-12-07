@@ -275,3 +275,33 @@ describe('asking anew who is signed in', () => {
 		expect(events.replaced).not.toHaveBeenCalled();
 	});
 });
+
+describe('the shortcuts of a single key', () => {
+	it('follow the user, on by default', async () => {
+		expect(session.characterKeys).toBe(true);
+		fetchMock.mockResolvedValueOnce(json(meOf({ preferences: { character_keys: false } })));
+		await session.load();
+		expect(session.characterKeys).toBe(false);
+		session.clear();
+		expect(session.characterKeys).toBe(true);
+	});
+
+	it('switch at once and stay so once the server keeps it', async () => {
+		fetchMock.mockResolvedValueOnce(json({ character_keys: false }));
+		const saving = session.setCharacterKeys(false);
+		expect(session.characterKeys).toBe(false);
+		await saving;
+		const request = fetchMock.mock.calls[0][0];
+		expect(`${request.method} ${new URL(request.url).pathname}`).toBe(
+			'PUT /api/v1/auth/me/preferences'
+		);
+		expect(await request.json()).toEqual({ character_keys: false });
+		expect(session.characterKeys).toBe(false);
+	});
+
+	it('switch back when the server does not keep it', async () => {
+		fetchMock.mockResolvedValueOnce(problem(503));
+		await expect(session.setCharacterKeys(false)).rejects.toThrow();
+		expect(session.characterKeys).toBe(true);
+	});
+});

@@ -1,20 +1,28 @@
 /**
- * The shortcuts of a single key without a modifier: `/` into the search of the documents, F into
- * the search of the filters (web/DESIGN.md, "Filter bar"). Such a key acts only where it would do
- * nothing else:
+ * The shortcuts of a single character key without a modifier (`lib/shortcuts.ts`): `/` into
+ * the search of the documents, F into the search of the filters (web/DESIGN.md, "Filter bar"),
+ * J and K through a list. Such a key acts only where it would do nothing else:
  *
- * - not while one types (a field, a text area, a select, an editable text);
+ * - not while one types (a field, a text area, a select, an editable text), but on a box;
  * - not where a handler before took it (`defaultPrevented`), nor for a `keydown` without a key
  *   (a browser's autofill sends one);
  * - not in a layer over the page (an open dialog or sheet, a list of choices, a menu, or the
- *   trigger of an open one), unless the field it leads to stands in that layer too.
+ *   trigger of an open one), unless the field it leads to stands in that layer too;
+ * - not while the user has the shortcuts of a single character key off (`lib/shortcuts.ts`).
+ *
+ * Esc, Enter and ⌘↵ (`isNamedShortcut`) act the same way, whether that switch is on or not.
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
 
+import { session } from '#lib/session.svelte.ts';
+import { isNamedKey, type Shortcut } from '#lib/shortcuts.ts';
+
 /** What takes the keys while it is open. */
 const LAYERS = '[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]';
 const TYPING = ['INPUT', 'TEXTAREA', 'SELECT'];
+/** Inputs one does not type into: a key on them may be a shortcut (X on a list's box). */
+const PRESSED = ['checkbox', 'radio', 'button', 'submit', 'reset'];
 
 /** Whether `event` is the shortcut `key` (lower case) and may act; `field` is where it leads, or
  * null where it leads to nothing shown yet (the collapsed filters). */
@@ -24,18 +32,38 @@ export function isShortcut(
 	field: Element | null = null
 ): boolean {
 	if (typeof event.key !== 'string' || event.key.toLowerCase() !== key) return false;
-	if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return false;
+	if (!session.characterKeys) return false;
+	if (event.ctrlKey || event.metaKey || event.altKey) return false;
+	return mayAct(event, field);
+}
+
+/** Whether `event` is the shortcut `key` that is no character key (`enter`, `shift+enter`,
+ * `escape`, `mod+enter`) and may act. These act whether the shortcuts of a single key are on or
+ * not; ⌘↵ also in a field, where one presses it after typing. */
+export function isNamedShortcut(
+	event: KeyboardEvent,
+	key: string,
+	field: Element | null = null
+): boolean {
+	return isNamedKey(event, key) && mayAct(event, field, key === 'mod+enter');
+}
+
+/** Whether a key may act where `event` happened (the list above); `whileTyping` lets it act in
+ * a field too. */
+function mayAct(event: KeyboardEvent, field: Element | null, whileTyping = false): boolean {
+	if (event.defaultPrevented) return false;
 	const target = event.target instanceof Element ? event.target : null;
-	if (
-		target instanceof HTMLElement &&
-		(target.isContentEditable || TYPING.includes(target.tagName))
-	) {
-		return false;
-	}
+	if (!whileTyping && target instanceof HTMLElement && typing(target)) return false;
 	if (target !== null && opens(target)) return false;
 	// A modal layer holds the keys even where the focus stands outside it (on the page's body).
 	const layer = target?.closest(LAYERS) ?? document.querySelector('[aria-modal="true"]');
 	return layer === null || (field !== null && layer.contains(field));
+}
+
+/** Whether one types into `target`. */
+function typing(target: HTMLElement): boolean {
+	if (target instanceof HTMLInputElement) return !PRESSED.includes(target.type);
+	return target.isContentEditable || TYPING.includes(target.tagName);
 }
 
 /** Whether `target` is the trigger of an open list or menu, which keeps the focus while the keys
@@ -53,4 +81,16 @@ export function isShown(element: Element | null): boolean {
 		if (getComputedStyle(at).display === 'none') return false;
 	}
 	return element !== null;
+}
+
+/** A `keydown` handler that presses `button` on the key of `shortcut` (⌘↵), as a click would:
+ * not while it is disabled or busy (`ui/button`), hidden, or under a layer it does not stand in. */
+export function pressOnKey(shortcut: Shortcut, button: () => HTMLElement | null | undefined) {
+	return (event: KeyboardEvent) => {
+		const target = button();
+		if (!target || !isShown(target)) return;
+		if (!isNamedShortcut(event, shortcut.keys[0][0], target)) return;
+		event.preventDefault();
+		target.click();
+	};
 }
