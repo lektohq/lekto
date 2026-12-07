@@ -173,7 +173,7 @@ RUN mkdir -p /home/vscode/.claude /home/vscode/.config/gh
 # binary, checked against the checksum of its manifest, installs itself. Renovate raises the
 # version.
 # renovate: datasource=npm depName=@anthropic-ai/claude-code
-ARG CLAUDE_CODE_VERSION=2.1.329
+ARG CLAUDE_CODE_VERSION=2.1.332
 RUN set -eu; \
     case "$(uname -m)" in \
       aarch64) platform=linux-arm64 ;; \

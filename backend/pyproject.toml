@@ -62,7 +62,7 @@ dev = [
     "ruamel.yaml==0.19.1",
     "yamllint==1.38.0",
     # Builds the documentation site docs.lekto.dev from docs/ (zensical.toml in the repository root).
-    "zensical==0.1.2",
+    "zensical==0.1.3",
 ]
 
 [build-system]

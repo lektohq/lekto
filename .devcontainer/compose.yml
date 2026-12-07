@@ -69,7 +69,7 @@ services:
         condition: service_healthy
 
   postgres:
-    image: postgres:18.6-trixie
+    image: postgres:18.7-trixie
     environment:
       POSTGRES_USER: lekto
       POSTGRES_PASSWORD: lekto
@@ -85,7 +85,7 @@ services:
       retries: 20
 
   garage:
-    image: dxflrs/garage:v2.5.0
+    image: dxflrs/garage:v2.6.0
     environment:
       GARAGE_RPC_SECRET: "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"
       GARAGE_ADMIN_TOKEN: *garage-admin-token
@@ -108,7 +108,7 @@ services:
     restart: "no"
 
   meilisearch:
-    image: getmeili/meilisearch:v1.57.0
+    image: getmeili/meilisearch:v1.58.0
     environment:
       MEILI_ENV: development
       MEILI_MASTER_KEY: dev-meilisearch-master-key
