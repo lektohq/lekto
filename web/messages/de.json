@@ -1235,6 +1235,8 @@
 	"field_def_type_choice": "Auswahl",
 	"field_def_type_link": "Link",
 	"field_def_type_period": "Zeitraum",
+	"field_types_all": "Alle",
+	"field_types_hint": "Gefüllt: Der Typ verlangt das Feld (Pflicht). Umrandet: Lekto liest es, wenn das Dokument es enthält (optional).",
 	"field_period_from": "Von",
 	"field_period_to": "Bis",
 	"field_period_notation": "Zeitraum",

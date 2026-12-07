@@ -1410,12 +1410,14 @@ describe('the design system (web/DESIGN.md)', () => {
 
 	it('keeps the colours of the tags to the tags', () => {
 		// A tag's colour says which tag it is (DESIGN.md, "Chips"): only `chipLook()` and the colour
-		// picker name them; a mark of another kind is a `Badge`.
+		// picker name them, and the tile of a field's data type, one fixed colour per data type; a
+		// mark of another kind is a `Badge`.
 		expect(
 			[...Object.entries(sources), ...Object.entries(scripts)]
 				.filter(
 					([path, source]) =>
-						!/\/(?:colors\.ts|ColorPicker\.svelte)$/.test(path) && /\(--tag-/.test(source)
+						!/\/(?:colors\.ts|ColorPicker\.svelte|field-type-look\.ts)$/.test(path) &&
+						/\(--tag-/.test(source)
 				)
 				.map(([path]) => path)
 		).toEqual([]);

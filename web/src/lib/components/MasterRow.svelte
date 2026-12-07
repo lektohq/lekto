@@ -18,7 +18,7 @@
 	// the usage links to where it is listed and a pencil, in a column of its own behind a line,
 	// opens the editor. `before` stands
 	// outside the button (a tree's chevron), `lead` before the content (avatar, icon). With
-	// `columns` (contacts, types) its parts line up from row to row: every row as high as one of
+	// `columns` (contacts, types, fields) its parts line up from row to row: every row as high as one of
 	// two lines (64 px on a desktop, 68 narrower, 72 on a phone), the usage in a column of one
 	// width.
 	let {

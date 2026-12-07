@@ -8,6 +8,7 @@
 	import { BASE } from '#lib/base.ts';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
 	import CutText from '#lib/components/CutText.svelte';
+	import FactLine, { type Fact } from '#lib/components/FactLine.svelte';
 	import MasterPages from '#lib/components/MasterPages.svelte';
 	import MasterRow from '#lib/components/MasterRow.svelte';
 	import PanelState from '#lib/components/PanelState.svelte';
@@ -134,12 +135,6 @@
 			.map((id) => byId.get(id))
 			.filter((tag): tag is Tag => tag !== undefined)
 			.sort((a, b) => pathLabel(a).localeCompare(pathLabel(b)));
-	}
-
-	interface Fact {
-		text: string;
-		/** Said in full as its tooltip (a title pattern). */
-		tooltip?: string;
 	}
 
 	/** What the item is, under its name: a contact's other spelling, a type's description. */
@@ -280,7 +275,7 @@
 										{@render groupChips(groups, 2)}
 									</span>
 									<span class="w-60 shrink-0 truncate text-sm text-muted-foreground">
-										{@render line(facts)}
+										<FactLine {facts} />
 									</span>
 								</span>
 							{:else}
@@ -295,7 +290,7 @@
 											</span>
 										{/if}
 										<span class="min-w-0 truncate">
-											{@render line(about ? [{ text: about }, ...facts] : facts)}
+											<FactLine facts={about ? [{ text: about }, ...facts] : facts} />
 										</span>
 									</span>
 								{/if}
@@ -320,15 +315,4 @@
 			{/snippet}
 		</Tip>
 	{/if}
-{/snippet}
-
-<!-- Facts in a line, a dot between them (a comma to a screen reader). -->
-{#snippet line(facts: Fact[])}
-	{#each facts as fact, index (index)}
-		{#if index > 0}<span class="sr-only">, </span><span class="px-1.5" aria-hidden="true">
-				·
-			</span>{/if}<Tip text={fact.tooltip}>
-			{#snippet children(props)}<span {...props}>{fact.text}</span>{/snippet}
-		</Tip>
-	{/each}
 {/snippet}

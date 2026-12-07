@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
@@ -12,6 +12,11 @@ import FieldsPanel from './FieldsPanel.svelte';
 import { type Routes, fakeApi, json, noContent } from '#lib/testing/api.ts';
 import { fieldOf } from '#lib/testing/master-data.ts';
 import { settled } from '#lib/testing/time.ts';
+import { testPage } from '#lib/testing/page-state.svelte.ts';
+import { goto } from '$app/navigation';
+
+vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
+vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
 
 const INVOICE = '0199a6c4-0000-7000-8000-0000000000e1';
 const REMINDER = '0199a6c4-0000-7000-8000-0000000000e2';
@@ -42,8 +47,8 @@ function serve(more: Routes = {}) {
 	fetchMock = fakeApi({
 		'GET /api/v1/fields': () => FIELDS,
 		'GET /api/v1/document-types': () => [
-			{ id: INVOICE, name: 'Rechnung', created_at: '2026-10-13T12:00:00Z' },
-			{ id: REMINDER, name: 'Mahnung', created_at: '2026-10-13T12:00:00Z' }
+			{ id: INVOICE, name: 'Rechnung', document_count: 3, created_at: '2026-10-13T12:00:00Z' },
+			{ id: REMINDER, name: 'Mahnung', document_count: 9, created_at: '2026-10-13T12:00:00Z' }
 		],
 		// Saving answers with what was saved.
 		'POST /api/v1/fields': () => json({ ...FIELDS[0], id: 'f3' }, 201),
@@ -56,6 +61,8 @@ function serve(more: Routes = {}) {
 }
 
 beforeEach(() => {
+	testPage.url = new URL('http://lekto/ui/admin/master-data?tab=fields');
+	vi.mocked(goto).mockReset();
 	signIn('admin', { id: 'admin', username: 'admin' });
 	serve();
 });
@@ -68,10 +75,71 @@ afterEach(() => {
 });
 
 describe('FieldsPanel', () => {
-	it('lists where a field is required', async () => {
+	it('shows the types a field applies to, most documents first, and says where it is required', async () => {
 		render(FieldsPanel);
-		const required = m.field_def_required_in({ scope: 'Rechnung' });
-		expect(await screen.findByText((text) => text.includes(required))).toBeTruthy();
+		const list = await screen.findByRole('list', { name: m.master_fields() });
+		const [first] = within(list).getAllByRole('listitem');
+		const chips = [...first.querySelectorAll('.rounded-full')].map((chip) =>
+			chip.textContent?.replace(/\s+/g, ' ').trim()
+		);
+		expect(chips).toEqual([
+			`Mahnung (${m.field_def_optional_short()})`,
+			`Rechnung (${m.field_def_required_short()})`
+		]);
+	});
+
+	it('marks a field of every type with one chip', async () => {
+		serve({
+			'GET /api/v1/fields': () => [
+				fieldOf({ id: 'f9', name: 'Archivnummer', data_type: 'number', required: true })
+			]
+		});
+		render(FieldsPanel);
+		const list = await screen.findByRole('list', { name: m.master_fields() });
+		expect(
+			within(list).getByText(m.field_def_all_types()).closest('.rounded-full')?.textContent
+		).toContain(m.field_def_required_short());
+	});
+
+	it('leads each row with the tile of its data type', async () => {
+		render(FieldsPanel);
+		const list = await screen.findByRole('list', { name: m.master_fields() });
+		const tiles = within(list)
+			.getAllByRole('listitem')
+			.map((row) => row.querySelector('[data-field-type]'));
+		expect(tiles.map((tile) => tile?.getAttribute('data-field-type'))).toEqual(['text', 'amount']);
+		expect(tiles[1]?.textContent).toContain(m.field_def_type_amount());
+	});
+
+	it('shows the data type the URL names and puts another choice there', async () => {
+		testPage.url = new URL('http://lekto/ui/admin/master-data?tab=fields&data_type=amount');
+		render(FieldsPanel);
+		const list = await screen.findByRole('list', { name: m.master_fields() });
+		expect(
+			within(list)
+				.getAllByRole('listitem')
+				.map((row) => row.textContent)
+		).toEqual([expect.stringContaining('Betrag')]);
+		// A bar of the data types the fields have, each with how many it holds.
+		const bar = screen.getByRole('group', { name: m.field_def_type() });
+		const choice = (name: string) =>
+			within(bar).getByRole('button', { name: new RegExp(`^${name}`) });
+		expect(choice(m.field_def_type_amount()).getAttribute('aria-pressed')).toBe('true');
+		expect(
+			within(bar)
+				.getAllByRole('button')
+				.map((button) => button.textContent?.replace(/\s+/g, ' ').trim())
+		).toEqual([
+			`${m.field_types_all()} 2`,
+			`${m.field_def_type_text()} 1`,
+			`${m.field_def_type_amount()} 1`
+		]);
+		await fireEvent.click(choice(m.field_def_type_text()));
+		expect(vi.mocked(goto)).toHaveBeenLastCalledWith('?tab=fields&data_type=text', {
+			reset: false
+		});
+		await fireEvent.click(choice(m.field_types_all()));
+		expect(vi.mocked(goto)).toHaveBeenLastCalledWith('?tab=fields', { reset: false });
 	});
 
 	it('lists the fields as the API orders them and shows a position other than 0', async () => {

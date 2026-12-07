@@ -389,14 +389,16 @@ lenses on a phone. Its variants:
 
 | Variant    | Use                                                                                                      |
 | ---------- | -------------------------------------------------------------------------------------------------------- |
-| `neutral`  | Free values (spellings), search words                                                                    |
-| `outline`  | Groups (contact and type groups), quiet values                                                           |
+| `neutral`  | Free values (spellings), search words; a type a field is required in                                     |
+| `outline`  | Groups (contact and type groups), quiet values; a type a field is optional in                            |
 | `selected` | What is chosen: active filters, a toggle that is on (`bg-panel`, text `brand`, a 1 px edge `primary/45`) |
 | `add`      | The dashed "+ Gruppe" / "+ Thema" / "+ Name" that opens a picker                                         |
 
 Tags and topics in their colours (`chipLook()`) are `TagChip`, drawn in the same shape; a closed tag
 (see [Closed tags](#closed-tags)) is a `TagChip` with `closed`, without its colour. The colours of the tags
-belong to the tags: a mark of another kind is a `Badge`. What a signal said about a value
+belong to the tags: a mark of another kind is a `Badge`. The one exception: the tile of a field's
+data type takes one fixed colour of the palette per data type (`field-type-look.ts`, see
+[Master data tabs](#master-data-tabs)). What a signal said about a value
 (`CandidateSources`, the options of `FilingBox`) is a `Chip size="sm"`: `selected` where it counts,
 `neutral` where the signal was not sure. A say with more than one measure is a
 chip per measure ("Sprachmodell", "Name passt 92 % (ab 85 %)"; "2 von 3 ähnlichen Dokumenten",
@@ -1497,7 +1499,7 @@ offer no sort.
 | Kontakte  | the chip of the group or topic a link from the Tags tab names (removable)                                 |
 | Typen     | the chip of the group a link from the Tags tab names (removable)                                          |
 | Tags      | a `Segmented` of the kinds with counts                                                                    |
-| Felder    | none                                                                                                      |
+| Felder    | a `Segmented` of the data types with counts and its `InfoHint` (what a filled and an outlined type mean)  |
 | Kennungen | a `Segmented` of the sources with counts and its `InfoHint`; the kind (`Select`), "Empfohlene übernehmen" |
 
 The lists are rows in one card (`MasterRow`), the tags one card per kind; the open identifiers a
@@ -1506,21 +1508,29 @@ are.
 
 **Pages**: the contacts, the types and the fields show a page at a time
 (`MasterPages`): 25 rows, `Pagination` below with 25, 50 and 100 (remembered per list), the page
-in the link (`?page=`). The lists load whole, so the search, a group's filter and the sort go over
-all of them; a new search or sort starts on the first page. The tags (trees, a card per kind)
+in the link (`?page=`). The lists load whole, so the search, a filter and the sort go over
+all of them; a new search, filter or sort starts on the first page. The tags (trees, a card per kind)
 keep showing whole; the open identifiers page on their own.
 
-**A contact's row and a type's** are built alike, `MasterRow` with `columns`:
+**A contact's row, a type's and a field's** are built alike, `MasterRow` with `columns`:
 
 - At the start an avatar, round: `ContactAvatar` (logo or initials) or `TypeAvatar` (the type's
   icon in `text-brand` on `bg-panel`, the ground of the initials; without an icon `Shapes`,
-  muted). A type's icon stands in no other tile.
+  muted). A type's icon stands in no other tile. A field has the tile of its data type
+  (`FieldTypeTile`, a small tile, `rounded-lg`): the type's icon in its colour of the tags'
+  palette (`field-type-look.ts`), its name as tooltip. The filter of the data types shows the
+  same icons.
 - The name, under it what the item is in one line, cut where it is too long: a contact's other
-  spelling ("auch „Markt-Apotheke“"), a type's description.
+  spelling ("auch „Markt-Apotheke“"), a type's description, what belongs in a field (its
+  description, else its choices).
 - What else it holds, in one form: "2 Kennungen · 1 Thema"; "3 Felder, 1 Pflicht · Titelmuster ·
-  Bezugsziel" (the title pattern in full as its tooltip).
+  Bezugsziel" (the title pattern in full as its tooltip); "Position 5 · von Hand" (a position
+  other than 0).
 - On a desktop (`lg`) the groups (two chips, then "+n") and what else it holds stand in columns
-  of their own, the usage in a column of one width.
+  of their own, the usage in a column of one width. A field has its types where the others have
+  their groups: a `Chip` `sm` each with the type's icon, `neutral` where the field is required,
+  `outline` where it is optional (said in words to a screen reader), the types with the most
+  documents first; a field of every type one chip "Alle Typen".
   Narrower the groups and the rest follow in the line under the name, the chips never squeezed
   by the text.
 - On a phone the name may take two lines; under it the first group, "+n" and what the item is.
@@ -1531,8 +1541,7 @@ keep showing whole; the open identifiers page on their own.
 Fields stand in one order everywhere: by their position, the same by name, as
 `GET /fields` lists them. The field dialog sets the position ("Reihenfolge", a number); the Felder
 tab, each group of the document view and every choice of fields keep the API's order and never
-sort by name again. A row in the Felder tab shows a position other than 0 as a `Badge` (`muted`,
-"Position 5") beside the data type, and "von Hand" as the Tags tab does.
+sort by name again; the filter of the data types (`?data_type=`) only narrows them.
 
 ### No plain data in addresses
 
