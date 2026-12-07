@@ -99,6 +99,8 @@ logo_fetch_enabled = true
   removes is only warned about.
 - A relative path is taken from the working directory, as in a variable.
 - `lekto check` logs the file and which settings came from it and which from the environment.
+  Admins see the same in the web UI, under System › Configuration, for the API and the worker
+  side by side ([The system page](../use/system.md#configuration)).
 
 In the image, mount the file read-only and name it in `LEKTO_CONFIG_FILE`; it must be readable
 by `PUID`:`PGID`. [docker/lekto.example.yaml](https://github.com/lektohq/lekto/blob/main/docker/lekto.example.yaml)
