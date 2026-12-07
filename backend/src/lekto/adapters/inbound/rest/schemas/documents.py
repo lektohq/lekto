@@ -16,6 +16,7 @@ from lekto.adapters.inbound.schemas import (
     RuleReportOut,
     field_json,
 )
+from lekto.core.domain.aggregates import FieldSum
 from lekto.core.domain.documents import MAX_TAGS, MAX_TITLE, REPROCESSABLE_NODES, Channel, Document
 from lekto.core.domain.exchanges import ModelCall, RunExchange
 from lekto.core.domain.fields import decimal_text
@@ -33,7 +34,6 @@ from lekto.core.domain.pipeline import (
 from lekto.core.domain.reading import DocumentReading, VisionAdvice
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.spaces import Space, SpaceRole
-from lekto.core.ports.repository import FieldSum
 from lekto.core.services.classification.prompts import FACTS_SCHEMA
 from lekto.core.services.documents import DocumentFacets
 from lekto.core.services.objects import EXCHANGE_NODES

@@ -19,7 +19,7 @@ from typing import Any
 from uuid import UUID
 
 from lekto.core.domain import media_types
-from lekto.core.domain.aggregates import Aggregate, GroupBy, aggregate
+from lekto.core.domain.aggregates import Aggregate, FieldSum, GroupBy, aggregate
 from lekto.core.domain.classification import CONFIRMING, SPACE
 from lekto.core.domain.codes import Code, GiroCode, code_identifiers, giro_code
 from lekto.core.domain.document_facts import (
@@ -101,7 +101,6 @@ from lekto.core.ports.repository import (
     DocumentOrder,
     DocumentPosition,
     FacetBy,
-    FieldSum,
     SortKey,
 )
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
@@ -855,21 +854,31 @@ class DocumentService:
         filter: DocumentFilter,
         *,
         by: GroupBy | None = None,
-        amount: FieldId | None = None,
+        field: FieldId | None = None,
         among: Collection[DocumentId] | None = None,
     ) -> Aggregate:
         """Count the documents within the caller's reach that match `filter` (and are `among`
-        the given ones: the hits of a search), grouped `by` a key, summing the amount field
-        `amount` per currency (`domain.aggregates`). ValidationError for a field that is no
-        amount field, and for more than `AGGREGATE_MAX` documents."""
+        the given ones: the hits of a search), grouped `by` a key, adding up the amount or
+        number `field` (`domain.aggregates`). Neither grouped nor among hits, they are counted
+        and added up as `count` and `sums` do, over all of them; otherwise ValidationError for
+        more than `AGGREGATE_MAX` documents. ValidationError for a field that is neither an
+        amount nor a number."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             await check_filter(uow, user, filter)
-            if amount is not None:
-                definition = (await field_definitions(uow)).get(amount)
-                if definition is None or definition.data_type is not FieldType.AMOUNT:
-                    raise ValidationError("only an amount field is summed")
+            if field is not None:
+                definition = (await field_definitions(uow)).get(field)
+                if definition is None or definition.data_type not in SUMMED_TYPES:
+                    raise ValidationError(because(ReasonCode.SUM_FIELD_INVALID))
             filter = await expanded(uow, filter)
+            if by is None and among is None:
+                total = await uow.documents.count(filter, actor.id)
+                sums = (
+                    []
+                    if field is None
+                    else await uow.documents.sum_fields(filter, actor.id, [field])
+                )
+                return Aggregate(total, tuple(sums))
             if among is None:
                 documents = await uow.documents.query_visible(
                     actor.id, filter, limit=AGGREGATE_MAX + 1
@@ -886,7 +895,7 @@ class DocumentService:
             raise ValidationError(
                 f"more than {AGGREGATE_MAX} documents to count: narrow the filter"
             )
-        return aggregate(documents, by, amount)
+        return aggregate(documents, by, field)
 
     async def resolve(self, actor: Actor, reference: str) -> DocumentId:
         """The document `reference` names: its whole id, or its end (`ids.short_id`, up to the

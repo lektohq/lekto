@@ -28,6 +28,7 @@ from enum import StrEnum
 from typing import Protocol
 from uuid import UUID
 
+from lekto.core.domain.aggregates import FieldSum
 from lekto.core.domain.bulk import BulkOperation
 from lekto.core.domain.classifier import ClassifierModel
 from lekto.core.domain.document_facts import DocumentFact, FactCriterion
@@ -431,32 +432,6 @@ class FacetBy(StrEnum):
     DOCUMENT_TYPE = "document_type"
     TOPIC = "topic"
     DOCUMENT_DATE = "document_date"
-
-
-@dataclass(frozen=True)
-class FieldSum:
-    """The sum of a field's values over documents (`sum_fields`), of an amount per currency (a
-    number: `currency` None), and how many `documents` hold a value."""
-
-    field: FieldId
-    currency: str | None
-    total: Decimal
-    documents: int
-
-
-def add_up(values: Iterable[tuple[FieldId, str | None, Decimal]]) -> list[FieldSum]:
-    """The sums of `values` (field, currency, value) by field and currency, in the order of
-    field and currency."""
-    sums: dict[tuple[FieldId, str | None], tuple[Decimal, int]] = {}
-    for field, currency, value in values:
-        total, documents = sums.get((field, currency), (Decimal(0), 0))
-        sums[(field, currency)] = (total + value, documents + 1)
-    return [
-        FieldSum(field, currency, total, documents)
-        for (field, currency), (total, documents) in sorted(
-            sums.items(), key=lambda entry: (str(entry[0][0]), entry[0][1] or "")
-        )
-    ]
 
 
 class CountBy(StrEnum):

@@ -31,6 +31,7 @@ from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.repositories import KEYS_PER_QUERY, SqlRepository, Values
 from lekto.adapters.outbound.sql.spaces import member_space_ids, visible_to
 from lekto.adapters.outbound.sql.transaction import Transaction
+from lekto.core.domain.aggregates import FieldSum, add_up
 from lekto.core.domain.document_facts import FactState
 from lekto.core.domain.documents import Channel, Document, Sha256
 from lekto.core.domain.fields import FieldType, FieldValue, Money, Url
@@ -69,11 +70,9 @@ from lekto.core.ports.repository import (
     DocumentPosition,
     DocumentRepository,
     FacetBy,
-    FieldSum,
     InboxCriterion,
     ProcessingLog,
     SortKey,
-    add_up,
 )
 
 

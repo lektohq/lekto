@@ -275,12 +275,36 @@ async def test_documents_list_lists_by_filters_and_counts_by_groups(api: Api, sc
         await call(api, owner, "documents_list", sum="Betrag", document_date_from="2026-01-01")
     )
     assert in_2026 == {"count": 1, "sum": {"EUR": "79.90"}}
-    assert "holds no amount" in error(await call(api, owner, "documents_list", sum="Notiz"))
+    assert "holds no amount or number" in error(
+        await call(api, owner, "documents_list", sum="Notiz")
+    )
     assert "no field named" in error(await call(api, owner, "documents_list", sum="Summe"))
     # The stranger counts none of them.
     assert data(await call(api, scene.headers["stranger"], "documents_list", sum="Betrag")) == {
         "count": 0
     }
+
+
+async def test_documents_list_adds_up_a_number_field_as_the_lens_does(
+    api: Api, scene: Scene
+) -> None:
+    """Without groups and words, as `GET /documents/sums` adds up: exactly, over all of them."""
+    owner = scene.headers["owner"]
+    admin = await api.admin()
+    pages = await api.services.master_data.create_field(Actor(admin.id), "Seiten", FieldType.NUMBER)
+    for id, value in ((scene.green, "0.10"), (scene.yellow, "0.20")):
+        data(await call(api, owner, "documents_update", id=id, fields={"seiten": value}))
+
+    counted = data(await call(api, owner, "documents_list", sum="Seiten"))
+    assert counted == {"count": 3, "sum": "0.30"}
+    rest = await api.client.get(
+        "/api/v1/documents/sums", params={"field_id": str(pages.id)}, headers=owner
+    )
+    assert rest.json()["sums"] == [
+        {"field_id": str(pages.id), "currency": None, "total": "0.30", "documents": 2}
+    ]
+    by_year = data(await call(api, owner, "documents_list", group_by="year", sum="Seiten"))
+    assert by_year == {"count": 3, "sum": "0.30", "groups": [{"count": 3, "sum": "0.30"}]}
 
 
 async def test_documents_list_lists_and_counts_the_hits_of_words(api: Api, scene: Scene) -> None:

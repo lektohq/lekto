@@ -15,9 +15,9 @@ from lekto.adapters.inbound.mcp.names import Names, find
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
 from lekto.adapters.inbound.schemas import MAX_POSITION, FieldJson, field_json
-from lekto.core.domain.aggregates import Aggregate, GroupBy, GroupKey
+from lekto.core.domain.aggregates import Aggregate, FieldSum, GroupBy, GroupKey
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.fields import FieldType
+from lekto.core.domain.fields import SUMMED_TYPES
 from lekto.core.domain.ids import FieldId, LensId, short_id
 from lekto.core.domain.lenses import MAX_FILTER_VALUES, MAX_QUERY_LENGTH
 from lekto.core.domain.periods import Period
@@ -57,15 +57,19 @@ class ListOut(BaseModel):
     next_offset: int | None
 
 
+type SumOut = dict[str, Decimal] | Decimal | None
+"""An amount's sum per currency, a number's sum; None for none."""
+
+
 class GroupOut(BaseModel):
     key: str | None  # none: without one
     count: int
-    sum: dict[str, Decimal]
+    sum: SumOut
 
 
 class CountOut(BaseModel):
     count: int
-    sum: dict[str, Decimal]
+    sum: SumOut
     groups: list[GroupOut] | None
     hits_only: bool | None  # words: as far as the search reaches
 
@@ -74,10 +78,10 @@ def add_listing_tools(tools: Tools, context: ApiContext) -> None:
     @tools.read(
         "documents_list",
         "Documents by filters, newest first; or, with group_by or sum, counted: count and the "
-        "sum of an amount field per currency, per group too. Filters by name as in "
-        "documents_search, lane, document_date_from/_to (YYYY-MM-DD); query: with these "
-        "words; lens: the filters of a lens (others given replace its own). fields: names of "
-        "fields to show.",
+        "sum of an amount field per currency or of a number field, per group too. Filters by "
+        "name as in documents_search, lane, document_date_from/_to (YYYY-MM-DD); query: with "
+        "these words; lens: the filters of a lens (others given replace its own). fields: names"
+        " of fields to show.",
         needs=TokenRight.DOCUMENTS_READ,
     )
     async def documents_list(
@@ -116,7 +120,7 @@ def add_listing_tools(tools: Tools, context: ApiContext) -> None:
             filter = replace(filter, document_dates=period)
         words = query or words
         if group_by is not None or sum is not None:
-            amount = None if sum is None else _amount(names, sum)
+            summed = None if sum is None else _summed(names, sum)
             among = (
                 None if words is None else await context.require_search().hits(user, words, filter)
             )
@@ -124,7 +128,7 @@ def add_listing_tools(tools: Tools, context: ApiContext) -> None:
                 user,
                 filter,
                 by=None if group_by is None else GroupBy(group_by),
-                amount=amount,
+                field=summed,
                 among=among,
             )
             return compact(_counted(counted, group_by, names, words is not None))
@@ -178,11 +182,18 @@ async def _lens(
     return context.lenses.documents_of(lens), lens.query
 
 
-def _amount(names: Names, name: str) -> FieldId:
+def _summed(names: Names, name: str) -> FieldId:
     definition = names.find_field(name)
-    if definition.data_type is not FieldType.AMOUNT:
-        raise ValidationError(f"the field '{definition.name}' holds no amount")
+    if definition.data_type not in SUMMED_TYPES:
+        raise ValidationError(f"the field '{definition.name}' holds no amount or number")
     return definition.id
+
+
+def _sum(sums: tuple[FieldSum, ...]) -> SumOut:
+    """The sums of one field: per currency for an amount, as it is for a number."""
+    if len(sums) == 1 and sums[0].currency is None:
+        return sums[0].total
+    return {each.currency: each.total for each in sums if each.currency is not None} or None
 
 
 def _counted(counted: Aggregate, by: GroupName | None, names: Names, words: bool) -> CountOut:
@@ -200,11 +211,11 @@ def _counted(counted: Aggregate, by: GroupName | None, names: Names, words: bool
 
     return CountOut(
         count=counted.total,
-        sum=counted.sums,
+        sum=_sum(counted.sums),
         groups=(
             None
             if counted.groups is None
-            else [GroupOut(key=key(g.key), count=g.count, sum=g.sums) for g in counted.groups]
+            else [GroupOut(key=key(g.key), count=g.count, sum=_sum(g.sums)) for g in counted.groups]
         ),
         hits_only=True if words else None,
     )
