@@ -52,9 +52,9 @@ to three **Fields on the card**, with a **Preview** of the card.
   **No deadline**), **Document type** or **Contact**.
 - Change the filters, words or sort of an open lens, and it offers **Save in “…”**,
   **Save as a new lens** or **Discard**.
-- **Sums:** amount and number fields on the card are added up. The head names the sum over all
-  documents of the lens, each group title over the documents of the group shown, and the
-  selection bar over the documents selected. Amounts in different currencies are added up
+- Amount and number fields on the card are added up: the head names the sum over all documents
+  of the lens, each group title over the documents of the group shown, and the selection bar
+  over the documents selected. Amounts in different currencies are added up
   apart (`2,931.40 € + 89.00 CHF`). While words search, the head shows no sum.
 
 ## Selection by link
