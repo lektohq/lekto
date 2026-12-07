@@ -59,6 +59,7 @@ const EXCEPTIONS = {
 		'/src/lib/components/system/AutomationTab.svelte',
 		'/src/lib/components/system/ClassifierTab.svelte',
 		'/src/lib/components/system/SearchTab.svelte',
+		'/src/lib/components/VerdictBar.svelte',
 		'/src/routes/(app)/documents/+page.svelte'
 	]),
 	// A colour as a value: the fingerprint of a file from its hash, the start of a tag's own

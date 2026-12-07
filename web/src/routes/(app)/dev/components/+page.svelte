@@ -38,6 +38,8 @@
 	import TypeAvatar from '#lib/components/TypeAvatar.svelte';
 	import FieldTypeTile from '#lib/components/FieldTypeTile.svelte';
 	import BulkFieldDialog from '#lib/components/BulkFieldDialog.svelte';
+	import FieldValuesTab from '#lib/components/FieldValuesTab.svelte';
+	import VerdictBar from '#lib/components/VerdictBar.svelte';
 	import { bulkDocuments } from '#lib/bulk.ts';
 	import { FIELD_TYPES, type FieldType } from '#lib/fields.ts';
 	import Pagination from '#lib/components/Pagination.svelte';
@@ -317,6 +319,32 @@
 		{ id: 'f1', name: 'Rechnungsbetrag', data_type: 'amount', document_type_ids: ['s3'] },
 		{ id: 'f2', name: 'Bezahlt', data_type: 'boolean', document_type_ids: null }
 	].map((field) => ({ ...field, choices: [] })) as unknown as FieldDefinition[];
+	const amount = (value: string) => ({ amount: value, currency: 'EUR' });
+	const SAMPLE_VALUES = {
+		since: new Date(Date.now() - 90 * 86_400_000).toISOString(),
+		counts: { taken: 7, accepted: 1, corrected: 2, added: 1 },
+		latest: [
+			['d1', 'Kassenbon Baumarkt', 'taken', amount('38.50'), amount('38.50'), 'SUMME EUR 38,50'],
+			[
+				'd2',
+				'Hotelrechnung August',
+				'corrected',
+				amount('227.90'),
+				amount('237.90'),
+				'Zwischensumme 227,90'
+			],
+			['d3', 'Beitragsrechnung 2027', 'added', null, amount('1204.80'), null]
+		].map(([document_id, title, verdict, read, kept, quote]) => ({
+			document_id,
+			title,
+			document_date: '2026-10-23',
+			verdict,
+			decided_at: '2026-12-01T10:00:00Z',
+			read,
+			kept,
+			quote
+		}))
+	} as unknown as components['schemas']['FieldValuesOut'];
 	let asking = $state(false);
 	let via = $state<DecidedVia>('all');
 	// The parts the pages build on, each for itself.
@@ -844,6 +872,15 @@
 		<div class="flex flex-wrap gap-2">
 			{#each FIELD_TYPES as type (type)}<FieldTypeTile {type} />{/each}
 		</div>
+		<!-- The tab "Werte" of a field's editor, with its bar of the verdicts. -->
+		<Card.Root class="max-w-2xl p-5">
+			<FieldValuesTab field={SAMPLE_FIELDS[0]} values={SAMPLE_VALUES} />
+		</Card.Root>
+		<VerdictBar
+			verdicts={{ taken: 7, accepted: 1, corrected: 2, added: 1 }}
+			label={m.dev_sample_text()}
+			class="h-3 max-w-md"
+		/>
 		<div class="max-w-3xl">
 			<IdentifiersEditor
 				bind:rows={sampleNumbers}

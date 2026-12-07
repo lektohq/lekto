@@ -10,6 +10,7 @@
 	import type { components } from '#lib/api/schema.ts';
 	import AssignmentList from '#lib/components/AssignmentList.svelte';
 	import EditorShell from '#lib/components/EditorShell.svelte';
+	import FieldValuesTab from '#lib/components/FieldValuesTab.svelte';
 	import HintLabel from '#lib/components/HintLabel.svelte';
 	import InfoHint from '#lib/components/InfoHint.svelte';
 	import Select from '#lib/components/Select.svelte';
@@ -53,16 +54,33 @@
 	let manual = $state(false);
 	// Where it stands among the fields: smaller first, the same by name (empty: 0).
 	let position = $state<number | null>(0);
-	// The types it applies to stand in a tab of their own.
+	// The types it applies to stand in a tab of their own; what became of its values read, in
+	// another, where there are any (`FieldValuesTab`).
 	let tab = $state('general');
+	let values = $state<components['schemas']['FieldValuesOut'] | null>(null);
+	const counted = $derived(
+		values ? Object.values(values.counts).reduce((sum, count) => sum + count, 0) : 0
+	);
 	const tabs = $derived([
 		{ value: 'general', label: m.master_tab_general() },
 		{
 			value: 'types',
 			label: m.master_types(),
 			count: global ? m.field_def_scope_all_short() : scope.length
-		}
+		},
+		...(counted > 0 ? [{ value: 'values', label: m.master_tab_values(), count: counted }] : [])
 	]);
+
+	async function loadValues(id: string) {
+		try {
+			const found = await unwrap(
+				api.GET('/api/v1/fields/{id}/values', { params: { path: { id } } })
+			);
+			if (open && initial?.id === id) values = found;
+		} catch {
+			// The editor stands without the tab.
+		}
+	}
 
 	$effect(() => {
 		if (!open) return;
@@ -77,6 +95,8 @@
 		description = initial?.description ?? '';
 		manual = initial?.assignment === 'manual';
 		position = initial?.position ?? 0;
+		values = null;
+		if (initial) void loadValues(initial.id);
 	});
 
 	const isChoice = $derived((initial?.data_type ?? dataType) === 'choice');
@@ -225,7 +245,7 @@
 				<Textarea id="field-def-choices" bind:value={choices} rows={4} />
 			</Field.Field>
 		{/if}
-	{:else}
+	{:else if tab === 'types'}
 		<fieldset class="flex flex-col gap-2" aria-labelledby="field-def-scope-label">
 			<div class="mb-1 flex items-center gap-1">
 				<span id="field-def-scope-label" class="text-sm font-medium">{m.field_def_scope()}</span>
@@ -268,5 +288,7 @@
 				/>
 			{/if}
 		</fieldset>
+	{:else if tab === 'values' && values && initial}
+		<FieldValuesTab field={initial} {values} />
 	{/if}
 </EditorShell>
