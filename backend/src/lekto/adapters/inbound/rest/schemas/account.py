@@ -127,6 +127,21 @@ class SessionOut(BaseModel):
     )
 
 
+class PreferencesBody(RequestBody):
+    """The caller's preferences of the web UI."""
+
+    model_config = ConfigDict(json_schema_extra={"examples": [{"character_keys": True}]})
+
+    character_keys: bool = Field(
+        description="Whether the web UI's shortcuts of a single character key (`J`, `/`) act; "
+        "those with a modifier always do. On until the user turns them off."
+    )
+
+    @classmethod
+    def of(cls, user: User) -> Self:
+        return cls(character_keys=user.character_keys)
+
+
 class Me(BaseModel):
     model_config = ConfigDict(
         json_schema_extra={
@@ -151,6 +166,7 @@ class Me(BaseModel):
                     "api_version": "0.2",
                     "instance_id": "6f1c2a9e-3b4d-4e8f-9a1b-2c3d4e5f6a7b",
                     "shortcut_url": "https://www.icloud.com/shortcuts/8d752558e38f4f64bf9c61faa4694a75",
+                    "preferences": {"character_keys": True},
                 }
             ]
         }
@@ -187,6 +203,7 @@ class Me(BaseModel):
             "(`LEKTO_SHORTCUT_URL`); null: the server offers none."
         )
     )
+    preferences: PreferencesBody = Field(description="The user's preferences of the web UI.")
 
 
 class TotpBegin(RequestBody):

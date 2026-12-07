@@ -40,6 +40,7 @@ from lekto.adapters.inbound.rest.schemas.account import (
     OidcInfo,
     OidcLinkBegin,
     PasswordChange,
+    PreferencesBody,
     RecoveryCodes,
     Removed,
     SessionOut,
@@ -192,7 +193,23 @@ async def me(principal: Authenticated, request: Request, context: Context) -> Me
         api_version=API_VERSION,
         instance_id=await context.users.instance_id(principal.actor),
         shortcut_url=context.shortcut_url,
+        preferences=PreferencesBody.of(principal.user),
     )
+
+
+@router.put(
+    "/me/preferences",
+    summary="Change the own preferences",
+    description="The caller's preferences of the web UI; `GET /auth/me` names them."
+    + SESSION_ONLY_NOTE,
+    response_model=PreferencesBody,
+    responses=problem_responses(401, 403, 422),
+)
+async def change_own_preferences(
+    body: PreferencesBody, principal: SessionPrincipal, context: Context
+) -> PreferencesBody:
+    user = await context.users.set_preferences(principal.actor, character_keys=body.character_keys)
+    return PreferencesBody.of(user)
 
 
 @router.get(

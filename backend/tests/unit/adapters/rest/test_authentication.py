@@ -385,6 +385,7 @@ async def test_expired_tokens_are_refused(api: Api) -> None:
         ("DELETE", f"/users/{UUID(int=1)}/totp", None),
         ("DELETE", f"/users/{UUID(int=1)}/oidc", None),
         ("DELETE", f"/users/{UUID(int=1)}", None),  # takes the account away, for good
+        ("PUT", "/auth/me/preferences", {"character_keys": False}),
     ],
 )
 async def test_tokens_cannot_manage_the_sign_in(
@@ -603,6 +604,28 @@ async def test_me_names_the_version_of_the_api(api: Api) -> None:
     me = (await api.client.get(f"{PREFIX}/auth/me", headers=auth(user))).json()
     assert me["api_version"] == API_VERSION
     assert me["lekto_version"] == __version__
+
+
+async def test_the_own_preferences_hold_for_the_user_alone(api: Api) -> None:
+    erika, bob = await api.user("erika"), await api.user("bob")
+    me = (await api.client.get(f"{PREFIX}/auth/me", headers=auth(erika))).json()
+    assert me["preferences"] == {"character_keys": True}
+    async with api.sign_in(erika) as session:
+        changed = await session.client.put(
+            f"{PREFIX}/auth/me/preferences",
+            json={"character_keys": False},
+            headers=session.headers,
+        )
+        assert changed.status_code == 200, changed.text
+        assert changed.json() == {"character_keys": False}
+        again = await session.client.get(f"{PREFIX}/auth/me")
+        assert again.json()["preferences"] == {"character_keys": False}
+        refused = await session.client.put(
+            f"{PREFIX}/auth/me/preferences", json={}, headers=session.headers
+        )
+        assert refused.status_code == 422
+    others = (await api.client.get(f"{PREFIX}/auth/me", headers=auth(bob))).json()
+    assert others["preferences"] == {"character_keys": True}
 
 
 async def test_version_tells_the_versions_and_the_last_look(api: Api) -> None:
