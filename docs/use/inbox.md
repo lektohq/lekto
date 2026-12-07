@@ -18,6 +18,9 @@ have seen it.
 
 The badge in the navigation counts what is open, in the colour of the worst lane.
 
+`1` to `6` switch the tabs, `J` and `K` move through the list and `M` marks a new document as
+seen ([Keyboard shortcuts](keyboard.md#lists)).
+
 ## Reviewing a document
 
 A yellow or red document opens with **Some entries need your review** and the number of details

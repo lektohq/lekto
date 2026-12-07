@@ -15,6 +15,8 @@ filters and searches.
 - A card shows the contact, the first page, the title, the document type, the date, the tags and
   whether the document waits in your inbox. Sorted by date, the documents stand under their
   months, 50 to a page.
+- The keyboard moves through the list, opens and selects documents
+  ([Keyboard shortcuts](keyboard.md#lists)).
 
 ## Filters
 
@@ -89,7 +91,8 @@ The head shows the title, the lane and the file, with **Download** (**Download o
 **Download archive PDF**), **Move** and **More actions**: **Repeat failed step**,
 **Process again**, **Edit PDF**, **Upload a new version**, **Read with VLM** and **Delete**.
 **Show in stream** shows the stream of its contact. **Previous document** and **Next document**
-go through the list or the inbox it was opened from.
+go through the list or the inbox it was opened from. `J` and `K` do the same, `Esc` goes back
+([Keyboard shortcuts](keyboard.md#a-document)).
 
 ### Document
 

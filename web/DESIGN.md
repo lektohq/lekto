@@ -325,7 +325,7 @@ divider.
   it. Admins can create from the search (`CreateOffer`).
 - **`SearchField`**: every search input, in pickers, lists and pages alike; no other `type="search"`.
   The header search and the document search are `SearchField`s inside a form, with their end (the
-  key `/` as a `KeyHint`, the × that clears) in the snippet `end`. As high as every field
+  key `/` as `ShortcutKeys`, the × that clears) in the snippet `end`. As high as every field
   (`FIELD_HEIGHT`, also in the header, which stays 64 px); `size="sm"` (36 px) only in the narrow
   filter panel. The buttons beside it keep their 40 px and stand centred, as
   beside every field.
@@ -946,7 +946,8 @@ picker (the dialog a field opens for a name not there yet) stands in it.
   `_hint`). Longer explanations belong in the documentation.
 - **Tooltip** (`ui/tooltip`): the name of an icon button (through `IconButton`), the names of the
   options of `Segmented`, the inbox mark of a card, the name and count of a bar of the period
-  axis (a year, "Früher", a month), the path of a tag on its chip.
+  axis (a year, "Früher", a month), the path of a tag on its chip, and the name and key of a
+  button with a shortcut ("Keyboard shortcuts").
 - **No tooltip of the browser**: no native `title` anywhere, also not on an
   element a component hands it to. Every form says `novalidate`: no bubble of the browser's
   checking shows either; the API's reason stands at the field. In its place:
@@ -1019,7 +1020,7 @@ beside the list, under the lenses, one card (`FilterPanel`); below the desktop t
 filters' sheet.
 
 - **A search over every value** first (`FilterSearch`, a `SearchField`, `sm` beside the list, the
-  `KeyHint` "F" at its end): years, contact groups, contacts, type groups, types, topics, tags,
+  key F as `ShortcutKeys` at its end): years, contact groups, contacts, type groups, types, topics, tags,
   spaces, fields. While words stand, its matches stand in place of the rest, under the name of
   their kind, each in its form (a group, topic or tag its chip, a contact with its
   `ContactAvatar` and first group, a type with its `TypeAvatar`, a year, space or field with its
@@ -1177,7 +1178,9 @@ The settings: the account card (name, user name, role), then a `TabBar`
 Profil · Anmeldung · Benachrichtigungen · API-Tokens · Kennungen bei Kontakten (`?tab=`; without it the first, after
 linking an account came back with an error the sign-in), the last with its count.
 
-- **Profil:** display name, other names, birth date, e-mail, own identifiers.
+- **Profil:** display name, other names, birth date, e-mail, own identifiers; below, the card
+  "Tastenkürzel" (`#shortcuts`): the switch of the shortcuts of a single key (`SwitchRow`) and
+  "Alle Tastenkürzel anzeigen" ("Keyboard shortcuts").
 - **Anmeldung:** password, second factor, single sign-on, sessions. Setting up the second factor
   ("Einrichten") and linking an account for single sign-on ("Konto verknüpfen") first ask for the
   current password in a `PasswordDialog`: a `FormDialog` with the one field "Aktuelles Passwort",
@@ -1628,6 +1631,39 @@ sheet, a menu, a popover): with reduced motion it only fades. `tests/design-syst
 refuses one without. A scroll that code starts (to a place on a page, to a step's details, to the top)
 glides only for who did not ask for less motion: its behavior comes from `lib/motion.ts`.
 
+### Keyboard shortcuts
+
+Every shortcut stands once in `lib/shortcuts.ts`, by area (everywhere, lists, the document, the
+page view, dialogs); the handlers take their keys from there, and the dialog "Tastenkürzel" lists
+them.
+
+- **Which keys:** what changes data takes ⌘ (Ctrl elsewhere) with Enter, or opens a dialog that
+  asks first (R, P, #); M marks a new document seen, which "Als neu markieren" undoes. Going to an area
+  is G, then its English initial (H overview, I inbox, D documents, S spaces, R rules, W webhooks;
+  M master data and U users for admins); the second key counts for 1.5 s, Esc lets go of G, and
+  any key after G is taken. One key has one meaning wherever it acts (`shortcuts.test.ts`).
+- **Where they act:** `isShortcut` for a key of one character, `isNamedShortcut` for Esc, Enter
+  and ⌘↵ (`lib/key-shortcut.ts`): not while one types (⌘↵ yes), not under a layer the target does
+  not stand in, not where a handler before took the key. The everywhere keys listen in the capture
+  phase (`GlobalShortcuts`), before the pages'. ⌘↵ presses the form's own submit button
+  (`pressOnKey`): never while it is disabled or busy. Esc on a document goes the way of its back
+  link, where no field has the focus and nothing lies over the page.
+- **The switch:** the shortcuts of a single key act only while the user has them on (Settings ›
+  Profil, per user on the server, on by default; WCAG 2.1.4). It does not turn off Esc, Enter and
+  ⌘↵, nor the keys of the page view, which act only while it has the focus.
+- **The dialog "Tastenkürzel"** (`ShortcutsDialog`, `xl`): `?`, the account's menu
+  ("Tastenkürzel" after "Einstellungen") and the settings open it. The page's areas first,
+  marked "Diese Seite"; the admins' keys only for admins; with the switch off those of one key
+  stand muted. Its footer says whether they are on, with the way to the switch, and "Fertig".
+- **Hints in place**, only where the shortcut acts now and never on a device one touches
+  (`hinted`): in a search field at its end; in a menu item at its right (`ShortcutKeys`); on a
+  button with text or an icon button in its tooltip beside its name (`ShortcutTip`,
+  `IconButton`'s `shortcut`), the button as it is. A shortcut never breaks over two lines; the
+  hint is for the eye, the element says it by `aria-keyshortcuts`.
+- **Lists:** an item carries `data-list-item` with the document's id; J and K move the focus
+  between items (`lib/list-keys.ts`), Shift+Enter opens the focused one as a page, X chooses it,
+  M marks it seen; 1 to 6 go to the inbox's tabs, 1 to 3 to a document's.
+
 ## App
 
 Lekto installs as an app: "Zum Home-Bildschirm" in Safari on the iPhone and
@@ -1775,7 +1811,8 @@ What the components already guarantee and new code keeps:
 - headings in order; one `<h1>` per page;
 - a visible focus everywhere (`:focus-visible` in `app.css`); a skip link to the content;
 - state by icon and word, not colour alone;
-- `aria-current` in navigation and tabs, `aria-pressed` on toggles.
+- `aria-current` in navigation and tabs, `aria-pressed` on toggles;
+- `aria-keyshortcuts` on every element a shortcut presses, while the shortcut acts.
 
 ## Texts
 
