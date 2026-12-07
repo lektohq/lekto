@@ -20,7 +20,7 @@ services:
       LEKTO_PUBLIC_URL: https://${DOMAIN:?set DOMAIN in .env}
 
   nginx:
-    image: nginx:1.31.7-alpine
+    image: nginx:1.31.10-alpine
     restart: unless-stopped
     ports:
       - 80:80
