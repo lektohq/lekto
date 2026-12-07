@@ -103,3 +103,30 @@ async def test_an_action_on_a_selection_by_link(api: Api) -> None:
     tagged = (await api.client.get(f"{DOCUMENTS}/{chosen}", headers=o)).json()
     untouched = (await api.client.get(f"{DOCUMENTS}/{other}", headers=o)).json()
     assert tagged["tag_ids"] == [tax["id"]] and untouched["tag_ids"] == []
+
+
+async def test_a_field_is_set_and_removed_on_the_documents(api: Api) -> None:
+    admin, owner = await api.admin(), await api.user()
+    o = auth(owner)
+    paid = await post(api, "/fields", {"name": "Paid", "data_type": "boolean"}, auth(admin))
+    total = await post(api, "/fields", {"name": "Total", "data_type": "amount"}, auth(admin))
+    mine = [await upload(api, o, content=unique_pdf(str(n))) for n in range(2)]
+
+    async def bulk(action: dict[str, object], status: int = 202) -> None:
+        response = await api.client.post(
+            BULK, json={"document_ids": mine, "action": action}, headers=o
+        )
+        assert response.status_code == status, response.text
+        await builders.drain(api.services.bulk)
+
+    amount = {"amount": "12.50", "currency": "EUR"}
+    await bulk({"kind": "set_field", "field_id": paid["id"], "value": False})
+    await bulk({"kind": "set_field", "field_id": total["id"], "value": amount})
+    for id in mine:
+        document = (await api.client.get(f"{DOCUMENTS}/{id}", headers=o)).json()
+        assert document["fields"] == {paid["id"]: False, total["id"]: amount}
+    await bulk({"kind": "set_field", "field_id": paid["id"]})
+    document = (await api.client.get(f"{DOCUMENTS}/{mine[0]}", headers=o)).json()
+    assert document["fields"] == {total["id"]: amount}
+    await bulk({"kind": "set_field", "field_id": total["id"], "value": "twelve"}, 422)
+    await bulk({"kind": "set_field"}, 422)  # which field?

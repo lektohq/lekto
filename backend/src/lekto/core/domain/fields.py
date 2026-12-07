@@ -84,6 +84,12 @@ type FieldValue = str | Decimal | Money | date | bool | Url | Period
 SORTABLE_TYPES = frozenset({FieldType.DATE, FieldType.PERIOD, FieldType.NUMBER, FieldType.AMOUNT})
 """The types whose values a list sorts by (`sort_value`)."""
 
+SUMMED_TYPES = frozenset({FieldType.NUMBER, FieldType.AMOUNT})
+"""The data types whose values a list adds up."""
+
+MAX_SUMMED_FIELDS = 10
+"""Fields one request adds up at most."""
+
 DATED_TYPES = frozenset({FieldType.DATE, FieldType.PERIOD})
 """The types whose values a filter compares with a period (`holds_dates`)."""
 

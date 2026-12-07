@@ -359,6 +359,44 @@ async def test_counts_for_the_filters_of_the_documents(api: Api) -> None:
     assert refused.status_code == 403
 
 
+async def test_sums_of_fields_over_the_documents_of_a_filter(api: Api) -> None:
+    admin, owner = await api.admin(), await api.user()
+    a, o = auth(admin), auth(owner)
+    total = await post(api, "/fields", {"name": "Total", "data_type": "amount"}, a)
+    hours = await post(api, "/fields", {"name": "Hours", "data_type": "number"}, a)
+    note = await post(api, "/fields", {"name": "Note", "data_type": "text"}, a)
+    tax = await post(api, "/tags", {"name": "tax"}, a)
+    values = [
+        ({"amount": "0.10", "currency": "EUR"}, "1.5", [tax["id"]]),
+        ({"amount": "0.20", "currency": "EUR"}, None, [tax["id"]]),
+        ({"amount": "89", "currency": "CHF"}, None, [tax["id"]]),
+        ({"amount": "1000", "currency": "EUR"}, "8", []),
+    ]
+    for number, (amount, hour, tags) in enumerate(values):
+        document = await upload(api, o, content=unique_pdf(str(number)))
+        fields = {total["id"]: amount} | ({hours["id"]: hour} if hour else {})
+        response = await api.client.patch(
+            f"{PREFIX}/documents/{document}", json={"fields": fields, "tag_ids": tags}, headers=o
+        )
+        assert response.status_code == 200, response.text
+
+    async def sums(field_ids: list[str], status: int = 200) -> list[dict[str, object]]:
+        params = {"field_id": field_ids, "tag_id": tax["id"]}
+        response = await api.client.get(f"{PREFIX}/documents/sums", params=params, headers=o)
+        assert response.status_code == status, response.text
+        found: list[dict[str, object]] = response.json().get("sums", [])
+        return found
+
+    # In the order asked for; francs apart from euros.
+    assert await sums([hours["id"], total["id"]]) == [
+        {"field_id": hours["id"], "currency": None, "total": "1.5", "documents": 1},
+        {"field_id": total["id"], "currency": "CHF", "total": "89", "documents": 1},
+        {"field_id": total["id"], "currency": "EUR", "total": "0.30", "documents": 2},
+    ]
+    await sums([note["id"]], 422)  # text adds up to nothing
+    await sums([], 422)
+
+
 async def test_master_data_with_their_document_counts(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
     contact = await post(api, "/contacts", {"name": "ACME"}, auth(admin))

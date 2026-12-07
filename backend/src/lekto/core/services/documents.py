@@ -57,7 +57,7 @@ from lekto.core.domain.facts import (
     identifier_spans,
     on_pages,
 )
-from lekto.core.domain.fields import SORTABLE_TYPES, FieldType, FieldValue
+from lekto.core.domain.fields import SORTABLE_TYPES, SUMMED_TYPES, FieldType, FieldValue
 from lekto.core.domain.first_runs import Decision
 from lekto.core.domain.identifiers import TYPES, IdentifierKind
 from lekto.core.domain.identity import ViaToken
@@ -101,6 +101,7 @@ from lekto.core.ports.repository import (
     DocumentOrder,
     DocumentPosition,
     FacetBy,
+    FieldSum,
     SortKey,
 )
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
@@ -1032,6 +1033,32 @@ class DocumentService:
             tree = await tag_tree(uow)
             filter = inbox_filter(filter, actor.id, in_inbox, all_users=all_users)
             return await uow.documents.count(expand(filter, tree), None if all_users else actor.id)
+
+    async def sums(
+        self,
+        actor: Actor,
+        filter: DocumentFilter,
+        fields: Collection[FieldId],
+        *,
+        all_users: bool = False,
+        in_inbox: bool | None = None,
+    ) -> list[FieldSum]:
+        """The sums of the amount and number `fields` over the documents `count` counts, an
+        amount per currency. ValidationError for a field that is none of them or missing."""
+        async with self._uow() as uow:
+            lister = await load_lister(
+                uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_COUNT_ALL
+            )
+            await check_filter(uow, lister, filter)
+            for id in fields:
+                definition = await uow.fields.find(id)
+                if definition is None or definition.data_type not in SUMMED_TYPES:
+                    raise ValidationError(because(ReasonCode.SUM_FIELD_INVALID))
+            tree = await tag_tree(uow)
+            filter = inbox_filter(filter, actor.id, in_inbox, all_users=all_users)
+            return await uow.documents.sum_fields(
+                expand(filter, tree), None if all_users else actor.id, fields
+            )
 
     async def facets(
         self,

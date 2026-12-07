@@ -30,7 +30,8 @@ afterEach(() => {
 function renderBar(
 	count: number,
 	merge: { blocked: string | null; start: () => void } | null = null,
-	all = false
+	all = false,
+	sums: string | null = null
 ) {
 	const run = new BulkRun(vi.fn());
 	// The page stops its run when it is left; here the test ends it.
@@ -39,6 +40,7 @@ function renderBar(
 		merge,
 		count,
 		all,
+		sums,
 		offerAll: null,
 		limit: null,
 		capped: null,
@@ -185,5 +187,10 @@ describe('the selection bar of the documents', () => {
 		const item = await screen.findByRole('menuitem', { name: new RegExp(m.bulk_merge()) });
 		expect(item.getAttribute('aria-disabled')).toBe('true');
 		expect(item.textContent).toContain(m.bulk_merge_two());
+	});
+
+	it('says what the chosen documents of a lens add up to', () => {
+		renderBar(3, null, false, 'Brutto 12.750,00 €');
+		expect(screen.getByText('Brutto 12.750,00 €')).toBeTruthy();
 	});
 });

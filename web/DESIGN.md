@@ -624,8 +624,13 @@ mode, with no hit too: an X that ends it, "Auswählen" (`SelectionChooser`: "Die
 auswählen", "Alle N Treffer auswählen" where there are more than the page, "Keine auswählen",
 and after a separator "Auswahlmodus beenden"), how many are chosen, a hint while none is, and
 the actions, disabled while none is chosen: "Tags" (`Tag`), "Kontakt" (`Users`), "Typ"
-(`Shapes`) and "Mehr" (`Ellipsis`, a menu: Thema,
-Space, Bestätigen, Neu verarbeiten, and after a separator Löschen in `destructive`). On the
+(`Shapes`) and "Mehr" (`Ellipsis`, a menu: Thema, Feld,
+Space, Bestätigen, Neu verarbeiten, and after a separator Löschen in `destructive`). "Feld
+setzen" (`BulkFieldDialog`) takes a field (`SearchSelect`, its data type as the chosen one's
+`FieldTypeTile`) and its value in the input the document's form has for its data type; left
+empty, the button says "Wert entfernen". Where the page knows the types of the chosen
+documents, each field's second line says "Betrag · passt zu 2 von 3", those for all first, a
+`warning` alert names how many are skipped and the button "Für 2 setzen". On the
 phone the bar sits at the bottom: X, the count and "Auswählen" above, the hint as a line of its
 own, the four actions sharing the width below. With all hits chosen the choice is the search
 and filters, not ids, and the bar says so (with words, how far the search reaches). Each action
@@ -1104,6 +1109,19 @@ a navigation without a card under the eyebrow "LENSES" (`list`), on the phone
 and with the filters collapsed a row of chips (`chips`). On a desktop a count in `text-xs text-muted-foreground tabular-nums` stands
 beside each name, "Alle Dokumente" counted too: counted with the list, again on events and on a
 switch of the scope. The chips show none.
+
+### Sums
+
+A lens whose cards show amount or number fields adds them up (`lib/sums.ts`), an amount per
+currency (`2.931,40 € + 89,00 CHF`, the currency of most documents first), exactly:
+
+- **Head:** after "Dokumente: 15", per field "· Rechnungsbetrag **2.931,40 €**" (the sum in
+  `font-medium text-foreground tabular-nums`), over all hits (`GET /documents/sums`), loaded with
+  the facets. None while words search, as the facets count nothing then.
+- **Group:** the `GroupTitle` names after its count the sum of the documents it shows (`sum`),
+  like the count over the loaded page; a single field without its name.
+- **Selection:** the hint of `DocumentsBulkBar` names the sums of the chosen documents with their
+  fields' names; with all hits chosen, the head's.
 
 ## States
 

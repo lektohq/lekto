@@ -1,0 +1,66 @@
+import { render, screen, waitFor } from '@testing-library/svelte';
+import { userEvent } from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { choose, optionsOf } from '#lib/testing/select.ts';
+import BulkFieldDialog from './BulkFieldDialog.svelte';
+
+const field = (
+	id: string,
+	name: string,
+	data_type: FieldDefinition['data_type'],
+	document_type_ids: string[] | null = null
+) => ({ id, name, data_type, document_type_ids, choices: [] }) as unknown as FieldDefinition;
+
+const FIELDS = [
+	field('paid', 'Bezahlt', 'boolean'),
+	field('total', 'Rechnungsbetrag', 'amount', ['invoice']),
+	field('salary', 'Brutto', 'amount', ['payslip'])
+];
+
+function renderDialog(types: (string | null)[] | null) {
+	const start = vi.fn(async () => {});
+	render(BulkFieldDialog, { open: true, fields: FIELDS, types, documents: '3 Dokumente', start });
+	return { start, picker: () => screen.getByLabelText(m.bulk_field()) };
+}
+
+describe('setting a field on many documents', () => {
+	it('offers the fields that fit, those for all first, and sets for those it fits', async () => {
+		const user = userEvent.setup();
+		const { start, picker } = renderDialog(['invoice', 'invoice', null]);
+
+		const offered = await optionsOf(picker());
+		expect(offered.map((option) => option.value)).toStrictEqual(['paid', 'total']);
+		expect(offered[1].label).toContain(
+			m.bulk_field_fits({ type: m.field_def_type_amount(), fit: '2', total: '3' })
+		);
+
+		await choose(user, picker(), 'total');
+		expect(screen.getByText(m.bulk_field_skips_one({ total: '3' }), { exact: false })).toBeTruthy();
+		await user.type(screen.getByLabelText(m.bulk_field_value()), '12,50');
+		await user.click(screen.getByRole('button', { name: m.bulk_field_set_some({ fit: '2' }) }));
+
+		await waitFor(() =>
+			expect(start).toHaveBeenCalledWith({
+				kind: 'set_field',
+				field_id: 'total',
+				value: { amount: '12.50', currency: 'EUR' }
+			})
+		);
+	});
+
+	it('removes the value when it is left empty, and offers every field for every hit', async () => {
+		const user = userEvent.setup();
+		const { start, picker } = renderDialog(null);
+
+		const offered = await optionsOf(picker());
+		expect(offered.map((option) => option.value)).toStrictEqual(['paid', 'salary', 'total']);
+
+		await choose(user, picker(), 'paid');
+		await user.click(screen.getByRole('button', { name: m.bulk_field_remove() }));
+		await waitFor(() =>
+			expect(start).toHaveBeenCalledWith({ kind: 'set_field', field_id: 'paid', value: null })
+		);
+	});
+});

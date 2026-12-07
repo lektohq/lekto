@@ -32,4 +32,9 @@ describe('GroupTitle', () => {
 		expect(overdue).toMatchObject({ icon: null, dot: false });
 		expect(overdue.heading).toContain('text-lane-red-foreground');
 	});
+
+	it('names after the count what the documents of a lens add up to', () => {
+		const { container } = render(GroupTitle, { count: '3', sum: '589,00 €', children });
+		expect(container.textContent?.replace(/\s+/g, ' ').trim()).toBe('Kontakt prüfen 3 589,00 €');
+	});
 });

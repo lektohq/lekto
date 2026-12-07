@@ -69,9 +69,11 @@ from lekto.core.ports.repository import (
     DocumentPosition,
     DocumentRepository,
     FacetBy,
+    FieldSum,
     InboxCriterion,
     ProcessingLog,
     SortKey,
+    add_up,
 )
 
 
@@ -160,6 +162,24 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
         )
         rows = (await self._tx.read(statement)).all()
         return {row.key: int(row.documents) for row in rows}
+
+    async def sum_fields(
+        self, filter: DocumentFilter, user: UserId | None, fields: Collection[FieldId]
+    ) -> list[FieldSum]:
+        # Added up here, not by SQL `SUM`: SQLite holds the decimals as text and would add them
+        # as floating point numbers.
+        values = t.document_fields
+        statement = select(
+            values.c.field_id, values.c.value_currency, values.c.value_decimal
+        ).where(
+            values.c.field_id.in_(list(fields)),
+            values.c.value_decimal.is_not(None),
+            values.c.document_id.in_(select(t.documents.c.id).where(*_criteria(user, filter))),
+        )
+        return add_up(
+            (FieldId(row.field_id), row.value_currency, row.value_decimal)
+            for row in (await self._tx.read(statement)).all()
+        )
 
     async def count_by(self, by: CountBy, user: UserId | None) -> dict[UUID, int]:
         documents = t.documents

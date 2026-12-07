@@ -469,6 +469,7 @@ class ReasonCode(StrEnum):
     DUE_FIELD_NOT_DATE = "due_field_not_date"
     FIELD_FILTER_NOT_DATED = "field_filter_not_dated"
     SORT_FIELD_INVALID = "sort_field_invalid"
+    SUM_FIELD_INVALID = "sum_field_invalid"
     PATTERN_INVALID = "pattern_invalid"
     PATTERN_TOO_LARGE = "pattern_too_large"
     # how a search searched
@@ -1126,6 +1127,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.SORT_FIELD_INVALID: (
         "sort_field_id: not a field a list sorts by (date, period, number or amount)"
     ),
+    ReasonCode.SUM_FIELD_INVALID: "field_id: not a field a list adds up (number or amount)",
     ReasonCode.PATTERN_INVALID: "invalid pattern '{pattern}': {detail}",
     ReasonCode.PATTERN_TOO_LARGE: (
         "pattern '{pattern}' is too large: its repetitions add up to more than {max:number} "

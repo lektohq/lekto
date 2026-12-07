@@ -8,6 +8,7 @@
 	import X from '@lucide/svelte/icons/x';
 	import type { components } from '#lib/api/schema.ts';
 	import IconButton from '#lib/components/IconButton.svelte';
+	import BulkFieldDialog from '#lib/components/BulkFieldDialog.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import FormDialog from '#lib/components/FormDialog.svelte';
 	import ReprocessFields from '#lib/components/ReprocessFields.svelte';
@@ -43,7 +44,7 @@
 	// The bar of the selection mode of the documents list (web/DESIGN.md, "Choosing many"): an
 	// X that ends the mode, "Auswählen" (a menu: this page, all N hits, none, end the mode), how
 	// many are chosen, and the actions, pale while none is (Tags, Kontakt, Typ, and under "Mehr"
-	// Thema, Space, Zusammenführen, Bestätigen, Neu verarbeiten, Löschen). "Zusammenführen" opens
+	// Thema, Feld, Space, Zusammenführen, Bestätigen, Neu verarbeiten, Löschen). "Zusammenführen" opens
 	// "PDF bearbeiten" with the pages of every chosen document (`merge`); where it cannot be, it
 	// stands pale with why. Each action but confirming opens its
 	// dialog; deleting and reprocessing name the exact count. The action runs in the background
@@ -63,6 +64,8 @@
 		onclear,
 		onend,
 		merge = null,
+		types = null,
+		sums = null,
 		height = $bindable(0)
 	}: {
 		/** How many documents are chosen. */
@@ -89,6 +92,11 @@
 		height?: number;
 		/** Merging the chosen documents: why it cannot be now (null: it can), and its start. */
 		merge?: { blocked: string | null; start: () => void } | null;
+		/** The document types of the chosen documents (null: no type), for "Feld setzen"; null
+		 * where the page does not know them (every hit). */
+		types?: readonly (string | null)[] | null;
+		/** What the chosen documents add up to, in a lens that sums (`lib/sums.ts`). */
+		sums?: string | null;
 	} = $props();
 
 	const running = $derived(run.operation);
@@ -98,7 +106,7 @@
 	const held = $derived(count === 0 || tooMany);
 
 	let dialog = $state<
-		'tags' | 'contact' | 'type' | 'topic' | 'move' | 'reprocess' | 'delete' | null
+		'tags' | 'contact' | 'type' | 'topic' | 'field' | 'move' | 'reprocess' | 'delete' | null
 	>(null);
 	const open = (which: typeof dialog) => () => (dialog = which);
 	/** The `open` of the dialog `which`, to bind. */
@@ -228,6 +236,9 @@
 		</span>
 	{/if}
 	{#if !run.last || count > 0}{@render reach()}{/if}
+	{#if sums && count > 0 && !tooMany}
+		<span class="text-foreground tabular-nums">{sums}</span>
+	{/if}
 {/snippet}
 
 {#snippet actions()}
@@ -255,6 +266,9 @@
 		</DropdownMenu.Trigger>
 		<DropdownMenu.Content align="end" class="w-56">
 			<DropdownMenu.Item onSelect={open('topic')}>{m.bulk_set_topic()}</DropdownMenu.Item>
+			{#if lookup && lookup.fields.length > 0}
+				<DropdownMenu.Item onSelect={open('field')}>{m.bulk_set_field()}</DropdownMenu.Item>
+			{/if}
 			<DropdownMenu.Item onSelect={open('move')}>{m.bulk_move()}</DropdownMenu.Item>
 			{#if merge}
 				<DropdownMenu.Item
@@ -289,7 +303,7 @@
 	trail={phone.current && !running ? chooser : undefined}
 	hint={running
 		? progressHint
-		: run.last || all || count === 0 || tooMany || limit !== null
+		: run.last || all || count === 0 || tooMany || limit !== null || sums
 			? idle
 			: undefined}
 	actions={running ? undefined : actions}
@@ -418,6 +432,14 @@
 			/>
 		</Field.Field>
 	</FormDialog>
+
+	<BulkFieldDialog
+		bind:open={() => shown('field'), showing('field')}
+		fields={lookup.fields}
+		types={all ? null : types}
+		{documents}
+		{start}
+	/>
 
 	<FormDialog
 		bind:open={() => shown('move'), showing('move')}

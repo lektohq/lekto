@@ -18,6 +18,7 @@ from lekto.adapters.inbound.schemas import (
 )
 from lekto.core.domain.documents import MAX_TAGS, MAX_TITLE, REPROCESSABLE_NODES, Channel, Document
 from lekto.core.domain.exchanges import ModelCall, RunExchange
+from lekto.core.domain.fields import decimal_text
 from lekto.core.domain.imports import MAX_REVIEW_REASON, MAX_REVIEWS
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.pipeline import (
@@ -32,6 +33,7 @@ from lekto.core.domain.pipeline import (
 from lekto.core.domain.reading import DocumentReading, VisionAdvice
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.spaces import Space, SpaceRole
+from lekto.core.ports.repository import FieldSum
 from lekto.core.services.classification.prompts import FACTS_SCHEMA
 from lekto.core.services.documents import DocumentFacets
 from lekto.core.services.objects import EXCHANGE_NODES
@@ -319,6 +321,30 @@ class YearCount(BaseModel):
 
 class DocumentCountOut(BaseModel):
     total: int = Field(description="Documents that match the filter.")
+
+
+class FieldSumOut(BaseModel):
+    field_id: UUID
+    currency: str | None = Field(description="An amount's ISO 4217 code; none for a number.")
+    total: str = Field(examples=["2931.40"], description="Decimal number as text, exact.")
+    documents: int = Field(description="Documents with a value.")
+
+    @classmethod
+    def of(cls, sum: FieldSum) -> FieldSumOut:
+        return cls(
+            field_id=sum.field,
+            currency=sum.currency,
+            total=decimal_text(sum.total),
+            documents=sum.documents,
+        )
+
+
+class DocumentSumsOut(BaseModel):
+    sums: list[FieldSumOut] = Field(
+        description=(
+            "By field and currency, in the order of `field_id`; a field without values in none."
+        )
+    )
 
 
 class DocumentFacetsOut(BaseModel):
