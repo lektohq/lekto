@@ -396,7 +396,9 @@ lenses on a phone. Its variants:
 
 Tags and topics in their colours (`chipLook()`) are `TagChip`, drawn in the same shape; a closed tag
 (see [Closed tags](#closed-tags)) is a `TagChip` with `closed`, without its colour. The colours of the tags
-belong to the tags: a mark of another kind is a `Badge`. What a signal said about a value
+belong to the tags: a mark of another kind is a `Badge`. The one exception: the tile of a field's
+data type takes one fixed colour of the palette per data type (`field-type-look.ts`, see
+[Master data tabs](#master-data-tabs)). What a signal said about a value
 (`CandidateSources`, the options of `FilingBox`) is a `Chip size="sm"`: `selected` where it counts,
 `neutral` where the signal was not sure. A say with more than one measure is a
 chip per measure ("Sprachmodell", "Name passt 92 % (ab 85 %)"; "2 von 3 ähnlichen Dokumenten",

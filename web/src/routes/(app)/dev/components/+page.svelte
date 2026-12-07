@@ -36,6 +36,8 @@
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import MasterRow from '#lib/components/MasterRow.svelte';
 	import TypeAvatar from '#lib/components/TypeAvatar.svelte';
+	import FieldTypeTile from '#lib/components/FieldTypeTile.svelte';
+	import { FIELD_TYPES, type FieldType } from '#lib/fields.ts';
 	import Pagination from '#lib/components/Pagination.svelte';
 	import Chip from '#lib/components/Chip.svelte';
 	import ChipRemove from '#lib/components/ChipRemove.svelte';
@@ -215,10 +217,17 @@
 	let contact = $state('c1');
 	let folded = $state(false);
 	// A contact's row and a type's in a master data list, built alike (`columns`).
-	const SAMPLE_ROWS = [
+	const SAMPLE_ROWS: {
+		name: string;
+		icon: string | null;
+		count: number;
+		contact: boolean;
+		field?: FieldType;
+	}[] = [
 		{ name: 'Stadtwerke Musterstadt', icon: null, count: 12, contact: true },
 		{ name: 'Kontoauszug', icon: 'receipt', count: 48, contact: false },
-		{ name: 'Garantieschein', icon: null, count: 3, contact: false }
+		{ name: 'Garantieschein', icon: null, count: 3, contact: false },
+		{ name: 'Rechnungsbetrag', icon: null, count: 31, contact: false, field: 'amount' }
 	];
 	// What the signals propose for an open field: a value that exists, one the language model
 	// read that does not exist yet.
@@ -812,6 +821,8 @@
 					{#snippet lead()}
 						{#if sample.contact}
 							<ContactAvatar contact={sample} size="md" class="max-sm:size-10 max-sm:text-sm" />
+						{:else if sample.field}
+							<FieldTypeTile type={sample.field} class="max-sm:size-10 max-sm:[&_svg]:size-5" />
 						{:else}
 							<TypeAvatar icon={sample.icon} class="max-sm:size-10 max-sm:[&_svg]:size-5" />
 						{/if}
@@ -821,6 +832,10 @@
 				</MasterRow>
 			{/each}
 		</Card.Root>
+		<!-- The tile of each data type of a field, in its colour. -->
+		<div class="flex flex-wrap gap-2">
+			{#each FIELD_TYPES as type (type)}<FieldTypeTile {type} />{/each}
+		</div>
 		<div class="max-w-3xl">
 			<IdentifiersEditor
 				bind:rows={sampleNumbers}
