@@ -118,7 +118,8 @@ test('the shortcuts lead through the areas, the documents and the dialogs', asyn
 		.toBe(first);
 	await page.keyboard.press('Shift+Enter');
 	await expect(page).toHaveURL(new RegExp(`/ui/documents/${first}`));
-	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+	// J once the document knows its neighbours: its arrows stand.
+	await expect(page.getByRole('link', { name: 'Next document' })).toBeVisible();
 	await page.keyboard.press('j');
 	await expect(page).not.toHaveURL(new RegExp(`/ui/documents/${first}`));
 	await page.keyboard.press('Escape');
@@ -133,6 +134,12 @@ test('the shortcuts lead through the areas, the documents and the dialogs', asyn
 	await expect(page.getByText(NAME)).toBeVisible();
 	await page.getByRole('button', { name: `Edit ${NAME}` }).click();
 	await page.getByRole('button', { name: `Delete “${NAME}”` }).click();
+	// Once the question has the focus: the key acts in the layer the focus is in.
+	await expect
+		.poll(() =>
+			page.evaluate(() => document.activeElement?.closest('[role="alertdialog"]') !== null)
+		)
+		.toBe(true);
 	await page.keyboard.press('ControlOrMeta+Enter');
 	await expect(page.getByText(NAME)).toHaveCount(0);
 
