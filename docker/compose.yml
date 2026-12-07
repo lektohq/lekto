@@ -29,12 +29,12 @@ services:
       LEKTO_ADMIN_USERNAME: admin
       LEKTO_ADMIN_PASSWORD: ${LEKTO_ADMIN_PASSWORD:?set LEKTO_ADMIN_PASSWORD in .env}
       # Plain HTTP on this machine; a proxy example sets it to true.
-      LEKTO_COOKIE_SECURE: "false"
+      LEKTO_SESSION_COOKIE_SECURE: "false"
       # Where browsers and webhook consumers reach Lekto (see .env); a proxy example sets it.
       LEKTO_PUBLIC_URL: ${LEKTO_PUBLIC_URL:-}
       LEKTO_MEILISEARCH_URL: http://meilisearch:7700
       LEKTO_MEILISEARCH_API_KEY: ${MEILI_MASTER_KEY:?set MEILI_MASTER_KEY in .env}
-      LEKTO_SHORTCUT_URL: ${LEKTO_SHORTCUT_URL:-}
+      LEKTO_UI_SHORTCUT_URL: ${LEKTO_UI_SHORTCUT_URL:-}
       LEKTO_LLM_BASE_URL: ${LEKTO_LLM_BASE_URL:-}
       LEKTO_LLM_MODEL: ${LEKTO_LLM_MODEL:-}
       LEKTO_LLM_API_KEY: ${LEKTO_LLM_API_KEY:-}

@@ -70,7 +70,7 @@ start() {
     -e PUID=$uid -e PGID=$gid \
     -e LEKTO_SECRET_KEY_FILE=/run/secrets/secret_key \
     -e LEKTO_ADMIN_USERNAME=admin -e LEKTO_ADMIN_PASSWORD_FILE=/run/secrets/admin_password \
-    -e LEKTO_COOKIE_SECURE=false \
+    -e LEKTO_SESSION_COOKIE_SECURE=false \
     -v "$work/secret_key:/run/secrets/secret_key:ro" \
     -v "$work/admin_password:/run/secrets/admin_password:ro" \
     -v "$volume:/data" \
@@ -177,7 +177,7 @@ invalid nokey -e PUID=$uid -e PGID=$gid
 invalid root -e PUID=0 "${secret[@]}"
 # Valid but for the path: init-lekto runs Lekto's own check of the settings before its guard of
 # the folders.
-valid=("${secret[@]}" -e LEKTO_COOKIE_SECURE=false)
+valid=("${secret[@]}" -e LEKTO_SESSION_COOKIE_SECURE=false)
 invalid path -e LEKTO_DB_SQLITE_PATH=/lekto.db "${valid[@]}"
 invalid dots -e LEKTO_STORAGE_PATH=/data/../etc/objects "${valid[@]}"
 invalid system -e LEKTO_STORAGE_PATH=/command/objects "${valid[@]}"

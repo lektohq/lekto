@@ -17,7 +17,7 @@ x-test-environment: &test-environment
   LEKTO_ADMIN_USERNAME: admin
   LEKTO_ADMIN_PASSWORD: lekto-dev-admin
   # The API is reached over plain HTTP during development.
-  LEKTO_COOKIE_SECURE: "false"
+  LEKTO_SESSION_COOKIE_SECURE: "false"
   LEKTO_DB_TYPE: postgres
   LEKTO_DB_HOST: postgres
   LEKTO_DB_PORT: "5432"
@@ -25,12 +25,12 @@ x-test-environment: &test-environment
   LEKTO_DB_USER: lekto
   LEKTO_DB_PASSWORD: lekto
   LEKTO_STORAGE_TYPE: s3
-  LEKTO_S3_ENDPOINT_URL: http://garage:3900
-  LEKTO_S3_REGION: garage
-  LEKTO_S3_BUCKET: lekto
-  LEKTO_S3_ACCESS_KEY_ID: GKdeadbeefdeadbeefdeadbeef
-  LEKTO_S3_SECRET_ACCESS_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-  LEKTO_S3_PATH_STYLE: "true"
+  LEKTO_STORAGE_S3_ENDPOINT_URL: http://garage:3900
+  LEKTO_STORAGE_S3_REGION: garage
+  LEKTO_STORAGE_S3_BUCKET: lekto
+  LEKTO_STORAGE_S3_ACCESS_KEY_ID: GKdeadbeefdeadbeefdeadbeef
+  LEKTO_STORAGE_S3_SECRET_ACCESS_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+  LEKTO_STORAGE_S3_PATH_STYLE: "true"
   LEKTO_MEILISEARCH_URL: http://meilisearch:7700
   LEKTO_MEILISEARCH_API_KEY: dev-meilisearch-master-key
   # The mail server of the mail tests (GreenMail): plain IMAP, and the API that makes a new
@@ -105,7 +105,7 @@ services:
       GARAGE_ADMIN_URL: http://garage:3903
       GARAGE_ADMIN_TOKEN: *garage-admin-token
       # The bucket of the development instance (dev.local.env, see README.md).
-      LEKTO_S3_EXTRA_BUCKETS: lekto-dev
+      LEKTO_STORAGE_S3_EXTRA_BUCKETS: lekto-dev
     depends_on:
       - garage
     restart: "no"

@@ -250,12 +250,12 @@ jobs:
       - name: Garage of the S3 example
         working-directory: docker
         run: |
-          sed -i '/^\(GARAGE_RPC_SECRET\|GARAGE_ADMIN_TOKEN\|LEKTO_S3_ACCESS_KEY_ID\|LEKTO_S3_SECRET_ACCESS_KEY\)=/d' .env
+          sed -i '/^\(GARAGE_RPC_SECRET\|GARAGE_ADMIN_TOKEN\|LEKTO_STORAGE_S3_ACCESS_KEY_ID\|LEKTO_STORAGE_S3_SECRET_ACCESS_KEY\)=/d' .env
           {
             echo "GARAGE_RPC_SECRET=$(openssl rand -hex 32)"
             echo "GARAGE_ADMIN_TOKEN=$(openssl rand -hex 16)"
-            echo "LEKTO_S3_ACCESS_KEY_ID=GK$(openssl rand -hex 12)"
-            echo "LEKTO_S3_SECRET_ACCESS_KEY=$(openssl rand -hex 32)"
+            echo "LEKTO_STORAGE_S3_ACCESS_KEY_ID=GK$(openssl rand -hex 12)"
+            echo "LEKTO_STORAGE_S3_SECRET_ACCESS_KEY=$(openssl rand -hex 32)"
           } >> .env
           compose() { docker compose -f compose.postgres.yml -f compose.s3.yml "$@"; }
           compose up -d garage
@@ -402,7 +402,7 @@ jobs:
     env:
       BROWSER: ${{ matrix.browser }}
       LEKTO_ADMIN_USERNAME: admin
-      LEKTO_COOKIE_SECURE: "false"
+      LEKTO_SESSION_COOKIE_SECURE: "false"
       LEKTO_UI_DIR: ${{ github.workspace }}/web/build
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

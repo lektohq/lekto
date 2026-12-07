@@ -15,8 +15,8 @@ services:
   lekto:
     ports: !reset []
     environment:
-      LEKTO_COOKIE_SECURE: "true"
-      LEKTO_FORWARDED_ALLOW_IPS: "*"
+      LEKTO_SESSION_COOKIE_SECURE: "true"
+      LEKTO_API_FORWARDED_ALLOW_IPS: "*"
       LEKTO_PUBLIC_URL: https://${DOMAIN:?set DOMAIN in .env}
     labels:
       traefik.enable: "true"
@@ -39,7 +39,7 @@ services:
       - --entrypoints.web.http.redirections.entrypoint.scheme=https
       - --entrypoints.websecure.address=:443
       # Reads a request, the body included, for up to 15 minutes (Traefik's default: 60 s): an
-      # upload of LEKTO_UPLOAD_MAX_SIZE (100 MiB) from 1 Mbit/s on.
+      # upload of LEKTO_API_MAX_UPLOAD_SIZE (100 MiB) from 1 Mbit/s on.
       - --entrypoints.websecure.transport.respondingTimeouts.readTimeout=15m
       - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL:?set ACME_EMAIL in .env}
       - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
