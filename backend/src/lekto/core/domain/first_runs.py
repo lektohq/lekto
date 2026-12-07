@@ -169,7 +169,10 @@ JUDGED_SIGNALS: tuple[Node, ...] = (
 class FieldVerdict:
     """A person's verdict on one field of a document, at their first decision on it; per
     signal that named a value for it, whether it named the person's (`signals`); `via` the API
-    token they decided through."""
+    token they decided through. Of a custom field also the values as JSON (`values_of`): what
+    the automation read (`read`: its value, or the suggestion the person took or set aside),
+    what the person kept (`kept`), and the passage the model quoted for it (`quote`); verdicts
+    made before they were kept have none."""
 
     document_id: DocumentId
     field: str
@@ -178,6 +181,9 @@ class FieldVerdict:
     decision: Decision
     signals: Mapping[Node, bool] = dataclass_field(default_factory=dict)
     via: ViaToken | None = None
+    read: JsonValue = None
+    kept: JsonValue = None
+    quote: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "decided_at", require_utc(self.decided_at, "decided_at"))
@@ -187,6 +193,8 @@ class FieldVerdict:
             raise ValidationError("a verdict names the judged signals only")
         if self.signals and self.field not in NAMED_FIELDS:
             raise ValidationError(f"the signals name no candidates for {self.field}")
+        if (self.read, self.kept, self.quote) != (None, None, None) and not field_id_of(self.field):
+            raise ValidationError("a verdict keeps the values of a custom field only")
 
 
 def values_of(document: Document, manual: Collection[TagId] = ()) -> dict[str, JsonValue]:
@@ -255,6 +263,8 @@ def judge_fields(
         verdict = _verdict(automatic, suggestion, value)
         if verdict is None:
             continue
+        custom = field_id_of(name) is not None
+        read = suggestion if verdict is Verdict.ACCEPTED or _empty(automatic) else automatic
         verdicts.append(
             FieldVerdict(
                 document_id=document_id,
@@ -263,6 +273,9 @@ def judge_fields(
                 decided_at=decided_at,
                 decision=decision,
                 signals=_signals(check, value) if name in NAMED_FIELDS else {},
+                read=read if custom and not _empty(read) else None,
+                kept=value if custom and not _empty(value) else None,
+                quote=check.evidence if custom and check is not None else None,
             )
         )
     return verdicts

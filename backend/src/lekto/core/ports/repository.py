@@ -942,6 +942,13 @@ class ProcessingFacts(Protocol):
         `first_run`)."""
         ...
 
+    async def values_of_field(
+        self, field: str, since: datetime | None, limit: int
+    ) -> list[FieldVerdict]:
+        """The latest `limit` verdicts on `field` (`field:<id>`) decided since `since` (None:
+        ever) that keep its values (`FieldVerdict.read`, `kept`), newest first."""
+        ...
+
     async def lane_counts(self, scope: FactsScope) -> list[LaneCount]:
         """The documents of `scope` by first lane, lane now and whether decided; combinations
         without documents are left out."""

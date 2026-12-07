@@ -61,6 +61,9 @@ class SqlProcessingFacts(ProcessingFacts):
                 "decision": verdict.decision.value,
                 **{signal.value: verdict.signals.get(signal) for signal in _SIGNALS},
                 **via_columns(verdict.via),
+                "value_read": verdict.read,
+                "value_kept": verdict.kept,
+                "quote": verdict.quote,
             }
             for verdict in verdicts
         ]
@@ -85,22 +88,20 @@ class SqlProcessingFacts(ProcessingFacts):
         rows = await self._tx.read(
             select(_verdicts).where(_verdicts.c.document_id == document).order_by(_verdicts.c.field)
         )
-        return [
-            FieldVerdict(
-                document_id=DocumentId(row.document_id),
-                field=row.field,
-                verdict=Verdict(row.verdict),
-                decided_at=row.decided_at,
-                decision=Decision(row.decision),
-                signals={
-                    signal: value
-                    for signal in _SIGNALS
-                    if (value := getattr(row, signal.value)) is not None
-                },
-                via=ViaToken.stored(row.via_token_id, row.via_token_name),
-            )
-            for row in rows
-        ]
+        return [_verdict(row) for row in rows]
+
+    async def values_of_field(
+        self, field: str, since: datetime | None, limit: int
+    ) -> list[FieldVerdict]:
+        query = select(_verdicts).where(
+            _verdicts.c.field == field,
+            _verdicts.c.value_read.is_not(None) | _verdicts.c.value_kept.is_not(None),
+        )
+        if since is not None:
+            query = query.where(_verdicts.c.decided_at >= require_utc(since, "since"))
+        order = (_verdicts.c.decided_at.desc(), _verdicts.c.document_id.desc())
+        rows = await self._tx.read(query.order_by(*order).limit(limit))
+        return [_verdict(row) for row in rows]
 
     async def lane_counts(self, scope: FactsScope) -> list[LaneCount]:
         decided = _made(select(_verdicts.c.document_id), scope).distinct().subquery()
@@ -228,6 +229,25 @@ def _verdicts_of(scope: FactsScope) -> Select[Any]:
     if scope.since is not None:
         query = query.where(_verdicts.c.decided_at >= require_utc(scope.since, "since"))
     return _made(query, scope)
+
+
+def _verdict(row: Any) -> FieldVerdict:
+    return FieldVerdict(
+        document_id=DocumentId(row.document_id),
+        field=row.field,
+        verdict=Verdict(row.verdict),
+        decided_at=row.decided_at,
+        decision=Decision(row.decision),
+        signals={
+            signal: value
+            for signal in _SIGNALS
+            if (value := getattr(row, signal.value)) is not None
+        },
+        via=ViaToken.stored(row.via_token_id, row.via_token_name),
+        read=row.value_read,
+        kept=row.value_kept,
+        quote=row.quote,
+    )
 
 
 def _made(query: Select[Any], scope: FactsScope) -> Select[Any]:

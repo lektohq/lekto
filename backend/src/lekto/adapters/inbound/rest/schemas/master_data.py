@@ -1,15 +1,15 @@
 """Contacts, document types, tags and fields. Why it is built so:
 `.knowledge/architecture/lekto-reasons-rest-schemas.md`."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
 
 from lekto.adapters.inbound.rest.paths import logo_url
 from lekto.adapters.inbound.rest.schemas.common import Name, NameIn, each_once
-from lekto.adapters.inbound.schemas import RequestBody
+from lekto.adapters.inbound.schemas import FieldJson, MoneyValue, PeriodValue, RequestBody
 from lekto.core.domain.appearance import MAX_ICON, ContactLogo, LogoSource, PaletteColor
 from lekto.core.domain.fields import (
     MAX_CHOICES,
@@ -18,12 +18,14 @@ from lekto.core.domain.fields import (
     FieldDefinition,
     FieldType,
 )
+from lekto.core.domain.first_runs import Verdict
 from lekto.core.domain.identifiers import (
     MAX_IDENTIFIER_VALUE,
     MAX_IDENTIFIERS,
     IdentifierKind,
     IdentifierSource,
 )
+from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.master_data import (
     MAX_ALIASES,
     MAX_DESCRIPTION,
@@ -39,6 +41,7 @@ from lekto.core.domain.master_data import (
 from lekto.core.domain.tag_tree import TagTree
 from lekto.core.domain.validation import MAX_NAME, MAX_REFERENCES
 from lekto.core.ports.images import LOGO_SIZE
+from lekto.core.services.automation import FieldValue, FieldValues
 
 
 class MasterDataOut(BaseModel):
@@ -800,3 +803,68 @@ class FieldAssignmentsIn(RequestBody):
     @classmethod
     def _each_once(cls, fields: list[FieldAssignmentIn]) -> list[FieldAssignmentIn]:
         return each_once(fields, lambda item: item.field_id, "field")
+
+
+class FieldValueOut(BaseModel):
+    """A value the automation read for the field, and what a person made of it."""
+
+    document_id: UUID
+    title: str
+    document_date: date | None
+    verdict: Verdict = Field(
+        description=(
+            "`taken`: the person kept it; `accepted`: they took the suggestion; `corrected`: "
+            "they chose another or none; `added`: the automation read nothing."
+        )
+    )
+    decided_at: datetime
+    read: FieldJson | None = Field(
+        description="What the automation read: its value or its suggestion; none: nothing."
+    )
+    kept: FieldJson | None = Field(description="What the person kept; none: no value.")
+    quote: str | None = Field(description="The passage the language model quoted for it.")
+
+    @classmethod
+    def of(cls, value: FieldValue) -> FieldValueOut:
+        verdict, document = value.verdict, value.document
+        return cls(
+            document_id=document.id,
+            title=document.title,
+            document_date=document.document_date,
+            verdict=verdict.verdict,
+            decided_at=verdict.decided_at,
+            read=_json(verdict.read),
+            kept=_json(verdict.kept),
+            quote=verdict.quote,
+        )
+
+
+class FieldValuesOut(BaseModel):
+    since: datetime = Field(description="The values are those decided since then.")
+    counts: dict[Verdict, int] = Field(
+        description=(
+            "The verdicts on the field by kind; those decided before its first run stopped "
+            "left out."
+        )
+    )
+    latest: list[FieldValueOut] = Field(
+        description=(
+            "The latest values on documents within the caller's reach, newest first; verdicts "
+            "older than the keeping of values have none."
+        )
+    )
+
+    @classmethod
+    def of(cls, values: FieldValues) -> FieldValuesOut:
+        return cls(
+            since=values.since,
+            counts=dict(values.counts),
+            latest=[FieldValueOut.of(value) for value in values.latest],
+        )
+
+
+_FIELD_JSON: TypeAdapter[str | bool | MoneyValue | PeriodValue] = TypeAdapter(FieldJson)
+
+
+def _json(value: JsonValue) -> str | bool | MoneyValue | PeriodValue | None:
+    return None if value is None else _FIELD_JSON.validate_python(value)

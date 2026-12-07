@@ -816,6 +816,26 @@ export interface paths {
 		patch: operations['change_field_api_v1_fields__id__patch'];
 		trace?: never;
 	};
+	'/api/v1/fields/{id}/values': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * What became of the values read for a field
+		 * @description For the last 90 days: how many values the automation read were taken, accepted, corrected or added by a person, counted over every document, and the latest 20 on documents within the caller's reach with what was read, what was kept and the quote of the language model.
+		 */
+		get: operations['field_values_api_v1_fields__id__values_get'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/identifiers/open': {
 		parameters: {
 			query?: never;
@@ -6172,6 +6192,78 @@ export interface components {
 		 * @enum {string}
 		 */
 		FieldType: 'text' | 'number' | 'amount' | 'date' | 'boolean' | 'choice' | 'link' | 'period';
+		/**
+		 * FieldValueOut
+		 * @description A value the automation read for the field, and what a person made of it.
+		 */
+		FieldValueOut: {
+			/**
+			 * Document Id
+			 * Format: uuid
+			 */
+			document_id: string;
+			/** Title */
+			title: string;
+			/** Document Date */
+			document_date: string | null;
+			/** @description `taken`: the person kept it; `accepted`: they took the suggestion; `corrected`: they chose another or none; `added`: the automation read nothing. */
+			verdict: components['schemas']['Verdict'];
+			/**
+			 * Decided At
+			 * Format: date-time
+			 */
+			decided_at: string;
+			/**
+			 * Read
+			 * @description What the automation read: its value or its suggestion; none: nothing.
+			 */
+			read:
+				| (
+						| string
+						| boolean
+						| components['schemas']['MoneyValue']
+						| components['schemas']['PeriodValue']
+				  )
+				| null;
+			/**
+			 * Kept
+			 * @description What the person kept; none: no value.
+			 */
+			kept:
+				| (
+						| string
+						| boolean
+						| components['schemas']['MoneyValue']
+						| components['schemas']['PeriodValue']
+				  )
+				| null;
+			/**
+			 * Quote
+			 * @description The passage the language model quoted for it.
+			 */
+			quote: string | null;
+		};
+		/** FieldValuesOut */
+		FieldValuesOut: {
+			/**
+			 * Since
+			 * Format: date-time
+			 * @description The values are those decided since then.
+			 */
+			since: string;
+			/**
+			 * Counts
+			 * @description The verdicts on the field by kind; those decided before its first run stopped left out.
+			 */
+			counts: {
+				[key: string]: number;
+			};
+			/**
+			 * Latest
+			 * @description The latest values on documents within the caller's reach, newest first; verdicts older than the keeping of values have none.
+			 */
+			latest: components['schemas']['FieldValueOut'][];
+		};
 		/** FieldVerdictsOut */
 		FieldVerdictsOut: {
 			/**
@@ -12434,6 +12526,12 @@ export interface components {
 			/** Count */
 			count: number;
 		};
+		/**
+		 * Verdict
+		 * @description How a person judged what the automation set for a field (the module docstring).
+		 * @enum {string}
+		 */
+		Verdict: 'taken' | 'accepted' | 'corrected' | 'added' | 'early';
 		/** VerdictsOut */
 		VerdictsOut: {
 			/**
@@ -19657,6 +19755,96 @@ export interface operations {
 					 *       "title": "Content Too Large",
 					 *       "status": 413,
 					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	field_values_api_v1_fields__id__values_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['FieldValuesOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];

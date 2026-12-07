@@ -29,6 +29,7 @@ from lekto.adapters.inbound.rest.schemas.master_data import (
     FieldCreate,
     FieldOut,
     FieldPatch,
+    FieldValuesOut,
     IdentifierAttach,
     IdentifierIn,
     MasterDataOut,
@@ -46,6 +47,7 @@ from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.tag_tree import MAX_LEVELS, TagTree
 from lekto.core.ports.images import LOGO_SIZE
 from lekto.core.ports.repository import CountBy
+from lekto.core.services.automation import VALUES_DAYS, VALUES_SHOWN
 from lekto.core.services.logos import LOGO_MAX_SIZE, LOGO_TYPE
 from lekto.core.services.master_data import MasterDataService
 
@@ -641,6 +643,22 @@ async def create_field(body: FieldCreate, user: CurrentUser, context: Context) -
 )
 async def get_field(id: UUID, user: CurrentUser, context: Context) -> FieldOut:
     return FieldOut.of(await context.master_data.get_field(user, FieldId(id)))
+
+
+@fields.get(
+    "/{id}/values",
+    summary="What became of the values read for a field",
+    description=(
+        f"For the last {VALUES_DAYS} days: how many values the automation read were taken, "
+        "accepted, corrected or added by a person, counted over every document, and the latest "
+        f"{VALUES_SHOWN} on documents within the caller's reach with what was read, what was "
+        "kept and the quote of the language model."
+    ),
+    response_model=FieldValuesOut,
+    responses=problem_responses(401, 404, 422),
+)
+async def field_values(id: UUID, user: CurrentUser, context: Context) -> FieldValuesOut:
+    return FieldValuesOut.of(await context.automation.field_values(user, FieldId(id)))
 
 
 @fields.patch(

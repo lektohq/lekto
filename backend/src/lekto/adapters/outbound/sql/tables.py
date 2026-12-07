@@ -524,7 +524,8 @@ first_runs = Table(
 )
 
 # A person's verdict on a field of a document, at their first decision on it; per signal (a
-# column named as its node) whether it named the person's value, another (false) or none (null).
+# column named as its node) whether it named the person's value, another (false) or none (null);
+# of a custom field what the automation read, what the person kept (JSON) and the model's quote.
 field_verdicts = Table(
     "field_verdicts",
     metadata,
@@ -538,6 +539,9 @@ field_verdicts = Table(
     Column("signal_neighbours", Boolean, nullable=True),
     Column("signal_facts", Boolean, nullable=True),
     *_via_token(),
+    Column("value_read", json_type(), nullable=True),
+    Column("value_kept", json_type(), nullable=True),
+    Column("quote", Text, nullable=True),
 )
 
 # --- the inbox (`domain.inbox`): rows go with their document ------------------------------------

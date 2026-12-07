@@ -169,6 +169,7 @@ ENDPOINTS: dict[str, str | Excluded] = {
     "POST /fields": MASTER_DATA,
     "GET /fields/{id}": "fields_list",
     "PATCH /fields/{id}": MASTER_DATA,
+    "GET /fields/{id}/values": MANAGING,
     "DELETE /fields/{id}": MASTER_DATA,
     # rules
     "GET /rules": "rules_list",
