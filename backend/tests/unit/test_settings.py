@@ -20,6 +20,8 @@ from lekto.composition.errors import ConfigurationError
 from lekto.composition.settings import (
     DEVELOPMENT_SECRET_KEY,
     ENV_PREFIX,
+    RENAMED,
+    SPLIT,
     Settings,
     find_unknown_variables,
     load_settings,
@@ -35,10 +37,10 @@ POSTGRES = {
 }
 S3 = {
     "LEKTO_STORAGE_TYPE": "s3",
-    "LEKTO_S3_ENDPOINT_URL": "http://garage:3900",
-    "LEKTO_S3_BUCKET": "lekto",
-    "LEKTO_S3_ACCESS_KEY_ID": "key",
-    "LEKTO_S3_SECRET_ACCESS_KEY": "secret",
+    "LEKTO_STORAGE_S3_ENDPOINT_URL": "http://garage:3900",
+    "LEKTO_STORAGE_S3_BUCKET": "lekto",
+    "LEKTO_STORAGE_S3_ACCESS_KEY_ID": "key",
+    "LEKTO_STORAGE_S3_SECRET_ACCESS_KEY": "secret",
 }
 
 
@@ -74,7 +76,7 @@ def test_valid_postgres_and_s3(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.db_password is not None
     assert settings.db_password.get_secret_value() == "pw"
     assert settings.storage_type == "s3"
-    assert str(settings.s3_endpoint_url) == "http://garage:3900/"
+    assert str(settings.storage_s3_endpoint_url) == "http://garage:3900/"
     assert settings.role == "worker"
 
 
@@ -99,11 +101,11 @@ def test_classification_defaults() -> None:
     assert settings.llm_seed is None
     assert settings.llm_timeout == timedelta(minutes=5)
     assert settings.llm_response_format == "json_schema"
-    assert settings.llm_input_budget == 12_000
+    assert settings.llm_max_text == 12_000
     assert settings.llm_max_tags == 200
     assert settings.embedding_timeout == timedelta(minutes=1)
-    assert settings.confidence_threshold == 0.9
-    assert settings.contact_suggest_threshold == 0.75
+    assert settings.master_data_contact_match_threshold == 0.9
+    assert settings.master_data_contact_suggest_threshold == 0.75
 
 
 def test_classification_settings(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -114,9 +116,9 @@ def test_classification_settings(monkeypatch: pytest.MonkeyPatch) -> None:
             "LEKTO_LLM_SEED": "42",
             "LEKTO_LLM_TIMEOUT": "PT10M",
             "LEKTO_LLM_RESPONSE_FORMAT": "JSON_Object",
-            "LEKTO_LLM_INPUT_BUDGET": "20000",
-            "LEKTO_CONFIDENCE_THRESHOLD": "0.8",
-            "LEKTO_CONTACT_SUGGEST_THRESHOLD": "0.8",
+            "LEKTO_LLM_MAX_TEXT": "20000",
+            "LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD": "0.8",
+            "LEKTO_MASTER_DATA_CONTACT_SUGGEST_THRESHOLD": "0.8",
         },
     )
     settings = load_settings()
@@ -124,8 +126,12 @@ def test_classification_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.llm_seed == 42
     assert settings.llm_timeout == timedelta(minutes=10)
     assert settings.llm_response_format == "json_object"
-    assert settings.llm_input_budget == 20_000
-    assert settings.confidence_threshold == settings.contact_suggest_threshold == 0.8
+    assert settings.llm_max_text == 20_000
+    assert (
+        settings.master_data_contact_match_threshold
+        == settings.master_data_contact_suggest_threshold
+        == 0.8
+    )
 
 
 @pytest.mark.parametrize(
@@ -134,10 +140,10 @@ def test_classification_settings(monkeypatch: pytest.MonkeyPatch) -> None:
         ("LEKTO_LLM_TEMPERATURE", "-1"),
         ("LEKTO_LLM_TEMPERATURE", "warm"),
         ("LEKTO_LLM_RESPONSE_FORMAT", "text"),
-        ("LEKTO_LLM_INPUT_BUDGET", "10"),
+        ("LEKTO_LLM_MAX_TEXT", "10"),
         ("LEKTO_LLM_TIMEOUT", "0"),
-        ("LEKTO_CONFIDENCE_THRESHOLD", "0"),
-        ("LEKTO_CONFIDENCE_THRESHOLD", "1.5"),
+        ("LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD", "0"),
+        ("LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD", "1.5"),
     ],
 )
 def test_invalid_classification_settings(
@@ -151,9 +157,15 @@ def test_the_suggestion_threshold_is_not_above_acceptance(
 ) -> None:
     message = error_message(
         monkeypatch,
-        {"LEKTO_CONFIDENCE_THRESHOLD": "0.7", "LEKTO_CONTACT_SUGGEST_THRESHOLD": "0.75"},
+        {
+            "LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD": "0.7",
+            "LEKTO_MASTER_DATA_CONTACT_SUGGEST_THRESHOLD": "0.75",
+        },
     )
-    assert "LEKTO_CONTACT_SUGGEST_THRESHOLD must not be above LEKTO_CONFIDENCE_THRESHOLD" in message
+    assert (
+        "LEKTO_MASTER_DATA_CONTACT_SUGGEST_THRESHOLD must not be above "
+        "LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD" in message
+    )
 
 
 def test_none_leaves_the_temperature_to_the_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -194,16 +206,16 @@ def test_invalid_value_names_the_variable(
 
 @pytest.mark.parametrize("value", ["xx_YY", "de DE"])
 def test_an_unknown_template_locale_is_refused(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
-    message = error_message(monkeypatch, {"LEKTO_TEMPLATE_LOCALE": value})
-    assert "LEKTO_TEMPLATE_LOCALE:" in message and f"unknown locale {value!r}" in message
+    message = error_message(monkeypatch, {"LEKTO_LOCALE_CODE": value})
+    assert "LEKTO_LOCALE_CODE:" in message and f"unknown locale {value!r}" in message
 
 
 def test_a_template_locale_whose_language_has_no_name_is_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The prompts name the language of the template locale."""
-    message = error_message(monkeypatch, {"LEKTO_TEMPLATE_LOCALE": "skr"})
-    assert "LEKTO_TEMPLATE_LOCALE:" in message and "no English name" in message
+    message = error_message(monkeypatch, {"LEKTO_LOCALE_CODE": "skr"})
+    assert "LEKTO_LOCALE_CODE:" in message and "no English name" in message
 
 
 def test_postgres_requires_connection_parameters(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -215,7 +227,7 @@ def test_postgres_requires_connection_parameters(monkeypatch: pytest.MonkeyPatch
 def test_s3_requires_parameters(monkeypatch: pytest.MonkeyPatch) -> None:
     message = error_message(monkeypatch, {"LEKTO_STORAGE_TYPE": "s3"})
     for name in ("ENDPOINT_URL", "BUCKET", "ACCESS_KEY_ID", "SECRET_ACCESS_KEY"):
-        assert f"LEKTO_S3_{name} is required when LEKTO_STORAGE_TYPE=s3" in message
+        assert f"LEKTO_STORAGE_S3_{name} is required when LEKTO_STORAGE_TYPE=s3" in message
 
 
 def test_the_tls_mode_of_postgres(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -223,24 +235,24 @@ def test_the_tls_mode_of_postgres(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
     root.write_text("a certificate")
     set_env(
         monkeypatch,
-        POSTGRES | {"LEKTO_DB_SSLMODE": "Verify-Full", "LEKTO_DB_SSLROOTCERT": str(root)},
+        POSTGRES | {"LEKTO_DB_SSL_MODE": "Verify-Full", "LEKTO_DB_SSL_ROOT_CERT": str(root)},
     )
     settings = load_settings()
-    assert (settings.db_sslmode, settings.db_sslrootcert) == ("verify-full", root)
+    assert (settings.db_ssl_mode, settings.db_ssl_root_cert) == ("verify-full", root)
 
 
 def test_a_root_certificate_needs_a_checking_mode_and_a_file(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     missing = tmp_path / "root.crt"
-    values = POSTGRES | {"LEKTO_DB_SSLMODE": "require", "LEKTO_DB_SSLROOTCERT": str(missing)}
+    values = POSTGRES | {"LEKTO_DB_SSL_MODE": "require", "LEKTO_DB_SSL_ROOT_CERT": str(missing)}
     message = error_message(monkeypatch, values)
-    assert "LEKTO_DB_SSLROOTCERT needs LEKTO_DB_SSLMODE=verify-ca or verify-full" in message
-    assert f"LEKTO_DB_SSLROOTCERT: no file at {missing}" in message
+    assert "LEKTO_DB_SSL_ROOT_CERT needs LEKTO_DB_SSL_MODE=verify-ca or verify-full" in message
+    assert f"LEKTO_DB_SSL_ROOT_CERT: no file at {missing}" in message
 
 
 def test_an_unknown_tls_mode_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert "LEKTO_DB_SSLMODE" in error_message(monkeypatch, POSTGRES | {"LEKTO_DB_SSLMODE": "on"})
+    assert "LEKTO_DB_SSL_MODE" in error_message(monkeypatch, POSTGRES | {"LEKTO_DB_SSL_MODE": "on"})
 
 
 def test_sqlite_ignores_postgres_parameters(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -248,7 +260,7 @@ def test_sqlite_ignores_postgres_parameters(monkeypatch: pytest.MonkeyPatch) -> 
     assert load_settings().db_type == "sqlite"
 
 
-@pytest.mark.parametrize("prefix", ["LLM", "EMBEDDING", "VLM"])
+@pytest.mark.parametrize("prefix", ["LLM", "EMBEDDING", "VISION"])
 def test_endpoint_and_model_must_be_set_together(
     monkeypatch: pytest.MonkeyPatch, prefix: str
 ) -> None:
@@ -260,19 +272,19 @@ def test_endpoint_and_model_must_be_set_together(
 def test_the_vision_model_reads_by_itself_only_where_there_is_one(
     monkeypatch: pytest.MonkeyPatch, read: str
 ) -> None:
-    message = error_message(monkeypatch, {"LEKTO_VLM_READ": read})
-    assert f"LEKTO_VLM_READ={read} needs a vision language model" in message
+    message = error_message(monkeypatch, {"LEKTO_VISION_READ": read})
+    assert f"LEKTO_VISION_READ={read} needs a vision language model" in message
     set_env(
         monkeypatch,
         {
-            "LEKTO_VLM_READ": read.upper(),
-            "LEKTO_VLM_BASE_URL": "https://chat.example/v1",
-            "LEKTO_VLM_MODEL": "m",
+            "LEKTO_VISION_READ": read.upper(),
+            "LEKTO_VISION_BASE_URL": "https://chat.example/v1",
+            "LEKTO_VISION_MODEL": "m",
         },
     )
-    assert load_settings().vlm_read == read
-    monkeypatch.delenv("LEKTO_VLM_READ")
-    assert load_settings().vlm_read == "request"
+    assert load_settings().vision_read == read
+    monkeypatch.delenv("LEKTO_VISION_READ")
+    assert load_settings().vision_read == "request"
 
 
 def test_all_problems_are_reported_at_once(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -306,12 +318,12 @@ def test_choices_ignore_case_and_whitespace(monkeypatch: pytest.MonkeyPatch) -> 
             "LEKTO_ROLE": "API",
             "LEKTO_LOG_FORMAT": " Console ",
             "LEKTO_DB_TYPE": "SQLite",
-            "LEKTO_CLASSIFIER": "NONE",
+            "LEKTO_CLASSIFIER_TYPE": "NONE",
         },
     )
     settings = load_settings()
     assert (settings.role, settings.log_format, settings.db_type) == ("api", "console", "sqlite")
-    assert settings.classifier == "none"
+    assert settings.classifier_type == "none"
 
 
 def test_blank_values_count_as_unset(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -396,15 +408,15 @@ def test_s3_secrets_from_files(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) 
     key_id.write_text("file-id\n")
     key.write_text("file-key\n")
     set_env(monkeypatch, S3)
-    monkeypatch.delenv("LEKTO_S3_ACCESS_KEY_ID")
-    monkeypatch.delenv("LEKTO_S3_SECRET_ACCESS_KEY")
-    monkeypatch.setenv("LEKTO_S3_ACCESS_KEY_ID_FILE", str(key_id))
-    monkeypatch.setenv("LEKTO_S3_SECRET_ACCESS_KEY_FILE", str(key))
+    monkeypatch.delenv("LEKTO_STORAGE_S3_ACCESS_KEY_ID")
+    monkeypatch.delenv("LEKTO_STORAGE_S3_SECRET_ACCESS_KEY")
+    monkeypatch.setenv("LEKTO_STORAGE_S3_ACCESS_KEY_ID_FILE", str(key_id))
+    monkeypatch.setenv("LEKTO_STORAGE_S3_SECRET_ACCESS_KEY_FILE", str(key))
     settings = load_settings()
-    assert settings.s3_access_key_id is not None
-    assert settings.s3_secret_access_key is not None
-    assert settings.s3_access_key_id.get_secret_value() == "file-id"
-    assert settings.s3_secret_access_key.get_secret_value() == "file-key"
+    assert settings.storage_s3_access_key_id is not None
+    assert settings.storage_s3_secret_access_key is not None
+    assert settings.storage_s3_access_key_id.get_secret_value() == "file-id"
+    assert settings.storage_s3_secret_access_key.get_secret_value() == "file-key"
 
 
 def test_file_variant_exists_only_for_secrets(
@@ -464,7 +476,7 @@ def test_the_web_ui_directory_needs_its_index(
 
 def test_webhook_defaults() -> None:
     settings = load_settings()
-    assert settings.webhooks_per_user == 20
+    assert settings.webhook_max_per_user == 20
     assert settings.webhook_secret_grace == timedelta(hours=24)
     assert settings.webhook_timeout == timedelta(seconds=10)
     assert settings.webhook_max_attempts == 10
@@ -476,19 +488,19 @@ def test_webhook_defaults() -> None:
 def test_mcp_defaults() -> None:
     settings = load_settings()
     assert settings.mcp_enabled is True
-    assert settings.mcp_text_max == 20_000
+    assert settings.api_max_text == 20_000
 
 
 def test_worker_and_processing_defaults() -> None:
     settings = load_settings()
     assert settings.worker_concurrency == 2
-    assert settings.node_max_attempts == 3
-    assert settings.node_retry_delay == timedelta(seconds=30)
+    assert settings.pipeline_max_attempts == 3
+    assert settings.pipeline_retry_delay == timedelta(seconds=30)
     assert settings.ocr_languages == "deu+eng"
     assert settings.ocr_timeout == timedelta(minutes=10)
     assert settings.mail_render_timeout == timedelta(minutes=2)
     assert settings.mail_timeout == timedelta(seconds=30)
-    assert settings.retention == timedelta(days=7)
+    assert settings.cleanup_retention == timedelta(days=7)
 
 
 @pytest.mark.parametrize(
@@ -539,8 +551,8 @@ def test_identity_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
             "LEKTO_ADMIN_PASSWORD_FILE": str(password),
             "LEKTO_SESSION_IDLE_TIMEOUT": "PT8H",
             "LEKTO_SESSION_MAX_AGE": "P7D",
-            "LEKTO_COOKIE_SECURE": "false",
-            "LEKTO_FORWARDED_ALLOW_IPS": "172.18.0.2",
+            "LEKTO_SESSION_COOKIE_SECURE": "false",
+            "LEKTO_API_FORWARDED_ALLOW_IPS": "172.18.0.2",
         },
     )
     settings = load_settings()
@@ -548,8 +560,8 @@ def test_identity_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> N
     assert settings.admin_password.get_secret_value() == "a long admin password"
     assert settings.session_idle_timeout == timedelta(hours=8)
     assert settings.session_max_age == timedelta(days=7)
-    assert settings.cookie_secure is False
-    assert settings.forwarded_allow_ips == "172.18.0.2"
+    assert settings.session_cookie_secure is False
+    assert settings.api_forwarded_allow_ips == "172.18.0.2"
     described = settings.describe()
     assert described["admin_password"] == "**********"
     assert described["secret_key"] == "**********"
@@ -559,7 +571,7 @@ def test_identity_defaults() -> None:
     settings = load_settings()
     assert settings.session_idle_timeout == timedelta(days=1)
     assert settings.session_max_age == timedelta(days=30)
-    assert settings.cookie_secure is True
+    assert settings.session_cookie_secure is True
     assert settings.admin_username is None
 
 
@@ -621,22 +633,24 @@ def test_inconsistent_oidc_settings(
 
 
 def test_secure_cookies_need_the_trusted_proxies(monkeypatch: pytest.MonkeyPatch) -> None:
-    """With `Secure` cookies (default), `LEKTO_FORWARDED_ALLOW_IPS` is required."""
-    monkeypatch.delenv("LEKTO_FORWARDED_ALLOW_IPS")
+    """With `Secure` cookies (default), `LEKTO_API_FORWARDED_ALLOW_IPS` is required."""
+    monkeypatch.delenv("LEKTO_API_FORWARDED_ALLOW_IPS")
     message = error_message(monkeypatch, {})
-    assert "LEKTO_FORWARDED_ALLOW_IPS is required with LEKTO_COOKIE_SECURE=true" in message
+    assert (
+        "LEKTO_API_FORWARDED_ALLOW_IPS is required with LEKTO_SESSION_COOKIE_SECURE=true" in message
+    )
     with pytest.raises(ConfigurationError, match="FORWARDED_ALLOW_IPS"):
-        Settings(cookie_secure=True, forwarded_allow_ips=None)
-    set_env(monkeypatch, {"LEKTO_COOKIE_SECURE": "false"})
-    assert load_settings().forwarded_allow_ips is None  # development over plain HTTP
-    set_env(monkeypatch, {"LEKTO_COOKIE_SECURE": "true", "LEKTO_ROLE": "worker"})
-    assert load_settings().forwarded_allow_ips is None  # no cookies in the worker
+        Settings(session_cookie_secure=True, api_forwarded_allow_ips=None)
+    set_env(monkeypatch, {"LEKTO_SESSION_COOKIE_SECURE": "false"})
+    assert load_settings().api_forwarded_allow_ips is None  # development over plain HTTP
+    set_env(monkeypatch, {"LEKTO_SESSION_COOKIE_SECURE": "true", "LEKTO_ROLE": "worker"})
+    assert load_settings().api_forwarded_allow_ips is None  # no cookies in the worker
 
 
 def test_request_bodies_are_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert load_settings().request_max_size == 1024 * 1024
-    set_env(monkeypatch, {"LEKTO_REQUEST_MAX_SIZE": "64KiB"})
-    assert load_settings().request_max_size == 64 * 1024
+    assert load_settings().api_max_request_size == 1024 * 1024
+    set_env(monkeypatch, {"LEKTO_API_MAX_REQUEST_SIZE": "64KiB"})
+    assert load_settings().api_max_request_size == 64 * 1024
 
 
 def test_the_development_key_is_refused_with_secure_cookies(
@@ -651,7 +665,7 @@ def test_the_development_key_is_refused_with_secure_cookies(
     assert DEVELOPMENT_SECRET_KEY not in message
     urlsafe = DEVELOPMENT_SECRET_KEY.replace("+", "-").replace("/", "_").rstrip("=")
     assert "development key" in error_message(monkeypatch, {"LEKTO_SECRET_KEY": urlsafe})
-    set_env(monkeypatch, {"LEKTO_COOKIE_SECURE": "false"})
+    set_env(monkeypatch, {"LEKTO_SESSION_COOKIE_SECURE": "false"})
     assert load_settings().secret_key is not None  # fine for development
 
 
@@ -664,7 +678,7 @@ def test_search_defaults() -> None:
     assert settings.embedding_dimensions is None
     assert settings.search_semantic_ratio == 0.5
     assert settings.search_embed_timeout == timedelta(seconds=5)
-    assert settings.search_meaning_min_score is None
+    assert settings.search_min_meaning_score is None
     assert (settings.search_max_text, settings.search_chunk_size, settings.search_max_chunks) == (
         200_000,
         1500,
@@ -682,7 +696,7 @@ def test_indexing_and_query_settings(monkeypatch: pytest.MonkeyPatch) -> None:
         {
             "LEKTO_SEARCH_SEMANTIC_RATIO": "0.8",
             "LEKTO_SEARCH_EMBED_TIMEOUT": "2",
-            "LEKTO_SEARCH_MEANING_MIN_SCORE": "0.7",
+            "LEKTO_SEARCH_MIN_MEANING_SCORE": "0.7",
             "LEKTO_SEARCH_MAX_TEXT": "50000",
             "LEKTO_SEARCH_CHUNK_SIZE": "800",
             "LEKTO_SEARCH_MAX_CHUNKS": "4",
@@ -695,7 +709,7 @@ def test_indexing_and_query_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     settings = load_settings()
     assert settings.search_semantic_ratio == 0.8
     assert settings.search_embed_timeout == timedelta(seconds=2)
-    assert settings.search_meaning_min_score == 0.7
+    assert settings.search_min_meaning_score == 0.7
     assert (settings.search_max_text, settings.search_chunk_size, settings.search_max_chunks) == (
         50_000,
         800,
@@ -774,7 +788,7 @@ def test_either_embeddings_or_search_alone_needs_no_vector_length(
         ("LEKTO_EMBEDDING_DIMENSIONS", "0"),
         ("LEKTO_SEARCH_SEMANTIC_RATIO", "1.5"),
         ("LEKTO_SEARCH_SEMANTIC_RATIO", "-0.1"),
-        ("LEKTO_SEARCH_MEANING_MIN_SCORE", "1.5"),
+        ("LEKTO_SEARCH_MIN_MEANING_SCORE", "1.5"),
         ("LEKTO_SEARCH_CHUNK_SIZE", "10"),
         ("LEKTO_SEARCH_MAX_CHUNKS", "0"),
         ("LEKTO_SEARCH_MAX_TEXT", "10"),
@@ -905,14 +919,30 @@ def test_the_default_column_names_the_default(name: str) -> None:
 
 def test_renamed_variables_are_refused_with_their_new_name(monkeypatch: pytest.MonkeyPatch) -> None:
     message = error_message(monkeypatch, {"LEKTO_STEP_MAX_ATTEMPTS": "5"})
-    assert message == "LEKTO_STEP_MAX_ATTEMPTS was renamed to LEKTO_NODE_MAX_ATTEMPTS"
+    assert message == "LEKTO_STEP_MAX_ATTEMPTS was renamed to LEKTO_PIPELINE_MAX_ATTEMPTS"
 
 
 def test_the_file_variant_of_a_renamed_variable_is_refused_too(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     message = error_message(monkeypatch, {"LEKTO_STEP_RETRY_DELAY_FILE": "/run/secrets/delay"})
-    assert message == "LEKTO_STEP_RETRY_DELAY_FILE was renamed to LEKTO_NODE_RETRY_DELAY"
+    assert message == "LEKTO_STEP_RETRY_DELAY_FILE was renamed to LEKTO_PIPELINE_RETRY_DELAY"
+
+
+def test_every_new_name_is_a_setting_and_no_old_one_is() -> None:
+    """The names of `RENAMED` and `SPLIT` lead to settings, and none of the old ones is one again
+    (docs/reference/configuration.md, "Renamed variables")."""
+    names = {ENV_PREFIX + name.upper() for name in Settings.model_fields}
+    new = set(RENAMED.values()) | {name for names in SPLIT.values() for name in names}
+    assert new <= names
+    assert not (set(RENAMED) | set(SPLIT)) & names
+
+
+def test_the_renamed_variables_are_documented() -> None:
+    written = re.findall(
+        r"^\| `(LEKTO_[A-Z0-9_]+)` \| `(LEKTO_[A-Z0-9_]+)` \|$", REFERENCE.read_text(), re.M
+    )
+    assert dict(written) == RENAMED
 
 
 @pytest.mark.parametrize("suffix", ["", "_FILE"])
@@ -921,9 +951,9 @@ def test_a_split_variable_is_refused_with_its_new_names(
 ) -> None:
     message = error_message(monkeypatch, {f"LEKTO_CLASSIFIER_THRESHOLD{suffix}": "0.8"})
     assert message == (
-        f"LEKTO_CLASSIFIER_THRESHOLD{suffix} was split into LEKTO_CLASSIFIER_THRESHOLD_CONTACT, "
-        "LEKTO_CLASSIFIER_THRESHOLD_TYPE, LEKTO_CLASSIFIER_THRESHOLD_TOPIC, "
-        "LEKTO_CLASSIFIER_THRESHOLD_SPACE, LEKTO_CLASSIFIER_THRESHOLD_TAGS"
+        f"LEKTO_CLASSIFIER_THRESHOLD{suffix} was split into LEKTO_CLASSIFIER_CONTACT_THRESHOLD, "
+        "LEKTO_CLASSIFIER_DOCUMENT_TYPE_THRESHOLD, LEKTO_CLASSIFIER_TOPIC_THRESHOLD, "
+        "LEKTO_CLASSIFIER_SPACE_THRESHOLD, LEKTO_CLASSIFIER_TAG_THRESHOLD"
     )
 
 
@@ -948,12 +978,12 @@ def test_push_needs_a_valid_key_and_a_subject(monkeypatch: pytest.MonkeyPatch) -
 
 
 def test_the_shortcut_link_is_https_and_has_no_default(monkeypatch: pytest.MonkeyPatch) -> None:
-    assert load_settings().shortcut_url is None
-    with pytest.raises(ConfigurationError, match="LEKTO_SHORTCUT_URL"):
-        set_env(monkeypatch, {"LEKTO_SHORTCUT_URL": "http://www.icloud.com/shortcuts/x"})
+    assert load_settings().ui_shortcut_url is None
+    with pytest.raises(ConfigurationError, match="LEKTO_UI_SHORTCUT_URL"):
+        set_env(monkeypatch, {"LEKTO_UI_SHORTCUT_URL": "http://www.icloud.com/shortcuts/x"})
         load_settings()
-    monkeypatch.setenv("LEKTO_SHORTCUT_URL", "https://www.icloud.com/shortcuts/x")
-    assert load_settings().shortcut_url == "https://www.icloud.com/shortcuts/x"
+    monkeypatch.setenv("LEKTO_UI_SHORTCUT_URL", "https://www.icloud.com/shortcuts/x")
+    assert load_settings().ui_shortcut_url == "https://www.icloud.com/shortcuts/x"
 
 
 def test_the_private_targets_are_the_domain_s() -> None:

@@ -572,7 +572,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Fetch the missing logos
-		 * @description Admins only. Only with `LEKTO_LOGO_FETCH` (503 otherwise; `GET /pipeline` tells, `logo_fetch`). The worker fetches the logo of every contact without one that has a domain entered among its identifiers (a learned one only once taken over) whose fetch has not failed (one that failed is tried again at the contact, `POST /contacts/{id}/logo/fetch`). A contact queued already is not queued twice.
+		 * @description Admins only. Only with `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED` (503 otherwise; `GET /pipeline` tells, `logo_fetch`). The worker fetches the logo of every contact without one that has a domain entered among its identifiers (a learned one only once taken over) whose fetch has not failed (one that failed is tried again at the contact, `POST /contacts/{id}/logo/fetch`). A contact queued already is not queued twice.
 		 */
 		post: operations['fetch_logos_api_v1_contacts_logos_fetch_post'];
 		delete?: never;
@@ -640,7 +640,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Fetch a contact's logo from its website
-		 * @description Admins only. Only with `LEKTO_LOGO_FETCH` (503 otherwise; `GET /pipeline` tells, `logo_fetch`). The worker asks the website at each of the contact's entered domains in turn (a learned one only once taken over) for its icon (HTTPS to public addresses only), also one whose fetch failed before, and stores the first that fits in place of a fetched logo; `ContactOut.logo` or `logo_failure` tell the outcome. 409 while the contact has an uploaded logo (it is never replaced), 422 without a domain entered among its identifiers.
+		 * @description Admins only. Only with `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED` (503 otherwise; `GET /pipeline` tells, `logo_fetch`). The worker asks the website at each of the contact's entered domains in turn (a learned one only once taken over) for its icon (HTTPS to public addresses only), also one whose fetch failed before, and stores the first that fits in place of a fetched logo; `ContactOut.logo` or `logo_failure` tell the outcome. 409 while the contact has an uploaded logo (it is never replaced), 422 without a domain entered among its identifiers.
 		 */
 		post: operations['fetch_logo_api_v1_contacts__id__logo_fetch_post'];
 		delete?: never;
@@ -1846,7 +1846,7 @@ export interface paths {
 		};
 		/**
 		 * The recognised text of a document
-		 * @description Needs read access. The text read from the archive, plain text as it is set (the pages apart by a form feed on a line of its own), in pieces of at most `LEKTO_MCP_TEXT_MAX` characters (a larger `limit` gives as many); continue with `next_offset`. 409 while the document has no text yet (it is not parsed).
+		 * @description Needs read access. The text read from the archive, plain text as it is set (the pages apart by a form feed on a line of its own), in pieces of at most `LEKTO_API_MAX_TEXT` characters (a larger `limit` gives as many); continue with `next_offset`. 409 while the document has no text yet (it is not parsed).
 		 */
 		get: operations['document_text_api_v1_documents__id__text_get'];
 		put?: never;
@@ -1948,7 +1948,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Read the document with the vision language model
-		 * @description Editors of the document's space and admins. Sends every page as an image to the vision language model (`LEKTO_VLM_*`, named in `GET /pipeline`) and processes the document again from `ocr`: the model's text becomes the archive's text layer and is checked like any other OCR. Every page, also one with text of its own, is read only when a person asks so; by itself the model reads what OCR reads, where `LEKTO_VLM_READ` says so (`read` in `GET /pipeline`). The advice is in `GET /documents/{id}/reading`. 409 without a model, while processing runs, or past a failed node.
+		 * @description Editors of the document's space and admins. Sends every page as an image to the vision language model (`LEKTO_VISION_*`, named in `GET /pipeline`) and processes the document again from `ocr`: the model's text becomes the archive's text layer and is checked like any other OCR. Every page, also one with text of its own, is read only when a person asks so; by itself the model reads what OCR reads, where `LEKTO_VISION_READ` says so (`read` in `GET /pipeline`). The advice is in `GET /documents/{id}/reading`. 409 without a model, while processing runs, or past a failed node.
 		 */
 		post: operations['read_with_vision_api_v1_documents__id__vision_post'];
 		delete?: never;
@@ -2068,7 +2068,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Process again from a node
-		 * @description Editors of the document's space and admins. Discards the results from `from_node` on, e.g. after a model change. Not while processing runs, not past a failed node, and not from `file` while uncertain fields wait for confirmation. From `ocr`, the vision language model reads pages by itself where `LEKTO_VLM_READ` says so (`read` in `GET /pipeline`), a migrated document's too; a reading a person had asked for (`asked` in `GET /documents/{id}/reading`) is not made again: ask for it with `POST /documents/{id}/vision` instead.
+		 * @description Editors of the document's space and admins. Discards the results from `from_node` on, e.g. after a model change. Not while processing runs, not past a failed node, and not from `file` while uncertain fields wait for confirmation. From `ocr`, the vision language model reads pages by itself where `LEKTO_VISION_READ` says so (`read` in `GET /pipeline`), a migrated document's too; a reading a person had asked for (`asked` in `GET /documents/{id}/reading`) is not made again: ask for it with `POST /documents/{id}/vision` instead.
 		 */
 		post: operations['reprocess_api_v1_documents__id__reprocess_post'];
 		delete?: never;
@@ -2336,7 +2336,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Create a webhook
-		 * @description Lekto sends a request to the URL for each event of the chosen types on documents within the reach of the webhook's owner: every document in the spaces they edit, the green ones in the spaces they read (an admin's webhooks too; the rights of an admin do not widen them). A signed webhook's answer holds the secret, shown only once. A user has at most as many webhooks as `LEKTO_WEBHOOKS_PER_USER` allows (409). Created through an API token, it goes with the token: revoking the token deletes it. An address that is not public needs, through a token, `admin:private_webhooks`.
+		 * @description Lekto sends a request to the URL for each event of the chosen types on documents within the reach of the webhook's owner: every document in the spaces they edit, the green ones in the spaces they read (an admin's webhooks too; the rights of an admin do not widen them). A signed webhook's answer holds the secret, shown only once. A user has at most as many webhooks as `LEKTO_WEBHOOK_MAX_PER_USER` allows (409). Created through an API token, it goes with the token: revoking the token deletes it. An address that is not public needs, through a token, `admin:private_webhooks`.
 		 */
 		post: operations['create_webhook_api_v1_webhooks_post'];
 		delete?: never;
@@ -2976,7 +2976,7 @@ export interface paths {
 		};
 		/**
 		 * Jobs by kind and state
-		 * @description How many jobs of each kind are running, due, planned, failed and done (failed and done ones within the retention period, `LEKTO_RETENTION`), and when a worker last claimed one. Cheap enough to ask every few seconds.
+		 * @description How many jobs of each kind are running, due, planned, failed and done (failed and done ones within the retention period, `LEKTO_CLEANUP_RETENTION`), and when a worker last claimed one. Cheap enough to ask every few seconds.
 		 */
 		get: operations['summary_api_v1_jobs_summary_get'];
 		put?: never;
@@ -3056,7 +3056,7 @@ export interface paths {
 		};
 		/**
 		 * The version and whether a newer one is out
-		 * @description The running versions of Lekto and of this API, and what the last look at Lekto's releases found (the worker asks GitHub every hour unless `LEKTO_UPDATE_CHECK` is off).
+		 * @description The running versions of Lekto and of this API, and what the last look at Lekto's releases found (the worker asks GitHub every hour unless `LEKTO_UPDATE_CHECK_ENABLED` is off).
 		 */
 		get: operations['version_api_v1_version_get'];
 		put?: never;
@@ -3551,7 +3551,7 @@ export interface components {
 			total: number;
 			/**
 			 * Max Documents
-			 * @description Documents one application takes at most (`LEKTO_RULES_APPLY_MAX_DOCUMENTS`): applying more answers 422 `rule_apply_too_many`; apply the rest in a further run.
+			 * @description Documents one application takes at most (`LEKTO_RULE_MAX_APPLY_DOCUMENTS`): applying more answers 422 `rule_apply_too_many`; apply the rest in a further run.
 			 */
 			max_documents: number;
 		};
@@ -3823,7 +3823,7 @@ export interface components {
 			 * @description `move`: the space to move into.
 			 */
 			space_id?: string | null;
-			/** @description `reprocess`: process again from this node on. From `ocr`, the vision language model reads pages by itself where `LEKTO_VLM_READ` says so (`read` in `GET /pipeline`). */
+			/** @description `reprocess`: process again from this node on. From `ocr`, the vision language model reads pages by itself where `LEKTO_VISION_READ` says so (`read` in `GET /pipeline`). */
 			from_node?: components['schemas']['ReprocessNode'] | null;
 			/**
 			 * Field Id
@@ -3975,7 +3975,7 @@ export interface components {
 			score?: number | null;
 			/**
 			 * Threshold
-			 * @description The score from which the signal names a value (`signal_llm`: `LEKTO_CONFIDENCE_THRESHOLD`; `signal_classifier`: the field's `LEKTO_CLASSIFIER_THRESHOLD_*`). The similar documents name a value by their votes instead.
+			 * @description The score from which the signal names a value (`signal_llm`: `LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD`; `signal_classifier`: the field's `LEKTO_CLASSIFIER_*_THRESHOLD`). The similar documents name a value by their votes instead.
 			 */
 			threshold?: number | null;
 			/**
@@ -5948,7 +5948,7 @@ export interface components {
 			outcome: components['schemas']['Outcome'];
 			/**
 			 * Confidence
-			 * @description 0 to 1, the rule's summary, not a probability: 1 for a value the judge or the checks accept, just below the confidence threshold (`LEKTO_CONFIDENCE_THRESHOLD`) at most for an uncertain one. The measured values are in `candidates` (their `sources`).
+			 * @description 0 to 1, the rule's summary, not a probability: 1 for a value the judge or the checks accept, just below the confidence threshold (`LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD`) at most for an uncertain one. The measured values are in `candidates` (their `sources`).
 			 */
 			confidence: number;
 			/**
@@ -8704,7 +8704,7 @@ export interface components {
 			instance_id: string;
 			/**
 			 * Shortcut Url
-			 * @description The link that adds the shortcut "An Lekto senden" for iPhone, iPad and Mac (`LEKTO_SHORTCUT_URL`); null: the server offers none.
+			 * @description The link that adds the shortcut "An Lekto senden" for iPhone, iPad and Mac (`LEKTO_UI_SHORTCUT_URL`); null: the server offers none.
 			 */
 			shortcut_url: string | null;
 			/** @description The user's preferences of the web UI. */
@@ -9385,7 +9385,7 @@ export interface components {
 			content_unsure: number | null;
 			/**
 			 * Poor
-			 * @description The page counts as poorly read (`LEKTO_POOR_READING_THRESHOLD`): by its content words where counted, else by all.
+			 * @description The page counts as poorly read (`LEKTO_OCR_POOR_READING_THRESHOLD`): by its content words where counted, else by all.
 			 */
 			poor: boolean;
 		};
@@ -9526,7 +9526,7 @@ export interface components {
 			vision: components['schemas']['VisionOut'] | null;
 			/**
 			 * Logo Fetch
-			 * @description Whether Lekto fetches the logos of contacts from their websites (`LEKTO_LOGO_FETCH`; `POST /contacts/{id}/logo/fetch`).
+			 * @description Whether Lekto fetches the logos of contacts from their websites (`LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED`; `POST /contacts/{id}/logo/fetch`).
 			 */
 			logo_fetch: boolean;
 			/**
@@ -9925,7 +9925,7 @@ export interface components {
 			vision: boolean;
 			/**
 			 * Asked
-			 * @description A person asked the model for that reading (`POST /documents/{id}/vision`): it read every page. False where the model read by itself as `LEKTO_VLM_READ` says (`read` in `GET /pipeline`), and where it did not read.
+			 * @description A person asked the model for that reading (`POST /documents/{id}/vision`): it read every page. False where the model read by itself as `LEKTO_VISION_READ` says (`read` in `GET /pipeline`), and where it did not read.
 			 */
 			asked: boolean;
 			/**
@@ -11517,7 +11517,7 @@ export interface components {
 			field_id: string;
 			/**
 			 * Value
-			 * @description Text is a template for every type, as a title's: what it renders is read as the field's type has it, first in the forms templates write (`1234.5`, `2026-03-12`, `2026-Q3`, `true`), else as a person writes it (`2.111,68 €`, `12. März 2026`, `KW 38/2026`, `ja`; an ambiguous number as `LEKTO_TEMPLATE_LOCALE` means it, an amount without currency in `LEKTO_DEFAULT_CURRENCY`); text that cannot be read sets nothing (noted, the document does not wait for it). An amount, a period or yes/no as JSON is a fixed value.
+			 * @description Text is a template for every type, as a title's: what it renders is read as the field's type has it, first in the forms templates write (`1234.5`, `2026-03-12`, `2026-Q3`, `true`), else as a person writes it (`2.111,68 €`, `12. März 2026`, `KW 38/2026`, `ja`; an ambiguous number as `LEKTO_LOCALE_CODE` means it, an amount without currency in `LEKTO_LOCALE_CURRENCY`); text that cannot be read sets nothing (noted, the document does not wait for it). An amount, a period or yes/no as JSON is a fixed value.
 			 */
 			value:
 				| string
@@ -11548,7 +11548,7 @@ export interface components {
 			type: 'set_title';
 			/**
 			 * Template
-			 * @description A Liquid template (`{{ value }}`, `{% if value %}…{% endif %}`, filters with `|`). Values: `title`, `filename` (the original's name without extension), `original_filename`, `contact`, `document_type`, `topic` (its name), `document_date`, `added`, `tags` (a list, those set), `contact_groups` and `document_type_groups` (lists, the groups the contact and the type are in), `space`, `uploaded_by` (who uploaded it), `channel`, `pages`, `field.<key>` (`FieldOut.key`; an amount has `.amount` and `.currency`, a period `.start` and `.end` and writes itself in ISO 8601 as `2026-09`, `2026-W38`, `2026-Q3` and the like), and the facts: `facts.<kind>` (the document's own value of the kind, as written), `facts.refers.<kind>` (one it refers to), `facts.girocode` (`name`, `iban`, `bic`, `amount`, `purpose`) and `fact_list` (each with `kind`, `value`, `written`, `role`, `origin`); none a person rejected, none of a person's. Besides Liquid's filters: `datetime` (`format: 'MMMM yyyy'`), `currency`, `decimal`, in `LEKTO_TEMPLATE_LOCALE`. Writing a missing value sets nothing (`| default: ''` or `{% if %}` make it optional). All of it, with examples: https://docs.lekto.dev/reference/templates/
+			 * @description A Liquid template (`{{ value }}`, `{% if value %}…{% endif %}`, filters with `|`). Values: `title`, `filename` (the original's name without extension), `original_filename`, `contact`, `document_type`, `topic` (its name), `document_date`, `added`, `tags` (a list, those set), `contact_groups` and `document_type_groups` (lists, the groups the contact and the type are in), `space`, `uploaded_by` (who uploaded it), `channel`, `pages`, `field.<key>` (`FieldOut.key`; an amount has `.amount` and `.currency`, a period `.start` and `.end` and writes itself in ISO 8601 as `2026-09`, `2026-W38`, `2026-Q3` and the like), and the facts: `facts.<kind>` (the document's own value of the kind, as written), `facts.refers.<kind>` (one it refers to), `facts.girocode` (`name`, `iban`, `bic`, `amount`, `purpose`) and `fact_list` (each with `kind`, `value`, `written`, `role`, `origin`); none a person rejected, none of a person's. Besides Liquid's filters: `datetime` (`format: 'MMMM yyyy'`), `currency`, `decimal`, in `LEKTO_LOCALE_CODE`. Writing a missing value sets nothing (`| default: ''` or `{% if %}` make it optional). All of it, with examples: https://docs.lekto.dev/reference/templates/
 			 * @example {{ contact }} {{ document_type }} {{ document_date | date: '%Y-%m' }}
 			 */
 			template: string;
@@ -12091,7 +12091,7 @@ export interface components {
 		TemplatePreviewIn: {
 			/**
 			 * Template
-			 * @description A Liquid template (`{{ value }}`, `{% if value %}…{% endif %}`, filters with `|`). Values: `title`, `filename` (the original's name without extension), `original_filename`, `contact`, `document_type`, `topic` (its name), `document_date`, `added`, `tags` (a list, those set), `contact_groups` and `document_type_groups` (lists, the groups the contact and the type are in), `space`, `uploaded_by` (who uploaded it), `channel`, `pages`, `field.<key>` (`FieldOut.key`; an amount has `.amount` and `.currency`, a period `.start` and `.end` and writes itself in ISO 8601 as `2026-09`, `2026-W38`, `2026-Q3` and the like), and the facts: `facts.<kind>` (the document's own value of the kind, as written), `facts.refers.<kind>` (one it refers to), `facts.girocode` (`name`, `iban`, `bic`, `amount`, `purpose`) and `fact_list` (each with `kind`, `value`, `written`, `role`, `origin`); none a person rejected, none of a person's. Besides Liquid's filters: `datetime` (`format: 'MMMM yyyy'`), `currency`, `decimal`, in `LEKTO_TEMPLATE_LOCALE`. Writing a missing value sets nothing (`| default: ''` or `{% if %}` make it optional). All of it, with examples: https://docs.lekto.dev/reference/templates/ At most 500 characters, a webhook's body 10000.
+			 * @description A Liquid template (`{{ value }}`, `{% if value %}…{% endif %}`, filters with `|`). Values: `title`, `filename` (the original's name without extension), `original_filename`, `contact`, `document_type`, `topic` (its name), `document_date`, `added`, `tags` (a list, those set), `contact_groups` and `document_type_groups` (lists, the groups the contact and the type are in), `space`, `uploaded_by` (who uploaded it), `channel`, `pages`, `field.<key>` (`FieldOut.key`; an amount has `.amount` and `.currency`, a period `.start` and `.end` and writes itself in ISO 8601 as `2026-09`, `2026-W38`, `2026-Q3` and the like), and the facts: `facts.<kind>` (the document's own value of the kind, as written), `facts.refers.<kind>` (one it refers to), `facts.girocode` (`name`, `iban`, `bic`, `amount`, `purpose`) and `fact_list` (each with `kind`, `value`, `written`, `role`, `origin`); none a person rejected, none of a person's. Besides Liquid's filters: `datetime` (`format: 'MMMM yyyy'`), `currency`, `decimal`, in `LEKTO_LOCALE_CODE`. Writing a missing value sets nothing (`| default: ''` or `{% if %}` make it optional). All of it, with examples: https://docs.lekto.dev/reference/templates/ At most 500 characters, a webhook's body 10000.
 			 */
 			template: string;
 			/**
@@ -12198,7 +12198,7 @@ export interface components {
 		/**
 		 * ThresholdsOut
 		 * @description How sure a prediction must be to name its class, by field
-		 *     (`LEKTO_CLASSIFIER_THRESHOLD_*`).
+		 *     (`LEKTO_CLASSIFIER_*_THRESHOLD`).
 		 */
 		ThresholdsOut: {
 			/** Contact */
@@ -12588,7 +12588,7 @@ export interface components {
 			api_version: string;
 			/**
 			 * Update Check
-			 * @description Whether this instance looks for releases (`LEKTO_UPDATE_CHECK`, and not a development state).
+			 * @description Whether this instance looks for releases (`LEKTO_UPDATE_CHECK_ENABLED`, and not a development state).
 			 */
 			update_check: boolean;
 			/**
@@ -12636,13 +12636,13 @@ export interface components {
 			 * @description Where the page images go: host and port.
 			 */
 			endpoint: string;
-			/** @description When the model reads pages without being asked (`LEKTO_VLM_READ`): `request` never; `fallback` where Tesseract read a page poorly or found no text; `primary` wherever OCR reads (a scan, a photo, the pages of a PDF without text of their own), Tesseract only to check it. Never a digital PDF's text or a mail, never in a migration. */
+			/** @description When the model reads pages without being asked (`LEKTO_VISION_READ`): `request` never; `fallback` where Tesseract read a page poorly or found no text; `primary` wherever OCR reads (a scan, a photo, the pages of a PDF without text of their own), Tesseract only to check it. Never a digital PDF's text or a mail, never in a migration. */
 			read: components['schemas']['VisionRead'];
 		};
 		/**
 		 * VisionRead
 		 * @description When the vision language model reads a document's pages without being asked
-		 *     (`LEKTO_VLM_READ`). It reads only where OCR
+		 *     (`LEKTO_VISION_READ`). It reads only where OCR
 		 *     reads (a scan, a photo, a layer read again), never the text of a digital PDF or a mail, and
 		 *     never in a migration (`Processing.vision_by_setting`). A person can have every page read in
 		 *     any case (`Document.read_with_vision`). The names say the model's part beside Tesseract.

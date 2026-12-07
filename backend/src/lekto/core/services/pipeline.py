@@ -313,7 +313,7 @@ class PipelineService:
         learned on confirmation must be at least that related to the contact's names;
         `lease`: how long a worker holds the job of a node, longer than any node may take;
         `vision`: the vision language model the OCR can read pages with, if any;
-        `vision_read`: when it reads without being asked (`LEKTO_VLM_READ`, `OcrNode`);
+        `vision_read`: when it reads without being asked (`LEKTO_VISION_READ`, `OcrNode`);
         `vision_lease`: how long a worker holds the OCR of a document the vision model may read
         (`Document.read_with_vision`, or as `vision_read` says), if longer than `lease`: it
         extends the claim when the node starts, so a job whose worker died runs again after
@@ -346,7 +346,7 @@ class PipelineService:
 
     @property
     def vision_read(self) -> VisionRead:
-        """When that model reads pages without being asked (`LEKTO_VLM_READ`)."""
+        """When that model reads pages without being asked (`LEKTO_VISION_READ`)."""
         return self._vision_read
 
     # --- ingest ---------------------------------------------------------------------------------
@@ -568,7 +568,7 @@ class PipelineService:
 
     async def reprocess_from(self, actor: Actor, id: DocumentId, node: Node) -> DocumentView:
         """Editors and admins: discard the results of `node` and the nodes after it and process
-        them again; the vision language model reads as `LEKTO_VLM_READ` says, a migrated
+        them again; the vision language model reads as `LEKTO_VISION_READ` says, a migrated
         document's pages too (`Processing.vision_by_setting`)."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)

@@ -59,7 +59,7 @@ from lekto.core.services.rules.retroactive import MAX_APPLY_DOCUMENTS, Outcome, 
 
 MAX_APPLIED = MAX_APPLY_DOCUMENTS
 """Documents one application of a rule names (`ApplyRequest`): as many as
-`LEKTO_RULES_APPLY_MAX_DOCUMENTS` allows at most; the service bounds them by its value."""
+`LEKTO_RULE_MAX_APPLY_DOCUMENTS` allows at most; the service bounds them by its value."""
 
 
 class ConditionSchema(BaseModel):
@@ -213,7 +213,7 @@ TEMPLATE_DESCRIPTION = (
     "(`name`, `iban`, `bic`, `amount`, `purpose`) and `fact_list` (each with `kind`, `value`, "
     "`written`, `role`, `origin`); none a person rejected, none of a person's. Besides "
     "Liquid's filters: `datetime` (`format: 'MMMM yyyy'`), `currency`, `decimal`, in "
-    "`LEKTO_TEMPLATE_LOCALE`. Writing a missing value sets "
+    "`LEKTO_LOCALE_CODE`. Writing a missing value sets "
     "nothing (`| default: ''` or `{% if %}` make it optional). All of it, with examples: "
     f"{TEMPLATES_GUIDE}"
 )
@@ -253,8 +253,8 @@ class SetFieldAction(BaseModel):
             "Text is a template for every type, as a title's: what it renders is read as the "
             "field's type has it, first in the forms templates write (`1234.5`, `2026-03-12`, "
             "`2026-Q3`, `true`), else as a person writes it (`2.111,68 €`, `12. März 2026`, "
-            "`KW 38/2026`, `ja`; an ambiguous number as `LEKTO_TEMPLATE_LOCALE` means it, an "
-            "amount without currency in `LEKTO_DEFAULT_CURRENCY`); text that cannot be read sets "
+            "`KW 38/2026`, `ja`; an ambiguous number as `LEKTO_LOCALE_CODE` means it, an "
+            "amount without currency in `LEKTO_LOCALE_CURRENCY`); text that cannot be read sets "
             "nothing (noted, the document does not wait for it). An amount, a period or yes/no "
             "as JSON is a fixed value."
         )
@@ -750,7 +750,7 @@ class ApplyPreviewOut(BaseModel):
     )
     max_documents: int = Field(
         description=(
-            "Documents one application takes at most (`LEKTO_RULES_APPLY_MAX_DOCUMENTS`): "
+            "Documents one application takes at most (`LEKTO_RULE_MAX_APPLY_DOCUMENTS`): "
             "applying more answers 422 `rule_apply_too_many`; apply the rest in a further run."
         )
     )

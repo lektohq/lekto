@@ -43,7 +43,7 @@ class BulkActionIn(BaseModel):
         default=None,
         description=(
             "`reprocess`: process again from this node on. From `ocr`, the vision language "
-            "model reads pages by itself where `LEKTO_VLM_READ` says so (`read` in "
+            "model reads pages by itself where `LEKTO_VISION_READ` says so (`read` in "
             "`GET /pipeline`)."
         ),
     )

@@ -20,7 +20,7 @@ def settings() -> Settings:
     """The configuration from the environment: in the devcontainer, the compose services. Test
     values fill in the secret key and the trusted proxies the API requires."""
     os.environ.setdefault("LEKTO_SECRET_KEY", SECRET_KEY)
-    os.environ.setdefault("LEKTO_FORWARDED_ALLOW_IPS", TRUSTED_PROXY)
+    os.environ.setdefault("LEKTO_API_FORWARDED_ALLOW_IPS", TRUSTED_PROXY)
     return load_settings()
 
 
@@ -39,10 +39,10 @@ def postgres_settings(settings: Settings) -> Settings:
 
 @pytest.fixture(scope="session")
 def s3_settings(settings: Settings) -> Settings:
-    if settings.storage_type != "s3" or settings.s3_endpoint_url is None:
+    if settings.storage_type != "s3" or settings.storage_s3_endpoint_url is None:
         pytest.skip("LEKTO_STORAGE_TYPE is not s3")
-    if probes.http_status(str(settings.s3_endpoint_url)) is None:
-        pytest.skip(f"S3 endpoint not reachable at {settings.s3_endpoint_url}")
+    if probes.http_status(str(settings.storage_s3_endpoint_url)) is None:
+        pytest.skip(f"S3 endpoint not reachable at {settings.storage_s3_endpoint_url}")
     return settings
 
 

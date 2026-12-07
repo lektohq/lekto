@@ -15,8 +15,8 @@ services:
   lekto:
     ports: !reset []
     environment:
-      LEKTO_COOKIE_SECURE: "true"
-      LEKTO_FORWARDED_ALLOW_IPS: "*"
+      LEKTO_SESSION_COOKIE_SECURE: "true"
+      LEKTO_API_FORWARDED_ALLOW_IPS: "*"
       LEKTO_PUBLIC_URL: https://${DOMAIN:?set DOMAIN in .env}
 
   nginx:
@@ -50,7 +50,7 @@ configs:
           ssl_certificate /etc/nginx/certs/fullchain.pem;
           ssl_certificate_key /etc/nginx/certs/privkey.pem;
 
-          # LEKTO_UPLOAD_MAX_SIZE (100 MB by default).
+          # LEKTO_API_MAX_UPLOAD_SIZE (100 MB by default).
           client_max_body_size 100m;
 
           location / {

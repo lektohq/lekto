@@ -19,7 +19,7 @@ async def test_the_text_layer_of_a_scan_is_read_line_by_line(tmp_path: Path) -> 
     engine = OcrmypdfEngine(
         languages=["deu", "eng"],
         timeout=timedelta(minutes=2),
-        vision_timeout=DEFAULT_SETTINGS.vlm_timeout,
+        vision_timeout=DEFAULT_SETTINGS.vision_timeout,
     )
     await engine.make_archive(SAMPLES / "scan.pdf", archive, media_type=media_types.PDF)
     text = tmp_path / "content.txt"

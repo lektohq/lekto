@@ -53,11 +53,11 @@ them.
 
 ## Vision language model
 
-A vision language model (`LEKTO_VLM_BASE_URL`, `LEKTO_VLM_MODEL`) reads a document's pages when a
+A vision language model (`LEKTO_VISION_BASE_URL`, `LEKTO_VISION_MODEL`) reads a document's pages when a
 person asks for it in the web UI (**Read with VLM**); every page goes there as an image. It has
-to take images and give the box of each line in pixels. `LEKTO_VLM_READ` lets it read by itself:
+to take images and give the box of each line in pixels. `LEKTO_VISION_READ` lets it read by itself:
 
-| `LEKTO_VLM_READ` | The model reads |
+| `LEKTO_VISION_READ` | The model reads |
 | --- | --- |
 | `request` (default) | only when a person asks |
 | `fallback` | also the pages Tesseract read poorly or found no text on |
@@ -67,7 +67,7 @@ It never reads the text of a digital PDF, a mail or a migrated document by itsel
 
 ## What leaves the system
 
-The language model gets the document's text, shortened to `LEKTO_LLM_INPUT_BUDGET` characters;
+The language model gets the document's text, shortened to `LEKTO_LLM_MAX_TEXT` characters;
 the names and descriptions of the document types, tags and fields; and the names of the contacts
 the text names. With page images, the images of the first pages go too. The file itself, other
 contacts and the users do not; of a person's profile, only the display name.

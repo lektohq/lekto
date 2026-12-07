@@ -21,7 +21,7 @@
 	// The shortcut "An Lekto senden" (web/DESIGN.md, "App"), on iPhone, iPad and Mac only: setting
 	// it up creates a token that may only upload and shows it with Lekto's address, in the order
 	// the Shortcuts app asks for them, and the link that adds the shortcut there.
-	// `link`: the server's (`LEKTO_SHORTCUT_URL`); the card stands only where there is one.
+	// `link`: the server's (`LEKTO_UI_SHORTCUT_URL`); the card stands only where there is one.
 	let { device, link }: { device: AppleDevice; link: string } = $props();
 
 	let busy = $state(false);

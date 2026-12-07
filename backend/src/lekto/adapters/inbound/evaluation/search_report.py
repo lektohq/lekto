@@ -86,7 +86,7 @@ def render_search(run: SearchRun, queries: QuerySet, info: SearchRunInfo) -> str
             "",
             "## The floor of the meaning",
             "",
-            f"Per floor (`LEKTO_SEARCH_MEANING_MIN_SCORE`): the share of the queries found whose "
+            f"Per floor (`LEKTO_SEARCH_MIN_MEANING_SCORE`): the share of the queries found whose "
             f"expected case stays (a word of the query shows in it, or the meaning scores it at "
             f"least so high), and of {len(NONSENSE)} nonsense queries "
             f"({', '.join(NONSENSE[:3])}, …) the share left without a result. Measured without a "

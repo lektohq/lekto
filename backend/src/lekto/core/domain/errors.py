@@ -132,7 +132,7 @@ class LogoFetchError(DomainError):
 
 
 class LogoFetchDisabledError(DomainError):
-    """Lekto does not fetch logos (`LEKTO_LOGO_FETCH` is off)."""
+    """Lekto does not fetch logos (`LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED` is off)."""
 
 
 class AuthenticationError(DomainError):
@@ -194,7 +194,7 @@ class ClassifierError(DomainError):
 
 
 class ClassifierUnavailableError(DomainError):
-    """No classifier is configured (`LEKTO_CLASSIFIER=none`)."""
+    """No classifier is configured (`LEKTO_CLASSIFIER_TYPE=none`)."""
 
 
 class PatternTimeoutError(DomainError):

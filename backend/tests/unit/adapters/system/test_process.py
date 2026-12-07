@@ -131,7 +131,8 @@ asyncio.run(main())
 
 
 def test_a_lower_hard_limit_of_the_process_is_the_childs() -> None:
-    """A container's `--ulimit as=` below `LEKTO_CHILD_MAX_MEMORY`: the child gets that one."""
+    """A container's `--ulimit as=` below `LEKTO_WORKER_MAX_CHILD_MEMORY`: the child gets that
+    one."""
     hard, wanted = 2048 * MiB, 4096 * MiB
     ran = subprocess.run(
         [sys.executable, "-c", LOWER_HARD_LIMIT, str(hard), str(wanted)],

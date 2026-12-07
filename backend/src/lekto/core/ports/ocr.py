@@ -10,7 +10,7 @@ from lekto.core.domain.reasons import Reason
 
 @dataclass(frozen=True, kw_only=True)
 class VisionModel:
-    """The vision language model an OCR engine can read pages with (`LEKTO_VLM_*`)."""
+    """The vision language model an OCR engine can read pages with (`LEKTO_VISION_*`)."""
 
     model: str
     endpoint: str  # where the page images go (host and port, no credentials)

@@ -50,7 +50,7 @@ async def test_scan_and_photo_are_processed(
         ocr=OcrmypdfEngine(
             languages=["deu", "eng"],
             timeout=timedelta(minutes=5),
-            vision_timeout=DEFAULT_SETTINGS.vlm_timeout,
+            vision_timeout=DEFAULT_SETTINGS.vision_timeout,
         ),
         parser=LayoutParser(),
         pages=PdfiumPageRenderer(),

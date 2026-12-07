@@ -55,7 +55,7 @@ The stages of the `Dockerfile` are listed at its top; `migration/Dockerfile` bui
   them: on Postgres through `LISTEN`/`NOTIFY`, on SQLite within the same process. A loop that has
   nothing to do waits until the next job is due, or for a signal, and looks at the queue once a
   minute in any case. Where no signal reaches a loop it polls instead, starting at
-  `LEKTO_WORKER_POLL_INTERVAL` (jobs) or `LEKTO_EVENTS_POLL_INTERVAL` (events) and waiting longer
+  `LEKTO_WORKER_POLL_INTERVAL` (jobs) or `LEKTO_EVENT_POLL_INTERVAL` (events) and waiting longer
   after every idle round, up to 5 s.
 - `docker stop` sends SIGTERM to s6, which stops the services together; the grace times are in
   [docs/run/container.md](../docs/run/container.md#stopping).

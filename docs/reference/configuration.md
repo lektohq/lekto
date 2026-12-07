@@ -13,8 +13,9 @@ take and what they do.
   [Search](#search) · [Language model](#language-model) · [Embeddings](#embeddings) ·
   [Vision model](#vision-model) · [Classification](#classification) ·
   [Notifications](#notifications) · [Logos](#logos) ·
-  [Rules and templates](#rules-and-templates)
-- [The image](#the-image) · [The migration client](#the-migration-client)
+  [Rules and templates](#rules-and-templates) · [Locale](#locale)
+- [The image](#the-image) · [The migration client](#the-migration-client) ·
+  [Renamed variables](#renamed-variables)
 
 ## How the variables are read
 
@@ -60,7 +61,7 @@ The column Values names what a variable takes:
 LEKTO_SECRET_KEY_FILE=/run/secrets/lekto_secret_key    # openssl rand -base64 32
 LEKTO_ADMIN_USERNAME=admin
 LEKTO_ADMIN_PASSWORD_FILE=/run/secrets/lekto_admin_password
-LEKTO_FORWARDED_ALLOW_IPS=172.18.0.10                  # the reverse proxy in front of Lekto
+LEKTO_API_FORWARDED_ALLOW_IPS=172.18.0.10                  # the reverse proxy in front of Lekto
 LEKTO_PUBLIC_URL=https://lekto.example.org
 LEKTO_MEILISEARCH_URL=http://meilisearch:7700
 LEKTO_MEILISEARCH_API_KEY_FILE=/run/secrets/meili_master_key
@@ -94,8 +95,8 @@ setups ([Install](../start/install.md), [Choose a setup](../start/setups.md)).
 | `LEKTO_DB_NAME` | both | – | text | Postgres only, required |
 | `LEKTO_DB_USER` | both | – | text | Postgres only, required |
 | `LEKTO_DB_PASSWORD` | both | – | text, *secret* | Postgres only, required |
-| `LEKTO_DB_SSLMODE` | both | – | `disable`, `allow`, `prefer`, `require`, `verify-ca`, `verify-full` | Postgres only: TLS to the database, as libpq's modes. Unset, the driver's default holds (`prefer`, or `PGSSLMODE`): encrypted if the server offers it, unchecked. For a database on another host, `verify-full` |
-| `LEKTO_DB_SSLROOTCERT` | both | – | path | Postgres only, with `verify-ca` or `verify-full`: the root certificate that signed the server's; unset, the system's trusted ones |
+| `LEKTO_DB_SSL_MODE` | both | – | `disable`, `allow`, `prefer`, `require`, `verify-ca`, `verify-full` | Postgres only: TLS to the database, as libpq's `sslmode`. Unset, the driver's default holds (`prefer`, or `PGSSLMODE`): encrypted if the server offers it, unchecked. For a database on another host, `verify-full` |
+| `LEKTO_DB_SSL_ROOT_CERT` | both | – | path | Postgres only, with `verify-ca` or `verify-full`: the root certificate that signed the server's; unset, the system's trusted ones |
 
 ## Object store
 
@@ -105,12 +106,12 @@ Originals, archive PDFs, page images and the classifier's models.
 | --- | --- | --- | --- | --- |
 | `LEKTO_STORAGE_TYPE` | both | `filesystem` | `filesystem`, `s3` | A directory or an S3 bucket |
 | `LEKTO_STORAGE_PATH` | both | `data/objects`; image: `/data/objects` | path | File system only |
-| `LEKTO_S3_ENDPOINT_URL` | both | – | URL | S3 only, required, e.g. `http://garage:3900` |
-| `LEKTO_S3_REGION` | both | `us-east-1` | text | S3 only |
-| `LEKTO_S3_BUCKET` | both | – | text | S3 only, required |
-| `LEKTO_S3_ACCESS_KEY_ID` | both | – | text, *secret* | S3 only, required |
-| `LEKTO_S3_SECRET_ACCESS_KEY` | both | – | text, *secret* | S3 only, required |
-| `LEKTO_S3_PATH_STYLE` | both | `true` | `true`, `false` | Path-style addressing (Garage needs it) |
+| `LEKTO_STORAGE_S3_ENDPOINT_URL` | both | – | URL | S3 only, required, e.g. `http://garage:3900` |
+| `LEKTO_STORAGE_S3_REGION` | both | `us-east-1` | text | S3 only |
+| `LEKTO_STORAGE_S3_BUCKET` | both | – | text | S3 only, required |
+| `LEKTO_STORAGE_S3_ACCESS_KEY_ID` | both | – | text, *secret* | S3 only, required |
+| `LEKTO_STORAGE_S3_SECRET_ACCESS_KEY` | both | – | text, *secret* | S3 only, required |
+| `LEKTO_STORAGE_S3_PATH_STYLE` | both | `true` | `true`, `false` | Path-style addressing (Garage needs it) |
 
 ## API and web UI
 
@@ -118,11 +119,11 @@ Originals, archive PDFs, page images and the classifier's models.
 | --- | --- | --- | --- | --- |
 | `LEKTO_API_HOST` | API | `0.0.0.0` | text | Where the API listens |
 | `LEKTO_API_PORT` | API | `8000` | 0–65,535 | `0`: the operating system picks a free port, which the log line `api started` names (for tests; the image's health check needs a fixed port) |
-| `LEKTO_UPLOAD_MAX_SIZE` | API | `100MiB` | size | Largest upload; a reverse proxy's body limit must allow it |
-| `LEKTO_REQUEST_MAX_SIZE` | API | `1MiB` | size | Largest body of every other request (JSON); larger ones get `413` |
+| `LEKTO_API_MAX_UPLOAD_SIZE` | API | `100MiB` | size | Largest upload; a reverse proxy's body limit must allow it |
+| `LEKTO_API_MAX_REQUEST_SIZE` | API | `1MiB` | size | Largest body of every other request (JSON); larger ones get `413` |
 | `LEKTO_UI_DIR` | API | –; image: `/opt/lekto/ui` | path | The built web UI (`web/build`), served below `/ui`; `/` leads there. Must contain `index.html`; unset serves the API only |
-| `LEKTO_FORWARDED_ALLOW_IPS` | API | –; required with `LEKTO_COOKIE_SECURE=true` | text | Reverse proxies whose `X-Forwarded-For` is trusted, comma-separated. Secure cookies mean a TLS-terminating proxy in front of Lekto: name its address, or the per-source throttle of sign-ins sees only the proxy. `*` only if the proxy sets the header itself, replacing what clients send |
-| `LEKTO_SHORTCUT_URL` | API | – | text | The iCloud link of the shortcut "An Lekto senden" for iPhone, iPad and Mac ([shortcut.md](../use/shortcut.md)): the web UI offers to set it up there. `https://` only. Unset, the web UI shows nothing of the shortcut. The Compose examples' `.env.example` carries the current link |
+| `LEKTO_API_FORWARDED_ALLOW_IPS` | API | –; required with `LEKTO_SESSION_COOKIE_SECURE=true` | text | Reverse proxies whose `X-Forwarded-For` is trusted, comma-separated. Secure cookies mean a TLS-terminating proxy in front of Lekto: name its address, or the per-source throttle of sign-ins sees only the proxy. `*` only if the proxy sets the header itself, replacing what clients send |
+| `LEKTO_UI_SHORTCUT_URL` | API | – | text | The iCloud link of the shortcut "An Lekto senden" for iPhone, iPad and Mac ([shortcut.md](../use/shortcut.md)): the web UI offers to set it up there. `https://` only. Unset, the web UI shows nothing of the shortcut. The Compose examples' `.env.example` carries the current link |
 
 ## Sign-in and sessions
 
@@ -133,7 +134,7 @@ Originals, archive PDFs, page images and the classifier's models.
 | `LEKTO_ADMIN_PASSWORD` | API | – | text, *secret* | See `LEKTO_ADMIN_USERNAME` |
 | `LEKTO_SESSION_IDLE_TIMEOUT` | API | `P1D` | duration | A session ends when unused this long |
 | `LEKTO_SESSION_MAX_AGE` | API | `P30D` | duration | A session ends this long after sign-in; not shorter than the idle timeout |
-| `LEKTO_COOKIE_SECURE` | API | `true` | `true`, `false` | `false` only for development over plain HTTP: the session cookie loses `Secure` |
+| `LEKTO_SESSION_COOKIE_SECURE` | API | `true` | `true`, `false` | `false` only for development over plain HTTP: the session cookie loses `Secure` |
 | `LEKTO_PUBLIC_URL` | both | – | URL | Where browsers and webhook consumers reach Lekto (`https://lekto.example.org`); required with OpenID Connect, with a rule step that asks a webhook and with a webhook that serves a model call (their consumers answer there); without it, webhook templates have no `link` |
 
 ## OpenID Connect
@@ -155,7 +156,7 @@ or none, and register `<LEKTO_PUBLIC_URL>/api/v1/auth/oidc/callback` as redirect
 
 | Variable | Role | Default | Values | Meaning |
 | --- | --- | --- | --- | --- |
-| `LEKTO_WEBHOOKS_PER_USER` | API | `20` | 1–1,000 | Webhooks a user may have |
+| `LEKTO_WEBHOOK_MAX_PER_USER` | API | `20` | 1–1,000 | Webhooks a user may have |
 | `LEKTO_WEBHOOK_SECRET_GRACE` | API | `P1D` | duration | How long the old secret still signs after renewing; the cleanup drops it afterwards |
 | `LEKTO_WEBHOOK_TIMEOUT` | Worker | `10` | duration, 1–120 s | Time per delivery attempt |
 | `LEKTO_WEBHOOK_MAX_ATTEMPTS` | Worker | `10` | 1–50 | Attempts per delivery |
@@ -169,7 +170,7 @@ or none, and register `<LEKTO_PUBLIC_URL>/api/v1/auth/oidc/callback` as redirect
 | Variable | Role | Default | Values | Meaning |
 | --- | --- | --- | --- | --- |
 | `LEKTO_MCP_ENABLED` | API | `true` | `true`, `false` | Serve the MCP server at `/api/v1/mcp` (tools for AI clients, API tokens as bearer) |
-| `LEKTO_MCP_TEXT_MAX` | API | `20000` | 1,000–1,000,000 | Characters one `documents_text` call and one piece of `GET /documents/{id}/text` return at most |
+| `LEKTO_API_MAX_TEXT` | API | `20000` | 1,000–1,000,000 | Characters one `documents_text` call and one piece of `GET /documents/{id}/text` return at most |
 
 ## Worker
 
@@ -180,12 +181,12 @@ Background jobs, the delivery of events and the cleanup.
 | `LEKTO_WORKER_CONCURRENCY` | Worker | `2` | 1–64 | Jobs at the same time; OCR shares the CPU cores among them |
 | `LEKTO_WORKER_POLL_INTERVAL` | Worker | `1` | duration | How often the worker looks for due jobs while no signal reaches it |
 | `LEKTO_WORKER_SHUTDOWN_TIMEOUT` | Worker | `30` | duration | Time running jobs get to finish on SIGTERM; raise the image's grace times with it ([Stopping](../run/container.md#stopping)) |
-| `LEKTO_NODE_MAX_ATTEMPTS` | Worker | `3` | 1–20 | Attempts of a processing step that fails |
-| `LEKTO_NODE_RETRY_DELAY` | Worker | `30` | duration | Before its second attempt, doubling after |
-| `LEKTO_EVENTS_POLL_INTERVAL` | both | `1` | duration | How often the outbox is dispatched while no signal comes |
-| `LEKTO_EVENTS_MAX_ATTEMPTS` | both | `10` | 1–100 | Delivery attempts of an event per subscriber |
+| `LEKTO_PIPELINE_MAX_ATTEMPTS` | Worker | `3` | 1–20 | Attempts of a processing step that fails |
+| `LEKTO_PIPELINE_RETRY_DELAY` | Worker | `30` | duration | Before its second attempt, doubling after |
+| `LEKTO_EVENT_POLL_INTERVAL` | both | `1` | duration | How often the outbox is dispatched while no signal comes |
+| `LEKTO_EVENT_MAX_ATTEMPTS` | both | `10` | 1–100 | Delivery attempts of an event per subscriber |
 | `LEKTO_CLEANUP_INTERVAL` | Worker | `3600` | duration | Time between cleanups |
-| `LEKTO_RETENTION` | Worker | `P7D` | duration | Age from which finished jobs, delivered events and webhook log rows are removed |
+| `LEKTO_CLEANUP_RETENTION` | Worker | `P7D` | duration | Age from which finished jobs, delivered events and webhook log rows are removed |
 
 ## OCR and mail
 
@@ -193,10 +194,10 @@ Background jobs, the delivery of events and the cleanup.
 | --- | --- | --- | --- | --- |
 | `LEKTO_OCR_LANGUAGES` | Worker | `deu+eng` | text | Tesseract languages, joined by `+`; the image has German and English |
 | `LEKTO_OCR_TIMEOUT` | Worker | `600` | duration | Time per document for OCR (OCRmyPDF) |
-| `LEKTO_SEPARATOR_CODES` | Worker | `PATCHT` | text | Codes of separator sheets, comma-separated: a page with a bar or QR code whose whole text is one of them (in any case) splits a stack that comes in there, and is left out; empty: stacks are never split. Not for the migration, new versions or reprocessing |
+| `LEKTO_PDF_SEPARATOR_CODES` | Worker | `PATCHT` | text | Codes of separator sheets, comma-separated: a page with a bar or QR code whose whole text is one of them (in any case) splits a stack that comes in there, and is left out; empty: stacks are never split. Not for the migration, new versions or reprocessing |
 | `LEKTO_MAIL_RENDER_TIMEOUT` | Worker | `120` | duration | Time per mail for setting it as a PDF (WeasyPrint, in a child process) |
 | `LEKTO_PDF_TIMEOUT` | Worker | `600` | duration | Time for each step that reads the pages of a PDF with PDFium, in a child process: codes, the text layer before OCR, page images, the text as it is set, the places of quotes. About 0.1 to 0.2 s a page; a PDF that needs longer fails its step |
-| `LEKTO_CHILD_MAX_MEMORY` | Worker | `2GiB` | size | Address space each program Lekto starts may take: OCRmyPDF with Ghostscript and Tesseract, the mail renderer, PDFium. A document that needs more fails its step instead of the worker; documents need less than 1 GiB |
+| `LEKTO_WORKER_MAX_CHILD_MEMORY` | Worker | `2GiB` | size | Address space each program Lekto starts may take: OCRmyPDF with Ghostscript and Tesseract, the mail renderer, PDFium. A document that needs more fails its step instead of the worker; documents need less than 1 GiB |
 | `LEKTO_MAIL_TIMEOUT` | both | `30` | duration | Time for connecting to a mail server (IMAP) and for each of its answers; the API tests connections, the worker fetches |
 
 ## Search
@@ -214,7 +215,7 @@ search; the API searches, the worker indexes.
 | `LEKTO_SEARCH_LOCALES` | both | `deu+eng` | text | Languages of the documents, ISO 639-3 codes joined by `+` (for splitting words) |
 | `LEKTO_SEARCH_SEMANTIC_RATIO` | API | `0.5` | 0–1 | Weight of the meaning against the words (0: words only, 1: meaning only) when a request does not say |
 | `LEKTO_SEARCH_EMBED_TIMEOUT` | API | `5` | duration | How long a search waits for the embedding of its query, then it finds words only |
-| `LEKTO_SEARCH_MEANING_MIN_SCORE` | API | – | 0–1 | A document found by the meaning alone, not by a word, is left out below this score. It depends on the model; `lekto evaluate-search` measures it |
+| `LEKTO_SEARCH_MIN_MEANING_SCORE` | API | – | 0–1 | A document found by the meaning alone, not by a word, is left out below this score. It depends on the model; `lekto evaluate-search` measures it |
 | `LEKTO_SEARCH_MAX_TEXT` | Worker | `200000` | 1,000–10,000,000 | Characters of text per document in the index |
 | `LEKTO_SEARCH_CHUNK_SIZE` | Worker | `1500` | 100–100,000 | Characters per section with a vector |
 | `LEKTO_SEARCH_MAX_CHUNKS` | Worker | `8` | 1–100 | Sections with a vector per document |
@@ -236,7 +237,7 @@ wait yellow for a person.
 | `LEKTO_LLM_SEED` | Worker | – | integer | Passed to the endpoint, if set |
 | `LEKTO_LLM_TIMEOUT` | Worker | `300` | duration | Time per request (`600` on a CPU) |
 | `LEKTO_LLM_RESPONSE_FORMAT` | Worker | `json_schema` | `json_schema`, `json_object` | `json_object` for providers without JSON Schema support; the schema then goes as a message after the task. The answer is checked either way |
-| `LEKTO_LLM_INPUT_BUDGET` | Worker | `12000` | 1,000–1,000,000 | Characters of document text per request (a run of spaces counts once); longer documents are shortened |
+| `LEKTO_LLM_MAX_TEXT` | Worker | `12000` | 1,000–1,000,000 | Characters of document text per request (a run of spaces counts once); longer documents are shortened |
 | `LEKTO_LLM_MAX_TAGS` | Worker | `200` | 1–10,000 | Tags listed per request; with more, those named in the text come first |
 | `LEKTO_LLM_PAGE_IMAGES` | Worker | `0` | 0–10 | Images of the document's first pages that go with its text to the model (the proposal, the facts, the fields), each at most 1.15 megapixels and 1568 pixels on its long side; `0` sends none. The model has to take images; should the endpoint refuse them, or find the request with them too large (HTTP 413), Lekto asks again without them and the log says so. What only an image shows (a sender's logo, a checked box) helps, but makes nothing green alone |
 
@@ -258,34 +259,33 @@ for search by meaning and for similar documents. Set base URL and model together
 ## Vision model
 
 An OpenAI-compatible endpoint whose model takes images and reads a document's pages when a person
-asks for it (`POST /documents/{id}/vision`), or by itself (`LEKTO_VLM_READ`); the page images go
+asks for it (`POST /documents/{id}/vision`), or by itself (`LEKTO_VISION_READ`); the page images go
 there. Set base URL and model together or neither; off without them.
 
 | Variable | Role | Default | Values | Meaning |
 | --- | --- | --- | --- | --- |
-| `LEKTO_VLM_BASE_URL` | both | – | URL | The API names model and endpoint in `GET /pipeline` |
-| `LEKTO_VLM_MODEL` | both | – | text | A model that gives each line's box in pixels (measured with Claude Sonnet 5.5) |
-| `LEKTO_VLM_API_KEY` | Worker | – | text, *secret* | Sent as bearer token, if set |
-| `LEKTO_VLM_TIMEOUT` | Worker | `1800` | duration | Time for reading a whole document (one page at most 300 s); that job's lease grows with it |
-| `LEKTO_VLM_READ` | both | `request` | `request`, `fallback`, `primary` | When the model reads without being asked: `request` never; `fallback` where Tesseract read a page poorly (`LEKTO_POOR_READING_THRESHOLD`) or found no text; `primary` wherever OCR reads (a scan, a photo, the pages of a PDF without text of their own), Tesseract only to check it. Never a digital PDF's text or a mail, never in a migration (a later reprocessing follows the setting, of many documents too). Tesseract reads first: where the two read a number differently, it counts as unsure; if the model fails, Tesseract's text stays. `fallback` and `primary` need the model |
+| `LEKTO_VISION_BASE_URL` | both | – | URL | The API names model and endpoint in `GET /pipeline` |
+| `LEKTO_VISION_MODEL` | both | – | text | A model that gives each line's box in pixels (measured with Claude Sonnet 5.5) |
+| `LEKTO_VISION_API_KEY` | Worker | – | text, *secret* | Sent as bearer token, if set |
+| `LEKTO_VISION_TIMEOUT` | Worker | `1800` | duration | Time for reading a whole document (one page at most 300 s); that job's lease grows with it |
+| `LEKTO_VISION_READ` | both | `request` | `request`, `fallback`, `primary` | When the model reads without being asked: `request` never; `fallback` where Tesseract read a page poorly (`LEKTO_OCR_POOR_READING_THRESHOLD`) or found no text; `primary` wherever OCR reads (a scan, a photo, the pages of a PDF without text of their own), Tesseract only to check it. Never a digital PDF's text or a mail, never in a migration (a later reprocessing follows the setting, of many documents too). Tesseract reads first: where the two read a number differently, it counts as unsure; if the model fails, Tesseract's text stays. `fallback` and `primary` need the model |
 
 ## Classification
 
 | Variable | Role | Default | Values | Meaning |
 | --- | --- | --- | --- | --- |
-| `LEKTO_CONFIDENCE_THRESHOLD` | Worker | `0.9` | more than 0, at most 1 | How well a name must match: the sender the model reads names an existing contact (a recipient's name a user) from this similarity on. A lower value matches names more loosely, not more values green. Also the lowest confidence shown for a value taken |
-| `LEKTO_CONTACT_SUGGEST_THRESHOLD` | Worker | `0.75` | more than 0, at most 1 | An existing contact is suggested from this similarity on; not above `LEKTO_CONFIDENCE_THRESHOLD` |
-| `LEKTO_POOR_READING_THRESHOLD` | Worker | `0.08` | more than 0, at most 1 | Share of unsure words around a value from which its place counts as poorly read, and the value is only suggested. The default lies between good scans (up to 7 %) and broken ones (from 9 %) |
-| `LEKTO_DEFAULT_CURRENCY` | both | `EUR` | text | ISO 4217 code: the currency of an amount in a document that shows none, and of the `currency` filter in templates |
-| `LEKTO_CLASSIFIER` | both | `scikit-learn` | `scikit-learn`, `none` | The classifier trained from confirmed documents; `none` turns it off |
+| `LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD` | Worker | `0.9` | more than 0, at most 1 | How well a name must match: the sender the model reads names an existing contact (a recipient's name a user) from this similarity on. A lower value matches names more loosely, not more values green. Also the lowest confidence shown for a value taken |
+| `LEKTO_MASTER_DATA_CONTACT_SUGGEST_THRESHOLD` | Worker | `0.75` | more than 0, at most 1 | An existing contact is suggested from this similarity on; not above `LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD` |
+| `LEKTO_OCR_POOR_READING_THRESHOLD` | Worker | `0.08` | more than 0, at most 1 | Share of unsure words around a value from which its place counts as poorly read, and the value is only suggested. The default lies between good scans (up to 7 %) and broken ones (from 9 %) |
+| `LEKTO_CLASSIFIER_TYPE` | both | `scikit-learn` | `scikit-learn`, `none` | The classifier trained from confirmed documents; `none` turns it off |
 | `LEKTO_CLASSIFIER_MIN_EXAMPLES` | both | `20` | 2–1,000,000 | Confirmed documents before the first model is trained |
 | `LEKTO_CLASSIFIER_RETRAIN_AFTER` | both | `25` | 1–1,000,000 | Documents confirmed since the last model before it is trained again |
-| `LEKTO_CLASSIFIER_THRESHOLD_CONTACT` | Worker | `0.65` | more than 0, at most 1 | A prediction this sure names its contact. `lekto calibrate` measures each threshold on the confirmed documents and suggests one |
-| `LEKTO_CLASSIFIER_THRESHOLD_TYPE` | Worker | `0.65` | more than 0, at most 1 | A prediction this sure names its document type |
-| `LEKTO_CLASSIFIER_THRESHOLD_TOPIC` | Worker | `0.65` | more than 0, at most 1 | A prediction this sure names its topic |
-| `LEKTO_CLASSIFIER_THRESHOLD_SPACE` | Worker | `0.8` | more than 0, at most 1 | A prediction this sure names its space. Higher than the others: a space the classifier names can move a document where fewer people see it |
-| `LEKTO_CLASSIFIER_THRESHOLD_TAGS` | Worker | `0.8` | more than 0, at most 1 | A tag the classifier gives this probability is named |
-| `LEKTO_NEIGHBOURS` | Worker | `5` | 0–20 | Similar confirmed documents that vote on a new one's contact, topic, tags and space (needs the search index with embeddings); `0` turns them off. They name no document type |
+| `LEKTO_CLASSIFIER_CONTACT_THRESHOLD` | Worker | `0.65` | more than 0, at most 1 | A prediction this sure names its contact. `lekto calibrate` measures each threshold on the confirmed documents and suggests one |
+| `LEKTO_CLASSIFIER_DOCUMENT_TYPE_THRESHOLD` | Worker | `0.65` | more than 0, at most 1 | A prediction this sure names its document type |
+| `LEKTO_CLASSIFIER_TOPIC_THRESHOLD` | Worker | `0.65` | more than 0, at most 1 | A prediction this sure names its topic |
+| `LEKTO_CLASSIFIER_SPACE_THRESHOLD` | Worker | `0.8` | more than 0, at most 1 | A prediction this sure names its space. Higher than the others: a space the classifier names can move a document where fewer people see it |
+| `LEKTO_CLASSIFIER_TAG_THRESHOLD` | Worker | `0.8` | more than 0, at most 1 | A tag the classifier gives this probability is named |
+| `LEKTO_NEIGHBOURS_COUNT` | Worker | `5` | 0–20 | Similar confirmed documents that vote on a new one's contact, topic, tags and space (needs the search index with embeddings); `0` turns them off. They name no document type |
 | `LEKTO_NEIGHBOURS_MIN_SIMILARITY` | Worker | `0.85` | 0–1 | Only similar documents at least this similar vote; `0`: all. Those less similar still count as having had the chance to name a value. `lekto calibrate` suggests a value |
 
 ## Notifications
@@ -304,17 +304,23 @@ logos. Set both variables or neither; without them Lekto sends no notification.
 
 | Variable | Role | Default | Values | Meaning |
 | --- | --- | --- | --- | --- |
-| `LEKTO_LOGO_FETCH` | both | `false` | `true`, `false` | Fetch the logos of contacts from their own websites (the worker fetches, the API offers the button): HTTPS to public addresses only. Off, Lekto never asks the websites of contacts; uploads work either way |
-| `LEKTO_UPDATE_CHECK` | both | `true` | `true`, `false` | Look for a newer Lekto: the worker asks GitHub every hour for the releases of `lektohq/lekto` (GitHub sees the address and the user agent `Lekto/<version>`, nothing else); `GET /api/v1/version` and the page System tell what it found. A beta hears of newer betas and stable releases, a stable release of stable ones. Off, Lekto never asks; a development state never asks either |
+| `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED` | both | `false` | `true`, `false` | Fetch the logos of contacts from their own websites (the worker fetches, the API offers the button): HTTPS to public addresses only. Off, Lekto never asks the websites of contacts; uploads work either way |
+| `LEKTO_UPDATE_CHECK_ENABLED` | both | `true` | `true`, `false` | Look for a newer Lekto: the worker asks GitHub every hour for the releases of `lektohq/lekto` (GitHub sees the address and the user agent `Lekto/<version>`, nothing else); `GET /api/v1/version` and the page System tell what it found. A beta hears of newer betas and stable releases, a stable release of stable ones. Off, Lekto never asks; a development state never asks either |
 
 ## Rules and templates
 
 | Variable | Role | Default | Values | Meaning |
 | --- | --- | --- | --- | --- |
-| `LEKTO_RULES_PATTERN_TIMEOUT` | both | `0.2` | duration | Time a regular expression of a rule may run per text or value (worker: rules; API: previews) |
-| `LEKTO_RULES_MAX_TEXT` | both | `200000` | 1,000–10,000,000 | Characters of document text that rules look at |
-| `LEKTO_RULES_APPLY_MAX_DOCUMENTS` | both | `1000` | 1–100,000 | Documents per retroactive application of a rule; a request of `LEKTO_REQUEST_MAX_SIZE` (1 MiB) holds about 26,000 of their ids |
-| `LEKTO_TEMPLATE_LOCALE` | both | `de` | text | Locale in which templates write dates and amounts (Babel's names: `de`, `en_US`); the head of a mail set as a PDF speaks its language too (German, else English), and the language model names a new document type in its language while no type exists (else in that of the types), whatever language the document is in. See [templates.md](templates.md) |
+| `LEKTO_RULE_PATTERN_TIMEOUT` | both | `0.2` | duration | Time a regular expression of a rule may run per text or value (worker: rules; API: previews) |
+| `LEKTO_RULE_MAX_TEXT` | both | `200000` | 1,000–10,000,000 | Characters of document text that rules look at |
+| `LEKTO_RULE_MAX_APPLY_DOCUMENTS` | both | `1000` | 1–100,000 | Documents per retroactive application of a rule; a request of `LEKTO_API_MAX_REQUEST_SIZE` (1 MiB) holds about 26,000 of their ids |
+
+## Locale
+
+| Variable | Role | Default | Values | Meaning |
+| --- | --- | --- | --- | --- |
+| `LEKTO_LOCALE_CODE` | both | `de` | text | Locale in which templates write dates and amounts (Babel's names: `de`, `en_US`); the head of a mail set as a PDF speaks its language too (German, else English), and the language model names a new document type in its language while no type exists (else in that of the types), whatever language the document is in. See [templates.md](templates.md) |
+| `LEKTO_LOCALE_CURRENCY` | both | `EUR` | text | ISO 4217 code: the currency of an amount in a document that shows none, and of the `currency` filter in templates |
 
 ## The image
 
@@ -338,3 +344,65 @@ prefix `LEKTO_MIGRATION_`; Lekto ignores them. See [Move from Paperless-ngx](../
 | `LEKTO_MIGRATION_PAPERLESS_TOKEN` | – | *secret*; its API token, required |
 | `LEKTO_MIGRATION_LEKTO_URL` | – | Lekto's address (or `--lekto-url`) |
 | `LEKTO_MIGRATION_LEKTO_TOKEN` | – | *secret*; an admin's API token with the preset `read_write` ([API tokens](../connect/api-tokens.md)) |
+
+## Renamed variables
+
+The names follow one scheme: the area first (`LEKTO_DB_`, `LEKTO_LLM_`, `LEKTO_MASTER_DATA_CONTACT_`),
+limits as `_MAX_` or `_MIN_` right after it, thresholds ending in `_THRESHOLD`, and switches that
+turn something on ending in `_ENABLED`. Names of earlier versions stop the start with a message
+that names the new one, also as `_FILE`:
+
+| Earlier | Now |
+| --- | --- |
+| `LEKTO_STEP_MAX_ATTEMPTS` | `LEKTO_PIPELINE_MAX_ATTEMPTS` |
+| `LEKTO_STEP_RETRY_DELAY` | `LEKTO_PIPELINE_RETRY_DELAY` |
+| `LEKTO_DB_SSLMODE` | `LEKTO_DB_SSL_MODE` |
+| `LEKTO_DB_SSLROOTCERT` | `LEKTO_DB_SSL_ROOT_CERT` |
+| `LEKTO_S3_ENDPOINT_URL` | `LEKTO_STORAGE_S3_ENDPOINT_URL` |
+| `LEKTO_S3_REGION` | `LEKTO_STORAGE_S3_REGION` |
+| `LEKTO_S3_BUCKET` | `LEKTO_STORAGE_S3_BUCKET` |
+| `LEKTO_S3_ACCESS_KEY_ID` | `LEKTO_STORAGE_S3_ACCESS_KEY_ID` |
+| `LEKTO_S3_SECRET_ACCESS_KEY` | `LEKTO_STORAGE_S3_SECRET_ACCESS_KEY` |
+| `LEKTO_S3_PATH_STYLE` | `LEKTO_STORAGE_S3_PATH_STYLE` |
+| `LEKTO_UPLOAD_MAX_SIZE` | `LEKTO_API_MAX_UPLOAD_SIZE` |
+| `LEKTO_REQUEST_MAX_SIZE` | `LEKTO_API_MAX_REQUEST_SIZE` |
+| `LEKTO_FORWARDED_ALLOW_IPS` | `LEKTO_API_FORWARDED_ALLOW_IPS` |
+| `LEKTO_MCP_TEXT_MAX` | `LEKTO_API_MAX_TEXT` |
+| `LEKTO_SHORTCUT_URL` | `LEKTO_UI_SHORTCUT_URL` |
+| `LEKTO_COOKIE_SECURE` | `LEKTO_SESSION_COOKIE_SECURE` |
+| `LEKTO_WEBHOOKS_PER_USER` | `LEKTO_WEBHOOK_MAX_PER_USER` |
+| `LEKTO_CHILD_MAX_MEMORY` | `LEKTO_WORKER_MAX_CHILD_MEMORY` |
+| `LEKTO_NODE_MAX_ATTEMPTS` | `LEKTO_PIPELINE_MAX_ATTEMPTS` |
+| `LEKTO_NODE_RETRY_DELAY` | `LEKTO_PIPELINE_RETRY_DELAY` |
+| `LEKTO_EVENTS_POLL_INTERVAL` | `LEKTO_EVENT_POLL_INTERVAL` |
+| `LEKTO_EVENTS_MAX_ATTEMPTS` | `LEKTO_EVENT_MAX_ATTEMPTS` |
+| `LEKTO_RETENTION` | `LEKTO_CLEANUP_RETENTION` |
+| `LEKTO_POOR_READING_THRESHOLD` | `LEKTO_OCR_POOR_READING_THRESHOLD` |
+| `LEKTO_SEPARATOR_CODES` | `LEKTO_PDF_SEPARATOR_CODES` |
+| `LEKTO_SEARCH_MEANING_MIN_SCORE` | `LEKTO_SEARCH_MIN_MEANING_SCORE` |
+| `LEKTO_LLM_INPUT_BUDGET` | `LEKTO_LLM_MAX_TEXT` |
+| `LEKTO_VLM_BASE_URL` | `LEKTO_VISION_BASE_URL` |
+| `LEKTO_VLM_MODEL` | `LEKTO_VISION_MODEL` |
+| `LEKTO_VLM_API_KEY` | `LEKTO_VISION_API_KEY` |
+| `LEKTO_VLM_TIMEOUT` | `LEKTO_VISION_TIMEOUT` |
+| `LEKTO_VLM_READ` | `LEKTO_VISION_READ` |
+| `LEKTO_CONFIDENCE_THRESHOLD` | `LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD` |
+| `LEKTO_CONTACT_SUGGEST_THRESHOLD` | `LEKTO_MASTER_DATA_CONTACT_SUGGEST_THRESHOLD` |
+| `LEKTO_CLASSIFIER` | `LEKTO_CLASSIFIER_TYPE` |
+| `LEKTO_CLASSIFIER_THRESHOLD_CONTACT` | `LEKTO_CLASSIFIER_CONTACT_THRESHOLD` |
+| `LEKTO_CLASSIFIER_THRESHOLD_TYPE` | `LEKTO_CLASSIFIER_DOCUMENT_TYPE_THRESHOLD` |
+| `LEKTO_CLASSIFIER_THRESHOLD_TOPIC` | `LEKTO_CLASSIFIER_TOPIC_THRESHOLD` |
+| `LEKTO_CLASSIFIER_THRESHOLD_SPACE` | `LEKTO_CLASSIFIER_SPACE_THRESHOLD` |
+| `LEKTO_CLASSIFIER_THRESHOLD_TAGS` | `LEKTO_CLASSIFIER_TAG_THRESHOLD` |
+| `LEKTO_NEIGHBOURS` | `LEKTO_NEIGHBOURS_COUNT` |
+| `LEKTO_LOGO_FETCH` | `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED` |
+| `LEKTO_UPDATE_CHECK` | `LEKTO_UPDATE_CHECK_ENABLED` |
+| `LEKTO_RULES_PATTERN_TIMEOUT` | `LEKTO_RULE_PATTERN_TIMEOUT` |
+| `LEKTO_RULES_MAX_TEXT` | `LEKTO_RULE_MAX_TEXT` |
+| `LEKTO_RULES_APPLY_MAX_DOCUMENTS` | `LEKTO_RULE_MAX_APPLY_DOCUMENTS` |
+| `LEKTO_TEMPLATE_LOCALE` | `LEKTO_LOCALE_CODE` |
+| `LEKTO_DEFAULT_CURRENCY` | `LEKTO_LOCALE_CURRENCY` |
+
+`LEKTO_CLASSIFIER_THRESHOLD` became one threshold per field: `LEKTO_CLASSIFIER_CONTACT_THRESHOLD`,
+`LEKTO_CLASSIFIER_DOCUMENT_TYPE_THRESHOLD`, `LEKTO_CLASSIFIER_TOPIC_THRESHOLD`,
+`LEKTO_CLASSIFIER_SPACE_THRESHOLD` and `LEKTO_CLASSIFIER_TAG_THRESHOLD`.

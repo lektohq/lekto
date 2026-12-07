@@ -138,7 +138,7 @@
 	const asksModel = $derived(
 		fromNode === 'signal_llm' || descendants(graph, fromNode).has('signal_llm')
 	);
-	// From the text recognition on, the VLM reads by itself as set (`LEKTO_VLM_READ`): a
+	// From the text recognition on, the VLM reads by itself as set (`LEKTO_VISION_READ`): a
 	// warning says so before the person starts it, for every document chosen.
 	const visionWarning = $derived(fromNode === 'ocr' ? readBySetting(vision) : null);
 

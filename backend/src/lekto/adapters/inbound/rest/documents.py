@@ -848,7 +848,7 @@ class _CopyResponse(FileResponse):
     description=(
         "Needs read access. The text read from the archive, plain text as it is set (the "
         "pages apart by a form feed on a line of its own), in pieces of at most "
-        "`LEKTO_MCP_TEXT_MAX` "
+        "`LEKTO_API_MAX_TEXT` "
         "characters (a larger `limit` gives as many); continue with `next_offset`. 409 while "
         "the document has no text yet (it is not parsed)."
     ),
@@ -944,10 +944,10 @@ async def retry(id: UUID, user: CurrentUser, context: Context) -> DocumentDetail
     summary="Read the document with the vision language model",
     description=(
         EDITORS + ". Sends every page as an image to the vision language model "
-        "(`LEKTO_VLM_*`, named in `GET /pipeline`) and processes the document again from "
+        "(`LEKTO_VISION_*`, named in `GET /pipeline`) and processes the document again from "
         "`ocr`: the model's text becomes the archive's text layer and is checked like any "
         "other OCR. Every page, also one with text of its own, is read only when a person asks "
-        "so; by itself the model reads what OCR reads, where `LEKTO_VLM_READ` says so (`read` "
+        "so; by itself the model reads what OCR reads, where `LEKTO_VISION_READ` says so (`read` "
         "in `GET /pipeline`). The advice is in `GET /documents/{id}/reading`. "
         "409 without a model, while processing runs, or past a failed node."
     ),
@@ -1062,7 +1062,7 @@ async def reading(id: UUID, user: CurrentUser, context: Context) -> ReadingOut:
         EDITORS + ". Discards the results from `from_node` on, e.g. after a model "
         "change. Not while processing runs, not past a failed node, and not from `file` while "
         "uncertain fields wait for confirmation. From `ocr`, the vision language model reads "
-        "pages by itself where `LEKTO_VLM_READ` says so (`read` in `GET /pipeline`), a "
+        "pages by itself where `LEKTO_VISION_READ` says so (`read` in `GET /pipeline`), a "
         "migrated document's too; a reading a person had asked for (`asked` in "
         "`GET /documents/{id}/reading`) is not made again: ask for it with "
         "`POST /documents/{id}/vision` instead."

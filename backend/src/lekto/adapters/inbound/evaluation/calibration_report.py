@@ -18,11 +18,11 @@ _TITLES = {
     Target.TAGS: "Tags",
 }
 _VARIABLES = {
-    Target.CONTACT: "LEKTO_CLASSIFIER_THRESHOLD_CONTACT",
-    Target.DOCUMENT_TYPE: "LEKTO_CLASSIFIER_THRESHOLD_TYPE",
-    Target.TOPIC: "LEKTO_CLASSIFIER_THRESHOLD_TOPIC",
-    Target.SPACE: "LEKTO_CLASSIFIER_THRESHOLD_SPACE",
-    Target.TAGS: "LEKTO_CLASSIFIER_THRESHOLD_TAGS",
+    Target.CONTACT: "LEKTO_CLASSIFIER_CONTACT_THRESHOLD",
+    Target.DOCUMENT_TYPE: "LEKTO_CLASSIFIER_DOCUMENT_TYPE_THRESHOLD",
+    Target.TOPIC: "LEKTO_CLASSIFIER_TOPIC_THRESHOLD",
+    Target.SPACE: "LEKTO_CLASSIFIER_SPACE_THRESHOLD",
+    Target.TAGS: "LEKTO_CLASSIFIER_TAG_THRESHOLD",
 }
 NONE = "\N{EN DASH}"  # a cell without a value
 _VOTED = (Target.CONTACT, Target.TOPIC, Target.TAGS)
@@ -37,7 +37,7 @@ class CalibrationInfo:
     at: datetime
     method: str  # the classifier's
     classifier: ClassifierThresholds
-    neighbours: int  # `LEKTO_NEIGHBOURS`; 0: off
+    neighbours: int  # `LEKTO_NEIGHBOURS_COUNT`; 0: off
     min_similarity: float  # `LEKTO_NEIGHBOURS_MIN_SIMILARITY`
 
 
@@ -96,14 +96,14 @@ def render_calibration(calibration: Calibration, info: CalibrationInfo) -> str:
     ]
     if not calibration.neighbours:
         lines.append(
-            "Not measured: `LEKTO_NEIGHBOURS` is 0, or the search index has no embeddings."
+            "Not measured: `LEKTO_NEIGHBOURS_COUNT` is 0, or the search index has no embeddings."
         )
         return "\n".join(lines) + "\n"
     least = suggested_similarity(calibration.neighbours)
     abstained = ", ".join(f"{code} {count}" for code, count in calibration.abstained)
     lines += [
-        f"`LEKTO_NEIGHBOURS` {info.neighbours}; looked for at {calibration.searched} held-out "
-        f"documents: {calibration.unavailable} failed (index, embeddings), the signal "
+        f"`LEKTO_NEIGHBOURS_COUNT` {info.neighbours}; looked for at {calibration.searched} "
+        f"held-out documents: {calibration.unavailable} failed (index, embeddings), the signal "
         f"abstained at {sum(count for _, count in calibration.abstained)}"
         + (f" ({abstained})" if abstained else "")
         + ". A majority of those at least as similar names a value: two at least, more than "

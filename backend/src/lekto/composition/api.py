@@ -85,8 +85,8 @@ def api_context(container: Container, settings: Settings, services: Services) ->
         search=services.search,
         indexing=services.indexing,
         classifier=services.classifier,
-        cookie_secure=settings.cookie_secure,
-        shortcut_url=settings.shortcut_url,
+        cookie_secure=settings.session_cookie_secure,
+        shortcut_url=settings.ui_shortcut_url,
         pipeline=services.pipeline,
         editing=services.editing,
         documents=services.documents,
@@ -113,9 +113,9 @@ def api_context(container: Container, settings: Settings, services: Services) ->
         refs=container.refs,
         health_checks=health_checks(container),
         optional_checks=frozenset({"search"}),
-        max_upload_size=int(settings.upload_max_size),
-        max_request_size=int(settings.request_max_size),
-        events_poll_interval=settings.events_poll_interval,
+        max_upload_size=int(settings.api_max_upload_size),
+        max_request_size=int(settings.api_max_request_size),
+        events_poll_interval=settings.event_poll_interval,
         text_max=services.documents.text_max,
         ui_url=(None if (public := public_base(settings)) is None else public + UI_PREFIX),
         ui_directory=settings.ui_dir,
@@ -175,8 +175,8 @@ async def run_api(settings: Settings) -> None:
             timeout_graceful_shutdown=SHUTDOWN_TIMEOUT,
             # The client address (failed sign-ins per source) comes from X-Forwarded-For only
             # behind the configured proxies.
-            proxy_headers=settings.forwarded_allow_ips is not None,
-            forwarded_allow_ips=settings.forwarded_allow_ips,
+            proxy_headers=settings.api_forwarded_allow_ips is not None,
+            forwarded_allow_ips=settings.api_forwarded_allow_ips,
         )
         await _Server(config, app).serve()
     finally:

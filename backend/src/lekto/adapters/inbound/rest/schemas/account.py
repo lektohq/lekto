@@ -200,7 +200,7 @@ class Me(BaseModel):
     shortcut_url: str | None = Field(
         description=(
             'The link that adds the shortcut "An Lekto senden" for iPhone, iPad and Mac '
-            "(`LEKTO_SHORTCUT_URL`); null: the server offers none."
+            "(`LEKTO_UI_SHORTCUT_URL`); null: the server offers none."
         )
     )
     preferences: PreferencesBody = Field(description="The user's preferences of the web UI.")

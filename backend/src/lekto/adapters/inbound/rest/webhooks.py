@@ -67,7 +67,7 @@ async def list_webhooks(
         "within the reach of the webhook's owner: every document in the spaces they edit, the "
         "green ones in the spaces they read (an admin's webhooks too; the rights of an admin do "
         "not widen them). A signed webhook's answer holds the secret, shown only once. A user "
-        "has at most as many webhooks as `LEKTO_WEBHOOKS_PER_USER` allows (409). Created "
+        "has at most as many webhooks as `LEKTO_WEBHOOK_MAX_PER_USER` allows (409). Created "
         "through an API token, it goes with the token: revoking the token deletes it. An "
         "address that is not public needs, through a token, `admin:private_webhooks`."
     ),

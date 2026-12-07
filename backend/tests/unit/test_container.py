@@ -208,10 +208,10 @@ def test_the_storage_type_selects_the_object_store(tmp_path: Path) -> None:
     s3 = container.OBJECT_STORES["s3"](
         settings(
             storage_type="s3",
-            s3_endpoint_url="http://garage:3900",
-            s3_bucket="b",
-            s3_access_key_id="k",
-            s3_secret_access_key="s",
+            storage_s3_endpoint_url="http://garage:3900",
+            storage_s3_bucket="b",
+            storage_s3_access_key_id="k",
+            storage_s3_secret_access_key="s",
         )
     )
     assert isinstance(s3.adapter, S3ObjectStore)
@@ -234,7 +234,7 @@ async def test_processing_adapters_follow_the_settings(tmp_path: Path, ocr_runs:
     configured = settings(
         ocr_languages="deu+eng+fra",
         ocr_timeout="120",
-        child_max_memory="1GiB",
+        worker_max_child_memory="1GiB",
         storage_path=tmp_path,
     )
     ocr = container.OCR_ENGINES["ocrmypdf"](configured)
@@ -251,10 +251,10 @@ async def test_a_vision_model_reads_pages_when_configured(
     tmp_path: Path, ocr_runs: OcrRuns, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     configured = settings(
-        vlm_base_url="https://user:pw@chat.example/api",
-        vlm_model="claude-sonnet",
-        vlm_api_key="vlm-key",
-        vlm_timeout="600",
+        vision_base_url="https://user:pw@chat.example/api",
+        vision_model="claude-sonnet",
+        vision_api_key="vlm-key",
+        vision_timeout="600",
     )
     ocr = container.OCR_ENGINES["ocrmypdf"](configured)
     assert isinstance(ocr, OcrmypdfEngine)
@@ -273,14 +273,16 @@ async def test_a_vision_model_reads_pages_when_configured(
     # Tesseract first (10 min), then the model (10 min), each after reading the PDF (10 min).
     assert container.vision_lease(configured) == timedelta(minutes=40) + WORK_LEASE_MARGIN
     quick = settings(
-        vlm_base_url="https://chat.example/api",
-        vlm_model="m",
-        vlm_timeout="60",
+        vision_base_url="https://chat.example/api",
+        vision_model="m",
+        vision_timeout="60",
         ocr_timeout="60",
         pdf_timeout="60",
     )
     assert container.vision_lease(quick) is None  # no longer than the others
-    slow = settings(vlm_base_url="https://chat.example/api", vlm_model="m", vlm_timeout="2400")
+    slow = settings(
+        vision_base_url="https://chat.example/api", vision_model="m", vision_timeout="2400"
+    )
     assert container.node_lease(slow) == longest + WORK_LEASE_MARGIN
     # With page images a model node may ask once more, where the endpoint refused them.
     images = settings(llm_page_images=2)
@@ -290,17 +292,19 @@ async def test_a_vision_model_reads_pages_when_configured(
     made = pipeline_made(monkeypatch, slow)
     assert made["vision_lease"] == timedelta(minutes=70) + WORK_LEASE_MARGIN
     assert made["vision_read"] is VisionRead.REQUEST
-    fallback = settings(vlm_base_url="https://chat.example/api", vlm_model="m", vlm_read="fallback")
+    fallback = settings(
+        vision_base_url="https://chat.example/api", vision_model="m", vision_read="fallback"
+    )
     assert pipeline_made(monkeypatch, fallback)["vision_read"] is VisionRead.FALLBACK
     assert container.vision_lease(settings()) is None  # no vision model
 
 
 def test_the_ocr_node_has_the_model_read_as_set() -> None:
     configured = settings(
-        vlm_base_url="https://chat.example/api",
-        vlm_model="m",
-        vlm_read="fallback",
-        poor_reading_threshold="0.2",
+        vision_base_url="https://chat.example/api",
+        vision_model="m",
+        vision_read="fallback",
+        ocr_poor_reading_threshold="0.2",
     )
     node = build_services(build_memory_container(), configured).pipeline.executor(Node.OCR)
     assert isinstance(node, OcrNode)
@@ -325,13 +329,13 @@ def pipeline_made(monkeypatch: pytest.MonkeyPatch, configured: Settings) -> dict
 
 def test_services_take_their_tuning_from_the_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     configured = settings(
-        node_max_attempts="5",
-        node_retry_delay="10",
+        pipeline_max_attempts="5",
+        pipeline_retry_delay="10",
         ocr_timeout="300",
         llm_timeout="100",
         pdf_timeout="60",
         cleanup_interval="60",
-        retention="P1D",
+        cleanup_retention="P1D",
     )
     made = pipeline_made(monkeypatch, configured)
     assert made["retry"] == RetryPolicy(max_attempts=5, delay=timedelta(seconds=10))
@@ -389,7 +393,7 @@ def test_optional_ports_are_only_selected_when_configured(
     assert built.oidc is None
     assert built.logo_fetcher is None  # Lekto asks no website unless told to
     assert isinstance(built.images, PillowImageNormaliser)
-    fetching = build_container(settings(logo_fetch="true")).logo_fetcher
+    fetching = build_container(settings(master_data_contact_logo_fetch_enabled="true")).logo_fetcher
     assert isinstance(fetching, HttpLogoFetcher)
     assert fetching.user_agent.startswith("Lekto/")
     assert fetching.resolver is system_resolver and fetching.transport is None
@@ -452,11 +456,11 @@ async def test_language_model_and_embeddings_from_settings(network: Network) -> 
 
 @pytest.mark.usefixtures("offline_adapters")
 def test_templates_from_settings() -> None:
-    """Dates and amounts of templates in `LEKTO_TEMPLATE_LOCALE`, the `currency` filter in
-    `LEKTO_DEFAULT_CURRENCY`; the memory container takes the defaults."""
+    """Dates and amounts of templates in `LEKTO_LOCALE_CODE`, the `currency` filter in
+    `LEKTO_LOCALE_CURRENCY`; the memory container takes the defaults."""
     values: dict[str, TemplateValue] = {"day": date(2026, 3, 31), "sum": Decimal("12.5")}
     template = "{{ day | datetime: format: 'MMMM' }} {{ sum | currency }}"
-    built = build_container(settings(template_locale="en_US", default_currency="CHF"))
+    built = build_container(settings(locale_code="en_US", locale_currency="CHF"))
     assert built.templates.render(template, values) == "March CHF12.50"
     memory = build_memory_container()
     assert memory.templates.render(template, values) == "März 12,50\xa0€"
@@ -465,7 +469,7 @@ def test_templates_from_settings() -> None:
 @pytest.mark.usefixtures("offline_adapters")
 def test_the_head_of_a_mail_speaks_the_language_of_the_locale() -> None:
     """`de_AT` makes a German head, not an English one."""
-    built = build_container(settings(template_locale="de_AT"))
+    built = build_container(settings(locale_code="de_AT"))
     assert isinstance(built.mail_renderer, WeasyPrintMailRenderer)
     assert built.mail_renderer.language == "de"
 
@@ -578,32 +582,32 @@ def test_the_policies_take_each_setting_as_set() -> None:
     values = settings(
         session_idle_timeout=timedelta(hours=5),
         session_max_age=timedelta(days=9),
-        webhooks_per_user=7,
+        webhook_max_per_user=7,
         webhook_secret_grace=timedelta(hours=3),
         webhook_timeout=timedelta(seconds=17),
         webhook_max_attempts=4,
         webhook_retry_delay=timedelta(seconds=11),
         webhook_disable_after=6,
         webhook_private_targets="all",
-        events_max_attempts=3,
-        llm_input_budget=9000,
+        event_max_attempts=3,
+        llm_max_text=9000,
         llm_max_tags=40,
         llm_page_images=2,
-        default_currency="CHF",
-        poor_reading_threshold=0.2,
-        template_locale="fr_CH",
+        locale_currency="CHF",
+        ocr_poor_reading_threshold=0.2,
+        locale_code="fr_CH",
         classifier_min_examples=7,
         classifier_retrain_after=9,
-        classifier_threshold_contact=0.61,
-        classifier_threshold_type=0.62,
-        classifier_threshold_topic=0.63,
-        classifier_threshold_space=0.64,
-        classifier_threshold_tags=0.66,
+        classifier_contact_threshold=0.61,
+        classifier_document_type_threshold=0.62,
+        classifier_topic_threshold=0.63,
+        classifier_space_threshold=0.64,
+        classifier_tag_threshold=0.66,
         neighbours_min_similarity=0.7,
-        confidence_threshold=0.95,
-        contact_suggest_threshold=0.65,
-        search_meaning_min_score=0.4,
-        separator_codes="PATCHT, SEP",
+        master_data_contact_match_threshold=0.95,
+        master_data_contact_suggest_threshold=0.65,
+        search_min_meaning_score=0.4,
+        pdf_separator_codes="PATCHT, SEP",
     )
     sessions = container.session_policy_of(values)
     assert (sessions.idle, sessions.max_age) == (timedelta(hours=5), timedelta(days=9))
@@ -649,9 +653,9 @@ async def test_the_services_take_each_setting_as_set() -> None:
     patterns' time limit."""
     key = new_private_key()
     values = settings(
-        rules_max_text=5000,
-        rules_apply_max_documents=50,
-        rules_pattern_timeout=timedelta(seconds=0.5),
+        rule_max_text=5000,
+        rule_max_apply_documents=50,
+        rule_pattern_timeout=timedelta(seconds=0.5),
         oidc_display_name="Muster Login",
         worker_concurrency=3,
         worker_shutdown_timeout=timedelta(seconds=12),

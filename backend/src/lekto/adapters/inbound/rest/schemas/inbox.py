@@ -121,8 +121,8 @@ class CandidateSourceOut(BaseModel):
         default=None,
         description=(
             "The score from which the signal names a value (`signal_llm`: "
-            "`LEKTO_CONFIDENCE_THRESHOLD`; `signal_classifier`: the field's "
-            "`LEKTO_CLASSIFIER_THRESHOLD_*`). The similar documents name a value by their votes "
+            "`LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD`; `signal_classifier`: the field's "
+            "`LEKTO_CLASSIFIER_*_THRESHOLD`). The similar documents name a value by their votes "
             "instead."
         ),
     )
@@ -245,8 +245,9 @@ class FieldCheckOut(BaseModel):
     confidence: float = Field(
         description=(
             "0 to 1, the rule's summary, not a probability: 1 for a value the judge or the "
-            "checks accept, just below the confidence threshold (`LEKTO_CONFIDENCE_THRESHOLD`) "
-            "at most for an uncertain one. The measured values are in `candidates` (their "
+            "checks accept, just below the confidence threshold "
+            "(`LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD`) at most for an uncertain one. The "
+            "measured values are in `candidates` (their "
             "`sources`)."
         )
     )

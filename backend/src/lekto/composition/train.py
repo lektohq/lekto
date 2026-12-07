@@ -10,8 +10,8 @@ from lekto.core.domain.classifier import ClassifierModel
 
 
 async def run_training(settings: Settings) -> ClassifierModel:
-    if settings.classifier == "none":
-        raise ConfigurationError("LEKTO_CLASSIFIER is none: there is no classifier to train")
+    if settings.classifier_type == "none":
+        raise ConfigurationError("LEKTO_CLASSIFIER_TYPE is none: there is no classifier to train")
     container = build_container(settings)
     try:
         services = build_services(container, settings)

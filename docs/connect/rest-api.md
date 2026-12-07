@@ -56,8 +56,8 @@ background.
 - The type is recognised from the content: PDF, JPEG, PNG, TIFF or a mail saved as `.eml`;
   others are `415` (`file_type_unsupported`, naming the types). An empty file is `422`
   (`file_empty`).
-- An upload is at most `LEKTO_UPLOAD_MAX_SIZE` (100 MiB), every other request body at most
-  `LEKTO_REQUEST_MAX_SIZE` (1 MiB); larger ones are `413` (`upload_too_large`,
+- An upload is at most `LEKTO_API_MAX_UPLOAD_SIZE` (100 MiB), every other request body at most
+  `LEKTO_API_MAX_REQUEST_SIZE` (1 MiB); larger ones are `413` (`upload_too_large`,
   `body_too_large`).
 - Every file exists once: a file that lies in Lekto already is `409`, with
   `existing_document_id` if the caller may read that document.

@@ -161,7 +161,7 @@ work for lies in the contact group "Insurance" and carries the topic "Work".
 A contact shows its logo, else its initials. **Upload logo** takes a PNG, JPEG or WebP image of at
 most 1 MB; Lekto keeps it at up to 128 pixels. An uploaded logo is never replaced.
 
-With `LEKTO_LOGO_FETCH=true`, Lekto fetches the logo from the contact's own website, by the
+With `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED=true`, Lekto fetches the logo from the contact's own website, by the
 domain entered among its identifiers: when a domain is entered, with **Fetch from website**, and
 for all contacts without a logo with `lekto fetch-logos` ([Commands](../run/commands.md)). It
 asks no logo service of a third party, which would learn whom you deal with. What it reaches:

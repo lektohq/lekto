@@ -233,7 +233,7 @@ class ClassificationPolicy:
     the share of unsure (content) words from which a value's place counts as poorly read
     (`Surroundings.poor`, `PageReading.poor`). `naming_language`: the English name of the
     language a new document type is named in when none is listed (`prompts.propose_rules`),
-    that of `LEKTO_TEMPLATE_LOCALE`. `page_images`: of how many of the document's first pages
+    that of `LEKTO_LOCALE_CODE`. `page_images`: of how many of the document's first pages
     the images go with its text (`LEKTO_LLM_PAGE_IMAGES`). All but `max_contacts` are
     configuration: the composition sets them from the settings, whose defaults are the one
     source. How well a name must match is the judge's (`verdict.Thresholds`)."""

@@ -35,7 +35,7 @@ how many wait. A document already queued is not queued twice.
 | `render-pages` | queues the page images of every document from before Lekto rendered them. The preview needs them, and the vision language model reads them. | **System › Jobs › Maintenance › Render missing page images** |
 | `read-facts` | queues reading the facts of every document with a text again: the codes on its pages, its identifiers, invoice and file numbers, and whose the IBANs and creditor IDs are. | **System › Jobs › Maintenance › Read facts again** |
 | `relate` | queues finding the relations of every document not being processed, both ways. Relations people set or rejected stay. Run it after `read-facts`. | **System › Jobs › Maintenance › Find relations again** |
-| `fetch-logos` | queues fetching the logo of every contact without one that has a domain entered; a failed fetch is not tried again. Needs `LEKTO_LOGO_FETCH=true` ([Network](network.md#logos-of-contacts)). | **System › Jobs › Maintenance › Fetch logos** |
+| `fetch-logos` | queues fetching the logo of every contact without one that has a domain entered; a failed fetch is not tried again. Needs `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED=true` ([Network](network.md#logos-of-contacts)). | **System › Jobs › Maintenance › Fetch logos** |
 | `reparse` | queues reading the text of every document again; the search index takes up the new texts. Train the classifier afterwards. | |
 | `train` | trains the classifier from the confirmed documents now, in the foreground, and learns identifiers of contacts from them. The worker trains by itself once enough documents were confirmed. | **System › Classifier › Train now** |
 

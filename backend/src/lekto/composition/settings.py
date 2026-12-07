@@ -127,33 +127,33 @@ class Settings(BaseSettings):
     db_name: str | None = None
     db_user: str | None = None
     db_password: SecretStr | None = None
-    db_sslmode: (
+    db_ssl_mode: (
         Literal["disable", "allow", "prefer", "require", "verify-ca", "verify-full"] | None
     ) = None
-    db_sslrootcert: Path | None = None
+    db_ssl_root_cert: Path | None = None
 
     # Object store: local filesystem or S3 (e.g. Garage).
     storage_type: Literal["filesystem", "s3"] = "filesystem"
     storage_path: Path = Path("data/objects")
-    s3_endpoint_url: AnyHttpUrl | None = None
-    s3_region: str = "us-east-1"
-    s3_bucket: str | None = None
-    s3_access_key_id: SecretStr | None = None
-    s3_secret_access_key: SecretStr | None = None
-    s3_path_style: bool = True
+    storage_s3_endpoint_url: AnyHttpUrl | None = None
+    storage_s3_region: str = "us-east-1"
+    storage_s3_bucket: str | None = None
+    storage_s3_access_key_id: SecretStr | None = None
+    storage_s3_secret_access_key: SecretStr | None = None
+    storage_s3_path_style: bool = True
 
     # API (Uvicorn).
     api_host: str = "0.0.0.0"
     # 0: the operating system picks a free port; the start line `api started` names it.
     api_port: Annotated[int, Field(ge=0, le=65535)] = 8000
-    upload_max_size: Annotated[ByteSize, Field(gt=0)] = ByteSize(100 * 1024 * 1024)
+    api_max_upload_size: Annotated[ByteSize, Field(gt=0)] = ByteSize(100 * 1024 * 1024)
     # Every other request body (JSON).
-    request_max_size: Annotated[ByteSize, Field(gt=0)] = ByteSize(1024 * 1024)
+    api_max_request_size: Annotated[ByteSize, Field(gt=0)] = ByteSize(1024 * 1024)
     # The built web UI (`web/build`), served under `/ui`; unset: no UI. The image sets it.
     ui_dir: Path | None = None
     # Addresses of reverse proxies whose X-Forwarded-For is trusted (comma-separated, `*` for
     # all); the client address counts failed sign-ins per source. Required with secure cookies.
-    forwarded_allow_ips: str | None = None
+    api_forwarded_allow_ips: str | None = None
 
     # Identity. The secret key (32 bytes, base64) encrypts TOTP secrets; required for the API.
     secret_key: SecretStr | None = None
@@ -163,7 +163,7 @@ class Settings(BaseSettings):
     session_idle_timeout: Seconds = timedelta(days=1)
     session_max_age: Seconds = timedelta(days=30)
     # `false` only for development over plain HTTP: the session cookie loses `Secure`.
-    cookie_secure: bool = True
+    session_cookie_secure: bool = True
     # Where browsers and webhook consumers reach Lekto (e.g. `https://lekto.example.org`): the
     # API needs it for OIDC; the worker for the address a webhook answers a task at (a rule step
     # that asks one, a model call) and the links of webhook templates.
@@ -181,7 +181,7 @@ class Settings(BaseSettings):
     oidc_username_claim: str = "preferred_username"
 
     # Webhooks: how many a user may have; how long a renewed secret's predecessor still signs.
-    webhooks_per_user: Annotated[int, Field(ge=1, le=1000)] = 20
+    webhook_max_per_user: Annotated[int, Field(ge=1, le=1000)] = 20
     webhook_secret_grace: Seconds = timedelta(hours=24)
     # Delivery (worker): time per attempt, attempts per event with a doubling delay (up to one
     # hour), failed deliveries in a row until a webhook is switched off, parallel deliveries.
@@ -199,18 +199,18 @@ class Settings(BaseSettings):
     # MCP: the endpoint `/api/v1/mcp` of the API (tools for AI clients, API tokens as bearer),
     # and the most characters one `documents_text` call returns.
     mcp_enabled: bool = True
-    mcp_text_max: Annotated[int, Field(ge=1000, le=1_000_000)] = TEXT_MAX
+    api_max_text: Annotated[int, Field(ge=1000, le=1_000_000)] = TEXT_MAX
 
     # Worker: background jobs, event delivery and cleanup.
     worker_concurrency: Annotated[int, Field(ge=1, le=64)] = 2
     worker_poll_interval: Seconds = timedelta(seconds=1)
     worker_shutdown_timeout: Seconds = timedelta(seconds=30)
-    node_max_attempts: Annotated[int, Field(ge=1, le=20)] = 3
-    node_retry_delay: Seconds = timedelta(seconds=30)
-    events_poll_interval: Seconds = timedelta(seconds=1)
-    events_max_attempts: Annotated[int, Field(ge=1, le=100)] = 10
+    pipeline_max_attempts: Annotated[int, Field(ge=1, le=20)] = 3
+    pipeline_retry_delay: Seconds = timedelta(seconds=30)
+    event_poll_interval: Seconds = timedelta(seconds=1)
+    event_max_attempts: Annotated[int, Field(ge=1, le=100)] = 10
     cleanup_interval: Seconds = timedelta(hours=1)
-    retention: Seconds = timedelta(days=7)
+    cleanup_retention: Seconds = timedelta(days=7)
 
     # Processing: OCR (OCRmyPDF, Tesseract language codes joined by `+`); the text is read from
     # the archive's text layer as it is set (PDFium), which needs no settings.
@@ -221,13 +221,13 @@ class Settings(BaseSettings):
     pdf_timeout: Seconds = timedelta(minutes=10)
     # Separator sheets: a page with a code whose whole text is one of these (comma-separated,
     # any case) splits a stack that comes in there; empty: stacks are never split.
-    separator_codes: Annotated[str, Field(max_length=1000)] = "PATCHT"
+    pdf_separator_codes: Annotated[str, Field(max_length=1000)] = "PATCHT"
     # A mail is set as a PDF (WeasyPrint) in a child process with a time limit.
     mail_render_timeout: Seconds = timedelta(minutes=2)
     # The address space each program Lekto starts may take (OCRmyPDF with Ghostscript, Tesseract
     # and its other tools; the mail renderer; PDFium): a document that makes them allocate more
     # fails its step, not the worker.
-    child_max_memory: Annotated[ByteSize, Field(gt=0)] = ByteSize(2 * 1024**3)
+    worker_max_child_memory: Annotated[ByteSize, Field(gt=0)] = ByteSize(2 * 1024**3)
     # Fetching mail (IMAP): connecting to the server, and each of its answers.
     mail_timeout: Seconds = timedelta(seconds=30)
 
@@ -249,7 +249,7 @@ class Settings(BaseSettings):
     # A document found by the meaning alone, not by a word, is left out below this score. It
     # depends on the model; `lekto evaluate-search` measures it ("The floor of the meaning").
     # Unset: none.
-    search_meaning_min_score: Annotated[float | None, Field(ge=0, le=1)] = None
+    search_min_meaning_score: Annotated[float | None, Field(ge=0, le=1)] = None
     # Indexing: characters of text per document; the text is cut into sections of about
     # `search_chunk_size` characters that get a vector each, at most `search_max_chunks`.
     search_max_text: Annotated[int, Field(ge=1000, le=10_000_000)] = 200_000
@@ -270,7 +270,7 @@ class Settings(BaseSettings):
     # `json_object` for providers without JSON Schema support; the answer is checked anyway.
     llm_response_format: Literal["json_schema", "json_object"] = "json_schema"
     # Characters of document text in a prompt; longer documents are shortened.
-    llm_input_budget: Annotated[int, Field(ge=1000, le=1_000_000)] = 12_000
+    llm_max_text: Annotated[int, Field(ge=1000, le=1_000_000)] = 12_000
     # Tags listed in a prompt; with more, those named in the text come first.
     llm_max_tags: Annotated[int, Field(ge=1, le=10_000)] = 200
     # Images of the document's first pages that go with its text to the model; 0: none.
@@ -287,46 +287,46 @@ class Settings(BaseSettings):
     embedding_query_prefix: Annotated[str, AfterValidator(_line_breaks)] | None = None
     embedding_document_prefix: Annotated[str, AfterValidator(_line_breaks)] | None = None
     # A vision language model that reads a document's pages when a person asks for it (`POST
-    # /documents/{id}/vision`), or by itself as `vlm_read` says: an OpenAI-compatible endpoint
+    # /documents/{id}/vision`), or by itself as `vision_read` says: an OpenAI-compatible endpoint
     # whose model takes images. The page images go there. Reading a whole document has this
     # time limit; one page at most five minutes.
-    vlm_base_url: AnyHttpUrl | None = None
-    vlm_model: str | None = None
-    vlm_api_key: SecretStr | None = None
-    vlm_timeout: Seconds = timedelta(minutes=30)
+    vision_base_url: AnyHttpUrl | None = None
+    vision_model: str | None = None
+    vision_api_key: SecretStr | None = None
+    vision_timeout: Seconds = timedelta(minutes=30)
     # When the model reads without being asked (`VisionRead`): `request` never, `fallback`
     # where Tesseract read a page poorly or found no text, `primary` wherever OCR reads; the
     # last two need the model.
-    vlm_read: Literal["request", "fallback", "primary"] = "request"
+    vision_read: Literal["request", "fallback", "primary"] = "request"
 
     # Classification: how well a name must match (`Thresholds.accept`): the model's sender names
     # an existing contact, a recipient's name a user, from this similarity on (also the lowest
     # confidence shown for a value taken); an existing contact is suggested from the second.
-    confidence_threshold: Annotated[float, Field(gt=0, le=1)] = 0.9
-    contact_suggest_threshold: Annotated[float, Field(gt=0, le=1)] = 0.75
+    master_data_contact_match_threshold: Annotated[float, Field(gt=0, le=1)] = 0.9
+    master_data_contact_suggest_threshold: Annotated[float, Field(gt=0, le=1)] = 0.75
     # Share of unsure content words (noise left out, `domain.reading.is_noise`) from which a
     # value's place counts as poorly read, and the value is only suggested: the 20 content
     # words nearest to it (`domain.reading.surroundings`), else its recognised page.
-    poor_reading_threshold: Annotated[float, Field(gt=0, le=1)] = 0.08
+    ocr_poor_reading_threshold: Annotated[float, Field(gt=0, le=1)] = 0.08
     # The currency of an amount in a document that shows none (ISO 4217).
-    default_currency: Annotated[str, Field(pattern=r"^[A-Z]{3}$")] = "EUR"
+    locale_currency: Annotated[str, Field(pattern=r"^[A-Z]{3}$")] = "EUR"
 
     # The classifier, trained from confirmed documents (`none`: no classifier signal): the
     # confirmed documents before the first model, the confirmations since the last one before
     # another, and how sure a prediction must be to name its class, by field (calibrated with
     # `lekto calibrate`: `.knowledge/decisions/2026-12-05-calibrated-thresholds.md`).
-    classifier: Literal["scikit-learn", "none"] = "scikit-learn"
+    classifier_type: Literal["scikit-learn", "none"] = "scikit-learn"
     classifier_min_examples: Annotated[int, Field(ge=2, le=1_000_000)] = 20
     classifier_retrain_after: Annotated[int, Field(ge=1, le=1_000_000)] = 25
-    classifier_threshold_contact: Annotated[float, Field(gt=0, le=1)] = 0.65
-    classifier_threshold_type: Annotated[float, Field(gt=0, le=1)] = 0.65
-    classifier_threshold_topic: Annotated[float, Field(gt=0, le=1)] = 0.65
-    classifier_threshold_space: Annotated[float, Field(gt=0, le=1)] = 0.8
-    classifier_threshold_tags: Annotated[float, Field(gt=0, le=1)] = 0.8
+    classifier_contact_threshold: Annotated[float, Field(gt=0, le=1)] = 0.65
+    classifier_document_type_threshold: Annotated[float, Field(gt=0, le=1)] = 0.65
+    classifier_topic_threshold: Annotated[float, Field(gt=0, le=1)] = 0.65
+    classifier_space_threshold: Annotated[float, Field(gt=0, le=1)] = 0.8
+    classifier_tag_threshold: Annotated[float, Field(gt=0, le=1)] = 0.8
     # Similar confirmed documents that vote on a new one's contact, topic, tags and space (needs
     # the search index with embeddings); 0 turns them off. Only those at least this similar
     # vote (0: all).
-    neighbours: Annotated[int, Field(ge=0, le=20)] = 5
+    neighbours_count: Annotated[int, Field(ge=0, le=20)] = 5
     neighbours_min_similarity: Annotated[float, Field(ge=0, le=1)] = 0.85
 
     # Web push (notifications on the devices of people): Lekto's VAPID key (32 bytes, base64url;
@@ -338,26 +338,26 @@ class Settings(BaseSettings):
     # The iCloud link of the shortcut "An Lekto senden" for iPhone, iPad and Mac
     # (docs/use/shortcut.md): the web UI offers to set it up. Unset: the web UI shows nothing of
     # the shortcut.
-    shortcut_url: Annotated[str, Field(pattern=r"^https://\S+$")] | None = None
+    ui_shortcut_url: Annotated[str, Field(pattern=r"^https://\S+$")] | None = None
 
     # Logos of contacts: fetched from the contact's own website (its domain entered among its
     # identifiers) when on. Off, Lekto never asks their websites; uploads work either way.
-    logo_fetch: bool = False
+    master_data_contact_logo_fetch_enabled: bool = False
 
     # Whether a newer Lekto is out: the worker asks GitHub every hour for the releases of
     # lektohq/lekto (it sees the address and `Lekto/<version>`, nothing else). Off, it never asks.
-    update_check: bool = True
+    update_check_enabled: bool = True
 
     # Rules: the time limit of one regular expression, the characters of document text that
     # text conditions see, and the documents one retroactive application may cover.
-    rules_pattern_timeout: Seconds = timedelta(milliseconds=200)
-    rules_max_text: Annotated[int, Field(ge=1000, le=10_000_000)] = 200_000
-    rules_apply_max_documents: Annotated[int, Field(ge=1, le=MAX_APPLY_DOCUMENTS)] = 1000
+    rule_pattern_timeout: Seconds = timedelta(milliseconds=200)
+    rule_max_text: Annotated[int, Field(ge=1000, le=10_000_000)] = 200_000
+    rule_max_apply_documents: Annotated[int, Field(ge=1, le=MAX_APPLY_DOCUMENTS)] = 1000
     # Templates of rules and title patterns write dates and amounts in this locale (`de`,
     # `en_US`, ...; Babel's names); the head of a mail set as a PDF speaks its language too
     # (German, else English), and the language model names a new document type in its language
     # while no type is listed (`ClassificationPolicy.naming_language`).
-    template_locale: Annotated[str, AfterValidator(_locale)] = "de"
+    locale_code: Annotated[str, AfterValidator(_locale)] = "de"
 
     @model_validator(mode="before")
     @classmethod
@@ -382,29 +382,34 @@ class Settings(BaseSettings):
         problems: list[str] = []
         if self.db_type == "postgres":
             problems += _missing(self, "db_type", "db_host", "db_name", "db_user", "db_password")
-        if self.db_sslrootcert is not None:
-            if self.db_sslmode not in ("verify-ca", "verify-full"):
+        if self.db_ssl_root_cert is not None:
+            if self.db_ssl_mode not in ("verify-ca", "verify-full"):
                 problems.append(
-                    f"{_env('db_sslrootcert')} needs {_env('db_sslmode')}=verify-ca or "
+                    f"{_env('db_ssl_root_cert')} needs {_env('db_ssl_mode')}=verify-ca or "
                     "verify-full: only those check the server's certificate"
                 )
-            if not self.db_sslrootcert.is_file():
-                problems.append(f"{_env('db_sslrootcert')}: no file at {self.db_sslrootcert}")
+            if not self.db_ssl_root_cert.is_file():
+                problems.append(f"{_env('db_ssl_root_cert')}: no file at {self.db_ssl_root_cert}")
         if self.storage_type == "s3":
             problems += _missing(
                 self,
                 "storage_type",
-                "s3_endpoint_url",
-                "s3_bucket",
-                "s3_access_key_id",
-                "s3_secret_access_key",
+                "storage_s3_endpoint_url",
+                "storage_s3_bucket",
+                "storage_s3_access_key_id",
+                "storage_s3_secret_access_key",
             )
-        if self.role in API_ROLES and self.cookie_secure and self.forwarded_allow_ips is None:
+        if (
+            self.role in API_ROLES
+            and self.session_cookie_secure
+            and self.api_forwarded_allow_ips is None
+        ):
             problems.append(
-                f"{_env('forwarded_allow_ips')} is required with {_env('cookie_secure')}=true: "
-                "secure cookies need a TLS-terminating proxy in front of Lekto; name its address "
+                f"{_env('api_forwarded_allow_ips')} is required with "
+                f"{_env('session_cookie_secure')}=true: secure cookies need a TLS-terminating "
+                "proxy in front of Lekto; name its address "
                 "(`*` only if the proxy sets X-Forwarded-For itself, replacing what clients "
-                f"send). For development over plain HTTP set {_env('cookie_secure')}=false"
+                f"send). For development over plain HTTP set {_env('session_cookie_secure')}=false"
             )
         if (
             self.role in API_ROLES
@@ -426,7 +431,7 @@ class Settings(BaseSettings):
                     f"{_env('secret_key')}: {error}; create one with `openssl rand -base64 32`"
                 )
             else:
-                if self.cookie_secure and key == decode_key(DEVELOPMENT_SECRET_KEY):
+                if self.session_cookie_secure and key == decode_key(DEVELOPMENT_SECRET_KEY):
                     problems.append(
                         f"{_env('secret_key')} is the development key from the repository; "
                         "create one with `openssl rand -base64 32`"
@@ -452,14 +457,14 @@ class Settings(BaseSettings):
                     f"{_env('push_vapid_private_key')}: not a VAPID private key (32 bytes, "
                     "base64url); create one with `lekto vapid-key`"
                 )
-        for prefix in ("llm", "embedding", "vlm"):
+        for prefix in ("llm", "embedding", "vision"):
             url, model = f"{prefix}_base_url", f"{prefix}_model"
             if (getattr(self, url) is None) != (getattr(self, model) is None):
                 problems.append(f"{_env(url)} and {_env(model)} must be set together")
-        if self.vlm_read != "request" and self.vlm_base_url is None:
+        if self.vision_read != "request" and self.vision_base_url is None:
             problems.append(
-                f"{_env('vlm_read')}={self.vlm_read} needs a vision language model "
-                f"({_env('vlm_base_url')} and {_env('vlm_model')})"
+                f"{_env('vision_read')}={self.vision_read} needs a vision language model "
+                f"({_env('vision_base_url')} and {_env('vision_model')})"
             )
         if (
             self.meilisearch_url is not None
@@ -471,10 +476,10 @@ class Settings(BaseSettings):
                 f"{_env('embedding_base_url')}: the search index is set up for vectors of that "
                 "length (`bge-m3`: 1024)"
             )
-        if self.contact_suggest_threshold > self.confidence_threshold:
+        if self.master_data_contact_suggest_threshold > self.master_data_contact_match_threshold:
             problems.append(
-                f"{_env('contact_suggest_threshold')} must not be above "
-                f"{_env('confidence_threshold')}"
+                f"{_env('master_data_contact_suggest_threshold')} must not be above "
+                f"{_env('master_data_contact_match_threshold')}"
             )
         if problems:
             # A ConfigurationError, not a ValueError: pydantic does not wrap it.
@@ -572,7 +577,7 @@ def _mask_userinfo(text: str) -> str:
 
 
 def _env(field_name: str) -> str:
-    """The variable of a setting: `llm_input_budget` is `LEKTO_LLM_INPUT_BUDGET`."""
+    """The variable of a setting: `llm_max_text` is `LEKTO_LLM_MAX_TEXT`."""
     return ENV_PREFIX + field_name.upper()
 
 
@@ -616,19 +621,66 @@ def find_unknown_variables(environ: Mapping[str, str] | None = None) -> list[str
 
 
 RENAMED: dict[str, str] = {
-    "LEKTO_STEP_MAX_ATTEMPTS": "LEKTO_NODE_MAX_ATTEMPTS",
-    "LEKTO_STEP_RETRY_DELAY": "LEKTO_NODE_RETRY_DELAY",
+    "LEKTO_STEP_MAX_ATTEMPTS": "LEKTO_PIPELINE_MAX_ATTEMPTS",
+    "LEKTO_STEP_RETRY_DELAY": "LEKTO_PIPELINE_RETRY_DELAY",
+    # One scheme for all names (`.knowledge/decisions/2026-12-07-config-file-and-names.md`).
+    "LEKTO_DB_SSLMODE": "LEKTO_DB_SSL_MODE",
+    "LEKTO_DB_SSLROOTCERT": "LEKTO_DB_SSL_ROOT_CERT",
+    "LEKTO_S3_ENDPOINT_URL": "LEKTO_STORAGE_S3_ENDPOINT_URL",
+    "LEKTO_S3_REGION": "LEKTO_STORAGE_S3_REGION",
+    "LEKTO_S3_BUCKET": "LEKTO_STORAGE_S3_BUCKET",
+    "LEKTO_S3_ACCESS_KEY_ID": "LEKTO_STORAGE_S3_ACCESS_KEY_ID",
+    "LEKTO_S3_SECRET_ACCESS_KEY": "LEKTO_STORAGE_S3_SECRET_ACCESS_KEY",
+    "LEKTO_S3_PATH_STYLE": "LEKTO_STORAGE_S3_PATH_STYLE",
+    "LEKTO_UPLOAD_MAX_SIZE": "LEKTO_API_MAX_UPLOAD_SIZE",
+    "LEKTO_REQUEST_MAX_SIZE": "LEKTO_API_MAX_REQUEST_SIZE",
+    "LEKTO_FORWARDED_ALLOW_IPS": "LEKTO_API_FORWARDED_ALLOW_IPS",
+    "LEKTO_MCP_TEXT_MAX": "LEKTO_API_MAX_TEXT",
+    "LEKTO_SHORTCUT_URL": "LEKTO_UI_SHORTCUT_URL",
+    "LEKTO_COOKIE_SECURE": "LEKTO_SESSION_COOKIE_SECURE",
+    "LEKTO_WEBHOOKS_PER_USER": "LEKTO_WEBHOOK_MAX_PER_USER",
+    "LEKTO_CHILD_MAX_MEMORY": "LEKTO_WORKER_MAX_CHILD_MEMORY",
+    "LEKTO_NODE_MAX_ATTEMPTS": "LEKTO_PIPELINE_MAX_ATTEMPTS",
+    "LEKTO_NODE_RETRY_DELAY": "LEKTO_PIPELINE_RETRY_DELAY",
+    "LEKTO_EVENTS_POLL_INTERVAL": "LEKTO_EVENT_POLL_INTERVAL",
+    "LEKTO_EVENTS_MAX_ATTEMPTS": "LEKTO_EVENT_MAX_ATTEMPTS",
+    "LEKTO_RETENTION": "LEKTO_CLEANUP_RETENTION",
+    "LEKTO_POOR_READING_THRESHOLD": "LEKTO_OCR_POOR_READING_THRESHOLD",
+    "LEKTO_SEPARATOR_CODES": "LEKTO_PDF_SEPARATOR_CODES",
+    "LEKTO_SEARCH_MEANING_MIN_SCORE": "LEKTO_SEARCH_MIN_MEANING_SCORE",
+    "LEKTO_LLM_INPUT_BUDGET": "LEKTO_LLM_MAX_TEXT",
+    "LEKTO_VLM_BASE_URL": "LEKTO_VISION_BASE_URL",
+    "LEKTO_VLM_MODEL": "LEKTO_VISION_MODEL",
+    "LEKTO_VLM_API_KEY": "LEKTO_VISION_API_KEY",
+    "LEKTO_VLM_TIMEOUT": "LEKTO_VISION_TIMEOUT",
+    "LEKTO_VLM_READ": "LEKTO_VISION_READ",
+    "LEKTO_CONFIDENCE_THRESHOLD": "LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD",
+    "LEKTO_CONTACT_SUGGEST_THRESHOLD": "LEKTO_MASTER_DATA_CONTACT_SUGGEST_THRESHOLD",
+    "LEKTO_CLASSIFIER": "LEKTO_CLASSIFIER_TYPE",
+    "LEKTO_CLASSIFIER_THRESHOLD_CONTACT": "LEKTO_CLASSIFIER_CONTACT_THRESHOLD",
+    "LEKTO_CLASSIFIER_THRESHOLD_TYPE": "LEKTO_CLASSIFIER_DOCUMENT_TYPE_THRESHOLD",
+    "LEKTO_CLASSIFIER_THRESHOLD_TOPIC": "LEKTO_CLASSIFIER_TOPIC_THRESHOLD",
+    "LEKTO_CLASSIFIER_THRESHOLD_SPACE": "LEKTO_CLASSIFIER_SPACE_THRESHOLD",
+    "LEKTO_CLASSIFIER_THRESHOLD_TAGS": "LEKTO_CLASSIFIER_TAG_THRESHOLD",
+    "LEKTO_NEIGHBOURS": "LEKTO_NEIGHBOURS_COUNT",
+    "LEKTO_LOGO_FETCH": "LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED",
+    "LEKTO_UPDATE_CHECK": "LEKTO_UPDATE_CHECK_ENABLED",
+    "LEKTO_RULES_PATTERN_TIMEOUT": "LEKTO_RULE_PATTERN_TIMEOUT",
+    "LEKTO_RULES_MAX_TEXT": "LEKTO_RULE_MAX_TEXT",
+    "LEKTO_RULES_APPLY_MAX_DOCUMENTS": "LEKTO_RULE_MAX_APPLY_DOCUMENTS",
+    "LEKTO_TEMPLATE_LOCALE": "LEKTO_LOCALE_CODE",
+    "LEKTO_DEFAULT_CURRENCY": "LEKTO_LOCALE_CURRENCY",
 }
 """Variables of earlier versions and their names now; setting an old one (or its `_FILE`
 variant) is an error."""
 
 SPLIT: dict[str, tuple[str, ...]] = {
     "LEKTO_CLASSIFIER_THRESHOLD": (
-        "LEKTO_CLASSIFIER_THRESHOLD_CONTACT",
-        "LEKTO_CLASSIFIER_THRESHOLD_TYPE",
-        "LEKTO_CLASSIFIER_THRESHOLD_TOPIC",
-        "LEKTO_CLASSIFIER_THRESHOLD_SPACE",
-        "LEKTO_CLASSIFIER_THRESHOLD_TAGS",
+        "LEKTO_CLASSIFIER_CONTACT_THRESHOLD",
+        "LEKTO_CLASSIFIER_DOCUMENT_TYPE_THRESHOLD",
+        "LEKTO_CLASSIFIER_TOPIC_THRESHOLD",
+        "LEKTO_CLASSIFIER_SPACE_THRESHOLD",
+        "LEKTO_CLASSIFIER_TAG_THRESHOLD",
     ),
 }
 """Variables of earlier versions that became several, one for each of what they set; setting

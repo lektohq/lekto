@@ -126,7 +126,7 @@
 		},
 		{
 			"label": "Lekto: Fetch logos",
-			"detail": "Queue fetching the logos of contacts without one from their websites (fetch-logos; needs LEKTO_LOGO_FETCH=true)",
+			"detail": "Queue fetching the logos of contacts without one from their websites (fetch-logos; needs LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED=true)",
 			"type": "shell",
 			"command": "cd backend && uv run lekto --env-file ../.devcontainer/dev.local.env fetch-logos",
 			"problemMatcher": []

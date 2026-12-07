@@ -62,7 +62,7 @@ def ocr() -> Interruptible:
         OcrmypdfEngine(
             languages=["deu", "eng"],
             timeout=timedelta(minutes=5),
-            vision_timeout=DEFAULT_SETTINGS.vlm_timeout,
+            vision_timeout=DEFAULT_SETTINGS.vision_timeout,
         )
     )
 
@@ -71,7 +71,7 @@ def ocr() -> Interruptible:
 async def system(
     stores: tuple[Database, ObjectStore], ocr: Interruptible
 ) -> AsyncIterator[ApiSystem]:
-    settings = TUNING.model_copy(update={"node_max_attempts": 1})  # a broken node fails at once
+    settings = TUNING.model_copy(update={"pipeline_max_attempts": 1})  # a broken node fails at once
     async with running_system(
         ApiSystem, stores, settings, ocr=ocr, parser=LayoutParser(), pages=PdfiumPageRenderer()
     ) as system:

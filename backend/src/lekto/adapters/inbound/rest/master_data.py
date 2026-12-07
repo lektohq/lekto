@@ -271,12 +271,12 @@ contacts = _simple(
     status_code=202,
     summary="Fetch the missing logos",
     description=(
-        ADMINS_ONLY + " Only with `LEKTO_LOGO_FETCH` (503 otherwise; `GET /pipeline` tells, "
-        "`logo_fetch`). The worker fetches the logo of every contact without one that has a "
-        "domain entered among its identifiers (a learned one only once taken over) whose fetch "
-        "has not failed (one that failed is tried "
-        "again at the contact, `POST /contacts/{id}/logo/fetch`). A contact queued already is "
-        "not queued twice."
+        ADMINS_ONLY
+        + " Only with `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED` (503 otherwise; `GET "
+        "/pipeline` tells, `logo_fetch`). The worker fetches the logo of every contact without "
+        "one that has a domain entered among its identifiers (a learned one only once taken over)"
+        " whose fetch has not failed (one that failed is tried again at the contact, `POST "
+        "/contacts/{id}/logo/fetch`). A contact queued already is not queued twice."
     ),
     response_model=QueuedOut,
     responses=problem_responses(401, 403, 503),
@@ -361,9 +361,10 @@ async def remove_logo(id: UUID, user: CurrentUser, context: Context) -> None:
     status_code=202,
     summary="Fetch a contact's logo from its website",
     description=(
-        ADMINS_ONLY + " Only with `LEKTO_LOGO_FETCH` (503 otherwise; `GET /pipeline` tells, "
-        "`logo_fetch`). The worker asks the website at each of the contact's entered domains "
-        "in turn (a learned one only once taken over) "
+        ADMINS_ONLY
+        + " Only with `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED` (503 otherwise; `GET "
+        "/pipeline` tells, `logo_fetch`). The worker asks the website at each of the contact's "
+        "entered domains in turn (a learned one only once taken over) "
         "for its icon (HTTPS to public addresses only), also one whose fetch failed before, "
         "and stores the first that fits in place of a fetched logo; `ContactOut.logo` or "
         "`logo_failure` tell the outcome. 409 while the contact has an uploaded logo (it is "

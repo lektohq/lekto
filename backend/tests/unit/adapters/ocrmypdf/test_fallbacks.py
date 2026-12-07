@@ -149,7 +149,7 @@ def engine(vision: VisionSettings | None = None) -> OcrmypdfEngine:
         languages=["deu"],
         timeout=timedelta(minutes=1),
         vision=vision,
-        vision_timeout=DEFAULT_SETTINGS.vlm_timeout,
+        vision_timeout=DEFAULT_SETTINGS.vision_timeout,
     )
 
 

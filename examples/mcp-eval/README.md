@@ -26,7 +26,7 @@ openssl rand -base64 32 > /tmp/lekto-eval-key
 docker run -d --name lekto-eval -p 127.0.0.1:8010:8000 \
   -e LEKTO_SECRET_KEY_FILE=/run/secrets/key -v /tmp/lekto-eval-key:/run/secrets/key:ro \
   -e LEKTO_ADMIN_USERNAME=admin -e LEKTO_ADMIN_PASSWORD=eval-only-password \
-  -e LEKTO_COOKIE_SECURE=false -e LEKTO_PUBLIC_URL=http://localhost:8010 \
+  -e LEKTO_SESSION_COOKIE_SECURE=false -e LEKTO_PUBLIC_URL=http://localhost:8010 \
   -v lekto-eval:/data lekto:local
 ```
 

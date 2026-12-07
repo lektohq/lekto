@@ -240,8 +240,8 @@ async def test_a_file_whose_pages_cannot_be_read_is_refused_saying_why(tmp_path:
 @pytest.mark.parametrize("route", ["versions", "edit/pages", "edit"])
 async def test_a_file_above_the_request_limit_is_no_upload_too_large(route: str) -> None:
     """A new version and a file added to an edit are uploads: their limit is
-    `LEKTO_UPLOAD_MAX_SIZE`, not the bound on request bodies (`LEKTO_REQUEST_MAX_SIZE`)."""
-    limit = int(builders.DEFAULT_SETTINGS.request_max_size)
+    `LEKTO_API_MAX_UPLOAD_SIZE`, not the bound on request bodies (`LEKTO_API_MAX_REQUEST_SIZE`)."""
+    limit = int(builders.DEFAULT_SETTINGS.api_max_request_size)
     async with api_with(max_upload=4 * limit) as api:
         client = api.client
         owner = await api.user()

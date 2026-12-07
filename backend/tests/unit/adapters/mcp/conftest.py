@@ -15,8 +15,8 @@ from tests.unit.adapters.rest.support import Api, Scene, api_with, indexed_scene
 @pytest.fixture
 async def api() -> AsyncIterator[Api]:
     """The API with the MCP endpoint, its lifespan running."""
-    # A piece of text holds 100 characters (`LEKTO_MCP_TEXT_MAX`).
-    settings = Settings.model_construct(mcp_text_max=100)
+    # A piece of text holds 100 characters (`LEKTO_API_MAX_TEXT`).
+    settings = Settings.model_construct(api_max_text=100)
     async with api_with(settings=settings, mcp=True) as made, running(made.app):
         yield made
 

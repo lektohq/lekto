@@ -22,7 +22,7 @@ class ClassesOut(BaseModel):
 
 class ThresholdsOut(BaseModel):
     """How sure a prediction must be to name its class, by field
-    (`LEKTO_CLASSIFIER_THRESHOLD_*`)."""
+    (`LEKTO_CLASSIFIER_*_THRESHOLD`)."""
 
     contact: float
     document_type: float

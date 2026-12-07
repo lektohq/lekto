@@ -154,7 +154,7 @@ class MailIntakeService:
         max_attachment: int,
     ) -> None:
         """`max_attachment`: the largest file taken from a mail, as an upload
-        (`LEKTO_UPLOAD_MAX_SIZE`)."""
+        (`LEKTO_API_MAX_UPLOAD_SIZE`)."""
         self._uow = uow
         self._clock = clock
         self._cipher = cipher

@@ -212,7 +212,7 @@ small objects; files of any size go through `upload`/`download`, which work on l
   object.
 - S3 (aioboto3): files above 8 MiB are transferred in parts. Checksums are only sent where S3
   requires them. Path-style addressing is the
-  default (`LEKTO_S3_PATH_STYLE`).
+  default (`LEKTO_STORAGE_S3_PATH_STYLE`).
 
 `Container.aclose()` closes the database engine and the S3 client.
 
@@ -265,7 +265,7 @@ the months begin in (`tz`); a report is kept for a minute per API process (`serv
 | Apply rules (`ApplyRulesNode`) | `content.txt` (only if a rule looks at the text), the rules | space, contact, type, title, tags, fields | uncertain on conflicts, refused actions and forced reviews; see Rules |
 | File (`FileNode`) | the space | - | - (rights hang on the space; filing always succeeds) |
 
-- A node that raises is retried (`LEKTO_NODE_MAX_ATTEMPTS`, delay `LEKTO_NODE_RETRY_DELAY`,
+- A node that raises is retried (`LEKTO_PIPELINE_MAX_ATTEMPTS`, delay `LEKTO_PIPELINE_RETRY_DELAY`,
   doubling); it waits meanwhile (`document.node_deferred`); after the last attempt the
   document goes red. A damaged or encrypted file
   (`UnprocessableDocumentError`) fails at once. The processing log records input, output,
@@ -275,16 +275,16 @@ the months begin in (`tz`); a report is kept for a minute per API process (`serv
   WeasyPrint (`adapters/outbound/weasyprint`), which sets a mail as a PDF
   (`LEKTO_MAIL_RENDER_TIMEOUT`). So does PDFium wherever it
   reads the pages of a PDF (`adapters/outbound/pdfium/child.py`, `LEKTO_PDF_TIMEOUT`); a PDF
-  that needs more memory (`LEKTO_CHILD_MAX_MEMORY`) or time
+  that needs more memory (`LEKTO_WORKER_MAX_CHILD_MEMORY`) or time
   fails its step at once (`pdf_too_complex`). The job
   lease is the longest limit of a node (OCR, the setting of a mail, or four times
   `LEKTO_LLM_TIMEOUT`, five with `LEKTO_LLM_PAGE_IMAGES`) and `LEKTO_PDF_TIMEOUT` plus two
   minutes; if a node overruns it (e.g. a slow S3 transfer), another worker takes
   the job over and the late result is discarded. The OCR of a document a person has read with
-  the vision model extends its claim to `LEKTO_VLM_TIMEOUT` plus two minutes when it starts
+  the vision model extends its claim to `LEKTO_VISION_TIMEOUT` plus two minutes when it starts
   (`JobQueue.extend`). A node interrupted by a stopping worker is
   released at once (`JobQueue.release`); that does not count against
-  `LEKTO_NODE_MAX_ATTEMPTS`.
+  `LEKTO_PIPELINE_MAX_ATTEMPTS`.
 - OCRmyPDF: `--skip-text` (pages with text are not recognised again), `--deskew`,
   `--rotate-pages`, `--output-type pdfa`, languages `LEKTO_OCR_LANGUAGES`. A PDF with invisible
   text (the layer of another OCR: a scanner's, an older archive's) gets `--redo-ocr` instead
@@ -295,9 +295,9 @@ the months begin in (`tz`); a report is kept for a minute per API process (`serv
   size (none, or 72 dpi from a phone) are scaled to the long edge of A4; transparency is put on
   white, CMYK is converted, all pages of a TIFF are kept. OCRmyPDF shares the CPU cores among
   `LEKTO_WORKER_CONCURRENCY` jobs.
-- A vision language model (`LEKTO_VLM_*`, off without) reads a document only when a person asks for
+- A vision language model (`LEKTO_VISION_*`, off without) reads a document only when a person asks for
   it (`POST /documents/{id}/vision`, editors and admins); nothing asks on its own. Without
-  `LEKTO_VLM_BASE_URL` and `LEKTO_VLM_MODEL` the request answers `409` ("no vision language model is
+  `LEKTO_VISION_BASE_URL` and `LEKTO_VISION_MODEL` the request answers `409` ("no vision language model is
   configured"), and a run that asked before the model was taken away fails at `ocr` ("a person asked
   for the vision language model, but none is configured"). The document is processed again from OCR,
   and OCRmyPDF runs with `--force-ocr --deskew` and the plugin `ocrmypdf/plugin.py` as OCR engine:
@@ -306,7 +306,7 @@ the months begin in (`tz`); a report is kept for a minute per API process (`serv
   `read-1`, JSON schema; once more after an answer that does not fit). The words of a line share its
   box by their length; OCRmyPDF writes the text layer from the lines. The archive holds the pages as
   images under the model's text, and that text counts as OCR: the checks are the usual ones, words
-  the model marks `[unreadable]` count as unsure (`LEKTO_POOR_READING_THRESHOLD`). The run keeps the
+  the model marks `[unreadable]` count as unsure (`LEKTO_OCR_POOR_READING_THRESHOLD`). The run keeps the
   request (`processing.vision`, revision 0021), so a retry asks the model again; reprocessing from
   `parse` and `reparse` keep the model's text, reprocessing from `ocr` reads with Tesseract (the web
   UI asks first whether the model shall read again, and then calls `POST /documents/{id}/vision`).
@@ -541,7 +541,7 @@ and the space, the fields node reads the fields of the decided type and the titl
   document in its markers, as the person's message, never in the system prompt; `messages[2]`
   the task (the lists, the fields and what each part of the answer is); after an answer that
   does not fit, the note what was wrong, last. Calls about one document begin alike (both
-  shorten the text to `LEKTO_LLM_INPUT_BUDGET` the same way). Lekto sets no cache marks; for
+  shorten the text to `LEKTO_LLM_MAX_TEXT` the same way). Lekto sets no cache marks; for
   Anthropic a LiteLLM proxy sets them (`cache_control_injection_points` with `index: 1`, the
   document, which also covers the system prompt before it).
   `LEKTO_LLM_RESPONSE_FORMAT=json_object` sends the schema as a message after the task
@@ -552,7 +552,7 @@ and the space, the fields node reads the fields of the decided type and the titl
   Two limits of the form, of no concern for Claude (through LiteLLM or not) and to keep in mind
   for a model served directly:
   - System prompt, document and task must fit the model's context together:
-    `LEKTO_LLM_INPUT_BUDGET` is the document's share in characters, and the task with its lists
+    `LEKTO_LLM_MAX_TEXT` is the document's share in characters, and the task with its lists
     comes on top. Give the model a context of at
     least about a third of the budget in tokens plus 4,000 for the task (Ollama:
     `OLLAMA_CONTEXT_LENGTH` or the model's `num_ctx`), or lower the budget.
@@ -573,13 +573,13 @@ and the space, the fields node reads the fields of the decided type and the titl
   size, not the image.
 - **`signal_classifier`**: TF-IDF of words and word pairs and a logistic regression per target
   (contact, topic, type, each automatic document tag, the space), trained on the confirmed
-  documents (`LEKTO_CLASSIFIER`, see Classifier). The space is learned from the documents whose
+  documents (`LEKTO_CLASSIFIER_TYPE`, see Classifier). The space is learned from the documents whose
   space a person decided (`space_confirmed_at`: confirmed in the inbox, moved or handed over,
   chosen on upload, taken over), also those whose metadata nobody confirmed (they teach only the
   space); every user's personal space is one class, the uploader's own. Its spaces are the
   uploader's candidates only; if those hold at least half of the probability, it is spread over
   them. It abstains without a trained model.
-- **`signal_neighbours`**: the `LEKTO_NEIGHBOURS` most similar confirmed documents the uploader
+- **`signal_neighbours`**: the `LEKTO_NEIGHBOURS_COUNT` most similar confirmed documents the uploader
   may read (it abstains when the uploader's account is gone or deactivated), by the vector of
   the start of the text against the search index; their contact, topic, type and automatic
   document tags come from the database, and their space if a person decided it and the
@@ -740,7 +740,7 @@ and the space, the fields node reads the fields of the decided type and the titl
   or overlaps it is none. A person's own numbers, a user's IBAN among them, are no unknown
   identifiers. The judge weighs the persons for the space (below), and adds the model's recipient:
   every user whose display name or alias stands whole in it, else one whose name matches it from
-  `LEKTO_CONFIDENCE_THRESHOLD` on, unless another user's name matches it nearly as well (within
+  `LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD` on, unless another user's name matches it nearly as well (within
   0.05, as for contacts), is `medium` (never their username; nothing of a profile goes to the
   model). The judge's entry keeps the persons it weighed (`persons`: user id, strength, and
   `public`: the strength of what anyone may know, their display name in the text or as the
@@ -750,9 +750,9 @@ and the space, the fields node reads the fields of the decided type and the titl
   `medium`; their numbers then show as unknown identifiers.
 
 A signal *names* a value it is sure of: the model, a contact whose name or alias its sender
-matches at least `LEKTO_CONFIDENCE_THRESHOLD` (legal forms and punctuation aside) with no other
+matches at least `LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD` (legal forms and punctuation aside) with no other
 close, or a type or tag of the lists; the classifier, its best class from the field's
-threshold on (`LEKTO_CLASSIFIER_THRESHOLD_CONTACT`, `_TYPE`, `_TOPIC`, `_SPACE`; a tag by its own
+threshold on (`LEKTO_CLASSIFIER_CONTACT_THRESHOLD`, `_TYPE`, `_TOPIC`, `_SPACE`; a tag by its own
 probability from `_TAGS` on); the neighbours at least `LEKTO_NEIGHBOURS_MIN_SIMILARITY` similar, a
 value at least two and more than half of them carry, a contact only if no other contact is
 carried by two of them as well. The neighbours name no type; they still cover the types confirmed
@@ -768,7 +768,7 @@ The judge's rule:
 
 | Field | Green (no contradiction) | Otherwise |
 | --- | --- | --- |
-| Contact | hard evidence (its identifier, or its name or alias in the text) and a signal names it; or the model's sender matches it from `LEKTO_CONTACT_SUGGEST_THRESHOLD` on and the classifier or the neighbours name it. Never the model's recipient | yellow with ranked candidates; an identifier alone is a suggestion; an unknown sender a new contact (an admin creates it) |
+| Contact | hard evidence (its identifier, or its name or alias in the text) and a signal names it; or the model's sender matches it from `LEKTO_MASTER_DATA_CONTACT_SUGGEST_THRESHOLD` on and the classifier or the neighbours name it. Never the model's recipient | yellow with ranked candidates; an identifier alone is a suggestion; an unknown sender a new contact (an admin creates it) |
 | Topic (an automatic one the decided contact enables) | the contact is green, no signal or identifier names another topic, and an identifier of the pair stands in the text and a signal names it, or two signals name it | a suggestion, always under a contact that is only suggested; signals or identifiers naming different topics leave it empty with all candidates; a topic never makes a document yellow, and another contact clears one it does not enable |
 | Document type | two signals name it (the model and the classifier: the neighbours name no type), or only the model and no other signal covers it (the classifier was not trained on it, no confirmed document carries it) | yellow; a type outside the list is proposed as new |
 | Tags (automatic document tags; one set by hand is never proposed) | set as a type is green, without the parent of a tag set | a suggestion (ids); tags never make a document yellow |
@@ -789,7 +789,7 @@ by its own switch:
 | Required field | its value is found and passes | yellow |
 | Optional field | no value is fine (left empty); a value given must pass | yellow |
 | Set by hand (`assignment: manual`) | never asked of the model; its value stays as the document has it; required, it needs a value a person or a rule set (checked by `apply_rules`, after the rules; confirming without a value is no decision) | yellow until a person enters it |
-| Amounts, numbers | read as written (`2.111,68 €`, `1,234.56`, `-12,50`; an ambiguous one as the text shows it, else in the document's language) and found in the text; the currency shown as code, sign or word, or, where the text shows none at all (a pay slip's bare numbers), `LEKTO_DEFAULT_CURRENCY` | |
+| Amounts, numbers | read as written (`2.111,68 €`, `1,234.56`, `-12,50`; an ambiguous one as the text shows it, else in the document's language) and found in the text; the currency shown as code, sign or word, or, where the text shows none at all (a pay slip's bare numbers), `LEKTO_LOCALE_CURRENCY` | |
 | Dates | as the document date; a date field must differ from the document date | the date is suggested |
 | Periods | read as written (`September 2026`, `09/2026`, `KW 38/2026`, `Q3 2026`, `2025`, `01.09.–30.09.2026`, `1. bis 30. September 2026`, a date as that day) or as `{start, end}`; plausible as a date; the quoted passage shows it as written or by its first and last day; of a value, the reading no other one holds counts (two are none) | without a year (it takes the document date's), or a single day equal to the document date: suggested |
 | Text, link, choice, yes/no | the value, or the quoted passage, appears in the text (`ja`/`nein` read as yes or no) | |
@@ -803,7 +803,7 @@ which takes two conditions; the document date follows the same rules:
 - **The value's place is not poorly read, counting content only.** Where the value's words
   are found on the page (see the next condition), its place is the 20 content words nearest to
   them, its own words not counted; it counts as poorly read from three of them unsure (15 %;
-  the page keeps `LEKTO_POOR_READING_THRESHOLD`)
+  the page keeps `LEKTO_OCR_POOR_READING_THRESHOLD`)
   (`'Betrag': the text around the value was poorly read (3 of 20 content words unsure)`). No layout
   is assumed, neither blocks nor tables: nearness is the gap between the words' boxes, Euclidean
   between their nearest edges, the vertical gap in line heights (the content's median hOCR
@@ -889,7 +889,7 @@ with `core.services.inbox.field_checks`.
 The document text is sent between markers derived from its hash, and the model is told to treat
 it as data. It can only answer with the fixed schema: there is no field for spaces, users,
 members or actions, and additional fields make the answer unfit. Long documents are shortened to
-`LEKTO_LLM_INPUT_BUDGET` characters, a run of spaces counted once (beginning and end kept, the
+`LEKTO_LLM_MAX_TEXT` characters, a run of spaces counted once (beginning and end kept, the
 middle left out); with many
 tags, at most `LEKTO_LLM_MAX_TAGS` are listed, those named in the text first; of the contacts,
 the 20 the text names most (with their aliases).
@@ -1040,12 +1040,12 @@ where it is and edits where it goes (global: admins); every version names its sp
   | `mail_mailbox`, `mail_sender`, `mail_recipient` (To or Cc), `mail_to`, `mail_cc`, `mail_subject`, `mail_importance`, `mail_keyword`, `mail_flag` (see Mail) | the mail a document came with; for a document no mail brought every one fails (but `mail_mailbox` `missing`): the mailbox `is`, `in`, `present`, `missing`; the texts `contains`, `is`, `starts_with`, `ends_with` (an address or a name, regardless of case); the importance `is` (`high`, `normal`, `low`); a keyword `contains`, `present`, `missing`; the flag `present`, `missing`, `is` (a colour as Apple Mail shows it) |
 
   `matches` takes `case_sensitive` (default false). Patterns run with the `regex` package
-  (`adapters/outbound/regex`) in a thread with a time limit (`LEKTO_RULES_PATTERN_TIMEOUT`); a
+  (`adapters/outbound/regex`) in a thread with a time limit (`LEKTO_RULE_PATTERN_TIMEOUT`); a
   pattern that times out does not match and is logged. A pattern whose counted repetitions add
   up to more than 10 000 characters (`((a{200}){200}){200}`: eight million) is refused with
   `pattern_too_large`, a stored one does not match. All patterns of one run on one
   document get two seconds together, a preview page twenty; the patterns left do not match. The text is the parsed text without
-  markup, at most `LEKTO_RULES_MAX_TEXT` characters; it is loaded only if a rule looks at it.
+  markup, at most `LEKTO_RULE_MAX_TEXT` characters; it is loaded only if a rule looks at it.
 - **Actions.** `set_space`, `set_contact`, `set_topic`, `set_document_type`, `set_title`,
   `add_tags`, `remove_tags`, `set_field`, `force_review` (with a reason), `send_webhook` (see
   below). `set_topic` is for
@@ -1092,7 +1092,7 @@ where it is and edits where it goes (global: admins); every version names its sp
   `2026-Q3` (ISO has no short form for a quarter), `2026`, a day as `2026-09-15`, else its
   ends, `2026-09-01/2026-09-14`; `{{ field.x.start | datetime: format: 'MMMM yyyy' }}` writes
   it in words. `datetime`, `currency` and
-  `decimal` format in `LEKTO_TEMPLATE_LOCALE`, an amount writes itself as `3.650,00 EUR`. A
+  `decimal` format in `LEKTO_LOCALE_CODE`, an amount writes itself as `3.650,00 EUR`. A
   template sees nothing but these values (no attributes of objects, no `include`), loops stop
   after 1,000 turns and output after 10,000 characters. Writing a missing value sets nothing
   (note `skipped`); `| default` and `{% if %}` make a part optional; a forced review holds with
@@ -1107,8 +1107,8 @@ where it is and edits where it goes (global: admins); every version names its sp
   it renders is read as the type has it (`fields.read_written`): first the forms templates write
   (`1234.5`, `2026-03-14`, `2026-Q3`, `true`, an amount with or without a currency code), else
   as a person writes it (`2.111,68 €`, `14. März 2026`, `KW 38/2026`, `ja`), an ambiguous
-  number as `LEKTO_TEMPLATE_LOCALE`'s language means it, an amount without currency in
-  `LEKTO_DEFAULT_CURRENCY`, a two-digit year nearest to the day the document came in; a number
+  number as `LEKTO_LOCALE_CODE`'s language means it, an amount without currency in
+  `LEKTO_LOCALE_CURRENCY`, a two-digit year nearest to the day the document came in; a number
   or an amount has no words but a currency's, a currency code is an ISO 4217 one, a period
   without a year is not read, nor one in ISO form that names none (`2026-Q5`). What cannot be read sets nothing (note `skipped`,
   `template_unreadable`, no yellow). An amount, a period or yes/no as JSON is a fixed value;
@@ -1153,7 +1153,7 @@ where it is and edits where it goes (global: admins); every version names its sp
   the chain (the rules of each space the rule files the document into, and of the spaces those
   file it into, each at most once: what they do, `moved_to`, `looped_to` where the chain stops)
   and the space it ends up in; `accepted` the same with the conflicts accepted. `POST /rules/{id}/apply` pins a version and applies it to the selected documents (at
-  most `LEKTO_RULES_APPLY_MAX_DOCUMENTS`) in the background, job `rules.apply`, 25 documents per
+  most `LEKTO_RULE_MAX_APPLY_DOCUMENTS`) in the background, job `rules.apply`, 25 documents per
   job; conflicts only where accepted (`accept_conflicts`), forced reviews do not act. A space
   rule is applied by the editors of its space to the documents in it, a global rule by anyone to
   the documents they may edit; rights are checked again per document. Progress: `GET /rule-applications/{id}`.
@@ -1186,7 +1186,7 @@ flag), and why by words alone where the meaning was to take part (`reason` with 
 `search_embed_dimensions`; none for `semantic_ratio=0`). With the meaning, `word_total` counts
 what the words find. A query of a single word (stop words aside) shows the documents that hold
 it first. A document found by the meaning alone is left out below
-`LEKTO_SEARCH_MEANING_MIN_SCORE`; the floor depends on the model, and `lekto evaluate-search`
+`LEKTO_SEARCH_MIN_MEANING_SCORE`; the floor depends on the model, and `lekto evaluate-search`
 measures it ("The floor of the meaning"). An unreachable index is `503` with
 `search_index_unavailable` (the list without words works on), a missing one
 `search_not_configured`; what went wrong stays in the log.
@@ -1229,7 +1229,7 @@ measures it ("The floor of the meaning"). An unreachable index is `503` with
   database and of the index, those with vectors and the vectors (`SearchIndex.stats`, from
   Meilisearch's index stats), the index jobs running and waiting with an estimate of when they
   are through (from the index jobs done in the last ten minutes), and how long index jobs ran
-  with and without embedding (from the latest 2000 done within `LEKTO_RETENTION`, counted at
+  with and without embedding (from the latest 2000 done within `LEKTO_CLEANUP_RETENTION`, counted at
   most once a minute per API process): an index job reports the sections it embedded
   (`{"sections": n}` in its result) and whether it wrote without vectors because the embedding
   failed (`"embedding_failed": true`; such a job measures neither kind). `POST /search/check`
@@ -1273,7 +1273,7 @@ measures it ("The floor of the meaning"). An unreachable index is `503` with
   Changing the model means a rebuild. Some models want a prefix for queries
   and documents (`LEKTO_EMBEDDING_QUERY_PREFIX`, `LEKTO_EMBEDDING_DOCUMENT_PREFIX`).
 - **Limits.** Meilisearch ranks the documents nearest in meaning even if no word matches, so
-  a hybrid search always returns hits unless the floor `LEKTO_SEARCH_MEANING_MIN_SCORE` is set
+  a hybrid search always returns hits unless the floor `LEKTO_SEARCH_MIN_MEANING_SCORE` is set
   (above). A rebuild occupies one worker loop for its time. On a CPU the embedding of the
   sections dominates the indexing cost; `evaluate-search` measures it for a model.
 - **Health.** `GET /health` includes `search` when it is configured. If only the search is
@@ -1307,7 +1307,7 @@ What users see of it: [docs/use/master-data.md](../docs/use/master-data.md#logos
     `adapters/outbound/pillow`) reads PNG, JPEG, WebP and ICO only, checks the size before it
     decodes (at most 4096 × 4096 pixels; of an ICO every picture by its own header) and writes
     a WebP keeping transparency. An uploaded logo is never replaced by a fetched one.
-  - *Fetch* (`LEKTO_LOGO_FETCH=true`; off by default, Lekto then never asks the web on its own):
+  - *Fetch* (`LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED=true`; off by default, Lekto then never asks the web on its own):
     the worker's job `contacts.logo` asks the contact's own website for its icon, the port
     `LogoFetcher` (`adapters/outbound/logos`, httpx2). It is queued when a contact without a
     logo, or with a fetched one, gets a domain entered among its identifiers (by hand, attached
@@ -1315,7 +1315,7 @@ What users see of it: [docs/use/master-data.md](../docs/use/master-data.md#logos
     someone confirms it; a logo found there replaces the fetched one, none found leaves it), by
     an admin (`POST /contacts/{id}/logo/fetch`; all its entered domains in turn,
     also one that failed; may replace a fetched logo) and for the contacts without a logo with
-    `lekto fetch-logos`. A job that runs while `LEKTO_LOGO_FETCH` is off
+    `lekto fetch-logos`. A job that runs while `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED` is off
     (switched off after it was queued) ends at once with the note "not fetched: fetching logos
     is off", without waiting or retries; the button answers `503` ("Lekto does not fetch
     logos") then. It reads the page of the domain (or of `www.`),
@@ -1350,12 +1350,12 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
   the same. Changing sign-in data needs a session (`x-right: session`). Event streams check every
   30 seconds that their session or token still holds and end otherwise.
 - The session cookie is `__Host-lekto_session`: HTTP-only, `Secure`, `SameSite=Lax`, `Path=/`,
-  for `LEKTO_SESSION_MAX_AGE`; with `LEKTO_COOKIE_SECURE=false` it is `lekto_session` without
+  for `LEKTO_SESSION_MAX_AGE`; with `LEKTO_SESSION_COOKIE_SECURE=false` it is `lekto_session` without
   `Secure`. The known device's cookie is `__Secure-lekto_device` (`lekto_device`): the tokens of
   the browser's known devices joined by dots, HTTP-only, `SameSite=Strict`, sent only to
   `/api/v1/auth/login`, for a year; signing out leaves it. Sign-in accepts JSON only.
 - Uploads are streamed into a temporary file and hashed on the way; the limit
-  `LEKTO_UPLOAD_MAX_SIZE` applies while receiving (`413`), and the type is recognised from the
+  `LEKTO_API_MAX_UPLOAD_SIZE` applies while receiving (`413`), and the type is recognised from the
   content. Since every file exists once per installation, moving, confirming and rules never
   meet a duplicate.
 - Reasons come with codes (`core/domain/reasons.py`): beside the English text
@@ -1399,7 +1399,7 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
   `/health` stay public. Every other answer of the API is `no-store` too, but for a contact's
   logo (`GET /contacts/{id}/logo`, successful answers only), which keeps its own
   `private, max-age=86400`; its URL changes with the logo.
-- Request bodies other than uploads (documents, logos) are bounded by `LEKTO_REQUEST_MAX_SIZE`, by
+- Request bodies other than uploads (documents, logos) are bounded by `LEKTO_API_MAX_REQUEST_SIZE`, by
   `Content-Length` before anything is read and by the bytes received otherwise (`413`).
 - Downloads go through a temporary file and carry `Content-Security-Policy: sandbox`, besides
   the `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` of every answer.
@@ -1407,7 +1407,7 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
   provider) are problems like all errors. The access log shows the OIDC callback without its
   query (code and state).
 - Event streams: the API subscribes to the event bus as `api.sse` and polls the outbox every
-  `LEKTO_EVENTS_POLL_INTERVAL`. Each event goes to the streams of the users who may read the
+  `LEKTO_EVENT_POLL_INTERVAL`. Each event goes to the streams of the users who may read the
   document at that moment (other users once it is green). No replay: after reconnecting,
   clients fetch the state. `document.deleted` goes to the streams of the users who could read the
   document when it was deleted (the event carries their ids; the stream message does not).
@@ -1425,7 +1425,7 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
 
 - `LEKTO_WORKER_CONCURRENCY` loops claim and run due jobs; each waits
   `LEKTO_WORKER_POLL_INTERVAL` when nothing is due. One loop delivers outbox events
-  (`EventBus.dispatch`) every `LEKTO_EVENTS_POLL_INTERVAL`. Postgres `LISTEN/NOTIFY` is not
+  (`EventBus.dispatch`) every `LEKTO_EVENT_POLL_INTERVAL`. Postgres `LISTEN/NOTIFY` is not
   used.
 - Memory: OCRmyPDF takes about 150 MB per job, the worker itself about 0.5 GB; reading the
   text needs little. The OCR is bound by the CPU: OCRmyPDF shares the cores among
@@ -1433,7 +1433,7 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
 - The cleanup (`maintenance.cleanup`, one job with a fixed dedup key; it goes before pipeline
   steps when due) runs every
   `LEKTO_CLEANUP_INTERVAL` and removes finished jobs and delivered events older than
-  `LEKTO_RETENTION`, webhook delivery log rows of that age, ended sessions, stale counts of
+  `LEKTO_CLEANUP_RETENTION`, webhook delivery log rows of that age, ended sessions, stale counts of
   failed sign-ins, the previous secrets of webhooks whose grace period
   (`LEKTO_WEBHOOK_SECRET_GRACE`) is over, what only the inbox's done needs after 14 days
   (see Inbox), and what a mailbox's fetched mails beyond its latest 500 keep of the mail
@@ -1446,7 +1446,7 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
 - After a tag moved, `tags.normalise` leaves what carries it and a tag now above it the one
   below (after rule applications; see Tags); a row changed meanwhile fails the version check,
   and the job runs again (five tries, waiting from a minute, doubling).
-- With `LEKTO_LOGO_FETCH`, the job `contacts.logo` fetches the logo of a contact (after rule
+- With `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED`, the job `contacts.logo` fetches the logo of a contact (after rule
   applications, before training; see Icons, colours and logos). It asks the network outside
   any transaction and is repeated only for other errors than the website's (three tries).
   Without it, a job queued before ends at once (failed, with the note that fetching is off).
@@ -1456,14 +1456,14 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
   `LEKTO_WORKER_SHUTDOWN_TIMEOUT`, then they are cancelled and their jobs released to run again
   at once. Finally the database engine and the S3 client are closed.
 - Failed event deliveries are repeated with doubling delay from one second up to an hour, at
-  most `LEKTO_EVENTS_MAX_ATTEMPTS` times. Several dispatchers under the same subscriber name
+  most `LEKTO_EVENT_MAX_ATTEMPTS` times. Several dispatchers under the same subscriber name
   may deliver an event twice (at least once is allowed).
 - Every loop runs its units of work one after another, never nested.
 - A job keeps when its latest claim took it, when it was done or given up, and what a done job
   reports (`jobs.started_at`, `finished_at`, `result`; revision 0041). `/jobs` shows them on the
   page "System" to every user (`JobsService`): counts by kind and state (`GET /jobs/summary`,
   one `GROUP BY`), the jobs (`GET /jobs`; a document named only to those who may read it, the
-  last error only to admins), how long the done ones waited and ran within `LEKTO_RETENTION`
+  last error only to admins), how long the done ones waited and ran within `LEKTO_CLEANUP_RETENTION`
   (`GET /jobs/durations`: median and 90th percentile by nearest rank, from the latest 2000 done
   jobs of each kind, counted at most once a minute per API process), and an admin queues a
   failed one again (`POST /jobs/{id}/retry`; a failed processing step goes through
@@ -1479,7 +1479,7 @@ document under `webhooks` (`adapters/inbound/rest/outgoing.py`, `schemas/outgoin
 - `core/domain/webhooks.py`: a webhook, its events, its body (`thin`, `full`, `template`), the
   signature (Standard Webhooks) and the checks of its headers. Secrets and header values are kept
   encrypted with `LEKTO_SECRET_KEY`; the worker needs the key too, to sign.
-- `core/services/webhooks/`: `management` (owners and admins, at most `LEKTO_WEBHOOKS_PER_USER`,
+- `core/services/webhooks/`: `management` (owners and admins, at most `LEKTO_WEBHOOK_MAX_PER_USER`,
   the test request, limited to ten a minute per user and API process), `policy` (which targets an
   owner may reach, `LEKTO_WEBHOOK_PRIVATE_TARGETS`) and `delivery` (fan-out from the event bus
   to one job per webhook and event, the rights checked again before every attempt; its
@@ -1512,7 +1512,7 @@ decide what a mail brings in and for whom. What users see and set:
   start allows (since setup, from a day, unread) that were not fetched before (per folder by
   UIDVALIDITY and UID, across folders and mailboxes by Message-ID: `mail_records`), reads at most
   50 of them with `BODY.PEEK` (nothing marked) and plans the next run at once while more wait.
-  A mail larger than an upload with its Base64 (`LEKTO_UPLOAD_MAX_SIZE`) is left out with its
+  A mail larger than an upload with its Base64 (`LEKTO_API_MAX_UPLOAD_SIZE`) is left out with its
   head recorded, and the mailbox says so. The first active rule that matches decides (priority,
   then name), else the mailbox's fallback. Of each letter of a mail (a forward is unwrapped to
   the innermost, at most five levels; several attached mails are several letters) the readable

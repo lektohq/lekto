@@ -38,7 +38,7 @@ for images in 0 2; do
     --env-file /tmp/lekto-images-llm.env -e LEKTO_LLM_PAGE_IMAGES=$images \
     -e LEKTO_SECRET_KEY_FILE=/run/secrets/key -v /tmp/lekto-images-key:/run/secrets/key:ro \
     -e LEKTO_ADMIN_USERNAME=admin -e LEKTO_ADMIN_PASSWORD=eval-only-password \
-    -e LEKTO_COOKIE_SECURE=false -e LEKTO_PUBLIC_URL=http://localhost:802$images \
+    -e LEKTO_SESSION_COOKIE_SECURE=false -e LEKTO_PUBLIC_URL=http://localhost:802$images \
     -v lekto-images-$images:/data lekto:local
 done
 ```

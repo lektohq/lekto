@@ -155,9 +155,9 @@ def test_reindex_needs_a_search_index(capsys: pytest.CaptureFixture[str]) -> Non
 def test_train_needs_a_classifier(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv("LEKTO_CLASSIFIER", "none")
+    monkeypatch.setenv("LEKTO_CLASSIFIER_TYPE", "none")
     assert main(["train"]) == 1
-    assert "LEKTO_CLASSIFIER is none" in capsys.readouterr().err
+    assert "LEKTO_CLASSIFIER_TYPE is none" in capsys.readouterr().err
 
 
 @pytest.mark.usefixtures("sqlite_instance")
@@ -170,9 +170,9 @@ def test_train_without_confirmed_documents_fails(capsys: pytest.CaptureFixture[s
 def test_calibrate_needs_a_classifier(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    monkeypatch.setenv("LEKTO_CLASSIFIER", "none")
+    monkeypatch.setenv("LEKTO_CLASSIFIER_TYPE", "none")
     assert main(["calibrate"]) == 1
-    assert "LEKTO_CLASSIFIER is none" in capsys.readouterr().err
+    assert "LEKTO_CLASSIFIER_TYPE is none" in capsys.readouterr().err
 
 
 @pytest.mark.usefixtures("sqlite_instance")
@@ -278,9 +278,9 @@ def test_fetch_logos_queues_the_contacts_without_a_logo(
 
     # Off by default: Lekto asks no website.
     assert main(["fetch-logos"]) == 1
-    assert "set LEKTO_LOGO_FETCH=true" in capsys.readouterr().err
+    assert "set LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED=true" in capsys.readouterr().err
 
-    monkeypatch.setenv("LEKTO_LOGO_FETCH", "true")
+    monkeypatch.setenv("LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED", "true")
     assert main(["fetch-logos"]) == 0
     events = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
     assert [e["contacts"] for e in events if e["event"] == "fetch-logos queued"] == [0]
@@ -354,7 +354,7 @@ def test_the_worker_stops_cleanly_on_sigterm(tmp_path: Path) -> None:
         "LEKTO_STORAGE_PATH": str(tmp_path / "objects"),
         "LEKTO_LOG_LEVEL": "INFO",
         "LEKTO_SECRET_KEY": SECRET_KEY,
-        "LEKTO_FORWARDED_ALLOW_IPS": TRUSTED_PROXY,
+        "LEKTO_API_FORWARDED_ALLOW_IPS": TRUSTED_PROXY,
         **AS_ROOT,
     }
     command = [sys.executable, "-m", "lekto.composition"]
@@ -389,7 +389,7 @@ def test_the_api_serves_health_and_stops_on_sigterm(tmp_path: Path) -> None:
         "LEKTO_API_HOST": "127.0.0.1",
         "LEKTO_API_PORT": "0",
         "LEKTO_SECRET_KEY": SECRET_KEY,
-        "LEKTO_FORWARDED_ALLOW_IPS": TRUSTED_PROXY,
+        "LEKTO_API_FORWARDED_ALLOW_IPS": TRUSTED_PROXY,
         "LEKTO_ADMIN_USERNAME": "admin",
         "LEKTO_ADMIN_PASSWORD_FILE": str(password_file),
         **AS_ROOT,
@@ -547,7 +547,7 @@ def test_the_settings_can_come_from_a_file(
     path = tmp_path / "dev.env"
     path.write_text(
         f"LEKTO_SECRET_KEY={SECRET_KEY}\nLEKTO_DB_SQLITE_PATH={tmp_path / 'dev.db'}\n"
-        "LEKTO_FORWARDED_ALLOW_IPS=127.0.0.1\n"
+        "LEKTO_API_FORWARDED_ALLOW_IPS=127.0.0.1\n"
     )
     os.environ["LEKTO_DB_TYPO"] = "from the environment, not the file"
 

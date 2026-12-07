@@ -10,7 +10,7 @@ tab **Processing** what each step did; the details are for the editors of its sp
 | Step | | What it does |
 | --- | --- | --- |
 | **Receive** | `receive` | takes the file in |
-| **Separation** | `separate` | splits a scanned stack at its separator sheets, pages with a code of `LEKTO_SEPARATOR_CODES`: the first part stays the document, each further one becomes a new document |
+| **Separation** | `separate` | splits a scanned stack at its separator sheets, pages with a code of `LEKTO_PDF_SEPARATOR_CODES`: the first part stays the document, each further one becomes a new document |
 | **Text recognition** | `ocr` | makes the archive, a PDF/A with a text layer to search and copy from |
 | **Pages** | `pages` | renders the images of the pages and the preview |
 | **Reading** | `parse` | reads the text as it is set on the pages: every line as printed, columns kept, so a label keeps its amount |
@@ -52,7 +52,7 @@ and makes the archive from it; the original never changes.
 (editors and admins, with a model set up: [Language model](../start/language-model.md)). Its text
 replaces the text recognition in the archive, and classification, fields and rules run again.
 Lekto marks it **recommended** when text recognition found no text, when Lekto recognised nothing
-in the text, or when a page was read poorly. With `LEKTO_VLM_READ`, the model also reads scans
+in the text, or when a page was read poorly. With `LEKTO_VISION_READ`, the model also reads scans
 without being asked.
 
 ## Codes
@@ -63,7 +63,7 @@ purpose. Codes are read on the server; nothing is sent out.
 
 ## When a step fails
 
-A step that fails is tried again, up to `LEKTO_NODE_MAX_ATTEMPTS` times; after the last attempt
+A step that fails is tried again, up to `LEKTO_PIPELINE_MAX_ATTEMPTS` times; after the last attempt
 the document turns red. A damaged or encrypted file, or a PDF too complex to render within
 `LEKTO_PDF_TIMEOUT`, turns it red at once.
 

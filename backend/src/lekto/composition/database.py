@@ -31,13 +31,13 @@ def open_database(
         name=settings.db_name,
         user=settings.db_user,
         password=settings.db_password.get_secret_value(),
-        tls=tls_of(settings.db_sslmode, settings.db_sslrootcert),
+        tls=tls_of(settings.db_ssl_mode, settings.db_ssl_root_cert),
         command_timeout=command_timeout,
     )
 
 
 def tls_of(mode: str | None, root_certificate: Path | None) -> Tls:
-    """How Postgres connections use TLS, by `LEKTO_DB_SSLMODE` (libpq's modes). Unset leaves
+    """How Postgres connections use TLS, by `LEKTO_DB_SSL_MODE` (libpq's modes). Unset leaves
     asyncpg's default, which honours `PGSSLMODE`. The checking modes trust the root certificate
     given, else the system's."""
     match mode:

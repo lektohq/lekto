@@ -1068,7 +1068,7 @@ async def test_a_contact_changes_only_as_read_when_its_version_is_given(api: Api
 
 
 async def test_json_bodies_are_bounded(api: Api) -> None:
-    """A JSON body has a size limit too, not only a multipart upload (`LEKTO_UPLOAD_MAX_SIZE`),
+    """A JSON body has a size limit too, not only a multipart upload (`LEKTO_API_MAX_UPLOAD_SIZE`),
     also at the public sign-in."""
     huge = '{"username": "' + "a" * (16 * 1024 * 1024) + '", "password": "x"}'
     response = await api.client.post(

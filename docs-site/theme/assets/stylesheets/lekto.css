@@ -175,7 +175,7 @@
 
 /* ── Text: lekto.dev's headings. ── */
 .md-typeset h1, .md-typeset h2, .md-typeset h3 { font-weight: 650; letter-spacing: -.025em; text-wrap: balance; }
-/* A name in a table breaks where it has room to, not inside a word (LEKTO_WEBHOOKS_PER_USER);
+/* A name in a table breaks where it has room to, not inside a word (LEKTO_WEBHOOK_MAX_PER_USER);
    a table too wide for the column scrolls. */
 .md-typeset table:not([class]) code { word-break: normal; overflow-wrap: normal; }
 

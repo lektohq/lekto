@@ -53,7 +53,7 @@ DEFAULT_SETTINGS = Settings.model_construct()
 limits from here, so the one source of a default is `composition/settings.py`."""
 # Templates of rules and title patterns, as the memory container renders them.
 TEMPLATES = LiquidTemplateRenderer(
-    locale=DEFAULT_SETTINGS.template_locale, currency=DEFAULT_SETTINGS.default_currency
+    locale=DEFAULT_SETTINGS.locale_code, currency=DEFAULT_SETTINGS.locale_currency
 )
 THRESHOLDS = thresholds_of(DEFAULT_SETTINGS)
 PUBLIC_URL = "https://lekto.example.org"
@@ -68,7 +68,7 @@ CLASSIFIER = classifier_policy_of(DEFAULT_SETTINGS)
 INDEXING = indexing_policy_of(DEFAULT_SETTINGS)
 NEIGHBOURS = neighbours_policy_of(DEFAULT_SETTINGS)
 SEARCH = search_policy_of(DEFAULT_SETTINGS)
-RETENTION = DEFAULT_SETTINGS.retention
+RETENTION = DEFAULT_SETTINGS.cleanup_retention
 """How long logs and done jobs are kept, as configured by default."""
 
 WEBHOOKS = webhook_policy_of(DEFAULT_SETTINGS)
@@ -95,9 +95,9 @@ def pipeline_service(
         store,
         executors,
         pipeline_version="test",
-        suggest_contact=DEFAULT_SETTINGS.contact_suggest_threshold,
+        suggest_contact=DEFAULT_SETTINGS.master_data_contact_suggest_threshold,
         retry=RETRY,
-        poor_reading=DEFAULT_SETTINGS.poor_reading_threshold,
+        poor_reading=DEFAULT_SETTINGS.ocr_poor_reading_threshold,
         vision=vision,
         vision_read=vision_read,
         vision_lease=vision_lease,
@@ -116,7 +116,7 @@ SAMPLES = Path(__file__).parent / "samples"
 # LEKTO_SECRET_KEY for tests (32 bytes, base64); never use it elsewhere.
 SECRET_KEY = "dGVzdC1rZXktdGVzdC1rZXktdGVzdC1rZXktdGVzdC0="
 PASSWORD = "correct horse battery"
-# LEKTO_FORWARDED_ALLOW_IPS for tests.
+# LEKTO_API_FORWARDED_ALLOW_IPS for tests.
 TRUSTED_PROXY = "127.0.0.1"
 
 OK = NodeResult(outcome=Outcome.OK)
