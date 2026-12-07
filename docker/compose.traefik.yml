@@ -26,7 +26,7 @@ services:
       traefik.http.services.lekto.loadbalancer.server.port: "8000"
 
   traefik:
-    image: traefik:v3.7.18
+    image: traefik:v3.8.0
     restart: unless-stopped
     command:
       - --providers.docker=true

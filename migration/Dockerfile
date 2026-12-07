@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 # lekto-migration: the migration client (Paperless-ngx to Lekto) as an image of its own, built
 # and published with a release that changed `migration/` (`.github/workflows/release.yml`; else the
 # previous release's image gets its tags). Build context: `migration/`.

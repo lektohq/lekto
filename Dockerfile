@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 
 # Lekto image, one Dockerfile for development and operation, with the same system packages.
 #   base            Python and the system packages OCRmyPDF needs
