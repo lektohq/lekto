@@ -673,7 +673,8 @@ export const ACTIONS: Record<string, () => string> = {
 	edit_pages: m.action_edit_pages,
 	reset_own_password: m.action_reset_own_password,
 	turn_off_own_totp: m.action_turn_off_own_totp,
-	manage_mailboxes: m.action_manage_mailboxes
+	manage_mailboxes: m.action_manage_mailboxes,
+	read_configuration: m.action_read_configuration
 };
 
 /** A value the API sends with its type (`typed_value` of the core): a number, an amount, a date

@@ -3,11 +3,18 @@ import { formatDate } from '#lib/i18n.ts';
 
 /** The tabs of the page "System"; the first is shown without `?tab=` and for an unknown one.
  * The jobs first; the maintenance is a dialog of theirs. */
-export const SYSTEM_TABS = ['jobs', 'automation', 'classifier', 'search', 'intake'] as const;
+export const SYSTEM_TABS = [
+	'jobs',
+	'automation',
+	'classifier',
+	'search',
+	'intake',
+	'configuration'
+] as const;
 export type SystemTab = (typeof SYSTEM_TABS)[number];
 
-/** Tabs only admins see: the intake channels. */
-const ADMIN_TABS: readonly SystemTab[] = ['intake'];
+/** Tabs only admins see: the intake channels and the configuration. */
+const ADMIN_TABS: readonly SystemTab[] = ['intake', 'configuration'];
 
 /** The tabs a person sees. */
 export function systemTabs(admin: boolean): readonly SystemTab[] {

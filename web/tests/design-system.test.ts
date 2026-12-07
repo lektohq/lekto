@@ -730,8 +730,8 @@ describe('the design system (web/DESIGN.md)', () => {
 
 	it('shows the jobs first on the page "System", the maintenance as their dialog for admins', () => {
 		// DESIGN.md, "System page".
-		expect(scripts['/src/lib/system.ts']).toContain(
-			"SYSTEM_TABS = ['jobs', 'automation', 'classifier', 'search', 'intake']"
+		expect(scripts['/src/lib/system.ts']).toMatch(
+			/SYSTEM_TABS = \[\s*'jobs',\s*'automation',\s*'classifier',\s*'search',\s*'intake',\s*'configuration'\s*\]/
 		);
 		expect(sources['/src/lib/components/system/JobsTab.svelte']).toMatch(
 			/\{#if session\.isAdmin\}\s*<MaintenanceDialog\b/

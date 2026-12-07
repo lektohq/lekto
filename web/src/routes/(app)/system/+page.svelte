@@ -2,6 +2,7 @@
 	// Why it is built so: `.knowledge/closed/audit-frontend-performance-2.md`.
 	import { page } from '$app/state';
 	import UpdateNotice from '#lib/components/system/UpdateNotice.svelte';
+	import ConfigurationTab from '#lib/components/system/ConfigurationTab.svelte';
 	import IntakeTab from '#lib/components/system/IntakeTab.svelte';
 	import JobsTab from '#lib/components/system/JobsTab.svelte';
 	import OnDemand from '#lib/components/OnDemand.svelte';
@@ -13,7 +14,8 @@
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 
 	// The page "System": what Lekto does by itself, for every user; acting on it (training,
-	// trying jobs again, the maintenance) is for admins, and so is the tab of the intake channels.
+	// trying jobs again, the maintenance) is for admins, and so are the tabs of the intake channels
+	// and the configuration.
 	// The jobs come first, the maintenance is their dialog. The tab stands in the URL.
 	const tab = $derived(systemTab(page.url.searchParams, session.isAdmin));
 	const LABELS: Record<SystemTab, () => string> = {
@@ -21,7 +23,8 @@
 		automation: m.system_tab_automation,
 		classifier: m.system_tab_classifier,
 		search: m.system_tab_search,
-		intake: m.system_tab_intake
+		intake: m.system_tab_intake,
+		configuration: m.system_tab_configuration
 	};
 </script>
 
@@ -49,6 +52,8 @@
 			<SearchTab />
 		{:else if tab === 'intake'}
 			<IntakeTab />
+		{:else if tab === 'configuration'}
+			<ConfigurationTab />
 		{:else}
 			<JobsTab />
 		{/if}

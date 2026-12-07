@@ -1312,8 +1312,8 @@ closed one counts as closed.
 ### System page
 
 The page "System" shows its tabs in this order: Jobs · Automatisierung · Klassifikator ·
-Suchindex · Eingangskanäle (the last for admins only, see below); without `?tab=` it shows the
-jobs. The maintenance, the actions that catch up over the existing documents
+Suchindex · Eingangskanäle · Konfiguration (the last two for admins only, see below); without
+`?tab=` it shows the jobs. The maintenance, the actions that catch up over the existing documents
 ("Bezüge neu suchen", "Seitenbilder nachholen", "Fakten neu lesen", "Logos holen"), is no tab:
 beside the kinds of the jobs an admin opens "Wartung" (`outline`, `Wrench`), a dialog (`lg`)
 with the rows (the name with its `InfoTip`, how many jobs wait, "Einreihen", which asks first in
@@ -1334,6 +1334,19 @@ under the title of the hit rates per signal and counts for those alone. Each tab
 "Alle"; the choice is not kept in the address. Where the numbers of a choice fail to load,
 Automatisierung says so above those it read before ("States"); Klassifikator goes back to the
 choice whose hit rates it shows, with a toast.
+
+The tab Konfiguration only reads: a card with a `DetailList` of the
+configuration file, the API and the worker (host and version, when the worker reported; "Noch
+nicht gemeldet" without it); an `Alert` `warning` (`role="status"`) that counts the settings
+where the worker differs, only while one does; then a `Segmented` Alle · Gesetzt · Abweichend
+with counts beside a `SearchField`, and one table in a card. Its rows stand under a row of
+their section (the key of the configuration file in `font-mono`, those without one first as
+"ohne Abschnitt"); a row names the setting in `font-mono`, below it its variable and which
+service reads it (`text-xs`, muted). A value is `font-mono` over a `Badge` of its source
+(`note` for Umgebung and Datei, `muted` for Standard); a secret says only "gesetzt" or "nicht
+gesetzt", and "aus <Pfad>" for its file. The column Worker shows only with the worker's view:
+"wie die API" (muted), or a `yellow` badge "Abweichend" over the worker's value. The default
+stands last, muted, "–" without one.
 
 ### Processing tab
 
