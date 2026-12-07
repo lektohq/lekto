@@ -108,7 +108,14 @@ test('the shortcuts lead through the areas, the documents and the dialogs', asyn
 	await page.keyboard.press('j');
 	await page.keyboard.press('k');
 	const first = await page.locator('[data-list-item]').first().getAttribute('data-list-item');
-	await expect(page.locator('[data-list-item]').first().getByRole('link')).toBeFocused();
+	// The focus stands in the first item (on its link; an item may hold more than one).
+	await expect
+		.poll(() =>
+			page.evaluate(
+				() => document.activeElement?.closest<HTMLElement>('[data-list-item]')?.dataset.listItem
+			)
+		)
+		.toBe(first);
 	await page.keyboard.press('Shift+Enter');
 	await expect(page).toHaveURL(new RegExp(`/ui/documents/${first}`));
 	await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
