@@ -384,7 +384,8 @@ async def test_sums_of_fields_over_the_documents_of_a_filter(api: Api) -> None:
         params = {"field_id": field_ids, "tag_id": tax["id"]}
         response = await api.client.get(f"{PREFIX}/documents/sums", params=params, headers=o)
         assert response.status_code == status, response.text
-        return response.json().get("sums", [])
+        found: list[dict[str, object]] = response.json().get("sums", [])
+        return found
 
     # In the order asked for; francs apart from euros.
     assert await sums([hours["id"], total["id"]]) == [
