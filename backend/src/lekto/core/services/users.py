@@ -118,6 +118,17 @@ class UserService:
         async with self._uow() as uow:
             return await _account(uow, await load_actor(uow, actor))
 
+    async def set_preferences(self, actor: Actor, *, character_keys: bool) -> User:
+        """The caller's own preferences of the web UI: whether its shortcuts of a single
+        character key act."""
+        async with self._uow() as uow:
+            user = await load_actor(uow, actor)
+            if user.character_keys is not character_keys:
+                user.character_keys = character_keys
+                await uow.users.update(user)
+                await uow.commit()
+            return user
+
     async def instance_id(self, actor: Actor) -> UUID:
         """The id of this instance, for every caller (`GET /auth/me`;
         `.knowledge/closed/instance-id-fas.md`)."""

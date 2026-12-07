@@ -36,6 +36,9 @@ class User:
     active: bool = True  # a deactivated user cannot sign in and reads nothing
     # How others see them ("Jane Doe"); public, unique regardless of case. None: the username.
     display_name: str | None = None
+    # Whether the web UI's shortcuts of a single character key act for them; those with a
+    # modifier always do. A preference of the account, not of the person.
+    character_keys: bool = True
     version: int = 1
     # What the user may now as caller: the rights of the API token they act through; None for
     # every right of their role. Never stored; set by `_access.load_actor` for the caller only.

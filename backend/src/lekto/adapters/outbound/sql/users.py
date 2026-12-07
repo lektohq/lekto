@@ -37,6 +37,7 @@ class SqlUserRepository(SqlRepository[UserId, User], UserRepository):
             "display_name_key": None
             if entity.display_name is None
             else name_key(entity.display_name),
+            "character_keys": entity.character_keys,
         }
 
     def _entity(self, row: Row[Any]) -> User:
@@ -47,6 +48,7 @@ class SqlUserRepository(SqlRepository[UserId, User], UserRepository):
             created_at=row.created_at,
             active=row.active,
             display_name=row.display_name,
+            character_keys=row.character_keys,
             version=row.version,
         )
 
