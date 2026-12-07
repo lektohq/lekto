@@ -7,7 +7,7 @@
  */
 import { BASE } from '#lib/base.ts';
 import { isShortcut } from '#lib/key-shortcut.ts';
-import { acts, SHORTCUTS, type ShortcutName } from '#lib/shortcuts.ts';
+import { acts, SHORTCUTS, type Shortcut, type ShortcutName } from '#lib/shortcuts.ts';
 
 export const SEQUENCE_MS = 1500;
 
@@ -28,6 +28,8 @@ export interface GlobalActions {
 	upload(): void;
 	go(path: string): void;
 }
+
+const key = (shortcut: Shortcut) => shortcut.keys[0][0];
 
 const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'AltGraph']);
 
@@ -60,13 +62,13 @@ export function globalKeys(actions: GlobalActions, now: () => number = Date.now)
 				}
 			}
 		}
-		if (isShortcut(event, 'g') && acts(SHORTCUTS.goInbox)) {
+		if (isShortcut(event, SHORTCUTS.goInbox.keys[0][0]) && acts(SHORTCUTS.goInbox)) {
 			event.preventDefault();
 			started = now();
-		} else if (isShortcut(event, '?') && acts(SHORTCUTS.help)) {
+		} else if (isShortcut(event, key(SHORTCUTS.help)) && acts(SHORTCUTS.help)) {
 			event.preventDefault();
 			actions.help();
-		} else if (isShortcut(event, 'u') && acts(SHORTCUTS.upload)) {
+		} else if (isShortcut(event, key(SHORTCUTS.upload)) && acts(SHORTCUTS.upload)) {
 			event.preventDefault();
 			actions.upload();
 		}

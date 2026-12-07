@@ -2000,7 +2000,8 @@ LayerChart stand here without one.
     a pair of arrows back and forth only as `Stepper`, `Pagination` or in `DateInput`
     ("Stepper"); what is disabled greyed only at `opacity-50`, by a variant as by a condition on
     `disabled` ("Components"); the jobs first on the page "System", the maintenance a dialog of
-    theirs for admins, no tab ("System page");
+    theirs for admins, no tab ("System page"); every handler asks for a key of
+    `lib/shortcuts.ts`, never one of its own ("Keyboard shortcuts");
   - `src/lib/tips.test.ts`: one box of help at a time, the next without delay; a tooltip opens on
     a focus Tab brought, not on one handed back;
   - `src/lib/via-token.test.ts`: every file that has a person's API token (`via_token`, a

@@ -1102,6 +1102,18 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
+	it('takes the keys of every shortcut from the registry', () => {
+		// "Keyboard shortcuts": a handler asks `isShortcut` or `isNamedShortcut` for a key of
+		// `lib/shortcuts.ts`, never for one of its own, so the dialog lists every key that acts.
+		const own = /\bis(?:Named)?Shortcut\([^,()]+,\s*['"`]/;
+		expect(
+			Object.entries({ ...sources, ...scripts })
+				.filter(([path]) => path !== '/src/lib/key-shortcut.ts')
+				.map(([path, source]) => [path, line(source, own)])
+				.filter(([, hit]) => hit !== null)
+		).toEqual([]);
+	});
+
 	it('shows in the living style guide every component DESIGN.md names', () => {
 		// "Living style guide": `/dev/components` shows every component; one DESIGN.md names in
 		// backticks and that has its file in `lib/components` is imported there, or listed.
