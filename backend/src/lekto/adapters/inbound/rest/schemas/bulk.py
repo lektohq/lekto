@@ -7,10 +7,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lekto.adapters.inbound.rest.schemas.documents import ReprocessNode
 from lekto.adapters.inbound.rest.schemas.rules import SkippedOut
-from lekto.adapters.inbound.schemas import RequestBody
+from lekto.adapters.inbound.schemas import FieldJson, RequestBody
 from lekto.core.domain.bulk import MAX_IDS, BulkAction, BulkKind, BulkOperation
 from lekto.core.domain.documents import MAX_TAGS
-from lekto.core.domain.ids import ContactId, DocumentTypeId, SpaceId, TagId
+from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId, TagId
 from lekto.core.domain.lenses import MAX_QUERY_LENGTH
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.progress import ProgressStatus
@@ -48,6 +48,15 @@ class BulkActionIn(BaseModel):
         ),
     )
 
+    field_id: UUID | None = Field(default=None, description="`set_field`: the field to set.")
+    value: FieldJson | None = Field(
+        default=None,
+        description=(
+            "`set_field`: the value, in the form of a document's `fields`; none: remove the "
+            "value. Documents whose type the field does not apply to are skipped."
+        ),
+    )
+
     def action(self) -> BulkAction:
         return BulkAction(
             kind=self.kind,
@@ -60,6 +69,12 @@ class BulkActionIn(BaseModel):
             topic=None if self.topic_id is None else TagId(self.topic_id),
             space=None if self.space_id is None else SpaceId(self.space_id),
             node=None if self.from_node is None else Node(self.from_node.value),
+            field=None if self.field_id is None else FieldId(self.field_id),
+            value=(
+                self.value.model_dump(mode="json")
+                if isinstance(self.value, BaseModel)
+                else self.value
+            ),
         )
 
 

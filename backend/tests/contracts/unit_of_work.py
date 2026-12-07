@@ -2707,6 +2707,19 @@ class UnitOfWorkContract:
             ]
             assert again.remaining == documents[2:]
             assert await uow.bulk_operations.find(BulkOperationId(new_id())) is None
+        field_action = BulkAction(
+            kind=BulkKind.SET_FIELD,
+            field=FieldId(new_id()),
+            value={"amount": "12.50", "currency": "EUR"},
+        )
+        setting = BulkOperation.create(
+            user_id=owner.id, action=field_action, documents=documents, now=NOW
+        )
+        async with uow_factory() as uow:
+            await uow.bulk_operations.add(setting)
+            await uow.commit()
+        async with uow_factory() as uow:
+            assert (await uow.bulk_operations.get(setting.id)).action == field_action
 
     async def test_profiles_round_trip_and_go_with_their_user(
         self, uow_factory: UnitOfWorkFactory

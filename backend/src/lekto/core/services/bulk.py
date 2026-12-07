@@ -17,7 +17,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-documents.md`.
 """
 
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from uuid import UUID
 
@@ -37,6 +37,7 @@ from lekto.core.domain.errors import (
     SearchUnavailableError,
     ValidationError,
 )
+from lekto.core.domain.fields import field_from_input, field_from_json, field_to_json
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import BulkOperationId, DocumentId
 from lekto.core.domain.jobs import Job
@@ -109,14 +110,15 @@ class BulkService:
         """Resolve the selection and queue the action on its documents (through the API token
         `via`, which each change carries). ValidationError for
         an empty selection, too many ids or more than `MAX_DOCUMENTS` documents of a filter;
-        NotFoundError for a tag, contact, type, topic or space the action names that does not
-        exist (told once here, not with every document); PermissionDeniedError for
+        NotFoundError for a tag, contact, type, topic, space or field the action names that does
+        not exist (told once here, not with every document); ValidationError for a field value
+        that does not fit its field; PermissionDeniedError for
         `all_users` without being an admin; SearchUnavailableError for words without a search
         index."""
         documents = await self._resolve(actor, selection)
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            await _check_action(uow, user, action)
+            action = await _check_action(uow, user, action)
             now = self._clock.now()
             operation = BulkOperation.create(
                 user_id=user.id,
@@ -271,6 +273,8 @@ class BulkService:
             return because(ReasonCode.NO_WRITE_ACCESS_TO_DOCUMENT, id=str(id))
         if document.lane is None and action.kind is not BulkKind.DELETE:
             return because(ReasonCode.BEING_PROCESSED, id=str(id))
+        if action.kind is BulkKind.SET_FIELD:
+            return await self._set_field(actor, document, action, via)
         if _already(action, document):
             return False
         match action.kind:
@@ -287,6 +291,26 @@ class BulkService:
             case _:
                 changes = _changes(action, document)
                 await self._documents.change_metadata(actor, id, changes, via=via)
+        return True
+
+    async def _set_field(
+        self, actor: Actor, document: Document, action: BulkAction, via: ViaToken | None
+    ) -> bool | Reason:
+        """Set or remove the action's field as a person would on the document; a document whose
+        type the field does not apply to is skipped. The value is read anew against the field
+        as it is now (its choices may have changed since the start)."""
+        assert action.field is not None
+        async with self._uow() as uow:
+            definition = await uow.fields.find(action.field)
+        if definition is None:
+            return because(ReasonCode.SKIP_NOT_AVAILABLE)
+        value = None if action.value is None else field_from_json(definition, action.value)
+        if document.fields.get(action.field) == value:
+            return False
+        if not definition.applies_to(document.document_type_id):
+            return because(ReasonCode.FIELD_NOT_FOR_TYPE, field=definition.name)
+        changes = DocumentChanges(fields={action.field: value})
+        await self._documents.change_metadata(actor, document.id, changes, via=via)
         return True
 
 
@@ -327,10 +351,12 @@ def _changes(action: BulkAction, document: Document) -> DocumentChanges:
             raise AssertionError(f"no metadata change: {action.kind}")
 
 
-async def _check_action(uow: UnitOfWork, user: User, action: BulkAction) -> None:
-    """NotFoundError for what the action names that does not exist; for a space, as moving one
-    document checks it (`move_target`): NotFoundError for one the person neither sees nor hands
-    over to, SpaceWriteDeniedError for one they only read."""
+async def _check_action(uow: UnitOfWork, user: User, action: BulkAction) -> BulkAction:
+    """The action with its field value in the stored JSON form. NotFoundError for what the
+    action names that does not exist; for a space, as moving one document checks it
+    (`move_target`): NotFoundError for one the person neither sees nor hands over to,
+    SpaceWriteDeniedError for one they only read; ValidationError for a field value that does
+    not fit its field (as given now, `field_from_input`)."""
     for tag in sorted(action.add | action.remove):
         await uow.tags.get(tag)
     if action.topic is not None:
@@ -341,6 +367,12 @@ async def _check_action(uow: UnitOfWork, user: User, action: BulkAction) -> None
         await uow.document_types.get(action.document_type)
     if action.space is not None:
         await move_target(uow, user, action.space)
+    if action.field is not None:
+        definition = await uow.fields.get(action.field)
+        if action.value is not None:
+            value = field_to_json(field_from_input(definition, action.value))
+            return replace(action, value=value)
+    return action
 
 
 def _operation_id(job: Job) -> BulkOperationId:

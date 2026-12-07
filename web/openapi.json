@@ -28261,6 +28261,45 @@
               }
             ],
             "description": "`reprocess`: process again from this node on. From `ocr`, the vision language model reads pages by itself where `LEKTO_VLM_READ` says so (`read` in `GET /pipeline`)."
+          },
+          "field_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field Id",
+            "description": "`set_field`: the field to set."
+          },
+          "value": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MoneyValue"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PeriodValue"
+                  }
+                ],
+                "description": "By data type: text, choice and link: string; number: decimal as string; date: `YYYY-MM-DD`; boolean: true/false; amount: `{amount, currency}`; period: `{start, end}` as `YYYY-MM-DD`, both days included."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value",
+            "description": "`set_field`: the value, in the form of a document's `fields`; none: remove the value. Documents whose type the field does not apply to are skipped."
           }
         },
         "additionalProperties": false,
@@ -28285,6 +28324,7 @@
           "set_contact",
           "set_document_type",
           "set_topic",
+          "set_field",
           "move",
           "confirm",
           "reprocess",

@@ -23,6 +23,7 @@ from lekto.core.domain.ids import (
     ContactId,
     DocumentId,
     DocumentTypeId,
+    FieldId,
     SpaceId,
     TagId,
     UserId,
@@ -40,7 +41,7 @@ MAX_DOCUMENTS = 10_000
 MAX_IDS = 500
 """Documents a selection names one by one at most (a page or a few pages)."""
 
-_FIELDS = ("add", "remove", "contact", "document_type", "topic", "space", "node")
+_FIELDS = ("add", "remove", "contact", "document_type", "topic", "space", "node", "field")
 
 
 class BulkKind(StrEnum):
@@ -48,6 +49,7 @@ class BulkKind(StrEnum):
     SET_CONTACT = "set_contact"
     SET_DOCUMENT_TYPE = "set_document_type"
     SET_TOPIC = "set_topic"
+    SET_FIELD = "set_field"
     MOVE = "move"
     CONFIRM = "confirm"
     REPROCESS = "reprocess"
@@ -59,6 +61,7 @@ TAKES: Mapping[BulkKind, frozenset[str]] = {
     BulkKind.SET_CONTACT: frozenset({"contact"}),
     BulkKind.SET_DOCUMENT_TYPE: frozenset({"document_type"}),
     BulkKind.SET_TOPIC: frozenset({"topic"}),
+    BulkKind.SET_FIELD: frozenset({"field"}),
     BulkKind.MOVE: frozenset({"space"}),
     BulkKind.REPROCESS: frozenset({"node"}),
     BulkKind.CONFIRM: frozenset(),
@@ -70,7 +73,9 @@ TAKES: Mapping[BulkKind, frozenset[str]] = {
 @dataclass(frozen=True)
 class BulkAction:
     """What to do to each document: the tags to `add` and to `remove`; a contact, type or topic
-    to set (None: to clear); the space to move into; the node to process again from."""
+    to set (None: to clear); the space to move into; the node to process again from; the
+    `field` to set to `value`, in the JSON form of a field value (`field_to_json`; None: to
+    remove it)."""
 
     kind: BulkKind
     add: frozenset[TagId] = frozenset()
@@ -80,6 +85,8 @@ class BulkAction:
     topic: TagId | None = None
     space: SpaceId | None = None
     node: Node | None = None
+    field: FieldId | None = None
+    value: JsonValue = None
 
     def __post_init__(self) -> None:
         given = {name for name in _FIELDS if getattr(self, name)}
@@ -95,6 +102,10 @@ class BulkAction:
             raise ValidationError("name the space to move into")
         if self.kind is BulkKind.REPROCESS and (self.node is None or self.node is Node.RECEIVE):
             raise ValidationError("name the step to process again from")
+        if self.kind is BulkKind.SET_FIELD and self.field is None:
+            raise ValidationError("name the field to set")
+        if self.kind is not BulkKind.SET_FIELD and self.value is not None:
+            raise ValidationError(f"{self.kind.value} takes no value")
 
     def to_json(self) -> JsonObject:
         add: list[JsonValue] = [str(tag) for tag in sorted(self.add)]
@@ -108,6 +119,8 @@ class BulkAction:
             "topic": None if self.topic is None else str(self.topic),
             "space": None if self.space is None else str(self.space),
             "node": None if self.node is None else self.node.value,
+            "field": None if self.field is None else str(self.field),
+            "value": self.value,
         }
 
     @classmethod
@@ -119,8 +132,8 @@ class BulkAction:
             value = as_text(data.get(name))
             return None if value is None else UUID(value)
 
-        contact, document_type, topic, space = (
-            uuid(name) for name in ("contact", "document_type", "topic", "space")
+        contact, document_type, topic, space, field = (
+            uuid(name) for name in ("contact", "document_type", "topic", "space", "field")
         )
         node = as_text(data.get("node"))
         return cls(
@@ -132,6 +145,8 @@ class BulkAction:
             topic=None if topic is None else TagId(topic),
             space=None if space is None else SpaceId(space),
             node=None if node is None else Node(node),
+            field=None if field is None else FieldId(field),
+            value=data.get("value"),
         )
 
 

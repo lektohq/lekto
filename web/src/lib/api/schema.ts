@@ -3785,6 +3785,23 @@ export interface components {
 			space_id?: string | null;
 			/** @description `reprocess`: process again from this node on. From `ocr`, the vision language model reads pages by itself where `LEKTO_VLM_READ` says so (`read` in `GET /pipeline`). */
 			from_node?: components['schemas']['ReprocessNode'] | null;
+			/**
+			 * Field Id
+			 * @description `set_field`: the field to set.
+			 */
+			field_id?: string | null;
+			/**
+			 * Value
+			 * @description `set_field`: the value, in the form of a document's `fields`; none: remove the value. Documents whose type the field does not apply to are skipped.
+			 */
+			value?:
+				| (
+						| string
+						| boolean
+						| components['schemas']['MoneyValue']
+						| components['schemas']['PeriodValue']
+				  )
+				| null;
 		};
 		/**
 		 * BulkKind
@@ -3795,6 +3812,7 @@ export interface components {
 			| 'set_contact'
 			| 'set_document_type'
 			| 'set_topic'
+			| 'set_field'
 			| 'move'
 			| 'confirm'
 			| 'reprocess'

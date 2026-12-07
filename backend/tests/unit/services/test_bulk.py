@@ -3,6 +3,7 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
 from dataclasses import dataclass, field
+from decimal import Decimal
 
 import pytest
 
@@ -16,11 +17,13 @@ from lekto.core.domain.errors import (
     SpaceWriteDeniedError,
     ValidationError,
 )
+from lekto.core.domain.fields import FieldType, Money
 from lekto.core.domain.ids import (
     BulkOperationId,
     ContactId,
     DocumentId,
     DocumentTypeId,
+    FieldId,
     SpaceId,
     TagId,
     UserId,
@@ -170,8 +173,60 @@ async def test_tags_are_removed_and_contact_type_and_topic_set_or_cleared(world:
     ).unchanged == 1  # no type before either
 
 
+async def test_a_field_is_set_where_its_type_has_it_and_removed_again(world: World) -> None:
+    """The value is checked once at the start and kept in its JSON form; a document whose type
+    the field does not apply to is skipped with why; one with the value already is unchanged."""
+    r = await rule_world(world)
+    owner = await world.user()
+    invoice, letter = await r.document_type("Invoice"), await r.document_type("Letter")
+    total = await world.master_data.create_field(
+        Actor(r.admin.id), "Total", FieldType.AMOUNT, document_type_ids=[invoice.id]
+    )
+    first, second, other = [await r.arrive(owner) for _ in range(3)]
+    for document, type_ in ((first, invoice), (second, invoice), (other, letter)):
+        await r.documents.change_metadata(
+            Actor(owner.id), document.id, DocumentChanges(document_type_id=type_.id)
+        )
+    await r.documents.change_metadata(
+        Actor(owner.id),
+        second.id,
+        DocumentChanges(fields={total.id: Money(Decimal("12.5"), "EUR")}),
+    )
+    bulk_service = service(r)
+
+    operation = await bulk_service.start(
+        Actor(owner.id),
+        ids(first, second, other),
+        BulkAction(
+            BulkKind.SET_FIELD, field=total.id, value={"amount": "12.50", "currency": "EUR"}
+        ),
+    )
+    assert operation.action.value == {"amount": "12.50", "currency": "EUR"}
+    await builders.drain(bulk_service)
+
+    done = await bulk_service.get(Actor(owner.id), operation.id)
+    assert (done.changed, done.unchanged) == (1, 1)
+    assert done.skipped == [(other.id, because(ReasonCode.FIELD_NOT_FOR_TYPE, field="Total"))]
+    assert (await r.stored(first)).fields == {total.id: Money(Decimal("12.50"), "EUR")}
+
+    removed = await bulk_service.start(
+        Actor(owner.id), ids(first, other), BulkAction(BulkKind.SET_FIELD, field=total.id)
+    )
+    await builders.drain(bulk_service)
+    done = await bulk_service.get(Actor(owner.id), removed.id)
+    assert (done.changed, done.unchanged, done.skipped) == (1, 1, [])
+    assert (await r.stored(first)).fields == {}
+
+    with pytest.raises(ValidationError):
+        await bulk_service.start(
+            Actor(owner.id),
+            ids(first),
+            BulkAction(BulkKind.SET_FIELD, field=total.id, value="twelve"),
+        )
+
+
 async def test_what_an_action_names_is_checked_once_when_it_starts(world: World) -> None:
-    """A tag, contact, type, topic or space that does not exist is told at the start, not
+    """A tag, contact, type, topic, space or field that does not exist is told at the start, not
     with every document; what fits its kind is all an action takes."""
     r = await rule_world(world)
     owner = await world.user()
@@ -183,6 +238,7 @@ async def test_what_an_action_names_is_checked_once_when_it_starts(world: World)
         BulkAction(BulkKind.SET_DOCUMENT_TYPE, document_type=DocumentTypeId(new_id())),
         BulkAction(BulkKind.SET_TOPIC, topic=TagId(new_id())),
         BulkAction(BulkKind.MOVE, space=SpaceId(new_id())),
+        BulkAction(BulkKind.SET_FIELD, field=FieldId(new_id())),
     ):
         with pytest.raises(NotFoundError):
             await bulk_service.start(Actor(owner.id), ids(document), action)
@@ -204,6 +260,10 @@ async def test_what_an_action_names_is_checked_once_when_it_starts(world: World)
         BulkAction(BulkKind.MOVE, space=SpaceId(new_id()), add=frozenset({TagId(new_id())}))
     with pytest.raises(ValidationError, match="confirm takes no contact, node"):
         BulkAction(BulkKind.CONFIRM, contact=ContactId(new_id()), node=Node.OCR)
+    with pytest.raises(ValidationError, match="name the field"):
+        BulkAction(BulkKind.SET_FIELD)
+    with pytest.raises(ValidationError, match="set_contact takes no value"):
+        BulkAction(BulkKind.SET_CONTACT, value=True)
 
 
 async def test_a_selection_by_filter_takes_what_the_person_reaches(world: World) -> None:
