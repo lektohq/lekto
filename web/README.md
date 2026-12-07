@@ -50,7 +50,7 @@ them):
 
 ```sh
 pnpm build
-# backend/: the API with LEKTO_UI_DIR=../web/build and LEKTO_COOKIE_SECURE=false
+# backend/: the API with LEKTO_UI_DIR=../web/build and LEKTO_SESSION_COOKIE_SECURE=false
 LEKTO_ADMIN_USERNAME=… LEKTO_ADMIN_PASSWORD=… pnpm e2e
 ```
 
@@ -60,7 +60,7 @@ with `pnpm exec playwright install firefox`.
 Without `LEKTO_ADMIN_PASSWORD` the run stops at once: every spec signs in as that admin.
 
 For `pnpm dev`, start the API in `backend/` with `uv run lekto api` and
-`LEKTO_COOKIE_SECURE=false` (plain HTTP). Open http://localhost:5173/ui/.
+`LEKTO_SESSION_COOKIE_SECURE=false` (plain HTTP). Open http://localhost:5173/ui/.
 
 ## PDF viewer and CSP
 

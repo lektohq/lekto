@@ -147,7 +147,7 @@
 	// Sending the pages to the vision model is the person's decision, here or from the advice.
 	const readable = $derived(manageable && visionAvailable(vision, graph, document.processing));
 	const advice = $derived(adviceText(reading));
-	// From the text recognition on, the model reads by itself as set (`LEKTO_VLM_READ`); else
+	// From the text recognition on, the model reads by itself as set (`LEKTO_VISION_READ`); else
 	// a text it read last time is lost.
 	const bySetting = $derived(fromNode === 'ocr' ? readBySetting(vision) : null);
 	const lost = $derived(bySetting ?? m.reprocess_vision_lost());

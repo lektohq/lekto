@@ -19,7 +19,7 @@ class Session {
 	user = $state<User | null>(null);
 	/** The version of Lekto that answers, from `GET /auth/me`; shown in the account's menu. */
 	version = $state<string | null>(null);
-	/** The link of the shortcut for iPhone, iPad and Mac (`LEKTO_SHORTCUT_URL`); null: the server
+	/** The link of the shortcut for iPhone, iPad and Mac (`LEKTO_UI_SHORTCUT_URL`); null: the server
 	 * offers none, and the web UI shows nothing of it. */
 	shortcutUrl = $state<string | null>(null);
 	/** Whether the shortcuts of a single character key act (`lib/shortcuts.ts`); the user's

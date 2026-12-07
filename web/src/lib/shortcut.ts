@@ -3,7 +3,7 @@
  * senden" sends the files shared with it to `POST /documents` with a token of the scope `upload`:
  * PDFs, images and files; a photo in HEIC (the iPhone's) it turns into a JPEG first.
  * On adding it, the Shortcuts app asks for the token first, then for Lekto's address. Its link
- * comes from the server (`LEKTO_SHORTCUT_URL`, `session.shortcutUrl`); without one the web UI
+ * comes from the server (`LEKTO_UI_SHORTCUT_URL`, `session.shortcutUrl`); without one the web UI
  * shows nothing of the shortcut. A new version of the shortcut comes with a new link.
  */
 export const SHORTCUT_NAME = 'An Lekto senden';

@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 // The specs run against a running API that serves the built UI (`pnpm build`, then the API with
-// LEKTO_UI_DIR=web/build and LEKTO_COOKIE_SECURE=false); see README.md. Locally, and all of them
+// LEKTO_UI_DIR=web/build and LEKTO_SESSION_COOKIE_SECURE=false); see README.md. Locally, and all of them
 // in CI (`.github/workflows/ci.yml`, job `e2e`).
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-build.md`.
