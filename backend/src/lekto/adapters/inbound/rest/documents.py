@@ -54,8 +54,10 @@ from lekto.adapters.inbound.rest.schemas.documents import (
     DocumentPage,
     DocumentPatch,
     DocumentPreviewOut,
+    DocumentSumsOut,
     DocumentTextOut,
     ExchangeNode,
+    FieldSumOut,
     ImportedMetadataIn,
     ImportedReviewIn,
     ListedDocument,
@@ -102,7 +104,7 @@ from lekto.core.domain.documents import (
 )
 from lekto.core.domain.editing import MAX_ADDED, MAX_MERGED, MAX_PREVIEW_PAGES
 from lekto.core.domain.errors import PermissionDeniedError, ValidationError
-from lekto.core.domain.fields import FieldDefinition, field_from_input
+from lekto.core.domain.fields import MAX_SUMMED_FIELDS, FieldDefinition, field_from_input
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import (
     ContactId,
@@ -545,6 +547,38 @@ async def count_documents(
 ) -> DocumentCountOut:
     total = await context.documents.count(user, filter, all_users=all_users, in_inbox=in_inbox)
     return DocumentCountOut(total=total)
+
+
+@router.get(
+    "/sums",
+    openapi_extra=right(TokenRight.DOCUMENTS_COUNT),
+    summary="Sums of fields over the documents of a filter",
+    description=(
+        "The sum of each amount or number field `field_id` over the documents `/count` counts "
+        "(the filter of `GET /documents`), exactly; an amount per currency. A field of another "
+        "data type: 422. Admins add up every document with `all_users` (others: 403)."
+    ),
+    response_model=DocumentSumsOut,
+    responses=problem_responses(401, 403, 422),
+)
+async def sum_documents(
+    user: CurrentUser,
+    context: Context,
+    filter: Listed,
+    field_id: Annotated[
+        list[UUID],
+        Query(min_length=1, max_length=MAX_SUMMED_FIELDS, description="The fields to add up."),
+    ],
+    all_users: AllDocuments = False,
+    in_inbox: InInbox = None,
+) -> DocumentSumsOut:
+    fields = [FieldId(id) for id in dict.fromkeys(field_id)]
+    sums = await context.documents.sums(
+        user, filter, fields, all_users=all_users, in_inbox=in_inbox
+    )
+    order = {id: index for index, id in enumerate(fields)}
+    sums.sort(key=lambda sum: order[sum.field])
+    return DocumentSumsOut(sums=[FieldSumOut.of(sum) for sum in sums])
 
 
 @router.get(

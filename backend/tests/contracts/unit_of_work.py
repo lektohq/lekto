@@ -2371,6 +2371,52 @@ class UnitOfWorkContract:
         # Periods by their first day: January 2025 and the year 2025 tie.
         assert await paged(span, ascending=True) == ["c", *by_id("a", "d"), *by_id("b", "e")]
 
+    async def test_fields_are_added_up_exactly_by_currency_within_filter_and_reach(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        owner, space = await owner_with_space(uow_factory)
+        stranger, theirs = await owner_with_space(uow_factory)
+        total = FieldDefinition.create(name="Total", data_type=FieldType.AMOUNT, now=NOW)
+        hours = FieldDefinition.create(name="Hours", data_type=FieldType.NUMBER, now=NOW)
+        definitions = {total.id: total, hours.id: hours}
+        rows = [  # whose, title, total, hours
+            (owner, space, "a", Money(Decimal("0.10"), "EUR"), Decimal("1.5")),
+            (owner, space, "b", Money(Decimal("0.20"), "EUR"), None),
+            (owner, space, "c", Money(Decimal("89"), "CHF"), Decimal("2")),
+            (owner, space, "x", Money(Decimal("1000"), "EUR"), None),
+            (stranger, theirs, "a", Money(Decimal("5"), "EUR"), Decimal("4")),
+        ]
+        documents = []
+        for user, place, title, amount, number in rows:
+            document = builders.processed(user, place)
+            values = {total.id: amount, hours.id: number}
+            changes = DocumentChanges(
+                title=title,
+                fields={id: value for id, value in values.items() if value is not None},
+            )
+            document.apply_changes(changes, definitions, NOW)
+            documents.append(document)
+        async with uow_factory() as uow:
+            for definition in definitions.values():
+                await uow.fields.add(definition)
+            for document in documents:
+                await uow.documents.add(document)
+            await uow.commit()
+
+        chosen = (document.id.hex for document in documents if document.title != "x")
+        some = DocumentFilter(ids=frozenset(chosen))
+        async with uow_factory() as uow:
+            sums = await uow.documents.sum_fields(some, owner.id, [total.id, hours.id])
+            # 0.10 + 0.20 is 0.30, not 0.30000000000000004; francs apart from euros.
+            assert {(sum.field, sum.currency): (sum.total, sum.documents) for sum in sums} == {
+                (total.id, "EUR"): (Decimal("0.30"), 2),
+                (total.id, "CHF"): (Decimal("89"), 1),
+                (hours.id, None): (Decimal("3.5"), 2),
+            }
+            everyone = await uow.documents.sum_fields(DocumentFilter(), None, [hours.id])
+            assert [(sum.total, sum.documents) for sum in everyone] == [(Decimal("7.5"), 3)]
+            assert await uow.documents.sum_fields(some, owner.id, []) == []
+
     async def test_documents_are_counted_by_master_data(
         self, uow_factory: UnitOfWorkFactory
     ) -> None:

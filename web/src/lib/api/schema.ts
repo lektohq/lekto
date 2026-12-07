@@ -1609,6 +1609,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/documents/sums': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Sums of fields over the documents of a filter
+		 * @description The sum of each amount or number field `field_id` over the documents `/count` counts (the filter of `GET /documents`), exactly; an amount per currency. A field of another data type: 422. Admins add up every document with `all_users` (others: 403).
+		 */
+		get: operations['sum_documents_api_v1_documents_sums_get'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/documents/facets': {
 		parameters: {
 			query?: never;
@@ -5251,6 +5271,14 @@ export interface components {
 		 */
 		DocumentSort:
 			'created_at' | '-created_at' | 'document_date' | '-document_date' | 'title' | '-title';
+		/** DocumentSumsOut */
+		DocumentSumsOut: {
+			/**
+			 * Sums
+			 * @description By field and currency, in the order of `field_id`; a field without values in none.
+			 */
+			sums: components['schemas']['FieldSumOut'][];
+		};
 		/**
 		 * DocumentTextOut
 		 * @description A piece of the text read from the archive; offsets and lengths count characters.
@@ -6114,6 +6142,30 @@ export interface components {
 			assignment?: components['schemas']['Assignment'] | null;
 			/** Position */
 			position?: number | null;
+		};
+		/** FieldSumOut */
+		FieldSumOut: {
+			/**
+			 * Field Id
+			 * Format: uuid
+			 */
+			field_id: string;
+			/**
+			 * Currency
+			 * @description An amount's ISO 4217 code; none for a number.
+			 */
+			currency: string | null;
+			/**
+			 * Total
+			 * @description Decimal number as text, exact.
+			 * @example 2931.40
+			 */
+			total: string;
+			/**
+			 * Documents
+			 * @description Documents with a value.
+			 */
+			documents: number;
 		};
 		/**
 		 * FieldType
@@ -10226,6 +10278,7 @@ export interface components {
 			| 'due_field_not_date'
 			| 'field_filter_not_dated'
 			| 'sort_field_invalid'
+			| 'sum_field_invalid'
 			| 'pattern_invalid'
 			| 'pattern_too_large'
 			| 'search_no_embeddings'
@@ -24987,6 +25040,119 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['DocumentCountOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	sum_documents_api_v1_documents_sums_get: {
+		parameters: {
+			query: {
+				/** @description The fields to add up. */
+				field_id: string[];
+				/** @description Every user's documents instead of the caller's reach (admins). */
+				all_users?: boolean;
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count and its facets take it; an action on many and the search do not. */
+				in_inbox?: boolean | null;
+				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
+				ids?: string[] | null;
+				contact_id?: string[] | null;
+				document_type_id?: string[] | null;
+				tag_id?: string[] | null;
+				space_id?: string[] | null;
+				lane?: components['schemas']['LaneFilter'][] | null;
+				/** @description With `field_id` of a date or period field: its value lies on or after this day (a period: ends on or after it). 422 without `field_id`, or for a field of another type. */
+				field_from?: string | null;
+				/** @description With `field_id` of a date or period field: its value lies on or before this day (a period: starts on or before it). */
+				field_to?: string | null;
+				contact_group_id?: string[] | null;
+				document_type_group_id?: string[] | null;
+				topic_id?: string[] | null;
+				document_date_from?: string | null;
+				document_date_to?: string | null;
+				/** @description A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind. */
+				fact?: string[] | null;
+			};
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['DocumentSumsOut'];
 				};
 			};
 			/** @description Unauthorized */

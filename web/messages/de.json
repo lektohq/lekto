@@ -3126,6 +3126,7 @@
 	"reason_card_field_unknown": "Das Feld {id} auf der Karte gibt es nicht.",
 	"reason_due_field_not_date": "Die Frist muss ein Datumsfeld sein.",
 	"reason_sort_field_invalid": "Eine Liste sortiert nur nach einem Datums-, Zeitraum-, Zahl- oder Betragsfeld.",
+	"reason_sum_field_invalid": "Eine Liste addiert nur Zahl- und Betragsfelder.",
 	"reason_pattern_invalid": "Das Muster „{pattern}“ ist ungültig: {detail}",
 	"reason_pattern_too_large": "Das Muster „{pattern}“ ist zu groß: Seine Wiederholungen ergeben mehr als {max} Zeichen.",
 	"reason_search_no_embeddings": "Nur nach Wörtern gesucht: Eine Suche nach Bedeutung ist nicht eingerichtet.",

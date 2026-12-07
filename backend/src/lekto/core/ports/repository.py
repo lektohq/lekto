@@ -433,6 +433,32 @@ class FacetBy(StrEnum):
     DOCUMENT_DATE = "document_date"
 
 
+@dataclass(frozen=True)
+class FieldSum:
+    """The sum of a field's values over documents (`sum_fields`), of an amount per currency (a
+    number: `currency` None), and how many `documents` hold a value."""
+
+    field: FieldId
+    currency: str | None
+    total: Decimal
+    documents: int
+
+
+def add_up(values: Iterable[tuple[FieldId, str | None, Decimal]]) -> list[FieldSum]:
+    """The sums of `values` (field, currency, value) by field and currency, in the order of
+    field and currency."""
+    sums: dict[tuple[FieldId, str | None], tuple[Decimal, int]] = {}
+    for field, currency, value in values:
+        total, documents = sums.get((field, currency), (Decimal(0), 0))
+        sums[(field, currency)] = (total + value, documents + 1)
+    return [
+        FieldSum(field, currency, total, documents)
+        for (field, currency), (total, documents) in sorted(
+            sums.items(), key=lambda entry: (str(entry[0][0]), entry[0][1] or "")
+        )
+    ]
+
+
 class CountBy(StrEnum):
     """What documents are counted by: their contact, type, topic, each tag, each field with a
     value."""
@@ -541,6 +567,14 @@ class DocumentRepository(Repository[DocumentId, Document], Protocol):
         """How many documents that match `filter` and the user may read (as `count`) have each
         contact, type, topic or document date (`by`), counted by the database; those without
         one under None. Only values with documents."""
+        ...
+
+    async def sum_fields(
+        self, filter: DocumentFilter, user: UserId | None, fields: Collection[FieldId]
+    ) -> list[FieldSum]:
+        """The sums of the values of `fields` (amounts and numbers) of the documents that match
+        `filter` and the user may read (as `count`), exactly; by field and currency, only those
+        with values."""
         ...
 
     async def count_by(self, by: CountBy, user: UserId | None) -> dict[UUID, int]:

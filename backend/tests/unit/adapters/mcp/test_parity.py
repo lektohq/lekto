@@ -86,6 +86,7 @@ ENDPOINTS: dict[str, str | Excluded] = {
     "GET /documents": "documents_list",
     "GET /documents/count": "documents_list",
     "GET /documents/facets": "documents_list",
+    "GET /documents/sums": "documents_list",
     "POST /documents/search": "documents_search",
     "POST /documents/search/warm": BROWSER,
     "POST /documents/{id}/search-places": BROWSER,
