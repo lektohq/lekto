@@ -1,5 +1,7 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
+	import ShortcutTip from '#lib/components/ShortcutTip.svelte';
+	import { SHORTCUTS } from '#lib/shortcuts.ts';
 	import type { Snippet } from 'svelte';
 	import AsyncForm from '#lib/components/AsyncForm.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -52,9 +54,18 @@
 					<Button type="button" variant="ghost" {busy} onclick={() => (open = false)}>
 						{m.cancel()}
 					</Button>
-					<Button type="submit" variant={destructive ? 'destructive' : 'default'} {busy}>
-						{submitLabel}
-					</Button>
+					<ShortcutTip shortcut={SHORTCUTS.dialogSubmit} label={submitLabel}>
+						{#snippet children(props)}
+							<Button
+								{...props}
+								type="submit"
+								variant={destructive ? 'destructive' : 'default'}
+								{busy}
+							>
+								{submitLabel}
+							</Button>
+						{/snippet}
+					</ShortcutTip>
 				</Dialog.Footer>
 			{/snippet}
 		</AsyncForm>

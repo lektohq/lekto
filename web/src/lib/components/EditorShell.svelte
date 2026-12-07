@@ -7,6 +7,8 @@
 </script>
 
 <script lang="ts">
+	import ShortcutTip from '#lib/components/ShortcutTip.svelte';
+	import { SHORTCUTS } from '#lib/shortcuts.ts';
 	import PhoneEditorBar, { FULL_SCREEN } from '#lib/components/PhoneEditorBar.svelte';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import type { Snippet } from 'svelte';
@@ -217,7 +219,11 @@
 					<Button type="button" variant="ghost" {busy} onclick={() => (open = false)}>
 						{m.cancel()}
 					</Button>
-					<Button type="submit" {busy} {disabled}>{submitLabel}</Button>
+					<ShortcutTip shortcut={SHORTCUTS.dialogSubmit} label={submitLabel}>
+						{#snippet children(props)}
+							<Button {...props} type="submit" {busy} {disabled}>{submitLabel}</Button>
+						{/snippet}
+					</ShortcutTip>
 				{:else}
 					<Button type="button" onclick={() => (open = false)}>{m.picker_done()}</Button>
 				{/if}

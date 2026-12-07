@@ -1,5 +1,7 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
+	import ShortcutTip from '#lib/components/ShortcutTip.svelte';
+	import { SHORTCUTS } from '#lib/shortcuts.ts';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { untrack } from 'svelte';
@@ -487,9 +489,13 @@
 				<Button href={cancelHref} variant="ghost" onclick={() => (leaving = true)}>
 					{m.cancel()}
 				</Button>
-				<Button type="submit" {busy}>
-					{webhook ? m.save() : m.create()}
-				</Button>
+				<ShortcutTip shortcut={SHORTCUTS.dialogSubmit} label={webhook ? m.save() : m.create()}>
+					{#snippet children(props)}
+						<Button {...props} type="submit" {busy}>
+							{webhook ? m.save() : m.create()}
+						</Button>
+					{/snippet}
+				</ShortcutTip>
 			</div>
 		</div>
 	{/snippet}
