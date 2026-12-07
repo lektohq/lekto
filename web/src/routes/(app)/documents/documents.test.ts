@@ -18,7 +18,7 @@ import {
 } from '#lib/listing.ts';
 import { desktop } from '#lib/desktop.svelte.ts';
 import { NO_FILTERS } from '#lib/filters.ts';
-import { formatNumber } from '#lib/i18n.ts';
+import { formatMoney, formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { OWNER, lensOf, listedOf } from '#lib/testing/documents.ts';
@@ -737,14 +737,23 @@ describe('the archive page', () => {
 				],
 				'GET /api/v1/lenses': () => [
 					lensOf({ grouping: 'due', card_field_ids: ['f2', 'f1'], due_field_id: 'f1' })
-				]
+				],
+				'GET /api/v1/documents/sums': (request) => {
+					expect(new URL(request.url).searchParams.getAll('field_id')).toStrictEqual(['f2']);
+					return {
+						sums: [{ field_id: 'f2', currency: 'EUR', total: '1204.80', documents: 4 }]
+					};
+				}
 			})
 		);
 		render(Page);
 		const overdue = await screen.findByRole('region', { name: m.lens_group_overdue() });
 		expect(within(overdue).getByText('Strom')).toBeTruthy();
 		expect(within(overdue).getByText(m.due_overdue_one(), { exact: false })).toBeTruthy();
-		expect(within(overdue).getByText(/89/)).toBeTruthy();
+		// On the card, and as the sum of the group in its title.
+		expect(within(overdue).getAllByText(formatMoney('89.00', 'EUR'))).toHaveLength(2);
+		// The head adds up all hits of the lens.
+		expect(await screen.findByText(formatMoney('1204.80', 'EUR'))).toBeTruthy();
 		const none = screen.getByRole('region', { name: m.lens_group_no_due() });
 		expect(within(none).getByText('Brief')).toBeTruthy();
 	});

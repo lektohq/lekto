@@ -41,6 +41,7 @@
 	import { aside, HEADER, type Aside } from '#lib/sticky-head.ts';
 	import { SELECTION_TOP } from '#lib/components/SelectionBar.svelte';
 	import GroupTitle from '#lib/components/documents/GroupTitle.svelte';
+	import { sumLine, sumText, sumsOf, summedFields, type FieldSum } from '#lib/sums.ts';
 	import FilterPanel from '#lib/components/FilterPanel.svelte';
 	import InboxMark from '#lib/components/InboxMark.svelte';
 	import LensChanges from '#lib/components/LensChanges.svelte';
@@ -351,6 +352,7 @@
 		const current = beginFacets();
 		const query = listQuery();
 		try {
+			void loadSums();
 			const found = await unwrap(api.GET('/api/v1/documents/facets', { params: { query } }));
 			if (current()) facets = found;
 		} catch {
@@ -792,6 +794,36 @@
 		)
 	);
 
+	// The sums of a lens over all its hits (web/DESIGN.md, "Sums"): of the amount and number
+	// fields its cards show; none while words search (as the facets count nothing then).
+	let sums = $state<FieldSum[] | null>(null);
+	const summed = $derived(lens && !searching ? summedFields(cardFields) : []);
+	const summedKey = $derived(summed.map((field) => field.id).join(','));
+	const beginSums = latest();
+	async function loadSums() {
+		const current = beginSums();
+		const fields = summed.map((field) => field.id);
+		if (fields.length === 0) {
+			sums = null;
+			return;
+		}
+		try {
+			const found = await unwrap(
+				api.GET('/api/v1/documents/sums', {
+					params: { query: { ...listQuery(), field_id: fields } }
+				})
+			);
+			if (current()) sums = found.sums;
+		} catch {
+			// The head stands without its sums.
+			if (current()) sums = null;
+		}
+	}
+	$effect(() => {
+		void summedKey;
+		void untrack(loadSums);
+	});
+
 	// The head that stays (web/DESIGN.md, "Sticky heads"). From the desktop on the tools stand
 	// beside the title and, once the page moves, on the line below the header, with a band
 	// behind it across the list; below the desktop their row steps aside while the page scrolls
@@ -960,6 +992,9 @@ row of filters, on a desktop narrow by the title. -->
 		onclear={letGo}
 		onend={endSelecting}
 		{merge}
+		sums={allHits
+			? sums && sumLine(sums, summed)
+			: sumLine(sumsOf(chosenDocuments, summed), summed)}
 		types={chosenDocuments.length === chosen.length
 			? chosenDocuments.map((document) => document.document_type_id ?? null)
 			: null}
@@ -1050,6 +1085,16 @@ is its own. -->
 			{:else if facets && !searching}
 				<p class="text-sm text-muted-foreground" aria-live="polite">
 					{m.documents_total({ count: formatNumber(facets.total) })}
+					{#each summed as field (field.id)}
+						{@const text = sums && sumText(sums, field)}
+						{#if text}
+							<span aria-hidden="true">·</span>
+							<span>
+								{field.name}
+								<span class="font-medium text-foreground tabular-nums">{text}</span>
+							</span>
+						{/if}
+					{/each}
 				</p>
 			{/if}
 			<div class="ml-auto flex items-center gap-2">
@@ -1319,6 +1364,14 @@ is its own. -->
 								<GroupTitle
 									tone={group.tone}
 									count={lens ? formatNumber(group.items.length) : null}
+									sum={sumLine(
+										sumsOf(
+											group.items.map((item) => item.document),
+											summed
+										),
+										summed,
+										false
+									)}
 								>
 									{group.label}
 								</GroupTitle>

@@ -65,6 +65,7 @@
 		onend,
 		merge = null,
 		types = null,
+		sums = null,
 		height = $bindable(0)
 	}: {
 		/** How many documents are chosen. */
@@ -94,6 +95,8 @@
 		/** The document types of the chosen documents (null: no type), for "Feld setzen"; null
 		 * where the page does not know them (every hit). */
 		types?: readonly (string | null)[] | null;
+		/** What the chosen documents add up to, in a lens that sums (`lib/sums.ts`). */
+		sums?: string | null;
 	} = $props();
 
 	const running = $derived(run.operation);
@@ -233,6 +236,9 @@
 		</span>
 	{/if}
 	{#if !run.last || count > 0}{@render reach()}{/if}
+	{#if sums && count > 0 && !tooMany}
+		<span class="text-foreground tabular-nums">{sums}</span>
+	{/if}
 {/snippet}
 
 {#snippet actions()}
@@ -297,7 +303,7 @@
 	trail={phone.current && !running ? chooser : undefined}
 	hint={running
 		? progressHint
-		: run.last || all || count === 0 || tooMany || limit !== null
+		: run.last || all || count === 0 || tooMany || limit !== null || sums
 			? idle
 			: undefined}
 	actions={running ? undefined : actions}

@@ -1110,6 +1110,19 @@ and with the filters collapsed a row of chips (`chips`). On a desktop a count in
 beside each name, "Alle Dokumente" counted too: counted with the list, again on events and on a
 switch of the scope. The chips show none.
 
+### Sums
+
+A lens whose cards show amount or number fields adds them up (`lib/sums.ts`), an amount per
+currency (`2.931,40 € + 89,00 CHF`, the currency of most documents first), exactly:
+
+- **Head:** after "Dokumente: 15", per field "· Rechnungsbetrag **2.931,40 €**" (the sum in
+  `font-medium text-foreground tabular-nums`), over all hits (`GET /documents/sums`), loaded with
+  the facets. None while words search, as the facets count nothing then.
+- **Group:** the `GroupTitle` names after its count the sum of the documents it shows (`sum`),
+  like the count over the loaded page; a single field without its name.
+- **Selection:** the hint of `DocumentsBulkBar` names the sums of the chosen documents with their
+  fields' names; with all hits chosen, the head's.
+
 ## States
 
 Every view that loads has these four states. Each looks the same everywhere:
