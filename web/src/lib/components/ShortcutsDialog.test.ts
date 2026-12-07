@@ -37,6 +37,10 @@ describe('the dialog "Tastenkürzel"', () => {
 			m.shortcuts_area_dialogs()
 		]);
 		expect(screen.getAllByText(m.shortcuts_this_page())).toHaveLength(2);
+		// The dialog takes the focus, not the link in its footer.
+		await vi.waitFor(() =>
+			expect(document.activeElement).toBe(screen.getByRole('dialog', { name: m.shortcuts_title() }))
+		);
 		// The admins' areas only for admins.
 		expect(screen.queryByText(m.nav_users())).toBeNull();
 	});

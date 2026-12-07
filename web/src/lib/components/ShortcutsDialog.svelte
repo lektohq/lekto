@@ -41,6 +41,8 @@
 		return [];
 	}
 
+	let content = $state<HTMLElement | null>(null);
+
 	const own = $derived(pageAreas(page.url.pathname));
 	const areas = $derived([...own, ...AREAS.filter((area) => !own.includes(area))]);
 
@@ -53,7 +55,18 @@
 </script>
 
 <Dialog.Root bind:open={shortcutsDialog.open}>
-	<Dialog.Content size="xl" class="flex flex-col">
+	<!-- Nothing in it to fill in: the dialog takes the focus as it opens, not its link, as an
+	     editor without a form does. -->
+	<Dialog.Content
+		bind:ref={content}
+		size="xl"
+		tabindex={-1}
+		onOpenAutoFocus={(event) => {
+			event.preventDefault();
+			content?.focus();
+		}}
+		class="flex flex-col"
+	>
 		<Dialog.Header>
 			<Dialog.Title>{m.shortcuts_title()}</Dialog.Title>
 			<Dialog.Description>{m.shortcuts_description()}</Dialog.Description>
