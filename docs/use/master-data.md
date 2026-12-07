@@ -101,6 +101,11 @@ period. The step **Fields** reads them ([Fields](deciding.md#fields)).
 A required field must be found and pass its check, or the document waits in the inbox. An
 optional one may stay empty, but a value that does not pass makes the document wait too.
 
+The tab lists the fields in their order. Each row starts with the icon of its data type, in that
+type's colour, and shows what belongs in the field. Beside it stand the document types it applies
+to, those with the most documents first: filled where the field is required, outlined where it
+is optional. The bar above the list shows the fields of one data type.
+
 ## Tags
 
 **Tags** holds four kinds of tag, each with its own tree:
