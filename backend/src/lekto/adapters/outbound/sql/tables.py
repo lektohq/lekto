@@ -73,6 +73,8 @@ users = Table(
     # (checked by the service).
     Column("display_name", Text, nullable=True),
     Column("display_name_key", Text, nullable=True, unique=True, index=True),
+    # Whether the web UI's shortcuts of a single character key act for the user.
+    Column("character_keys", Boolean, nullable=False, server_default=true()),
 )
 
 # The private part of a user: birth date and e-mail, with their aliases and identifiers.

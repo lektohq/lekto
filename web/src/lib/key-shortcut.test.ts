@@ -1,6 +1,9 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
-import { afterEach, describe, expect, it } from 'vitest';
-import { isShortcut } from './key-shortcut.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { session } from '#lib/session.svelte.ts';
+import { SHORTCUTS } from '#lib/shortcuts.ts';
+import { deviceOf } from '#lib/testing/browser.ts';
+import { isNamedShortcut, isShortcut, pressOnKey } from './key-shortcut.ts';
 
 /** A `keydown` of `key` on `target`, as the window hears it. */
 function press(target: Element, init: KeyboardEventInit = { key: 'f' }): KeyboardEvent {
@@ -17,7 +20,10 @@ function html(markup: string): HTMLElement {
 	return document.body;
 }
 
-afterEach(() => (document.body.innerHTML = ''));
+afterEach(() => {
+	document.body.innerHTML = '';
+	session.clear();
+});
 
 describe('a shortcut of one key (WF-02)', () => {
 	it('acts on the page, in either case, without a modifier', () => {
@@ -71,5 +77,60 @@ describe('a shortcut of one key (WF-02)', () => {
 	it('acts at a button that opened nothing, though it says it is expanded', () => {
 		const body = html('<button aria-expanded="true">Filter einklappen</button>');
 		expect(isShortcut(press(body.querySelector('button')!), 'f')).toBe(true);
+	});
+});
+
+describe('the switch of the shortcuts of one key', () => {
+	it('turns them off, not Esc nor ⌘↵', () => {
+		deviceOf('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)');
+		const body = html('<button>Mehr</button>');
+		const button = body.querySelector('button')!;
+		session.characterKeys = false;
+		expect(isShortcut(press(button), 'f')).toBe(false);
+		expect(isNamedShortcut(press(button, { key: 'Escape' }), 'escape')).toBe(true);
+		expect(isNamedShortcut(press(button, { key: 'Enter', metaKey: true }), 'mod+enter')).toBe(true);
+	});
+
+	it('lets a key act on a box one does not type into', () => {
+		const body = html('<input type="checkbox" /><input type="text" />');
+		expect(isShortcut(press(body.querySelector('[type="checkbox"]')!, { key: 'x' }), 'x')).toBe(
+			true
+		);
+		expect(isShortcut(press(body.querySelector('[type="text"]')!, { key: 'x' }), 'x')).toBe(false);
+	});
+});
+
+describe('⌘↵ (Ctrl+Enter)', () => {
+	it('presses the button from a field of its layer, never a held one', () => {
+		deviceOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+		const body = html(`
+			<div role="dialog" aria-modal="true">
+				<input id="name" /><button id="save" type="submit">Speichern</button>
+			</div>`);
+		const save = body.querySelector<HTMLButtonElement>('#save')!;
+		const clicked = vi.fn();
+		save.addEventListener('click', clicked);
+		const keydown = pressOnKey(SHORTCUTS.dialogSubmit, () => save);
+		const field = body.querySelector('#name')!;
+		keydown(press(field, { key: 'Enter', ctrlKey: true }));
+		expect(clicked).toHaveBeenCalledOnce();
+		keydown(press(field, { key: 'Enter' }));
+		keydown(press(field, { key: 'Enter', metaKey: true }));
+		save.disabled = true;
+		keydown(press(field, { key: 'Enter', ctrlKey: true }));
+		expect(clicked).toHaveBeenCalledOnce();
+	});
+
+	it('leaves the page alone while a dialog lies over it', () => {
+		deviceOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+		const body = html(`
+			<form><input id="title" /><button id="confirm" type="submit">Bestätigen</button></form>
+			<div role="dialog" aria-modal="true"><input id="name" /></div>`);
+		const confirm = body.querySelector<HTMLButtonElement>('#confirm')!;
+		const clicked = vi.fn((event: Event) => event.preventDefault());
+		confirm.addEventListener('click', clicked);
+		const keydown = pressOnKey(SHORTCUTS.documentConfirm, () => confirm);
+		keydown(press(body.querySelector('#name')!, { key: 'Enter', ctrlKey: true }));
+		expect(clicked).not.toHaveBeenCalled();
 	});
 });

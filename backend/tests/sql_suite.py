@@ -124,6 +124,22 @@ class SqlAdapterSuite(ServicesOverPersistence):
         assert isinstance(stored_money, Money)
         assert str(stored_money.amount) == "0.10"  # scale kept, no binary float
 
+    async def test_a_user_keeps_the_choice_of_the_shortcuts_of_one_key(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        user = builders.user("erika")
+        async with uow_factory() as uow:
+            await uow.users.add(user)
+            await uow.commit()
+        async with uow_factory() as uow:
+            stored = await uow.users.get(user.id)
+            assert stored.character_keys
+            stored.character_keys = False
+            await uow.users.update(stored)
+            await uow.commit()
+        async with uow_factory() as uow:
+            assert not (await uow.users.get(user.id)).character_keys
+
     async def test_a_model_s_period_is_its_own_in_whatever_order_its_keys_come_back(
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
@@ -4579,6 +4595,24 @@ class MigrationSuite:
         async with empty_database.reading() as connection:
             assert await connection.run_sync(_schema) == schema
 
+    async def test_revision_0090_turns_the_shortcuts_of_one_key_on_for_every_user_and_back(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0090: every user has the web UI's shortcuts of a single character key on;
+        the downgrade drops the choice."""
+        await migrate(empty_database, "0089")
+        user = new_id()
+        await _insert(empty_database, [(_before_0090(t.users), _user(user))])
+        async with empty_database.reading() as connection:
+            schema = await connection.run_sync(_schema)
+        await migrate(empty_database)
+        async with empty_database.reading() as connection:
+            rows = await connection.execute(select(t.users.c.id, t.users.c.character_keys))
+            assert rows.all() == [(user, True)]
+        await downgrade(empty_database, "0089")
+        async with empty_database.reading() as connection:
+            assert await connection.run_sync(_schema) == schema
+
     async def test_revision_0089_lets_every_run_but_a_migration_s_read_by_setting_and_back(
         self, empty_database: Database
     ) -> None:
@@ -4938,13 +4972,27 @@ def _drawer(table: sa.TableClause) -> sa.TableClause:
 _INBOX_COLUMNS = frozenset({"new_at", "processing_baseline", "processing_decided"})
 
 
+def _before_0090(table: sa.Table) -> sa.TableClause:
+    """`table` as the revisions before 0090 had it: no choice of the shortcuts of a single
+    character key."""
+    added = {"users": {"character_keys"}}
+    return sa.table(
+        table.name,
+        *(sa.column(c.name, c.type) for c in table.c if c.name not in added.get(table.name, ())),
+    )
+
+
 def _before_0089(table: sa.Table) -> sa.TableClause:
     """`table` as the revisions before 0089 had it: no run that may read with the vision model
     as the setting says."""
     added = {"documents": {"processing_vision_by_setting"}}
     return sa.table(
         table.name,
-        *(sa.column(c.name, c.type) for c in table.c if c.name not in added.get(table.name, ())),
+        *(
+            sa.column(c.name, c.type)
+            for c in _before_0090(table).c
+            if c.name not in added.get(table.name, ())
+        ),
     )
 
 

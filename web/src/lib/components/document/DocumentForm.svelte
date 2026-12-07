@@ -31,6 +31,9 @@
 	import TagPicker from '#lib/components/TagPicker.svelte';
 	import TypeIcon from '#lib/components/TypeIcon.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
+	import ShortcutTip from '#lib/components/ShortcutTip.svelte';
+	import { pressOnKey } from '#lib/key-shortcut.ts';
+	import { SHORTCUTS } from '#lib/shortcuts.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { fieldLabel } from '#lib/describe.ts';
@@ -496,6 +499,12 @@
 		else await dryRun();
 	}
 
+	// ⌘↵ presses the form's button, from a field too, while the form is shown (`lib/shortcuts.ts`).
+	let formElement = $state<HTMLFormElement | null>(null);
+	const keydown = pressOnKey(SHORTCUTS.documentConfirm, () =>
+		formElement?.querySelector<HTMLElement>('button[type="submit"]')
+	);
+
 	async function confirm() {
 		busy = true;
 		formError = null;
@@ -681,7 +690,10 @@
 
 <UnsavedGuard dirty={edited && !busy && !settled} keeps={keepsForm} />
 
+<svelte:window onkeydown={keydown} />
+
 <form
+	bind:this={formElement}
 	class={cn(cardVariants({ size: 'flush' }), 'flex h-full min-h-0 flex-col overflow-hidden')}
 	onsubmit={submit}
 	novalidate
@@ -1073,9 +1085,18 @@
 				<Button type="button" variant="ghost" {busy} onclick={reset}>
 					{m.review_reset()}
 				</Button>
-				<Button type="submit" {busy} disabled={blocked || (filing !== null && spaceTarget === '')}>
-					{m.review_confirm()}
-				</Button>
+				<ShortcutTip shortcut={SHORTCUTS.documentConfirm} label={m.review_confirm()}>
+					{#snippet children(props)}
+						<Button
+							{...props}
+							type="submit"
+							{busy}
+							disabled={blocked || (filing !== null && spaceTarget === '')}
+						>
+							{m.review_confirm()}
+						</Button>
+					{/snippet}
+				</ShortcutTip>
 			</div>
 		{:else}
 			<p class="text-sm text-muted-foreground">{m.edit_hint()}</p>
@@ -1083,7 +1104,13 @@
 				<Button type="button" variant="ghost" disabled={!dirty || busy} onclick={reset}>
 					{m.edit_discard()}
 				</Button>
-				<Button type="submit" disabled={!dirty || busy || blocked}>{m.edit_review()}</Button>
+				<ShortcutTip shortcut={SHORTCUTS.documentConfirm} label={m.edit_review()}>
+					{#snippet children(props)}
+						<Button {...props} type="submit" disabled={!dirty || busy || blocked}>
+							{m.edit_review()}
+						</Button>
+					{/snippet}
+				</ShortcutTip>
 			</div>
 		{/if}
 	</div>

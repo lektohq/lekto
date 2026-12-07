@@ -30,6 +30,7 @@
 	import { TEXT_HINT, type TextHint } from '#lib/viewer/text-hint.ts';
 	import { Separator } from '#lib/components/ui/separator/index.ts';
 	import IconButton from '#lib/components/IconButton.svelte';
+	import { SHORTCUTS, type Shortcut } from '#lib/shortcuts.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import Loading from '#lib/components/Loading.svelte';
@@ -233,12 +234,17 @@
 		}
 	}
 
+	// Its keys while it has the focus (`lib/shortcuts.ts`); `=` too, the `+` without Shift of an
+	// English keyboard.
+	const key = (shortcut: Shortcut) => shortcut.keys[0][0];
+
 	function keydown(event: KeyboardEvent) {
 		// Not with Ctrl, ⌘ or Alt.
 		if (event.ctrlKey || event.metaKey || event.altKey) return;
-		if (event.key === '+' || event.key === '=') void zoomTo(zoom * 1.25, center());
-		else if (event.key === '-') void zoomTo(zoom / 1.25, center());
-		else if (event.key === '0') choose('two');
+		if (event.key === key(SHORTCUTS.zoomIn) || event.key === '=') {
+			void zoomTo(zoom * 1.25, center());
+		} else if (event.key === key(SHORTCUTS.zoomOut)) void zoomTo(zoom / 1.25, center());
+		else if (event.key === key(SHORTCUTS.twoPages)) choose('two');
 	}
 
 	/** The page shown in the upper third of the view: the first of its row. */
@@ -371,7 +377,11 @@
 		aria-label={m.pdf_toolbar()}
 		class="@container flex flex-wrap items-center gap-x-2 gap-y-1 border-b bg-card px-3 py-2"
 	>
-		<IconButton onclick={() => zoomTo(zoom / 1.25, center())} label={m.pdf_zoom_out()}>
+		<IconButton
+			onclick={() => zoomTo(zoom / 1.25, center())}
+			label={m.pdf_zoom_out()}
+			shortcut={SHORTCUTS.zoomOut}
+		>
 			<Minus aria-hidden="true" />
 		</IconButton>
 		<!-- The zoom as a button that resets it: what it does as tooltip, the percent as its face
@@ -392,7 +402,11 @@
 			</Tooltip.Trigger>
 			<Tooltip.Content>{m.pdf_zoom_reset()}</Tooltip.Content>
 		</Tooltip.Root>
-		<IconButton onclick={() => zoomTo(zoom * 1.25, center())} label={m.pdf_zoom_in()}>
+		<IconButton
+			onclick={() => zoomTo(zoom * 1.25, center())}
+			label={m.pdf_zoom_in()}
+			shortcut={SHORTCUTS.zoomIn}
+		>
 			<Plus aria-hidden="true" />
 		</IconButton>
 		<Separator orientation="vertical" class="mx-1 h-5 self-center" />

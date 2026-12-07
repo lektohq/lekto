@@ -57,6 +57,9 @@
 	import MultiPicker from '#lib/components/MultiPicker.svelte';
 	import SearchField from '#lib/components/SearchField.svelte';
 	import KeyHint from '#lib/components/KeyHint.svelte';
+	import ShortcutKeys from '#lib/components/ShortcutKeys.svelte';
+	import ShortcutTip from '#lib/components/ShortcutTip.svelte';
+	import { SHORTCUTS } from '#lib/shortcuts.ts';
 	import SecretDialog from '#lib/components/SecretDialog.svelte';
 	import DateInput from '#lib/components/DateInput.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
@@ -483,6 +486,14 @@
 					{@render option(InboxIcon, m.dev_sample_option())}
 				</span>
 			</TipGroup>
+			<!-- A shortcut in a button's tooltip, and at the right of a menu item. -->
+			<ShortcutTip shortcut={SHORTCUTS.dialogSubmit} label={m.save()}>
+				{#snippet children(props)}<Button {...props}>{m.save()}</Button>{/snippet}
+			</ShortcutTip>
+			<span class="flex items-center gap-6 rounded-md border px-2 py-1.5 text-sm">
+				{m.shortcut_upload()}
+				<ShortcutKeys shortcut={SHORTCUTS.upload} />
+			</span>
 		</div>
 		{#snippet option(Icon: typeof Tag, label: string)}
 			<TipOption text={label}>

@@ -124,6 +124,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/auth/me/preferences': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		/**
+		 * Change the own preferences
+		 * @description The caller's preferences of the web UI; `GET /auth/me` names them. Needs a session; API tokens are refused (403).
+		 */
+		put: operations['change_own_preferences_api_v1_auth_me_preferences_put'];
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/auth/me/profile': {
 		parameters: {
 			query?: never;
@@ -8458,6 +8478,9 @@ export interface components {
 		 *       "instance_id": "6f1c2a9e-3b4d-4e8f-9a1b-2c3d4e5f6a7b",
 		 *       "lekto_version": "0.8.0",
 		 *       "linked_accounts": [],
+		 *       "preferences": {
+		 *         "character_keys": true
+		 *       },
 		 *       "rights": [
 		 *         "documents:count",
 		 *         "documents:read"
@@ -8522,6 +8545,8 @@ export interface components {
 			 * @description The link that adds the shortcut "An Lekto senden" for iPhone, iPad and Mac (`LEKTO_SHORTCUT_URL`); null: the server offers none.
 			 */
 			shortcut_url: string | null;
+			/** @description The user's preferences of the web UI. */
+			preferences: components['schemas']['PreferencesBody'];
 		};
 		/** MemberDetails */
 		MemberDetails: {
@@ -9378,6 +9403,20 @@ export interface components {
 			 * @description The newest documents first, at most five.
 			 */
 			places: components['schemas']['PlaceOut'][];
+		};
+		/**
+		 * PreferencesBody
+		 * @description The caller's preferences of the web UI.
+		 * @example {
+		 *       "character_keys": true
+		 *     }
+		 */
+		PreferencesBody: {
+			/**
+			 * Character Keys
+			 * @description Whether the web UI's shortcuts of a single character key (`J`, `/`) act; those with a modifier always do. On until the user turns them off.
+			 */
+			character_keys: boolean;
 		};
 		/** Processing */
 		Processing: {
@@ -13412,6 +13451,115 @@ export interface operations {
 					 *       "title": "Unauthorized",
 					 *       "status": 401,
 					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	change_own_preferences_api_v1_auth_me_preferences_put: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['PreferencesBody'];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['PreferencesBody'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];

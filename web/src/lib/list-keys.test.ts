@@ -1,0 +1,73 @@
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { listKeys } from './list-keys.ts';
+
+const actions = { open: vi.fn(), choose: vi.fn(), seen: vi.fn() };
+let handle: (event: KeyboardEvent) => Promise<void>;
+
+function press(key: string, init: KeyboardEventInit = {}): KeyboardEvent {
+	const target = document.activeElement ?? document.body;
+	const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+	target.dispatchEvent(event);
+	return event;
+}
+
+const focused = () => document.activeElement?.closest<HTMLElement>('[data-list-item]')?.dataset;
+
+beforeEach(() => {
+	document.body.innerHTML = `
+		<button id="before">Sortieren</button>
+		<ul id="list">
+			<li data-list-item="a"><a href="/ui/documents/a">A</a><button>Gesehen</button></li>
+			<li data-list-item="b"><label><input type="checkbox" />B</label></li>
+			<li data-list-item="c"><a href="/ui/documents/c">C</a></li>
+		</ul>`;
+	handle = listKeys({ list: () => document.querySelector('#list'), ...actions });
+	window.addEventListener('keydown', handle);
+});
+
+afterEach(() => {
+	window.removeEventListener('keydown', handle);
+	document.body.innerHTML = '';
+	vi.clearAllMocks();
+});
+
+describe('the keys of a list', () => {
+	it('move the focus from item to item with J and K, from the first on', () => {
+		document.querySelector<HTMLElement>('#before')!.focus();
+		press('j');
+		expect(focused()?.listItem).toBe('a');
+		press('j');
+		// While one chooses, the box takes the focus.
+		expect(document.activeElement?.matches('input[type="checkbox"]')).toBe(true);
+		press('j');
+		press('j');
+		expect(focused()?.listItem).toBe('c');
+		press('k');
+		press('k');
+		press('k');
+		expect(focused()?.listItem).toBe('a');
+	});
+
+	it('open, choose and mark the focused item', async () => {
+		document.querySelector<HTMLElement>('[data-list-item="a"] a')!.focus();
+		expect(press('Enter', { shiftKey: true }).defaultPrevented).toBe(true);
+		expect(actions.open).toHaveBeenCalledWith('a');
+		press('m');
+		expect(actions.seen).toHaveBeenCalledWith('a');
+		press('j');
+		press('x');
+		expect(actions.choose).toHaveBeenCalledWith('b');
+		await vi.waitFor(() => expect(focused()?.listItem).toBe('b'));
+	});
+
+	it('leave Enter to the link and keys outside the list alone', () => {
+		document.querySelector<HTMLElement>('[data-list-item="a"] a')!.focus();
+		expect(press('Enter').defaultPrevented).toBe(false);
+		document.querySelector<HTMLElement>('#before')!.focus();
+		press('x');
+		press('Enter', { shiftKey: true });
+		expect(actions.choose).not.toHaveBeenCalled();
+		expect(actions.open).not.toHaveBeenCalled();
+	});
+});

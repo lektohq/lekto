@@ -3,6 +3,7 @@
 	import { setAppBadge } from '#lib/app-badge.ts';
 	import { retryDelay } from '#lib/backoff.ts';
 	import AppShell from '#lib/components/AppShell.svelte';
+	import GlobalShortcuts from '#lib/components/GlobalShortcuts.svelte';
 	import OnDemand from '#lib/components/OnDemand.svelte';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import { events } from '#lib/events.svelte.ts';
@@ -99,6 +100,7 @@
 <!-- The dialogs of the master data open from any page, loaded once one is asked for
      (`OnDemand`). -->
 {#if userId}
+	<GlobalShortcuts />
 	<OnDemand
 		load={() => import('#lib/components/MasterDataDialogHost.svelte')}
 		wanted={masterDataDialogs.request !== null || masterDataDialogs.nested.length > 0}

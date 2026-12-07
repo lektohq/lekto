@@ -8,7 +8,9 @@
 	import { showPageSearch } from '#lib/page-search.ts';
 	import { warmSearch } from '#lib/meaning-search.ts';
 	import { gotoSearching, stateWords } from '#lib/words.ts';
-	import KeyHint from '#lib/components/KeyHint.svelte';
+	import ShortcutKeys from '#lib/components/ShortcutKeys.svelte';
+	import { keyshortcuts } from '#lib/shortcut-hints.svelte.ts';
+	import { SHORTCUTS } from '#lib/shortcuts.ts';
 	import SearchField from '#lib/components/SearchField.svelte';
 
 	// The search field of the header: Enter searches the documents with the words (and, in the
@@ -39,7 +41,7 @@
 	}
 
 	function keydown(event: KeyboardEvent) {
-		if (!isShortcut(event, '/', input)) return;
+		if (!isShortcut(event, SHORTCUTS.search.keys[0][0], input)) return;
 		event.preventDefault();
 		if (isShown(input)) input?.focus();
 		else if (!showPageSearch()) void goto(`${DOCUMENTS}#search`);
@@ -54,13 +56,14 @@
 		class="flex-1"
 		bind:value={text}
 		label={m.header_search_label()}
+		aria-keyshortcuts={keyshortcuts(SHORTCUTS.search)}
 		placeholder={inDocuments && openLens.name
 			? m.header_search_in({ name: openLens.name })
 			: m.header_search_placeholder()}
 		oninput={() => warmSearch()}
 	>
 		{#snippet end()}
-			<KeyHint key="/" />
+			<ShortcutKeys shortcut={SHORTCUTS.search} />
 		{/snippet}
 	</SearchField>
 </form>

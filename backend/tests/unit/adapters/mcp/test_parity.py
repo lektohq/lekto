@@ -41,6 +41,7 @@ ENDPOINTS: dict[str, str | Excluded] = {
     "GET /auth/me": ACCOUNT,
     "GET /auth/me/profile": ACCOUNT,
     "PATCH /auth/me/profile": ACCOUNT,
+    "PUT /auth/me/preferences": ACCOUNT,
     "POST /auth/password": ACCOUNT,
     "DELETE /auth/sessions": ACCOUNT,
     "POST /auth/totp": ACCOUNT,

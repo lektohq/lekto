@@ -92,8 +92,8 @@ const EYE = new Set([
 
 /** Where a link to one document stands (DESIGN.md, "Beam"): the cards and rows of the lists and
  * the stream's chips build it for `DocumentLink`; "Dokument öffnen" of the Beam; the mark "Im
- * Eingang" and the paging through the inbox. Elsewhere a document's title opens the Beam
- * (`BeamTitle`). */
+ * Eingang", the paging through the inbox and Shift+Enter on a row of the inbox. Elsewhere a
+ * document's title opens the Beam (`BeamTitle`). */
 const DOCUMENT_LINKS = new Set([
 	'/src/lib/components/DocumentCard.svelte',
 	'/src/lib/components/DocumentRow.svelte',
@@ -102,7 +102,8 @@ const DOCUMENT_LINKS = new Set([
 	'/src/lib/components/Beam.svelte',
 	'/src/lib/components/InboxMark.svelte',
 	'/src/lib/components/document/DocumentPlace.svelte',
-	'/src/routes/(app)/documents/[id]/+page.svelte'
+	'/src/routes/(app)/documents/[id]/+page.svelte',
+	'/src/routes/(app)/inbox/+page.svelte'
 ]);
 const DOCUMENT_LINK = /documentHref\(|inboxDocument\(|BASE\}\/documents\/(?:\{|\$\{)/;
 
@@ -177,6 +178,7 @@ const NOT_IN_STYLE_GUIDE = [
 	'FactFilter',
 	'FilingBox',
 	'FilterPanel',
+	'GlobalShortcuts',
 	'GroupChips',
 	'InboxMark',
 	'InboxRow',
@@ -207,6 +209,7 @@ const NOT_IN_STYLE_GUIDE = [
 	'RuleView',
 	'SearchTab',
 	'SeparationDetails',
+	'ShortcutsDialog',
 	'SteadyText',
 	'StepDetails',
 	'StreamView',
@@ -1096,6 +1099,18 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(named.map(([path]) => path)).toContain('/src/lib/filing.ts');
 		expect(
 			named.filter(([, source]) => /\.join\(', '\)/.test(source)).map(([path]) => path)
+		).toEqual([]);
+	});
+
+	it('takes the keys of every shortcut from the registry', () => {
+		// "Keyboard shortcuts": a handler asks `isShortcut` or `isNamedShortcut` for a key of
+		// `lib/shortcuts.ts`, never for one of its own, so the dialog lists every key that acts.
+		const own = /\bis(?:Named)?Shortcut\([^,()]+,\s*['"`]/;
+		expect(
+			Object.entries({ ...sources, ...scripts })
+				.filter(([path]) => path !== '/src/lib/key-shortcut.ts')
+				.map(([path, source]) => [path, line(source, own)])
+				.filter(([, hit]) => hit !== null)
 		).toEqual([]);
 	});
 

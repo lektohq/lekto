@@ -2,6 +2,8 @@
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-components-shell.md`.
 	import { tick, type Snippet } from 'svelte';
 	import { describeError, FormIncomplete } from '#lib/errors.ts';
+	import { pressOnKey } from '#lib/key-shortcut.ts';
+	import { SHORTCUTS } from '#lib/shortcuts.ts';
 
 	// A form whose submit runs `action` (a request): busy meanwhile (a second submit does
 	// nothing), `ondone` once it resolves (the dialog closes), the error described when it
@@ -40,6 +42,11 @@
 		target?.focus();
 	}
 
+	// ⌘↵ presses its submit button, from a field too (`lib/shortcuts.ts`).
+	const keydown = pressOnKey(SHORTCUTS.dialogSubmit, () =>
+		form?.querySelector<HTMLElement>('button[type="submit"]')
+	);
+
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
 		if (busy) return;
@@ -56,6 +63,8 @@
 		}
 	}
 </script>
+
+<svelte:window onkeydown={keydown} />
 
 <form
 	bind:this={form}

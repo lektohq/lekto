@@ -1,6 +1,9 @@
 <script lang="ts">
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.ts';
+	import ShortcutTip from '#lib/components/ShortcutTip.svelte';
 	import { buttonVariants } from '#lib/components/ui/button/index.ts';
+	import { pressOnKey } from '#lib/key-shortcut.ts';
+	import { SHORTCUTS } from '#lib/shortcuts.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
 
@@ -19,15 +22,27 @@
 		destructive?: boolean;
 		onconfirm: (event: Event) => void;
 	} = $props();
+
+	// ⌘↵ presses the action (`lib/shortcuts.ts`), its tooltip says so.
+	let action = $state<HTMLElement | null>(null);
+	const keydown = pressOnKey(SHORTCUTS.dialogSubmit, () => action);
 </script>
+
+<svelte:window onkeydown={keydown} />
 
 <AlertDialog.Footer>
 	<AlertDialog.Cancel disabled={busy}>{m.cancel()}</AlertDialog.Cancel>
-	<AlertDialog.Action
-		disabled={busy || disabled}
-		onclick={onconfirm}
-		class={cn(destructive && buttonVariants({ variant: 'destructive' }))}
-	>
-		{label}
-	</AlertDialog.Action>
+	<ShortcutTip shortcut={SHORTCUTS.dialogSubmit} {label}>
+		{#snippet children(props)}
+			<AlertDialog.Action
+				{...props}
+				bind:ref={action}
+				disabled={busy || disabled}
+				onclick={onconfirm}
+				class={cn(destructive && buttonVariants({ variant: 'destructive' }))}
+			>
+				{label}
+			</AlertDialog.Action>
+		{/snippet}
+	</ShortcutTip>
 </AlertDialog.Footer>

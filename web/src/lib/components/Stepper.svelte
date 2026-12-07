@@ -7,6 +7,7 @@
 	import ChevronLeft from '@lucide/svelte/icons/chevron-left';
 	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import IconButton from '#lib/components/IconButton.svelte';
+	import type { Shortcut } from '#lib/shortcuts.ts';
 	import { cn } from '#lib/utils.ts';
 
 	// Previous and next through a row of things, with where one stands ("Dokument 2 von 31"):
@@ -22,6 +23,8 @@
 		next,
 		previousLabel,
 		nextLabel,
+		previousShortcut,
+		nextShortcut,
 		class: className
 	}: {
 		/** The name of the navigation ("Dokumente der Liste"). */
@@ -34,13 +37,16 @@
 		next: Step;
 		previousLabel: string;
 		nextLabel: string;
+		/** The shortcuts of the arrows, in their tooltips; the place that has them handles the keys. */
+		previousShortcut?: Shortcut;
+		nextShortcut?: Shortcut;
 		class?: string;
 	} = $props();
 </script>
 
-{#snippet arrow(step: Step, name: string, forward: boolean)}
+{#snippet arrow(step: Step, name: string, forward: boolean, shortcut?: Shortcut)}
 	{#if typeof step === 'string'}
-		<IconButton href={step} variant="outline" size="sm" label={name}>
+		<IconButton href={step} variant="outline" size="sm" label={name} {shortcut}>
 			{#if forward}<ChevronRight aria-hidden="true" />{:else}<ChevronLeft aria-hidden="true" />{/if}
 		</IconButton>
 	{:else}
@@ -48,6 +54,7 @@
 			variant="outline"
 			size="sm"
 			label={name}
+			{shortcut}
 			disabled={step === null}
 			onclick={() => step?.()}
 		>
@@ -65,8 +72,8 @@
 <nav aria-label={label} class={cn('flex items-center gap-2', className)}>
 	{#if side === 'end'}{@render where()}{/if}
 	<div class="flex shrink-0 items-center gap-1">
-		{@render arrow(previous, previousLabel, false)}
-		{@render arrow(next, nextLabel, true)}
+		{@render arrow(previous, previousLabel, false, previousShortcut)}
+		{@render arrow(next, nextLabel, true, nextShortcut)}
 	</div>
 	{#if side === 'start'}{@render where()}{/if}
 </nav>

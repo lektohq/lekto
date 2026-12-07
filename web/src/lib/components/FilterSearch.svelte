@@ -6,7 +6,9 @@
 	import Layers from '@lucide/svelte/icons/layers';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
-	import KeyHint from '#lib/components/KeyHint.svelte';
+	import ShortcutKeys from '#lib/components/ShortcutKeys.svelte';
+	import { keyshortcuts } from '#lib/shortcut-hints.svelte.ts';
+	import { SHORTCUTS } from '#lib/shortcuts.ts';
 	import SearchField from '#lib/components/SearchField.svelte';
 	import TagChip from '#lib/components/TagChip.svelte';
 	import Eyebrow from '#lib/components/page/Eyebrow.svelte';
@@ -241,7 +243,7 @@
 
 	// F, where it would do nothing else (`isShortcut`): into the field.
 	function shortcut(event: KeyboardEvent) {
-		if (!isShortcut(event, 'f', input) || !isShown(input)) return;
+		if (!isShortcut(event, SHORTCUTS.filters.keys[0][0], input) || !isShown(input)) return;
 		event.preventDefault();
 		focus();
 	}
@@ -259,12 +261,13 @@
 		aria-expanded={words !== ''}
 		aria-controls="{id}-list"
 		aria-autocomplete="list"
+		aria-keyshortcuts={keyshortcuts(SHORTCUTS.filters)}
 		aria-activedescendant={all.length > 0 ? optionId(active) : undefined}
 		onkeydown={keydown}
 	>
 		{#snippet end()}
 			{#if !phone.current}
-				<KeyHint key={m.filter_search_key()} />
+				<ShortcutKeys shortcut={SHORTCUTS.filters} />
 			{/if}
 		{/snippet}
 	</SearchField>

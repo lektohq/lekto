@@ -1,5 +1,8 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { formatNumber } from '#lib/i18n.ts';
+	import { isShortcut } from '#lib/key-shortcut.ts';
+	import { SHORTCUTS } from '#lib/shortcuts.ts';
 	import Stepper from '#lib/components/Stepper.svelte';
 	import { inboxDocument, listDocument, type Neighbours } from '#lib/document-view.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -10,8 +13,41 @@
 	// list and detail"): at the end of the head's first row, the arrows at the edge; on a phone
 	// only "2 von 135", and the row never breaks. Also where the document cannot be shown
 	// (gone): one steps on from it.
+	// J and K step as its arrows do (`lib/shortcuts.ts`).
 	let { inbox, list }: { inbox: Neighbours | null; list: Neighbours | null } = $props();
+
+	const steps = $derived.by(() => {
+		if (inbox && inbox.position !== null) {
+			return {
+				previous: inbox.previous ? inboxDocument(inbox.previous) : null,
+				next: inbox.next ? inboxDocument(inbox.next) : null
+			};
+		}
+		if (list && list.position !== null) {
+			return {
+				previous: list.previous ? listDocument(list.previous) : null,
+				next: list.next ? listDocument(list.next) : null
+			};
+		}
+		return null;
+	});
+
+	function keydown(event: KeyboardEvent) {
+		if (!steps) return;
+		for (const [name, target] of [
+			['documentNext', steps.next],
+			['documentPrevious', steps.previous]
+		] as const) {
+			if (isShortcut(event, SHORTCUTS[name].keys[0][0])) {
+				event.preventDefault();
+				if (target) void goto(target);
+				return;
+			}
+		}
+	}
 </script>
+
+<svelte:window onkeydown={keydown} />
 
 {#if inbox && inbox.position !== null}
 	<Stepper
@@ -31,6 +67,8 @@
 		next={inbox.next ? inboxDocument(inbox.next) : null}
 		previousLabel={m.doc_previous()}
 		nextLabel={m.doc_next()}
+		previousShortcut={SHORTCUTS.documentPrevious}
+		nextShortcut={SHORTCUTS.documentNext}
 	/>
 {:else if list && list.position !== null}
 	<Stepper
@@ -50,5 +88,7 @@
 		next={list.next ? listDocument(list.next) : null}
 		previousLabel={m.doc_previous()}
 		nextLabel={m.doc_next()}
+		previousShortcut={SHORTCUTS.documentPrevious}
+		nextShortcut={SHORTCUTS.documentNext}
 	/>
 {/if}

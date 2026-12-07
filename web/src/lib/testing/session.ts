@@ -35,6 +35,7 @@ export function meOf(overrides: Partial<Me> = {}): Me {
 		api_version: '0.5',
 		instance_id: 'instance-1',
 		shortcut_url: null,
+		preferences: { character_keys: true },
 		...overrides
 	};
 }

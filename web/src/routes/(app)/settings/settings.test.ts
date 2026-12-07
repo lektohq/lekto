@@ -8,6 +8,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, masterData, problem } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { shortcutsDialog } from '#lib/shortcuts-dialog.svelte.ts';
 import Page from './+page.svelte';
 import { settled } from '#lib/testing/time.ts';
 
@@ -153,5 +154,44 @@ describe('the settings', () => {
 			expect(assign).toHaveBeenCalledWith('https://idp.example/authorize?state=s')
 		);
 		expect(sent).toEqual([{ password: 'wrong' }, { password: 'right' }]);
+	});
+});
+
+describe('the switch of the shortcuts of one key', () => {
+	beforeEach(() => {
+		session.start({ ...ME, user: USER } as never);
+		goTo('/ui/settings?tab=profile');
+	});
+
+	afterEach(() => {
+		session.clear();
+		shortcutsDialog.open = false;
+	});
+
+	it('keeps the choice for the user and leads to all shortcuts', async () => {
+		const sent: unknown[] = [];
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/auth/me': () => ME,
+				'GET /api/v1/auth/me/profile': () => PROFILE,
+				'GET /api/v1/auth/oidc': () => ({ enabled: false, display_name: null }),
+				'PUT /api/v1/auth/me/preferences': async (request) => {
+					const body = await request.json();
+					sent.push(body);
+					return body;
+				}
+			})
+		);
+		const user = userEvent.setup();
+		render(Page);
+		const toggle = await screen.findByRole('switch', { name: m.settings_character_keys() });
+		expect(toggle.getAttribute('aria-checked')).toBe('true');
+		await user.click(toggle);
+		await waitFor(() => expect(sent).toEqual([{ character_keys: false }]));
+		expect(session.characterKeys).toBe(false);
+		await user.click(screen.getByRole('button', { name: m.settings_shortcuts_show() }));
+		expect(shortcutsDialog.open).toBe(true);
 	});
 });

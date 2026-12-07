@@ -50,6 +50,7 @@ nav = [
     { "Relations and expected documents" = "use/relations.md" },
     { "Rules" = "use/rules.md" },
     { "Search" = "use/search.md" },
+    { "Keyboard shortcuts" = "use/keyboard.md" },
     { "Notifications" = "use/notifications.md" },
     { "The system page" = "use/system.md" },
     { "Shortcut" = "use/shortcut.md" },
