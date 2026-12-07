@@ -37,6 +37,8 @@
 	import MasterRow from '#lib/components/MasterRow.svelte';
 	import TypeAvatar from '#lib/components/TypeAvatar.svelte';
 	import FieldTypeTile from '#lib/components/FieldTypeTile.svelte';
+	import BulkFieldDialog from '#lib/components/BulkFieldDialog.svelte';
+	import { bulkDocuments } from '#lib/bulk.ts';
 	import { FIELD_TYPES, type FieldType } from '#lib/fields.ts';
 	import Pagination from '#lib/components/Pagination.svelte';
 	import Chip from '#lib/components/Chip.svelte';
@@ -75,7 +77,7 @@
 	import { filterChips } from '#lib/filter-chips.ts';
 	import { valuesByKind } from '#lib/filter-values.ts';
 	import { NO_FILTERS, type Filters } from '#lib/filters.ts';
-	import type { Lookup } from '#lib/masterdata.svelte.ts';
+	import type { FieldDefinition, Lookup } from '#lib/masterdata.svelte.ts';
 	import FormDialog from '#lib/components/FormDialog.svelte';
 	import PasswordDialog from '#lib/components/PasswordDialog.svelte';
 	import DecidedViaChoice from '#lib/components/system/DecidedViaChoice.svelte';
@@ -309,6 +311,12 @@
 		row('mandate_reference', 'MV12345', 'rejected', null, null, 'c2')
 	]);
 	let formOpen = $state(false);
+	// "Feld setzen" on three documents, two of them invoices (web/DESIGN.md, "Choosing many").
+	let settingField = $state(false);
+	const SAMPLE_FIELDS = [
+		{ id: 'f1', name: 'Rechnungsbetrag', data_type: 'amount', document_type_ids: ['s3'] },
+		{ id: 'f2', name: 'Bezahlt', data_type: 'boolean', document_type_ids: null }
+	].map((field) => ({ ...field, choices: [] })) as unknown as FieldDefinition[];
 	let asking = $state(false);
 	let via = $state<DecidedVia>('all');
 	// The parts the pages build on, each for itself.
@@ -1057,6 +1065,16 @@
 			<Button variant="outline" onclick={() => (formOpen = true)}>
 				{m.dev_sample_open_form()}
 			</Button>
+			<Button variant="outline" onclick={() => (settingField = true)}>
+				{m.bulk_field_title()}
+			</Button>
+			<BulkFieldDialog
+				bind:open={settingField}
+				fields={SAMPLE_FIELDS}
+				types={['s3', 's3', null]}
+				documents={bulkDocuments(3)}
+				start={async () => {}}
+			/>
 			<Button variant="outline" onclick={() => (asking = true)}>{m.password_current()}</Button>
 			<PasswordDialog
 				bind:open={asking}

@@ -73,6 +73,7 @@ The bar above the list names how many are selected, with **Select this page**,
 | **Contact** | sets the contact |
 | **Type** | sets the document type |
 | **More** › **Set topic …** | sets the topic |
+| **More** › **Set field …** | sets the value of a field, or removes it when left empty; documents whose type lacks the field are skipped |
 | **More** › **Move to a space …** | moves the documents, or hands them over to a user |
 | **More** › **Merge …** | merges the documents into one ([Merging](#merging)) |
 | **More** › **Confirm** | confirms what Lekto decided |

@@ -521,11 +521,11 @@
 	// Merging the chosen documents (web/DESIGN.md, "Page stack"): "PDF bearbeiten" with the
 	// pages of all of them in the order they were chosen, the first the one edited. The page
 	// knows the chosen documents it has shown; one it has not is asked for when merging starts.
-	const seen = new SvelteMap<string, Candidate>();
+	const seen = new SvelteMap<string, Document>();
 	$effect(() => {
 		for (const item of list.items) seen.set(item.document.id, item.document);
 	});
-	const chosenDocuments = $derived(
+	const chosenDocuments: Document[] = $derived(
 		chosen.flatMap((id) => {
 			const known = list.items.find((item) => item.document.id === id)?.document ?? seen.get(id);
 			return known ? [known] : [];
@@ -960,6 +960,9 @@ row of filters, on a desktop narrow by the title. -->
 		onclear={letGo}
 		onend={endSelecting}
 		{merge}
+		types={chosenDocuments.length === chosen.length
+			? chosenDocuments.map((document) => document.document_type_id ?? null)
+			: null}
 		bind:height={barHeight}
 	/>
 {/snippet}

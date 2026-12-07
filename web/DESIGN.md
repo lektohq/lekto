@@ -624,8 +624,13 @@ mode, with no hit too: an X that ends it, "Auswählen" (`SelectionChooser`: "Die
 auswählen", "Alle N Treffer auswählen" where there are more than the page, "Keine auswählen",
 and after a separator "Auswahlmodus beenden"), how many are chosen, a hint while none is, and
 the actions, disabled while none is chosen: "Tags" (`Tag`), "Kontakt" (`Users`), "Typ"
-(`Shapes`) and "Mehr" (`Ellipsis`, a menu: Thema,
-Space, Bestätigen, Neu verarbeiten, and after a separator Löschen in `destructive`). On the
+(`Shapes`) and "Mehr" (`Ellipsis`, a menu: Thema, Feld,
+Space, Bestätigen, Neu verarbeiten, and after a separator Löschen in `destructive`). "Feld
+setzen" (`BulkFieldDialog`) takes a field (`SearchSelect`, its data type as the chosen one's
+`FieldTypeTile`) and its value in the input the document's form has for its data type; left
+empty, the button says "Wert entfernen". Where the page knows the types of the chosen
+documents, each field's second line says "Betrag · passt zu 2 von 3", those for all first, a
+`warning` alert names how many are skipped and the button "Für 2 setzen". On the
 phone the bar sits at the bottom: X, the count and "Auswählen" above, the hint as a line of its
 own, the four actions sharing the width below. With all hits chosen the choice is the search
 and filters, not ids, and the bar says so (with words, how far the search reaches). Each action
