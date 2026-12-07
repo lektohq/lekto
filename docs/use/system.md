@@ -18,7 +18,7 @@ updates every 5 seconds.
 
 - A job has failed once all its attempts are used up. An admin can **Try again**; for a failed
   step of the processing, the step runs again at its document and the processing goes on.
-- Done and failed jobs stay for `LEKTO_RETENTION`, then Lekto removes them.
+- Done and failed jobs stay for `LEKTO_CLEANUP_RETENTION`, then Lekto removes them.
 
 **Maintenance** (admins) catches up on the documents already there with what Lekto does by
 itself for new ones: **Find relations again**, **Render missing page images**,

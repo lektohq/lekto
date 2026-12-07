@@ -5,7 +5,7 @@ API. Wherever it comes from, it lands in the personal space of whoever brought i
 processes it ([How a document is processed](processing.md)); the rules of the space file it on.
 
 Lekto takes PDF, JPEG, PNG, TIFF and mails saved as `.eml`, each file up to
-`LEKTO_UPLOAD_MAX_SIZE` (100 MiB). Every file exists once: a file that lies in Lekto already is a
+`LEKTO_API_MAX_UPLOAD_SIZE` (100 MiB). Every file exists once: a file that lies in Lekto already is a
 **Duplicate**, and the upload names **The document already there**, or says that it lies in a
 space you cannot see.
 
@@ -25,7 +25,7 @@ shortcut does the same from the share menu and from Finder: [Shortcut](shortcut.
 ## Separator sheets
 
 A scanned stack of several documents can come in as one file: put a separator sheet, a page with
-a code of `LEKTO_SEPARATOR_CODES`, between them. **Separation** splits the stack there and drops
+a code of `LEKTO_PDF_SEPARATOR_CODES`, between them. **Separation** splits the stack there and drops
 the sheets: the first part stays the document, each further part becomes a document of its own,
 in the same space. A stack of separator sheets alone stays as it is and waits in the inbox.
 

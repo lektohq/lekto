@@ -6,7 +6,7 @@ with `POST /api/v1/webhooks`.
 
 A webhook belongs to the user who created it and only hears of documents that user may read. The
 right is checked when the event happens and again before every attempt; a user who lost access
-in between gets nothing. A user has at most `LEKTO_WEBHOOKS_PER_USER` (20) webhooks. Admins may
+in between gets nothing. A user has at most `LEKTO_WEBHOOK_MAX_PER_USER` (20) webhooks. Admins may
 read, change, test and delete every webhook, and read its log.
 
 ## Events
@@ -150,7 +150,7 @@ be read any more and deliveries give up: renew the secret and enter the header v
 The log of a webhook has a row per attempt: when, the event, the outcome (delivered, trying
 again, given up, dropped because its user may no longer read the document), the HTTP status, how
 long it took, the error and when the next attempt is due. The receiver's answer is not kept. Rows
-go after `LEKTO_RETENTION`.
+go after `LEKTO_CLEANUP_RETENTION`.
 
 ## Rules that send
 

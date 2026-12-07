@@ -38,7 +38,7 @@ Open <http://localhost:8000/> (another port: `HTTP_PORT` in `.env`) and sign in 
 afterwards the two variables are ignored and never change the account.
 
 Without a proxy the example publishes its port on `127.0.0.1` only and runs over plain HTTP
-(`LEKTO_COOKIE_SECURE=false`). Put a TLS proxy in front before anyone else uses it
+(`LEKTO_SESSION_COOKIE_SECURE=false`). Put a TLS proxy in front before anyone else uses it
 ([Reverse proxy](reverse-proxy.md)).
 
 ## The secret key

@@ -6,14 +6,14 @@ identity provider, S3, the mailboxes and the webhooks of the users.
 
 ## Updates
 
-With `LEKTO_UPDATE_CHECK` (on by default) the worker asks GitHub every hour for the releases of
+With `LEKTO_UPDATE_CHECK_ENABLED` (on by default) the worker asks GitHub every hour for the releases of
 Lekto; GitHub sees the address and the user agent `Lekto/<version>`, nothing else. **System**
 shows a newer version (**Release notes** lead to it). A beta hears of newer betas and stable
 releases, a stable release of stable ones. Off, Lekto never asks.
 
 ## Logos of contacts
 
-With `LEKTO_LOGO_FETCH=true` (off by default) the worker fetches the logos of contacts from their
+With `LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED=true` (off by default) the worker fetches the logos of contacts from their
 own websites: the domains entered among their identifiers (a domain learned from documents only
 once someone takes it over). It goes over HTTPS to public addresses only, also after a redirect
 (at most three), and reads at most 1 MB in 10 seconds per request; a website learns that this

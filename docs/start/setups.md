@@ -27,8 +27,8 @@ SQLite keeps everything in one file on the volume: enough for a household, and t
 back up. It needs a local disk, never a network share. Postgres suits several containers and
 larger archives.
 
-A Postgres on another host is reached over TLS with `LEKTO_DB_SSLMODE=verify-full` (and
-`LEKTO_DB_SSLROOTCERT` for a certificate of your own authority). Unset, the connection is
+A Postgres on another host is reached over TLS with `LEKTO_DB_SSL_MODE=verify-full` (and
+`LEKTO_DB_SSL_ROOT_CERT` for a certificate of your own authority). Unset, the connection is
 encrypted if the server offers it, but no certificate is checked, and anyone on the way can force
 plain text. In the Compose examples Postgres runs in the same network as Lekto.
 

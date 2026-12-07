@@ -6,7 +6,7 @@ the share menu of every app and, in the Finder, under right-click › Quick Acti
 
 ## Set it up
 
-The operator names the shortcut's link in `LEKTO_SHORTCUT_URL`
+The operator names the shortcut's link in `LEKTO_UI_SHORTCUT_URL`
 ([Configuration](../reference/configuration.md); the Compose examples' `.env.example` carries
 the current one). Without it, Lekto shows nothing of the
 shortcut.

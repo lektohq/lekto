@@ -53,7 +53,7 @@ such a quote, a value is only suggested.
 | required | its value is found and passes |
 | optional | no value, or a value that passes |
 | set by hand | never read from the document; a person or a rule sets it |
-| amount, number | it stands in the text as written; the currency as shown, or `LEKTO_DEFAULT_CURRENCY` |
+| amount, number | it stands in the text as written; the currency as shown, or `LEKTO_LOCALE_CURRENCY` |
 | date | as the document date, and not the document date itself |
 | period | as written (`September 2026`, `Q3 2026`, `01.09.–30.09.2026` …), with a year |
 | text, link, choice, yes/no | the value or its quote stands in the text |

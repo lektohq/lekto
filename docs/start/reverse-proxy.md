@@ -21,14 +21,14 @@ docker compose -f compose.yml -f compose.caddy.yml up -d
 ```
 
 Each extension closes Lekto's own port, so that only the proxy reaches it, and trusts the proxy
-in front (`LEKTO_FORWARDED_ALLOW_IPS=*`): all three replace what clients send in
+in front (`LEKTO_API_FORWARDED_ALLOW_IPS=*`): all three replace what clients send in
 `X-Forwarded-For`. Each sets `LEKTO_PUBLIC_URL` to `https://DOMAIN` for the service `lekto`; the
 worker of `compose.postgres.yml` is out of an extension's reach and takes it from `.env`.
 
 ## A proxy of your own
 
-- Remove `LEKTO_COOKIE_SECURE=false` (the default `true` makes the session cookie `Secure`).
-- Name the proxy in `LEKTO_FORWARDED_ALLOW_IPS`: its addresses, comma-separated, or `*` only if
+- Remove `LEKTO_SESSION_COOKIE_SECURE=false` (the default `true` makes the session cookie `Secure`).
+- Name the proxy in `LEKTO_API_FORWARDED_ALLOW_IPS`: its addresses, comma-separated, or `*` only if
   the proxy sets `X-Forwarded-For` itself and replaces what clients send. Lekto counts failed
   sign-ins per client address from that header, and refuses to start with secure cookies and
   without it.
@@ -40,7 +40,7 @@ worker of `compose.postgres.yml` is out of an extension's reach and takes it fro
   seconds).
 - Do not buffer or cut short two paths: `/api/v1/events` (server-sent events, minutes to hours)
   and `/api/v1/mcp` (the MCP server).
-- Let uploads through: the body limit allows `LEKTO_UPLOAD_MAX_SIZE`, and the time to read a
+- Let uploads through: the body limit allows `LEKTO_API_MAX_UPLOAD_SIZE`, and the time to read a
   request allows the slowest upload. Traefik v3 stops reading a request after 60 seconds, the body
   included (`respondingTimeouts.readTimeout`); `compose.traefik.yml` sets 15 minutes, which takes
   100 MiB from 1 Mbit/s on.
@@ -55,7 +55,7 @@ worker of `compose.postgres.yml` is out of an extension's reach and takes it fro
 For nginx:
 
 ```nginx
-client_max_body_size 100m;                 # LEKTO_UPLOAD_MAX_SIZE
+client_max_body_size 100m;                 # LEKTO_API_MAX_UPLOAD_SIZE
 location / {
     proxy_pass http://lekto:8000;
     proxy_set_header Host $host;

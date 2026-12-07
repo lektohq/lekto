@@ -28,7 +28,7 @@ your car. Words and meaning count together, weighed by `LEKTO_SEARCH_SEMANTIC_RA
 - A search of a single word shows the documents that hold it first, then the similar ones
   (**Hits: about …, and similar ones by meaning**). Where no document holds the words, the list
   says **No hits for the words, similar ones by meaning**.
-- The meaning always finds a nearest document. `LEKTO_SEARCH_MEANING_MIN_SCORE` leaves out what
+- The meaning always finds a nearest document. `LEKTO_SEARCH_MIN_MEANING_SCORE` leaves out what
   only the meaning found below a score; the right score depends on the model.
 - A search waits `LEKTO_SEARCH_EMBED_TIMEOUT` for the meaning of its words, then it shows what
   the words find: **The search by meaning is taking longer right now …**. Once the meaning is

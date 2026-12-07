@@ -71,8 +71,8 @@ Conditions stand in groups: **All of these apply** or **At least one applies**, 
 | **Relation** | **to a document**, **to none**, **to type**, **to one of the types**: the relations that are set, not the suggestions |
 | **Mail** | the mail a document came with: its mailbox, sender, recipients, subject, importance, keyword and flag ([Adding documents](adding.md#mail)) |
 
-A pattern may run `LEKTO_RULES_PATTERN_TIMEOUT` per text; one that takes longer does not match.
-Rules read the first `LEKTO_RULES_MAX_TEXT` characters of the text.
+A pattern may run `LEKTO_RULE_PATTERN_TIMEOUT` per text; one that takes longer does not match.
+Rules read the first `LEKTO_RULE_MAX_TEXT` characters of the text.
 
 ## Actions
 
@@ -146,7 +146,7 @@ conditions can leave and goes on loading until all are checked, or **Stop**.
 Choose the documents (**Choose all without a conflict**), then **Apply**, or, while the rule is
 paused, **Activate and apply**. A document marked **Conflict** gets the rule's value only with
 **Take the rule's value anyway**. Applying runs in the background, up to
-`LEKTO_RULES_APPLY_MAX_DOCUMENTS` documents at once; the page names the result.
+`LEKTO_RULE_MAX_APPLY_DOCUMENTS` documents at once; the page names the result.
 
 A space's rule is applied by the editors of the space to its documents, a global rule by anyone
 to the documents they edit.
