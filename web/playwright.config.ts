@@ -26,7 +26,7 @@ export default defineConfig({
 	},
 	// Each spec in Chromium and in Firefox, on a desktop (CI: one job each); `layout.spec.ts` sets
 	// the widths of a phone itself. No WebKit; Safari stays a check by hand
-	// (.knowledge/open/pwa-device-check.md).
+	// (.knowledge/architecture/pwa-and-push.md).
 	projects: [
 		{
 			name: 'chromium',
