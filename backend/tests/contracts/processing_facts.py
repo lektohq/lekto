@@ -8,11 +8,12 @@ from datetime import timedelta
 
 import pytest
 
-from lekto.core.domain.classification import CONTACT, DOCUMENT_DATE, SPACE, TOPIC
+from lekto.core.domain.classification import CONTACT, DOCUMENT_DATE, SPACE, TOPIC, field_key
 from lekto.core.domain.documents import Channel, Document
 from lekto.core.domain.errors import ConflictError
 from lekto.core.domain.first_runs import Decision, FieldVerdict, FirstRun, Verdict
-from lekto.core.domain.ids import DocumentId, new_id
+from lekto.core.domain.ids import DocumentId, FieldId, new_id
+from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.pipeline import Lane, Node
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import User
@@ -133,6 +134,37 @@ class ProcessingFactsContract:
                 first[1],
                 later[1],
             ]
+
+    async def test_a_custom_fields_values_are_kept_and_the_latest_found(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        owner, space = await owner_with_space(uow_factory)
+        documents = [green(owner, space) for _ in range(4)]
+        await store(uow_factory, *documents)
+        total, other = field_key(FieldId(new_id())), field_key(FieldId(new_id()))
+        amount: JsonValue = {"amount": "38.50", "currency": "EUR"}
+        kept = [
+            replace(
+                verdict(documents[0], total, Verdict.TAKEN, at=-2 * DAY),
+                read=amount,
+                kept=amount,
+                quote="SUMME EUR 38,50",
+            ),
+            replace(verdict(documents[1], total, Verdict.ADDED, at=-DAY), kept=False),
+            replace(verdict(documents[2], total, Verdict.CORRECTED), read="x", kept=None),
+        ]
+        old = verdict(documents[3], total, Verdict.TAKEN)  # before values were kept
+        elsewhere = replace(verdict(documents[0], other), read="y", kept="y")
+        async with uow_factory() as uow:
+            await uow.processing_facts.add_verdicts([*kept, old, elsewhere])
+            await uow.commit()
+
+        async with uow_factory() as uow:
+            facts = uow.processing_facts
+            assert kept[0] in await facts.verdicts(documents[0].id)
+            assert await facts.values_of_field(total, None, 10) == [kept[2], kept[1], kept[0]]
+            assert await facts.values_of_field(total, NOW - DAY, 10) == [kept[2], kept[1]]
+            assert await facts.values_of_field(total, None, 1) == [kept[2]]
 
     async def test_facts_are_stored_on_commit_only(self, uow_factory: UnitOfWorkFactory) -> None:
         owner, space = await owner_with_space(uow_factory)

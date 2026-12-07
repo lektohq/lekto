@@ -3,16 +3,19 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 from datetime import timedelta
+from uuid import UUID, uuid4
 
 from lekto.adapters.inbound.rest import PREFIX
-from lekto.core.domain.classification import CONTACT
+from lekto.core.domain.classification import CONTACT, field_key
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.first_runs import Decision, FieldVerdict, FirstRun, Verdict
+from lekto.core.domain.ids import FieldId
+from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.pipeline import Node
 from tests import builders
 from tests.api import auth
 from tests.builders import NOW
-from tests.unit.adapters.rest.support import Api
+from tests.unit.adapters.rest.support import Api, post
 
 AUTOMATION = f"{PREFIX}/automation"
 
@@ -162,3 +165,53 @@ async def test_admins_see_the_holders_against_their_decisions(api: Api) -> None:
             cases, params={"measure": "email_domain", "outcome": "right"}, headers=auth(user)
         )
     ).status_code == 403
+
+
+async def test_the_values_of_a_field_count_every_verdict_and_show_what_the_caller_reads(
+    api: Api,
+) -> None:
+    admin, owner, other = await api.admin(), await api.user(), await api.user()
+    total = await post(api, "/fields", {"name": "Total", "data_type": "amount"}, auth(admin))
+    key = field_key(FieldId(UUID(total["id"])))
+    amount: JsonValue = {"amount": "38.50", "currency": "EUR"}
+    corrected: JsonValue = {"amount": "85.00", "currency": "EUR"}
+    async with api.container.unit_of_work() as uow:
+        rows = []
+        for number, (user, verdict, read, kept) in enumerate(
+            [
+                (owner, Verdict.TAKEN, amount, amount),
+                (owner, Verdict.CORRECTED, amount, corrected),
+                (other, Verdict.TAKEN, amount, amount),
+                (owner, Verdict.EARLY, None, None),
+            ]
+        ):
+            space = await uow.spaces.get_personal(user.id)
+            document = builders.processed(user, space, content=f"values {number}")
+            await uow.documents.add(document)
+            rows.append(
+                FieldVerdict(
+                    document_id=document.id,
+                    field=key,
+                    verdict=verdict,
+                    decided_at=NOW - timedelta(minutes=number),
+                    decision=Decision.INBOX,
+                    read=read,
+                    kept=kept,
+                    quote="SUMME EUR 38,50" if read else None,
+                )
+            )
+        await uow.processing_facts.add_verdicts(rows)
+        await uow.commit()
+
+    response = await api.client.get(f"{PREFIX}/fields/{total['id']}/values", headers=auth(owner))
+    assert response.status_code == 200, response.text
+    body = response.json()
+    # Counted over every document, early decisions aside; shown only the owner's own.
+    assert body["counts"] == {"taken": 2, "corrected": 1}
+    assert [(item["verdict"], item["read"], item["kept"]) for item in body["latest"]] == [
+        ("taken", amount, amount),
+        ("corrected", amount, corrected),
+    ]
+    assert body["latest"][0]["quote"] == "SUMME EUR 38,50"
+    missing = await api.client.get(f"{PREFIX}/fields/{uuid4()}/values", headers=auth(owner))
+    assert missing.status_code == 404

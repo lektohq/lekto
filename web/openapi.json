@@ -7402,6 +7402,113 @@
         ]
       }
     },
+    "/api/v1/fields/{id}/values": {
+      "get": {
+        "tags": [
+          "master data"
+        ],
+        "summary": "What became of the values read for a field",
+        "description": "For the last 90 days: how many values the automation read were taken, accepted, corrected or added by a person, counted over every document, and the latest 20 on documents within the caller's reach with what was read, what was kept and the quote of the language model.",
+        "operationId": "field_values_api_v1_fields__id__values_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FieldValuesOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "master_data:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
     "/api/v1/identifiers/open": {
       "get": {
         "tags": [
@@ -33460,6 +33567,153 @@
         ],
         "title": "FieldType"
       },
+      "FieldValueOut": {
+        "properties": {
+          "document_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Document Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "document_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Date"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict",
+            "description": "`taken`: the person kept it; `accepted`: they took the suggestion; `corrected`: they chose another or none; `added`: the automation read nothing."
+          },
+          "decided_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Decided At"
+          },
+          "read": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MoneyValue"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PeriodValue"
+                  }
+                ],
+                "description": "By data type: text, choice and link: string; number: decimal as string; date: `YYYY-MM-DD`; boolean: true/false; amount: `{amount, currency}`; period: `{start, end}` as `YYYY-MM-DD`, both days included."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read",
+            "description": "What the automation read: its value or its suggestion; none: nothing."
+          },
+          "kept": {
+            "anyOf": [
+              {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MoneyValue"
+                  },
+                  {
+                    "$ref": "#/components/schemas/PeriodValue"
+                  }
+                ],
+                "description": "By data type: text, choice and link: string; number: decimal as string; date: `YYYY-MM-DD`; boolean: true/false; amount: `{amount, currency}`; period: `{start, end}` as `YYYY-MM-DD`, both days included."
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kept",
+            "description": "What the person kept; none: no value."
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote",
+            "description": "The passage the language model quoted for it."
+          }
+        },
+        "type": "object",
+        "required": [
+          "document_id",
+          "title",
+          "document_date",
+          "verdict",
+          "decided_at",
+          "read",
+          "kept",
+          "quote"
+        ],
+        "title": "FieldValueOut",
+        "description": "A value the automation read for the field, and what a person made of it."
+      },
+      "FieldValuesOut": {
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Since",
+            "description": "The values are those decided since then."
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/Verdict"
+            },
+            "type": "object",
+            "title": "Counts",
+            "description": "The verdicts on the field by kind; those decided before its first run stopped left out."
+          },
+          "latest": {
+            "items": {
+              "$ref": "#/components/schemas/FieldValueOut"
+            },
+            "type": "array",
+            "title": "Latest",
+            "description": "The latest values on documents within the caller's reach, newest first; verdicts older than the keeping of values have none."
+          }
+        },
+        "type": "object",
+        "required": [
+          "since",
+          "counts",
+          "latest"
+        ],
+        "title": "FieldValuesOut"
+      },
       "FieldVerdictsOut": {
         "properties": {
           "field": {
@@ -45947,6 +46201,18 @@
           "count"
         ],
         "title": "ValueCount"
+      },
+      "Verdict": {
+        "type": "string",
+        "enum": [
+          "taken",
+          "accepted",
+          "corrected",
+          "added",
+          "early"
+        ],
+        "title": "Verdict",
+        "description": "How a person judged what the automation set for a field (the module docstring)."
       },
       "VerdictsOut": {
         "properties": {

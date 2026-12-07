@@ -58,6 +58,19 @@ class MemoryProcessingFacts(ProcessingFacts):
             if id == document
         ]
 
+    async def values_of_field(
+        self, field: str, since: datetime | None, limit: int
+    ) -> list[FieldVerdict]:
+        found = [
+            replace(verdict, signals=dict(verdict.signals))
+            for verdict in self._verdicts().values()
+            if verdict.field == field
+            and (verdict.read is not None or verdict.kept is not None)
+            and (since is None or verdict.decided_at >= since)
+        ]
+        found.sort(key=lambda verdict: (verdict.decided_at, verdict.document_id), reverse=True)
+        return found[:limit]
+
     async def lane_counts(self, scope: FactsScope) -> list[LaneCount]:
         decided = {id for (id, _), verdict in self._verdicts().items() if _made(verdict, scope)}
         counts = Counter(

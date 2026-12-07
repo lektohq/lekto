@@ -17,18 +17,24 @@ from datetime import UTC, date, datetime, timedelta, tzinfo
 from enum import StrEnum
 from typing import Any
 
-from lekto.core.domain.classification import DOCUMENT_DATE, field_id_of
-from lekto.core.domain.documents import Channel
-from lekto.core.domain.first_runs import FACTS, JUDGED_FIELDS, RELATIONS, Verdict
+from lekto.core.domain.classification import DOCUMENT_DATE, field_id_of, field_key
+from lekto.core.domain.documents import Channel, Document
+from lekto.core.domain.first_runs import FACTS, JUDGED_FIELDS, RELATIONS, FieldVerdict, Verdict
 from lekto.core.domain.holder_evaluation import Case, HolderEvaluation, HolderOutcome, evaluate
 from lekto.core.domain.identifiers import CONTACT_KINDS, IdentifierKind
-from lekto.core.domain.ids import ContactId
+from lekto.core.domain.ids import ContactId, FieldId
 from lekto.core.domain.pipeline import NODES, Lane, Node
 from lekto.core.domain.reasons import Action
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.statistics import percentiles
 from lekto.core.ports.clock import Clock
-from lekto.core.ports.repository import MICROSECOND, DecidedVia, FactsScope, LaneCount
+from lekto.core.ports.repository import (
+    MICROSECOND,
+    DecidedVia,
+    DocumentFilter,
+    FactsScope,
+    LaneCount,
+)
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.services._access import load_actor, require_admin
 from lekto.core.services._kept import Kept
@@ -146,6 +152,31 @@ class SignalReport:
     since: datetime | None
     via: DecidedVia | None
     signals: tuple[SignalHits, ...]
+
+
+VALUES_DAYS = 90
+"""The days a field's values look back (`AutomationService.field_values`)."""
+VALUES_SHOWN = 20
+"""The latest values of a field shown at most."""
+VALUES_LOOKED_AT = 200
+"""The latest values of a field looked at, of which those on readable documents are shown."""
+
+
+@dataclass(frozen=True)
+class FieldValue:
+    """A verdict on a field that keeps its values, and its document."""
+
+    verdict: FieldVerdict
+    document: Document
+
+
+@dataclass(frozen=True)
+class FieldValues:
+    """What became of a field's values since `since`: the verdicts by kind, the latest ones."""
+
+    since: datetime
+    counts: Mapping[Verdict, int]
+    latest: tuple[FieldValue, ...]
 
 
 class AutomationService:
@@ -279,6 +310,42 @@ class AutomationService:
             contacts = await uow.contacts.list_all()
         wanted = {case.contact for case in cases}
         return cases, {contact.id: contact.name for contact in contacts if contact.id in wanted}
+
+    async def field_values(self, actor: Actor, field: FieldId) -> FieldValues:
+        """What became of the values the automation read for the custom field `field` in the
+        last `VALUES_DAYS` days: the verdicts by kind (early ones left out), and the latest of
+        those that keep their values (`FieldVerdict.read`, `kept`) on documents within the
+        caller's reach, at most `VALUES_SHOWN`, with each document's title and date.
+        NotFoundError for a field that does not exist."""
+        since = self._clock.now() - timedelta(days=VALUES_DAYS)
+        key = field_key(field)
+        async with self._uow() as uow:
+            await load_actor(uow, actor)
+            await uow.fields.get(field)
+            counts = await uow.processing_facts.verdict_counts(FactsScope(since=since))
+            latest = await uow.processing_facts.values_of_field(key, since, VALUES_LOOKED_AT)
+            hexes = frozenset(verdict.document_id.hex for verdict in latest)
+            readable = (
+                await uow.documents.query_visible(
+                    actor.id, DocumentFilter(ids=hexes), limit=len(hexes)
+                )
+                if hexes
+                else []
+            )
+        documents = {document.id: document for document in readable}
+        return FieldValues(
+            since=since,
+            counts={
+                verdict: number
+                for (name, verdict), number in counts.items()
+                if name == key and verdict is not Verdict.EARLY
+            },
+            latest=tuple(
+                FieldValue(verdict, documents[verdict.document_id])
+                for verdict in latest
+                if verdict.document_id in documents
+            )[:VALUES_SHOWN],
+        )
 
     async def _actor(self, actor: Actor) -> None:
         async with self._uow() as uow:

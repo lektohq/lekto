@@ -4,6 +4,7 @@
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import { BarChart } from 'layerchart';
 	import { untrack } from 'svelte';
+	import VerdictBar, { VERDICT_TONES } from '#lib/components/VerdictBar.svelte';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
@@ -245,25 +246,6 @@
 		`${Math.max(least, (100 * (ms ?? 0)) / longest).toFixed(1)}%`;
 </script>
 
-{#snippet verdictBar(field: Field, height: string)}
-	<div
-		role="img"
-		aria-label={counts(field)}
-		class={cn('flex gap-0.5 overflow-hidden rounded-full', height)}
-	>
-		<div class="bg-chart-1" style:flex="{field.verdicts.taken} 1 0"></div>
-		<div
-			class="bg-lane-green ring-1 ring-lane-green-foreground/35 ring-inset"
-			style:flex="{field.verdicts.accepted} 1 0"
-		></div>
-		<div class="bg-chart-3" style:flex="{field.verdicts.corrected} 1 0"></div>
-		<div
-			class="bg-lane-yellow ring-1 ring-lane-yellow-foreground/35 ring-inset"
-			style:flex="{field.verdicts.added} 1 0"
-		></div>
-	</div>
-{/snippet}
-
 {#snippet swatch(kind: string, label: string)}
 	<span class="inline-flex items-center gap-1.5">
 		<span aria-hidden="true" class={cn('size-3 rounded-xs', kind)}></span>{label}
@@ -495,16 +477,10 @@
 				<EmptyNote size="line">{m.automation_hits_none()}</EmptyNote>
 			{:else}
 				<div class="mt-3.5 flex flex-wrap gap-x-[18px] gap-y-2 text-meta text-muted-foreground">
-					{@render swatch('bg-chart-1', m.automation_verdict_taken())}
-					{@render swatch(
-						'bg-lane-green ring-1 ring-lane-green-foreground/35 ring-inset',
-						m.automation_verdict_accepted()
-					)}
-					{@render swatch('bg-chart-3', m.automation_verdict_corrected())}
-					{@render swatch(
-						'bg-lane-yellow ring-1 ring-lane-yellow-foreground/35 ring-inset',
-						m.automation_verdict_added()
-					)}
+					{@render swatch(VERDICT_TONES.taken, m.automation_verdict_taken())}
+					{@render swatch(VERDICT_TONES.accepted, m.automation_verdict_accepted())}
+					{@render swatch(VERDICT_TONES.corrected, m.automation_verdict_corrected())}
+					{@render swatch(VERDICT_TONES.added, m.automation_verdict_added())}
 				</div>
 				<div
 					class="mt-5 grid grid-cols-[repeat(auto-fit,minmax(min(400px,100%),1fr))] gap-x-10 gap-y-[22px]"
@@ -527,7 +503,7 @@
 									</span>
 								</span>
 							</div>
-							{@render verdictBar(field, 'h-3')}
+							<VerdictBar verdicts={field.verdicts} label={counts(field)} class="h-3" />
 							<span class="text-xs text-muted-foreground tabular-nums">{counts(field)}</span>
 						</div>
 					{/each}
@@ -572,7 +548,7 @@
 									</span>
 								</span>
 							</div>
-							{@render verdictBar(customTotal, 'h-3')}
+							<VerdictBar verdicts={customTotal.verdicts} label={counts(customTotal)} class="h-3" />
 						</div>
 						{#if openCustom}
 							<div
@@ -592,7 +568,7 @@
 												{percent(hits(field), decided(field))}
 											</span>
 										</div>
-										{@render verdictBar(field, 'h-2')}
+										<VerdictBar verdicts={field.verdicts} label={counts(field)} class="h-2" />
 									</div>
 								{/each}
 							</div>

@@ -1,5 +1,6 @@
 """The first run and the verdicts per field (`domain.first_runs`)."""
 
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -196,6 +197,37 @@ def test_a_suggestion_the_person_takes_is_accepted_another_value_corrects_it() -
 def test_a_value_where_the_automation_had_none_is_added() -> None:
     assert getattr(judge(TOPIC, None, A, uncertain(TOPIC)), "verdict", None) is Verdict.ADDED
     assert getattr(judge(TOPIC, None, A), "verdict", None) is Verdict.ADDED
+
+
+def test_a_custom_field_keeps_what_was_read_what_was_kept_and_the_quote() -> None:
+    total = field_key(FieldId(new_id()))
+    amount: JsonValue = {"amount": "227.90", "currency": "EUR"}
+    corrected: JsonValue = {"amount": "237.90", "currency": "EUR"}
+    read = replace(ok(total, amount), evidence="Zwischensumme 227,90")
+    verdict = judge(total, amount, corrected, read)
+    assert verdict is not None and verdict.verdict is Verdict.CORRECTED
+    assert (verdict.read, verdict.kept, verdict.quote) == (
+        amount,
+        corrected,
+        "Zwischensumme 227,90",
+    )
+    # A suggestion taken is what was read; a value added had nothing read.
+    taken = judge(total, None, amount, uncertain(total, amount))
+    assert taken is not None and (taken.verdict, taken.read) == (Verdict.ACCEPTED, amount)
+    added = judge(total, None, amount)
+    assert added is not None and (added.read, added.kept, added.quote) == (None, amount, None)
+    # The fields of Lekto's own keep no values.
+    contact = judge(CONTACT, A, B, replace(ok(CONTACT, A), evidence="ACME"))
+    assert contact is not None and (contact.read, contact.kept, contact.quote) == (None, None, None)
+    with pytest.raises(ValidationError, match="custom field only"):
+        FieldVerdict(
+            document_id=ID,
+            field=CONTACT,
+            verdict=Verdict.TAKEN,
+            decided_at=NOW,
+            decision=Decision.INBOX,
+            read=A,
+        )
 
 
 def test_a_field_empty_on_every_side_gets_no_verdict() -> None:

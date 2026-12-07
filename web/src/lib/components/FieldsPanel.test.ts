@@ -55,6 +55,13 @@ function serve(more: Routes = {}) {
 		'PATCH /api/v1/fields/f1': () => FIELDS[0],
 		'PATCH /api/v1/fields/f2': () => FIELDS[1],
 		'DELETE /api/v1/fields/f1': () => noContent(),
+		// No values read yet: the editor has no tab "Werte".
+		...Object.fromEntries(
+			['f1', 'f2'].map((id) => [
+				`GET /api/v1/fields/${id}/values`,
+				() => ({ since: '2026-09-08T00:00:00Z', counts: {}, latest: [] })
+			])
+		),
 		...more
 	});
 	vi.stubGlobal('fetch', fetchMock);
@@ -255,6 +262,44 @@ describe('FieldsPanel', () => {
 		expect(await patch?.json()).toMatchObject({
 			description: 'Rechnungsnummer, nicht die Kundennummer'
 		});
+	});
+
+	it('shows in a tab of its editor what people did with the values read for a field', async () => {
+		const amount = { amount: '227.90', currency: 'EUR' };
+		serve({
+			'GET /api/v1/fields/f1/values': () => ({
+				since: new Date(Date.now() - 90 * 86_400_000).toISOString(),
+				counts: { taken: 7, corrected: 2 },
+				latest: [
+					{
+						document_id: 'd1',
+						title: 'Hotelrechnung August',
+						document_date: '2026-08-14',
+						verdict: 'corrected',
+						decided_at: '2026-12-01T10:00:00Z',
+						read: amount,
+						kept: { ...amount, amount: '237.90' },
+						quote: 'Zwischensumme 227,90'
+					}
+				]
+			})
+		});
+		render(WithDialogs, { component: FieldsPanel });
+		await userEvent.click(
+			await screen.findByRole('button', { name: m.master_edit({ name: 'Rechnungsnummer' }) })
+		);
+		const dialog = screen.getByRole('dialog');
+		const tab = await within(dialog).findByText(m.master_tab_values());
+		expect(tab.closest('button')?.textContent).toContain('9');
+		await userEvent.click(tab);
+		expect(within(dialog).getByText(m.field_values_title())).toBeTruthy();
+		expect(within(dialog).getByText('Zwischensumme 227,90')).toBeTruthy();
+		expect(within(dialog).getByText(m.field_values_to())).toBeTruthy();
+		expect(
+			within(dialog).getByRole('button', {
+				name: m.beam_open_named({ title: 'Hotelrechnung August' })
+			})
+		).toBeTruthy();
 	});
 
 	it('shows the answer of the newest load, not of the slowest', async () => {
