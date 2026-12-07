@@ -15,7 +15,6 @@ from collections import Counter
 from collections.abc import Callable, Collection, Hashable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
 from types import TracebackType
 from typing import Any, Self, cast
 from uuid import UUID
@@ -93,6 +92,7 @@ from lekto.adapters.outbound.memory.rules import (
 )
 from lekto.adapters.outbound.memory.tasks import MemoryTaskRepository
 from lekto.adapters.outbound.memory.webhooks import MemoryWebhookRepository
+from lekto.core.domain.aggregates import FieldSum, add_up, summand
 from lekto.core.domain.document_facts import (
     DocumentFact,
     FactState,
@@ -107,7 +107,7 @@ from lekto.core.domain.documents import Document, Sha256
 from lekto.core.domain.entity import Identified
 from lekto.core.domain.errors import ConcurrencyError, ConflictError, NotFoundError
 from lekto.core.domain.events import DomainEvent
-from lekto.core.domain.fields import FieldDefinition, Money
+from lekto.core.domain.fields import FieldDefinition
 from lekto.core.domain.first_runs import FieldVerdict, FirstRun
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import (
@@ -152,14 +152,12 @@ from lekto.core.ports.repository import (
     DocumentVersionRepository,
     FacetBy,
     FieldDefinitionRepository,
-    FieldSum,
     FilterView,
     ProcessingLog,
     ProfileRepository,
     SpaceRepository,
     TagRepository,
     UserRepository,
-    add_up,
 )
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.ports.wakeup import Channel
@@ -733,12 +731,10 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
         self, filter: DocumentFilter, user: UserId | None, fields: Collection[FieldId]
     ) -> list[FieldSum]:
         return add_up(
-            (field, value.currency, value.amount)
-            if isinstance(value, Money)
-            else (field, None, value)
+            value
             for document in await self._matching(filter, user)
-            for field, value in document.fields.items()
-            if field in fields and isinstance(value, Money | Decimal)
+            for field in fields
+            if (value := summand(document, field)) is not None
         )
 
     def _groups(self, filter: DocumentFilter) -> _Groups:

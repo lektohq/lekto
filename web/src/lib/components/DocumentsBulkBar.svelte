@@ -8,7 +8,7 @@
 	import X from '@lucide/svelte/icons/x';
 	import type { components } from '#lib/api/schema.ts';
 	import IconButton from '#lib/components/IconButton.svelte';
-	import BulkFieldDialog from '#lib/components/BulkFieldDialog.svelte';
+	import BulkFieldDialog, { type TypeCount } from '#lib/components/BulkFieldDialog.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import FormDialog from '#lib/components/FormDialog.svelte';
 	import ReprocessFields from '#lib/components/ReprocessFields.svelte';
@@ -92,9 +92,9 @@
 		height?: number;
 		/** Merging the chosen documents: why it cannot be now (null: it can), and its start. */
 		merge?: { blocked: string | null; start: () => void } | null;
-		/** The document types of the chosen documents (null: no type), for "Feld setzen"; null
-		 * where the page does not know them (every hit). */
-		types?: readonly (string | null)[] | null;
+		/** The document types of the chosen documents, counted, for "Feld setzen"; null where
+		 * the page does not know them. */
+		types?: readonly TypeCount[] | null;
 		/** What the chosen documents add up to, in a lens that sums (`lib/sums.ts`). */
 		sums?: string | null;
 	} = $props();
@@ -436,7 +436,7 @@
 	<BulkFieldDialog
 		bind:open={() => shown('field'), showing('field')}
 		fields={lookup.fields}
-		types={all ? null : types}
+		{types}
 		{documents}
 		{start}
 	/>

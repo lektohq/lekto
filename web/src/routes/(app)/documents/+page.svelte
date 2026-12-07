@@ -31,6 +31,7 @@
 	import DocumentRow from '#lib/components/DocumentRow.svelte';
 	import BulkSkipped from '#lib/components/BulkSkipped.svelte';
 	import DocumentsBulkBar from '#lib/components/DocumentsBulkBar.svelte';
+	import { countTypes, hitTypes, type TypeCount } from '#lib/components/BulkFieldDialog.svelte';
 	import PageEditor from '#lib/components/document/PageEditorOnDemand.svelte';
 	import { mergeBlocked, type Candidate, type Mergeable } from '#lib/merge.ts';
 	import { BulkRun, type BulkSelection } from '#lib/bulk.svelte.ts';
@@ -533,6 +534,17 @@
 			return known ? [known] : [];
 		})
 	);
+	// The types of the chosen documents for "Feld setzen": of every hit from the facets (none
+	// while words search, as the facets count nothing then), else of those the page has shown.
+	const chosenTypes: TypeCount[] | null = $derived(
+		allHits
+			? searching || !facets
+				? null
+				: hitTypes(facets.document_types, filters.types)
+			: chosenDocuments.length === chosen.length
+				? countTypes(chosenDocuments.map((document) => document.document_type_id ?? null))
+				: null
+	);
 	const merge = $derived({
 		blocked: mergeBlocked(chosenDocuments, chosenCount, allHits),
 		start: startMerge
@@ -995,9 +1007,7 @@ row of filters, on a desktop narrow by the title. -->
 		sums={allHits
 			? sums && sumLine(sums, summed)
 			: sumLine(sumsOf(chosenDocuments, summed), summed)}
-		types={chosenDocuments.length === chosen.length
-			? chosenDocuments.map((document) => document.document_type_id ?? null)
-			: null}
+		types={chosenTypes}
 		bind:height={barHeight}
 	/>
 {/snippet}

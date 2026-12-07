@@ -1108,7 +1108,10 @@
 			<BulkFieldDialog
 				bind:open={settingField}
 				fields={SAMPLE_FIELDS}
-				types={['s3', 's3', null]}
+				types={[
+					{ type: 's3', count: 2 },
+					{ type: null, count: 1 }
+				]}
 				documents={bulkDocuments(3)}
 				start={async () => {}}
 			/>
