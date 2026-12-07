@@ -1,11 +1,12 @@
-"""`lekto [--env-file FILE] [check | migrate | check-schema | api | worker | evaluate |
-evaluate-search | reindex | render-pages | read-facts | relate | fetch-logos | reparse |
-train | calibrate | vapid-key]`, the command line of Lekto (`[project.scripts]`; also
+"""`lekto [--env-file FILE] [--config FILE] [check | migrate | check-schema | api | worker |
+evaluate | evaluate-search | reindex | render-pages | read-facts | relate | fetch-logos |
+reparse | train | calibrate | vapid-key]`, the command line of Lekto (`[project.scripts]`; also
 `python -m lekto.composition`).
 
 The settings come from the `LEKTO_` environment variables, in the image from the container's
-environment. `--env-file FILE` takes them from a file of `KEY=value` lines instead
-(`env_file`), for the development instance in the devcontainer. As root, `lekto` warns and
+environment, and below them from the configuration file `LEKTO_CONFIG_FILE` or `--config FILE`
+names (`config_file`). `--env-file FILE` takes the variables from a file of `KEY=value` lines
+instead (`env_file`), for the development instance in the devcontainer. As root, `lekto` warns and
 stops (in the image: `lekto-run lekto ...` runs it as `PUID:PGID`), unless `PUID=0` says root is
 meant.
 
@@ -99,6 +100,7 @@ from lekto.composition.search_evaluation import (
 )
 from lekto.composition.settings import (
     API_ROLES,
+    CONFIG_FILE_VARIABLE,
     WORKER_ROLES,
     Settings,
     find_unknown_variables,
@@ -131,6 +133,8 @@ def main(argv: Sequence[str] = ()) -> int:
     try:
         if arguments.env_file is not None:
             apply_env_file(arguments.env_file)
+        if arguments.config is not None:
+            os.environ[CONFIG_FILE_VARIABLE] = str(arguments.config)
         settings = load_settings()
     except ConfigurationError as error:
         print(error, file=sys.stderr)
@@ -139,7 +143,17 @@ def main(argv: Sequence[str] = ()) -> int:
     configure_logging(settings)
     for variable in find_unknown_variables():
         log.warning("unknown configuration variable", variable=variable)
-    log.info("configuration valid", **settings.describe())
+    for warning in settings.config_warnings:
+        log.warning(warning, config_file=str(settings.config_file))
+    log.info(
+        "configuration valid",
+        config_file=None if settings.config_file is None else str(settings.config_file),
+        sources={
+            source: sorted(name for name, of in settings.sources.items() if of == source)
+            for source in ("environment", "file")
+        },
+        **settings.describe(),
+    )
     for variable, host in external_endpoints(settings).items():
         log.warning(
             f"document content is sent to {host}, outside the local network",
@@ -213,19 +227,30 @@ ENV_FILE = (
     "take the LEKTO_ settings from this file of KEY=value lines instead of the environment "
     "(the development instance: .devcontainer/dev.local.env)"
 )
+CONFIG = (
+    "the configuration file (YAML, TOML or JSON) for what the environment does not set; "
+    "instead of LEKTO_CONFIG_FILE"
+)
 
 
 def _parser() -> argparse.ArgumentParser:
-    """A subcommand each, with its own options; none is `check`. `--env-file` goes before or
-    after the command."""
+    """A subcommand each, with its own options; none is `check`. `--env-file` and `--config` go
+    before or after the command."""
     parser = argparse.ArgumentParser(
         prog="lekto",
-        description="Lekto's commands, with the settings of the LEKTO_ environment variables.",
+        description=(
+            "Lekto's commands, with the settings of the LEKTO_ environment variables and the "
+            "configuration file."
+        ),
     )
     parser.add_argument("--env-file", type=Path, metavar="FILE", help=ENV_FILE)
+    parser.add_argument("--config", type=Path, metavar="FILE", help=CONFIG)
     shared = argparse.ArgumentParser(add_help=False)
     shared.add_argument(
         "--env-file", type=Path, metavar="FILE", help=ENV_FILE, default=argparse.SUPPRESS
+    )
+    shared.add_argument(
+        "--config", type=Path, metavar="FILE", help=CONFIG, default=argparse.SUPPRESS
     )
     commands = parser.add_subparsers(dest="command", metavar="COMMAND")
     parsers = {
