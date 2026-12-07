@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
 	bySection,
-	inView,
+	bySource,
+	departs,
+	isSet,
 	matches,
+	sharedRole,
 	variableOf,
 	type ConfigSetting,
 	type ConfigValue
@@ -33,12 +36,32 @@ describe('the settings of the tab "Konfiguration"', () => {
 		);
 	});
 
-	it('shows all, those set or those that differ', () => {
+	it('groups those set by their source, the environment first', () => {
 		const level = setting('log_level', 'log', { api: value('DEBUG', 'file') });
-		const host = setting('db_host', 'db', { differs: true });
-		expect([level, host].filter((one) => inView(one, 'all'))).toEqual([level, host]);
-		expect([level, host].filter((one) => inView(one, 'set'))).toEqual([level]);
-		expect([level, host].filter((one) => inView(one, 'differs'))).toEqual([host]);
+		const host = setting('db_host', 'db', { api: value('postgres', 'environment') });
+		const port = setting('db_port', 'db', { api: value('5432') });
+		expect([level, host, port].filter(isSet)).toEqual([level, host]);
+		expect(bySource([level, host, port])).toEqual([
+			{ source: 'environment', settings: [host] },
+			{ source: 'file', settings: [level] }
+		]);
+		expect(bySource([port])).toEqual([]);
+	});
+
+	it('names the default only where a value set departs from it', () => {
+		const level = setting('log_level', 'log', { default: 'INFO' });
+		expect(departs(level, value('DEBUG', 'file'))).toBe(true);
+		expect(departs(level, value('INFO', 'environment'))).toBe(false);
+		expect(departs(level, value('INFO'))).toBe(false);
+		expect(departs(setting('db_host', 'db'), value('postgres', 'environment'))).toBe(false);
+	});
+
+	it('names the service a whole section is read by', () => {
+		const model = setting('llm_model', 'llm', { role: 'worker' });
+		const seed = setting('llm_seed', 'llm', { role: 'worker' });
+		const port = setting('api_port', 'api', { role: 'api' });
+		expect(sharedRole([model, seed])).toBe('worker');
+		expect(sharedRole([model, port])).toBeNull();
 	});
 
 	it('finds a setting by its name, its variable or a value', () => {
@@ -52,6 +75,7 @@ describe('the settings of the tab "Konfiguration"', () => {
 		});
 		expect(matches(level, '  ')).toBe(true);
 		expect(matches(level, 'LOG_LEV')).toBe(true);
+		expect(matches(level, 'lekto_log')).toBe(true);
 		expect(matches(level, 'debug')).toBe(true);
 		expect(matches(level, 'warning')).toBe(true);
 		expect(matches(level, 'info')).toBe(false);

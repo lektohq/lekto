@@ -552,7 +552,8 @@ Two components that **look different on purpose**:
 **Which one**: one of a few with always one chosen, whether it picks a view
 or narrows a list, is `Segmented`, with counts where the list knows them. A `Chip` with
 `pressed` is only for choices that each toggle on their own, several at once or none: the
-channels of the automation, the quick picks of a period (a second tap lets go). No other tab or
+channels of the automation, the quick picks of a period (a second tap lets go), the sections of
+the tab Konfiguration. No other tab or
 segmented look exists.
 
 ### Cards
@@ -1335,18 +1336,26 @@ under the title of the hit rates per signal and counts for those alone. Each tab
 Automatisierung says so above those it read before ("States"); Klassifikator goes back to the
 choice whose hit rates it shows, with a toast.
 
-The tab Konfiguration only reads: a card with a `DetailList` of the
-configuration file, the API and the worker (host and version, when the worker reported; "Noch
-nicht gemeldet" without it); an `Alert` `warning` (`role="status"`) that counts the settings
-where the worker differs, only while one does; then a `Segmented` Alle · Gesetzt · Abweichend
-with counts beside a `SearchField`, and one table in a card. Its rows stand under a row of
-their section (the key of the configuration file in `font-mono`, those without one first as
-"ohne Abschnitt"); a row names the setting in `font-mono`, below it its variable and which
-service reads it (`text-xs`, muted). A value is `font-mono` over a `Badge` of its source
-(`note` for Umgebung and Datei, `muted` for Standard); a secret says only "gesetzt" or "nicht
-gesetzt", and "aus <Pfad>" for its file. The column Worker shows only with the worker's view:
-"wie die API" (muted), or a `yellow` badge "Abweichend" over the worker's value. The default
-stands last, muted, "–" without one.
+The tab Konfiguration only reads. At its top a `<dl>` of the configuration file (`font-mono`),
+the API and the worker (host and version, when the worker reported; "Noch nicht gemeldet"
+without it): a column of labels on the phone, one line on a desktop. While the worker differs, a
+card "Beim Worker anders" with a `yellow` badge of the count: a row each, the name over API and
+worker side by side on the phone, three columns on a desktop, the worker's value in
+`lane-yellow-foreground`. Then a `Segmented` Gesetzt · Alle with counts beside a `SearchField`
+(name, variable or value), and one card. "Gesetzt" (the start) groups the settings set by their
+source, "Aus der Umgebung" first, then "Aus <Datei>", each with its count and a hint, and ends
+with how many stand on their default and "Alle zeigen" (`outline`, `sm`). "Alle" shows every
+section under its title (the key in `font-mono`, "ohne Abschnitt" first), below it which service
+reads it where all agree and how many are set; above them the sections as `Chip`s with `pressed`
+and their counts, a yellow `AlertDot` where the worker differs: none chosen shows all, each one
+chosen narrows to it. A row is an item of a list, no table: on the phone the name over its value
+and its note, on a desktop three columns. The value is `font-mono`; a secret says only
+"gesetzt" or "nicht gesetzt". The note (`text-xs`, muted, its parts between dots) names the
+source under "Alle", the file of a secret ("aus <Pfad>") or the default where the value departs
+from it, and the service where those of a section differ. Where the worker differs, a line
+"Worker: <Wert> · <Quelle>" in `lane-yellow-foreground` follows. Below the card, muted: that it
+only reads, how a setting is named as a variable and in the file, and a link to the reference of
+the configuration.
 
 ### Processing tab
 

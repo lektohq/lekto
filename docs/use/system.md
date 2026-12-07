@@ -84,16 +84,17 @@ container. Nothing can be changed here: the settings come from the environment a
 configuration file ([Configuration](../reference/configuration.md)).
 
 - At the top: the configuration file, if there is one, and where the API and the worker run,
-  with their versions. The worker reports its settings each time it starts; until it has,
-  only the API's column shows.
-- Each setting stands under its section, with its variable (`LEKTO_…`), which service reads it,
-  its value and where the value comes from: **Environment**, **File** or **Default**. A secret
-  shows only whether it is set and the file it was read from, never its value. The last column
-  is the default.
-- The column **Worker** says "as the API", or shows the worker's own value, marked
-  **Different**. A notice above the list counts the differences. They usually mean that the
-  two containers have different environments, or that the worker has not restarted since a
-  change.
-- **All**, **Set** and **Different** narrow the list: **Set** keeps what does not come from the
-  default. The search finds a setting by its name, its variable or a value.
+  with their versions. The worker reports its settings each time it starts.
+- **Different in the worker** lists, side by side, the settings where the worker's value is not
+  the API's. It shows only while there are any. They usually mean that the two containers have
+  different environments, or that the worker has not restarted since a change.
+- **Set**, the start, shows the settings that do not stand on their default, grouped by where
+  they come from: the environment first, as it wins over the file, then the configuration file.
+  Beside a value stands its default, where it departs from one. A secret shows only whether it
+  is set and the file it was read from, never its value.
+- **All** shows every setting under its section, with the service that reads it and where each
+  value comes from: **Environment**, **File** or **Default**. The chips of the sections narrow
+  the list to those chosen; a dot marks a section where the worker differs.
+- The search finds a setting by its name, its variable (`LEKTO_…`) or a value. As a variable,
+  a setting is `LEKTO_` and its name in capitals; in the file it stands under its section.
 

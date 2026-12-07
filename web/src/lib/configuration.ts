@@ -5,9 +5,12 @@ export type Configuration = components['schemas']['ConfigurationOut'];
 export type ConfigSetting = components['schemas']['SettingOut'];
 export type ConfigValue = components['schemas']['SettingValueOut'];
 
-/** What the tab "Konfiguration" shows: every setting, those set (not by their default) or
- * those where the worker's value is not the API's. */
-export const CONFIGURATION_VIEWS = ['all', 'set', 'differs'] as const;
+/** The page of the docs that names every setting. */
+export const CONFIGURATION_REFERENCE = 'https://docs.lekto.dev/reference/configuration/';
+
+/** What the tab "Konfiguration" shows: the settings set, by where they come from, or every
+ * setting, by its section. */
+export const CONFIGURATION_VIEWS = ['set', 'all'] as const;
 export type ConfigurationView = (typeof CONFIGURATION_VIEWS)[number];
 
 /** The variable of a setting: `log_level` is `LEKTO_LOG_LEVEL`. */
@@ -15,11 +18,9 @@ export function variableOf(name: string): string {
 	return `LEKTO_${name.toUpperCase()}`;
 }
 
-/** Whether `setting` belongs in `view`. */
-export function inView(setting: ConfigSetting, view: ConfigurationView): boolean {
-	if (view === 'set') return setting.api.source !== 'default';
-	if (view === 'differs') return setting.differs;
-	return true;
+/** Whether the API took `setting` from the environment or the file, not from its default. */
+export function isSet(setting: ConfigSetting): boolean {
+	return setting.api.source !== 'default';
 }
 
 /** Whether `setting` matches the search `query`: its name, its variable or its value in either
@@ -27,8 +28,32 @@ export function inView(setting: ConfigSetting, view: ConfigurationView): boolean
 export function matches(setting: ConfigSetting, query: string): boolean {
 	const needle = query.trim().toLowerCase();
 	if (!needle) return true;
-	const texts = [setting.name, setting.api.value, setting.worker?.value, setting.api.secret_file];
+	const texts = [
+		variableOf(setting.name),
+		setting.api.value,
+		setting.worker?.value,
+		setting.api.secret_file
+	];
 	return texts.some((text) => text?.toLowerCase().includes(needle));
+}
+
+/** Whether the default of `setting` is worth naming beside `value`: it has one and `value` is
+ * another. */
+export function departs(setting: ConfigSetting, value: ConfigValue): boolean {
+	return setting.default !== null && value.source !== 'default' && value.value !== setting.default;
+}
+
+export interface ConfigSource {
+	source: 'environment' | 'file';
+	settings: ConfigSetting[];
+}
+
+/** The settings among `settings` that are set, by where the API took them from: the
+ * environment first, as it wins over the file; a source without any is left out. */
+export function bySource(settings: readonly ConfigSetting[]): ConfigSource[] {
+	return (['environment', 'file'] as const)
+		.map((source) => ({ source, settings: settings.filter((one) => one.api.source === source) }))
+		.filter((group) => group.settings.length > 0);
 }
 
 export interface ConfigSection {
@@ -46,4 +71,10 @@ export function bySection(settings: readonly ConfigSetting[]): ConfigSection[] {
 		else sections.push({ name: setting.section, settings: [setting] });
 	}
 	return sections.sort((a, b) => (a.name === null ? -1 : b.name === null ? 1 : 0));
+}
+
+/** The service that reads every one of `settings`, or null where they differ. */
+export function sharedRole(settings: readonly ConfigSetting[]): ConfigSetting['role'] | null {
+	const roles = new Set(settings.map((setting) => setting.role));
+	return roles.size === 1 ? settings[0].role : null;
 }
