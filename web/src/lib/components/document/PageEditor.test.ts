@@ -262,6 +262,18 @@ describe('PageEditor', () => {
 		expect(names()[0]).toContain('/pages/1');
 	});
 
+	it('cuts after a page by Enter, and goes on by Ctrl+Enter, the cut kept', async () => {
+		const user = userEvent.setup();
+		open();
+		page(1).focus();
+		await user.keyboard('{Enter}');
+		expect(screen.getByRole('button', { name: m.page_edit_next_parts({ count: 2 }) })).toBeTruthy();
+		// The focus stays on the page, where it stands in this editor.
+		fireEvent.keyDown(page(1), { key: 'Enter', ctrlKey: true });
+		expect(await screen.findByRole('button', { name: m.page_edit_apply() })).toBeTruthy();
+		expect(screen.getAllByRole('button', { name: m.page_edit_version() })).toHaveLength(2);
+	});
+
 	it('adds the pages of a file after the chosen page and sends the file along', async () => {
 		// What goes into the form is checked, not what reaches the fake API.
 		const appended = vi.spyOn(FormData.prototype, 'append');

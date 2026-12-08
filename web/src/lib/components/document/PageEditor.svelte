@@ -277,8 +277,8 @@
 			showPage(index);
 			return;
 		}
-		if (event.key === 'Enter') {
-			// A cut after this page; never the form's submit.
+		if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey) {
+			// A cut after this page; never the form's submit, which ⌘↵ presses.
 			event.preventDefault();
 			if (index < stack.length - 1) change(toggleCut(stack, index + 1));
 			return;
