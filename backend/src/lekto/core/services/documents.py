@@ -57,7 +57,13 @@ from lekto.core.domain.facts import (
     identifier_spans,
     on_pages,
 )
-from lekto.core.domain.fields import SORTABLE_TYPES, SUMMED_TYPES, FieldType, FieldValue
+from lekto.core.domain.fields import (
+    MAX_SUMMED_FIELDS,
+    SORTABLE_TYPES,
+    SUMMED_TYPES,
+    FieldType,
+    FieldValue,
+)
 from lekto.core.domain.first_runs import Decision
 from lekto.core.domain.identifiers import TYPES, IdentifierKind
 from lekto.core.domain.identity import ViaToken
@@ -1053,7 +1059,11 @@ class DocumentService:
         in_inbox: bool | None = None,
     ) -> list[FieldSum]:
         """The sums of the amount and number `fields` over the documents `count` counts, an
-        amount per currency. ValidationError for a field that is none of them or missing."""
+        amount per currency. A field named twice counts once. ValidationError for a field that
+        is none of them or missing, and for more than `MAX_SUMMED_FIELDS` of them."""
+        fields = list(dict.fromkeys(fields))
+        if len(fields) > MAX_SUMMED_FIELDS:
+            raise ValidationError(because(ReasonCode.INPUT_TOO_MANY, max=MAX_SUMMED_FIELDS))
         async with self._uow() as uow:
             lister = await load_lister(
                 uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_COUNT_ALL

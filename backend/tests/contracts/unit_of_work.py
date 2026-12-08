@@ -2477,6 +2477,9 @@ class UnitOfWorkContract:
             everyone = await uow.documents.sum_fields(DocumentFilter(), None, [hours.id])
             assert [(sum.total, sum.documents) for sum in everyone] == [(Decimal("7.5"), 3)]
             assert await uow.documents.sum_fields(some, owner.id, []) == []
+            # A field named twice counts once.
+            twice = await uow.documents.sum_fields(some, owner.id, [hours.id, hours.id])
+            assert [(sum.total, sum.documents) for sum in twice] == [(Decimal("3.5"), 2)]
 
     async def test_documents_are_counted_by_master_data(
         self, uow_factory: UnitOfWorkFactory

@@ -733,7 +733,7 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
         return add_up(
             value
             for document in await self._matching(filter, user)
-            for field in fields
+            for field in dict.fromkeys(fields)
             if (value := summand(document, field)) is not None
         )
 
