@@ -3,6 +3,7 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import re
+import subprocess
 from collections.abc import Iterable
 from datetime import timedelta
 from pathlib import Path
@@ -20,11 +21,13 @@ from lekto.composition.errors import ConfigurationError
 from lekto.composition.settings import (
     DEVELOPMENT_SECRET_KEY,
     ENV_PREFIX,
+    REMOVED,
     RENAMED,
     SPLIT,
     Settings,
     find_unknown_variables,
     load_settings,
+    secret_fields,
 )
 from lekto.core.domain.webhooks import PrivateTargets
 from tests.builders import settings_of
@@ -1023,3 +1026,72 @@ def test_test_settings_are_made_as_the_settings_are() -> None:
 def test_the_end_to_end_tests_poll_for_events_often() -> None:
     assert TUNING.event_poll_interval == POLL
     assert TUNING.event_poll_interval != Settings.model_fields["event_poll_interval"].default
+
+
+ROOT = Path(__file__).parents[3]
+REFERENCE_PAGE = "docs/reference/configuration.md"
+FOREIGN = {
+    "LEKTO_CONFIG_FILE": "names the configuration file, which is no setting",
+    "LEKTO_VERSION": "the image's build argument, and the version the process reports",
+    "LEKTO_OCR_VISION": "hands the vision model's settings to the OCR child process",
+    "LEKTO_STORAGE_S3_EXTRA_BUCKETS": "buckets the development instance's Garage makes besides",
+    "LEKTO_DEV_DISPATCH_TOKEN": "a secret of the site workflow in GitHub",
+    "LEKTO_E2E_URL": "where the Playwright specs reach Lekto",
+    "LEKTO_E2E_CHROMIUM": "the Chromium the Playwright specs run",
+    "LEKTO_URL": "where the consumer of the model-calls example reaches Lekto",
+    "LEKTO_AUTH": "a variable of an MCP client's own configuration, in the docs' example",
+    "LEKTO_TOKEN": "a name of the migration client below its prefix LEKTO_MIGRATION_",
+}
+"""Names that begin with `LEKTO_` and are no setting, each with what it is."""
+FOREIGN_PREFIXES = {"LEKTO_MIGRATION": "the variables of the migration client"}
+NAMED_WRONGLY_ON_PURPOSE = (
+    "backend/src/lekto/composition/settings.py",  # the old names themselves
+    "backend/tests/",  # tests of how a wrong name is refused
+    "migration/tests/",
+    "web/api-history/",  # earlier versions of the API stay as released
+)
+VARIABLE = re.compile(r"LEKTO_[A-Z0-9]+(?:_[A-Z0-9]+)*(_?)")
+
+
+def _named_variables() -> Iterable[tuple[str, str, bool]]:
+    """Each `LEKTO_` name a tracked text names: the file, the name, and whether it is the head
+    of a family (`LEKTO_LLM_*`). Reports of runs are left out."""
+    listed = subprocess.run(
+        ["git", "-C", str(ROOT), "ls-files", "-z"], capture_output=True, check=True
+    ).stdout.decode()
+    for name in listed.split("\0"):
+        path = ROOT / name
+        if (
+            not name
+            or name.startswith(NAMED_WRONGLY_ON_PURPOSE)
+            or "/reports/" in name
+            or not path.is_file()
+        ):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        for found in VARIABLE.finditer(text):
+            yield name, found[0].removesuffix("_"), found[1] == "_"
+
+
+def test_every_variable_the_repository_names_is_one_of_lekto() -> None:
+    """The examples, scripts and pages name settings, secrets' `_FILE`, a prefix of them or a
+    foreign name listed above: no old, mistyped or invented name, which would stop the start."""
+    fields = {ENV_PREFIX + name.upper() for name in Settings.model_fields}
+    files = {ENV_PREFIX + name.upper() + "_FILE" for name in secret_fields(Settings)}
+    refused = set(RENAMED) | set(SPLIT) | set(REMOVED)
+    problems = set()
+    for name, variable, family in _named_variables():
+        if variable.removesuffix("_FILE") in refused and not family:
+            if name == REFERENCE_PAGE:
+                continue  # the page names them to say what became of them
+            problems.add(f"{name}: {variable} is a name Lekto refuses")
+        elif variable in fields | files | FOREIGN.keys() or variable.startswith(
+            tuple(FOREIGN_PREFIXES)
+        ):
+            continue
+        elif not any(field.startswith(variable + "_") for field in fields | files):
+            problems.add(f"{name}: {variable} is no setting")
+    assert not problems, "\n".join(sorted(problems))

@@ -4,7 +4,7 @@ Revision ID: 0089
 Revises: 0088
 Create Date: 2026-12-04 15:00:00.000000
 
-The vision language model reads pages without being asked where `LEKTO_VLM_READ` says so
+The vision language model reads pages without being asked where `LEKTO_VISION_READ` says so
 (`.knowledge/decisions/2026-12-04-vlm-read-and-page-images.md`), but never in a migration:
 `documents.processing_vision_by_setting` says whether the current run may. It may in every run after
 the upgrade but that of a migrated document; the downgrade drops it.

@@ -5,7 +5,7 @@ Revises: 0060
 Create Date: 2026-11-05 10:00:00.000000
 
 A mailbox keeps when and which mail it last left out because it was too large (the limit
-follows `LEKTO_UPLOAD_MAX_SIZE`), to show it at the mailbox. None after the update. SQLite adds
+follows `LEKTO_API_MAX_UPLOAD_SIZE`), to show it at the mailbox. None after the update. SQLite adds
 the columns in place; the downgrade drops them.
 """
 
