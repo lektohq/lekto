@@ -14,7 +14,7 @@ from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.users import User
 from tests import builders
-from tests.api import auth
+from tests.api import auth, bearer
 from tests.builders import NOW
 from tests.unit.adapters.rest.support import Api, post
 
@@ -246,3 +246,29 @@ async def test_the_values_of_a_field_show_the_latest_twenty(api: Api) -> None:
     body = response.json()
     assert body["counts"] == {"taken": 21}
     assert len(body["latest"]) == 20
+
+
+async def test_the_values_of_a_field_need_the_right_to_read_documents(api: Api) -> None:
+    """They carry titles, dates, values and quotes of documents: a token that reads master data
+    alone gets none, one that reads documents alone gets them."""
+    admin, owner = await api.admin(), await api.user()
+    total = await post(api, "/fields", {"name": "Salary", "data_type": "amount"}, auth(admin))
+    amount: JsonValue = {"amount": "4321.09", "currency": "EUR"}
+    field = FieldId(UUID(total["id"]))
+    await add_verdicts(api, [(owner, field, Verdict.TAKEN, amount, amount, timedelta(minutes=1))])
+
+    async def token(right: str) -> dict[str, str]:
+        async with api.sign_in(owner) as session:
+            created = await session.client.post(
+                f"{PREFIX}/auth/tokens",
+                json={"name": right, "rights": [right]},
+                headers=session.headers,
+            )
+        return bearer(created.json()["token"])
+
+    url = f"{PREFIX}/fields/{total['id']}/values"
+    refused = await api.client.get(url, headers=await token("master_data:read"))
+    assert refused.status_code == 403, refused.text
+    allowed = await api.client.get(url, headers=await token("documents:read"))
+    assert allowed.status_code == 200, allowed.text
+    assert allowed.json()["latest"][0]["read"] == amount

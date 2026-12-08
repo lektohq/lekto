@@ -44,6 +44,7 @@ def test_the_rights_follow_the_plan_where_an_area_does_not_say_it() -> None:
     assert marks["PATCH", "/documents/{id}"] == "documents:write"
     assert marks["GET", "/documents/count"] == "documents:count"
     assert marks["GET", "/documents/sums"] == "documents:read"
+    assert marks["GET", "/fields/{id}/values"] == "documents:read"
     assert marks["GET", "/inbox/summary"] == "documents:count"
     assert marks["GET", "/inbox"] == "documents:read"
     assert marks["POST", "/documents/search"] == "documents:read"

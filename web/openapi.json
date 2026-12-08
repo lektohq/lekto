@@ -7498,7 +7498,7 @@
             }
           }
         },
-        "x-right": "master_data:read",
+        "x-right": "documents:read",
         "security": [
           {
             "session": []
