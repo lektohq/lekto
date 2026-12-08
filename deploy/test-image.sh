@@ -34,9 +34,25 @@ uid=1234
 gid=4321
 failures=0
 
+# The anonymous volumes of the run's own containers (the image declares `VOLUME /data`), noted
+# before a container goes: the run fails if one of them is still there at the end.
+own_volumes=$work/own-volumes
+: >"$own_volumes"
+note_volumes() { # note_volumes CONTAINER...
+  docker inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}}{{"\n"}}{{end}}{{end}}' \
+    "$@" 2>/dev/null | grep -E '^[0-9a-f]{64}$' >>"$own_volumes" || true
+}
+
 # The containers of the run with their anonymous volumes, and its named volumes.
 remove_all() {
-  docker rm -fv $(docker ps -aq --filter "name=^${prefix}-") >/dev/null 2>&1 || true
+  local containers
+  containers=$(docker ps -aq --filter "name=^${prefix}-")
+  if [ -n "$containers" ]; then
+    # shellcheck disable=SC2086
+    note_volumes $containers
+    # shellcheck disable=SC2086
+    docker rm -fv $containers >/dev/null 2>&1 || true
+  fi
   docker volume rm $(docker volume ls -q --filter "name=^${prefix}-") >/dev/null 2>&1 || true
 }
 cleanup() {
@@ -44,13 +60,6 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
-
-# The anonymous volumes no container uses, sorted (the image declares `VOLUME /data`): those the
-# run leaves behind are the ones that were not there before it.
-loose_volumes() {
-  docker volume ls -q --filter dangling=true | grep -E '^[0-9a-f]{64}$' | sort || true
-}
-loose_before=$(loose_volumes)
 
 step() { printf '\n== %s\n' "$*"; }
 ok() { printf '   ok: %s\n' "$*"; }
@@ -164,6 +173,7 @@ inside() {
   docker run -d --name "$name" --entrypoint sh "$image" -c "$1; echo end" >/dev/null
   docker wait "$name" >/dev/null
   docker logs "$name" 2>/dev/null
+  note_volumes "$name"
   docker rm -v "$name" >/dev/null
 }
 check "no setuid or setgid program but s6-overlay-suexec" \
@@ -217,6 +227,7 @@ docker run -d --name "$prefix-config" -v "$work/config:/source:ro" -v "$prefix-c
   --entrypoint sh "$image" -c "cp /source/*.yaml /config/ && chmod 600 /config/*.yaml &&
     chown $uid:$gid /config/lekto.yaml /config/renamed.yaml /config/role.yaml" >/dev/null
 [ "$(docker wait "$prefix-config")" = 0 ] || die "the configuration files could not be written"
+note_volumes "$prefix-config"
 docker rm -v "$prefix-config" >/dev/null
 config=(-v "$prefix-config:/config:ro")
 
@@ -448,7 +459,7 @@ check "the role in the file is refused" \
 
 step "the run leaves no anonymous volume behind"
 remove_all
-left=$(comm -13 <(printf '%s\n' "$loose_before") <(loose_volumes))
+left=$(docker volume ls -q | grep -Fx -f "$own_volumes" || true)
 if [ -z "$left" ]; then
   ok "no anonymous volume left"
 else
