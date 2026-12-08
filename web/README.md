@@ -45,7 +45,8 @@ Ctrl+Enter in a dialog, the switch); `layout.spec.ts` measures every area and
 every frame at four widths against the layout rules of `DESIGN.md` ("Enforcement"), with data
 of its own; a worker beside the API takes its document out of processing; `texts.spec.ts` reads
 what the libraries say on a German page (a date field with its calendar, a toast) and fails on
-their English defaults. CI runs them all, in Chromium and in Firefox (there without the service
+their English defaults; `visual.spec.ts` compares the building blocks with their reference
+images ("Visual spec" below). CI runs them all, in Chromium and in Firefox (there without the service
 worker, `playwright.config.ts`), for every pull request that touches `web/` or the backend's code
 (`backend/src/`; job `e2e`, one per browser); locally (`--project chromium` or `firefox` for one of
 them):
@@ -60,6 +61,25 @@ LEKTO_ADMIN_USERNAME=… LEKTO_ADMIN_PASSWORD=… pnpm e2e
 of another Playwright version instead of `pnpm exec playwright install chromium`; Firefox comes
 with `pnpm exec playwright install firefox`.
 Without `LEKTO_ADMIN_PASSWORD` the run stops at once: every spec signs in as that admin.
+
+### Visual spec
+
+`visual.spec.ts` takes each section of the living style guide (`/dev/components`) as an image,
+light and dark, at 1440 and 390 px, and compares it with its reference image in
+`tests/e2e/visual.spec.ts-snapshots/` (at most 0.1 % of the pixels may differ). The references
+come from CI only, Chromium on Linux x64: the job `e2e (chromium)` builds the UI with
+`VITE_LEKTO_STYLEGUIDE=1` (the style guide in a build) and sets `LEKTO_E2E_VISUAL=1`; without it
+the spec skips, as another machine draws text a pixel apart.
+
+When a change shows, the job fails and keeps two artifacts for 7 days: `visual-differences`
+(expected, actual and the difference of each image that changed) and `visual-references` (every
+image as it is now). A change that is wanted takes the new images in the same pull request:
+
+```sh
+gh run download <run> -n visual-references -D web/tests/e2e/visual.spec.ts-snapshots
+```
+
+A new section of the style guide fails once, for want of its image, and is taken the same way.
 
 For `pnpm dev`, start the API in `backend/` with `uv run lekto api` and
 `LEKTO_SESSION_COOKIE_SECURE=false` (plain HTTP). Open http://localhost:5173/ui/.
