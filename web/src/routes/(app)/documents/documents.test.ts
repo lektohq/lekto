@@ -20,6 +20,7 @@ import { desktop } from '#lib/desktop.svelte.ts';
 import { NO_FILTERS } from '#lib/filters.ts';
 import { formatMoney, formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { returnTo } from '#lib/return-to.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { OWNER, lensOf, listedOf } from '#lib/testing/documents.ts';
 import { contactOf } from '#lib/testing/master-data.ts';
@@ -191,6 +192,19 @@ describe('the archive page', () => {
 			await vi.waitFor(() => screen.getByText('Eins'));
 			await elapse(1000);
 			expect(scrolled).toEqual([{ y: 1500, rows: 2 }]);
+		});
+
+		it('with the focus on the document one comes back from, J going on from it', async () => {
+			const { answer } = serve();
+			returnTo.rememberDocument('d1', ['d1', 'd2']);
+			testPage.state = { place: { y: 0 } };
+			render(Page);
+			answer();
+			const focused = () =>
+				document.activeElement?.closest<HTMLElement>('[data-list-item]')?.dataset.listItem;
+			await waitFor(() => expect(focused()).toBe('d1'));
+			await userEvent.keyboard('j');
+			expect(focused()).toBe('d2');
 		});
 
 		it('by the back button: the place in the snapshot', async () => {

@@ -642,7 +642,8 @@
 	});
 
 	// Back from a document one stands where one stood (`lib/list-place.svelte.ts`): the back
-	// button brings the place in the snapshot, the document's way back in its history entry.
+	// button brings the place in the snapshot, the document's way back in its history entry; the
+	// focus on that document.
 	const place = new ListPlace();
 	export const snapshot = {
 		capture: (): Place => ({ y: window.scrollY }),
@@ -650,7 +651,7 @@
 	};
 	beforeNavigate(() => returnTo.rememberPlace('documents', { y: window.scrollY }));
 	$effect(() => {
-		if (place.wanted && list.loaded && !list.loading) void place.reach();
+		if (place.wanted && list.loaded && !list.loading) void place.reach(() => listElement);
 	});
 
 	// Again when an admin switches the reach.
@@ -665,6 +666,7 @@
 
 	onMount(() => {
 		place.want(page.state.place);
+		place.cameFrom(returnTo.takeDocument());
 		// Opened without filters, words or a lens: the filters this browser last set apply, in
 		// the URL as if the link had brought them. A link's own filters, its words and a lens go
 		// first; within the page (a chip removed, "All documents" from a lens) nothing applies.

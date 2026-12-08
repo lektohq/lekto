@@ -43,6 +43,20 @@ export function focusItem(list: HTMLElement, item: HTMLElement | string): void {
 	element.scrollIntoView({ block: 'nearest' });
 }
 
+/** Puts the focus on the item of the document `left.id`, which one comes back from; where it is
+ * no longer in the list, on the nearest after it in `left.order` (the list as the document knew
+ * it), else the nearest before it; on none where none of them stands there. */
+export function focusLeft(list: HTMLElement, left: { id: string; order: readonly string[] }): void {
+	const shown = new Set(
+		[...list.querySelectorAll<HTMLElement>(ITEM)].map((item) => item.dataset.listItem)
+	);
+	const at = left.order.indexOf(left.id);
+	const after = at < 0 ? [] : left.order.slice(at + 1);
+	const before = at < 0 ? [] : left.order.slice(0, at).reverse();
+	const id = [left.id, ...after, ...before].find((candidate) => shown.has(candidate));
+	if (id !== undefined) focusItem(list, id);
+}
+
 /** The item after (`by` 1) or before (-1) the focused one; without one, the first. */
 export function stepItem(list: HTMLElement, by: 1 | -1): HTMLElement | null {
 	const items = [...list.querySelectorAll<HTMLElement>(ITEM)];

@@ -1,6 +1,6 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { listKeys } from './list-keys.ts';
+import { focusLeft, listKeys } from './list-keys.ts';
 
 const actions = { open: vi.fn(), choose: vi.fn(), seen: vi.fn() };
 let handle: (event: KeyboardEvent) => Promise<void>;
@@ -73,6 +73,25 @@ describe('the keys of a list', () => {
 		await vi.waitFor(() =>
 			expect(document.activeElement).toBe(item.querySelector('input[type="checkbox"]'))
 		);
+	});
+
+	it('stand on the document one comes back from, J going on from it', () => {
+		const list = document.querySelector<HTMLElement>('#list')!;
+		focusLeft(list, { id: 'c', order: ['a', 'b', 'c'] });
+		expect(focused()?.listItem).toBe('c');
+		focusLeft(list, { id: 'a', order: [] });
+		expect(focused()?.listItem).toBe('a');
+		press('j');
+		expect(focused()?.listItem).toBe('b');
+		// Gone from the list: the nearest after it, else the nearest before it.
+		focusLeft(list, { id: 'x', order: ['a', 'x', 'y', 'c'] });
+		expect(focused()?.listItem).toBe('c');
+		focusLeft(list, { id: 'x', order: ['b', 'y', 'x'] });
+		expect(focused()?.listItem).toBe('b');
+		// Neither it nor its neighbours: the focus stays where it was.
+		document.querySelector<HTMLElement>('#before')!.focus();
+		focusLeft(list, { id: 'x', order: ['y', 'x', 'z'] });
+		expect(document.activeElement?.id).toBe('before');
 	});
 
 	it('leave Enter to the link and keys outside the list alone', () => {

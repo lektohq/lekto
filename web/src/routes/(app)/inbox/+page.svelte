@@ -117,7 +117,7 @@
 
 	// Back from a document one stands where one stood (`lib/list-place.svelte.ts`), with as
 	// many documents as "Mehr laden" had brought: the back button brings the place in the
-	// snapshot, the document's way back in its history entry.
+	// snapshot, the document's way back in its history entry; the focus on that document.
 	const place = new ListPlace();
 	const standing = (): Place => ({ y: window.scrollY, loaded: list.items.length });
 	export const snapshot = {
@@ -129,11 +129,12 @@
 		const wanted = place.wanted;
 		if (!wanted || !list.loaded || list.loading) return;
 		if (list.hasMore && !list.error && list.items.length < (wanted.loaded ?? 0)) void list.more();
-		else void place.reach();
+		else void place.reach(() => listElement);
 	});
 
 	onMount(() => {
 		place.want(page.state.place);
+		place.cameFrom(returnTo.takeDocument());
 		void lookup.load();
 		// An event fetches the list again, at most once in a while; a step of a document being
 		// processed only if the inbox shows that document (`lib/list-events.ts`).

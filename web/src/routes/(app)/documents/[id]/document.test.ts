@@ -720,6 +720,8 @@ describe('opened from the document list', () => {
 		await screen.findByRole('heading', { level: 1 });
 		expect(calls(api).some((call) => call.startsWith('GET /api/v1/documents?'))).toBe(false);
 		expect(screen.queryByRole('navigation', { name: m.doc_list_nav() })).toBeNull();
+		// Back in the list the focus stands on it, if it is there.
+		expect(returnTo.takeDocument()).toEqual({ id: 'doc-1', order: [] });
 	});
 	it("shows its place among the list's documents, and keeps it once it left the filter", async () => {
 		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t1&sort=title' }, '');
@@ -733,6 +735,8 @@ describe('opened from the document list', () => {
 		});
 		render(Page);
 		expect(await screen.findByText(m.doc_list_position({ position: 2, total: 3 }))).toBeTruthy();
+		// Back in the list the focus stands on it, or on the nearest of these after it.
+		expect(returnTo.takeDocument()).toEqual({ id: 'doc-1', order: ['doc-0', 'doc-1', 'doc-2'] });
 		expect(calls(api)).toContain('GET /api/v1/documents?tag_id=t1&sort=title&limit=200');
 		const nav = screen.getByRole('navigation', { name: m.doc_list_nav() });
 		expect(within(nav).getByRole('link', { name: m.doc_next() }).getAttribute('href')).toBe(

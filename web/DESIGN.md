@@ -1517,8 +1517,10 @@ not see it. So far it holds one section, Mail: its title with an `InfoTip`, "Neu
   link of the way back both lead to the documents list or the inbox where one stood in it, the
   inbox with as many documents as "Mehr laden" had brought. The page goes to its place
   itself, once the list stands (the back button: the
-  page's `snapshot`; the link: `page.state.place`). Opened any other way a list starts at its
-  top.
+  page's `snapshot`; the link: `page.state.place`), and puts the focus on the document one comes
+  from, so that J goes on from it (`returnTo.rememberDocument`, `focusLeft`); where it left the
+  list, on the nearest after it in the list's order as the document knew it, else the nearest
+  before it. Opened any other way a list starts at its top.
 - **After a jump** (the Beam's "Dokument öffnen", later a dialog's link): the new history entry
   names where it came from (`way-back.ts`, `page.state.from`). The document's `BackLink` then
   reads "Zurück zu {place}" and goes back in the history, one step, as the back button does: to
@@ -1741,7 +1743,8 @@ key of its own; the sequences start with `G`.
   its reason, and refuses a key compared anywhere else.
 - **Lists:** an item carries `data-list-item` with the document's id; J and K move the focus
   between items (`lib/list-keys.ts`), Shift+Enter opens the focused one as a page, X chooses it,
-  M marks it seen; 1 to 6 go to the inbox's tabs, 1 to 3 to a document's.
+  M marks it seen; 1 to 6 go to the inbox's tabs, 1 to 3 to a document's. Back from a document
+  the focus stands on it ("Back at the place").
 
 ## App
 

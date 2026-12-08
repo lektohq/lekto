@@ -169,6 +169,13 @@
 	// After confirming, the next document that waits for a decision; not a new one, nor one in
 	// processing.
 	const nextUp = $derived(fromInbox && inboxPlaces ? nextDecision(inboxPlaces, id) : null);
+	// Back in the list (its way back, Esc, the back button) the focus stands on this document,
+	// or, where it left the list, on the nearest of the list after it (`ListPlace`).
+	$effect(() => {
+		if (!id) return;
+		const places = fromInbox ? inboxPlaces : fromList ? listPlaces : null;
+		returnTo.rememberDocument(id, places?.map((place) => place.id) ?? []);
+	});
 
 	// An answer for a document the page has left behind, or one overtaken by a later request
 	// (several events arrive at once), must not replace the current state.

@@ -7,6 +7,7 @@ import { inbox } from '#lib/inbox.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
+import { returnTo } from '#lib/return-to.svelte.ts';
 import { session, type User } from '#lib/session.svelte.ts';
 import { inboxItem, openCheck, openNode, OWNER, summaryOf } from '#lib/testing/documents.ts';
 import { calls, fakeApi, json, masterData, noContent, problem } from '#lib/testing/api.ts';
@@ -125,6 +126,31 @@ describe('the inbox comes back to the place it was left at (WF-03)', () => {
 		await waitFor(() => expect(scrolled).toEqual([{ y: 900, rows: 3 }]));
 		// Three were shown: no fourth page is asked for.
 		expect(calls(api).filter((call) => call.startsWith('GET /api/v1/inbox?'))).toHaveLength(2);
+	});
+});
+
+describe('back from a document, the inbox stands on it', () => {
+	const items = (ids: string[]) => ids.map((id) => inboxItem('new', { id, title: `Brief ${id}` }));
+	const focused = () =>
+		document.activeElement?.closest<HTMLElement>('[data-list-item]')?.dataset.listItem;
+
+	beforeEach(() => {
+		vi.stubGlobal('scrollTo', () => {});
+		goTo('/ui/inbox', {}, { place: { y: 0, loaded: 3 } });
+	});
+
+	it('with the focus on the document one comes back from, J going on from it', async () => {
+		returnTo.rememberDocument('d2', ['d1', 'd2', 'd3']);
+		start(items(['d1', 'd2', 'd3']));
+		await waitFor(() => expect(focused()).toBe('d2'));
+		await userEvent.keyboard('j');
+		expect(focused()).toBe('d3');
+	});
+
+	it('on the one after it where it left the inbox', async () => {
+		returnTo.rememberDocument('d2', ['d1', 'd2', 'd3']);
+		start(items(['d1', 'd3']));
+		await waitFor(() => expect(focused()).toBe('d3'));
 	});
 });
 
