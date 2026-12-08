@@ -137,6 +137,41 @@ def test_the_api_of_the_last_release_changes_only_with_its_version() -> None:
     )
 
 
+def kept(version: str) -> dict[str, Any]:
+    """The released API `version` as web/api-history keeps it."""
+    loaded: dict[str, Any] = json.loads((HISTORY / f"{version}.json").read_text())
+    return loaded
+
+
+def test_each_released_api_lists_its_breaks() -> None:
+    """`breaks.json` names under each released API exactly what breaks a client of the one
+    before it."""
+    listed: dict[str, dict[str, str]] = json.loads(BREAKS.read_text())
+    for earlier, later in itertools.pairwise(released()):
+        found = set(breaks(kept(earlier), kept(later)))
+        named = set(listed.get(later, {}))
+        assert found == named, (
+            f"web/api-history/breaks.json under {later!r} is not what breaks between "
+            f"{earlier}.json and {later}.json: missing {sorted(found - named)}, not breaking "
+            f"{sorted(named - found)}"
+        )
+
+
+def test_each_released_api_has_the_shape_its_release_served() -> None:
+    """Each file has the shape of `web/openapi.json` at the tag of the release `releases.json`
+    names for it; texts and examples may differ."""
+    releases: dict[str, str] = json.loads(RELEASES.read_text())
+    for version, release in releases.items():
+        api = served(f"v{release}")
+        assert api["info"]["version"] == version, (
+            f"releases.json names {release} for {version}; it served {api['info']['version']}"
+        )
+        assert fingerprint(kept(version)) == fingerprint(api), (
+            f"web/api-history/{version}.json is not the API the release {release} served: "
+            f"git show v{release}:web/openapi.json"
+        )
+
+
 def test_the_current_api_lists_its_breaks() -> None:
     listed: dict[str, dict[str, str]] = json.loads(BREAKS.read_text())
     assert all(version in released() or version == API_VERSION for version in listed)

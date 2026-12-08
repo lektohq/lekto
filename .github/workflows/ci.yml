@@ -81,10 +81,10 @@ jobs:
           # labels (test_job_kind_labels), the web UI's version (test_version), the example
           # documents' manifest and search queries (test_search_evaluation), the documentation with
           # what it names (test_settings, test_docs: the pages, their redirects, the texts of the web
-          # UI, the links to them from Compose files and READMEs), and the files that name
+          # UI, the links to them from Compose files and READMEs), the files that name
           # variables of Lekto: Compose files, the devcontainer, the image test, the examples
-          # (test_settings).
-          read='^web/(src/routes/|src/lib/jobs\.ts$|package\.json$|messages/en\.json$)|^examples/|^docs/|^docs-site/_redirects$|^docker/|^deploy/|^\.devcontainer/|(^|/)README\.md$'
+          # (test_settings), and the released APIs (test_api_history).
+          read='^web/(src/routes/|src/lib/jobs\.ts$|package\.json$|messages/en\.json$|api-history/)|^examples/|^docs/|^docs-site/_redirects$|^docker/|^deploy/|^\.devcontainer/|(^|/)README\.md$'
           backend_tests="$code|^migration/|$read"
           web="^web/|^\.github/workflows/ci\.yml$"
           # The Playwright specs drive the real API and worker.
@@ -164,7 +164,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # Every tag: test_api_history compares the API with the last release's (its tag).
+          # Every tag: test_api_history compares the API with the last release's and each
+          # released API in web/api-history with its release's.
           fetch-depth: 0
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:

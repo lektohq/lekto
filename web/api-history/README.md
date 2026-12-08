@@ -20,13 +20,15 @@ git show v0.20.0:web/openapi.json > web/api-history/0.17.json   # the tag of the
 
 and `releases.json` gets `"0.17": "0.20.0"`. The tests in `tests/unit/test_api_history.py` fail
 while the history has a gap, while `API_VERSION` was raised past the newest file here without
-keeping it, while a released API changed without raising `API_VERSION`, and until `breaks.json`
+keeping it, while a released API changed without raising `API_VERSION`, until `breaks.json`
 names each break of the API being worked on against the newest file here, under the new
-`API_VERSION`.
+`API_VERSION`, while it names under a released version other breaks than there are between its
+file and the one before, and while a file has another shape than `web/openapi.json` at the tag
+of the release `releases.json` names for it.
 
 Whether `API_VERSION` was raised since the last release, the last release's tag tells: the
 highest tag `vX.Y.Z` (no pre-release). While its `web/openapi.json` names the current
 `API_VERSION` (`info.version`), a test wants the API in that release's shape: the first change
 after a release fails until it raises `API_VERSION`, also before the released API is kept here.
-The test reads the tag with git; the CI checks out every tag, a clone without them skips it
-(`git fetch --tags` brings them).
+The tests that read a tag do so with git; the CI checks out every tag, a clone without them
+skips them (`git fetch --tags` brings them).
