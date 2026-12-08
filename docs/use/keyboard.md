@@ -3,7 +3,8 @@
 The web UI can be used from the keyboard: through lists, from document to document, into the
 areas, and to confirm. Press `?` on any page, or choose **Keyboard shortcuts** in the account's
 menu, for the dialog that lists them all, the ones of the page first under **This page**, with
-only those that work there.
+only those that work there. On a phone neither the menu nor the settings offer the keyboard
+shortcuts; a tablet does.
 
 A shortcut also shows where it works: in a search field at its end, in a menu at the right of
 the entry, on a button in its tooltip. On a phone or tablet without a keyboard none shows.

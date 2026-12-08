@@ -13,6 +13,7 @@ import { leaveDevice } from '#lib/push-device.ts';
 import { scope } from '#lib/scope.svelte.ts';
 import { SETTINGS } from '#lib/sections.ts';
 import { session } from '#lib/session.svelte.ts';
+import { shortcutsDialog } from '#lib/shortcuts-dialog.svelte.ts';
 import AppShell from './AppShell.svelte';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
@@ -304,6 +305,18 @@ describe('AppShell', () => {
 		).toEqual([m.theme_light(), m.theme_dark(), m.theme_system()]);
 		expect(within(sheet).getByRole('button', { name: SETTINGS.label() })).toBeTruthy();
 		expect(within(sheet).getByRole('button', { name: m.sign_out() })).toBeTruthy();
+		// Not in the phone's layout: no way to the keyboard shortcuts.
+		expect(within(sheet).queryByText(m.shortcuts_title())).toBeNull();
+	});
+
+	it('leads to the keyboard shortcuts from the account menu on a tablet', async () => {
+		phone.override(false);
+		signIn('user');
+		render(AppShell, { children });
+		const menu = await openAccountMenu();
+		await fireEvent.click(within(menu).getByRole('menuitem', { name: m.shortcuts_title() }));
+		expect(shortcutsDialog.open).toBe(true);
+		shortcutsDialog.open = false;
 	});
 
 	it('keeps the sheet to the navigation on a tablet, and the account in the header', async () => {
