@@ -27,10 +27,11 @@ from lekto.core.ports.ocr import OcrResult
 from lekto.core.ports.parser import ParseResult
 from tests import builders
 from tests.api import auth, issue_token, serving, until
+from tests.builders import settings_of
 
 DOCUMENTS = f"{PREFIX}/documents"
 POLL = timedelta(milliseconds=50)
-TUNING = Settings.model_construct(worker_poll_interval=POLL, events_poll_interval=POLL)
+TUNING = settings_of(worker_poll_interval=POLL, event_poll_interval=POLL)
 """The shipped defaults, with a worker and an event dispatch that look for work often."""
 
 

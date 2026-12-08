@@ -91,6 +91,10 @@ pythonpath = ["../migration/src"]
 addopts = "--strict-markers"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+filterwarnings = [
+    # A setting held in another form than its type (a URL as text) serializes with this warning.
+    "error:Pydantic serializer warnings:UserWarning",
+]
 markers = [
     "unit: needs no external services (applied automatically to tests/unit)",
     "integration: needs Postgres, Garage, Meilisearch, GreenMail or the OCR programs (applied automatically to tests/integration)",

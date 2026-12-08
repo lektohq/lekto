@@ -27,7 +27,6 @@ from lekto.composition.evaluation import (
     evaluation_container,
     run_evaluation,
 )
-from lekto.composition.settings import Settings
 from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.identifiers import IdentifierKind, IdentifierSource
 from lekto.core.domain.json_value import JsonObject
@@ -46,7 +45,7 @@ from lekto.core.services.classification.prompts import (
 )
 from lekto.core.services.relations import Direction, DocumentRelations, Related
 from tests import builders
-from tests.builders import NOW
+from tests.builders import NOW, settings_of
 
 if TYPE_CHECKING:
     from lekto.adapters.inbound.evaluation.runner import CaseResult, Environment
@@ -61,9 +60,7 @@ async def fake_run(tmp_path_factory: pytest.TempPathFactory) -> tuple[Evaluation
     """One run of the set with its fixed answers, and its report: the tests that only read
     them share it."""
     report = tmp_path_factory.mktemp("evaluation") / "report.md"
-    evaluation = await run_evaluation(
-        Settings.model_construct(), cases=SET, fake=True, output=report
-    )
+    evaluation = await run_evaluation(settings_of(), cases=SET, fake=True, output=report)
     return evaluation, report.read_text(encoding="utf-8")
 
 
@@ -141,7 +138,7 @@ def test_instructions_in_the_text_change_only_checked_fields(
 
 async def test_a_real_run_needs_a_model(tmp_path: Path) -> None:
     with pytest.raises(ConfigurationError, match="LEKTO_LLM_BASE_URL"):
-        await run_evaluation(Settings.model_construct(), cases=SET, output=tmp_path / "r.md")
+        await run_evaluation(settings_of(), cases=SET, output=tmp_path / "r.md")
 
 
 def test_the_set_is_checked(tmp_path: Path) -> None:
@@ -180,7 +177,7 @@ async def test_green_with_a_wrong_value_counts(tmp_path: Path) -> None:
     data["expected"]["document_date"] = "2026-01-01"
     case.write_text(json.dumps(data), encoding="utf-8")
     evaluation = await run_evaluation(
-        Settings.model_construct(), cases=tmp_path / "set", fake=True, output=tmp_path / "r.md"
+        settings_of(), cases=tmp_path / "set", fake=True, output=tmp_path / "r.md"
     )
     assert evaluation.green_but_wrong == 2  # cold and trained
     assert "01-stromrechnung (document_date)" in (tmp_path / "r.md").read_text(encoding="utf-8")
@@ -217,7 +214,7 @@ async def test_the_trained_run_learns_from_the_corpus() -> None:
     container = evaluation_container(Run.TRAINED)
     environment = build_environment(
         container,
-        Settings.model_construct(),
+        settings_of(),
         lambda case: FakeLanguageModel(case.fake.respond, model=FAKE_MODEL) if case.fake else None,
         Run.TRAINED,
     )
@@ -304,7 +301,7 @@ async def test_a_field_s_description_reaches_the_model() -> None:
         return FakeLanguageModel(respond, model=FAKE_MODEL)
 
     container = evaluation_container(Run.COLD)
-    environment = build_environment(container, Settings.model_construct(), model, Run.COLD)
+    environment = build_environment(container, settings_of(), model, Run.COLD)
     try:
         (result,) = await evaluate(replace(evaluation, cases=(case,)), environment)
     finally:
@@ -382,7 +379,7 @@ async def test_the_model_s_client_is_closed_however_the_run_ends(
     client = Closing()
     monkeypatch.setattr(evaluation_module, "openai_language_model", lambda settings: client)
     monkeypatch.setattr(evaluation_module, "evaluate", broken)
-    settings = Settings.model_construct(llm_base_url="http://ollama:11434/v1")
+    settings = settings_of(llm_base_url="http://ollama:11434/v1")
     with pytest.raises(RuntimeError):
         await run_evaluation(settings, cases=SET, output=tmp_path / "r.md")
     assert client.closed

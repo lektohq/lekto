@@ -11,9 +11,9 @@ from lekto.adapters.inbound.evaluation import Case, Run, evaluate, load_set
 from lekto.adapters.outbound.memory import FakeLanguageModel
 from lekto.adapters.outbound.sql import Database, SqlUnitOfWorkFactory
 from lekto.composition.evaluation import build_environment, evaluation_container
-from lekto.composition.settings import Settings
 from lekto.core.ports.llm import LanguageModel
 from lekto.core.ports.object_store import ObjectStore
+from tests.builders import settings_of
 
 SET = Path(__file__).parents[2] / "evaluation"
 
@@ -34,7 +34,7 @@ async def test_the_fixed_answers_give_the_expected_lanes(
         unit_of_work=SqlUnitOfWorkFactory(database),
         object_store=store,
     )
-    environment = build_environment(container, Settings.model_construct(), model_for, run)
+    environment = build_environment(container, settings_of(), model_for, run)
     results = await evaluate(evaluation, environment)
 
     assert len(results) == len(evaluation.cases_in(run))

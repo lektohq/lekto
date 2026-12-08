@@ -5,9 +5,9 @@ from uuid import UUID
 
 import pytest
 
-from lekto.composition.settings import Settings
 from lekto.core.domain.ids import DocumentId
 from lekto.core.services.objects import text_key
+from tests.builders import settings_of
 from tests.unit.adapters.mcp.support import TEXT, running
 from tests.unit.adapters.rest.support import Api, Scene, api_with, indexed_scene
 
@@ -16,7 +16,7 @@ from tests.unit.adapters.rest.support import Api, Scene, api_with, indexed_scene
 async def api() -> AsyncIterator[Api]:
     """The API with the MCP endpoint, its lifespan running."""
     # A piece of text holds 100 characters (`LEKTO_API_MAX_TEXT`).
-    settings = Settings.model_construct(api_max_text=100)
+    settings = settings_of(api_max_text=100)
     async with api_with(settings=settings, mcp=True) as made, running(made.app):
         yield made
 

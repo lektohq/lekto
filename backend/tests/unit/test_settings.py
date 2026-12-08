@@ -11,7 +11,7 @@ from typing import Annotated, Any, Literal, Union, get_args, get_origin
 
 import annotated_types
 import pytest
-from pydantic import ByteSize, SecretStr, TypeAdapter
+from pydantic import AnyHttpUrl, ByteSize, SecretStr, TypeAdapter
 from pydantic.fields import FieldInfo
 from pydantic_core import PydanticUndefined
 
@@ -27,6 +27,8 @@ from lekto.composition.settings import (
     load_settings,
 )
 from lekto.core.domain.webhooks import PrivateTargets
+from tests.builders import settings_of
+from tests.integration.e2e import POLL, TUNING
 
 POSTGRES = {
     "LEKTO_DB_TYPE": "postgres",
@@ -1008,3 +1010,16 @@ def test_the_private_targets_are_the_domain_s() -> None:
     field = Settings.model_fields["webhook_private_targets"]
     assert set(get_args(field.annotation)) == {target.value for target in PrivateTargets}
     assert field.default == PrivateTargets.ADMINS
+
+
+def test_test_settings_are_made_as_the_settings_are() -> None:
+    """`settings_of`: a value as its setting types it, and no name that is no setting."""
+    made = settings_of(public_url="https://lekto.example.org", worker_concurrency=3)
+    assert isinstance(made.public_url, AnyHttpUrl) and made.worker_concurrency == 3
+    with pytest.raises(TypeError, match="events_poll_interval"):
+        settings_of(events_poll_interval=timedelta(seconds=1))
+
+
+def test_the_end_to_end_tests_poll_for_events_often() -> None:
+    assert TUNING.event_poll_interval == POLL
+    assert TUNING.event_poll_interval != Settings.model_fields["event_poll_interval"].default

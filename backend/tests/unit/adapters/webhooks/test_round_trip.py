@@ -15,13 +15,12 @@ from lekto import __version__
 from lekto.adapters.inbound.worker import Worker
 from lekto.adapters.outbound.webhooks import HttpWebhookSender
 from lekto.composition.container import build_memory_container, build_services
-from lekto.composition.settings import Settings
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.webhooks import DeliveryOutcome
 from lekto.core.services.webhooks import SUBSCRIBER
 from tests import builders
 from tests.api import until
-from tests.builders import SAMPLES, incoming
+from tests.builders import SAMPLES, incoming, settings_of
 from tests.webhook_receiver import LocalReceiver, Received
 
 TOLERANCE = 5 * 60  # seconds a request may be old
@@ -54,7 +53,7 @@ async def test_a_green_document_reaches_the_receiver_signed_after_a_failed_try()
             webhook_sender=HttpWebhookSender(user_agent=f"Lekto/{__version__}"),
         )
         # The receiver listens on the loopback interface: the own network is allowed here.
-        settings = Settings.model_construct(
+        settings = settings_of(
             webhook_retry_delay=timedelta(milliseconds=50), webhook_private_targets="all"
         )
         services = build_services(container, settings)

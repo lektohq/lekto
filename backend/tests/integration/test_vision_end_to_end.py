@@ -35,7 +35,7 @@ from lekto.core.domain.users import User
 from lekto.core.ports.llm import StructuredRequest
 from lekto.core.services.objects import text_key
 from tests import builders, probes
-from tests.builders import DEFAULT_SETTINGS, NOW, SAMPLES, incoming
+from tests.builders import DEFAULT_SETTINGS, NOW, SAMPLES, incoming, settings_of
 from tests.vision_stub import Lines, VisionStub, serve
 
 pytestmark = probes.requires_ocr
@@ -157,9 +157,7 @@ async def scene(tmp_path: Path, stub: VisionStub, case: Case, read: str = "reque
         locator=PdfiumTextLocator(),
         language_model=answers(case),
     )
-    configured = DEFAULT_SETTINGS.model_copy(
-        update={"vision_base_url": stub.url, "vision_model": stub.model, "vision_read": read}
-    )
+    configured = settings_of(vision_base_url=stub.url, vision_model=stub.model, vision_read=read)
     services = build_services(container, configured)
     owner = await builders.seed_user(container.unit_of_work)
     contact = Contact.create(name=case.contact, now=NOW)
