@@ -35,7 +35,8 @@
 
 	// The tab "Konfiguration" of the page "System", for admins (web/DESIGN.md, "System page"): what
 	// differs in the worker first, then the settings set, by where they come from, or all of them
-	// by section, narrowed by the chips of the sections; a row is the name over its value on a
+	// by section, narrowed by the chips of the sections; a search goes through all of them, as
+	// "Alle" shows them, until it is emptied again; a row is the name over its value on a
 	// phone, the worker's for a setting only the worker reads (`leading`). Secrets only as set or
 	// not, and their file. Read only: the settings come from the environment and the file.
 	let configuration = $state<Configuration | null>(null);
@@ -60,8 +61,10 @@
 	const differing = $derived(settings.filter((setting) => setting.differs));
 	const setCount = $derived(settings.filter(isSet).length);
 	const found = $derived(settings.filter((setting) => matches(setting, query)));
-	const searching = $derived(query.trim() !== '');
-	const groups = $derived(bySource(found.filter(isSet)));
+	/** What the card shows: while the search holds text, its matches among all settings as
+	 * "Alle" does; else the view chosen. */
+	const shownView = $derived<ConfigurationView>(query.trim() !== '' ? 'all' : view);
+	const groups = $derived(bySource(settings.filter(isSet)));
 	const sections = $derived(bySection(settings));
 	const shown = $derived(
 		bySection(found).filter((one) => chosen.length === 0 || chosen.includes(keyOf(one)))
@@ -332,11 +335,9 @@
 		</div>
 
 		<Card.Root size="lg">
-			{#if view === 'set'}
+			{#if shownView === 'set'}
 				{#if groups.length === 0}
-					<EmptyNote>
-						{searching ? m.configuration_none_found() : m.configuration_none_set()}
-					</EmptyNote>
+					<EmptyNote>{m.configuration_none_set()}</EmptyNote>
 				{/if}
 				{#each groups as group, index (group.source)}
 					<div class={cn('flex flex-wrap items-baseline gap-x-2.5 pb-2', index > 0 && 'pt-5')}>

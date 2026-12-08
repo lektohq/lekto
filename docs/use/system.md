@@ -103,6 +103,8 @@ configuration file ([Configuration](../reference/configuration.md)).
 - A setting only the worker reads (the language model, OCR, …) shows the worker's value once
   the worker has reported, under **Set** and **All**; it counts as different only where the API
   sets it too. Until the worker reports, the API's value stands there.
-- The search finds a setting by its name, its variable (`LEKTO_…`) or a value. As a variable,
-  a setting is `LEKTO_` and its name in capitals; in the file it stands under its section.
+- The search finds a setting by its name, its variable (`LEKTO_…`) or a value, among all
+  settings, also those on their default: while it holds text, the list shows its matches as
+  **All** does; emptied, it shows the view chosen again. As a variable, a setting is `LEKTO_`
+  and its name in capitals; in the file it stands under its section.
 

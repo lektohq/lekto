@@ -1342,9 +1342,11 @@ without it): a column of labels on the phone, one line on a desktop. While the w
 card "Beim Worker anders" with a `yellow` badge of the count: a row each, the name over API and
 worker side by side on the phone, three columns on a desktop, the worker's value in
 `lane-yellow-foreground`. Then a `Segmented` Gesetzt · Alle with counts beside a `SearchField`
-(name, variable or value), and one card. "Gesetzt" (the start) groups the settings set by their
-source, "Aus der Umgebung" first, then "Aus <Datei>", each with its count and a hint, and ends
-with how many stand on their default and "Alle zeigen" (`outline`, `sm`). "Alle" shows every
+(name, variable or value), and one card. While the search holds text, the card shows its
+matches among all settings as "Alle" does, whichever view is chosen; emptied, the chosen view is
+back. "Gesetzt" (the start) groups the settings set by their source, "Aus der Umgebung" first,
+then "Aus <Datei>", each with its count and a hint, and ends with how many stand on their default
+and "Alle zeigen" (`outline`, `sm`). "Alle" shows every
 section under its title (the key in `font-mono`, "ohne Abschnitt" first), below it which service
 reads it where all agree and how many are set; above them the sections as `Chip`s with `pressed`
 and their counts, a yellow `AlertDot` where the worker differs: none chosen shows all, each one

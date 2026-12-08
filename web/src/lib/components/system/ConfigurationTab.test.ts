@@ -142,11 +142,35 @@ describe('ConfigurationTab', () => {
 		await fireEvent.input(search, { target: { value: 'nothing like it' } });
 		expect(screen.getByText(m.configuration_none_found())).toBeTruthy();
 
-		// Under "Alle" a search goes through every section, those set or not.
+		// Under "Alle" too a search goes through every section, those set or not.
+		await fireEvent.input(search, { target: { value: '' } });
 		await fireEvent.click(screen.getByRole('button', { name: m.configuration_show_all() }));
 		await fireEvent.input(search, { target: { value: 'all' } });
 		expect(screen.getByText('role')).toBeTruthy();
 		expect(screen.queryByText('log_level')).toBeNull();
+	});
+
+	it('searches every setting from "Gesetzt", those on their default too, until emptied', async () => {
+		serve(false);
+		render(ConfigurationTab);
+		await screen.findByText('log_level');
+		const search = screen.getByLabelText(m.configuration_search());
+		// `role` stands on its default: "Gesetzt" only counts it.
+		await fireEvent.input(search, { target: { value: 'LEKTO_ROLE' } });
+		expect(screen.getByText('role')).toBeTruthy();
+		expect(screen.queryByText(m.configuration_none_found())).toBeNull();
+		expect(screen.getByRole('group', { name: m.configuration_sections() })).toBeTruthy();
+		// The matches are shown, not counted as standing on their default.
+		expect(screen.queryByText(m.configuration_defaults_rest_one())).toBeNull();
+		const views = screen.getByRole('group', { name: m.configuration_view() });
+		expect(within(views).getByRole('button', { name: /^Set/ }).getAttribute('aria-pressed')).toBe(
+			'true'
+		);
+
+		await fireEvent.input(search, { target: { value: '' } });
+		expect(screen.queryByText('role')).toBeNull();
+		expect(screen.getByText(m.configuration_defaults_rest_one())).toBeTruthy();
+		expect(screen.queryByRole('group', { name: m.configuration_sections() })).toBeNull();
 	});
 });
 
