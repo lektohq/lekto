@@ -1723,6 +1723,13 @@ key of its own; the sequences start with `G`.
   button with text or an icon button in its tooltip beside its name (`ShortcutTip`,
   `IconButton`'s `shortcut`), the button as it is. A shortcut never breaks over two lines; the
   hint is for the eye, the element says it by `aria-keyshortcuts`.
+- **Keys of their own:** a widget whose keys belong to it, not to the page, compares them itself:
+  Enter and Esc of a field (`ChipInput`, `IdentifiersEditor`, `PeriodInput`), the arrows, Enter and
+  Esc of the filters' search (`FilterSearch`), the arrows of a grid (`lib/grid-keys.ts`: the icon
+  picker, `PageEditor`), B and Enter on a page of the PDF editor, which its footer names, ← and →
+  through the Beam's documents (`Beam`), `=` for `+` in the page view (`PageViewer`), Esc after G
+  (`lib/global-keys.ts`), Tab (`lib/tips.svelte.ts`). `design-system.test.ts` lists them, each with
+  its reason, and refuses a key compared anywhere else.
 - **Lists:** an item carries `data-list-item` with the document's id; J and K move the focus
   between items (`lib/list-keys.ts`), Shift+Enter opens the focused one as a page, X chooses it,
   M marks it seen; 1 to 6 go to the inbox's tabs, 1 to 3 to a document's.
@@ -2063,8 +2070,9 @@ LayerChart stand here without one.
     a pair of arrows back and forth only as `Stepper`, `Pagination` or in `DateInput`
     ("Stepper"); what is disabled greyed only at `opacity-50`, by a variant as by a condition on
     `disabled` ("Components"); the jobs first on the page "System", the maintenance a dialog of
-    theirs for admins, no tab ("System page"); every handler asks for a key of
-    `lib/shortcuts.ts`, never one of its own ("Keyboard shortcuts");
+    theirs for admins, no tab ("System page"); every handler asks for a shortcut of
+    `lib/shortcuts.ts`, never for a key of its own nor only for its first, and compares no key
+    itself outside the widgets with keys of their own ("Keyboard shortcuts");
   - `src/lib/tips.test.ts`: one box of help at a time, the next without delay; a tooltip opens on
     a focus Tab brought, not on one handed back;
   - `src/lib/via-token.test.ts`: every file that has a person's API token (`via_token`, a

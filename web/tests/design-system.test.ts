@@ -134,6 +134,35 @@ const MASCOT_NOTES = new Set([
 	'/src/routes/(app)/dev/components/+page.svelte'
 ]);
 
+/** Who compares a key itself (DESIGN.md, "Keyboard shortcuts"), with the reason: a widget whose
+ * keys are its own, not a shortcut of the page. Every other key comes from `lib/shortcuts.ts`. */
+const OWN_KEYS = new Map([
+	['/src/lib/components/ChipInput.svelte', 'Enter and Esc of its field'],
+	['/src/lib/components/IdentifiersEditor.svelte', 'Enter in its field'],
+	['/src/lib/components/PeriodInput.svelte', 'Enter in its field'],
+	['/src/lib/components/FilterSearch.svelte', 'the arrows, Enter and Esc of its list of values'],
+	['/src/lib/components/IconPickerPanel.svelte', 'the arrows of its grid (`lib/grid-keys.ts`)'],
+	[
+		'/src/lib/components/document/PageEditor.svelte',
+		'the arrows of its grid, B and Enter on a page, which its footer names'
+	],
+	['/src/lib/components/Beam.svelte', '← and → through its documents, as its arrows do'],
+	['/src/lib/components/PageViewer.svelte', '`=`, the `+` without Shift of an English keyboard'],
+	['/src/lib/global-keys.ts', 'Esc that lets go of G, and the modifiers G waits through'],
+	['/src/lib/tips.svelte.ts', 'Tab, which moves the focus']
+]);
+
+/** A key of one's own: compared by hand (`event.key === 'n'`, also from a list or a `switch`),
+ * a key asked for by its text or by a name that is no shortcut (`isShortcut(event, EDIT)`), or
+ * only the first key of a shortcut, whose others would stand in the dialog and do nothing. */
+const OWN_KEY = [
+	/\b(?:event|e)\.key\b(?:\.toLowerCase\(\))?\s*[!=]==?\s*['"`]|['"`]\s*[!=]==?\s*(?:event|e)\.key\b/,
+	/\.(?:has|includes)\((?:event|e)\.key\)|\bswitch\s*\(\s*(?:event|e)\.key\b/,
+	/\b(?:is(?:Named)?Shortcut|shortcutWay|wayOf)\(\s*[^,()]+,(?!\s*(?:SHORTCUTS|shortcut)\b)/,
+	/\bis(?:Named)?Key\(\s*[^,()]+,\s*['"`]/,
+	/\.keys\[0\]/
+];
+
 /** The narrow filter panel and the lens editor beside it: their fields are 36 pixels high. */
 const PANELS = new Set([
 	'/src/lib/components/FilterPanel.svelte',
@@ -1105,15 +1134,39 @@ describe('the design system (web/DESIGN.md)', () => {
 	});
 
 	it('takes the keys of every shortcut from the registry', () => {
-		// "Keyboard shortcuts": a handler asks `isShortcut` or `isNamedShortcut` for a key of
-		// `lib/shortcuts.ts`, never for one of its own, so the dialog lists every key that acts.
-		const own = /\bis(?:Named)?Shortcut\([^,()]+,\s*['"`]/;
+		// "Keyboard shortcuts": a handler asks `isShortcut` or `isNamedShortcut` for a shortcut of
+		// `lib/shortcuts.ts`, which knows all its keys, and compares no key itself, so the dialog
+		// lists every key that acts and the switch turns it off. Widgets with keys of their own
+		// stand in `OWN_KEYS`.
+		const own = (source: string) =>
+			OWN_KEY.map((rule) => line(source, rule)).find((hit) => hit !== null) ?? null;
+		for (const sample of [
+			"if (event.key === 'n' && steps.next) {",
+			"if (event.key.toLowerCase() !== 'b') return;",
+			"const EDIT = 'w'; if (!isShortcut(event, EDIT)) return;",
+			"isNamedShortcut(event, 'escape')",
+			'if (KEYS.has(event.key)) {',
+			'isShortcut(event, SHORTCUTS.documentEdit.keys[0][0])'
+		]) {
+			expect(own(sample), sample).not.toBeNull();
+		}
+		for (const sample of [
+			'isShortcut(event, SHORTCUTS.documentEdit)',
+			'isShortcut(event, SHORTCUTS[name], input)',
+			'shortcutWay(event, SHORTCUTS.inboxTabs)',
+			"group.key === 'suggested'"
+		]) {
+			expect(own(sample), sample).toBeNull();
+		}
+		const all: Record<string, string> = { ...sources, ...scripts };
 		expect(
-			Object.entries({ ...sources, ...scripts })
-				.filter(([path]) => path !== '/src/lib/key-shortcut.ts')
-				.map(([path, source]) => [path, line(source, own)])
+			Object.entries(all)
+				.filter(([path]) => path !== '/src/lib/shortcuts.ts' && !OWN_KEYS.has(path))
+				.map(([path, source]) => [path, own(source)])
 				.filter(([, hit]) => hit !== null)
 		).toEqual([]);
+		// Each of them still has keys of its own; one that no longer has leaves the list.
+		expect([...OWN_KEYS.keys()].filter((path) => own(all[path] ?? '') === null)).toEqual([]);
 	});
 
 	it('shows in the living style guide every component DESIGN.md names', () => {
