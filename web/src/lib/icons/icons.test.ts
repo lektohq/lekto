@@ -31,44 +31,6 @@ function lucideAliases(): Map<string, string> {
 	return aliases;
 }
 
-/** The names Lucide 1.72 renamed, which a contact or document type may still carry. */
-const RENAMED_IN_LUCIDE_1_72 = [
-	'archive-restore',
-	'badge-alert',
-	'battery-warning',
-	'bold',
-	'book-alert',
-	'circle-alert',
-	'circle-arrow-out-down-left',
-	'circle-arrow-out-down-right',
-	'circle-arrow-out-up-left',
-	'circle-arrow-out-up-right',
-	'circle-parking',
-	'circle-parking-off',
-	'clock-alert',
-	'cloud-alert',
-	'copyright',
-	'heading',
-	'mail-warning',
-	'message-circle-warning',
-	'message-square-warning',
-	'music',
-	'music-2',
-	'music-3',
-	'music-4',
-	'octagon-alert',
-	'search-alert',
-	'shield-alert',
-	'square-arrow-out-down-left',
-	'square-arrow-out-down-right',
-	'square-arrow-out-up-left',
-	'square-arrow-out-up-right',
-	'square-m',
-	'square-parking',
-	'square-parking-off',
-	'triangle-alert'
-];
-
 describe('icons', () => {
 	it('come from the build, each loaded on its own', async () => {
 		expect(ICON_NAMES.length).toBeGreaterThan(1000);
@@ -104,15 +66,15 @@ describe('icons', () => {
 		expect(await loadAny('triangle-alert')).toBe(await loadAny('triangle-exclamation-point'));
 	});
 
-	it('map each renamed name to the icon Lucide itself names as its alias', () => {
+	it('map every alias of Lucide, and only those, to the icon Lucide names', () => {
 		const aliases = lucideAliases();
 		expect(aliases.size).toBeGreaterThan(200);
 		// Every entry is an alias of Lucide, for the icon Lucide gives it.
 		for (const [old, now] of Object.entries(RENAMED))
 			expect([old, aliases.get(old)]).toEqual([old, now]);
-		// Every name Lekto stored before the rename is kept, with that icon.
-		for (const old of RENAMED_IN_LUCIDE_1_72)
-			expect([old, currentName(old)]).toEqual([old, aliases.get(old)]);
+		// Every alias of Lucide is kept, with that icon: a contact or document type may still
+		// carry the old name, and a rename of the next Lucide shows here.
+		for (const [old, now] of aliases) expect([old, currentName(old)]).toEqual([old, now]);
 	});
 
 	it('are labelled by their first word, a name the map lacks by itself', () => {
