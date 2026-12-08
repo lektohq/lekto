@@ -114,6 +114,32 @@ def test_empty_values_and_files_set_nothing(tmp_path: Path, text: str) -> None:
     assert all(value is None for value in values.values())
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "llm:\n#  base_url: http://ollama:11434/v1\n#  model: qwen3:8b\nlog:\n  level: debug\n",
+        "master_data:\n  contact:\n#    logo_fetch_enabled: true\nlog:\n  level: debug\n",
+        # A section whose name is a renamed setting too.
+        "update_check:\nlog:\n  level: debug\n",
+        'llm = {}\nlog_level = "debug"\n',
+    ],
+)
+def test_an_empty_section_sets_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str
+) -> None:
+    suffix = "toml" if "=" in text else "yaml"
+    settings = with_file(monkeypatch, write(tmp_path, f"lekto.{suffix}", text))
+    assert settings.log_level == "DEBUG"
+    assert settings.llm_base_url is None
+
+
+def test_an_empty_name_that_is_no_section_is_still_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    assert "lmm is no setting" in refused(monkeypatch, write(tmp_path, "lekto.yaml", "lmm:\n"))
+    assert "renamed" in refused(monkeypatch, write(tmp_path, "lekto.yaml", "s3_bucket:\n"))
+
+
 def test_a_list_keeps_its_values(tmp_path: Path) -> None:
     path = write(tmp_path, "lekto.yaml", "a: [x, '', 2]\nb: []\n")
     assert read_config_file(path) == {"a": ["x", "2"], "b": []}

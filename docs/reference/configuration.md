@@ -86,7 +86,8 @@ logo_fetch_enabled = true
 
 - A value is read as the variable's text would be, by the rules above. YAML resolves no types:
   `no` is the text `no` (a switch that is off), `3.10` stays `3.10`. A number or switch of TOML
-  or JSON counts as written. An empty value or `null` counts as not set.
+  or JSON counts as written. An empty value or `null` counts as not set, a section with all its entries
+  commented out too.
 - The settings of several values take a list as well: `ocr_languages` and `search_locales`
   (joined with `+`), `pdf_separator_codes` and `api_forwarded_allow_ips` (with `,`),
   `oidc_scopes` (with a space).

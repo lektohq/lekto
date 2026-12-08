@@ -693,6 +693,8 @@ def read_settings_file(path: Path) -> SettingsFile:
     problems: list[str] = []
     warnings: list[str] = []
     for key, value in file.items():
+        if value is None and _is_section(key):
+            continue  # a section with no entry: nothing is set
         name = key.removesuffix("_file")
         if key != name and name in secrets:
             if file.get(name) is not None:
@@ -727,6 +729,11 @@ def read_settings_file(path: Path) -> SettingsFile:
             "(<name>_file)"
         )
     return SettingsFile(path, values, secret_files, tuple(warnings))
+
+
+def _is_section(key: str) -> bool:
+    """Whether `key` begins the names of settings, as a section `llm:` does `llm_model`."""
+    return any(name.startswith(key + "_") for name in Settings.model_fields)
 
 
 def _key(variable: str) -> str:
