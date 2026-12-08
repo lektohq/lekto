@@ -339,7 +339,9 @@ def test_the_values_of_a_url_query_are_masked(monkeypatch: pytest.MonkeyPatch) -
 @pytest.mark.parametrize(
     ("url", "shown"),
     [
-        # An `@` in the query is no user info: the host stays.
+        # A password may hold a raw `?` or `#`: all up to the last `@` is the user info.
+        ("http://user:pa?ss@host.example/v1", "http://***@host.example/v1"),
+        ("http://user:pa#ss@host.example", "http://***@host.example"),
         ("http://h.example:::1?mail=a@b.example", "http://h.example:::1?mail=***"),
         # A part of the query without `=` is masked whole, also beside one with it.
         ("https://h.example:::1/hook?S3CR3TTOKEN", "https://h.example:::1/hook?***"),
@@ -355,6 +357,21 @@ def test_the_query_is_masked_where_the_host_and_the_fragment_stay(
     """In a message, which quotes the URL as given (its port is invalid)."""
     message = error_message(monkeypatch, {"LEKTO_VISION_BASE_URL": url})
     assert f"(got '{shown}')" in message
+
+
+@pytest.mark.parametrize(
+    ("url", "shown"),
+    [
+        ("http://h.example?mail=a@b.example", "http://h.example/?mail=***"),
+        ("http://h.example:8080?mail=a@b.example", "http://h.example:8080/?mail=***"),
+        ("http://user:pass@h.example:8080/v1?k=v", "http://***@h.example:8080/v1?k=***"),
+    ],
+)
+def test_an_at_in_the_query_is_no_user_info_in_the_settings(
+    monkeypatch: pytest.MonkeyPatch, url: str, shown: str
+) -> None:
+    set_env(monkeypatch, {"LEKTO_LLM_BASE_URL": url, "LEKTO_LLM_MODEL": "m"})
+    assert load_settings().describe()["llm_base_url"] == shown
 
 
 def test_a_query_without_a_value_is_masked_in_the_settings(

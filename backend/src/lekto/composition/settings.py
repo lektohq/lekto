@@ -120,9 +120,11 @@ DEVELOPMENT_SECRET_KEY = "ZGV2LWtleS1kZXYta2V5LWRldi1rZXktZGV2LWtleS0="
 API_ROLES = frozenset({"all", "api"})
 WORKER_ROLES = frozenset({"all", "worker"})
 # Credentials in URLs must not reach logs, error messages or the page of the settings: the user
-# info (`http://user:password@host`, before the first `/`, `?` or `#`), the values of the query
-# (`?api-key=…`) and each part of the query without `=` (`?token`) are masked; the host, the
-# path, the keys of the query and the fragment stay readable.
+# info (`http://user:password@host`), the values of the query (`?api-key=…`) and each part of the
+# query without `=` (`?token`) are masked; the host, the path, the keys of the query and the
+# fragment stay readable. The user info stands before the first `/`, `?` or `#`; but a `:` there
+# that no port follows (only digits) starts a password, which may hold a raw `?` or `#`: then
+# everything up to the last `@` before the first `/` is the user info.
 _URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s'\"]+")
 _URL_USERINFO = re.compile(r"(?<=://)[^/?#@\s]+@")
 
@@ -838,11 +840,23 @@ def _mask_credentials(text: str) -> str:
 
 
 def _masked_url(found: re.Match[str]) -> str:
-    url = _URL_USERINFO.sub("***@", found.group())
+    url = _mask_userinfo(found.group())
     head, mark, rest = url.partition("?")
     query, hash_mark, fragment = rest.partition("#")
     masked = "&".join(_masked_query_part(part) for part in query.split("&"))
     return head + mark + masked + hash_mark + fragment
+
+
+def _mask_userinfo(url: str) -> str:
+    """`url` with its user info masked (`***@`)."""
+    scheme, separator, rest = url.partition("://")
+    authority, slash, path = rest.partition("/")
+    before_query = re.split(r"[?#]", authority, maxsplit=1)[0]
+    after_colon = before_query.rpartition(":")[2] if ":" in before_query else ""
+    if after_colon and not after_colon.isdigit() and "@" in authority:
+        user_info_end = authority.rindex("@")
+        return f"{scheme}{separator}***@{authority[user_info_end + 1 :]}{slash}{path}"
+    return _URL_USERINFO.sub("***@", url)
 
 
 def _masked_query_part(part: str) -> str:
