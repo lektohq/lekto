@@ -5,6 +5,9 @@ served it: `<API version>.json` (for example `0.16.json`). pylekto speaks every 
 a variant of a model where a version changed it; this directory is where it reads them.
 
 - `releases.json`: the Lekto release that first served each API version (`{"0.16": "0.19.1"}`).
+  When several releases served one API, it names the first; the file may come from a later one
+  of them (the last, when `API_VERSION` is raised after it): its texts and examples may differ
+  from the first's, its shape not.
 - `breaks.json`: for each API version, the changes that break a client of the version before it,
   each with why (`{"0.17": {"field removed: Document.title": "…"}}`). During the beta a break is
   allowed at any time; the list makes sure it is a known one.
