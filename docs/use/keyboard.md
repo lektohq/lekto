@@ -7,7 +7,8 @@ only those that work there. On a phone neither the menu nor the settings offer t
 shortcuts; a tablet does.
 
 A shortcut also shows where it works: in a search field at its end, in a menu at the right of
-the entry, on a button in its tooltip. On a phone or tablet without a keyboard none shows.
+the entry, on a button or a tab in its tooltip. On a phone or tablet without a keyboard none
+shows.
 
 ## Shortcuts of a single key
 

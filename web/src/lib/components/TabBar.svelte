@@ -10,15 +10,16 @@
 		count?: number;
 		/** A dot after the name, read out as this (something to look at there). */
 		marker?: string;
-		/** The shortcut that goes to it (`oneWay`), as its `aria-keyshortcuts`. */
+		/** The shortcut that goes to it (`oneWay`): its `aria-keyshortcuts`, and with its name in a
+		 * tooltip (`ShortcutTip`). */
 		shortcut?: Shortcut;
 	}
 </script>
 
 <script lang="ts">
 	import AlertDot from '#lib/components/AlertDot.svelte';
+	import ShortcutTip from '#lib/components/ShortcutTip.svelte';
 	import SteadyText from '#lib/components/SteadyText.svelte';
-	import { keyshortcuts } from '#lib/shortcut-hints.svelte.ts';
 	import { slidingPill } from '#lib/sliding-pill.ts';
 	import { centre, sideways, SIDEWAYS_FADE } from '#lib/sideways.ts';
 	import { cn } from '#lib/utils.ts';
@@ -28,7 +29,8 @@
 	// moves over when another is chosen (`sliding-pill.ts`). Unlike `Segmented` (a pill: how to
 	// show something) they lead somewhere. Where they are wider than the room (a phone) they
 	// scroll sideways in their own row, the current one in view, and the cut edge fades so that
-	// it shows there is more; with `fill` they share a phone's width equally instead.
+	// it shows there is more; with `fill` they share a phone's width equally instead. A tab with a
+	// shortcut names it beside its name in a tooltip, as a button with text does.
 	let {
 		label,
 		tabs,
@@ -70,25 +72,35 @@
 		class="pointer-events-none absolute top-0 left-0 after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-brand data-moving:motion-safe:transition-[transform,width,height] data-moving:motion-safe:duration-300 data-moving:motion-safe:ease-out"
 	></span>
 	{#each tabs as tab (tab.key)}
-		<a
-			href={tab.href}
-			aria-current={tab.key === current ? 'page' : undefined}
-			aria-keyshortcuts={keyshortcuts(tab.shortcut)}
-			class={cn(
-				'relative inline-flex h-11 shrink-0 items-center justify-center gap-1.5 px-3 text-sm whitespace-nowrap transition-colors max-sm:min-w-11',
-				fill && 'max-sm:px-1',
-				tab.key === current
-					? 'font-medium text-foreground'
-					: 'text-muted-foreground hover:text-foreground'
-			)}
-		>
-			<SteadyText text={tab.label} />
-			{#if tab.count}
-				<span class="text-xs font-normal text-muted-foreground tabular-nums">{tab.count}</span>
-			{/if}
-			{#if tab.marker}
-				<AlertDot tone="yellow" label={tab.marker} />
-			{/if}
-		</a>
+		{#if tab.shortcut}
+			<ShortcutTip shortcut={tab.shortcut} label={tab.label}>
+				{#snippet children(props)}{@render link(tab, props)}{/snippet}
+			</ShortcutTip>
+		{:else}
+			{@render link(tab, {})}
+		{/if}
 	{/each}
 </nav>
+
+{#snippet link(tab: Tab, props: Record<string, unknown>)}
+	<a
+		{...props}
+		href={tab.href}
+		aria-current={tab.key === current ? 'page' : undefined}
+		class={cn(
+			'relative inline-flex h-11 shrink-0 items-center justify-center gap-1.5 px-3 text-sm whitespace-nowrap transition-colors max-sm:min-w-11',
+			fill && 'max-sm:px-1',
+			tab.key === current
+				? 'font-medium text-foreground'
+				: 'text-muted-foreground hover:text-foreground'
+		)}
+	>
+		<SteadyText text={tab.label} />
+		{#if tab.count}
+			<span class="text-xs font-normal text-muted-foreground tabular-nums">{tab.count}</span>
+		{/if}
+		{#if tab.marker}
+			<AlertDot tone="yellow" label={tab.marker} />
+		{/if}
+	</a>
+{/snippet}

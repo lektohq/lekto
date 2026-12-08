@@ -956,7 +956,7 @@ picker (the dialog a field opens for a name not there yet) stands in it.
 - **Tooltip** (`ui/tooltip`): the name of an icon button (through `IconButton`), the names of the
   options of `Segmented`, the inbox mark of a card, the name and count of a bar of the period
   axis (a year, "Früher", a month), the path of a tag on its chip, and the name and key of a
-  button with a shortcut ("Keyboard shortcuts").
+  button or a tab with a shortcut ("Keyboard shortcuts").
 - **No tooltip of the browser**: no native `title` anywhere, also not on an
   element a component hands it to. Every form says `novalidate`: no bubble of the browser's
   checking shows either; the API's reason stands at the field. In its place:
@@ -1731,9 +1731,9 @@ key of its own; the sequences start with `G`.
   "Fertig".
 - **Hints in place**, only where the shortcut acts now and never on a device one touches
   (`hinted`): in a search field at its end; in a menu item at its right (`ShortcutKeys`); on a
-  button with text or an icon button in its tooltip beside its name (`ShortcutTip`,
-  `IconButton`'s `shortcut`), the button as it is. A shortcut never breaks over two lines; the
-  hint is for the eye, the element says it by `aria-keyshortcuts`.
+  button with text, an icon button or a tab in its tooltip beside its name (`ShortcutTip`,
+  `IconButton`'s and `TabBar`'s `shortcut`), the button or tab as it is. A shortcut never breaks
+  over two lines; the hint is for the eye, the element says it by `aria-keyshortcuts`.
 - **Keys of their own:** a widget whose keys belong to it, not to the page, compares them itself:
   Enter and Esc of a field (`ChipInput`, `IdentifiersEditor`, `PeriodInput`), the arrows, Enter and
   Esc of the filters' search (`FilterSearch`), the arrows of a grid (`lib/grid-keys.ts`: the icon

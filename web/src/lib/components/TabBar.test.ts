@@ -1,8 +1,10 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 import { describe, expect, it } from 'vitest';
+import userEvent from '@testing-library/user-event';
 import { session } from '#lib/session.svelte.ts';
 import { oneWay, SHORTCUTS } from '#lib/shortcuts.ts';
+import { coarsePointer } from '#lib/touch.svelte.ts';
 import TabBar from './TabBar.svelte';
 
 const TABS = [
@@ -10,6 +12,13 @@ const TABS = [
 	{ key: 'new', href: '/ui/inbox?tab=new', label: 'New', count: 0 },
 	{ key: 'log', href: '/ui/inbox?tab=log', label: 'Log', marker: 'needs a look' }
 ];
+
+/** The text of the tooltips that show. */
+function tips(): string[] {
+	return [
+		...document.querySelectorAll('[data-slot="tooltip-content"]:not([data-state="closed"])')
+	].map((tip) => tip.textContent?.replace(/\s+/g, ' ').trim() ?? '');
+}
 
 function bar(current: string) {
 	const view = render(TabBar, { label: 'Tabs', tabs: TABS, current });
@@ -55,6 +64,35 @@ describe('TabBar', () => {
 			expect(keys()).toEqual([null, null, null]);
 		} finally {
 			session.characterKeys = true;
+		}
+	});
+
+	it('names a tab and its key in a tooltip, while the key acts and not on a touch device', async () => {
+		const user = userEvent.setup();
+		const tabs = TABS.map((tab, index) => ({
+			...tab,
+			shortcut: index < 2 ? oneWay(SHORTCUTS.inboxTabs, index) : undefined
+		}));
+		render(TabBar, { label: 'Tabs', tabs, current: '' });
+		const link = (name: string) => screen.getByRole('link', { name: new RegExp(name) });
+		await user.hover(link('All'));
+		await waitFor(() => expect(tips()).toEqual(['All 1']));
+		// A tab without a key has none, as a button with text.
+		expect(link('Log').hasAttribute('data-tooltip-trigger')).toBe(false);
+		try {
+			session.characterKeys = false;
+			flushSync();
+			expect(link('All').hasAttribute('data-tooltip-trigger')).toBe(false);
+			session.characterKeys = true;
+			coarsePointer.override(true);
+			flushSync();
+			expect(link('All').hasAttribute('data-tooltip-trigger')).toBe(false);
+			coarsePointer.override(false);
+			flushSync();
+			expect(link('All').hasAttribute('data-tooltip-trigger')).toBe(true);
+		} finally {
+			session.characterKeys = true;
+			coarsePointer.override(null);
 		}
 	});
 
