@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from lekto.core.domain.aggregates import FieldSum, Group, GroupBy, add_up, aggregate
 from lekto.core.domain.documents import Document
-from lekto.core.domain.fields import Money
+from lekto.core.domain.fields import Money, decimal_text
 from lekto.core.domain.ids import ContactId, FieldId, SpaceId, TagId, UserId, new_id
 from tests import builders
 
@@ -106,3 +106,15 @@ def test_add_up_exactly_by_field_and_currency() -> None:
         [FieldSum(AMOUNT, "EUR", Decimal("0.30"), 2), FieldSum(COUNT, None, Decimal(1), 1)],
         key=lambda sum: str(sum.field),
     )
+
+
+def test_a_long_number_is_added_up_exactly() -> None:
+    value = Decimal("1234567890123456789012345678901")  # more digits than the default context
+    [sum] = add_up([(COUNT, None, value)])
+    assert sum.total == value
+
+
+def test_cents_on_a_large_amount_are_kept() -> None:
+    values = [Decimal("99999999999999999999999999.99"), Decimal("0.01")]
+    [sum] = add_up([(AMOUNT, "EUR", value) for value in values])
+    assert decimal_text(sum.total) == "100000000000000000000000000.00"

@@ -3,7 +3,6 @@ server (`.knowledge/decisions/2026-11-01-mcp.md`, decisions 1 and 7)."""
 
 from dataclasses import replace
 from datetime import date
-from decimal import Decimal
 from typing import Annotated, Literal, get_args
 
 from mcp.server.mcpserver import Context
@@ -17,7 +16,7 @@ from lekto.adapters.inbound.mcp.registry import Tools, principal_of
 from lekto.adapters.inbound.schemas import MAX_POSITION, FieldJson, field_json
 from lekto.core.domain.aggregates import Aggregate, FieldSum, GroupBy, GroupKey
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.fields import SUMMED_TYPES
+from lekto.core.domain.fields import SUMMED_TYPES, decimal_text
 from lekto.core.domain.ids import FieldId, LensId, short_id
 from lekto.core.domain.lenses import MAX_FILTER_VALUES, MAX_QUERY_LENGTH
 from lekto.core.domain.periods import Period
@@ -57,8 +56,8 @@ class ListOut(BaseModel):
     next_offset: int | None
 
 
-type SumOut = dict[str, Decimal] | Decimal | None
-"""An amount's sum per currency, a number's sum; None for none."""
+type SumOut = dict[str, str] | str | None
+"""An amount's sum per currency, a number's sum, as decimal text; None for none."""
 
 
 class GroupOut(BaseModel):
@@ -192,8 +191,10 @@ def _summed(names: Names, name: str) -> FieldId:
 def _sum(sums: tuple[FieldSum, ...]) -> SumOut:
     """The sums of one field: per currency for an amount, as it is for a number."""
     if len(sums) == 1 and sums[0].currency is None:
-        return sums[0].total
-    return {each.currency: each.total for each in sums if each.currency is not None} or None
+        return decimal_text(sums[0].total)
+    return {
+        each.currency: decimal_text(each.total) for each in sums if each.currency is not None
+    } or None
 
 
 def _counted(counted: Aggregate, by: GroupName | None, names: Names, words: bool) -> CountOut:
