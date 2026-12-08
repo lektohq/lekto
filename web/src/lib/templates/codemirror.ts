@@ -1,7 +1,8 @@
 /**
  * The template editor itself: CodeMirror with the colours of `liquid.ts`, completion of
- * values, fields, filters and tags, undo and the usual keys. Loaded on demand (`import()`), only
- * where a template is edited; tests replace it with a plain text area (`tests/setup.ts`).
+ * values, fields, filters and tags, undo and the usual keys but ⌘↵, which presses the form's
+ * main action as in any field. Loaded on demand (`import()`), only where a template is edited;
+ * tests replace it with a plain text area (`tests/setup.ts`).
  *
  * It sits in a shadow root, where CodeMirror brings its styles as a constructed style sheet. The
  * theme holds the colours; the reason of an error is the field's `aria-description`.
@@ -306,6 +307,10 @@ function withinLength(
 	};
 }
 
+/** CodeMirror's usual keys but ⌘↵ (Ctrl+Enter elsewhere), which is left to the form's main
+ * action (`pressOnKey`); Enter starts a new line. */
+const KEYS = defaultKeymap.filter((binding) => binding.key !== 'Mod-Enter');
+
 export function mountTemplateEditor(options: EditorOptions): EditorHandle {
 	const content = new Compartment();
 	const max = options.maxlength;
@@ -321,7 +326,7 @@ export function mountTemplateEditor(options: EditorOptions): EditorHandle {
 			doc: options.value,
 			extensions: [
 				history(),
-				keymap.of([...completionKeymap, ...defaultKeymap, ...historyKeymap]),
+				keymap.of([...completionKeymap, ...KEYS, ...historyKeymap]),
 				autocompletion({ override: [completionSource(options.completions)], icons: false }),
 				tooltips({ tooltipSpace: () => tooltipSpace(host) }),
 				EditorView.lineWrapping,

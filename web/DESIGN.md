@@ -1713,8 +1713,9 @@ key of its own; the sequences start with `G`.
   counts as one typed without (`#` on a French keyboard, Ctrl and Alt on Windows). The everywhere
   keys listen in the capture phase (`GlobalShortcuts`), before the pages'. ⌘↵ presses the form's own
   submit button (`pressOnKey`): never while it is disabled or busy, nor from a field of another form
-  (the header's search). Esc on a document goes the way of its back link, where no field has the
-  focus and nothing lies over the page.
+  (the header's search); the template editor leaves it to the form (Enter starts a new line there).
+  Esc on a document goes the way of its back link, where no field has the focus and nothing lies
+  over the page.
 - **The switch:** the shortcuts of a single key act only while the user has them on (Settings ›
   Profil, per user on the server, on by default; WCAG 2.1.4). It does not turn off Esc, Enter and
   ⌘↵, nor the keys of the page view, which act only while it has the focus.

@@ -83,3 +83,5 @@ While the pages have the focus (click into them, or reach them with `Tab`):
 | --- | --- |
 | `⌘ Enter` | the dialog's main action, such as **Save** |
 | `Esc` | closes the dialog |
+
+`⌘ Enter` acts in the editor of a template too, where `Enter` starts a new line.
