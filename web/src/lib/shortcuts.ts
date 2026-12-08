@@ -42,9 +42,9 @@ const one = (...keys: string[]): readonly (readonly string[])[] => keys.map((key
 const go = (key: string): readonly (readonly string[])[] => [[G, key]];
 
 export const SHORTCUTS = {
-	help: { keys: one('?'), area: 'everywhere', label: m.shortcut_help },
-	search: { keys: one('/'), area: 'everywhere', label: m.shortcut_search },
-	upload: { keys: one('u'), area: 'everywhere', label: m.shortcut_upload },
+	help: { keys: one('?'), area: 'everywhere', label: m.keys_help },
+	search: { keys: one('/'), area: 'everywhere', label: m.keys_search },
+	upload: { keys: one('u'), area: 'everywhere', label: m.keys_upload },
 	goOverview: { keys: go('h'), area: 'everywhere', label: m.overview_title },
 	goInbox: { keys: go('i'), area: 'everywhere', label: m.nav_inbox },
 	goDocuments: { keys: go('d'), area: 'everywhere', label: m.nav_documents },
@@ -53,38 +53,38 @@ export const SHORTCUTS = {
 	goWebhooks: { keys: go('w'), area: 'everywhere', label: m.nav_webhooks },
 	goMasterData: { keys: go('m'), area: 'everywhere', label: m.nav_master_data, admin: true },
 	goUsers: { keys: go('u'), area: 'everywhere', label: m.nav_users, admin: true },
-	listNext: { keys: one('j'), area: 'lists', label: m.shortcut_list_next, repeats: true },
-	listPrevious: { keys: one('k'), area: 'lists', label: m.shortcut_list_previous, repeats: true },
-	listOpen: { keys: one('enter'), area: 'lists', label: m.shortcut_list_open },
-	listOpenPage: { keys: one('shift+enter'), area: 'lists', label: m.shortcut_list_open_page },
+	listNext: { keys: one('j'), area: 'lists', label: m.keys_list_next, repeats: true },
+	listPrevious: { keys: one('k'), area: 'lists', label: m.keys_list_previous, repeats: true },
+	listOpen: { keys: one('enter'), area: 'lists', label: m.keys_list_open },
+	listOpenPage: { keys: one('shift+enter'), area: 'lists', label: m.keys_list_open_page },
 	listChoose: {
 		keys: one('x'),
 		area: 'lists',
 		page: 'documents',
-		label: m.shortcut_list_choose
+		label: m.keys_list_choose
 	},
-	filters: { keys: one('f'), area: 'lists', page: 'documents', label: m.shortcut_filters },
+	filters: { keys: one('f'), area: 'lists', page: 'documents', label: m.keys_filters },
 	inboxTabs: {
 		keys: one('1', '2', '3', '4', '5', '6'),
 		area: 'lists',
 		page: 'inbox',
-		label: m.shortcut_inbox_tabs
+		label: m.keys_inbox_tabs
 	},
 	inboxSeen: { keys: one('m'), area: 'lists', page: 'inbox', label: m.inbox_seen },
 	documentNext: { keys: one('j'), area: 'document', label: m.doc_next, repeats: true },
 	documentPrevious: { keys: one('k'), area: 'document', label: m.doc_previous, repeats: true },
-	documentBack: { keys: one('escape'), area: 'document', label: m.shortcut_document_back },
-	documentTabs: { keys: one('1', '2', '3'), area: 'document', label: m.shortcut_document_tabs },
-	documentEdit: { keys: one('e'), area: 'document', label: m.shortcut_document_edit },
-	documentConfirm: { keys: one('mod+enter'), area: 'document', label: m.shortcut_confirm },
-	documentReprocess: { keys: one('r'), area: 'document', label: m.shortcut_reprocess },
-	documentPages: { keys: one('p'), area: 'document', label: m.shortcut_pages },
+	documentBack: { keys: one('escape'), area: 'document', label: m.keys_document_back },
+	documentTabs: { keys: one('1', '2', '3'), area: 'document', label: m.keys_document_tabs },
+	documentEdit: { keys: one('e'), area: 'document', label: m.keys_document_edit },
+	documentConfirm: { keys: one('mod+enter'), area: 'document', label: m.keys_confirm },
+	documentReprocess: { keys: one('r'), area: 'document', label: m.keys_reprocess },
+	documentPages: { keys: one('p'), area: 'document', label: m.keys_pages },
 	documentDownload: { keys: one('d'), area: 'document', label: m.doc_download },
-	documentDelete: { keys: one('#'), area: 'document', label: m.shortcut_delete },
-	zoomIn: { keys: one('+'), area: 'viewer', label: m.shortcut_zoom_in, focused: true },
-	zoomOut: { keys: one('-'), area: 'viewer', label: m.shortcut_zoom_out, focused: true },
-	twoPages: { keys: one('0'), area: 'viewer', label: m.shortcut_two_pages, focused: true },
-	dialogSubmit: { keys: one('mod+enter'), area: 'dialogs', label: m.shortcut_dialog_submit },
+	documentDelete: { keys: one('#'), area: 'document', label: m.keys_delete },
+	zoomIn: { keys: one('+'), area: 'viewer', label: m.keys_zoom_in, focused: true },
+	zoomOut: { keys: one('-'), area: 'viewer', label: m.keys_zoom_out, focused: true },
+	twoPages: { keys: one('0'), area: 'viewer', label: m.keys_two_pages, focused: true },
+	dialogSubmit: { keys: one('mod+enter'), area: 'dialogs', label: m.keys_dialog_submit },
 	dialogClose: { keys: one('escape'), area: 'dialogs', label: m.close }
 } as const satisfies Record<string, Shortcut>;
 
@@ -178,7 +178,7 @@ export function isNamedKey(event: KeyboardEvent, key: string): boolean {
 /** The parts of `key` as the keyboard shows them: `⌘` `↵` on Apple, `Strg` `↵` elsewhere in
  * German. */
 export function keyCaps(key: string): string[] {
-	const mod = apple() ? '⌘' : m.shortcut_key_ctrl();
+	const mod = apple() ? '⌘' : m.keys_key_ctrl();
 	switch (key) {
 		case 'enter':
 			return ['↵'];

@@ -536,7 +536,7 @@
 				{#snippet children(props)}<Button {...props}>{m.save()}</Button>{/snippet}
 			</ShortcutTip>
 			<span class="flex items-center gap-6 rounded-md border px-2 py-1.5 text-sm">
-				{m.shortcut_upload()}
+				{m.keys_upload()}
 				<ShortcutKeys shortcut={SHORTCUTS.upload} />
 			</span>
 		</div>

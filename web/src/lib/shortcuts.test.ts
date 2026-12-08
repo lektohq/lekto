@@ -86,7 +86,7 @@ describe('the keyboard shortcuts (web/DESIGN.md, "Keyboard shortcuts")', () => {
 
 	it('show their keys as the keyboard has them', () => {
 		deviceOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
-		expect(keyCaps('mod+enter')).toEqual([m.shortcut_key_ctrl(), '↵']);
+		expect(keyCaps('mod+enter')).toEqual([m.keys_key_ctrl(), '↵']);
 		expect(ariaKeys(SHORTCUTS.documentConfirm)).toBe('Control+Enter');
 		deviceOf('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)');
 		expect(keyCaps('mod+enter')).toEqual(['⌘', '↵']);
