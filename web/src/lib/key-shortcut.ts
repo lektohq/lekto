@@ -18,7 +18,7 @@
  */
 
 import { session } from '#lib/session.svelte.ts';
-import { isNamedKey, repeats, type Shortcut } from '#lib/shortcuts.ts';
+import { apple, isNamedKey, repeats, type Shortcut } from '#lib/shortcuts.ts';
 
 /** What takes the keys while it is open. */
 const LAYERS = '[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]';
@@ -29,8 +29,9 @@ const EDITABLE =
 /** Inputs one does not type into: a key on them may be a shortcut (X on a list's box). */
 const PRESSED = ['checkbox', 'radio', 'button', 'submit', 'reset'];
 
-/** Whether `event` is the shortcut `key` (lower case) and may act; `field` is where it leads, or
- * null where it leads to nothing shown yet (the collapsed filters). */
+/** Whether `event` is the shortcut `key` (lower case), without Ctrl, ⌘ or Alt, and may act;
+ * `field` is where it leads, or null where it leads to nothing shown yet (the collapsed filters).
+ * A character typed with AltGr counts as typed without (`altGraph`). */
 export function isShortcut(
 	event: KeyboardEvent,
 	key: string,
@@ -39,8 +40,17 @@ export function isShortcut(
 	if (typeof event.key !== 'string' || event.key.toLowerCase() !== key) return false;
 	if (!session.characterKeys) return false;
 	if (event.repeat && !repeats(key)) return false;
-	if (event.ctrlKey || event.metaKey || event.altKey) return false;
+	if (event.metaKey || ((event.ctrlKey || event.altKey) && !altGraph(event))) return false;
 	return mayAct(event, field);
+}
+
+/** Whether the character of `event` was typed with AltGr (`#` on a French keyboard), which
+ * Windows reports as Ctrl and Alt. Not on Apple devices, whose ⌥ is no AltGr. */
+function altGraph(event: KeyboardEvent): boolean {
+	if (apple()) return false;
+	return (
+		event.getModifierState('AltGraph') || (event.ctrlKey && event.altKey && event.key.length === 1)
+	);
 }
 
 /** Whether `event` is the shortcut `key` that is no character key (`enter`, `shift+enter`,

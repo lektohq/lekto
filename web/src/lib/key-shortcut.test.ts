@@ -91,6 +91,23 @@ describe('a shortcut of one key (WF-02)', () => {
 		expect(isShortcut(press(body), 'f', at('behind'))).toBe(false);
 	});
 
+	it('acts for a character typed with AltGr, not with Ctrl, Alt or ⌘ alone', () => {
+		deviceOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+		const button = html('<button>Mehr</button>').querySelector('button')!;
+		// `#` on a French keyboard is AltGr+3, which Windows reports as Ctrl and Alt.
+		const hash = { key: '#', code: 'Digit3' };
+		expect(isShortcut(press(button, { ...hash, ctrlKey: true, altKey: true }), '#')).toBe(true);
+		expect(isShortcut(press(button, { ...hash, modifierAltGraph: true }), '#')).toBe(true);
+		expect(isShortcut(press(button, { ...hash, ctrlKey: true }), '#')).toBe(false);
+		expect(isShortcut(press(button, { ...hash, altKey: true }), '#')).toBe(false);
+		expect(
+			isShortcut(press(button, { ...hash, ctrlKey: true, altKey: true, metaKey: true }), '#')
+		).toBe(false);
+		// The ⌥ of an Apple device is no AltGr.
+		deviceOf('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)');
+		expect(isShortcut(press(button, { ...hash, ctrlKey: true, altKey: true }), '#')).toBe(false);
+	});
+
 	it('acts once while its key is held, J and K again and again', () => {
 		const button = html('<button>Mehr</button>').querySelector('button')!;
 		expect(isShortcut(press(button, { key: 'x', repeat: true }), 'x')).toBe(false);
