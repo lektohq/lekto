@@ -38,7 +38,7 @@
 			['documentNext', steps.next],
 			['documentPrevious', steps.previous]
 		] as const) {
-			if (isShortcut(event, SHORTCUTS[name].keys[0][0])) {
+			if (isShortcut(event, SHORTCUTS[name])) {
 				event.preventDefault();
 				if (target) void goto(target);
 				return;

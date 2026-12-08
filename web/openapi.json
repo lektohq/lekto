@@ -7498,7 +7498,7 @@
             }
           }
         },
-        "x-right": "master_data:read",
+        "x-right": "documents:read",
         "security": [
           {
             "session": []
@@ -12381,7 +12381,7 @@
           "documents"
         ],
         "summary": "Change many documents at once",
-        "description": "Does one action to the selected documents in the background; follow it at `GET /documents/bulk/{id}`. The selection: `document_ids` (at most 500), or every document the query parameters find, as `GET /documents` (without `in_inbox`; at most 10000, more: 422) or with `q` in the body as `POST /documents/search` (the hits it reaches, at most 1000); it is fixed now. Each document goes through the same change as one by hand, rights included: one the caller may not edit, one being processed (except to delete it) or one that changed meanwhile is skipped with the reason, one that is as the action wants it already stays as it is. A tag, contact, type, topic or space the action names that does not exist: 404. Admins act on every user's documents with `all_users` (others: 403).",
+        "description": "Does one action to the selected documents in the background; follow it at `GET /documents/bulk/{id}`. The selection: `document_ids` (at most 500), or every document the query parameters find, as `GET /documents` (without `in_inbox`; at most 10000, more: 422) or with `q` in the body as `POST /documents/search` (the hits it reaches, at most 1000); it is fixed now. Each document goes through the same change as one by hand, rights included: one the caller may not edit, one being processed (except to delete it) or one that changed meanwhile is skipped with the reason, one that is as the action wants it already stays as it is. A tag, contact, type, topic, space or field the action names that does not exist: 404; a value that does not fit its field: 422. Admins act on every user's documents with `all_users` (others: 403).",
         "operationId": "start_bulk_api_v1_documents_bulk_post",
         "parameters": [
           {
@@ -15457,11 +15457,11 @@
           "documents"
         ],
         "summary": "Sums of fields over the documents of a filter",
-        "description": "The sum of each amount or number field `field_id` over the documents `/count` counts (the filter of `GET /documents`), exactly; an amount per currency. A field of another data type: 422. Admins add up every document with `all_users` (others: 403).",
+        "description": "The sum of each amount or number field `sum_field_id` over the documents `/count` counts (the filter of `GET /documents`), exactly; an amount per currency. A field of another data type: 422. Admins add up every document with `all_users`, through a token only with `admin:documents_all`, not `admin:count_all` alone (others: 403).",
         "operationId": "sum_documents_api_v1_documents_sums_get",
         "parameters": [
           {
-            "name": "field_id",
+            "name": "sum_field_id",
             "in": "query",
             "required": true,
             "schema": {
@@ -15473,7 +15473,7 @@
               "minItems": 1,
               "maxItems": 10,
               "description": "The fields to add up.",
-              "title": "Field Id"
+              "title": "Sum Field Id"
             },
             "description": "The fields to add up."
           },
@@ -15631,6 +15631,23 @@
                 }
               ],
               "title": "Lane"
+            }
+          },
+          {
+            "name": "field_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Field Id"
             }
           },
           {
@@ -15867,7 +15884,7 @@
             }
           }
         },
-        "x-right": "documents:count",
+        "x-right": "documents:read",
         "security": [
           {
             "session": []
@@ -44391,7 +44408,7 @@
           "differs": {
             "type": "boolean",
             "title": "Differs",
-            "description": "Whether the worker's value is not the API's (a secret: set or not, its file)."
+            "description": "Whether the worker's value is not the API's (a secret: set or not, its file). Never for `role`, which each service has its own of, and for a setting only the API reads; for one only the worker reads, whose value is the worker's, only where the API sets it too."
           }
         },
         "type": "object",

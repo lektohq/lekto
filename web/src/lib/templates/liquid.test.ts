@@ -129,7 +129,7 @@ describe('inserting', () => {
 	});
 });
 
-describe('the filters an editor offers (WD-14)', () => {
+describe('the filters an editor offers', () => {
 	it('offers json for the body of a webhook, and nowhere else', () => {
 		// docs/reference/templates.md, "Webhook bodies": every value is written with it.
 		expect(filtersFor('webhook').map((filter) => filter.name)).toContain('json');

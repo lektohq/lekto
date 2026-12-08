@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { getLocale, LANGUAGE_NAMES } from '#lib/i18n.ts';
 import LanguageMenu from './LanguageMenu.svelte';
 
-describe('the language menu of the sign-in (WB-10)', () => {
+describe('the language menu of the sign-in', () => {
 	it('is named by what it shows, then by what it is', () => {
 		render(LanguageMenu);
 		const button = screen.getByRole('button');

@@ -55,7 +55,7 @@ describe('DateInput', () => {
 		await waitFor(() => expect(day.textContent?.trim()).toBe('20'));
 	});
 
-	it('names its parts, its calendar and the month buttons in the UI’s words (WY-03)', async () => {
+	it('names its parts, its calendar and the month buttons in the UI’s words', async () => {
 		render(DateInput, { value: '', label: 'Geburtsdatum' });
 		const field = screen.getByRole('group', { name: 'Geburtsdatum' });
 		const part = (name: string) => field.querySelector<HTMLElement>(`[data-segment="${name}"]`)!;

@@ -64,6 +64,17 @@ describe('the shortcuts of every page', () => {
 		expect(actions.go).toHaveBeenCalledWith('/ui/admin/users');
 	});
 
+	it('act once while a key is held, and wait for the key after a held G', () => {
+		press('?');
+		press('?', { repeat: true });
+		expect(actions.help).toHaveBeenCalledOnce();
+		press('g');
+		press('g', { repeat: true });
+		press('g', { repeat: true });
+		press('i');
+		expect(actions.go).toHaveBeenCalledWith('/ui/inbox');
+	});
+
 	it('let go of G with Esc, and wait for the key after Shift', () => {
 		press('g');
 		press('Escape');

@@ -12,7 +12,7 @@ import MailValueInput from './MailValueInput.svelte';
 
 afterEach(() => phone.override(null));
 
-describe('the value of a mark of a mail (WD-05)', () => {
+describe('the value of a mark of a mail', () => {
 	it('is a choice for importance and flag: "Bitte wählen …" first, in every editor', async () => {
 		phone.override(true);
 		for (const trait of ['importance', 'flag'] as const) {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DOCUMENT_EVENT_TYPES, NODE_EVENTS } from './events.svelte.ts';
 import { listRefresh } from './list-events.ts';
 
-describe('what an event means for a list of documents (WP-03)', () => {
+describe('what an event means for a list of documents', () => {
 	const shown = (id: string) => id === 'on-the-page';
 
 	it('reads everything anew for an event that may change what the list holds', () => {

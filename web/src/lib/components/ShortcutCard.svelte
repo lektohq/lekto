@@ -15,7 +15,7 @@
 	import { reportError } from '#lib/errors.ts';
 	import type { AppleDevice } from '#lib/install.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { lektoAddress, SHORTCUT_NAME } from '#lib/shortcut.ts';
+	import { lektoAddress, SHORTCUT_NAME } from '#lib/apple-shortcut.ts';
 	import { tokens, tokensChanged } from '#lib/tokens.svelte.ts';
 
 	// The shortcut "An Lekto senden" (web/DESIGN.md, "App"), on iPhone, iPad and Mac only: setting
@@ -31,9 +31,18 @@
 	// Not known (not read, or the read failed) reads as not set up: the card offers it.
 	const ready = $derived(tokens.hasUploadToken ?? false);
 	const ways = [
-		{ title: m.shortcut_way_phone(), path: m.shortcut_share_path({ name: SHORTCUT_NAME }) },
-		{ title: m.shortcut_way_mac(), path: m.shortcut_share_path({ name: SHORTCUT_NAME }) },
-		{ title: m.shortcut_way_finder(), path: m.shortcut_finder_path({ name: SHORTCUT_NAME }) }
+		{
+			title: m.apple_shortcut_way_phone(),
+			path: m.apple_shortcut_share_path({ name: SHORTCUT_NAME })
+		},
+		{
+			title: m.apple_shortcut_way_mac(),
+			path: m.apple_shortcut_share_path({ name: SHORTCUT_NAME })
+		},
+		{
+			title: m.apple_shortcut_way_finder(),
+			path: m.apple_shortcut_finder_path({ name: SHORTCUT_NAME })
+		}
 	];
 
 	$effect(() => void tokens.load());
@@ -44,7 +53,7 @@
 		try {
 			const created = await unwrap(
 				api.POST('/api/v1/auth/tokens', {
-					body: { name: m.shortcut_token_name({ device }), scope: 'upload', expires_at: null }
+					body: { name: m.apple_shortcut_token_name({ device }), scope: 'upload', expires_at: null }
 				})
 			);
 			token = created.token;
@@ -67,12 +76,12 @@
 <Card.Root>
 	<Card.Header>
 		<Card.Title class="flex flex-wrap items-center gap-2">
-			{m.shortcut_title()}
+			{m.apple_shortcut_title()}
 			{#if ready}
-				<Badge variant="green"><Check aria-hidden="true" />{m.shortcut_ready()}</Badge>
+				<Badge variant="green"><Check aria-hidden="true" />{m.apple_shortcut_ready()}</Badge>
 			{/if}
 		</Card.Title>
-		<Card.Description>{m.shortcut_text()}</Card.Description>
+		<Card.Description>{m.apple_shortcut_text()}</Card.Description>
 	</Card.Header>
 	<Card.Content class="flex flex-col gap-4">
 		{#if ready}
@@ -86,7 +95,7 @@
 			</ul>
 		{/if}
 		<Button variant={ready ? 'outline' : 'default'} class="self-start" {busy} onclick={setUp}>
-			{ready ? m.shortcut_another() : m.shortcut_set_up()}
+			{ready ? m.apple_shortcut_another() : m.apple_shortcut_set_up()}
 		</Button>
 	</Card.Content>
 </Card.Root>
@@ -95,15 +104,19 @@
 	<!-- The token is shown once: a click beside the dialog does not close it. -->
 	<Dialog.Content size="md" interactOutsideBehavior="ignore">
 		<Dialog.Header>
-			<Dialog.Title>{m.shortcut_dialog_title()}</Dialog.Title>
-			<Dialog.Description>{m.shortcut_dialog_text({ name: SHORTCUT_NAME })}</Dialog.Description>
+			<Dialog.Title>{m.apple_shortcut_dialog_title()}</Dialog.Title>
+			<Dialog.Description>
+				{m.apple_shortcut_dialog_text({ name: SHORTCUT_NAME })}
+			</Dialog.Description>
 		</Dialog.Header>
 		{#if token}
-			{@render field('token', m.shortcut_token_label(), token, m.token_created_hint())}
-			{@render field('address', m.shortcut_address_label(), address)}
+			{@render field('token', m.apple_shortcut_token_label(), token, m.token_created_hint())}
+			{@render field('address', m.apple_shortcut_address_label(), address)}
 			<Dialog.Footer>
 				<Button variant="outline" onclick={() => (token = null)}>{m.secret_done()}</Button>
-				<Button href={link} target="_blank" rel="noopener noreferrer">{m.shortcut_add()}</Button>
+				<Button href={link} target="_blank" rel="noopener noreferrer">
+					{m.apple_shortcut_add()}
+				</Button>
 			</Dialog.Footer>
 		{/if}
 	</Dialog.Content>
@@ -114,7 +127,7 @@
 		<p class="text-sm font-medium">{label}</p>
 		<div class="flex items-center gap-1 rounded-xl border bg-secondary py-1 pr-1 pl-3">
 			<span class="min-w-0 flex-1 font-mono text-sm break-all select-all">{value}</span>
-			<IconButton label={m.shortcut_copy({ what: label })} onclick={() => void copy(what)}>
+			<IconButton label={m.apple_shortcut_copy({ what: label })} onclick={() => void copy(what)}>
 				{#if copied === what}<Check aria-hidden="true" />{:else}<Copy aria-hidden="true" />{/if}
 			</IconButton>
 		</div>

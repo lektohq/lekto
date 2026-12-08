@@ -351,3 +351,43 @@ describe('DocumentHeader', () => {
 		});
 	});
 });
+
+describe('the keys of the document (`lib/shortcuts.ts`)', () => {
+	beforeEach(() => {
+		// The pages' editor shows the pages as it opens.
+		fetchMock = fakeApi({
+			'POST /api/v1/documents/doc-1/edit/pages': () => ({ pages: ['data:image/webp;base64,AA=='] }),
+			'GET /api/v1/documents/doc-1/files': () => ({ versions: [{}] })
+		});
+		vi.stubGlobal('fetch', fetchMock);
+	});
+
+	/** The download's menu is open; jsdom cannot place it, so its items stay hidden. */
+	const downloadOpen = () =>
+		waitFor(() =>
+			expect(
+				screen.getByRole('button', { name: m.doc_download() }).getAttribute('aria-expanded')
+			).toBe('true')
+		);
+
+	it.each([
+		['d', downloadOpen],
+		['r', () => screen.findByRole('dialog', { name: m.reprocess_title() })],
+		['p', () => screen.findByRole('dialog', { name: m.page_edit_title({ title: 'Scan' }) })],
+		['#', () => screen.findByRole('alertdialog', { name: m.doc_delete_named({ title: 'Scan' }) })]
+	])('opens with %s what the buttons and the menu offer', async (key, opened) => {
+		render(DocumentHeader, props());
+		await userEvent.setup().keyboard(key);
+		await opened();
+	});
+
+	it('let a reader download, nothing else', async () => {
+		render(DocumentHeader, props({ document: { ...document(), access: 'read' } as Document }));
+		const user = userEvent.setup();
+		await user.keyboard('rp#');
+		expect(screen.queryByRole('dialog')).toBeNull();
+		expect(screen.queryByRole('alertdialog')).toBeNull();
+		await user.keyboard('d');
+		await downloadOpen();
+	});
+});

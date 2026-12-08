@@ -97,7 +97,7 @@ describe('uploads', () => {
 		expect(uploads.counts).toMatchObject({ uploaded: 1, duplicates: 2, skipped: 3, failed: 1 });
 	});
 
-	it('tells of every file sent what came of it, and where a failed one can be tried again (WM-06)', async () => {
+	it('tells of every file sent what came of it, and where a failed one can be tried again', async () => {
 		const answers = [json({ id: 'doc-new' }, 202), problem(503), problem(409)];
 		vi.stubGlobal(
 			'fetch',

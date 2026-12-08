@@ -154,7 +154,7 @@ describe('spaces', () => {
 	it.each([
 		['wider than a phone', false],
 		['on a phone', true]
-	])('shows the stored role again when the API refuses another, %s (WC-06)', async (_, small) => {
+	])('shows the stored role again when the API refuses another, %s', async (_, small) => {
 		// The field kept the refused choice, and the same choice again asked for nothing.
 		phone.override(small);
 		const user = userEvent.setup();
@@ -274,7 +274,7 @@ describe('spaces', () => {
 		expect(within(own).queryByRole('button', { name: 'erika' })).toBeNull();
 	});
 
-	it('offers no editor for the personal space of another one edits along (WH-02)', async () => {
+	it('offers no editor for the personal space of another one edits along', async () => {
 		// The API lets only its user and admins describe it; "edit" there means the documents.
 		const lent = space('erika', {
 			...ERIKA,

@@ -13,7 +13,7 @@ function widths(scrollWidth: number, clientWidth: number) {
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('a table wider than its room (WE-05)', () => {
+describe('a table wider than its room', () => {
 	it('scrolls in a region with a name that the keyboard reaches', () => {
 		widths(760, 301);
 		const { container } = render(Table, { label: 'Jobs', children: rows });

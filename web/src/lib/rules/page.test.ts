@@ -68,7 +68,7 @@ describe('the loader of a rule page', () => {
 		expect(then).toHaveBeenCalledOnce();
 	});
 
-	it('offers no retry for a rule that is not there, in the words of its kind (WF-04)', async () => {
+	it('offers no retry for a rule that is not there, in the words of its kind', async () => {
 		vi.stubGlobal('fetch', fakeApi(masterData()));
 		const gone = () => Promise.reject(new ApiError(404, problemOf(404), null));
 		const loader = new RuleLoader();

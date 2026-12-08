@@ -133,7 +133,7 @@ describe('the automation tab', () => {
 		expect(calls(api)).toHaveLength(6);
 	});
 
-	it('says so when another choice could not be read: the figures are the old ones (WE-02)', async () => {
+	it('says so when another choice could not be read: the figures are the old ones', async () => {
 		let down = false;
 		const api = fakeApi({
 			'GET /api/v1/automation': () => (down ? problem(500, { detail: 'boom' }) : report)
@@ -152,7 +152,7 @@ describe('the automation tab', () => {
 		expect(calls(api)).toHaveLength(3);
 	});
 
-	it('names one document in the singular (WY-02)', async () => {
+	it('names one document in the singular', async () => {
 		serve({
 			...report,
 			lanes: lanes(1, 0, 0),

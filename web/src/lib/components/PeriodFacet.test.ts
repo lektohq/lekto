@@ -17,7 +17,7 @@ afterEach(() => {
 });
 
 describe('PeriodFacet', () => {
-	it('picks "last year" by the day it is clicked, not the day it opened (WC-K20)', async () => {
+	it('picks "last year" by the day it is clicked, not the day it opened', async () => {
 		vi.useFakeTimers({ toFake: ['Date'] });
 		vi.setSystemTime(new Date(2026, 11, 31, 23, 59));
 		const onchange = vi.fn();
@@ -38,7 +38,7 @@ describe('PeriodFacet', () => {
 	});
 });
 
-describe('the name of a year (WF-16)', () => {
+describe('the name of a year', () => {
 	it('shows the year and its count as a tooltip, never as a title of its button', async () => {
 		const user = userEvent.setup();
 		const now = new Date().getFullYear();
@@ -57,7 +57,7 @@ describe('the name of a year (WF-16)', () => {
 	});
 });
 
-describe('the axis of the years (WF-04)', () => {
+describe('the axis of the years', () => {
 	const now = new Date().getFullYear();
 	const years = (count: number) =>
 		Array.from({ length: count }, (_, index) => ({ year: now - index, count: 1, months: [] }));
@@ -85,7 +85,7 @@ describe('the axis of the years (WF-04)', () => {
 	});
 });
 
-describe('the bar "Früher" before a long gap (WF-04)', () => {
+describe('the bar "Früher" before a long gap', () => {
 	const now = new Date().getFullYear();
 	const NO_PERIOD = { dateFrom: null, dateTo: null, period: null };
 	/** The years `of`, each with one document, or with `count` where it names one. */
@@ -313,7 +313,7 @@ describe('the bar "Früher" before a long gap (WF-04)', () => {
 	});
 });
 
-describe('the handles of a phone (WF-03)', () => {
+describe('the handles of a phone', () => {
 	const now = new Date().getFullYear();
 	/** Five years, from four years ago to this one. */
 	const years = [
@@ -501,7 +501,7 @@ describe('the bars of the years', () => {
 		}));
 	const NO_PERIOD = { dateFrom: null, dateTo: null, period: null };
 
-	it('tells a quick pick from the bar of the same days (WG-03)', async () => {
+	it('tells a quick pick from the bar of the same days', async () => {
 		const user = userEvent.setup();
 		const onchange = vi.fn();
 		const props = { years, undated: 0, showCounts: true, onchange };

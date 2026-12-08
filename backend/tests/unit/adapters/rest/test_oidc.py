@@ -8,13 +8,12 @@ import pytest
 
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.adapters.outbound.memory import FakeOidcProvider
-from lekto.composition.settings import Settings
 from lekto.core.domain.encoding import query_parameters
 from lekto.core.domain.errors import AuthenticationError
 from lekto.core.domain.identity import ExternalIdentity
 from lekto.core.domain.ids import UserId
 from tests.api import auth
-from tests.builders import NOW, PASSWORD
+from tests.builders import NOW, PASSWORD, settings_of
 from tests.unit.adapters.rest.support import Api, api_with
 
 OIDC = f"{PREFIX}/auth/oidc"
@@ -107,7 +106,7 @@ async def test_a_user_name_lekto_refuses_fails_back_to_the_web_ui() -> None:
     """With accounts made on the first sign-in: a provider's user name Lekto refuses ends as
     `failed` in the web UI, not as a problem document."""
     provider = FakeOidcProvider()
-    settings = Settings.model_construct(oidc_auto_create=True)
+    settings = settings_of(oidc_auto_create=True)
     async with api_with(adapters={"oidc": provider}, settings=settings) as api:
         client = api.client
         for username in ("x" * 151, "   "):

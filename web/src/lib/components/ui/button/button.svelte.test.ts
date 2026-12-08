@@ -11,7 +11,7 @@ const sources = import.meta.glob<string>('/src/**/*.svelte', {
 	eager: true
 });
 
-describe('a button while its action runs (WZ-01)', () => {
+describe('a button while its action runs', () => {
 	it('is held and says so, but keeps the focus', async () => {
 		const onclick = vi.fn();
 		const props = $state({ children, onclick, busy: false });
@@ -54,7 +54,7 @@ describe('a button while its action runs (WZ-01)', () => {
 	});
 });
 
-describe('the sizes of a button on a phone (WE-04)', () => {
+describe('the sizes of a button on a phone', () => {
 	// web/DESIGN.md, "Touch targets": 44 px for a finger, drawn or as an invisible hit area.
 	const SIZES: ButtonSize[] = ['default', 'xs', 'sm', 'lg', 'icon', 'icon-sm', 'stack'];
 	const TALL = /(?:^|\s)(?:max-sm:)?(?:h|size)-(?:11|12|14)(?:\s|$)/;

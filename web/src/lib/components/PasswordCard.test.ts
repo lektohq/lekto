@@ -7,7 +7,7 @@ import PasswordCard from './PasswordCard.svelte';
 afterEach(() => session.clear());
 
 describe('PasswordCard', () => {
-	it('names the account a password manager keeps the new password for (WC-K22)', () => {
+	it('names the account a password manager keeps the new password for', () => {
 		signIn('user', { id: 'erika', username: 'erika' });
 		const { container } = render(PasswordCard);
 		const form = container.querySelector('form')!;

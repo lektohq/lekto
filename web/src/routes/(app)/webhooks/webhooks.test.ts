@@ -53,7 +53,7 @@ describe('the list of webhooks', () => {
 		expect(screen.getAllByRole('link', { name: m.webhook_new() })).toHaveLength(2);
 	});
 
-	it('asks for the users only of an admin, who alone sees whose a webhook is (WF-K07)', async () => {
+	it('asks for the users only of an admin, who alone sees whose a webhook is', async () => {
 		const api = fakeApi({ ...masterData(), 'GET /api/v1/webhooks': () => [webhook] });
 		vi.stubGlobal('fetch', api);
 		const shown = render(Page);

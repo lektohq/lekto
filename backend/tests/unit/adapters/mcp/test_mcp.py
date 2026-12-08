@@ -298,13 +298,23 @@ async def test_documents_list_adds_up_a_number_field_as_the_lens_does(
     counted = data(await call(api, owner, "documents_list", sum="Seiten"))
     assert counted == {"count": 3, "sum": "0.30"}
     rest = await api.client.get(
-        "/api/v1/documents/sums", params={"field_id": str(pages.id)}, headers=owner
+        "/api/v1/documents/sums", params={"sum_field_id": str(pages.id)}, headers=owner
     )
     assert rest.json()["sums"] == [
         {"field_id": str(pages.id), "currency": None, "total": "0.30", "documents": 2}
     ]
     by_year = data(await call(api, owner, "documents_list", group_by="year", sum="Seiten"))
     assert by_year == {"count": 3, "sum": "0.30", "groups": [{"count": 3, "sum": "0.30"}]}
+
+
+async def test_documents_list_writes_a_sum_in_plain_notation(api: Api, scene: Scene) -> None:
+    owner = scene.headers["owner"]
+    admin = await api.admin()
+    await api.services.master_data.create_field(Actor(admin.id), "Seiten", FieldType.NUMBER)
+    data(await call(api, owner, "documents_update", id=scene.green, fields={"seiten": "0.0000001"}))
+
+    counted = data(await call(api, owner, "documents_list", sum="Seiten"))
+    assert counted == {"count": 3, "sum": "0.0000001"}
 
 
 async def test_documents_list_lists_and_counts_the_hits_of_words(api: Api, scene: Scene) -> None:

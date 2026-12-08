@@ -153,7 +153,7 @@ describe('the frame of the page', () => {
 		expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
 	});
 
-	it('drops "not found" as soon as it goes to another document (WF-K02)', async () => {
+	it('drops "not found" as soon as it goes to another document', async () => {
 		let answer: (() => void) | null = null;
 		serve(() => documentOf(), {
 			'GET /api/v1/documents/doc-1': () => notFound('document', 'doc-1'),
@@ -169,7 +169,7 @@ describe('the frame of the page', () => {
 		expect(screen.queryByText(m.document_not_found())).toBeNull(); // while doc-2 still loads
 	});
 
-	it('asks the facts beside the review and the reading, not after them (WF-K03)', async () => {
+	it('asks the facts beside the review and the reading, not after them', async () => {
 		let review: (() => void) | null = null;
 		// Read again: it has its text, and so facts to ask.
 		const read = documentOf({ lane: 'green', processing: { ...documentOf().processing, run: 2 } });
@@ -672,6 +672,43 @@ describe('the document tab', () => {
 			reset: false
 		});
 	});
+
+	it('shows the form with E where it is hidden', async () => {
+		goTo('/ui/documents/doc-1?left=text&right=facts', { id: 'doc-1' });
+		serve(parsed, readable);
+		render(Page);
+		await screen.findByRole('complementary', { name: m.facts_title() });
+		await userEvent.keyboard('e');
+		expect(goto).toHaveBeenCalledWith('/ui/documents/doc-1?left=text&right=form', {
+			replace: true,
+			reset: false
+		});
+	});
+
+	it('goes into the form with E', async () => {
+		goTo('/ui/documents/doc-1?left=text&right=form', { id: 'doc-1' });
+		serve(parsed, readable);
+		render(Page);
+		await waitFor(() => expect(titleField()).not.toBeNull());
+		await userEvent.keyboard('e');
+		await waitFor(() => expect(globalThis.document.activeElement).toBe(titleField()));
+		expect(titleField()?.value).toBe(parsed().title);
+	});
+});
+
+describe('the keys of the page (`lib/shortcuts.ts`)', () => {
+	it('go to the tabs with 1 to 3', async () => {
+		serve(() => documentOf({ lane: 'green' }));
+		render(Page);
+		await screen.findByRole('heading', { level: 1, name: documentOf().title });
+		vi.mocked(goto).mockClear();
+		await userEvent.keyboard('132');
+		expect(vi.mocked(goto).mock.calls.map(([href]) => href)).toEqual([
+			'/ui/documents/doc-1',
+			'/ui/documents/doc-1?tab=processing',
+			'/ui/documents/doc-1?tab=properties'
+		]);
+	});
 });
 
 describe('opened from the document list', () => {
@@ -683,6 +720,8 @@ describe('opened from the document list', () => {
 		await screen.findByRole('heading', { level: 1 });
 		expect(calls(api).some((call) => call.startsWith('GET /api/v1/documents?'))).toBe(false);
 		expect(screen.queryByRole('navigation', { name: m.doc_list_nav() })).toBeNull();
+		// Back in the list the focus stands on it, if it is there.
+		expect(returnTo.takeDocument()).toEqual({ id: 'doc-1', order: [] });
 	});
 	it("shows its place among the list's documents, and keeps it once it left the filter", async () => {
 		returnTo.rememberDocuments({ pathname: '/ui/documents', search: '?tag=t1&sort=title' }, '');
@@ -696,6 +735,8 @@ describe('opened from the document list', () => {
 		});
 		render(Page);
 		expect(await screen.findByText(m.doc_list_position({ position: 2, total: 3 }))).toBeTruthy();
+		// Back in the list the focus stands on it, or on the nearest of these after it.
+		expect(returnTo.takeDocument()).toEqual({ id: 'doc-1', order: ['doc-0', 'doc-1', 'doc-2'] });
 		expect(calls(api)).toContain('GET /api/v1/documents?tag_id=t1&sort=title&limit=200');
 		const nav = screen.getByRole('navigation', { name: m.doc_list_nav() });
 		expect(within(nav).getByRole('link', { name: m.doc_next() }).getAttribute('href')).toBe(

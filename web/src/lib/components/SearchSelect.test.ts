@@ -44,7 +44,7 @@ describe('SearchSelect', () => {
 		expect(trigger.textContent).toContain('Stadtwerke');
 	});
 
-	it('links the search to its list, named as the picker and not "Suggestions..." (WZ-07)', async () => {
+	it('links the search to its list, named as the picker and not "Suggestions..."', async () => {
 		const user = userEvent.setup();
 		const { trigger } = field();
 		await user.click(trigger);
@@ -56,7 +56,7 @@ describe('SearchSelect', () => {
 		expect(search.getAttribute('aria-controls')).toBe(list.id);
 	});
 
-	it('finds an option by its words in any order, a word of its other names among them (WH-04)', async () => {
+	it('finds an option by its words in any order, a word of its other names among them', async () => {
 		phone.override(true);
 		const user = userEvent.setup();
 		const { trigger } = field();

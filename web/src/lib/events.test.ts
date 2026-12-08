@@ -78,7 +78,7 @@ describe('event stream', () => {
 		events.stop();
 	});
 
-	it('lets go of the stream of a hidden tab and counts its return as a reconnect (WP-02)', () => {
+	it('lets go of the stream of a hidden tab and counts its return as a reconnect', () => {
 		const closed = vi.fn();
 		events.start(closed);
 		const first = FakeEventSource.last;

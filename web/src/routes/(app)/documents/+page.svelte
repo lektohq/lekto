@@ -195,7 +195,7 @@
 	// them and goes into their search, where it would do nothing else (`isShortcut`); beside the
 	// list the search takes it itself.
 	async function filterKey(event: KeyboardEvent) {
-		if (!desktop.current || !collapsed || !isShortcut(event, SHORTCUTS.filters.keys[0][0])) return;
+		if (!desktop.current || !collapsed || !isShortcut(event, SHORTCUTS.filters)) return;
 		event.preventDefault();
 		toggleFilters();
 		await tick();
@@ -347,13 +347,15 @@
 		}
 	}
 
+	// Bumped whenever the numbers are asked for again; the sums follow it (see `loadSums`).
+	let sumsVersion = $state(0);
 	// An answer overtaken by a later request (the filters changed meanwhile) is dropped.
 	const beginFacets = latest();
 	async function loadFacets() {
 		const current = beginFacets();
 		const query = listQuery();
 		try {
-			void loadSums();
+			untrack(() => (sumsVersion += 1));
 			const found = await unwrap(api.GET('/api/v1/documents/facets', { params: { query } }));
 			if (current()) facets = found;
 		} catch {
@@ -640,7 +642,8 @@
 	});
 
 	// Back from a document one stands where one stood (`lib/list-place.svelte.ts`): the back
-	// button brings the place in the snapshot, the document's way back in its history entry.
+	// button brings the place in the snapshot, the document's way back in its history entry; the
+	// focus on that document.
 	const place = new ListPlace();
 	export const snapshot = {
 		capture: (): Place => ({ y: window.scrollY }),
@@ -648,7 +651,7 @@
 	};
 	beforeNavigate(() => returnTo.rememberPlace('documents', { y: window.scrollY }));
 	$effect(() => {
-		if (place.wanted && list.loaded && !list.loading) void place.reach();
+		if (place.wanted && list.loaded && !list.loading) void place.reach(() => listElement);
 	});
 
 	// Again when an admin switches the reach.
@@ -663,6 +666,7 @@
 
 	onMount(() => {
 		place.want(page.state.place);
+		place.cameFrom(returnTo.takeDocument());
 		// Opened without filters, words or a lens: the filters this browser last set apply, in
 		// the URL as if the link had brought them. A link's own filters, its words and a lens go
 		// first; within the page (a chip removed, "All documents" from a lens) nothing applies.
@@ -822,7 +826,7 @@
 		try {
 			const found = await unwrap(
 				api.GET('/api/v1/documents/sums', {
-					params: { query: { ...listQuery(), field_id: fields } }
+					params: { query: { ...listQuery(), sum_field_id: fields } }
 				})
 			);
 			if (current()) sums = found.sums;
@@ -831,8 +835,11 @@
 			if (current()) sums = null;
 		}
 	}
+	// The one way the sums are asked for: when the summed fields or the numbers change; changes
+	// in the same moment (a lens opening) make one request.
 	$effect(() => {
 		void summedKey;
+		void sumsVersion;
 		void untrack(loadSums);
 	});
 

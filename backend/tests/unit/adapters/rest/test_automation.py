@@ -12,8 +12,9 @@ from lekto.core.domain.first_runs import Decision, FieldVerdict, FirstRun, Verdi
 from lekto.core.domain.ids import FieldId
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.pipeline import Node
+from lekto.core.domain.users import User
 from tests import builders
-from tests.api import auth
+from tests.api import auth, bearer
 from tests.builders import NOW
 from tests.unit.adapters.rest.support import Api, post
 
@@ -167,41 +168,55 @@ async def test_admins_see_the_holders_against_their_decisions(api: Api) -> None:
     ).status_code == 403
 
 
-async def test_the_values_of_a_field_count_every_verdict_and_show_what_the_caller_reads(
-    api: Api,
+async def add_verdicts(
+    api: Api, rows: list[tuple[User, FieldId, Verdict, JsonValue, JsonValue, timedelta]]
 ) -> None:
-    admin, owner, other = await api.admin(), await api.user(), await api.user()
-    total = await post(api, "/fields", {"name": "Total", "data_type": "amount"}, auth(admin))
-    key = field_key(FieldId(UUID(total["id"])))
-    amount: JsonValue = {"amount": "38.50", "currency": "EUR"}
-    corrected: JsonValue = {"amount": "85.00", "currency": "EUR"}
+    """A document of each user in their personal space, with a verdict on `field` decided
+    `age` ago (the value read and the value kept, none of them for an early one)."""
     async with api.container.unit_of_work() as uow:
-        rows = []
-        for number, (user, verdict, read, kept) in enumerate(
-            [
-                (owner, Verdict.TAKEN, amount, amount),
-                (owner, Verdict.CORRECTED, amount, corrected),
-                (other, Verdict.TAKEN, amount, amount),
-                (owner, Verdict.EARLY, None, None),
-            ]
-        ):
+        verdicts = []
+        for number, (user, field, verdict, read, kept, age) in enumerate(rows):
             space = await uow.spaces.get_personal(user.id)
             document = builders.processed(user, space, content=f"values {number}")
             await uow.documents.add(document)
-            rows.append(
+            verdicts.append(
                 FieldVerdict(
                     document_id=document.id,
-                    field=key,
+                    field=field_key(field),
                     verdict=verdict,
-                    decided_at=NOW - timedelta(minutes=number),
+                    decided_at=NOW - age,
                     decision=Decision.INBOX,
                     read=read,
                     kept=kept,
                     quote="SUMME EUR 38,50" if read else None,
                 )
             )
-        await uow.processing_facts.add_verdicts(rows)
+        await uow.processing_facts.add_verdicts(verdicts)
         await uow.commit()
+
+
+async def test_the_values_of_a_field_count_every_verdict_and_show_what_the_caller_reads(
+    api: Api,
+) -> None:
+    admin, owner, other = await api.admin(), await api.user(), await api.user()
+    total = await post(api, "/fields", {"name": "Total", "data_type": "amount"}, auth(admin))
+    hours = await post(api, "/fields", {"name": "Hours", "data_type": "number"}, auth(admin))
+    field, elsewhere = FieldId(UUID(total["id"])), FieldId(UUID(hours["id"]))
+    amount: JsonValue = {"amount": "38.50", "currency": "EUR"}
+    corrected: JsonValue = {"amount": "85.00", "currency": "EUR"}
+    minutes = [timedelta(minutes=number) for number in range(4)]
+    await add_verdicts(
+        api,
+        [
+            (owner, field, Verdict.TAKEN, amount, amount, minutes[0]),
+            (owner, field, Verdict.CORRECTED, amount, corrected, minutes[1]),
+            (other, field, Verdict.TAKEN, amount, amount, minutes[2]),
+            (owner, field, Verdict.EARLY, None, None, minutes[3]),
+            # Another field's verdict and one from before the last 90 days count for nothing.
+            (owner, elsewhere, Verdict.TAKEN, amount, amount, timedelta(minutes=5)),
+            (owner, field, Verdict.TAKEN, amount, amount, timedelta(days=91)),
+        ],
+    )
 
     response = await api.client.get(f"{PREFIX}/fields/{total['id']}/values", headers=auth(owner))
     assert response.status_code == 200, response.text
@@ -215,3 +230,45 @@ async def test_the_values_of_a_field_count_every_verdict_and_show_what_the_calle
     assert body["latest"][0]["quote"] == "SUMME EUR 38,50"
     missing = await api.client.get(f"{PREFIX}/fields/{uuid4()}/values", headers=auth(owner))
     assert missing.status_code == 404
+
+
+async def test_the_values_of_a_field_show_the_latest_twenty(api: Api) -> None:
+    admin, owner = await api.admin(), await api.user()
+    total = await post(api, "/fields", {"name": "Total", "data_type": "amount"}, auth(admin))
+    field = FieldId(UUID(total["id"]))
+    amount: JsonValue = {"amount": "38.50", "currency": "EUR"}
+    await add_verdicts(
+        api,
+        [(owner, field, Verdict.TAKEN, amount, amount, timedelta(minutes=n)) for n in range(21)],
+    )
+
+    response = await api.client.get(f"{PREFIX}/fields/{total['id']}/values", headers=auth(owner))
+    body = response.json()
+    assert body["counts"] == {"taken": 21}
+    assert len(body["latest"]) == 20
+
+
+async def test_the_values_of_a_field_need_the_right_to_read_documents(api: Api) -> None:
+    """They carry titles, dates, values and quotes of documents: a token that reads master data
+    alone gets none, one that reads documents alone gets them."""
+    admin, owner = await api.admin(), await api.user()
+    total = await post(api, "/fields", {"name": "Salary", "data_type": "amount"}, auth(admin))
+    amount: JsonValue = {"amount": "4321.09", "currency": "EUR"}
+    field = FieldId(UUID(total["id"]))
+    await add_verdicts(api, [(owner, field, Verdict.TAKEN, amount, amount, timedelta(minutes=1))])
+
+    async def token(right: str) -> dict[str, str]:
+        async with api.sign_in(owner) as session:
+            created = await session.client.post(
+                f"{PREFIX}/auth/tokens",
+                json={"name": right, "rights": [right]},
+                headers=session.headers,
+            )
+        return bearer(created.json()["token"])
+
+    url = f"{PREFIX}/fields/{total['id']}/values"
+    refused = await api.client.get(url, headers=await token("master_data:read"))
+    assert refused.status_code == 403, refused.text
+    allowed = await api.client.get(url, headers=await token("documents:read"))
+    assert allowed.status_code == 200, allowed.text
+    assert allowed.json()["latest"][0]["read"] == amount

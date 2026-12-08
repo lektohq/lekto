@@ -13,7 +13,7 @@ vi.mock('#lib/icons/curated-modules.ts', () => ({
 const { loadIcon } = await import('./load.ts');
 
 describe('loading an icon', () => {
-	it('tries again after a load that failed, instead of keeping nothing (WG-K04)', async () => {
+	it('tries again after a load that failed, instead of keeping nothing', async () => {
 		expect(await loadIcon('receipt')).toBeNull(); // the network dropped
 		expect(await loadIcon('receipt')).toBe('the icon');
 		expect(await loadIcon('receipt')).toBe('the icon'); // and then kept

@@ -67,7 +67,7 @@ describe('RelationsCard', () => {
 		events.stop();
 	});
 
-	it('reads the relations anew when they changed elsewhere (WA-04)', async () => {
+	it('reads the relations anew when they changed elsewhere', async () => {
 		const emit = streamEvents();
 		let current = suggested;
 		serve(() => current);
@@ -84,7 +84,7 @@ describe('RelationsCard', () => {
 		expect(screen.queryByText(m.relations_suggested())).toBeNull();
 	});
 
-	it('says on the card that it could not load, and tries again (WA-04)', async () => {
+	it('says on the card that it could not load, and tries again', async () => {
 		let down = true;
 		serve(() => (down ? problem(500, { detail: 'boom' }) : suggested));
 		render(RelationsCard, { props: { documentId: 'reminder', lookup: null } });
@@ -118,7 +118,7 @@ describe('RelationsCard', () => {
 		expect(fetchMock.mock.calls.some(([request]) => request.url.includes('limit=50'))).toBe(false);
 	});
 
-	it('relates a document picked while another change runs, once that is done (WA-K15)', async () => {
+	it('relates a document picked while another change runs, once that is done', async () => {
 		const user = userEvent.setup();
 		let finish: () => void = () => {};
 		const posted: unknown[] = [];

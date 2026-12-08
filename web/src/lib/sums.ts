@@ -5,7 +5,7 @@
  */
 import type { components } from '#lib/api/schema.ts';
 import { isMoney } from '#lib/fields.ts';
-import { formatMoney, formatNumber } from '#lib/i18n.ts';
+import { formatDecimal, formatMoney } from '#lib/i18n.ts';
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 
 export type FieldSum = components['schemas']['FieldSumOut'];
@@ -74,7 +74,7 @@ export function sumText(sums: readonly FieldSum[], field: FieldDefinition): stri
 	if (own.length === 0) return null;
 	return own
 		.map((sum) =>
-			sum.currency === null ? formatNumber(Number(sum.total)) : formatMoney(sum.total, sum.currency)
+			sum.currency === null ? formatDecimal(sum.total) : formatMoney(sum.total, sum.currency)
 		)
 		.join(' + ');
 }

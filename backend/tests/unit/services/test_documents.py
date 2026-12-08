@@ -4,6 +4,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`.""
 
 import json
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from uuid import UUID
 
@@ -23,7 +24,7 @@ from lekto.core.domain.events import (
     DocumentUpdated,
 )
 from lekto.core.domain.exchanges import ModelCall, RunExchange, exchanges_to_json
-from lekto.core.domain.fields import FieldType
+from lekto.core.domain.fields import MAX_SUMMED_FIELDS, FieldType
 from lekto.core.domain.ids import (
     ContactId,
     DocumentId,
@@ -188,6 +189,35 @@ async def test_the_aggregate_refuses_a_period_of_a_field_without_dates(
     with pytest.raises(ValidationError) as refused:
         await world.documents.aggregate(Actor(scene.owner.id), filter)
     assert refused.value.reason == because(ReasonCode.FIELD_FILTER_NOT_DATED)
+
+
+async def test_sums_count_a_field_named_twice_once(world: World, scene: Scene) -> None:
+    admin = await world.user(role=Role.ADMIN)
+    total = await world.master_data.create_field(Actor(admin.id), "Total", FieldType.NUMBER)
+    await world.documents.change_metadata(
+        Actor(scene.owner.id), scene.document.id, DocumentChanges(fields={total.id: Decimal("1.5")})
+    )
+    once = await world.documents.sums(Actor(scene.owner.id), DocumentFilter(), [total.id])
+    twice = await world.documents.sums(
+        Actor(scene.owner.id), DocumentFilter(), [total.id, total.id]
+    )
+    assert [(sum.total, sum.documents) for sum in once] == [(Decimal("1.5"), 1)]
+    assert twice == once
+
+
+async def test_sums_add_up_at_most_so_many_fields(world: World, scene: Scene) -> None:
+    admin = await world.user(role=Role.ADMIN)
+    ids = [
+        (await world.master_data.create_field(Actor(admin.id), f"Total {n}", FieldType.NUMBER)).id
+        for n in range(MAX_SUMMED_FIELDS + 1)
+    ]
+    actor = Actor(scene.owner.id)
+    await world.documents.sums(actor, DocumentFilter(), ids[:MAX_SUMMED_FIELDS])
+    with pytest.raises(ValidationError) as refused:
+        await world.documents.sums(actor, DocumentFilter(), ids)
+    assert refused.value.reason == because(ReasonCode.INPUT_TOO_MANY, max=MAX_SUMMED_FIELDS)
+    # The same field over and over is one field.
+    await world.documents.sums(actor, DocumentFilter(), ids[:1] * (MAX_SUMMED_FIELDS + 1))
 
 
 async def test_editors_move_into_spaces_they_edit(world: World, scene: Scene) -> None:

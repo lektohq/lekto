@@ -25,6 +25,7 @@ import httpx2
 import pytest
 
 from lekto.adapters.inbound.rest import PREFIX
+from lekto.composition.openapi import openapi_document
 from lekto.core.domain.encoding import base64url
 from lekto.core.domain.ids import new_id
 from tests.contracts.images import image
@@ -431,6 +432,63 @@ async def test_the_inbox_is_the_editors_and_all_of_them_for_admins(api: Api) -> 
     assert denied.status_code == 403
     by_editor = await confirm(scene, api.client, scene.headers["writer"], "yellow")
     assert by_editor.status_code == 202, by_editor.text
+
+
+# Every operation that takes `all_users`, with a request it can be sent as (a body or query
+# parameters it needs besides): admins only, whatever the actor's rights otherwise.
+ALL_USERS: Mapping[tuple[str, str], Mapping[str, Any]] = MappingProxyType(
+    {
+        ("GET", "/contacts"): {},
+        ("GET", "/document-types"): {},
+        ("GET", "/tags"): {},
+        ("GET", "/fields"): {},
+        ("GET", "/spaces"): {},
+        ("GET", "/rules"): {},
+        ("GET", "/documents"): {},
+        ("GET", "/documents/count"): {},
+        ("GET", "/documents/facets"): {},
+        ("GET", "/documents/sums"): {"params": {"sum_field_id": str(UUID(int=1))}},
+        ("GET", "/documents/stream"): {},
+        ("POST", "/documents/search"): {"json": {"q": "invoice"}},
+        ("POST", "/documents/bulk"): {
+            "json": {"action": {"kind": "reprocess", "from_node": "ocr"}}
+        },
+        ("GET", "/inbox"): {},
+        ("GET", "/inbox/summary"): {},
+        ("POST", "/inbox/seen"): {},
+        ("GET", "/expected"): {},
+    }
+)
+
+
+def test_every_operation_with_all_users_is_in_the_list() -> None:
+    paths: dict[str, dict[str, Any]] = openapi_document()["paths"]  # type: ignore[assignment]
+    found = {
+        (method.upper(), path.removeprefix(PREFIX))
+        for path, item in paths.items()
+        for method, operation in item.items()
+        if any(
+            parameter.get("name") == "all_users" for parameter in operation.get("parameters", [])
+        )
+    }
+    assert found == set(ALL_USERS)
+
+
+@pytest.mark.parametrize(("method", "path"), sorted(ALL_USERS))
+async def test_all_users_is_for_admins(api: Api, method: str, path: str) -> None:
+    scene = await build_scene(api)
+    request = {**ALL_USERS[method, path]}
+    request["params"] = {**request.get("params", {}), "all_users": True}
+    for actor in ("owner", "reader", "stranger", "read_token"):
+        response = await api.client.request(
+            method, f"{PREFIX}{path}", headers=scene.headers[actor], **request
+        )
+        assert response.status_code == 403, (actor, response.text)
+    for actor in DENIED:
+        response = await api.client.request(
+            method, f"{PREFIX}{path}", headers=scene.headers[actor], **request
+        )
+        assert response.status_code == 401, actor
 
 
 INBOX_LISTS = [

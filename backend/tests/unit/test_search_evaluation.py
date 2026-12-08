@@ -17,6 +17,7 @@ from lekto.composition.__main__ import main
 from lekto.composition.errors import ConfigurationError
 from lekto.composition.search_evaluation import parse_ratios, run_search_evaluation
 from lekto.composition.settings import Settings
+from tests.builders import settings_of
 
 SET = Path(__file__).parents[2] / "evaluation"
 EXAMPLES = Path(__file__).parents[3] / "examples" / "documents"
@@ -29,9 +30,7 @@ def write_queries(path: Path, *queries: Mapping[str, object]) -> Path:
 
 async def test_the_fake_run_finds_by_words_and_writes_a_report(tmp_path: Path) -> None:
     report = tmp_path / "report.md"
-    result = await run_search_evaluation(
-        Settings.model_construct(), cases=SET, fake=True, output=report
-    )
+    result = await run_search_evaluation(settings_of(), cases=SET, fake=True, output=report)
     (model,) = result.models
     assert [ratio.ratio for ratio in model.ratios] == [0.0, 0.5, 1.0]
     assert model.dimensions == 256
@@ -65,7 +64,7 @@ async def test_a_document_is_not_found_by_the_name_of_its_case(tmp_path: Path) -
         {"query": "scan_0001", "kind": "exact", "expected": ["01-stromrechnung"]},
     )
     result = await run_search_evaluation(
-        Settings.model_construct(),
+        settings_of(),
         cases=SET,
         queries=queries,
         fake=True,
@@ -79,7 +78,7 @@ async def test_a_document_is_not_found_by_the_name_of_its_case(tmp_path: Path) -
 
 async def test_words_only_runs_without_embeddings(tmp_path: Path) -> None:
     result = await run_search_evaluation(
-        Settings.model_construct(), cases=SET, fake=True, words_only=True, output=tmp_path / "r.md"
+        settings_of(), cases=SET, fake=True, words_only=True, output=tmp_path / "r.md"
     )
     (model,) = result.models
     assert model.name == "words"
@@ -192,11 +191,11 @@ def test_ratios() -> None:
 async def test_a_real_run_needs_meilisearch_embeddings_and_a_model(tmp_path: Path) -> None:
     run = partial(run_search_evaluation, cases=SET, output=tmp_path / "r.md")
     with pytest.raises(ConfigurationError, match="LEKTO_MEILISEARCH_URL"):
-        await run(Settings.model_construct())
-    settings = Settings.model_construct(meilisearch_url="http://meilisearch:7700")
+        await run(settings_of())
+    settings = settings_of(meilisearch_url="http://meilisearch:7700")
     with pytest.raises(ConfigurationError, match="LEKTO_EMBEDDING_BASE_URL"):
         await run(settings)
-    settings = Settings.model_construct(
+    settings = settings_of(
         meilisearch_url="http://meilisearch:7700", embedding_base_url="http://ollama:11434/v1"
     )
     with pytest.raises(ConfigurationError, match="no model"):
@@ -207,7 +206,7 @@ async def test_a_real_run_needs_meilisearch_embeddings_and_a_model(tmp_path: Pat
         await run(settings, words_only=True, models=["x"])
     # Words alone need Meilisearch, no embeddings.
     with pytest.raises(ConfigurationError, match="LEKTO_MEILISEARCH_URL"):
-        await run(Settings.model_construct(), words_only=True)
+        await run(settings_of(), words_only=True)
 
 
 async def test_a_query_for_an_unknown_case_stops_the_run(tmp_path: Path) -> None:
@@ -218,7 +217,7 @@ async def test_a_query_for_an_unknown_case_stops_the_run(tmp_path: Path) -> None
     )
     with pytest.raises(EvaluationSetError, match="unknown cases"):
         await run_search_evaluation(
-            Settings.model_construct(), cases=tmp_path / "set", fake=True, output=tmp_path / "r.md"
+            settings_of(), cases=tmp_path / "set", fake=True, output=tmp_path / "r.md"
         )
 
 
@@ -285,7 +284,7 @@ async def test_the_embedding_clients_are_closed_however_the_run_ends(
 
     monkeypatch.setattr(search_evaluation_module, "openai_embeddings", embeddings)
     monkeypatch.setattr(search_evaluation_module, "evaluate_search", broken)
-    settings = Settings.model_construct(
+    settings = settings_of(
         meilisearch_url="http://meilisearch:7700", embedding_base_url="http://ollama:11434/v1"
     )
     with pytest.raises(RuntimeError):

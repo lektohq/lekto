@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 
 from lekto.core.domain.configuration import (
     ConfigurationView,
+    Role,
     Setting,
     SettingValue,
     side_by_side,
@@ -11,12 +12,17 @@ from lekto.core.domain.configuration import (
 
 
 def setting(
-    name: str, value: str | None, *, secret: bool = False, file: str | None = None
+    name: str,
+    value: str | None,
+    *,
+    secret: bool = False,
+    file: str | None = None,
+    role: Role = "both",
 ) -> Setting:
     return Setting(
         name=name,
         section=name.split("_")[0],
-        role="both",
+        role=role,
         secret=secret,
         default=None,
         current=SettingValue(
@@ -78,3 +84,39 @@ def test_the_rows_follow_the_api() -> None:
     rows = side_by_side(view(setting("a", "1"), setting("b", "1")), worker).rows
     assert [row.setting.name for row in rows] == ["a", "b"]
     assert rows[0].worker == worker.settings[1].current
+
+
+def test_the_role_and_what_only_the_api_reads_never_differ() -> None:
+    """Each service has its own role, and the worker does not read what only the API does."""
+    api = view(
+        setting("role", "api"),
+        setting("api_port", "9000", role="api"),
+        setting("ui_dir", "/ui", role="api"),
+    )
+    worker = view(setting("role", "worker"), setting("api_port", None, role="api"))
+    differs = {row.setting.name: row.differs for row in side_by_side(api, worker).rows}
+    assert differs == {"role": False, "api_port": False, "ui_dir": False}
+
+
+def test_what_only_the_worker_reads_differs_only_where_the_api_sets_it_too() -> None:
+    api = view(
+        setting("llm_base_url", None, role="worker"),
+        setting("llm_model", "a", role="worker"),
+        setting("llm_seed", "1", role="worker"),
+        setting("llm_api_key", None, secret=True, role="worker"),
+        setting("ocr_languages", "deu", role="worker"),
+    )
+    worker = view(
+        setting("llm_base_url", "http://ollama:11434/v1", role="worker"),  # the worker's alone
+        setting("llm_model", "b", role="worker"),
+        setting("llm_seed", None, role="worker"),
+        setting("llm_api_key", "k", secret=True, role="worker"),
+    )
+    differs = {row.setting.name: row.differs for row in side_by_side(api, worker).rows}
+    assert differs == {
+        "llm_base_url": False,
+        "llm_model": True,
+        "llm_seed": True,  # the API sets it, the worker does not
+        "llm_api_key": False,
+        "ocr_languages": True,  # the worker does not know it: another version
+    }

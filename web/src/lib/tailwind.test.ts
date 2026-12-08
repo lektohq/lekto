@@ -13,7 +13,7 @@ describe('class merging', () => {
 		expect(cn('text-sm', 'text-meta')).toBe('text-meta');
 	});
 
-	it('keeps the colour of an edge beside the width of a dot (WH-06)', () => {
+	it('keeps the colour of an edge beside the width of a dot', () => {
 		// `border-dot` is a width: it stays beside the edge's colour, and a width replaces it.
 		expect(cn('border-dot', 'border-lane-yellow-foreground bg-lane-yellow')).toBe(
 			'border-dot border-lane-yellow-foreground bg-lane-yellow'

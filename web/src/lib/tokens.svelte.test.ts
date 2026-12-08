@@ -14,7 +14,7 @@ function api(list: () => unknown) {
 
 afterEach(() => session.clear());
 
-describe('the tokens, read once for all that show them (WC-11)', () => {
+describe('the tokens, read once for all that show them', () => {
 	it('asks once however many ask, and again after a change', async () => {
 		signIn('user', { id: 'once' });
 		const fetchMock = api(() => [token('read')]);

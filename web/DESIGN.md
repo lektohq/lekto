@@ -957,7 +957,7 @@ picker (the dialog a field opens for a name not there yet) stands in it.
 - **Tooltip** (`ui/tooltip`): the name of an icon button (through `IconButton`), the names of the
   options of `Segmented`, the inbox mark of a card, the name and count of a bar of the period
   axis (a year, "Früher", a month), the path of a tag on its chip, and the name and key of a
-  button with a shortcut ("Keyboard shortcuts").
+  button or a tab with a shortcut ("Keyboard shortcuts").
 - **No tooltip of the browser**: no native `title` anywhere, also not on an
   element a component hands it to. Every form says `novalidate`: no bubble of the browser's
   checking shows either; the API's reason stands at the field. In its place:
@@ -1343,9 +1343,11 @@ without it): a column of labels on the phone, one line on a desktop. While the w
 card "Beim Worker anders" with a `yellow` badge of the count: a row each, the name over API and
 worker side by side on the phone, three columns on a desktop, the worker's value in
 `lane-yellow-foreground`. Then a `Segmented` Gesetzt · Alle with counts beside a `SearchField`
-(name, variable or value), and one card. "Gesetzt" (the start) groups the settings set by their
-source, "Aus der Umgebung" first, then "Aus <Datei>", each with its count and a hint, and ends
-with how many stand on their default and "Alle zeigen" (`outline`, `sm`). "Alle" shows every
+(name, variable or value), and one card. While the search holds text, the card shows its
+matches among all settings as "Alle" does, whichever view is chosen; emptied, the chosen view is
+back. "Gesetzt" (the start) groups the settings set by their source, "Aus der Umgebung" first,
+then "Aus <Datei>", each with its count and a hint, and ends with how many stand on their default
+and "Alle zeigen" (`outline`, `sm`). "Alle" shows every
 section under its title (the key in `font-mono`, "ohne Abschnitt" first), below it which service
 reads it where all agree and how many are set; above them the sections as `Chip`s with `pressed`
 and their counts, a yellow `AlertDot` where the worker differs: none chosen shows all, each one
@@ -1353,8 +1355,10 @@ chosen narrows to it. A row is an item of a list, no table: on the phone the nam
 and its note, on a desktop three columns. The value is `font-mono`; a secret says only
 "gesetzt" or "nicht gesetzt". The note (`text-xs`, muted, its parts between dots) names the
 source under "Alle", the file of a secret ("aus <Pfad>") or the default where the value departs
-from it, and the service where those of a section differ. Where the worker differs, a line
-"Worker: <Wert> · <Quelle>" in `lane-yellow-foreground` follows. Below the card, muted: that it
+from it, and the service where those of a section differ. A setting only the worker reads shows
+the worker's value once it reported (`leading`), and counts under "Gesetzt" by it. Where the
+worker differs, a line "Worker: <Wert> · <Quelle>" in `lane-yellow-foreground` follows ("API:
+<Wert> · <Quelle>" where the row shows the worker's value). Below the card, muted: that it
 only reads, how a setting is named as a variable and in the file, and a link to the reference of
 the configuration.
 
@@ -1514,8 +1518,10 @@ not see it. So far it holds one section, Mail: its title with an `InfoTip`, "Neu
   link of the way back both lead to the documents list or the inbox where one stood in it, the
   inbox with as many documents as "Mehr laden" had brought. The page goes to its place
   itself, once the list stands (the back button: the
-  page's `snapshot`; the link: `page.state.place`). Opened any other way a list starts at its
-  top.
+  page's `snapshot`; the link: `page.state.place`), and puts the focus on the document one comes
+  from, so that J goes on from it (`returnTo.rememberDocument`, `focusLeft`); where it left the
+  list, on the nearest after it in the list's order as the document knew it, else the nearest
+  before it. Opened any other way a list starts at its top.
 - **After a jump** (the Beam's "Dokument öffnen", later a dialog's link): the new history entry
   names where it came from (`way-back.ts`, `page.state.from`). The document's `BackLink` then
   reads "Zurück zu {place}" and goes back in the history, one step, as the back button does: to
@@ -1694,35 +1700,57 @@ glides only for who did not ask for less motion: its behavior comes from `lib/mo
 ### Keyboard shortcuts
 
 Every shortcut stands once in `lib/shortcuts.ts`, by area (everywhere, lists, the document, the
-page view, dialogs); the handlers take their keys from there, and the dialog "Tastenkürzel" lists
-them.
+page view, dialogs), and the dialog "Tastenkürzel" lists them. A handler asks for the shortcut
+itself (`isShortcut(event, SHORTCUTS.help)`), which knows each of its keys (`wayOf`), never for a
+key of its own; the sequences start with `G`.
 
 - **Which keys:** what changes data takes ⌘ (Ctrl elsewhere) with Enter, or opens a dialog that
   asks first (R, P, #); M marks a new document seen, which "Als neu markieren" undoes. Going to an area
   is G, then its English initial (H overview, I inbox, D documents, S spaces, R rules, W webhooks;
   M master data and U users for admins); the second key counts for 1.5 s, Esc lets go of G, and
   any key after G is taken. One key has one meaning wherever it acts (`shortcuts.test.ts`).
-- **Where they act:** `isShortcut` for a key of one character, `isNamedShortcut` for Esc, Enter
-  and ⌘↵ (`lib/key-shortcut.ts`): not while one types (⌘↵ yes), not under a layer the target does
-  not stand in, not where a handler before took the key. The everywhere keys listen in the capture
-  phase (`GlobalShortcuts`), before the pages'. ⌘↵ presses the form's own submit button
-  (`pressOnKey`): never while it is disabled or busy. Esc on a document goes the way of its back
-  link, where no field has the focus and nothing lies over the page.
+- **Where they act:** `isShortcut` for a key of one character, `isNamedShortcut` for Esc, Enter and
+  ⌘↵ (`lib/key-shortcut.ts`): not while one types (⌘↵ yes), also in a shadow root (the template
+  editor), not under a layer the target does not stand in, not where a handler before took the key,
+  and once while a key is held (J and K again and again, `repeats`). A character typed with AltGr,
+  or with ⌥ alone on an Apple device, counts as one typed without (`#` on a French keyboard, Ctrl
+  and Alt on Windows; ⌥3 on a British Mac). The everywhere keys listen in the capture phase
+  (`GlobalShortcuts`), before the pages'. U opens "Hochladen" in the inbox at once; from another
+  page it goes there with the wish in the inbox's history entry (`upload`), which the inbox opens
+  and takes out, so that Back and Forward open nothing. "Verwerfen" of unsaved changes passes the
+  wish on (`lib/held-state.ts`); "Abbrechen" leaves nothing open for later, nor does a wish that
+  reached the inbox: a later link there carries none. ⌘↵ presses the form's
+  own submit button (`pressOnKey`): never while it is disabled or busy, nor from a field of another
+  form (the header's search); the template editor leaves it to the form (Enter starts a new line
+  there). Esc on a document goes the way of its back link, where no field has the focus and nothing
+  lies over the page.
 - **The switch:** the shortcuts of a single key act only while the user has them on (Settings ›
   Profil, per user on the server, on by default; WCAG 2.1.4). It does not turn off Esc, Enter and
   ⌘↵, nor the keys of the page view, which act only while it has the focus.
-- **The dialog "Tastenkürzel"** (`ShortcutsDialog`, `xl`): `?`, the account's menu
-  ("Tastenkürzel" after "Einstellungen") and the settings open it. The page's areas first,
-  marked "Diese Seite"; the admins' keys only for admins; with the switch off those of one key
-  stand muted. Its footer says whether they are on, with the way to the switch, and "Fertig".
+- **The dialog "Tastenkürzel"** (`ShortcutsDialog`, `xl`): `?`, the account's menu ("Tastenkürzel"
+  after "Einstellungen") and the settings open it. In the phone's layout (`phone`, by width) neither
+  the menu of its sheet nor the settings show the entry or the card with the switch; a tablet keeps
+  them. The page's areas first, marked "Diese Seite", with only the keys that act on the page (a
+  shortcut's `page`: X and F in the documents, 1 to 6 and M in the inbox); the admins' keys only for
+  admins; with the switch off those of one key stand muted. Its list takes the focus as it opens, so
+  that the keys scroll it. Its footer says whether they are on, with the way to the switch, and
+  "Fertig".
 - **Hints in place**, only where the shortcut acts now and never on a device one touches
   (`hinted`): in a search field at its end; in a menu item at its right (`ShortcutKeys`); on a
-  button with text or an icon button in its tooltip beside its name (`ShortcutTip`,
-  `IconButton`'s `shortcut`), the button as it is. A shortcut never breaks over two lines; the
-  hint is for the eye, the element says it by `aria-keyshortcuts`.
+  button with text, an icon button or a tab in its tooltip beside its name (`ShortcutTip`,
+  `IconButton`'s and `TabBar`'s `shortcut`), the button or tab as it is. A shortcut never breaks
+  over two lines; the hint is for the eye, the element says it by `aria-keyshortcuts`.
+- **Keys of their own:** a widget whose keys belong to it, not to the page, compares them itself:
+  Enter and Esc of a field (`ChipInput`, `IdentifiersEditor`, `PeriodInput`), the arrows, Enter and
+  Esc of the filters' search (`FilterSearch`), the arrows of a grid (`lib/grid-keys.ts`: the icon
+  picker, `PageEditor`), B and Enter on a page of the PDF editor, which its footer names, ← and →
+  through the Beam's documents (`Beam`), `=` for `+` in the page view (`PageViewer`), Esc after G
+  (`lib/global-keys.ts`), Tab (`lib/tips.svelte.ts`). `design-system.test.ts` lists them, each with
+  its reason, and refuses a key compared anywhere else.
 - **Lists:** an item carries `data-list-item` with the document's id; J and K move the focus
   between items (`lib/list-keys.ts`), Shift+Enter opens the focused one as a page, X chooses it,
-  M marks it seen; 1 to 6 go to the inbox's tabs, 1 to 3 to a document's.
+  M marks it seen; 1 to 6 go to the inbox's tabs, 1 to 3 to a document's. Back from a document
+  the focus stands on it ("Back at the place").
 
 ## App
 
@@ -2060,10 +2088,11 @@ LayerChart stand here without one.
     a pair of arrows back and forth only as `Stepper`, `Pagination` or in `DateInput`
     ("Stepper"); what is disabled greyed only at `opacity-50`, by a variant as by a condition on
     `disabled` ("Components"); the jobs first on the page "System", the maintenance a dialog of
-    theirs for admins, no tab ("System page"); every handler asks for a key of
-    `lib/shortcuts.ts`, never one of its own ("Keyboard shortcuts"); every component once in
-    `COMPONENTS.md`, no line there without its component, each with a section of this document
-    ("Components");
+    theirs for admins, no tab ("System page"); every handler asks for a shortcut of
+    `lib/shortcuts.ts`, never for a key of its own nor only for its first, and compares no key
+    itself outside the widgets with keys of their own ("Keyboard shortcuts"); every component
+    once in `COMPONENTS.md`, no line there without its component, each with a section of this
+    document ("Components");
   - `src/lib/tips.test.ts`: one box of help at a time, the next without delay; a tooltip opens on
     a focus Tab brought, not on one handed back;
   - `src/lib/via-token.test.ts`: every file that has a person's API token (`via_token`, a

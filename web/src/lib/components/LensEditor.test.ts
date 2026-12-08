@@ -121,7 +121,7 @@ describe('the lens editor', () => {
 		expect(requests[0].body).not.toHaveProperty('filter');
 	});
 
-	it('shows the preview as a picture no key reaches (WB-07)', () => {
+	it('shows the preview as a picture no key reaches', () => {
 		render(LensEditor, {
 			open: true,
 			initial: null,

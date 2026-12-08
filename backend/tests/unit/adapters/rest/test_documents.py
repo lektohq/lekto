@@ -13,7 +13,6 @@ from uuid import UUID
 import pytest
 
 from lekto.adapters.inbound.rest.schemas.documents import UploadFields
-from lekto.composition.settings import Settings
 from lekto.core.domain.documents import Sha256
 from lekto.core.domain.errors import UnprocessableDocumentError
 from lekto.core.domain.exchanges import ModelCall, RunExchange, SentImage, exchanges_to_json
@@ -23,7 +22,7 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.services.objects import exchanges_key, original_key
 from tests.api import auth
-from tests.builders import SAMPLES
+from tests.builders import SAMPLES, settings_of
 from tests.unit.adapters.rest.support import (
     DOCUMENTS,
     MAX_UPLOAD,
@@ -364,7 +363,7 @@ async def test_the_text_is_read_in_pieces(api: Api) -> None:
 async def test_one_piece_of_text_holds_what_the_setting_allows() -> None:
     """`LEKTO_API_MAX_TEXT` limits a piece over REST as over MCP: a larger `limit` gives a
     whole piece, the rest follows from `next_offset`."""
-    async with api_with(settings=Settings.model_construct(api_max_text=4)) as api:
+    async with api_with(settings=settings_of(api_max_text=4)) as api:
         client, owner = api.client, await api.admin()
         response = await client.post(DOCUMENTS, files=sample_file(), headers=auth(owner))
         await api.drain()

@@ -2,10 +2,13 @@
 
 The web UI can be used from the keyboard: through lists, from document to document, into the
 areas, and to confirm. Press `?` on any page, or choose **Keyboard shortcuts** in the account's
-menu, for the dialog that lists them all, the ones of the page first under **This page**.
+menu, for the dialog that lists them all, the ones of the page first under **This page**, with
+only those that work there. On a phone neither the menu nor the settings offer the keyboard
+shortcuts; a tablet does.
 
 A shortcut also shows where it works: in a search field at its end, in a menu at the right of
-the entry, on a button in its tooltip. On a phone or tablet without a keyboard none shows.
+the entry, on a button or a tab in its tooltip. On a phone or tablet without a keyboard none
+shows.
 
 ## Shortcuts of a single key
 
@@ -37,6 +40,9 @@ new document as seen; **Mark as new** undoes it.
 
 Press the second key within a second and a half after `G`; `Esc` lets go of `G`.
 
+From a form with unsaved changes, `U` asks first: **Discard** goes on to the upload, **Cancel**
+stays in the form.
+
 ## Lists
 
 In the list of documents and in the inbox:
@@ -46,10 +52,13 @@ In the list of documents and in the inbox:
 | `J`, `K` | next, previous document |
 | `Enter` | shows the document, as a click does |
 | `Shift Enter` | opens the document |
-| `X` | selects the document ([Many documents at once](documents.md#many-documents-at-once)) |
-| `F` | goes into the search of the filters |
+| `X` | selects the document, in the list of documents ([Many documents at once](documents.md#many-documents-at-once)) |
+| `F` | goes into the search of the filters, in the list of documents |
 | `1` … `6` | the tabs of the inbox: **All**, **New**, **Review**, **Action needed**, **Processing**, **Done** |
 | `M` | marks a new document as seen, in the inbox |
+
+Back from a document, the list or the inbox stands on it, and `J` goes on to the next. Where the
+document left the list, such as one confirmed in the inbox, it stands on the one after it.
 
 ## A document
 
@@ -82,3 +91,5 @@ While the pages have the focus (click into them, or reach them with `Tab`):
 | --- | --- |
 | `⌘ Enter` | the dialog's main action, such as **Save** |
 | `Esc` | closes the dialog |
+
+`⌘ Enter` acts in the editor of a template too, where `Enter` starts a new line.

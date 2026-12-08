@@ -10,7 +10,7 @@ const words = m.rule_title_pattern_of({ type: 'Rechnung' });
 
 afterEach(() => session.clear());
 
-describe('the badge of a title pattern (WD-10)', () => {
+describe('the badge of a title pattern', () => {
 	it('opens the type for an admin, with a hit area a finger tall on a phone', () => {
 		signIn('admin');
 		render(TitlePatternBadge, props);
@@ -20,7 +20,7 @@ describe('the badge of a title pattern (WD-10)', () => {
 		);
 	});
 
-	it('is cut within its row, for a long name not to widen the page (WZ-11)', () => {
+	it('is cut within its row, for a long name not to widen the page', () => {
 		for (const role of ['admin', 'user'] as const) {
 			signIn(role);
 			const { unmount } = render(TitlePatternBadge, props);

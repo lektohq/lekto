@@ -202,7 +202,7 @@
 	const canEditPages = $derived(fileOfPages && Boolean(document.page_count));
 
 	function keydown(event: KeyboardEvent) {
-		const key = (shortcut: Shortcut) => isShortcut(event, shortcut.keys[0][0]);
+		const key = (shortcut: Shortcut) => isShortcut(event, shortcut);
 		let act: (() => void) | null = null;
 		if (key(SHORTCUTS.documentDownload)) act = () => (downloading = true);
 		else if (key(SHORTCUTS.documentReprocess) && canReprocess && !busy) act = startReprocess;

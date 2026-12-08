@@ -29,9 +29,9 @@
 	import { inboxTabHref, inboxTabOf, type InboxItem, type InboxTab } from '#lib/inbox-view.ts';
 	import { readDrop } from '#lib/intake.ts';
 	import { inboxDocument } from '#lib/document-view.ts';
-	import { isShortcut } from '#lib/key-shortcut.ts';
+	import { shortcutWay } from '#lib/key-shortcut.ts';
 	import { listKeys } from '#lib/list-keys.ts';
-	import { SHORTCUTS } from '#lib/shortcuts.ts';
+	import { oneWay, SHORTCUTS } from '#lib/shortcuts.ts';
 	import { PageLookup } from '#lib/lookup.svelte.ts';
 	import { ListPlace, type Place } from '#lib/list-place.svelte.ts';
 	import { PagedList } from '#lib/paging.svelte.ts';
@@ -117,7 +117,7 @@
 
 	// Back from a document one stands where one stood (`lib/list-place.svelte.ts`), with as
 	// many documents as "Mehr laden" had brought: the back button brings the place in the
-	// snapshot, the document's way back in its history entry.
+	// snapshot, the document's way back in its history entry; the focus on that document.
 	const place = new ListPlace();
 	const standing = (): Place => ({ y: window.scrollY, loaded: list.items.length });
 	export const snapshot = {
@@ -129,11 +129,21 @@
 		const wanted = place.wanted;
 		if (!wanted || !list.loaded || list.loading) return;
 		if (list.hasMore && !list.error && list.items.length < (wanted.loaded ?? 0)) void list.more();
-		else void place.reach();
+		else void place.reach(() => listElement);
 	});
 
 	onMount(() => {
 		place.want(page.state.place);
+		place.cameFrom(returnTo.takeDocument());
+		// U from another page leads here with its wish in the history entry (`GlobalShortcuts`):
+		// the dialog "Hochladen" opens, and the wish leaves the entry, so that Back and Forward to
+		// it show the inbox without the dialog.
+		if (page.state.upload) {
+			uploadDialog.open = true;
+			const state = { ...page.state };
+			delete state.upload;
+			void goto(page.url.href, { shallow: true, replace: true, state, persistState: true });
+		}
 		void lookup.load();
 		// An event fetches the list again, at most once in a while; a step of a document being
 		// processed only if the inbox shows that document (`lib/list-events.ts`).
@@ -208,7 +218,7 @@
 	});
 
 	function keydown(event: KeyboardEvent) {
-		const at = SHORTCUTS.inboxTabs.keys.findIndex(([key]) => isShortcut(event, key));
+		const at = shortcutWay(event, SHORTCUTS.inboxTabs);
 		if (at >= 0) {
 			event.preventDefault();
 			void goto(inboxTabHref(TABS[at].tab));
@@ -255,11 +265,12 @@
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<TabBar
 			label={m.inbox_tabs_label()}
-			tabs={TABS.map((entry) => ({
+			tabs={TABS.map((entry, index) => ({
 				key: entry.tab ?? '',
 				href: inboxTabHref(entry.tab),
 				label: entry.label(),
-				count: inbox.summary ? entry.count(inbox.summary) : 0
+				count: inbox.summary ? entry.count(inbox.summary) : 0,
+				shortcut: oneWay(SHORTCUTS.inboxTabs, index)
 			}))}
 			current={tab ?? ''}
 			class="min-w-0 flex-1 basis-80"

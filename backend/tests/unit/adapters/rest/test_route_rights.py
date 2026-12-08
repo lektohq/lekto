@@ -43,6 +43,8 @@ def test_the_rights_follow_the_plan_where_an_area_does_not_say_it() -> None:
     assert marks["GET", "/documents"] == "documents:read"
     assert marks["PATCH", "/documents/{id}"] == "documents:write"
     assert marks["GET", "/documents/count"] == "documents:count"
+    assert marks["GET", "/documents/sums"] == "documents:read"
+    assert marks["GET", "/fields/{id}/values"] == "documents:read"
     assert marks["GET", "/inbox/summary"] == "documents:count"
     assert marks["GET", "/inbox"] == "documents:read"
     assert marks["POST", "/documents/search"] == "documents:read"
@@ -64,3 +66,12 @@ def test_the_rights_follow_the_plan_where_an_area_does_not_say_it() -> None:
     assert marks["GET", "/auth/me"] == ANY
     assert marks["POST", "/auth/tokens"] == SESSION
     assert marks["DELETE", "/users/{id}"] == SESSION
+
+
+def test_only_numbers_of_no_document_need_the_counting_right() -> None:
+    counting = {
+        key
+        for key, operation in _operations().items()
+        if operation.get(RIGHT_KEY) == "documents:count"
+    }
+    assert counting == {("GET", "/documents/count"), ("GET", "/inbox/summary")}

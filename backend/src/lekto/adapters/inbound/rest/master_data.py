@@ -13,7 +13,7 @@ from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel
 
 from lekto.adapters.inbound.limits import in_words
-from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area
+from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, area, right
 from lekto.adapters.inbound.rest.context import ApiContext, Context
 from lekto.adapters.inbound.rest.params import ADMINS_ONLY, CountAll, DocumentCounts
 from lekto.adapters.inbound.rest.paths import PREFIX
@@ -648,6 +648,7 @@ async def get_field(id: UUID, user: CurrentUser, context: Context) -> FieldOut:
 
 @fields.get(
     "/{id}/values",
+    openapi_extra=right(TokenRight.DOCUMENTS_READ),
     summary="What became of the values read for a field",
     description=(
         f"For the last {VALUES_DAYS} days: how many values the automation read were taken, "

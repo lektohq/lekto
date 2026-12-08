@@ -75,19 +75,16 @@ describe('FilterDialog', () => {
 	it.each([
 		['a dialog', false],
 		['a sheet', true]
-	])(
-		'forgets the search of its values when closed with "Done", as %s (WB-K02)',
-		async (_, onPhone) => {
-			phone.override(onPhone);
-			const user = userEvent.setup();
-			panel();
-			const contacts = await dialog(user, m.facet_contact());
-			await user.type(within(contacts).getByLabelText(m.facet_search_contacts()), 'nord');
-			await user.click(within(contacts).getByRole('button', { name: m.facet_done() }));
-			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-			const again = await dialog(user, m.facet_contact());
-			const search = within(again).getByLabelText(m.facet_search_contacts()) as HTMLInputElement;
-			expect(search.value).toBe('');
-		}
-	);
+	])('forgets the search of its values when closed with "Done", as %s', async (_, onPhone) => {
+		phone.override(onPhone);
+		const user = userEvent.setup();
+		panel();
+		const contacts = await dialog(user, m.facet_contact());
+		await user.type(within(contacts).getByLabelText(m.facet_search_contacts()), 'nord');
+		await user.click(within(contacts).getByRole('button', { name: m.facet_done() }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		const again = await dialog(user, m.facet_contact());
+		const search = within(again).getByLabelText(m.facet_search_contacts()) as HTMLInputElement;
+		expect(search.value).toBe('');
+	});
 });

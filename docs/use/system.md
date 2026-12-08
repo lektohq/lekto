@@ -84,17 +84,27 @@ container. Nothing can be changed here: the settings come from the environment a
 configuration file ([Configuration](../reference/configuration.md)).
 
 - At the top: the configuration file, if there is one, and where the API and the worker run,
-  with their versions. The worker reports its settings each time it starts.
+  with their versions. The worker reports its settings each time it starts; a report another
+  version of Lekto made, in a form this one does not read, counts as none until the worker
+  starts again.
 - **Different in the worker** lists, side by side, the settings where the worker's value is not
   the API's. It shows only while there are any. They usually mean that the two containers have
-  different environments, or that the worker has not restarted since a change.
+  different environments, or that the worker has not restarted since a change. A secret that
+  differs only by the file it is read from names the file of each service. The role, which
+  each container has its own of, and the settings only the API reads are not compared.
 - **Set**, the start, shows the settings that do not stand on their default, grouped by where
   they come from: the environment first, as it wins over the file, then the configuration file.
   Beside a value stands its default, where it departs from one. A secret shows only whether it
-  is set and the file it was read from, never its value.
+  is set and the file it was read from, never its value. In a URL, a user and password
+  show as `***` (`https://***@proxy.example/v1`).
 - **All** shows every setting under its section, with the service that reads it and where each
   value comes from: **Environment**, **File** or **Default**. The chips of the sections narrow
   the list to those chosen; a dot marks a section where the worker differs.
-- The search finds a setting by its name, its variable (`LEKTO_…`) or a value. As a variable,
-  a setting is `LEKTO_` and its name in capitals; in the file it stands under its section.
+- A setting only the worker reads (the language model, OCR, …) shows the worker's value once
+  the worker has reported, under **Set** and **All**; it counts as different only where the API
+  sets it too. Until the worker reports, the API's value stands there.
+- The search finds a setting by its name, its variable (`LEKTO_…`) or a value, among all
+  settings, also those on their default: while it holds text, the list shows its matches as
+  **All** does; emptied, it shows the view chosen again. As a variable, a setting is `LEKTO_`
+  and its name in capitals; in the file it stands under its section.
 

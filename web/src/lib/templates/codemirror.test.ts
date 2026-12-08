@@ -1,6 +1,8 @@
 import { CompletionContext } from '@codemirror/autocomplete';
 import { EditorState } from '@codemirror/state';
 import { describe, expect, it, vi } from 'vitest';
+import { pressOnKey } from '#lib/key-shortcut.ts';
+import { SHORTCUTS } from '#lib/shortcuts.ts';
 
 // The real editor here, not the text area the other tests get.
 vi.unmock('#lib/templates/codemirror.ts');
@@ -75,7 +77,7 @@ describe('completion', () => {
 });
 
 describe('editor', () => {
-	it('cuts what is pasted to the room left, as a field with a maxlength does (WD-K11)', () => {
+	it('cuts what is pasted to the room left, as a field with a maxlength does', () => {
 		const parent = document.createElement('div');
 		document.body.append(parent);
 		const changes: string[] = [];
@@ -91,6 +93,57 @@ describe('editor', () => {
 		editor.edit((text) => ({ text: `${text}{{ contact }}`, cursor: 18 }));
 		expect(changes.at(-1)).toBe('Lohn {{ co');
 		editor.destroy();
+	});
+
+	it("leaves ⌘↵ to the form's main action; Enter starts a new line", () => {
+		const form = document.createElement('form');
+		const parent = document.createElement('div');
+		const save = document.createElement('button');
+		save.type = 'button';
+		const pressed = vi.fn();
+		save.addEventListener('click', pressed);
+		form.append(parent, save);
+		document.body.append(form);
+		const press = pressOnKey(SHORTCUTS.dialogSubmit, () => save);
+		window.addEventListener('keydown', press);
+		// jsdom measures no text: where the cursor stands after a new line is nowhere.
+		Object.assign(Range.prototype, {
+			getClientRects: () => [],
+			getBoundingClientRect: () => new DOMRect()
+		});
+		const changes: string[] = [];
+		const editor = mountTemplateEditor({
+			parent,
+			value: 'Lohn',
+			onchange: (value) => changes.push(value),
+			completions: lists,
+			id: 'body',
+			label: 'Body',
+			maxlength: 500,
+			autofocus: true
+		});
+		const content = parent.querySelector('#body')?.shadowRoot?.querySelector('.cm-content');
+		const enter = (init: KeyboardEventInit = {}) =>
+			content?.dispatchEvent(
+				new KeyboardEvent('keydown', {
+					key: 'Enter',
+					bubbles: true,
+					composed: true,
+					cancelable: true,
+					...init
+				})
+			);
+		enter({ ctrlKey: true });
+		expect(changes).toEqual([]);
+		expect(pressed).toHaveBeenCalledOnce();
+		enter();
+		expect(changes).toEqual(['Lohn\n']);
+		expect(pressed).toHaveBeenCalledOnce();
+		window.removeEventListener('keydown', press);
+		editor.destroy();
+		form.remove();
+		Reflect.deleteProperty(Range.prototype, 'getClientRects');
+		Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect');
 	});
 
 	it('colours the template and edits at the selection', () => {

@@ -45,7 +45,7 @@ describe('DocumentChoice', () => {
 		expect(onpick).toHaveBeenCalledWith(expect.objectContaining({ id: 'doc-2' }));
 	});
 
-	it('does not add a choice the search took out of the list (WA-07)', async () => {
+	it('does not add a choice the search took out of the list', async () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({

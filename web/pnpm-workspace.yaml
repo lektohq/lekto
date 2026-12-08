@@ -4,6 +4,9 @@
 # (.knowledge/process/dependencies.md).
 minimumReleaseAge: 14400
 
+# pnpm stops on a Node older than `engines` in `package.json` asks for, instead of warning.
+engineStrict: true
+
 # The install script of Scarf, a dependency of swagger-ui-dist, never runs.
 # Why it is built so: `.knowledge/architecture/lekto-reasons-web-build.md`.
 allowBuilds:

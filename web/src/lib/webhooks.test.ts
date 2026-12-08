@@ -54,7 +54,7 @@ describe('a webhook switched off', () => {
 });
 
 describe('a test request', () => {
-	it('says why Lekto did not send it in the words of the UI, as the log does (WH-K04)', async () => {
+	it('says why Lekto did not send it in the words of the UI, as the log does', async () => {
 		const reason = { code: 'delivery_secret_unusable', params: {} } as Reason;
 		vi.stubGlobal(
 			'fetch',

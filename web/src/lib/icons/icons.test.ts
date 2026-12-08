@@ -4,10 +4,32 @@ import { CURATED_MODULE_NAMES, curatedModule } from './curated-modules.ts';
 import { iconLabel } from './labels.ts';
 import { loadIcon as loadAny } from './load.ts';
 import { ICON_NAMES, isIcon, loadIcon } from './lucide.ts';
-import { RENAMED } from './renamed.ts';
+import { currentName, RENAMED } from './renamed.ts';
 import { SEARCH_LIMIT, searchIcons } from './search.ts';
 import { WORDS as DE } from './words.de.ts';
 import { WORDS as EN } from './words.en.ts';
+
+const ALIASES_SOURCE = import.meta.glob<string>('./aliases.js', {
+	base: '/node_modules/@lucide/svelte/dist/aliases',
+	query: '?raw',
+	import: 'default',
+	eager: true
+})['./aliases.js'];
+
+/** The names Lucide keeps as aliases, each with the icon it stands for now, as its own
+ * `aliases.js` lists them: `// <Icon> aliases`, then the old file names under it. */
+function lucideAliases(): Map<string, string> {
+	const byWords = new Map(ICON_NAMES.map((name) => [name.replaceAll('-', ''), name]));
+	const aliases = new Map<string, string>();
+	let target: string | undefined;
+	for (const line of ALIASES_SOURCE.split('\n')) {
+		const heading = /^\/\/ (\w+) aliases$/.exec(line);
+		if (heading) target = byWords.get(heading[1].toLowerCase());
+		const old = /default as \w+ \} from '\.\.\/icons\/([^']+)\.js'/.exec(line);
+		if (old && target) aliases.set(old[1], target);
+	}
+	return aliases;
+}
 
 describe('icons', () => {
 	it('come from the build, each loaded on its own', async () => {
@@ -42,6 +64,17 @@ describe('icons', () => {
 		expect(ICON_NAMES).not.toContain('music');
 		expect(await loadIcon('music')).toBe(await loadIcon('eighth-notes'));
 		expect(await loadAny('triangle-alert')).toBe(await loadAny('triangle-exclamation-point'));
+	});
+
+	it('map every alias of Lucide, and only those, to the icon Lucide names', () => {
+		const aliases = lucideAliases();
+		expect(aliases.size).toBeGreaterThan(200);
+		// Every entry is an alias of Lucide, for the icon Lucide gives it.
+		for (const [old, now] of Object.entries(RENAMED))
+			expect([old, aliases.get(old)]).toEqual([old, now]);
+		// Every alias of Lucide is kept, with that icon: a contact or document type may still
+		// carry the old name, and a rename of the next Lucide shows here.
+		for (const [old, now] of aliases) expect([old, currentName(old)]).toEqual([old, now]);
 	});
 
 	it('are labelled by their first word, a name the map lacks by itself', () => {

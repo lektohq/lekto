@@ -57,7 +57,10 @@ class SettingOut(BaseModel):
         description="The value in the worker that started last; null without its view."
     )
     differs: bool = Field(
-        description="Whether the worker's value is not the API's (a secret: set or not, its file)."
+        description="Whether the worker's value is not the API's (a secret: set or not, its "
+        "file). Never for `role`, which each service has its own of, and for a setting only the "
+        "API reads; for one only the worker reads, whose value is the worker's, only where the "
+        "API sets it too."
     )
 
     @classmethod

@@ -205,7 +205,7 @@ describe('filing', () => {
 		expect(new Set(chips.map((chip) => chip.key)).size).toBe(3);
 	});
 
-	it('lists the people who see it as the language lists (WG-07)', () => {
+	it('lists the people who see it as the language lists', () => {
 		const three = [
 			{ user_id: JOHN, role: 'edit', username: 'john', display_name: 'John Doe' },
 			{ user_id: 'u-jane', role: 'read', username: 'jane', display_name: 'Jane Doe' },

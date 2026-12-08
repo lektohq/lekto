@@ -3,7 +3,7 @@ import { refValue } from '#lib/fact-refs.svelte.ts';
 import { fakeApi } from '#lib/testing/api.ts';
 
 describe('the values behind references', () => {
-	it('asks again after no answer came, not after a refusal (WG-K10)', async () => {
+	it('asks again after no answer came, not after a refusal', async () => {
 		let online = false;
 		const api = fakeApi({
 			'GET /api/v1/identifiers/refs/iban/r1': () => {

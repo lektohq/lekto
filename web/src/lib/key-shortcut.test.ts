@@ -1,9 +1,9 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { session } from '#lib/session.svelte.ts';
-import { SHORTCUTS } from '#lib/shortcuts.ts';
+import { SHORTCUTS, type Shortcut } from '#lib/shortcuts.ts';
 import { deviceOf } from '#lib/testing/browser.ts';
-import { isNamedShortcut, isShortcut, pressOnKey } from './key-shortcut.ts';
+import { isNamedShortcut, isShortcut, pressOnKey, shortcutWay } from './key-shortcut.ts';
 
 /** A `keydown` of `key` on `target`, as the window hears it. */
 function press(target: Element, init: KeyboardEventInit = { key: 'f' }): KeyboardEvent {
@@ -25,33 +25,52 @@ afterEach(() => {
 	session.clear();
 });
 
-describe('a shortcut of one key (WF-02)', () => {
+describe('a shortcut of one key', () => {
 	it('acts on the page, in either case, without a modifier', () => {
 		const body = html('<button>Mehr</button><input aria-label="Suche" />');
 		const field = body.querySelector('input');
 		const button = body.querySelector('button')!;
-		expect(isShortcut(press(button), 'f', field)).toBe(true);
-		expect(isShortcut(press(button, { key: 'F' }), 'f', field)).toBe(true);
-		expect(isShortcut(press(button, { key: 'f', ctrlKey: true }), 'f', field)).toBe(false);
-		expect(isShortcut(press(button, { key: 'g' }), 'f', field)).toBe(false);
-		expect(isShortcut(press(body), '/', null)).toBe(false);
-		expect(isShortcut(press(body, { key: '/' }), '/', null)).toBe(true);
+		expect(isShortcut(press(button), SHORTCUTS.filters, field)).toBe(true);
+		expect(isShortcut(press(button, { key: 'F' }), SHORTCUTS.filters, field)).toBe(true);
+		expect(isShortcut(press(button, { key: 'f', ctrlKey: true }), SHORTCUTS.filters, field)).toBe(
+			false
+		);
+		expect(isShortcut(press(button, { key: 'g' }), SHORTCUTS.filters, field)).toBe(false);
+		expect(isShortcut(press(body), SHORTCUTS.search, null)).toBe(false);
+		expect(isShortcut(press(body, { key: '/' }), SHORTCUTS.search, null)).toBe(true);
 	});
 
 	it('leaves a key to whoever types or took it, and a keydown without a key', () => {
 		const body = html('<input /><textarea></textarea><select></select><button>Mehr</button>');
 		for (const tag of ['input', 'textarea', 'select']) {
-			expect(isShortcut(press(body.querySelector(tag)!), 'f')).toBe(false);
+			expect(isShortcut(press(body.querySelector(tag)!), SHORTCUTS.filters)).toBe(false);
 		}
 		const button = body.querySelector('button')!;
 		const taken = (event: Event) => event.preventDefault();
 		button.addEventListener('keydown', taken);
-		expect(isShortcut(press(button), 'f')).toBe(false);
+		expect(isShortcut(press(button), SHORTCUTS.filters)).toBe(false);
 		button.removeEventListener('keydown', taken);
 		// A browser's autofill sends a keydown without a key.
 		const autofill = press(button, {});
-		expect(() => isShortcut(autofill, 'f')).not.toThrow();
-		expect(isShortcut(autofill, 'f')).toBe(false);
+		expect(() => isShortcut(autofill, SHORTCUTS.filters)).not.toThrow();
+		expect(isShortcut(autofill, SHORTCUTS.filters)).toBe(false);
+	});
+
+	it('leaves a key to a field in a shadow root, as the template editor has it', () => {
+		const host = html('<div id="editor"></div>').querySelector('#editor')!;
+		const root = host.attachShadow({ mode: 'open' });
+		root.innerHTML = '<div contenteditable="true"></div><button>Hilfe</button>';
+		// The window hears both keys from the host; the editable text keeps its own.
+		const acted: boolean[] = [];
+		const hear = (event: Event) => acted.push(isShortcut(event as KeyboardEvent, SHORTCUTS.upload));
+		window.addEventListener('keydown', hear);
+		for (const target of [root.querySelector('div')!, root.querySelector('button')!]) {
+			target.dispatchEvent(
+				new KeyboardEvent('keydown', { key: 'u', bubbles: true, composed: true, cancelable: true })
+			);
+		}
+		window.removeEventListener('keydown', hear);
+		expect(acted).toEqual([false, true]);
 	});
 
 	it('does not act in an open dialog, list or menu, unless its field stands there too', () => {
@@ -64,19 +83,87 @@ describe('a shortcut of one key (WF-02)', () => {
 		`);
 		const at = (id: string) => body.querySelector(`#${id}`)!;
 		// Not from a dialog to a field behind it; to one inside it.
-		expect(isShortcut(press(at('done')), 'f', at('behind'))).toBe(false);
-		expect(isShortcut(press(at('done')), 'f', at('inside'))).toBe(true);
+		expect(isShortcut(press(at('done')), SHORTCUTS.filters, at('behind'))).toBe(false);
+		expect(isShortcut(press(at('done')), SHORTCUTS.filters, at('inside'))).toBe(true);
 		// Not in a list or a menu, also not in a `Select`, which keeps the focus.
-		expect(isShortcut(press(at('option')), 'f', at('behind'))).toBe(false);
-		expect(isShortcut(press(at('item')), 'f', at('behind'))).toBe(false);
-		expect(isShortcut(press(at('select')), 'f', at('behind'))).toBe(false);
+		expect(isShortcut(press(at('option')), SHORTCUTS.filters, at('behind'))).toBe(false);
+		expect(isShortcut(press(at('item')), SHORTCUTS.filters, at('behind'))).toBe(false);
+		expect(isShortcut(press(at('select')), SHORTCUTS.filters, at('behind'))).toBe(false);
 		// The page's body while a modal dialog is open.
-		expect(isShortcut(press(body), 'f', at('behind'))).toBe(false);
+		expect(isShortcut(press(body), SHORTCUTS.filters, at('behind'))).toBe(false);
+	});
+
+	it('acts on every key of a shortcut, not only on its first', () => {
+		const button = html('<button>Mehr</button>').querySelector('button')!;
+		expect(shortcutWay(press(button, { key: '1' }), SHORTCUTS.inboxTabs)).toBe(0);
+		expect(shortcutWay(press(button, { key: '6' }), SHORTCUTS.inboxTabs)).toBe(5);
+		expect(shortcutWay(press(button, { key: '7' }), SHORTCUTS.inboxTabs)).toBe(-1);
+		const two: Shortcut = { keys: [['n'], ['b']], area: 'lists', label: () => 'Weiter' };
+		expect(isShortcut(press(button, { key: 'b' }), two)).toBe(true);
+	});
+
+	it('acts for a character typed with AltGr, not with Ctrl, Alt or ⌘ alone', () => {
+		deviceOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+		const button = html('<button>Mehr</button>').querySelector('button')!;
+		// `#` on a French keyboard is AltGr+3, which Windows reports as Ctrl and Alt.
+		const hash = { key: '#', code: 'Digit3' };
+		expect(
+			isShortcut(press(button, { ...hash, ctrlKey: true, altKey: true }), SHORTCUTS.documentDelete)
+		).toBe(true);
+		expect(
+			isShortcut(press(button, { ...hash, modifierAltGraph: true }), SHORTCUTS.documentDelete)
+		).toBe(true);
+		expect(isShortcut(press(button, { ...hash, ctrlKey: true }), SHORTCUTS.documentDelete)).toBe(
+			false
+		);
+		expect(isShortcut(press(button, { ...hash, altKey: true }), SHORTCUTS.documentDelete)).toBe(
+			false
+		);
+		expect(
+			isShortcut(
+				press(button, { ...hash, ctrlKey: true, altKey: true, metaKey: true }),
+				SHORTCUTS.documentDelete
+			)
+		).toBe(false);
+		// The ⌥ of an Apple device is no AltGr.
+		deviceOf('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)');
+		expect(
+			isShortcut(press(button, { ...hash, ctrlKey: true, altKey: true }), SHORTCUTS.documentDelete)
+		).toBe(false);
+	});
+
+	it('acts for a character typed with ⌥ on an Apple device, not with ⌘ or Ctrl beside it', () => {
+		deviceOf('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)');
+		const button = html('<button>Mehr</button>').querySelector('button')!;
+		// `#` on a British keyboard of a Mac is ⌥3.
+		const hash = { key: '#', code: 'Digit3', altKey: true };
+		expect(isShortcut(press(button, hash), SHORTCUTS.documentDelete)).toBe(true);
+		expect(isShortcut(press(button, { ...hash, metaKey: true }), SHORTCUTS.documentDelete)).toBe(
+			false
+		);
+		expect(isShortcut(press(button, { ...hash, ctrlKey: true }), SHORTCUTS.documentDelete)).toBe(
+			false
+		);
+		// What ⌥ makes of a letter is another character (⌥J is ∆): no J.
+		expect(isShortcut(press(button, { key: '∆', altKey: true }), SHORTCUTS.listNext)).toBe(false);
+		// Elsewhere Alt alone types no character.
+		deviceOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+		expect(isShortcut(press(button, hash), SHORTCUTS.documentDelete)).toBe(false);
+	});
+
+	it('acts once while its key is held, J and K again and again', () => {
+		const button = html('<button>Mehr</button>').querySelector('button')!;
+		expect(isShortcut(press(button, { key: 'x', repeat: true }), SHORTCUTS.listChoose)).toBe(false);
+		expect(isShortcut(press(button, { key: '?', repeat: true }), SHORTCUTS.help)).toBe(false);
+		expect(isShortcut(press(button, { key: 'j', repeat: true }), SHORTCUTS.listNext)).toBe(true);
+		expect(isShortcut(press(button, { key: 'k', repeat: true }), SHORTCUTS.listPrevious)).toBe(
+			true
+		);
 	});
 
 	it('acts at a button that opened nothing, though it says it is expanded', () => {
 		const body = html('<button aria-expanded="true">Filter einklappen</button>');
-		expect(isShortcut(press(body.querySelector('button')!), 'f')).toBe(true);
+		expect(isShortcut(press(body.querySelector('button')!), SHORTCUTS.filters)).toBe(true);
 	});
 });
 
@@ -86,17 +173,24 @@ describe('the switch of the shortcuts of one key', () => {
 		const body = html('<button>Mehr</button>');
 		const button = body.querySelector('button')!;
 		session.characterKeys = false;
-		expect(isShortcut(press(button), 'f')).toBe(false);
-		expect(isNamedShortcut(press(button, { key: 'Escape' }), 'escape')).toBe(true);
-		expect(isNamedShortcut(press(button, { key: 'Enter', metaKey: true }), 'mod+enter')).toBe(true);
+		expect(isShortcut(press(button), SHORTCUTS.filters)).toBe(false);
+		expect(isNamedShortcut(press(button, { key: 'Escape' }), SHORTCUTS.dialogClose)).toBe(true);
+		expect(
+			isNamedShortcut(press(button, { key: 'Enter', metaKey: true }), SHORTCUTS.dialogSubmit)
+		).toBe(true);
 	});
 
 	it('lets a key act on a box one does not type into', () => {
 		const body = html('<input type="checkbox" /><input type="text" />');
-		expect(isShortcut(press(body.querySelector('[type="checkbox"]')!, { key: 'x' }), 'x')).toBe(
-			true
-		);
-		expect(isShortcut(press(body.querySelector('[type="text"]')!, { key: 'x' }), 'x')).toBe(false);
+		expect(
+			isShortcut(
+				press(body.querySelector('[type="checkbox"]')!, { key: 'x' }),
+				SHORTCUTS.listChoose
+			)
+		).toBe(true);
+		expect(
+			isShortcut(press(body.querySelector('[type="text"]')!, { key: 'x' }), SHORTCUTS.listChoose)
+		).toBe(false);
 	});
 });
 
@@ -132,5 +226,42 @@ describe('⌘↵ (Ctrl+Enter)', () => {
 		const keydown = pressOnKey(SHORTCUTS.documentConfirm, () => confirm);
 		keydown(press(body.querySelector('#name')!, { key: 'Enter', ctrlKey: true }));
 		expect(clicked).not.toHaveBeenCalled();
+	});
+
+	it('presses once while the keys are held', () => {
+		deviceOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+		// Held past the moment a question opens, it would press the question's button too.
+		const body = html(`
+			<div role="dialog" aria-modal="true">
+				<input id="name" /><button id="save" type="submit">Speichern</button>
+			</div>`);
+		const save = body.querySelector<HTMLButtonElement>('#save')!;
+		const clicked = vi.fn();
+		save.addEventListener('click', clicked);
+		const keydown = pressOnKey(SHORTCUTS.dialogSubmit, () => save);
+		const field = body.querySelector('#name')!;
+		keydown(press(field, { key: 'Enter', ctrlKey: true }));
+		keydown(press(field, { key: 'Enter', ctrlKey: true, repeat: true }));
+		expect(clicked).toHaveBeenCalledOnce();
+	});
+
+	it('presses the button of its own form, not from a field of another one', () => {
+		deviceOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+		// The header's search, a form of its own, and the document's form.
+		const body = html(`
+			<form role="search"><input id="words" aria-label="Suche" /></form>
+			<form><input id="title" /><button id="confirm" type="submit">Bestätigen</button></form>
+			<a id="back" href="/ui/documents">Zurück</a>`);
+		const confirm = body.querySelector<HTMLButtonElement>('#confirm')!;
+		const clicked = vi.fn((event: Event) => event.preventDefault());
+		confirm.addEventListener('click', clicked);
+		const keydown = pressOnKey(SHORTCUTS.documentConfirm, () => confirm);
+		const ctrlEnter = { key: 'Enter', ctrlKey: true };
+		keydown(press(body.querySelector('#words')!, ctrlEnter));
+		expect(clicked).not.toHaveBeenCalled();
+		// From its own field, and from outside any form.
+		keydown(press(body.querySelector('#title')!, ctrlEnter));
+		keydown(press(body.querySelector('#back')!, ctrlEnter));
+		expect(clicked).toHaveBeenCalledTimes(2);
 	});
 });

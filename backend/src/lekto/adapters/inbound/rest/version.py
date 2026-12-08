@@ -9,7 +9,8 @@ without beta the version starts at 1.0; then MAJOR rises with a change that brea
 pull request with the label `breaking-change`), MINOR with one that only adds. The path stays
 `/api/v1` during the beta.
 `FINGERPRINT` is the SHA-256 of the OpenAPI document without its texts and examples
-(`tests/unit/test_api_version.py`): a test fails while the API changed and the version did not.
+(`tests/unit/test_api_version.py`): a test fails while the API changed and the version did not,
+and one while the API differs from the last release's (its tag) under the same version.
 
 Every released API from 0.16 on stays in `web/api-history`
 (`.knowledge/decisions/2026-12-03-client-compatibility.md`); raising the version
@@ -18,4 +19,4 @@ keeps the released one there first, and a test names each break against it
 """
 
 API_VERSION = "0.19"
-FINGERPRINT = "361f7523c3584b4556521c6aa5b2b1c229ad7737b9811351a37fdd512262e129"
+FINGERPRINT = "9fe067948f0b8e9a4ea4a33fb82cf42fc12039e7c2d50a2ec8b041325d86fc62"

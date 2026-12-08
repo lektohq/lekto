@@ -13,7 +13,7 @@ group None.
 from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import MAX_EMAX, MAX_PREC, MIN_EMIN, Context, Decimal, Inexact
 from enum import StrEnum
 from uuid import UUID
 
@@ -33,6 +33,9 @@ class FieldSum:
     documents: int
 
 
+_EXACT = Context(prec=MAX_PREC, Emax=MAX_EMAX, Emin=MIN_EMIN, traps=[Inexact])
+"""A decimal context that never rounds: a sum that cannot be exact raises `Inexact`."""
+
 type Summand = tuple[FieldId, str | None, Decimal]
 """A value to add up: its field, its currency (a number: None) and the value."""
 
@@ -42,7 +45,7 @@ def add_up(values: Iterable[Summand]) -> list[FieldSum]:
     sums: dict[tuple[FieldId, str | None], tuple[Decimal, int]] = {}
     for field, currency, value in values:
         total, documents = sums.get((field, currency), (Decimal(0), 0))
-        sums[(field, currency)] = (total + value, documents + 1)
+        sums[(field, currency)] = (_EXACT.add(total, value), documents + 1)
     return [
         FieldSum(field, currency, total, documents)
         for (field, currency), (total, documents) in sorted(

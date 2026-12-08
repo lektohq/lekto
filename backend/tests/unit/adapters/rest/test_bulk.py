@@ -129,4 +129,6 @@ async def test_a_field_is_set_and_removed_on_the_documents(api: Api) -> None:
     document = (await api.client.get(f"{DOCUMENTS}/{mine[0]}", headers=o)).json()
     assert document["fields"] == {total["id"]: amount}
     await bulk({"kind": "set_field", "field_id": total["id"], "value": "twelve"}, 422)
+    unit = {"amount": "7", "currency": "PCS"}  # not a currency
+    await bulk({"kind": "set_field", "field_id": total["id"], "value": unit}, 422)
     await bulk({"kind": "set_field"}, 422)  # which field?

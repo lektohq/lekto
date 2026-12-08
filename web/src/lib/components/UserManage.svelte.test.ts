@@ -65,7 +65,7 @@ afterEach(() => {
 });
 
 describe('UserManage', () => {
-	it('shows the stored role again when the API refuses another (WC-06)', async () => {
+	it('shows the stored role again when the API refuses another', async () => {
 		const user = userEvent.setup();
 		const patches: unknown[] = [];
 		serve({
@@ -119,7 +119,7 @@ describe('UserManage', () => {
 		expect(props.open).toBe(false);
 	});
 
-	it('names the user in each question, and answers with the verb (WC-10)', async () => {
+	it('names the user in each question, and answers with the verb', async () => {
 		const user = userEvent.setup();
 		serve({
 			'GET /api/v1/users/john': () => ({

@@ -5,6 +5,7 @@ import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
+import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, masterData, problem } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
@@ -47,7 +48,7 @@ describe('the settings', () => {
 		session.clear();
 	});
 
-	it('shows the page once trying again succeeded (WF-02)', async () => {
+	it('shows the page once trying again succeeded', async () => {
 		let down = true;
 		vi.stubGlobal(
 			'fetch',
@@ -68,7 +69,7 @@ describe('the settings', () => {
 		expect(screen.queryByText('boom')).toBeNull();
 	});
 
-	it('reads the account once after the profile was saved (WF-K05)', async () => {
+	it('reads the account once after the profile was saved', async () => {
 		const api = fakeApi({
 			...masterData(),
 			'GET /api/v1/auth/me': () => ME,
@@ -96,7 +97,7 @@ describe('the settings', () => {
 		).toHaveLength(1);
 	});
 
-	it('names the profile’s heading by its words alone, the hint beside it (WZ-K04)', async () => {
+	it('names the profile’s heading by its words alone, the hint beside it', async () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({
@@ -193,5 +194,32 @@ describe('the switch of the shortcuts of one key', () => {
 		expect(session.characterKeys).toBe(false);
 		await user.click(screen.getByRole('button', { name: m.settings_shortcuts_show() }));
 		expect(shortcutsDialog.open).toBe(true);
+	});
+
+	it("stands on a tablet, not in the phone's layout", async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				...masterData(),
+				'GET /api/v1/auth/me': () => ME,
+				'GET /api/v1/auth/me/profile': () => PROFILE,
+				'GET /api/v1/auth/oidc': () => ({ enabled: false, display_name: null })
+			})
+		);
+		try {
+			phone.override(true);
+			const narrow = render(Page);
+			await screen.findByDisplayValue('Jane Doe');
+			expect(screen.queryByText(m.settings_shortcuts_title())).toBeNull();
+			expect(screen.queryByRole('switch', { name: m.settings_character_keys() })).toBeNull();
+			narrow.unmount();
+			phone.override(false);
+			render(Page);
+			await screen.findByDisplayValue('Jane Doe');
+			expect(screen.getByText(m.settings_shortcuts_title())).toBeTruthy();
+			expect(screen.getByRole('switch', { name: m.settings_character_keys() })).toBeTruthy();
+		} finally {
+			phone.override(null);
+		}
 	});
 });

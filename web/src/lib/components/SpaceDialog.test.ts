@@ -5,7 +5,7 @@ import { m } from '#lib/paraglide/messages.js';
 import SpaceDialog from './SpaceDialog.svelte';
 
 describe('SpaceDialog', () => {
-	it('fills its fields when it opens, not again while one types (WC-K02)', async () => {
+	it('fills its fields when it opens, not again while one types', async () => {
 		const user = userEvent.setup();
 		const props = { open: true, title: 'Space', initialName: 'Haushalt', onsubmit: vi.fn() };
 		const shown = render(SpaceDialog, props);

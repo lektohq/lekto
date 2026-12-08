@@ -114,7 +114,7 @@ describe('FormDialog', () => {
 			expect(props.open).toBe(true);
 		});
 
-		it('focuses an editor without a form itself, not its first button (WZ-K06)', async () => {
+		it('focuses an editor without a form itself, not its first button', async () => {
 			const body = createRawSnippet(() => ({ render: () => `<p>A token</p>` }));
 			render(
 				EditorShell as never,
@@ -218,7 +218,7 @@ describe('FormDialog', () => {
 	});
 });
 
-describe('a dialog while its action runs (WB-03)', () => {
+describe('a dialog while its action runs', () => {
 	// "Abbrechen", the X and Escape leave the dialog open while "Speichern" runs.
 	const body = createRawSnippet(() => ({ render: () => `<p>What it is about</p>` }));
 	const FRAMES = [

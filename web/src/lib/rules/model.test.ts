@@ -530,7 +530,7 @@ describe('errors of saving', () => {
 		expect(saveErrors(other, model)).toEqual({ byKey: {}, general: 'changed meanwhile' });
 	});
 
-	it("says an invalid pattern in the user's language, at the conditions that hold it (WD-01)", () => {
+	it("says an invalid pattern in the user's language, at the conditions that hold it", () => {
 		// The API names no place, but its reason with a code.
 		const refused = (code: ReasonCode, params: Record<string, unknown>, detail: string) =>
 			failed(422, detail, { code, params });
@@ -563,7 +563,7 @@ describe('errors of saving', () => {
 		expect(saveErrors(invalid, model)).toEqual({ byKey: {}, general: message });
 	});
 
-	it("says a value templates do not know in the user's language, at its action (WD-11)", () => {
+	it("says a value templates do not know in the user's language, at its action", () => {
 		// The API's own message has a code and names its place.
 		const params = { at: 'actions[0]', value: 'contct', known: ['contact', 'title'] };
 		const detail = "actions[0]: unknown value contct; templates know 'contact', 'title'";
@@ -654,7 +654,7 @@ describe('steps of a rule', () => {
 		expect(validate(model, FIELDS)[second.key]).toEqual({ code: 'path' });
 	});
 
-	it('wants a number where a step condition compares with one, not an emptied field (WD-13)', () => {
+	it('wants a number where a step condition compares with one, not an emptied field', () => {
 		const model = fromApi(stepsDefinition);
 		const [ask, condition] = model.actions;
 		if (ask.type !== 'ask_webhook' || condition.type !== 'condition') throw new Error('steps');

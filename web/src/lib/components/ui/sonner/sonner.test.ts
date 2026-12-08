@@ -6,7 +6,7 @@ import Toaster from './sonner.svelte';
 
 afterEach(() => toast.dismiss());
 
-describe('the toaster (WE-12)', () => {
+describe('the toaster', () => {
 	it('names its region and the ✕ of a toast in the language of the UI', async () => {
 		render(Toaster, { closeButton: true });
 		toast.info('Gespeichert.');

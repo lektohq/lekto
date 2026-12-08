@@ -104,7 +104,8 @@ loaded with `import()` where a template is shown. The colours, the place of a co
 where a value or filter goes are plain functions in `liquid.ts`, which the rule view uses too.
 The editor sits in a shadow root, where CodeMirror adopts a constructed style sheet. The page's
 styles do not reach in (the editor's theme holds its colours); a listener keeps `focusin` from the
-editor away from bits-ui's focus trap. Component tests get a plain text area in
+editor away from bits-ui's focus trap. CodeMirror's ⌘↵ (Ctrl+Enter, a blank line) is taken out:
+the key presses the form's main action, as in any field. Component tests get a plain text area in
 place of the editor (`tests/setup.ts`); `codemirror.test.ts` runs the real one.
 
 ## Overview

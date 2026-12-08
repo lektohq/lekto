@@ -138,7 +138,7 @@ describe('WebhookForm', () => {
 		expect(sent[0].body).not.toHaveProperty('headers');
 	});
 
-	it('asks a value of a kept header renamed, not of one only spelt otherwise (WC-K09)', async () => {
+	it('asks a value of a kept header renamed, not of one only spelt otherwise', async () => {
 		const user = userEvent.setup();
 		render(WebhookForm, { webhook: stored, cancelHref: '/ui/webhooks/hook', ondone: () => {} });
 		const name = await screen.findByLabelText(m.webhook_header_name());

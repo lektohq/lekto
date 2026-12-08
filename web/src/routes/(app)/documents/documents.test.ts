@@ -20,15 +20,17 @@ import { desktop } from '#lib/desktop.svelte.ts';
 import { NO_FILTERS } from '#lib/filters.ts';
 import { formatMoney, formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { returnTo } from '#lib/return-to.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { OWNER, lensOf, listedOf } from '#lib/testing/documents.ts';
 import { contactOf } from '#lib/testing/master-data.ts';
-import { calls, fakeApi, masterData } from '#lib/testing/api.ts';
+import { calls, fakeApi, json, masterData } from '#lib/testing/api.ts';
 import Page from './+page.svelte';
 import { FakeEventSource } from '#lib/testing/events.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
-import { elapse, fakeTime } from '#lib/testing/time.ts';
+import { elapse, fakeTime, settled as answered } from '#lib/testing/time.ts';
 import { left } from '#lib/testing/layers.ts';
+import { optionsOf } from '#lib/testing/select.ts';
 
 /** No document in any facet. */
 const NO_FACETS = {
@@ -103,7 +105,7 @@ afterEach(() => {
 });
 
 describe('the archive page', () => {
-	it('asks for its numbers only when an event may change them (WP-03)', async () => {
+	it('asks for its numbers only when an event may change them', async () => {
 		const api = archiveApi({
 			'GET /api/v1/documents': () => ({
 				items: [listedOf({ id: 'd1', title: 'Eins' })],
@@ -156,7 +158,7 @@ describe('the archive page', () => {
 		expect(all.filter((call) => call === 'GET /api/v1/documents/count').length).toBeGreaterThan(1);
 	});
 
-	describe('comes back to the place it was left at (WF-03)', () => {
+	describe('comes back to the place it was left at', () => {
 		// The page goes to its place itself, once the list stands.
 		const listed = () => ({
 			items: [listedOf({ id: 'd1', title: 'Eins' }), listedOf({ id: 'd2', title: 'Zwei' })],
@@ -190,6 +192,19 @@ describe('the archive page', () => {
 			await vi.waitFor(() => screen.getByText('Eins'));
 			await elapse(1000);
 			expect(scrolled).toEqual([{ y: 1500, rows: 2 }]);
+		});
+
+		it('with the focus on the document one comes back from, J going on from it', async () => {
+			const { answer } = serve();
+			returnTo.rememberDocument('d1', ['d1', 'd2']);
+			testPage.state = { place: { y: 0 } };
+			render(Page);
+			answer();
+			const focused = () =>
+				document.activeElement?.closest<HTMLElement>('[data-list-item]')?.dataset.listItem;
+			await waitFor(() => expect(focused()).toBe('d1'));
+			await userEvent.keyboard('j');
+			expect(focused()).toBe('d2');
 		});
 
 		it('by the back button: the place in the snapshot', async () => {
@@ -513,6 +528,30 @@ describe('the archive page', () => {
 		);
 	});
 
+	it('chooses the document J went to with X, the focus staying on it', async () => {
+		vi.stubGlobal(
+			'fetch',
+			archiveApi({
+				'GET /api/v1/documents': () => ({
+					items: [listedOf({ id: 'd1', title: 'Strom' }), listedOf({ id: 'd2', title: 'Gas' })],
+					next_cursor: null
+				}),
+				'GET /api/v1/documents/count': () => ({ total: 2 })
+			})
+		);
+		render(Page);
+		await screen.findByText('Gas');
+		(document.activeElement as HTMLElement | null)?.blur();
+		await userEvent.keyboard('jjx');
+		expect(screen.getByRole('region', { name: m.selection_selected({ count: '1' }) })).toBeTruthy();
+		// In the selection mode the item's box stands for its link.
+		await waitFor(() => {
+			const box = document.activeElement as HTMLInputElement;
+			expect(box.closest('[data-list-item]')?.getAttribute('data-list-item')).toBe('d2');
+			expect(box.checked).toBe(true);
+		});
+	});
+
 	it('offers 25, 50 or 100 to a page, remembered for the documents alone', async () => {
 		localStorage.setItem('lekto.page-size.jobs', '100');
 		const api = archiveApi({
@@ -584,7 +623,7 @@ describe('the archive page', () => {
 		}
 	});
 
-	it('spans the axis of the period over the whole archive, whatever is chosen (WF-04)', async () => {
+	it('spans the axis of the period over the whole archive, whatever is chosen', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?contact=c1');
 		const now = new Date().getFullYear();
 		const yearsOf = (...years: number[]) => years.map((year) => ({ year, count: 1, months: [] }));
@@ -604,7 +643,7 @@ describe('the archive page', () => {
 		expect(calls(api)).toContain('GET /api/v1/documents/facets');
 	});
 
-	it('gathers the years of the archive before a long gap in one bar "Früher" (WF-04)', async () => {
+	it('gathers the years of the archive before a long gap in one bar "Früher"', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?contact=c1');
 		const now = new Date().getFullYear();
 		const yearsOf = (...years: number[]) => years.map((year) => ({ year, count: 1, months: [] }));
@@ -739,7 +778,7 @@ describe('the archive page', () => {
 					lensOf({ grouping: 'due', card_field_ids: ['f2', 'f1'], due_field_id: 'f1' })
 				],
 				'GET /api/v1/documents/sums': (request) => {
-					expect(new URL(request.url).searchParams.getAll('field_id')).toStrictEqual(['f2']);
+					expect(new URL(request.url).searchParams.getAll('sum_field_id')).toStrictEqual(['f2']);
 					return {
 						sums: [{ field_id: 'f2', currency: 'EUR', total: '1204.80', documents: 4 }]
 					};
@@ -756,6 +795,68 @@ describe('the archive page', () => {
 		expect(await screen.findByText(formatMoney('1204.80', 'EUR'))).toBeTruthy();
 		const none = screen.getByRole('region', { name: m.lens_group_no_due() });
 		expect(within(none).getByText('Brief')).toBeTruthy();
+	});
+
+	it('asks the sums of a lens with its filter, and names the summed fields apart', async () => {
+		// A lens's link carries its filters, as the page writes them (`writeFilters`).
+		testPage.url = new URL('http://lekto/ui/documents?lens=l1&field=f1');
+		const urls: { facets?: URL; sums?: URL } = {};
+		vi.stubGlobal(
+			'fetch',
+			archiveApi({
+				'GET /api/v1/fields': () => [
+					{ id: 'f1', name: 'Fällig am', data_type: 'date' },
+					{ id: 'f2', name: 'Betrag', data_type: 'amount' }
+				],
+				'GET /api/v1/lenses': () => [
+					lensOf({ card_field_ids: ['f2'], filter: { field_id: 'f1' } })
+				],
+				'GET /api/v1/documents/facets': (request) => {
+					const url = new URL(request.url);
+					if (url.searchParams.has('field_id')) urls.facets = url;
+					return NO_FACETS;
+				},
+				'GET /api/v1/documents/sums': (request) => {
+					urls.sums = new URL(request.url);
+					return { sums: [] };
+				}
+			})
+		);
+		render(Page);
+		await vi.waitFor(() => {
+			expect(urls.facets).toBeDefined();
+			expect(urls.sums).toBeDefined();
+		});
+		// The lens filters by f1 ...
+		expect(urls.facets!.searchParams.getAll('field_id')).toStrictEqual(['f1']);
+		// ... and so do its sums, which add up f2.
+		for (const [name, value] of urls.facets!.searchParams) {
+			expect(urls.sums!.searchParams.getAll(name), name).toContain(value);
+		}
+		expect(urls.sums!.searchParams.getAll('sum_field_id')).toStrictEqual(['f2']);
+	});
+
+	it('asks for the sums of a lens once when it opens', async () => {
+		testPage.url = new URL('http://lekto/ui/documents');
+		const api = archiveApi({
+			'GET /api/v1/fields': () => [{ id: 'f2', name: 'Betrag', data_type: 'amount' }],
+			'GET /api/v1/lenses': () => [lensOf({ card_field_ids: ['f2'], filter: { tag_ids: ['t1'] } })],
+			'GET /api/v1/documents/sums': () => ({
+				sums: [{ field_id: 'f2', currency: 'EUR', total: '1204.80', documents: 4 }]
+			})
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		await vi.waitFor(() => expect(calls(api)).toContain('GET /api/v1/lenses'));
+		await answered(api);
+		const sums = () => calls(api).filter((call) => call.startsWith('GET /api/v1/documents/sums'));
+		expect(sums()).toHaveLength(0);
+
+		// The link of a lens changes the filters and the summed fields at once.
+		testPage.url = new URL('http://lekto/ui/documents?lens=l1&tag=t1');
+		expect(await screen.findByText(formatMoney('1204.80', 'EUR'))).toBeTruthy();
+		await answered(api);
+		expect(sums()).toHaveLength(1);
 	});
 
 	it('offers to keep in the lens what the page shows beyond it, or to go back', async () => {
@@ -1033,7 +1134,7 @@ describe('the archive page', () => {
 		expect(filtersCollapsed()).toBe(false);
 	});
 
-	it('has its tools after the title and the search in the document, for Tab and readers (WZ-09)', async () => {
+	it('has its tools after the title and the search in the document, for Tab and readers', async () => {
 		vi.stubGlobal('fetch', archiveApi());
 		render(Page);
 		const title = await screen.findByRole('heading', { level: 1 });
@@ -1055,7 +1156,7 @@ describe('the archive page', () => {
 		).toBe(true);
 	});
 
-	it('opens the collapsed filters with the key F, into their search (WF-14)', async () => {
+	it('opens the collapsed filters with the key F, into their search', async () => {
 		rememberFiltersCollapsed(true);
 		desktop.override(true);
 		try {
@@ -1077,7 +1178,7 @@ describe('the archive page', () => {
 		}
 	});
 
-	it('shows the chosen values in the bar beside the list, above it once collapsed (WF-07)', async () => {
+	it('shows the chosen values in the bar beside the list, above it once collapsed', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?contact=c1');
 		desktop.override(true);
 		try {
@@ -1141,6 +1242,131 @@ describe('the archive page', () => {
 		const listed = calls(api).filter((call) => call.startsWith('GET /api/v1/documents'));
 		expect(listed.length).toBeGreaterThan(0);
 		expect(listed.every((call) => !call.includes('lane'))).toBe(true);
+	});
+});
+
+describe('the sums of a lens', () => {
+	const EUROS = (total: string, documents = 2) => ({
+		sums: [{ field_id: 'f2', currency: 'EUR', total, documents }]
+	});
+	const LENS_ROUTES = {
+		'GET /api/v1/fields': () => [
+			{ id: 'f2', name: 'Betrag', data_type: 'amount' },
+			{ id: 'f3', name: 'Rechnungsbetrag', data_type: 'amount', document_type_ids: ['invoice'] }
+		],
+		'GET /api/v1/lenses': () => [lensOf({ card_field_ids: ['f2'] })]
+	};
+	const sumRequests = (api: ReturnType<typeof archiveApi>) =>
+		calls(api).filter((call) => call.startsWith('GET /api/v1/documents/sums'));
+	const choose = async (user: ReturnType<typeof userEvent.setup>, item: string) => {
+		const bar = screen.getByRole('region', { name: /ausgewählt|selected/ });
+		await fireEvent.pointerDown(within(bar).getByRole('button', { name: m.bulk_mode() }), {
+			button: 0,
+			pointerType: 'mouse'
+		});
+		await user.click(await screen.findByRole('menuitem', { name: item }));
+	};
+
+	it('are asked for again when the filters change', async () => {
+		testPage.url = new URL('http://lekto/ui/documents?lens=l1');
+		const api = archiveApi({
+			...LENS_ROUTES,
+			'GET /api/v1/documents/sums': (_, url) =>
+				EUROS(url.searchParams.has('tag_id') ? '10.00' : '1204.80')
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		expect(await screen.findByText(formatMoney('1204.80', 'EUR'))).toBeTruthy();
+
+		testPage.url = new URL('http://lekto/ui/documents?lens=l1&tag=t1');
+		expect(await screen.findByText(formatMoney('10.00', 'EUR'))).toBeTruthy();
+		expect(screen.queryByText(formatMoney('1204.80', 'EUR'))).toBeNull();
+	});
+
+	it('show the answer of the newest request, not of the slowest', async () => {
+		testPage.url = new URL('http://lekto/ui/documents?lens=l1');
+		let slow!: (answer: Response) => void;
+		const api = archiveApi({
+			...LENS_ROUTES,
+			'GET /api/v1/documents/sums': (_, url) =>
+				url.searchParams.has('tag_id')
+					? EUROS('10.00')
+					: new Promise<Response>((resolve) => (slow = resolve))
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		await vi.waitFor(() => expect(sumRequests(api)).toHaveLength(1));
+		testPage.url = new URL('http://lekto/ui/documents?lens=l1&tag=t1');
+		expect(await screen.findByText(formatMoney('10.00', 'EUR'))).toBeTruthy();
+		slow(json(EUROS('1204.80')));
+		await answered(api);
+		expect(screen.queryByText(formatMoney('1204.80', 'EUR'))).toBeNull();
+		expect(screen.getByText(formatMoney('10.00', 'EUR'))).toBeTruthy();
+	});
+
+	it('add up the cards chosen by hand in the bar of the selection', async () => {
+		testPage.url = new URL('http://lekto/ui/documents?lens=l1');
+		const api = archiveApi({
+			...LENS_ROUTES,
+			'GET /api/v1/documents': () => ({
+				items: [
+					listedOf({
+						id: 'd1',
+						title: 'Strom',
+						fields: { f2: { amount: '89.00', currency: 'EUR' } }
+					}),
+					listedOf({ id: 'd2', title: 'Gas', fields: { f2: { amount: '10.50', currency: 'EUR' } } })
+				],
+				next_cursor: null
+			}),
+			'GET /api/v1/documents/sums': () => EUROS('1204.80')
+		});
+		vi.stubGlobal('fetch', api);
+		const user = userEvent.setup();
+		render(Page);
+		await screen.findByText('Strom');
+		await user.click(screen.getAllByRole('button', { name: m.bulk_mode() })[0]);
+		await choose(user, m.bulk_select_page());
+		const bar = screen.getByRole('region', { name: m.selection_selected({ count: '2' }) });
+		expect(within(bar).getByText(formatMoney('99.50', 'EUR'), { exact: false })).toBeTruthy();
+	});
+
+	it('name for how many of all hits a field fits, by the types of the facets', async () => {
+		testPage.url = new URL('http://lekto/ui/documents?lens=l1');
+		const api = archiveApi({
+			...LENS_ROUTES,
+			'GET /api/v1/documents': () => ({
+				items: [listedOf({ id: 'd1', title: 'Strom' })],
+				next_cursor: null
+			}),
+			'GET /api/v1/documents/count': () => ({ total: 55 }),
+			'GET /api/v1/documents/facets': () => ({
+				...NO_FACETS,
+				total: 55,
+				document_types: [
+					{ id: 'invoice', count: 40 },
+					{ id: 'payslip', count: 15 }
+				]
+			}),
+			'GET /api/v1/documents/sums': () => EUROS('1204.80')
+		});
+		vi.stubGlobal('fetch', api);
+		const user = userEvent.setup();
+		render(Page);
+		await screen.findByText('Strom');
+		await user.click(screen.getAllByRole('button', { name: m.bulk_mode() })[0]);
+		await choose(user, m.bulk_select_all({ count: '55' }));
+		const bar = screen.getByRole('region', { name: m.selection_selected({ count: '55' }) });
+		await fireEvent.pointerDown(within(bar).getByRole('button', { name: m.bulk_more() }), {
+			button: 0,
+			pointerType: 'mouse'
+		});
+		await user.click(await screen.findByRole('menuitem', { name: m.bulk_set_field() }));
+		const offered = await optionsOf(screen.getByLabelText(m.bulk_field()));
+		expect(offered.map((option) => option.value)).toStrictEqual(['f2', 'f3']);
+		expect(offered[1].label).toContain(
+			m.bulk_field_fits({ type: m.field_def_type_amount(), fit: '40', total: '55' })
+		);
 	});
 });
 

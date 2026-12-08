@@ -140,7 +140,7 @@ describe('the classifier tab', () => {
 		).toBeTruthy();
 	});
 
-	it('keeps the newest answer when an earlier one comes last (WE-K09)', async () => {
+	it('keeps the newest answer when an earlier one comes last', async () => {
 		const emit = streamEvents();
 		let first: (() => void) | null = null;
 		let asked = 0;
@@ -162,7 +162,7 @@ describe('the classifier tab', () => {
 		).toBeTruthy();
 	});
 
-	it('says so when the model could not be read anew: the one shown is the old one (WE-02)', async () => {
+	it('says so when the model could not be read anew: the one shown is the old one', async () => {
 		const emit = streamEvents();
 		let down = false;
 		// Down, every endpoint fails.

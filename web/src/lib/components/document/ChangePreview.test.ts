@@ -100,7 +100,7 @@ describe('ChangePreview', () => {
 		expect(john.parentElement?.textContent).toContain(m.dryrun_new());
 	});
 
-	it('names a space the person cannot see in words, not by its id (WA-K14)', () => {
+	it('names a space the person cannot see in words, not by its id', () => {
 		render(ChangePreview, {
 			before,
 			lookup,

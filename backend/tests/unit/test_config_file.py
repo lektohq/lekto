@@ -3,6 +3,7 @@
 Why it is built so: `.knowledge/decisions/2026-12-07-config-file-and-names.md`."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -91,10 +92,98 @@ def test_sections_are_joined_and_names_lower_cased(tmp_path: Path) -> None:
     }
 
 
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        # Two blocks of the same section: the first one's keys would vanish.
+        ("lekto.yaml", "db:\n  host: postgres\ndb:\n  port: 5433\n"),
+        ("lekto.yaml", "db_host: first\ndb_host: second\n"),
+        ("lekto.yaml", "db:\n  host: first\n  host: second\n"),
+        ("lekto.json", '{"db_host": "first", "db_host": "second"}'),
+        ("lekto.json", '{"db": {"host": "postgres"}, "db": {"port": 5433}}'),
+        ("lekto.toml", 'db_host = "first"\ndb = {host = "second"}\n'),
+    ],
+)
+def test_a_name_given_twice_is_refused(tmp_path: Path, name: str, text: str) -> None:
+    with pytest.raises(ConfigurationError, match="twice"):
+        read_config_file(write(tmp_path, name, text))
+
+
+SECRET = "Pa55-word-example"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"db:\n  password: {SECRET}: x\n",  # `: ` in an unquoted value
+        f'db:\n  password: "{SECRET}\n  host: postgres\n',  # an unclosed quote
+        f"admin_password: @{SECRET}\n",  # a character that cannot start a value
+        f"secret_key: *{SECRET}\n",  # starts with `*`: an alias, quoted as undefined
+        f"secret_key: !{SECRET}!x\n",  # starts with `!`: a tag handle, quoted as undefined
+        f"admin:\n  password: *{SECRET}\n",  # the same in a section
+        f"db:\n  password: &{SECRET} a\n  user: &{SECRET} b\n",  # an anchor twice, quoted
+    ],
+)
+def test_a_yaml_error_names_the_place_and_does_not_quote_a_secret(
+    tmp_path: Path, text: str
+) -> None:
+    with pytest.raises(ConfigurationError) as info:
+        read_config_file(write(tmp_path, "lekto.yaml", text))
+    message = str(info.value)
+    assert "not valid YAML" in message
+    assert re.search(r"at line \d+, column \d+", message)
+    assert SECRET not in message
+
+
+@pytest.mark.parametrize(
+    ("text", "readable"),
+    [
+        ("a: 1\nb\n", "could not find expected ':'"),
+        ("\tx: 1\n", "found character '\\t' that cannot start any token"),
+        ("a: [[x] y]\n", "expected ',' or ']', but got '<scalar>'"),
+        ("a: [1\nb: 2\n", "expected ',' or ']', but got ':'"),
+        (" a: 1\nb: 2\n", "expected '<document start>', but found '<block mapping start>'"),
+    ],
+)
+def test_a_yaml_error_keeps_the_words_of_pyyaml_itself(
+    tmp_path: Path, text: str, readable: str
+) -> None:
+    """A token name, a single character that is no letter or digit and an escape stay."""
+    with pytest.raises(ConfigurationError) as info:
+        read_config_file(write(tmp_path, "lekto.yaml", text))
+    assert readable in str(info.value)
+
+
 @pytest.mark.parametrize("text", ["a:\nb: ''\nc: ~\nd: null\n", ""])
 def test_empty_values_and_files_set_nothing(tmp_path: Path, text: str) -> None:
     values = read_config_file(write(tmp_path, "lekto.yaml", text))
     assert all(value is None for value in values.values())
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "llm:\n#  base_url: http://ollama:11434/v1\n#  model: qwen3:8b\nlog:\n  level: debug\n",
+        "master_data:\n  contact:\n#    logo_fetch_enabled: true\nlog:\n  level: debug\n",
+        # A section whose name is a renamed setting too.
+        "update_check:\nlog:\n  level: debug\n",
+        'llm = {}\nlog_level = "debug"\n',
+    ],
+)
+def test_an_empty_section_sets_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str
+) -> None:
+    suffix = "toml" if "=" in text else "yaml"
+    settings = with_file(monkeypatch, write(tmp_path, f"lekto.{suffix}", text))
+    assert settings.log_level == "DEBUG"
+    assert settings.llm_base_url is None
+
+
+def test_an_empty_name_that_is_no_section_is_still_refused(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    assert "lmm is no setting" in refused(monkeypatch, write(tmp_path, "lekto.yaml", "lmm:\n"))
+    assert "renamed" in refused(monkeypatch, write(tmp_path, "lekto.yaml", "s3_bucket:\n"))
 
 
 def test_a_list_keeps_its_values(tmp_path: Path) -> None:
@@ -167,11 +256,11 @@ def test_a_value_in_the_file_is_read_as_its_variable_would_be(
     path = write(
         tmp_path,
         "lekto.yaml",
-        "role: ' API '\nsession:\n  cookie_secure: no\nwebhook_timeout: 20\n"
+        "log_format: ' Console '\nsession:\n  cookie_secure: no\nwebhook_timeout: 20\n"
         "meilisearch_index: ''\n",
     )
     settings = with_file(monkeypatch, path)
-    assert settings.role == "api"
+    assert settings.log_format == "console"
     assert settings.session_cookie_secure is False
     assert settings.webhook_timeout.total_seconds() == 20
     assert settings.meilisearch_index == "lekto-documents"
@@ -243,6 +332,20 @@ def test_a_secret_set_twice_or_unreadable_is_refused(
     assert "embedding_api_key_file: one path, not a list" in message
 
 
+def test_a_blank_variable_leaves_the_value_of_the_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = write(
+        tmp_path,
+        "lekto.yaml",
+        "llm:\n  model: from-file\n  base_url: http://ollama:11434/v1\n",
+    )
+    monkeypatch.setenv("LEKTO_LLM_MODEL", "   ")
+    settings = with_file(monkeypatch, path)
+    assert settings.llm_model == "from-file"
+    assert settings.sources["llm_model"] == "file"
+
+
 def test_the_environment_wins_over_a_secret_in_the_file(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -259,7 +362,12 @@ def test_the_environment_wins_over_a_secret_in_the_file(
     [
         ("db_prot: 5\n", "db_prot is no setting; did you mean db_port?"),
         ("colour: blue\n", "colour is no setting"),
-        ("role_file: x\n", "role_file is no setting; did you mean"),
+        (
+            "role_file: x\n",
+            "role_file is no setting; did you mean role? It is set in the environment as "
+            "LEKTO_ROLE",
+        ),
+        ("rol: api\n", "did you mean role? It is set in the environment as LEKTO_ROLE"),
         ("neighbours: 3\n", "neighbours was renamed to neighbours_count"),
         ("s3:\n  bucket: b\n", "s3_bucket was renamed to storage_s3_bucket"),
         ("vlm_api_key_file: x\n", "vlm_api_key_file was renamed to vision_api_key_file"),
@@ -271,6 +379,74 @@ def test_a_name_that_is_no_setting_is_refused(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str, message: str
 ) -> None:
     assert message in refused(monkeypatch, write(tmp_path, "lekto.yaml", text))
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("lekto.yaml", "role: api\n"),
+        ("lekto.toml", 'role = "api"\n'),
+        ("lekto.json", '{"role": "api"}'),
+    ],
+)
+@pytest.mark.parametrize("variable", [None, "api"])
+def test_the_role_is_set_in_the_environment_only(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str, text: str, variable: str | None
+) -> None:
+    """Only LEKTO_ROLE sets the role: a file that names it stops the start, also beside the
+    variable."""
+    if variable is not None:
+        monkeypatch.setenv("LEKTO_ROLE", variable)
+    message = refused(monkeypatch, write(tmp_path, name, text))
+    assert "role is set in the environment as LEKTO_ROLE, not in the file" in message
+
+
+def test_with_a_file_a_contradiction_names_the_variable_and_the_key(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """While a file is read, a contradiction names each setting by its variable and its key in
+    the file, wherever its value came from, and the one missing too."""
+    monkeypatch.delenv("LEKTO_API_FORWARDED_ALLOW_IPS")
+    monkeypatch.delenv("LEKTO_SECRET_KEY")
+    monkeypatch.setenv("LEKTO_MASTER_DATA_CONTACT_SUGGEST_THRESHOLD", "0.95")
+    text = "session:\n  cookie_secure: true\nvision:\n  read: fallback\ndb:\n  type: postgres\n"
+    message = refused(monkeypatch, write(tmp_path, "lekto.yaml", text))
+    for line in (
+        "LEKTO_API_FORWARDED_ALLOW_IPS (api.forwarded_allow_ips in the file) is required with "
+        "LEKTO_SESSION_COOKIE_SECURE=true (session.cookie_secure in the file): ",
+        "set LEKTO_SESSION_COOKIE_SECURE=false (session.cookie_secure in the file)",
+        "  - LEKTO_SECRET_KEY (secret_key in the file) is required\n",
+        "LEKTO_DB_HOST (db.host in the file) is required when LEKTO_DB_TYPE=postgres "
+        "(db.type in the file)",
+        "LEKTO_VISION_READ=fallback (vision.read in the file) needs a vision language model "
+        "(LEKTO_VISION_BASE_URL (vision.base_url in the file) and LEKTO_VISION_MODEL "
+        "(vision.model in the file))",
+        "LEKTO_MASTER_DATA_CONTACT_SUGGEST_THRESHOLD "
+        "(master_data.contact_suggest_threshold in the file) must not be above "
+        "LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD (master_data.contact_match_threshold in the "
+        "file)",
+    ):
+        assert line in message
+
+
+def test_without_a_file_a_contradiction_names_the_variable_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("LEKTO_API_FORWARDED_ALLOW_IPS")
+    monkeypatch.delenv("LEKTO_SECRET_KEY")
+    monkeypatch.setenv("LEKTO_VISION_READ", "fallback")
+    with pytest.raises(ConfigurationError) as info:
+        load_settings()
+    message = str(info.value)
+    assert "LEKTO_API_FORWARDED_ALLOW_IPS is required with LEKTO_SESSION_COOKIE_SECURE=true: " in (
+        message
+    )
+    assert "  - LEKTO_SECRET_KEY is required\n" in message
+    assert (
+        "LEKTO_VISION_READ=fallback needs a vision language model (LEKTO_VISION_BASE_URL and "
+        "LEKTO_VISION_MODEL)"
+    ) in message
+    assert "in the file" not in message
 
 
 def test_every_problem_of_the_file_is_reported_at_once(

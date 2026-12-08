@@ -189,7 +189,7 @@ describe('the form of a mail rule', () => {
 		expect(validate(form).user).toBeUndefined(); // takes nothing: no person needed
 	});
 
-	it('puts what the API refuses next to the field, the condition or the step it names (WD-05)', () => {
+	it('puts what the API refuses next to the field, the condition or the step it names', () => {
 		const form = formOf(RULE);
 		const refused = (detail: string) => new ApiError(422, problemOf(422, { detail }), null);
 		const [, second] = form.conditions.items;

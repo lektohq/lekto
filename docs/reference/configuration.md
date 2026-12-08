@@ -20,11 +20,13 @@ it. This page lists them all, with their defaults, the values they take and what
 
 ## How the variables are read
 
-- Invalid or contradictory values stop the start with a message that names
-  every variable concerned. `lekto check` (in the image: `lekto-run lekto check`) prints the
-  effective configuration, secrets masked. A `LEKTO_` variable that matches no setting is logged
-  as a warning (usually a typo); a variable that was renamed or split is an error that names
-  the new ones (`LEKTO_CLASSIFIER_THRESHOLD` became one per field).
+- Invalid or contradictory values stop the start with a message that names every variable
+  concerned; with a configuration file, a contradiction names the key in the file too
+  (`LEKTO_API_FORWARDED_ALLOW_IPS (api.forwarded_allow_ips in the file)`). `lekto check` (in the
+  image: `lekto-run lekto check`) prints the effective configuration, secrets masked. A `LEKTO_`
+  variable that matches no setting is logged as a warning (usually a typo); a variable that was
+  renamed or split is an error that names the new ones (`LEKTO_CLASSIFIER_THRESHOLD` became one
+  per field).
 - A secret (*secret* below) can also come from a file: `LEKTO_<NAME>_FILE=/run/secrets/…`
   (Docker secrets). The file's content, without one trailing newline, is the value. Setting both
   `LEKTO_<NAME>` and `LEKTO_<NAME>_FILE` is an error. In the image the files must be readable by
@@ -51,7 +53,7 @@ The column Values names what a variable takes:
 | more than 0, at most 1 | a number above 0 and up to 1 |
 | duration | seconds (`30`, `1.5`) or ISO 8601 (`PT1H`, `P7D`); always more than 0 |
 | size | bytes (`1048576`) or with a unit (`50MB`, `100MiB`, `1GiB`) |
-| URL | `http://` or `https://`, e.g. `http://ollama:11434/v1` |
+| URL | `http://` or `https://`, e.g. `http://ollama:11434/v1`; a user and password in it are masked in logs, messages and the web UI |
 | path | a path in the file system of the container |
 | text | any text |
 | *secret* | also as `LEKTO_<NAME>_FILE` (in the file `<name>_file`); never shown in logs or by `lekto check` |
@@ -86,7 +88,8 @@ logo_fetch_enabled = true
 
 - A value is read as the variable's text would be, by the rules above. YAML resolves no types:
   `no` is the text `no` (a switch that is off), `3.10` stays `3.10`. A number or switch of TOML
-  or JSON counts as written. An empty value or `null` counts as not set.
+  or JSON counts as written. An empty value or `null` counts as not set, a section with all its entries
+  commented out too.
 - The settings of several values take a list as well: `ocr_languages` and `search_locales`
   (joined with `+`), `pdf_separator_codes` and `api_forwarded_allow_ips` (with `,`),
   `oidc_scopes` (with a space).
@@ -94,18 +97,27 @@ logo_fetch_enabled = true
   `LEKTO_<NAME>_FILE` is; both is an error. A file that holds a secret and that every user of
   the machine can read is warned about: let only Lekto's user read it (`chmod 600`), or name
   files of the secrets.
-- A key that is no setting stops the start and names the likeliest one meant; a renamed one
-  names its new name ([Renamed variables](#renamed-variables)). A setting a later version
-  removes is only warned about.
+- A setting named twice stops the start, in YAML and JSON as in TOML: two blocks `db:`, or
+  `db: {host: …}` beside `db_host`.
+- A key that is no setting stops the start and names the likeliest one meant; where that is
+  `role`, which only the environment sets, it names `LEKTO_ROLE` too. A renamed one names its
+  new name ([Renamed variables](#renamed-variables)). A setting a later version removes is only
+  warned about.
+- `role` is no key of the file: the role is set as `LEKTO_ROLE` only, and a file that names it
+  stops the start.
 - A relative path is taken from the working directory, as in a variable.
 - `lekto check` logs the file and which settings came from it and which from the environment.
   Admins see the same in the web UI, under System › Configuration, for the API and the worker
   side by side ([The system page](../use/system.md#configuration)).
 
 In the image, mount the file read-only and name it in `LEKTO_CONFIG_FILE`; it must be readable
-by `PUID`:`PGID`. [docker/lekto.example.yaml](https://github.com/lektohq/lekto/blob/main/docker/lekto.example.yaml)
-is a start, and [docker/compose.yml](https://github.com/lektohq/lekto/blob/main/docker/compose.yml)
-has the lines to uncomment.
+by `PUID`:`PGID`. The image sets `LEKTO_DB_SQLITE_PATH`, `LEKTO_STORAGE_PATH` and `LEKTO_UI_DIR`
+as variables, so the file does not change them: set those in the environment.
+[docker/lekto.example.yaml](https://github.com/lektohq/lekto/blob/main/docker/lekto.example.yaml)
+is a start; [docker/compose.yml](https://github.com/lektohq/lekto/blob/main/docker/compose.yml)
+and, for the API and the worker alike,
+[docker/compose.postgres.yml](https://github.com/lektohq/lekto/blob/main/docker/compose.postgres.yml)
+have the lines to uncomment.
 
 ## The least a production setup sets
 
@@ -132,7 +144,7 @@ setups ([Install](../start/install.md), [Choose a setup](../start/setups.md)).
 
 | Variable | Role | Default | Values | Meaning |
 | --- | --- | --- | --- | --- |
-| `LEKTO_ROLE` | both | `all` | `all`, `api`, `worker` | Which services run in this container (the image's s6 scripts read it); see [Roles](../start/setups.md#roles) |
+| `LEKTO_ROLE` | both | `all` | `all`, `api`, `worker` | Which services run in this container (the image's s6 scripts read it); see [Roles](../start/setups.md#roles). Only as a variable: the configuration file cannot set it |
 | `LEKTO_LOG_FORMAT` | both | `json` | `json`, `console` | `console` for people, `json` for log collectors |
 | `LEKTO_LOG_LEVEL` | both | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` | The least important messages logged |
 

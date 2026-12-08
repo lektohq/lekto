@@ -18,7 +18,8 @@
 # The runtime image runs s6-overlay as PID 1 (see deploy/README.md): `init-lekto` and
 # `init-migrations` once, then `svc-api` and `svc-worker` as LEKTO_ROLE says. The Lekto
 # processes run as PUID:PGID (default 1000:1000), never as root. No secret is part of the
-# image or of its build arguments: configuration is read from the environment at run time.
+# image or of its build arguments: configuration is read at run time, from the environment
+# and the configuration file it names.
 #
 # Why it is built so: `.knowledge/architecture/lekto-reasons-image.md`.
 

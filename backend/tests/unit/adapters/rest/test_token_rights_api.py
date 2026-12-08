@@ -8,7 +8,7 @@ from lekto.adapters.inbound.rest import PREFIX
 from lekto.core.domain.users import Role
 from tests.api import auth, bearer
 from tests.builders import SAMPLES
-from tests.unit.adapters.rest.support import Api
+from tests.unit.adapters.rest.support import Api, post, unique_pdf, upload
 
 HOME_ASSISTANT = [
     "documents:read",
@@ -139,3 +139,73 @@ async def test_home_assistant_counts_the_household_and_reads_nothing_of_others(
     assert contact.status_code == 403
     users = await api.client.get(f"{PREFIX}/users", headers=headers)
     assert users.status_code == 403  # spaces:read is not among its rights
+
+
+async def test_a_counting_token_reads_no_value_of_a_document(api: Api) -> None:
+    admin, owner = await api.admin(), await api.user()
+    total = await post(api, "/fields", {"name": "Salary", "data_type": "amount"}, auth(admin))
+    document = await upload(api, auth(owner), content=unique_pdf("counting"))
+    response = await api.client.patch(
+        f"{PREFIX}/documents/{document}",
+        json={"fields": {total["id"]: {"amount": "4321.09", "currency": "EUR"}}},
+        headers=auth(owner),
+    )
+    assert response.status_code == 200, response.text
+    async with api.sign_in(owner) as session:
+        created = await session.client.post(
+            f"{PREFIX}/auth/tokens",
+            json={"name": "counter", "rights": ["documents:count"]},
+            headers=session.headers,
+        )
+    counter = bearer(created.json()["token"])
+    # The numbers of the reach only: not a document, its facets, nor the value of one.
+    for path in (f"/documents/{document}", "/documents/facets"):
+        assert (await api.client.get(f"{PREFIX}{path}", headers=counter)).status_code == 403
+    summed = await api.client.get(
+        f"{PREFIX}/documents/sums",
+        params={"sum_field_id": total["id"], "ids": document},
+        headers=counter,
+    )
+    assert summed.status_code == 403, summed.text
+
+
+async def test_counting_every_user_reads_no_value_of_a_document(api: Api) -> None:
+    """An admin's token that counts every user's documents (`admin:count_all`) adds up no value
+    of another user's document with `all_users`; that needs `admin:documents_all`, as the list
+    does."""
+    admin, owner = await api.admin(), await api.user()
+    total = await post(api, "/fields", {"name": "Salary", "data_type": "amount"}, auth(admin))
+    document = await upload(api, auth(owner), content=unique_pdf("counting every user"))
+    response = await api.client.patch(
+        f"{PREFIX}/documents/{document}",
+        json={"fields": {total["id"]: {"amount": "4321.09", "currency": "EUR"}}},
+        headers=auth(owner),
+    )
+    assert response.status_code == 200, response.text
+
+    async def token(*rights: str) -> dict[str, str]:
+        async with api.sign_in(admin) as session:
+            created = await session.client.post(
+                f"{PREFIX}/auth/tokens",
+                json={"name": "t", "rights": list(rights)},
+                headers=session.headers,
+            )
+        assert created.status_code == 201, created.text
+        return bearer(created.json()["token"])
+
+    every = {"ids": document, "all_users": "true"}
+    counter = await token("documents:read", "admin:count_all")
+    counted = await api.client.get(f"{PREFIX}/documents/count", params=every, headers=counter)
+    assert counted.json()["total"] == 1
+    summed = await api.client.get(
+        f"{PREFIX}/documents/sums", params={**every, "sum_field_id": total["id"]}, headers=counter
+    )
+    assert summed.status_code == 403, summed.text
+    assert summed.json()["reason"]["params"] == {"right": "admin:documents_all"}
+
+    reader = await token("documents:read", "admin:documents_all")
+    summed = await api.client.get(
+        f"{PREFIX}/documents/sums", params={**every, "sum_field_id": total["id"]}, headers=reader
+    )
+    assert summed.status_code == 200, summed.text
+    assert summed.json()["sums"][0]["total"] == "4321.09"

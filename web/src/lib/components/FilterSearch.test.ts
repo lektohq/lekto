@@ -69,7 +69,7 @@ describe('FilterSearch', () => {
 		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
 	});
 
-	it('takes another field without the period of the one before (WF-01)', async () => {
+	it('takes another field without the period of the one before', async () => {
 		const user = userEvent.setup();
 		const fields = lookupOf({
 			fields: [
@@ -94,7 +94,7 @@ describe('FilterSearch', () => {
 		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
 	});
 
-	it('finds every word in any order, and marks each as it is written (WF-06)', async () => {
+	it('finds every word in any order, and marks each as it is written', async () => {
 		const user = userEvent.setup();
 		render(FilterPanel, {
 			filters: NO_FILTERS,
@@ -120,7 +120,7 @@ describe('FilterSearch', () => {
 		expect(marks(screen.getByRole('option'))).toEqual(['stanbul']);
 	});
 
-	it('shows two values of one name, each to choose (WF-07)', async () => {
+	it('shows two values of one name, each to choose', async () => {
 		const user = userEvent.setup();
 		const onchange = vi.fn<(filters: Filters) => void>();
 		const twins = lookupOf({
@@ -152,7 +152,7 @@ describe('FilterSearch', () => {
 		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, contacts: ['c2'] });
 	});
 
-	it('keeps the focus in its field after a match, but not under a finger (WF-19)', async () => {
+	it('keeps the focus in its field after a match, but not under a finger', async () => {
 		const user = userEvent.setup();
 		panel();
 		await user.type(field(), 'nord');
@@ -193,7 +193,7 @@ describe('FilterSearch', () => {
 		expect((field() as HTMLInputElement).value).toBe('f');
 	});
 
-	it('leaves the key F to an open dialog and its lists (WF-02)', async () => {
+	it('leaves the key F to an open dialog and its lists', async () => {
 		const user = userEvent.setup();
 		panel();
 		const more = await dialog(user, m.facet_further());
@@ -204,7 +204,7 @@ describe('FilterSearch', () => {
 		expect(document.activeElement).toBe(done);
 	});
 
-	it('takes no keydown without a key for its own (WF-02)', () => {
+	it('takes no keydown without a key for its own', () => {
 		panel();
 		const errors: unknown[] = [];
 		const hear = (event: ErrorEvent) => {

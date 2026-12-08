@@ -164,7 +164,7 @@ describe('messages', () => {
 		expect(stale).toEqual([]);
 	});
 
-	it('are each used somewhere in the UI (WY-08)', () => {
+	it('are each used somewhere in the UI', () => {
 		// The UI never reads a text by a computed key (`m[…]`), so a key that stands nowhere as
 		// `m.<key>` is a text nobody reads; it is deleted with what showed it.
 		const code = Object.values(used).join('\n');
@@ -173,7 +173,7 @@ describe('messages', () => {
 		expect(keys(de).filter((key) => !called.has(key))).toEqual([]);
 	});
 
-	it('quote the name of a thing a title deletes, in both languages (WY-07)', () => {
+	it('quote the name of a thing a title deletes, in both languages', () => {
 		// DESIGN.md, "Dialogs": "„Stromrechnung Oktober“ löschen". What a title deletes, revokes,
 		// leaves or takes out of a relation or a filter stands in the language's quotation marks;
 		// a person stands without.
@@ -232,7 +232,7 @@ describe('the words of a hand-over', () => {
 });
 
 describe('a number and its unit', () => {
-	it('never break apart: a no-break space joins them (DESIGN.md, "Formats"; WY-K01)', () => {
+	it('never break apart: a no-break space joins them (DESIGN.md, "Formats")', () => {
 		const apart = /\} (?:MB|KB|GB|kB|ms|dpi|px|%|min|Min\.)(?![\w])|\b(?:S|p|pp)\. \{/;
 		const split = (catalog: Record<string, unknown>) =>
 			Object.entries(catalog)

@@ -34,7 +34,7 @@ describe('the actions of the API', () => {
 });
 
 describe('the things of the API', () => {
-	it('each have a word, and no word is left without its thing (WH-03)', () => {
+	it('each have a word, and no word is left without its thing', () => {
 		// The nouns a reason names come from the core; each has a word here.
 		const things = (openapi as unknown as { 'x-things': string[] })['x-things'];
 		expect(Object.keys(THINGS).sort()).toEqual([...things].sort());
@@ -95,6 +95,10 @@ describe('a reason in the user language', () => {
 		);
 		expect(other(typed('number', '1234.5', '1234.5'))).toBe(
 			'das Modell hat einen anderen Wert gesetzt (1.234,5)'
+		);
+		// Every digit of the API's decimal text, past the 15 to 17 a JavaScript number holds.
+		expect(other(typed('number', '12345678901234567.89', '12345678901234567.89'))).toBe(
+			'das Modell hat einen anderen Wert gesetzt (12.345.678.901.234.567,89)'
 		);
 		const september = { start: '2026-09-01', end: '2026-09-30' };
 		expect(other(typed('period', september, '2026-09'))).toBe(

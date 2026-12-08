@@ -270,11 +270,11 @@ class UnitOfWorkContract:
         async with uow_factory() as uow:
             assert await uow.instance.worker_configuration() is None
 
-        def view(at: datetime, level: str) -> ConfigurationView:
+        def view(at: datetime, level: str, config_file: str | None) -> ConfigurationView:
             return ConfigurationView(
                 host="worker-1",
                 version="0.17.0",
-                config_file="/etc/lekto/lekto.yaml",
+                config_file=config_file,
                 recorded_at=at,
                 settings=(
                     Setting(
@@ -298,17 +298,25 @@ class UnitOfWorkContract:
                             secret_file="/run/secrets/llm",
                         ),
                     ),
+                    Setting(
+                        name="worker_concurrency",
+                        section="worker",
+                        role="worker",
+                        secret=False,
+                        default="2",
+                        current=SettingValue(value="2", is_set=False, source="default"),
+                    ),
                 ),
             )
 
-        first = view(datetime(2026, 12, 7, 21, tzinfo=UTC), "DEBUG")
+        first = view(datetime(2026, 12, 7, 21, tzinfo=UTC), "DEBUG", "/etc/lekto/lekto.yaml")
         async with uow_factory() as uow:
             await uow.instance.record_worker_configuration(first)
             await uow.commit()
         async with uow_factory() as uow:
             assert await uow.instance.worker_configuration() == first
             id = await uow.instance.id()
-        second = view(datetime(2026, 12, 7, 22, tzinfo=UTC), "INFO")
+        second = view(datetime(2026, 12, 7, 22, tzinfo=UTC), "INFO", None)
         async with uow_factory() as uow:
             await uow.instance.record_worker_configuration(second)
             await uow.commit()
@@ -2469,6 +2477,9 @@ class UnitOfWorkContract:
             everyone = await uow.documents.sum_fields(DocumentFilter(), None, [hours.id])
             assert [(sum.total, sum.documents) for sum in everyone] == [(Decimal("7.5"), 3)]
             assert await uow.documents.sum_fields(some, owner.id, []) == []
+            # A field named twice counts once.
+            twice = await uow.documents.sum_fields(some, owner.id, [hours.id, hours.id])
+            assert [(sum.total, sum.documents) for sum in twice] == [(Decimal("3.5"), 2)]
 
     async def test_documents_are_counted_by_master_data(
         self, uow_factory: UnitOfWorkFactory

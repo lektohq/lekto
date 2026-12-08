@@ -8,7 +8,9 @@ import uuid
 from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Annotated, Any, Protocol
+
+from pydantic import TypeAdapter
 
 from lekto.adapters.outbound.liquid import LiquidTemplateRenderer
 from lekto.composition.container import (
@@ -48,7 +50,27 @@ from lekto.core.services.pipeline import (
     PipelineService,
 )
 
-DEFAULT_SETTINGS = Settings.model_construct()
+
+def settings_of(**values: Any) -> Settings:
+    """The shipped defaults with `values`: a text is read as its setting reads it (a URL is a
+    URL), and a name that is no setting is refused. Other values stand as given, and nothing
+    else is checked (no secret key, no consistency, no limit a test goes below)."""
+    unknown = sorted(set(values) - set(Settings.model_fields))
+    if unknown:
+        raise TypeError(f"no setting {', '.join(unknown)}")
+    checked: dict[str, Any] = {}
+    for name, value in values.items():
+        if not isinstance(value, str):
+            checked[name] = value
+            continue
+        field = Settings.model_fields[name]
+        annotation: Any = field.annotation
+        kind: Any = Annotated[annotation, *field.metadata] if field.metadata else annotation
+        checked[name] = TypeAdapter(kind).validate_python(value)
+    return Settings.model_construct(**checked)
+
+
+DEFAULT_SETTINGS = settings_of()
 """The shipped defaults (`docs/reference/configuration.md`): tests take thresholds and
 limits from here, so the one source of a default is `composition/settings.py`."""
 # Templates of rules and title patterns, as the memory container renders them.
@@ -57,7 +79,7 @@ TEMPLATES = LiquidTemplateRenderer(
 )
 THRESHOLDS = thresholds_of(DEFAULT_SETTINGS)
 PUBLIC_URL = "https://lekto.example.org"
-PUBLIC_SETTINGS = DEFAULT_SETTINGS.model_copy(update={"public_url": PUBLIC_URL})
+PUBLIC_SETTINGS = settings_of(public_url=PUBLIC_URL)
 """The default settings with a public URL (`LEKTO_PUBLIC_URL`)."""
 LINKS = links_of(PUBLIC_SETTINGS)
 """Where the core's links lead in tests: a public URL, the shipped prefixes."""

@@ -9,6 +9,7 @@ import { scope } from '#lib/scope.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import WithDialogs from '#lib/testing/WithDialogs.svelte';
 import FieldsPanel from './FieldsPanel.svelte';
+import { formatMoney } from '#lib/i18n.ts';
 import { type Routes, fakeApi, json, noContent } from '#lib/testing/api.ts';
 import { fieldOf } from '#lib/testing/master-data.ts';
 import { settled } from '#lib/testing/time.ts';
@@ -93,6 +94,11 @@ describe('FieldsPanel', () => {
 			`Mahnung (${m.field_def_optional_short()})`,
 			`Rechnung (${m.field_def_required_short()})`
 		]);
+		// Filled where required, outlined where optional.
+		const [optional, required] = first.querySelectorAll('.rounded-full');
+		expect(optional.className).toContain('border');
+		expect(optional.className).not.toContain('bg-secondary');
+		expect(required.className).toContain('bg-secondary');
 	});
 
 	it('marks a field of every type with one chip', async () => {
@@ -295,11 +301,37 @@ describe('FieldsPanel', () => {
 		expect(within(dialog).getByText(m.field_values_title())).toBeTruthy();
 		expect(within(dialog).getByText('Zwischensumme 227,90')).toBeTruthy();
 		expect(within(dialog).getByText(m.field_values_to())).toBeTruthy();
+		// What was read comes first, what a person kept after the arrow.
+		const written = within(dialog).getByText(m.field_values_to()).parentElement?.textContent ?? '';
+		const read = written.indexOf(formatMoney('227.90', 'EUR'));
+		expect(read).toBeGreaterThanOrEqual(0);
+		expect(written.indexOf(formatMoney('237.90', 'EUR'))).toBeGreaterThan(read);
 		expect(
 			within(dialog).getByRole('button', {
 				name: m.beam_open_named({ title: 'Hotelrechnung August' })
 			})
 		).toBeTruthy();
+	});
+
+	it('shows the values of the field the editor is open for, not of an earlier one', async () => {
+		const user = userEvent.setup();
+		const late: ((answer: Response) => void)[] = [];
+		serve({
+			'GET /api/v1/fields/f1/values': () => new Promise<Response>((resolve) => late.push(resolve))
+		});
+		render(WithDialogs, { component: FieldsPanel });
+		await user.click(
+			await screen.findByRole('button', { name: m.master_edit({ name: 'Rechnungsnummer' }) })
+		);
+		await vi.waitFor(() => expect(late).toHaveLength(1));
+		// Another field opens while the values of the first are on their way.
+		masterDataDialogs.open('fields', FIELDS[1]);
+		await screen.findByDisplayValue('Betrag');
+		const dialog = await screen.findByRole('dialog');
+		for (const answer of late)
+			answer(json({ since: '2026-09-08T00:00:00Z', counts: { taken: 7 }, latest: [] }));
+		await settled();
+		expect(within(dialog).queryByText(m.master_tab_values())).toBeNull();
 	});
 
 	it('shows the answer of the newest load, not of the slowest', async () => {

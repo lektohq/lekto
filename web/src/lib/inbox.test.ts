@@ -40,7 +40,7 @@ describe('inbox badge', () => {
 		);
 	});
 
-	it('writes its numbers as the language does (WG-06)', () => {
+	it('writes its numbers as the language does', () => {
 		const before = getLocale();
 		setLocale('de', { reload: false });
 		try {
@@ -80,7 +80,7 @@ describe('inbox summary', () => {
 		expect(inbox.summary?.worst_lane).toBe('yellow');
 	});
 
-	it('counts the caller’s own inbox for the app’s icon, whatever the scope (WM-05)', async () => {
+	it('counts the caller’s own inbox for the app’s icon, whatever the scope', async () => {
 		// The counter may count everyone's; the icon carries what a notification sets.
 		api = fakeApi({}, (_, url) =>
 			url.pathname === '/api/v1/inbox/summary'

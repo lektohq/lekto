@@ -57,7 +57,7 @@ describe('the data of a push', () => {
 		expect(pushPayload(json(sent), '/ui')).toEqual(sent);
 	});
 
-	it('is the test notification without data or with data that is no JSON (WF-K08)', () => {
+	it('is the test notification without data or with data that is no JSON', () => {
 		const test = { kind: 'test', params: {}, url: '/ui/', badge: null, tag: null, locale: 'en' };
 		expect(pushPayload(null, '/ui')).toEqual(test);
 		expect(pushPayload(json(undefined), '/ui')).toEqual(test);

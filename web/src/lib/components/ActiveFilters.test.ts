@@ -31,7 +31,7 @@ describe('ActiveFilters', () => {
 		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
 	});
 
-	it('draws a contact with its initials and a type with its icon, as the bar does (WF-12)', () => {
+	it('draws a contact with its initials and a type with its icon, as the bar does', () => {
 		const filters = { ...NO_FILTERS, contacts: ['nord'], types: ['k1'] };
 		const icons = {
 			...lookup,

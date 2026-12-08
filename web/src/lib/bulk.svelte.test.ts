@@ -52,7 +52,7 @@ describe('an action on many documents, as the page follows it', () => {
 		run.stop();
 	});
 
-	it('asks on after a failure that passes, and ends at a refusal (WD-04)', async () => {
+	it('asks on after a failure that passes, and ends at a refusal', async () => {
 		vi.useFakeTimers();
 		const failed = vi.spyOn(toast, 'error').mockImplementation(() => '');
 		const answers: (() => unknown)[] = [
@@ -88,7 +88,7 @@ describe('an action on many documents, as the page follows it', () => {
 		failed.mockRestore();
 	});
 
-	it('keeps the action that skipped documents until the next one starts (WZ-06)', async () => {
+	it('keeps the action that skipped documents until the next one starts', async () => {
 		vi.useFakeTimers();
 		vi.spyOn(toast, 'warning').mockImplementation(() => '');
 		vi.spyOn(toast, 'success').mockImplementation(() => '');

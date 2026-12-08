@@ -24,8 +24,10 @@ def test_the_version_rises_with_the_api() -> None:
         "The API changed: raise API_VERSION in adapters/inbound/rest/version.py unless it was "
         "raised since the last release (once per release; during the beta MINOR; after it "
         "MAJOR for a change that breaks a client, with the label breaking-change, MINOR for "
-        f'one that only adds), and set FINGERPRINT = "{current}". When you raise it, keep the '
-        f"released API {API_VERSION} first: web/api-history/README.md."
+        f'one that only adds), and set FINGERPRINT = "{current}". It was raised if '
+        "web/openapi.json at the last release's tag names another info.version "
+        "(test_api_history compares). When you raise it, keep the released API "
+        f"{API_VERSION} first: web/api-history/README.md."
     )
 
 

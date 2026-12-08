@@ -29,7 +29,7 @@ const props = (changes: Record<string, unknown> = {}) => ({
 
 const said = () => screen.getByTestId('apply-said');
 
-describe('what the bar of a dry run tells a screen reader (WD-12)', () => {
+describe('what the bar of a dry run tells a screen reader', () => {
 	it('says in a region that stays how the dry run ended, not every page of it', async () => {
 		const { rerender } = render(
 			RuleApplyBar,
@@ -46,7 +46,7 @@ describe('what the bar of a dry run tells a screen reader (WD-12)', () => {
 		);
 	});
 
-	it('offers no "all" to choose where every document has a conflict (WD-K02)', () => {
+	it('offers no "all" to choose where every document has a conflict', () => {
 		render(RuleApplyBar, props({ loaded: 3, conflicts: 3 }));
 		const all = screen.getByRole('checkbox', { name: m.rule_preview_select_all() });
 		expect((all as HTMLInputElement).disabled).toBe(true);

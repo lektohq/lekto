@@ -57,7 +57,7 @@ describe('grouping the documents', () => {
 		]);
 	});
 
-	it('shows no id while the names load (WG-K07)', () => {
+	it('shows no id while the names load', () => {
 		const items = [doc('x', { document_type_id: 't1' }), doc('y', { contact_id: 'c1' })];
 		const context = { sort: '-document_date' as never, dueField: null, today: TODAY, lookup: null };
 		const labels = (grouping: Parameters<typeof groupDocuments>[1]) =>

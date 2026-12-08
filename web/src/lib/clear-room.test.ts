@@ -9,7 +9,7 @@ afterEach(() => {
 	document.documentElement.style.removeProperty('--clear-bottom');
 });
 
-describe('the room of the bars that stick (WZ-03)', () => {
+describe('the room of the bars that stick', () => {
 	it('tells the document how much of each edge the bars take, the largest of them', () => {
 		// The keyboard's target was scrolled just into view: under the header or a bar.
 		const tools = keepClear('top', 112);

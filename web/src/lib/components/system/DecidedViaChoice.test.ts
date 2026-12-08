@@ -5,7 +5,7 @@ import { m } from '#lib/paraglide/messages.js';
 import DecidedViaChoice from './DecidedViaChoice.svelte';
 
 describe('the choice of decisions', () => {
-	it('is a group named by its label, with all, in Lekto and over a token (WR-13)', () => {
+	it('is a group named by its label, with all, in Lekto and over a token', () => {
 		render(DecidedViaChoice, { value: 'token' });
 		const group = screen.getByRole('group', { name: m.decided_by() });
 		const options = within(group).getAllByRole('button');

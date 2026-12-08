@@ -18,8 +18,10 @@
 		CONFIGURATION_REFERENCE,
 		departs,
 		isSet,
+		leading,
 		matches,
 		sharedRole,
+		workerLeads,
 		type ConfigSection,
 		type ConfigSetting,
 		type ConfigValue,
@@ -33,8 +35,9 @@
 
 	// The tab "Konfiguration" of the page "System", for admins (web/DESIGN.md, "System page"): what
 	// differs in the worker first, then the settings set, by where they come from, or all of them
-	// by section, narrowed by the chips of the sections; a row is the name over its value on a
-	// phone. Secrets only as set or
+	// by section, narrowed by the chips of the sections; a search goes through all of them, as
+	// "Alle" shows them, until it is emptied again; a row is the name over its value on a
+	// phone, the worker's for a setting only the worker reads (`leading`). Secrets only as set or
 	// not, and their file. Read only: the settings come from the environment and the file.
 	let configuration = $state<Configuration | null>(null);
 	let problem = $state<string | null>(null);
@@ -58,8 +61,10 @@
 	const differing = $derived(settings.filter((setting) => setting.differs));
 	const setCount = $derived(settings.filter(isSet).length);
 	const found = $derived(settings.filter((setting) => matches(setting, query)));
-	const searching = $derived(query.trim() !== '');
-	const groups = $derived(bySource(found.filter(isSet)));
+	/** What the card shows: while the search holds text, its matches among all settings as
+	 * "Alle" does; else the view chosen. */
+	const shownView = $derived<ConfigurationView>(query.trim() !== '' ? 'all' : view);
+	const groups = $derived(bySource(settings.filter(isSet)));
 	const sections = $derived(bySection(settings));
 	const shown = $derived(
 		bySection(found).filter((one) => chosen.length === 0 || chosen.includes(keyOf(one)))
@@ -84,6 +89,12 @@
 		worker: m.configuration_role_worker,
 		both: m.configuration_role_both
 	};
+
+	/** The configuration file the settings from a file come from: the API's, else the worker's
+	 * (where only settings the worker reads come from it). */
+	function fileOf(configuration: Configuration): string {
+		return configuration.api.config_file ?? configuration.worker?.config_file ?? '';
+	}
 
 	function serviceLine(service: Configuration['api']): string {
 		return m.configuration_service_line({ host: service.host, version: service.version });
@@ -117,6 +128,24 @@
 		if (setting.secret)
 			return value.is_set ? m.configuration_secret_set() : m.configuration_unset();
 		return value.value ?? m.configuration_unset();
+	}
+
+	/** The line under a row that differs: the value of the service not shown (the worker's, or
+	 * the API's where the worker's leads), or that the worker does not know the setting. */
+	function differenceText(setting: ConfigSetting): string {
+		const [other, says] = workerLeads(setting)
+			? [setting.api, m.configuration_api_says]
+			: [setting.worker, m.configuration_worker_says];
+		if (!other) return m.configuration_worker_unknown();
+		const text = says({ value: valueText(setting, other), source: SOURCES[other.source]() });
+		return text + fileSuffix(other);
+	}
+
+	/** What follows a secret's source where it is read from a file: the file, else nothing. */
+	function fileSuffix(value: ConfigValue): string {
+		return value.secret_file
+			? ` · ${m.configuration_secret_file({ path: value.secret_file })}`
+			: '';
 	}
 
 	interface Part {
@@ -185,20 +214,16 @@
 {/snippet}
 
 {#snippet row(setting: ConfigSetting, all: boolean, role: boolean)}
+	{@const own = leading(setting)}
 	<li
 		class="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 border-t py-2.5 text-meta sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)] sm:gap-x-4"
 	>
 		<span class="basis-full font-mono font-medium break-all">{setting.name}</span>
-		{@render value(setting, setting.api)}
-		{@render note(noteOf(setting, setting.api, all, role))}
+		{@render value(setting, own)}
+		{@render note(noteOf(setting, own, all, role))}
 		{#if setting.differs}
 			<span class="basis-full text-xs text-lane-yellow-foreground sm:col-span-2 sm:col-start-2">
-				{setting.worker
-					? m.configuration_worker_says({
-							value: valueText(setting, setting.worker),
-							source: SOURCES[setting.worker.source]()
-						})
-					: m.configuration_worker_unknown()}
+				{differenceText(setting)}
 			</span>
 		{/if}
 	</li>
@@ -226,7 +251,7 @@
 		<dl
 			class="grid grid-cols-[3.75rem_minmax(0,1fr)] gap-x-2.5 gap-y-1 text-meta sm:flex sm:flex-wrap sm:gap-x-7"
 		>
-			{#each facts as fact (fact.label)}
+			{#each facts as fact, index (index)}
 				<div class="contents sm:flex sm:gap-2">
 					<dt class="text-muted-foreground">{fact.label}</dt>
 					<dd class={cn('break-words', fact.mono && 'font-mono')}>{fact.text}</dd>
@@ -265,7 +290,7 @@
 								</span>
 								{@render value(setting, setting.api)}
 								<span class="text-xs text-muted-foreground">
-									{SOURCES[setting.api.source]()}
+									{SOURCES[setting.api.source]()}{fileSuffix(setting.api)}
 								</span>
 							</span>
 							<span class="flex flex-col text-lane-yellow-foreground">
@@ -274,7 +299,9 @@
 									<span class={cn('break-all', !setting.secret && 'font-mono')}>
 										{valueText(setting, setting.worker)}
 									</span>
-									<span class="text-xs">{SOURCES[setting.worker.source]()}</span>
+									<span class="text-xs">
+										{SOURCES[setting.worker.source]()}{fileSuffix(setting.worker)}
+									</span>
 								{:else}
 									<span>{m.configuration_worker_unknown()}</span>
 								{/if}
@@ -308,18 +335,16 @@
 		</div>
 
 		<Card.Root size="lg">
-			{#if view === 'set'}
+			{#if shownView === 'set'}
 				{#if groups.length === 0}
-					<EmptyNote>
-						{searching ? m.configuration_none_found() : m.configuration_none_set()}
-					</EmptyNote>
+					<EmptyNote>{m.configuration_none_set()}</EmptyNote>
 				{/if}
 				{#each groups as group, index (group.source)}
 					<div class={cn('flex flex-wrap items-baseline gap-x-2.5 pb-2', index > 0 && 'pt-5')}>
-						<h2 class="text-sm font-semibold">
+						<h2 class="text-sm font-semibold break-all">
 							{group.source === 'environment'
 								? m.configuration_from_environment()
-								: m.configuration_from_file({ path: configuration.api.config_file ?? '' })}
+								: m.configuration_from_file({ path: fileOf(configuration) })}
 						</h2>
 						<span class="text-meta text-muted-foreground tabular-nums">
 							{formatNumber(group.settings.length)}

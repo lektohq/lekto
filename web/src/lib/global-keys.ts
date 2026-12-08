@@ -1,13 +1,14 @@
 /**
  * The shortcuts that act on every page (`lib/shortcuts.ts`, area "everywhere"): `?` shows them
  * all, U uploads, G then a letter goes to an area. The second key of a sequence counts within
- * `SEQUENCE_MS`; it is taken whatever it is, so G then U never uploads. Esc lets go of it.
+ * `SEQUENCE_MS`; it is taken whatever it is, so G then U never uploads. Esc lets go of it; a held
+ * G waits for it still.
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
 import { BASE } from '#lib/base.ts';
-import { isShortcut } from '#lib/key-shortcut.ts';
-import { acts, SHORTCUTS, type Shortcut, type ShortcutName } from '#lib/shortcuts.ts';
+import { isShortcut, mayPress } from '#lib/key-shortcut.ts';
+import { acts, G, isKey, SHORTCUTS, wayOf, type ShortcutName } from '#lib/shortcuts.ts';
 
 export const SEQUENCE_MS = 1500;
 
@@ -29,8 +30,6 @@ export interface GlobalActions {
 	go(path: string): void;
 }
 
-const key = (shortcut: Shortcut) => shortcut.keys[0][0];
-
 const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'AltGraph']);
 
 /** A `keydown` handler for the window, in the capture phase: it acts before the pages' own
@@ -39,7 +38,7 @@ export function globalKeys(actions: GlobalActions, now: () => number = Date.now)
 	let started: number | null = null;
 
 	return (event: KeyboardEvent) => {
-		if (started !== null && !MODIFIERS.has(event.key)) {
+		if (started !== null && !MODIFIERS.has(event.key) && !event.repeat) {
 			const within = now() - started <= SEQUENCE_MS;
 			started = null;
 			if (within && event.key === 'Escape') {
@@ -49,26 +48,26 @@ export function globalKeys(actions: GlobalActions, now: () => number = Date.now)
 			if (within) {
 				for (const [name, path] of Object.entries(GO_TARGETS)) {
 					const shortcut = SHORTCUTS[name as keyof typeof GO_TARGETS];
-					if (isShortcut(event, shortcut.keys[0][1])) {
+					if (wayOf(event, shortcut, 1) >= 0 && mayPress(event)) {
 						event.preventDefault();
 						if (acts(shortcut)) actions.go(`${BASE}${path}`);
 						return;
 					}
 				}
 				// Another key after G: taken too, so it does not act on its own.
-				if (event.key.length === 1 && isShortcut(event, event.key.toLowerCase())) {
+				if (event.key.length === 1 && isKey(event, event.key.toLowerCase()) && mayPress(event)) {
 					event.preventDefault();
 					return;
 				}
 			}
 		}
-		if (isShortcut(event, SHORTCUTS.goInbox.keys[0][0]) && acts(SHORTCUTS.goInbox)) {
+		if (isKey(event, G) && mayPress(event)) {
 			event.preventDefault();
 			started = now();
-		} else if (isShortcut(event, key(SHORTCUTS.help)) && acts(SHORTCUTS.help)) {
+		} else if (isShortcut(event, SHORTCUTS.help) && acts(SHORTCUTS.help)) {
 			event.preventDefault();
 			actions.help();
-		} else if (isShortcut(event, key(SHORTCUTS.upload)) && acts(SHORTCUTS.upload)) {
+		} else if (isShortcut(event, SHORTCUTS.upload) && acts(SHORTCUTS.upload)) {
 			event.preventDefault();
 			actions.upload();
 		}

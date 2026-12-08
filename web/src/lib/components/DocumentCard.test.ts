@@ -34,7 +34,7 @@ describe('the archive', () => {
 		);
 	});
 
-	it('names its link by the title first, then contact, type and date (WZ-K03)', () => {
+	it('names its link by the title first, then contact, type and date', () => {
 		render(DocumentCard, { document: listed({ page_count: 3 }), lookup: null });
 		const link = screen.getByRole('link', { name: /Stromrechnung/ });
 		const name = link.getAttribute('aria-labelledby')!.split(' ');

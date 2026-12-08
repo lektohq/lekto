@@ -12,7 +12,7 @@ const said = () =>
 		document.getElementById('field-f1')?.getAttribute('aria-describedby') ?? ''
 	)?.textContent;
 
-describe('FieldValueInput (WB-13)', () => {
+describe('FieldValueInput', () => {
 	it.each([
 		['text', 'abc'],
 		['number', '12'],

@@ -372,8 +372,10 @@ async def test_sums_of_fields_over_the_documents_of_a_filter(api: Api) -> None:
         ({"amount": "89", "currency": "CHF"}, None, [tax["id"]]),
         ({"amount": "1000", "currency": "EUR"}, "8", []),
     ]
+    documents = []
     for number, (amount, hour, tags) in enumerate(values):
         document = await upload(api, o, content=unique_pdf(str(number)))
+        documents.append(document)
         fields = {total["id"]: amount} | ({hours["id"]: hour} if hour else {})
         response = await api.client.patch(
             f"{PREFIX}/documents/{document}", json={"fields": fields, "tag_ids": tags}, headers=o
@@ -381,7 +383,7 @@ async def test_sums_of_fields_over_the_documents_of_a_filter(api: Api) -> None:
         assert response.status_code == 200, response.text
 
     async def sums(field_ids: list[str], status: int = 200) -> list[dict[str, object]]:
-        params = {"field_id": field_ids, "tag_id": tax["id"]}
+        params = {"sum_field_id": field_ids, "tag_id": tax["id"]}
         response = await api.client.get(f"{PREFIX}/documents/sums", params=params, headers=o)
         assert response.status_code == status, response.text
         found: list[dict[str, object]] = response.json().get("sums", [])
@@ -393,8 +395,67 @@ async def test_sums_of_fields_over_the_documents_of_a_filter(api: Api) -> None:
         {"field_id": total["id"], "currency": "CHF", "total": "89", "documents": 1},
         {"field_id": total["id"], "currency": "EUR", "total": "0.30", "documents": 2},
     ]
+    # `field_id` is the filter of the documents, with `field_from` and `field_to`, as everywhere:
+    # the sums of two fields count every document, and a date field filters them.
+    due = await post(api, "/fields", {"name": "Due", "data_type": "date"}, a)
+    for document, day in [(documents[0], "2026-12-01"), (documents[1], "2026-10-01")]:
+        response = await api.client.patch(
+            f"{PREFIX}/documents/{document}", json={"fields": {due["id"]: day}}, headers=o
+        )
+        assert response.status_code == 200, response.text
+    both = await api.client.get(
+        f"{PREFIX}/documents/sums",
+        params={"sum_field_id": [total["id"], hours["id"]], "tag_id": tax["id"]},
+        headers=o,
+    )
+    assert {(s["field_id"], s["currency"]): s["total"] for s in both.json()["sums"]} == {
+        (total["id"], "CHF"): "89",
+        (total["id"], "EUR"): "0.30",
+        (hours["id"], None): "1.5",
+    }
+    late = await api.client.get(
+        f"{PREFIX}/documents/sums",
+        params={"sum_field_id": total["id"], "field_id": due["id"], "field_from": "2026-11-01"},
+        headers=o,
+    )
+    assert late.status_code == 200, late.text
+    assert late.json()["sums"] == [
+        {"field_id": total["id"], "currency": "EUR", "total": "0.10", "documents": 1}
+    ]
     await sums([note["id"]], 422)  # text adds up to nothing
     await sums([], 422)
+
+    # Another user's document counts only for an admin who asks for all users.
+    stranger = auth(await api.user())
+    theirs = await upload(api, stranger, content=unique_pdf("theirs"))
+    filled = await api.client.patch(
+        f"{PREFIX}/documents/{theirs}",
+        json={"fields": {total["id"]: {"amount": "5", "currency": "EUR"}}, "tag_ids": [tax["id"]]},
+        headers=stranger,
+    )
+    assert filled.status_code == 200, filled.text
+    assert await sums([total["id"]]) == [
+        {"field_id": total["id"], "currency": "CHF", "total": "89", "documents": 1},
+        {"field_id": total["id"], "currency": "EUR", "total": "0.30", "documents": 2},
+    ]
+
+    async def sums_of(headers: dict[str, str], **params: Any) -> Any:
+        response = await api.client.get(
+            f"{PREFIX}/documents/sums",
+            params={"sum_field_id": total["id"], "tag_id": tax["id"], **params},
+            headers=headers,
+        )
+        return response.status_code, response.json().get("sums")
+
+    assert await sums_of(a) == (200, [])  # an admin's own documents
+    assert await sums_of(o, all_users=True) == (403, None)
+    assert await sums_of(a, all_users=True) == (
+        200,
+        [
+            {"field_id": total["id"], "currency": "CHF", "total": "89", "documents": 1},
+            {"field_id": total["id"], "currency": "EUR", "total": "5.30", "documents": 3},
+        ],
+    )
 
 
 async def test_master_data_with_their_document_counts(api: Api) -> None:

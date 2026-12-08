@@ -19,7 +19,6 @@ from lekto.adapters.inbound.rest import PREFIX, close_event_streams
 from lekto.adapters.inbound.rest.events import MAX_STREAMS, EventHub, Listener, message
 from lekto.adapters.outbound.memory import FakeEmbeddings
 from lekto.composition.openapi import openapi_document
-from lekto.composition.settings import Settings
 from lekto.core.domain.events import ClassifierTrained, DocumentUpdated, MailboxFetched
 from lekto.core.domain.ids import DocumentId, MailboxId, UserId, new_id
 from lekto.core.domain.rights import Actor, TokenRight
@@ -27,7 +26,7 @@ from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import User
 from lekto.core.ports.embeddings import EmbeddingResult
 from tests.api import Stream, auth, listen, serving, until
-from tests.builders import NOW, SAMPLES
+from tests.builders import NOW, SAMPLES, settings_of
 from tests.unit.adapters.rest.support import Api, api_with
 
 EVENTS = f"{PREFIX}/events"
@@ -279,7 +278,7 @@ async def test_the_meaning_of_a_query_reaches_only_its_searcher() -> None:
             return await FakeEmbeddings(model=self.model).embed(texts)
 
     gated = Gated()
-    settings = Settings.model_construct(search_embed_timeout=timedelta(milliseconds=50))
+    settings = settings_of(search_embed_timeout=timedelta(milliseconds=50))
     async with api_with(adapters={"embeddings": gated}, settings=settings) as api:
         searcher, other = await api.admin(), await api.user()
         async with serving(api.app) as url, httpx2.AsyncClient(base_url=url, timeout=10) as client:

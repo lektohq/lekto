@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { DrawnPages, KEPT_PAGES } from './drawn-pages.ts';
 
-describe('the pages of a PDF that stay drawn (WC-05)', () => {
+describe('the pages of a PDF that stay drawn', () => {
 	it('lets go of the page looked at longest ago, beyond what is kept', () => {
 		const pages = new DrawnPages<string>(3);
 		const gone: number[] = [];

@@ -97,7 +97,7 @@ describe('PdfViewer', () => {
 		}
 	});
 
-	it('says in the reader’s language that a file cannot be shown, and reads it again on request (WC-09)', async () => {
+	it('says in the reader’s language that a file cannot be shown, and reads it again on request', async () => {
 		const fetchMock = vi.fn(async () => new Response(new Uint8Array([1, 2, 3])));
 		vi.stubGlobal('fetch', fetchMock);
 		// What pdf.js says of a file that is no PDF.
@@ -112,7 +112,7 @@ describe('PdfViewer', () => {
 		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
 	});
 
-	it('says that the server is not reached as everywhere, and that no file is there (WC-09)', async () => {
+	it('says that the server is not reached as everywhere, and that no file is there', async () => {
 		vi.stubGlobal(
 			'fetch',
 			vi.fn(async () => {

@@ -22,7 +22,7 @@ import {
 	type Filters
 } from './filters.ts';
 
-describe('the kinds of the filters, listed once (WF-09)', () => {
+describe('the kinds of the filters, listed once', () => {
 	it('names every value of the filters', () => {
 		expect(Object.keys(FILTER_KINDS).toSorted()).toEqual(Object.keys(NO_FILTERS).toSorted());
 	});
@@ -154,7 +154,7 @@ describe('filters in the URL', () => {
 		expect(apiQuery(open).field_to).toBeUndefined();
 	});
 
-	it("lets the period of a field's values go with the field (WF-01)", () => {
+	it("lets the period of a field's values go with the field", () => {
 		const dated = { ...NO_FILTERS, field: 'f1', fieldFrom: '2026-07-01', fieldTo: '2026-09-30' };
 		// The same field keeps it; another one, or none, does not take it along.
 		expect(withField(dated, 'f1')).toEqual(dated);
@@ -221,7 +221,7 @@ describe('filters in the URL', () => {
 		expect(isFiltered({ ...NO_FILTERS, dateTo: '2026-01-01' })).toBe(true);
 	});
 
-	it('reads a quick pick as its days of today, and writes it by its name (WG-03)', () => {
+	it('reads a quick pick as its days of today, and writes it by its name', () => {
 		const today = new Date(2026, 10, 21);
 		const read = parseFilters(new URLSearchParams('period=last_year'), today);
 		expect(read).toMatchObject({
@@ -271,7 +271,7 @@ describe('the period of the document date', () => {
 		expect(periodOf({ dateFrom: null, dateTo: null })).toBeNull();
 	});
 
-	it('recognises whole years from one to a later one, for the bar and the chip alike (WF-13)', () => {
+	it('recognises whole years from one to a later one, for the bar and the chip alike', () => {
 		const years = { dateFrom: '2017-01-01', dateTo: '2026-12-31' };
 		expect(periodOf(years)).toEqual({ kind: 'years', from: 2017, to: 2026 });
 		expect(periodLabel(years)).toBe(m.period_span({ from: '2017', to: '2026' }));

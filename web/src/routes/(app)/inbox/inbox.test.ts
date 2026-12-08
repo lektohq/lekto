@@ -1,5 +1,5 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { goto } from '$app/navigation';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -7,12 +7,14 @@ import { inbox } from '#lib/inbox.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { phone } from '#lib/phone.svelte.ts';
+import { returnTo } from '#lib/return-to.svelte.ts';
 import { session, type User } from '#lib/session.svelte.ts';
 import { inboxItem, openCheck, openNode, OWNER, summaryOf } from '#lib/testing/documents.ts';
 import { calls, fakeApi, json, masterData, noContent, problem } from '#lib/testing/api.ts';
 import { uploads } from '#lib/upload.svelte.ts';
 import Page from './+page.svelte';
-import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { fakeBack, fakeGoto, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
+import { uploadDialog } from '#lib/upload-dialog.svelte.ts';
 import { settled } from '#lib/testing/time.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
@@ -93,7 +95,7 @@ function tabs() {
 	return within(screen.getByRole('navigation', { name: m.inbox_tabs_label() }));
 }
 
-describe('the inbox comes back to the place it was left at (WF-03)', () => {
+describe('the inbox comes back to the place it was left at', () => {
 	it('loads as many documents as it showed, then goes to the place', async () => {
 		const pages: Record<string, { items: Items; next_cursor: string | null }> = {
 			'': { items: [inboxItem('new', { id: 'd1', title: 'Eins' })], next_cursor: 'c1' },
@@ -128,6 +130,31 @@ describe('the inbox comes back to the place it was left at (WF-03)', () => {
 	});
 });
 
+describe('back from a document, the inbox stands on it', () => {
+	const items = (ids: string[]) => ids.map((id) => inboxItem('new', { id, title: `Brief ${id}` }));
+	const focused = () =>
+		document.activeElement?.closest<HTMLElement>('[data-list-item]')?.dataset.listItem;
+
+	beforeEach(() => {
+		vi.stubGlobal('scrollTo', () => {});
+		goTo('/ui/inbox', {}, { place: { y: 0, loaded: 3 } });
+	});
+
+	it('with the focus on the document one comes back from, J going on from it', async () => {
+		returnTo.rememberDocument('d2', ['d1', 'd2', 'd3']);
+		start(items(['d1', 'd2', 'd3']));
+		await waitFor(() => expect(focused()).toBe('d2'));
+		await userEvent.keyboard('j');
+		expect(focused()).toBe('d3');
+	});
+
+	it('on the one after it where it left the inbox', async () => {
+		returnTo.rememberDocument('d2', ['d1', 'd2', 'd3']);
+		start(items(['d1', 'd3']));
+		await waitFor(() => expect(focused()).toBe('d3'));
+	});
+});
+
 describe('inbox tabs', () => {
 	it('lists everything open without a tab, and links each tab', async () => {
 		const api = start([inboxItem('review')], summaryOf({ review: 1, new: 2, done: 4 }));
@@ -141,6 +168,14 @@ describe('inbox tabs', () => {
 			'/ui/inbox?tab=intervene',
 			'/ui/inbox?tab=processing',
 			'/ui/inbox?tab=done'
+		]);
+		expect(links.map((link) => link.getAttribute('aria-keyshortcuts'))).toEqual([
+			'1',
+			'2',
+			'3',
+			'4',
+			'5',
+			'6'
 		]);
 		expect(links[0].getAttribute('aria-current')).toBe('page');
 		// The counts of the summary; none for an empty tab.
@@ -170,6 +205,21 @@ describe('inbox tabs', () => {
 		goTo('/ui/inbox?tab=done');
 		start([]);
 		expect(await screen.findByText(m.inbox_empty_done())).toBeTruthy();
+	});
+
+	it('goes to the tabs with 1 to 6', async () => {
+		start([inboxItem('review')], summaryOf({ review: 1 }));
+		await screen.findByText(m.lane_yellow());
+		vi.mocked(goto).mockClear();
+		await userEvent.keyboard('162345');
+		expect(vi.mocked(goto).mock.calls.map(([href]) => href)).toEqual([
+			'/ui/inbox',
+			'/ui/inbox?tab=done',
+			'/ui/inbox?tab=new',
+			'/ui/inbox?tab=review',
+			'/ui/inbox?tab=intervene',
+			'/ui/inbox?tab=processing'
+		]);
 	});
 });
 
@@ -311,6 +361,14 @@ describe('inbox rows', () => {
 			expect(calls(api).filter((call) => call === 'GET /api/v1/inbox/summary')).toHaveLength(1)
 		);
 		expect(calls(api).filter((call) => call === 'GET /api/v1/inbox').length).toBeGreaterThan(1);
+	});
+
+	it('marks the new document J went to seen with M', async () => {
+		const api = start([inboxItem('new', { id: 'n1', title: 'Neu da' })]);
+		await screen.findByText('Neu da');
+		await userEvent.keyboard('j');
+		await userEvent.keyboard('m');
+		await waitFor(() => expect(calls(api)).toContain('PUT /api/v1/documents/n1/seen'));
 	});
 
 	it('asks before it marks everything new as seen', async () => {
@@ -527,6 +585,30 @@ describe('uploading in the inbox', () => {
 		await settled();
 		expect(calls(api)).not.toContain('POST /api/v1/documents');
 		expect(screen.getByRole('button', { name: m.upload_title() })).toBeTruthy();
+	});
+
+	it("opens the dialog for U's wish in the history entry, once: Back and Forward open nothing", async () => {
+		vi.mocked(goto).mockImplementation(fakeGoto);
+		goTo('/ui/inbox', {}, { upload: true });
+		start([]);
+		await screen.findByText(m.inbox_empty());
+		expect(uploadDialog.open).toBe(true);
+		// The wish leaves the entry in its place.
+		expect(goto).toHaveBeenCalledWith('http://lekto/ui/inbox', {
+			shallow: true,
+			replace: true,
+			state: {},
+			persistState: true
+		});
+		// Away, and back to that entry: the inbox without the dialog.
+		await fakeGoto('/ui/documents');
+		cleanup();
+		expect(uploadDialog.open).toBe(false);
+		fakeBack();
+		expect(testPage.state).toEqual({});
+		start([]);
+		await screen.findByText(m.inbox_empty());
+		expect(uploadDialog.open).toBe(false);
 	});
 
 	it('uploads with the dialog into the personal space, without asking for a space or owner', async () => {

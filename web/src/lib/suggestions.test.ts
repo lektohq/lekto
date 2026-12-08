@@ -29,7 +29,7 @@ const tags = [
 const values = { contacts, types, topics, tags };
 const keys = (found: { key: string }[]) => found.map((suggestion) => suggestion.key);
 
-describe('suggestionsOf (WF-10)', () => {
+describe('suggestionsOf', () => {
 	it('suggests the four with most of two contacts, two types, one topic and two tags', () => {
 		const found = suggestionsOf(NO_FILTERS, 10, values);
 		// Jane Doe holds all ten: choosing her narrows nothing.

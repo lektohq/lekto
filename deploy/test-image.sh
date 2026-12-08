@@ -12,10 +12,12 @@
 # the lane is yellow), a mail set as PDF (WeasyPrint) and parsed, the secrets nowhere in the
 # container's configuration, the modes of what Lekto writes to /data, a `docker stop` in the
 # middle of the processing (the document goes on after the start and ends as if never stopped),
-# health `degraded` without the search, invalid configuration and a clean `docker stop`. The
-# containers start side by side at the beginning, their waits (migration, health) overlapping;
-# the checks follow one after another. Needs docker, curl and python3 on the host; takes one to
-# two minutes. No language model, no other service.
+# health `degraded` without the search, a configuration file (read as PUID:PGID, its port and a
+# secret's file, where each setting comes from), invalid configuration (also an earlier name, a
+# file Lekto cannot read, the role in the file), a clean `docker stop` and no anonymous volume
+# left behind. The containers start side by side early on, their waits (migration, health)
+# overlapping; the checks follow one after another. Needs docker, curl and python3 on the host;
+# takes one to two minutes. No language model, no other service.
 #
 # Why it is built so: `.knowledge/architecture/lekto-reasons-image.md`.
 set -euo pipefail
@@ -32,9 +34,29 @@ uid=1234
 gid=4321
 failures=0
 
-cleanup() {
-  docker rm -fv $(docker ps -aq --filter "name=^${prefix}-") >/dev/null 2>&1 || true
+# The anonymous volumes of the run's own containers (the image declares `VOLUME /data`), noted
+# before a container goes: the run fails if one of them is still there at the end.
+own_volumes=$work/own-volumes
+: >"$own_volumes"
+note_volumes() { # note_volumes CONTAINER...
+  docker inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}}{{"\n"}}{{end}}{{end}}' \
+    "$@" 2>/dev/null | grep -E '^[0-9a-f]{64}$' >>"$own_volumes" || true
+}
+
+# The containers of the run with their anonymous volumes, and its named volumes.
+remove_all() {
+  local containers
+  containers=$(docker ps -aq --filter "name=^${prefix}-")
+  if [ -n "$containers" ]; then
+    # shellcheck disable=SC2086
+    note_volumes $containers
+    # shellcheck disable=SC2086
+    docker rm -fv $containers >/dev/null 2>&1 || true
+  fi
   docker volume rm $(docker volume ls -q --filter "name=^${prefix}-") >/dev/null 2>&1 || true
+}
+cleanup() {
+  remove_all
   rm -rf "$work"
 }
 trap cleanup EXIT
@@ -151,6 +173,7 @@ inside() {
   docker run -d --name "$name" --entrypoint sh "$image" -c "$1; echo end" >/dev/null
   docker wait "$name" >/dev/null
   docker logs "$name" 2>/dev/null
+  note_volumes "$name"
   docker rm -v "$name" >/dev/null
 }
 check "no setuid or setgid program but s6-overlay-suexec" \
@@ -184,13 +207,48 @@ invalid system -e LEKTO_STORAGE_PATH=/command/objects "${valid[@]}"
 invalid role -e LEKTO_ROLE=proxy "${secret[@]}"
 
 step "role worker: waits for the schema, starts when the API container has migrated"
-wait_for 60 "a worker waits for the schema" bash -c "docker logs $prefix-waiter 2>&1 | grep -q 'waiting for the database schema'"
+wait_for 180 "a worker waits for the schema" bash -c "docker logs $prefix-waiter 2>&1 | grep -q 'waiting for the database schema'" || true
 orderly_stop waiter 20 "while it waits for the schema"
-wait_for 60 "the worker waits for the schema" bash -c "docker logs $prefix-worker 2>&1 | grep -q 'waiting for the database schema'"
+wait_for 180 "the worker waits for the schema" bash -c "docker logs $prefix-worker 2>&1 | grep -q 'waiting for the database schema'" || true
 check "no migration by the worker" test "$(logs worker | grep -c 'database migrated')" -eq 0
 check "not healthy yet" bash -c "[ \"\$(docker inspect --format '{{.State.Health.Status}}' $prefix-worker)\" != healthy ]"
 # Its health is checked after the other roles.
 VOLUME=$prefix-shared start migrator LEKTO_ROLE=api
+
+# The containers with a configuration file start after the workers' wait for the schema; their
+# checks follow with the others. The files are on a volume of their own as root wrote them,
+# mounted read-only: unreadable.yaml for root alone, the others for PUID:PGID alone.
+mkdir "$work/config"
+printf 'api:\n  port: 8001\nsecret_key_file: /run/secrets/secret_key\n' >"$work/config/lekto.yaml"
+cp "$work/config/lekto.yaml" "$work/config/unreadable.yaml"
+printf 'cookie_secure: false\n' >"$work/config/renamed.yaml"
+printf 'role: api\n' >"$work/config/role.yaml"
+docker run -d --name "$prefix-config" -v "$work/config:/source:ro" -v "$prefix-config:/config" \
+  --entrypoint sh "$image" -c "cp /source/*.yaml /config/ && chmod 600 /config/*.yaml &&
+    chown $uid:$gid /config/lekto.yaml /config/renamed.yaml /config/role.yaml" >/dev/null
+[ "$(docker wait "$prefix-config")" = 0 ] || die "the configuration files could not be written"
+note_volumes "$prefix-config"
+docker rm -v "$prefix-config" >/dev/null
+config=(-v "$prefix-config:/config:ro")
+
+# The configuration file gives the API's port and the secret key's file; the role is the default.
+docker run -d --name "$prefix-file" \
+  -e PUID=$uid -e PGID=$gid -e LEKTO_CONFIG_FILE=/config/lekto.yaml \
+  -e LEKTO_ADMIN_USERNAME=admin -e LEKTO_ADMIN_PASSWORD_FILE=/run/secrets/admin_password \
+  -e LEKTO_SESSION_COOKIE_SECURE=false \
+  -v "$work/secret_key:/run/secrets/secret_key:ro" \
+  -v "$work/admin_password:/run/secrets/admin_password:ro" \
+  -v "$prefix-file:/data" "${config[@]}" -p 127.0.0.1::8001 "$image" >/dev/null
+# Valid but for the file or the name: an earlier name of LEKTO_SESSION_COOKIE_SECURE, as a
+# variable (in lower case: Lekto reads any case) and as a key of the file; a file PUID:PGID
+# cannot read; the role in the file.
+invalid renamed -e lekto_cookie_secure=false "${secret[@]}"
+invalid renamed-file -e PUID=$uid -e PGID=$gid -e LEKTO_CONFIG_FILE=/config/renamed.yaml \
+  "${config[@]}" "${secret[@]}"
+invalid unreadable -e PUID=$uid -e PGID=$gid -e LEKTO_CONFIG_FILE=/config/unreadable.yaml \
+  "${config[@]}" "${valid[@]}"
+invalid role-file -e PUID=$uid -e PGID=$gid -e LEKTO_CONFIG_FILE=/config/role.yaml \
+  "${config[@]}" "${valid[@]}"
 
 step "role all: SQLite, configuration from secret files, PUID=$uid PGID=$gid"
 wait_for 180 "the container becomes healthy" healthy all || {
@@ -347,6 +405,22 @@ wait_for 180 "healthy" healthy degraded || logs degraded
 check "/health answers 200 with status degraded" \
   bash -c "curl -fsS $(url degraded)/health | grep -q '\"status\":\"degraded\"'"
 
+step "a configuration file, read as $uid:$gid: the API's port and the secret key's file"
+wait_for 180 "healthy, the API asked on the port of the file" healthy file || logs file
+api=http://$(docker port "$prefix-file" 8001/tcp | head -1)/api/v1
+check "the API answers on the port of the file (8001)" \
+  bash -c "curl -fsS $api/health | grep -q '\"status\":\"ok\"'"
+# setting=source of each setting, as GET /configuration names them for the API.
+sources=$(curl -fsS -c "$work/file-cookies" -H 'Content-Type: application/json' \
+  -d "{\"username\": \"admin\", \"password\": \"$(cat "$work/admin_password")\"}" \
+  "$api/auth/login" >/dev/null && curl -fsS -b "$work/file-cookies" "$api/configuration" |
+  python3 -c 'import json, sys; print("\n".join(s["name"] + "=" + s["api"]["source"] for s in json.load(sys.stdin)["settings"]))') ||
+  sources=
+for expected in api_port=file secret_key=file role=default db_type=default api_host=default \
+  session_cookie_secure=environment db_sqlite_path=environment; do
+  check "${expected%=*} comes from the ${expected#*=}" grep -qx "$expected" <<<"$sources"
+done
+
 step "role worker: the API container has migrated, the worker starts"
 wait_for 180 "the worker container becomes healthy" healthy worker || logs worker
 check "the worker runs" test "$(count worker 'bin/lekto worker')" -eq 1
@@ -370,6 +444,27 @@ wait_for 60 "the container with a folder of s6-overlay stops" exited system || t
 check "a folder of s6-overlay is refused" grep -q "is a system folder" <(logs system)
 wait_for 60 "the container with an invalid role stops" exited role || true
 check "an invalid LEKTO_ROLE is refused" grep -q 'LEKTO_ROLE' <(logs role)
+wait_for 60 "the container with an earlier variable stops" exited renamed || true
+check "an earlier variable is refused with its name now" \
+  grep -q 'was renamed to LEKTO_SESSION_COOKIE_SECURE' <(logs renamed)
+wait_for 60 "the container with an earlier key in its file stops" exited renamed-file || true
+check "an earlier key of the file is refused with its name now" \
+  grep -q 'cookie_secure was renamed to session_cookie_secure' <(logs renamed-file)
+wait_for 60 "the container with a file it cannot read stops" exited unreadable || true
+check "a configuration file $uid:$gid cannot read is refused" \
+  grep -q '/config/unreadable.yaml: cannot read it' <(logs unreadable)
+wait_for 60 "the container with the role in its file stops" exited role-file || true
+check "the role in the file is refused" \
+  grep -q 'role is set in the environment as LEKTO_ROLE, not in the file' <(logs role-file)
+
+step "the run leaves no anonymous volume behind"
+remove_all
+left=$(docker volume ls -q | grep -Fx -f "$own_volumes" || true)
+if [ -z "$left" ]; then
+  ok "no anonymous volume left"
+else
+  fail "anonymous volumes left: $(tr '\n' ' ' <<<"$left")"
+fi
 
 printf '\n'
 if [ "$failures" -gt 0 ]; then

@@ -16,24 +16,35 @@ import { session } from '#lib/session.svelte.ts';
 /** Where a shortcut acts; the dialog lists them in these groups. */
 export type ShortcutArea = 'everywhere' | 'lists' | 'document' | 'viewer' | 'dialogs';
 
+/** The list a shortcut of the area "lists" acts in alone: the documents' or the inbox's. */
+export type ShortcutPage = 'documents' | 'inbox';
+
 export interface Shortcut {
 	/** The ways to press it: each a key, or a sequence of keys one after another. */
 	keys: readonly (readonly string[])[];
 	area: ShortcutArea;
 	label: () => string;
+	/** Acts in this list alone; without one, in every list of its area. */
+	page?: ShortcutPage;
 	/** Only for admins: others neither see it in the dialog nor can press it. */
 	admin?: boolean;
 	/** Acts only while its element has the focus (the page view): no switch turns it off. */
 	focused?: boolean;
+	/** Acts again while its key is held (`KeyboardEvent.repeat`): it moves through a list. Any
+	 * other acts once. */
+	repeats?: boolean;
 }
 
+/** The first key of the sequences that go to an area: G, then the area's letter. */
+export const G = 'g';
+
 const one = (...keys: string[]): readonly (readonly string[])[] => keys.map((key) => [key]);
-const go = (key: string): readonly (readonly string[])[] => [['g', key]];
+const go = (key: string): readonly (readonly string[])[] => [[G, key]];
 
 export const SHORTCUTS = {
-	help: { keys: one('?'), area: 'everywhere', label: m.shortcut_help },
-	search: { keys: one('/'), area: 'everywhere', label: m.shortcut_search },
-	upload: { keys: one('u'), area: 'everywhere', label: m.shortcut_upload },
+	help: { keys: one('?'), area: 'everywhere', label: m.keys_help },
+	search: { keys: one('/'), area: 'everywhere', label: m.keys_search },
+	upload: { keys: one('u'), area: 'everywhere', label: m.keys_upload },
 	goOverview: { keys: go('h'), area: 'everywhere', label: m.overview_title },
 	goInbox: { keys: go('i'), area: 'everywhere', label: m.nav_inbox },
 	goDocuments: { keys: go('d'), area: 'everywhere', label: m.nav_documents },
@@ -42,32 +53,38 @@ export const SHORTCUTS = {
 	goWebhooks: { keys: go('w'), area: 'everywhere', label: m.nav_webhooks },
 	goMasterData: { keys: go('m'), area: 'everywhere', label: m.nav_master_data, admin: true },
 	goUsers: { keys: go('u'), area: 'everywhere', label: m.nav_users, admin: true },
-	listNext: { keys: one('j'), area: 'lists', label: m.shortcut_list_next },
-	listPrevious: { keys: one('k'), area: 'lists', label: m.shortcut_list_previous },
-	listOpen: { keys: one('enter'), area: 'lists', label: m.shortcut_list_open },
-	listOpenPage: { keys: one('shift+enter'), area: 'lists', label: m.shortcut_list_open_page },
-	listChoose: { keys: one('x'), area: 'lists', label: m.shortcut_list_choose },
-	filters: { keys: one('f'), area: 'lists', label: m.shortcut_filters },
+	listNext: { keys: one('j'), area: 'lists', label: m.keys_list_next, repeats: true },
+	listPrevious: { keys: one('k'), area: 'lists', label: m.keys_list_previous, repeats: true },
+	listOpen: { keys: one('enter'), area: 'lists', label: m.keys_list_open },
+	listOpenPage: { keys: one('shift+enter'), area: 'lists', label: m.keys_list_open_page },
+	listChoose: {
+		keys: one('x'),
+		area: 'lists',
+		page: 'documents',
+		label: m.keys_list_choose
+	},
+	filters: { keys: one('f'), area: 'lists', page: 'documents', label: m.keys_filters },
 	inboxTabs: {
 		keys: one('1', '2', '3', '4', '5', '6'),
 		area: 'lists',
-		label: m.shortcut_inbox_tabs
+		page: 'inbox',
+		label: m.keys_inbox_tabs
 	},
-	inboxSeen: { keys: one('m'), area: 'lists', label: m.inbox_seen },
-	documentNext: { keys: one('j'), area: 'document', label: m.doc_next },
-	documentPrevious: { keys: one('k'), area: 'document', label: m.doc_previous },
-	documentBack: { keys: one('escape'), area: 'document', label: m.shortcut_document_back },
-	documentTabs: { keys: one('1', '2', '3'), area: 'document', label: m.shortcut_document_tabs },
-	documentEdit: { keys: one('e'), area: 'document', label: m.shortcut_document_edit },
-	documentConfirm: { keys: one('mod+enter'), area: 'document', label: m.shortcut_confirm },
-	documentReprocess: { keys: one('r'), area: 'document', label: m.shortcut_reprocess },
-	documentPages: { keys: one('p'), area: 'document', label: m.shortcut_pages },
+	inboxSeen: { keys: one('m'), area: 'lists', page: 'inbox', label: m.inbox_seen },
+	documentNext: { keys: one('j'), area: 'document', label: m.doc_next, repeats: true },
+	documentPrevious: { keys: one('k'), area: 'document', label: m.doc_previous, repeats: true },
+	documentBack: { keys: one('escape'), area: 'document', label: m.keys_document_back },
+	documentTabs: { keys: one('1', '2', '3'), area: 'document', label: m.keys_document_tabs },
+	documentEdit: { keys: one('e'), area: 'document', label: m.keys_document_edit },
+	documentConfirm: { keys: one('mod+enter'), area: 'document', label: m.keys_confirm },
+	documentReprocess: { keys: one('r'), area: 'document', label: m.keys_reprocess },
+	documentPages: { keys: one('p'), area: 'document', label: m.keys_pages },
 	documentDownload: { keys: one('d'), area: 'document', label: m.doc_download },
-	documentDelete: { keys: one('#'), area: 'document', label: m.shortcut_delete },
-	zoomIn: { keys: one('+'), area: 'viewer', label: m.shortcut_zoom_in, focused: true },
-	zoomOut: { keys: one('-'), area: 'viewer', label: m.shortcut_zoom_out, focused: true },
-	twoPages: { keys: one('0'), area: 'viewer', label: m.shortcut_two_pages, focused: true },
-	dialogSubmit: { keys: one('mod+enter'), area: 'dialogs', label: m.shortcut_dialog_submit },
+	documentDelete: { keys: one('#'), area: 'document', label: m.keys_delete },
+	zoomIn: { keys: one('+'), area: 'viewer', label: m.keys_zoom_in, focused: true },
+	zoomOut: { keys: one('-'), area: 'viewer', label: m.keys_zoom_out, focused: true },
+	twoPages: { keys: one('0'), area: 'viewer', label: m.keys_two_pages, focused: true },
+	dialogSubmit: { keys: one('mod+enter'), area: 'dialogs', label: m.keys_dialog_submit },
 	dialogClose: { keys: one('escape'), area: 'dialogs', label: m.close }
 } as const satisfies Record<string, Shortcut>;
 
@@ -112,8 +129,34 @@ export function apple(): boolean {
 	return typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
 }
 
+/** Which way of `shortcut` `event` presses, by its place in `keys`, whichever of its keys it is;
+ * -1 for none. `step` 1 asks for the key after G of a sequence. Where it may act is
+ * `lib/key-shortcut.ts`'s. */
+export function wayOf(event: KeyboardEvent, shortcut: Shortcut, step: 0 | 1 = 0): number {
+	return shortcut.keys.findIndex((way) => way.length === step + 1 && isKey(event, way[step]));
+}
+
+/** Whether `event` is the key `key`: a character in either case without Ctrl, ⌘ or Alt (one
+ * typed with AltGr, or ⌥ on an Apple device, counts as typed without), or a key that is no
+ * character key with its modifiers (`isNamedKey`). */
+export function isKey(event: KeyboardEvent, key: string): boolean {
+	if (!isCharacterKey(key)) return isNamedKey(event, key);
+	if (typeof event.key !== 'string' || event.key.toLowerCase() !== key) return false;
+	return !event.metaKey && (!(event.ctrlKey || event.altKey) || characterModifier(event));
+}
+
+/** Whether the character of `event` was typed with the key that types further characters: AltGr
+ * (`#` on a French keyboard), which Windows reports as Ctrl and Alt, or on an Apple device ⌥
+ * alone, without ⌘ or Ctrl (`#` on a British keyboard). */
+function characterModifier(event: KeyboardEvent): boolean {
+	if (apple()) return event.altKey && !event.ctrlKey && !event.metaKey;
+	return (
+		event.getModifierState('AltGraph') || (event.ctrlKey && event.altKey && event.key.length === 1)
+	);
+}
+
 /** Whether `event` is the key `key` that is no character key (`enter`, `shift+enter`,
- * `mod+enter`, `escape`); a character key is `isShortcut`'s. */
+ * `mod+enter`, `escape`); a character key is `isKey`'s. */
 export function isNamedKey(event: KeyboardEvent, key: string): boolean {
 	if (event.altKey || event.isComposing) return false;
 	const mod = apple() ? event.metaKey : event.ctrlKey;
@@ -136,7 +179,7 @@ export function isNamedKey(event: KeyboardEvent, key: string): boolean {
 /** The parts of `key` as the keyboard shows them: `⌘` `↵` on Apple, `Strg` `↵` elsewhere in
  * German. */
 export function keyCaps(key: string): string[] {
-	const mod = apple() ? '⌘' : m.shortcut_key_ctrl();
+	const mod = apple() ? '⌘' : m.keys_key_ctrl();
 	switch (key) {
 		case 'enter':
 			return ['↵'];
@@ -151,6 +194,17 @@ export function keyCaps(key: string): string[] {
 		default:
 			return [key.toUpperCase()];
 	}
+}
+
+/** The keys of `shortcut` as a hint in place shows them: its first way (`keyCaps`). */
+export function hintCaps(shortcut: Shortcut): string[] {
+	return shortcut.keys[0].flatMap(keyCaps);
+}
+
+/** The way `way` of `shortcut` as a shortcut of its own: what presses one of several elements
+ * (the tab `way` + 1 of 1 to 6). */
+export function oneWay(shortcut: Shortcut, way: number): Shortcut {
+	return { ...shortcut, keys: [shortcut.keys[way]] };
 }
 
 /** `aria-keyshortcuts` of a shortcut (alternatives by spaces); a sequence has no such form. */
@@ -175,9 +229,17 @@ function ariaKey(key: string): string {
 	}
 }
 
-/** The shortcuts of `area` the user may press, in the order of `SHORTCUTS`. */
-export function shortcutsOf(area: ShortcutArea, isAdmin: boolean): Shortcut[] {
+/** The shortcuts of `area` the user may press, in the order of `SHORTCUTS`; with `page`, only
+ * those that act there. */
+export function shortcutsOf(
+	area: ShortcutArea,
+	isAdmin: boolean,
+	page: ShortcutPage | null = null
+): Shortcut[] {
 	return Object.values(SHORTCUTS as Record<string, Shortcut>).filter(
-		(shortcut) => shortcut.area === area && (!shortcut.admin || isAdmin)
+		(shortcut) =>
+			shortcut.area === area &&
+			(!shortcut.admin || isAdmin) &&
+			(page === null || shortcut.page === undefined || shortcut.page === page)
 	);
 }

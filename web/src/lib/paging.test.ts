@@ -117,7 +117,7 @@ describe('Pager', () => {
 		return { paged, asked };
 	}
 
-	it('goes to a whole page, as an address may say 1.5 (WH-K06)', async () => {
+	it('goes to a whole page, as an address may say 1.5', async () => {
 		const { paged, asked } = pager();
 		await paged.go(2.5);
 		expect(paged.page).toBe(2);

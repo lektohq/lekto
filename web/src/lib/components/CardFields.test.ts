@@ -30,7 +30,7 @@ describe('CardFields', () => {
 		expect(container.textContent).toContain('Fällig am:');
 	});
 
-	it('reads the day out with the words, in no tooltip, the line kept (WB-K05)', () => {
+	it('reads the day out with the words, in no tooltip, the line kept', () => {
 		const lines = cardLines(
 			{ a: { amount: '89.00', currency: 'EUR' }, d: '2026-10-16' },
 			[AMOUNT, DUE],

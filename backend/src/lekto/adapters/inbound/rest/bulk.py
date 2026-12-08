@@ -35,7 +35,8 @@ router = APIRouter(
         "same change as one by hand, rights included: one the caller may not edit, one being "
         "processed (except to delete it) or one that changed meanwhile is skipped with the "
         "reason, one that is as the action wants it already stays as it is. A tag, contact, "
-        "type, topic or space the action names that does not exist: 404. Admins act on "
+        "type, topic, space or field the action names that does not exist: 404; a value that "
+        "does not fit its field: 422. Admins act on "
         "every user's documents with `all_users` (others: 403)."
     ),
     response_model=BulkOperationOut,

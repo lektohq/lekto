@@ -81,9 +81,7 @@
 		fields
 			.map((definition) => ({ definition, fit: fitting(definition) }))
 			.filter(({ fit }) => fit !== 0)
-			.sort(
-				(a, b) => (b.fit ?? 0) - (a.fit ?? 0) || a.definition.name.localeCompare(b.definition.name)
-			)
+			.sort((a, b) => (b.fit ?? 0) - (a.fit ?? 0))
 			.map(({ definition, fit }) => ({
 				value: definition.id,
 				label: definition.name,

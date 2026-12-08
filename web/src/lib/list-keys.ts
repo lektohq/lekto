@@ -24,8 +24,6 @@ export interface ListKeyActions {
 	seen?: (id: string) => void;
 }
 
-const key = (name: keyof typeof SHORTCUTS) => SHORTCUTS[name].keys[0][0];
-
 /** The item `element` stands in, within `list`. */
 function itemOf(list: HTMLElement, element: EventTarget | null): HTMLElement | null {
 	if (!(element instanceof Element)) return null;
@@ -45,6 +43,20 @@ export function focusItem(list: HTMLElement, item: HTMLElement | string): void {
 	element.scrollIntoView({ block: 'nearest' });
 }
 
+/** Puts the focus on the item of the document `left.id`, which one comes back from; where it is
+ * no longer in the list, on the nearest after it in `left.order` (the list as the document knew
+ * it), else the nearest before it; on none where none of them stands there. */
+export function focusLeft(list: HTMLElement, left: { id: string; order: readonly string[] }): void {
+	const shown = new Set(
+		[...list.querySelectorAll<HTMLElement>(ITEM)].map((item) => item.dataset.listItem)
+	);
+	const at = left.order.indexOf(left.id);
+	const after = at < 0 ? [] : left.order.slice(at + 1);
+	const before = at < 0 ? [] : left.order.slice(0, at).reverse();
+	const id = [left.id, ...after, ...before].find((candidate) => shown.has(candidate));
+	if (id !== undefined) focusItem(list, id);
+}
+
 /** The item after (`by` 1) or before (-1) the focused one; without one, the first. */
 export function stepItem(list: HTMLElement, by: 1 | -1): HTMLElement | null {
 	const items = [...list.querySelectorAll<HTMLElement>(ITEM)];
@@ -59,11 +71,11 @@ export function listKeys(actions: ListKeyActions) {
 	return async (event: KeyboardEvent) => {
 		const list = actions.list();
 		if (!list) return;
-		for (const [name, by] of [
-			['listNext', 1],
-			['listPrevious', -1]
+		for (const [shortcut, by] of [
+			[SHORTCUTS.listNext, 1],
+			[SHORTCUTS.listPrevious, -1]
 		] as const) {
-			if (isShortcut(event, key(name))) {
+			if (isShortcut(event, shortcut)) {
 				const item = stepItem(list, by);
 				if (!item) return;
 				event.preventDefault();
@@ -73,16 +85,16 @@ export function listKeys(actions: ListKeyActions) {
 		}
 		const id = itemOf(list, event.target)?.dataset.listItem;
 		if (!id) return;
-		if (isNamedShortcut(event, key('listOpenPage'))) {
+		if (isNamedShortcut(event, SHORTCUTS.listOpenPage)) {
 			event.preventDefault();
 			actions.open(id);
-		} else if (actions.choose && isShortcut(event, key('listChoose'))) {
+		} else if (actions.choose && isShortcut(event, SHORTCUTS.listChoose)) {
 			event.preventDefault();
 			actions.choose(id);
 			// Choosing may draw the item anew (its link turns into a box): the focus stays on it.
 			await tick();
 			focusItem(list, id);
-		} else if (actions.seen && isShortcut(event, key('inboxSeen'))) {
+		} else if (actions.seen && isShortcut(event, SHORTCUTS.inboxSeen)) {
 			event.preventDefault();
 			actions.seen(id);
 		}

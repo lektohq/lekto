@@ -158,7 +158,7 @@ describe('the jobs tab', () => {
 		);
 	});
 
-	it('says so when another page could not be read: the rows are the old ones (WE-02)', async () => {
+	it('says so when another page could not be read: the rows are the old ones', async () => {
 		let down = false;
 		const api = fakeApi({
 			'GET /api/v1/jobs/summary': () => summary,

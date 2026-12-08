@@ -35,7 +35,7 @@ from lekto.adapters.outbound.system import Completed, SystemClock
 from lekto.adapters.outbound.weasyprint import WeasyPrintMailRenderer
 from lekto.adapters.outbound.webpush.sender import WebPushSender, new_private_key
 from lekto.composition import container
-from lekto.composition.api import build_app, health_checks
+from lekto.composition.api import api_context, build_app, health_checks
 from lekto.composition.container import (
     USER_AGENT,
     Closer,
@@ -686,6 +686,38 @@ async def test_the_services_take_each_setting_as_set() -> None:
     paths = {getattr(route, "path", "") for route in build_app(memory, values, services).routes}
     with_mcp = build_app(build_memory_container(), settings()).routes
     assert MCP_PATH not in paths and MCP_PATH in {getattr(r, "path", "") for r in with_mcp}
+
+
+async def test_the_api_the_worker_and_the_updates_take_each_setting_as_set() -> None:
+    """The cookies, the shortcut, the sizes and the polling of the API, the dispatch of the
+    worker, the check for updates and the neighbours, each given a value that is no default."""
+    values = settings(
+        session_cookie_secure=False,
+        ui_shortcut_url="https://shortcuts.example.org/lekto",
+        api_max_upload_size="2MiB",
+        api_max_request_size="3MiB",
+        event_poll_interval=timedelta(milliseconds=250),
+        worker_poll_interval=timedelta(seconds=7),
+        update_check_enabled=False,
+        neighbours_count=3,
+    )
+    memory = build_memory_container()
+    services = build_services(memory, values)
+    context = api_context(memory, values, services)
+    assert not context.cookie_secure
+    assert context.shortcut_url == "https://shortcuts.example.org/lekto"
+    assert (context.max_upload_size, context.max_request_size) == (2 * 1024**2, 3 * 1024**2)
+    assert context.events_poll_interval == timedelta(milliseconds=250)
+    worker = build_worker(memory, values, services)
+    assert worker._dispatch_interval == timedelta(milliseconds=250)
+    assert worker._poll == timedelta(seconds=7)
+    assert container.neighbours_policy_of(values).count == 3
+    built = build_container(values)
+    assert built.release_feed is None
+    await built.aclose()
+    default = build_container(settings())
+    assert default.release_feed is not None
+    await default.aclose()
 
 
 async def test_memory_container_runs_the_core() -> None:

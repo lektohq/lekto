@@ -14,13 +14,15 @@
 		shortcutsOf,
 		switchable,
 		type Shortcut,
-		type ShortcutArea
+		type ShortcutArea,
+		type ShortcutPage
 	} from '#lib/shortcuts.ts';
 	import { cn } from '#lib/utils.ts';
 
 	// Every shortcut of the web UI by area (web/DESIGN.md, "Keyboard shortcuts"), the page's own
-	// areas first and marked; the admins' only for admins. Below, whether the shortcuts of a single
-	// key are on, and the way to the switch. With them off those stand muted: they do nothing.
+	// areas first and marked, with only what acts on the page; the admins' only for admins.
+	// Below, whether the shortcuts of a single key are on, and the way to the switch. With them
+	// off those stand muted: they do nothing.
 
 	const TITLES: Record<ShortcutArea, () => string> = {
 		everywhere: m.shortcuts_area_everywhere,
@@ -34,17 +36,24 @@
 		viewer: m.shortcuts_area_viewer_note
 	};
 
-	/** The areas of the page that is shown, by its path. */
-	function pageAreas(path: string): ShortcutArea[] {
-		if (path === `${BASE}/documents` || path === `${BASE}/inbox`) return ['lists'];
-		if (path.startsWith(`${BASE}/documents/`)) return ['document', 'viewer'];
-		return [];
+	/** The areas of the page that is shown, by its path, and the list it is. */
+	function pageAreas(path: string): { areas: ShortcutArea[]; list: ShortcutPage | null } {
+		if (path === `${BASE}/documents`) return { areas: ['lists'], list: 'documents' };
+		if (path === `${BASE}/inbox`) return { areas: ['lists'], list: 'inbox' };
+		if (path.startsWith(`${BASE}/documents/`)) return { areas: ['document', 'viewer'], list: null };
+		return { areas: [], list: null };
 	}
 
-	let content = $state<HTMLElement | null>(null);
+	let list = $state<HTMLElement | null>(null);
 
-	const own = $derived(pageAreas(page.url.pathname));
+	const shown = $derived(pageAreas(page.url.pathname));
+	const own = $derived(shown.areas);
 	const areas = $derived([...own, ...AREAS.filter((area) => !own.includes(area))]);
+
+	/** What the dialog lists of `area`: of the page's own, only what acts on the page. */
+	function listed(area: ShortcutArea): Shortcut[] {
+		return shortcutsOf(area, session.isAdmin, own.includes(area) ? shown.list : null);
+	}
 
 	/** The ways to press a shortcut as rows of keys: a long run of alternatives (the tabs 1 to 6)
 	 * shows its first and last. */
@@ -55,15 +64,13 @@
 </script>
 
 <Dialog.Root bind:open={shortcutsDialog.open}>
-	<!-- Nothing in it to fill in: the dialog takes the focus as it opens, not its link, as an
-	     editor without a form does. -->
+	<!-- Nothing in it to fill in: its list takes the focus as it opens, not the link in the
+	     footer, so that the keys scroll it at once. -->
 	<Dialog.Content
-		bind:ref={content}
 		size="xl"
-		tabindex={-1}
 		onOpenAutoFocus={(event) => {
 			event.preventDefault();
-			content?.focus();
+			list?.focus();
 		}}
 		class="flex flex-col"
 	>
@@ -71,7 +78,15 @@
 			<Dialog.Title>{m.shortcuts_title()}</Dialog.Title>
 			<Dialog.Description>{m.shortcuts_description()}</Dialog.Description>
 		</Dialog.Header>
-		<div class="-mx-5 min-h-0 overflow-y-auto overscroll-contain border-y px-5 py-4">
+		<!-- It scrolls: a region the keyboard reaches. -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<div
+			bind:this={list}
+			role="region"
+			tabindex="0"
+			aria-label={m.shortcuts_title()}
+			class="-mx-5 min-h-0 overflow-y-auto overscroll-contain border-y px-5 py-4"
+		>
 			<div class="gap-x-10 sm:columns-2">
 				{#each areas as area (area)}
 					<section class="mb-6 break-inside-avoid last:mb-0" aria-labelledby="shortcuts-{area}">
@@ -89,7 +104,7 @@
 							{/if}
 						</div>
 						<dl>
-							{#each shortcutsOf(area, session.isAdmin) as shortcut (shortcut)}
+							{#each listed(area) as shortcut (shortcut)}
 								<div
 									class={cn(
 										'flex min-h-8 items-center justify-between gap-3 border-t py-1',
@@ -106,7 +121,7 @@
 												{#if key === '…'}
 													<span class="text-muted-foreground">…</span>
 												{:else}
-													{#each keyCaps(key) as cap (cap)}<KeyHint key={cap} />{/each}
+													{#each keyCaps(key) as cap, place (place)}<KeyHint key={cap} />{/each}
 												{/if}
 											{/each}
 										{/each}

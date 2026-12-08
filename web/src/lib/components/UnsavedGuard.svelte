@@ -11,11 +11,13 @@
 	// `keeps`: a move within the page that keeps the form (a pane shown instead of another) asks
 	// nothing. "Discard" goes on the way the person went: back or forward in the history where the
 	// browser's buttons led (no new entry), else to the address with the state the navigation
-	// carried (the words of a search, `lib/held-state.ts`).
+	// carried (the words of a search, `lib/held-state.ts`), taken when it was held back.
 	let { dirty, keeps }: { dirty: boolean; keeps?: (from: URL, to: URL) => boolean } = $props();
 
 	let asking = $state(false);
 	let target = $state<URL | null>(null);
+	// The state the held navigation carried; none for a link.
+	let held: App.PageState | undefined;
 	// How far the browser's back or forward button went; null for a link or a `goto`.
 	let delta: number | null = null;
 	let leaving = false;
@@ -31,6 +33,7 @@
 		if (navigation.from && keeps?.(navigation.from.url, navigation.to.url)) return;
 		navigation.cancel();
 		target = navigation.to.url;
+		held = heldState(target);
 		delta = navigation.type === 'popstate' ? navigation.delta : null;
 		asking = true;
 	});
@@ -49,9 +52,8 @@
 			history.go(delta);
 			return;
 		}
-		const state = heldState(target);
 		try {
-			await (state ? gotoWithState(target, state) : goto(target));
+			await (held ? gotoWithState(target, held) : goto(target));
 		} finally {
 			leaving = false; // also where the navigation failed: the form is still there
 		}

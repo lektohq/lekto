@@ -56,7 +56,7 @@ describe('TagChip as a toggle', () => {
 	});
 });
 
-describe('TagChip that is removed (WB-09)', () => {
+describe('TagChip that is removed', () => {
 	const remove = () => screen.getByRole('button', { name: 'Steuer entfernen' }).className;
 
 	it('lets its ✕ reach over a name that is only text, on a phone', () => {

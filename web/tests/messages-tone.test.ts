@@ -88,7 +88,7 @@ describe('German texts', () => {
 		expect(matching(NUMBER, NUMBER_ALLOWED)).toEqual([]);
 	});
 
-	it('names the choice of what a condition looks at unlike any of its options (WD-15)', () => {
+	it('names the choice of what a condition looks at unlike any of its options', () => {
 		// "Bezug" is the relation (DESIGN.md, glossary), one of the options; the choice is "Worauf".
 		const options = keys().filter((key) => key.startsWith('rule_field_'));
 		expect(options.length).toBeGreaterThan(5);

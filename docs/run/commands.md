@@ -53,5 +53,7 @@ docker compose exec lekto lekto-run lekto calibrate --output /tmp/calibration.md
 docker compose cp lekto:/tmp/calibration.md .
 ```
 
+`--config FILE` before or after the command names the configuration file in place of
+`LEKTO_CONFIG_FILE` ([The configuration file](../reference/configuration.md#the-configuration-file)).
 Outside the image, `--env-file FILE` before the command takes the settings from a file of
 `KEY=value` lines instead of the environment.

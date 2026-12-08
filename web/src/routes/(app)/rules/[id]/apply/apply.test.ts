@@ -205,7 +205,7 @@ describe("a rule's dry run", () => {
 		expect(goto).toHaveBeenCalledWith('?application=a1', { replace: true, reset: false });
 	});
 
-	it('chooses no more documents than one application takes, and says so (WD-03)', async () => {
+	it('chooses no more documents than one application takes, and says so', async () => {
 		const { api, release } = held(
 			[preview(['a', 'b'], 'next', 3), preview(['c', 'd', 'e'], null, 3)],
 			{
@@ -239,7 +239,7 @@ describe("a rule's dry run", () => {
 		expect((await sent.json()).document_ids).toEqual(['a', 'b', 'c']);
 	});
 
-	it('switches a paused rule on only once applying is taken (WD-03)', async () => {
+	it('switches a paused rule on only once applying is taken', async () => {
 		const { api, release } = held([preview(['a'], null)], {
 			'POST /api/v1/rules/r1/apply': () =>
 				problem(422, {

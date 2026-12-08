@@ -18,7 +18,7 @@
 	const href = $derived(inbox ? `${BASE}/inbox` : returnTo.documents);
 
 	function keydown(event: KeyboardEvent) {
-		if (!isNamedShortcut(event, SHORTCUTS.documentBack.keys[0][0])) return;
+		if (!isNamedShortcut(event, SHORTCUTS.documentBack)) return;
 		event.preventDefault();
 		if (from) history.back();
 		else void gotoWithState(href, inbox ? returnTo.inboxState : returnTo.state);

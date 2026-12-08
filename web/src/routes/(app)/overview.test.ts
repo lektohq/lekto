@@ -138,7 +138,7 @@ describe('Übersicht', () => {
 		expect(container.querySelector('.lg\\:grid-cols-3')).toBeTruthy();
 	});
 
-	it('breaks a tile’s title with a hyphen where it is too long, never off (WE-07)', () => {
+	it('breaks a tile’s title with a hyphen where it is too long, never off', () => {
 		signIn('user');
 		vi.stubGlobal('fetch', routes());
 		render(Page);
@@ -151,7 +151,7 @@ describe('Übersicht', () => {
 		expect(title.className.split(' ')).not.toContain('truncate');
 	});
 
-	it('says that the inbox could not be read, and reads it again on request (WE-08)', async () => {
+	it('says that the inbox could not be read, and reads it again on request', async () => {
 		signIn('user');
 		const api = routes();
 		vi.stubGlobal('fetch', api);

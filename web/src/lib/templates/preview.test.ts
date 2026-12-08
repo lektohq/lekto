@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { previewError } from './preview.ts';
 
-describe('why a template is invalid (WD-11)', () => {
+describe('why a template is invalid', () => {
 	it("says a value templates do not know in the user's language", () => {
 		const said = previewError({
 			error: 'unknown value contct',

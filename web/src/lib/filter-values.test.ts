@@ -58,7 +58,7 @@ const facets: Facets = {
 
 const names = (values: readonly { label: string }[]) => values.map((value) => value.label);
 
-describe('mostFirst (WF-08)', () => {
+describe('mostFirst', () => {
 	it('puts most first, then the names in the order of the language of the lists', () => {
 		const values = [
 			{ label: 'Ärzte', count: 2 },
@@ -78,7 +78,7 @@ describe('mostFirst (WF-08)', () => {
 	});
 });
 
-describe('valuesByKind (WF-08)', () => {
+describe('valuesByKind', () => {
 	it('counts each value from the facets, most first, and nothing the facets leave out', () => {
 		const values = valuesByKind(lookup, facets, true, NO_FILTERS, undefined);
 		expect(values.contacts.map(({ label, count }) => [label, count])).toEqual([
@@ -123,7 +123,7 @@ describe('valuesByKind (WF-08)', () => {
 	});
 });
 
-describe('one order wherever the filters show their values (WF-08)', () => {
+describe('one order wherever the filters show their values', () => {
 	it('lists the same values in the same order in the search, the dialog and the chips', async () => {
 		const user = userEvent.setup();
 		render(FilterPanel, {

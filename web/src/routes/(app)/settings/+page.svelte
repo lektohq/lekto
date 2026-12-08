@@ -36,6 +36,7 @@
 		type SettingsTab,
 		settingsTab
 	} from '#lib/profile.ts';
+	import { phone } from '#lib/phone.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import Loading from '#lib/components/Loading.svelte';
@@ -171,7 +172,8 @@
 						<ProfileForm data={profile} part="person" onsaved={saved} />
 					</Card.Content>
 				</Card.Root>
-				<KeyboardShortcutsCard />
+				<!-- Not in the phone's layout (web/DESIGN.md, "Keyboard shortcuts"). -->
+				{#if !phone.current}<KeyboardShortcutsCard />{/if}
 			{:else if tab === 'sign-in'}
 				{#if me.has_password}<PasswordCard />{/if}
 				<TotpCard enabled={me.totp_enabled} hasPassword={me.has_password} onchanged={load} />

@@ -56,7 +56,7 @@ describe('the page of a share', () => {
 		expect(testPage.url.searchParams.get('id')).toBe(ID);
 	});
 
-	it('uploads on "Hochladen" and goes to the inbox; a file leaves the device with its result (WM-06)', async () => {
+	it('uploads on "Hochladen" and goes to the inbox; a file leaves the device with its result', async () => {
 		const note = new File(['x'], 'notes.txt', { type: 'text/plain' });
 		const [good, broken] = [pdf('Rechnung.pdf'), pdf('Mahnung.pdf')];
 		shared.readShared.mockResolvedValue([good, broken, note]);
@@ -144,7 +144,7 @@ describe('the page of a share', () => {
 		expect(goto).toHaveBeenCalledWith('/ui/share', { replace: true });
 	});
 
-	it('names how many shared files the limits of the device left out (WR-04)', async () => {
+	it('names how many shared files the limits of the device left out', async () => {
 		goTo(`/ui/share?id=${ID}&left=3`);
 		render(Page);
 		await pass();

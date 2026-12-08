@@ -105,7 +105,7 @@ describe('FilterPanel', () => {
 		).toBe(true);
 	});
 
-	it('names the chosen groups as a list of which one must match (WF-16)', async () => {
+	it('names the chosen groups as a list of which one must match', async () => {
 		const user = userEvent.setup();
 		panel({ ...NO_FILTERS, contactGroups: ['g1', 'g1a'] });
 		const contacts = await dialog(user, m.facet_contact());
@@ -115,7 +115,7 @@ describe('FilterPanel', () => {
 		).toBeTruthy();
 	});
 
-	it('shows the types of a chosen group as the contacts, and clears both (WF-10)', async () => {
+	it('shows the types of a chosen group as the contacts, and clears both', async () => {
 		const user = userEvent.setup();
 		const onchange = panel({ ...NO_FILTERS, typeGroups: ['g2'] });
 		const types = await dialog(user, m.facet_type());
@@ -129,7 +129,7 @@ describe('FilterPanel', () => {
 		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, types: [], typeGroups: [] });
 	});
 
-	it('folds the types without documents, and forgets the search of the contacts (WF-10)', async () => {
+	it('folds the types without documents, and forgets the search of the contacts', async () => {
 		const user = userEvent.setup();
 		panel();
 		const contacts = await dialog(user, m.facet_contact());
@@ -179,7 +179,7 @@ describe('FilterPanel', () => {
 		).toBe(false);
 	});
 
-	it('keeps every chip in its place while the dialog is open (WF-05)', async () => {
+	it('keeps every chip in its place while the dialog is open', async () => {
 		const user = userEvent.setup();
 		const many = lookupOf({
 			tags: [
@@ -283,7 +283,7 @@ describe('FilterPanel', () => {
 		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
 	});
 
-	it('says no count at its foot while searching by words, as its dialog (WF-11)', () => {
+	it('says no count at its foot while searching by words, as its dialog', () => {
 		panel({ ...NO_FILTERS, topics: ['p1'] }, false, { shown: 12, total: 30 });
 		expect(screen.queryByText(m.filters_shown_of({ shown: '12', total: '30' }))).toBeNull();
 		expect(screen.queryByText(m.documents_total({ count: '12' }))).toBeNull();

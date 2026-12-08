@@ -2,7 +2,7 @@
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
 	import KeyHint from '#lib/components/KeyHint.svelte';
 	import { hinted } from '#lib/shortcut-hints.svelte.ts';
-	import { keyCaps, type Shortcut } from '#lib/shortcuts.ts';
+	import { hintCaps, type Shortcut } from '#lib/shortcuts.ts';
 	import { cn } from '#lib/utils.ts';
 
 	// The key of a shortcut in place (web/DESIGN.md, "Keyboard shortcuts"): as keys at the right of
@@ -14,7 +14,7 @@
 		class: className
 	}: { shortcut: Shortcut | undefined; plain?: boolean; class?: string } = $props();
 
-	const caps = $derived(shortcut ? shortcut.keys[0].flatMap(keyCaps) : []);
+	const caps = $derived(shortcut ? hintCaps(shortcut) : []);
 </script>
 
 {#if hinted(shortcut)}

@@ -97,6 +97,11 @@ export function formatNumber(value: number, options?: Intl.NumberFormatOptions):
 	return new Intl.NumberFormat(formatLocale(), options).format(value);
 }
 
+/** A decimal text of the API (`"12345678901234567.89"`) in the user's format, with every digit. */
+export function formatDecimal(text: string, options?: Intl.NumberFormatOptions): string {
+	return new Intl.NumberFormat(formatLocale(), options).format(text as `${number}`);
+}
+
 /** The decimal and group separators of the user's format ("," and "." in German). */
 function separators(): { decimal: string; group: string } {
 	const parts = new Intl.NumberFormat(formatLocale()).formatToParts(12345.6);
@@ -160,9 +165,9 @@ export function formatPercent(value: number): string {
 export function formatMoney(amount: string, currency: string): string {
 	try {
 		return new Intl.NumberFormat(formatLocale(), { style: 'currency', currency }).format(
-			Number(amount)
+			amount as `${number}`
 		);
 	} catch {
-		return `${formatNumber(Number(amount), { minimumFractionDigits: 2 })} ${currency}`;
+		return `${formatDecimal(amount, { minimumFractionDigits: 2 })} ${currency}`;
 	}
 }

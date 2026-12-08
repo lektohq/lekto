@@ -1416,7 +1416,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Change many documents at once
-		 * @description Does one action to the selected documents in the background; follow it at `GET /documents/bulk/{id}`. The selection: `document_ids` (at most 500), or every document the query parameters find, as `GET /documents` (without `in_inbox`; at most 10000, more: 422) or with `q` in the body as `POST /documents/search` (the hits it reaches, at most 1000); it is fixed now. Each document goes through the same change as one by hand, rights included: one the caller may not edit, one being processed (except to delete it) or one that changed meanwhile is skipped with the reason, one that is as the action wants it already stays as it is. A tag, contact, type, topic or space the action names that does not exist: 404. Admins act on every user's documents with `all_users` (others: 403).
+		 * @description Does one action to the selected documents in the background; follow it at `GET /documents/bulk/{id}`. The selection: `document_ids` (at most 500), or every document the query parameters find, as `GET /documents` (without `in_inbox`; at most 10000, more: 422) or with `q` in the body as `POST /documents/search` (the hits it reaches, at most 1000); it is fixed now. Each document goes through the same change as one by hand, rights included: one the caller may not edit, one being processed (except to delete it) or one that changed meanwhile is skipped with the reason, one that is as the action wants it already stays as it is. A tag, contact, type, topic, space or field the action names that does not exist: 404; a value that does not fit its field: 422. Admins act on every user's documents with `all_users` (others: 403).
 		 */
 		post: operations['start_bulk_api_v1_documents_bulk_post'];
 		delete?: never;
@@ -1638,7 +1638,7 @@ export interface paths {
 		};
 		/**
 		 * Sums of fields over the documents of a filter
-		 * @description The sum of each amount or number field `field_id` over the documents `/count` counts (the filter of `GET /documents`), exactly; an amount per currency. A field of another data type: 422. Admins add up every document with `all_users` (others: 403).
+		 * @description The sum of each amount or number field `sum_field_id` over the documents `/count` counts (the filter of `GET /documents`), exactly; an amount per currency. A field of another data type: 422. Admins add up every document with `all_users`, through a token only with `admin:documents_all`, not `admin:count_all` alone (others: 403).
 		 */
 		get: operations['sum_documents_api_v1_documents_sums_get'];
 		put?: never;
@@ -11693,7 +11693,7 @@ export interface components {
 			worker: components['schemas']['SettingValueOut'] | null;
 			/**
 			 * Differs
-			 * @description Whether the worker's value is not the API's (a secret: set or not, its file).
+			 * @description Whether the worker's value is not the API's (a secret: set or not, its file). Never for `role`, which each service has its own of, and for a setting only the API reads; for one only the worker reads, whose value is the worker's, only where the API sets it too.
 			 */
 			differs: boolean;
 		};
@@ -25454,7 +25454,7 @@ export interface operations {
 		parameters: {
 			query: {
 				/** @description The fields to add up. */
-				field_id: string[];
+				sum_field_id: string[];
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
 				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count and its facets take it; an action on many and the search do not. */
@@ -25466,6 +25466,7 @@ export interface operations {
 				tag_id?: string[] | null;
 				space_id?: string[] | null;
 				lane?: components['schemas']['LaneFilter'][] | null;
+				field_id?: string | null;
 				/** @description With `field_id` of a date or period field: its value lies on or after this day (a period: ends on or after it). 422 without `field_id`, or for a field of another type. */
 				field_from?: string | null;
 				/** @description With `field_id` of a date or period field: its value lies on or before this day (a period: starts on or before it). */

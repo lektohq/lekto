@@ -37,12 +37,31 @@ describe('the dialog "Tastenkürzel"', () => {
 			m.shortcuts_area_dialogs()
 		]);
 		expect(screen.getAllByText(m.shortcuts_this_page())).toHaveLength(2);
-		// The dialog takes the focus, not the link in its footer.
+		// Its list takes the focus, not the link in its footer: the keys scroll it.
+		const dialog = screen.getByRole('dialog', { name: m.shortcuts_title() });
 		await vi.waitFor(() =>
-			expect(document.activeElement).toBe(screen.getByRole('dialog', { name: m.shortcuts_title() }))
+			expect(document.activeElement).toBe(
+				within(dialog).getByRole('region', { name: m.shortcuts_title() })
+			)
 		);
 		// The admins' areas only for admins.
 		expect(screen.queryByText(m.nav_users())).toBeNull();
+	});
+
+	it.each([
+		['/ui/inbox', [m.keys_inbox_tabs(), m.inbox_seen()], [m.keys_list_choose()]],
+		['/ui/documents', [m.keys_list_choose(), m.keys_filters()], [m.inbox_seen()]],
+		['/ui/spaces', [m.keys_list_choose(), m.inbox_seen()], []]
+	])('lists on %s only the keys of the lists that act there', (path, shown, hidden) => {
+		signIn('user');
+		goTo(path);
+		shortcutsDialog.open = true;
+		render(ShortcutsDialog);
+		const lists = within(screen.getByRole('region', { name: m.shortcuts_area_lists() }));
+		for (const label of [m.keys_list_next(), ...shown]) {
+			expect(lists.getByText(label)).toBeTruthy();
+		}
+		for (const label of hidden) expect(lists.queryByText(label)).toBeNull();
 	});
 
 	it('says whether the shortcuts of one key act, and leads to the switch', async () => {
@@ -60,7 +79,7 @@ describe('the dialog "Tastenkürzel"', () => {
 		);
 		// Those of one key stand muted; ⌘↵ acts.
 		const row = (label: string) => screen.getByText(label).closest('div');
-		expect(row(m.shortcut_list_next())?.className).toContain('opacity-50');
-		expect(row(m.shortcut_dialog_submit())?.className).not.toContain('opacity-50');
+		expect(row(m.keys_list_next())?.className).toContain('opacity-50');
+		expect(row(m.keys_dialog_submit())?.className).not.toContain('opacity-50');
 	});
 });

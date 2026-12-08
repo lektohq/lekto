@@ -31,6 +31,7 @@ from lekto.adapters.outbound.sql.migrations.versions import v0067_json_empty_as_
 from lekto.adapters.outbound.sql.types import UtcDateTime, json_type
 from lekto.core.domain.classification import CHECKS, FieldCheck, field_key
 from lekto.core.domain.condition_tree import Group
+from lekto.core.domain.configuration import ConfigurationView
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import ConflictError, ValidationError
 from lekto.core.domain.events import DomainEvent
@@ -310,6 +311,58 @@ class SqlAdapterSuite(ServicesOverPersistence):
                 ),
             )
         assert found == [(rule.id,), (mailbox.id,)]
+
+    # --- instance -------------------------------------------------------------------------------
+
+    async def test_a_worker_view_of_another_shape_counts_as_none(
+        self, database: Database, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """The view another version of the worker kept, of a shape this one does not read (a
+        key missing, a value of another type, no JSON object), counts as none, without an
+        error; a key more is left alone."""
+        setting = {
+            "name": "log_level",
+            "section": "log",
+            "role": "both",
+            "secret": False,
+            "default": "INFO",
+            "value": "DEBUG",
+            "is_set": True,
+            "source": "file",
+            "secret_file": None,
+        }
+        view = {"host": "worker-1", "version": "0.21.0", "config_file": None, "settings": [setting]}
+        others: list[object] = [
+            "a text",
+            [view],
+            {key: value for key, value in view.items() if key != "settings"},
+            {**view, "version": 21},
+            {**view, "settings": {"log_level": setting}},
+            {**view, "settings": [{key: v for key, v in setting.items() if key != "is_set"}]},
+            {**view, "settings": [{**setting, "is_set": "true"}]},
+            {**view, "settings": [{**setting, "role": "admin"}]},
+            {**view, "settings": [{**setting, "source": "secret"}]},
+            {**view, "settings": ["log_level"]},
+        ]
+        async with uow_factory() as uow:
+            await uow.instance.id()  # the row
+            await uow.commit()
+
+        async def kept(data: object) -> ConfigurationView | None:
+            async with database.writing() as connection:
+                await connection.execute(
+                    sa.update(t.instance).values(
+                        worker_configuration=data, worker_configuration_at=NOW
+                    )
+                )
+            async with uow_factory() as uow:
+                return await uow.instance.worker_configuration()
+
+        for other in others:
+            assert await kept(other) is None, other
+        more = await kept({**view, "pid": 7, "settings": [{**setting, "note": "new"}]})
+        assert more is not None
+        assert [one.current.value for one in more.settings] == ["DEBUG"]
 
     # --- concurrency ----------------------------------------------------------------------------
 
