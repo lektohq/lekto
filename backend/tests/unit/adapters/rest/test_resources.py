@@ -396,6 +396,38 @@ async def test_sums_of_fields_over_the_documents_of_a_filter(api: Api) -> None:
     await sums([note["id"]], 422)  # text adds up to nothing
     await sums([], 422)
 
+    # Another user's document counts only for an admin who asks for all users.
+    stranger = auth(await api.user())
+    theirs = await upload(api, stranger, content=unique_pdf("theirs"))
+    filled = await api.client.patch(
+        f"{PREFIX}/documents/{theirs}",
+        json={"fields": {total["id"]: {"amount": "5", "currency": "EUR"}}, "tag_ids": [tax["id"]]},
+        headers=stranger,
+    )
+    assert filled.status_code == 200, filled.text
+    assert await sums([total["id"]]) == [
+        {"field_id": total["id"], "currency": "CHF", "total": "89", "documents": 1},
+        {"field_id": total["id"], "currency": "EUR", "total": "0.30", "documents": 2},
+    ]
+
+    async def sums_of(headers: dict[str, str], **params: Any) -> Any:
+        response = await api.client.get(
+            f"{PREFIX}/documents/sums",
+            params={"field_id": total["id"], "tag_id": tax["id"], **params},
+            headers=headers,
+        )
+        return response.status_code, response.json().get("sums")
+
+    assert await sums_of(a) == (200, [])  # an admin's own documents
+    assert await sums_of(o, all_users=True) == (403, None)
+    assert await sums_of(a, all_users=True) == (
+        200,
+        [
+            {"field_id": total["id"], "currency": "CHF", "total": "89", "documents": 1},
+            {"field_id": total["id"], "currency": "EUR", "total": "5.30", "documents": 3},
+        ],
+    )
+
 
 async def test_master_data_with_their_document_counts(api: Api) -> None:
     admin, owner = await api.admin(), await api.user()
