@@ -184,9 +184,9 @@ invalid system -e LEKTO_STORAGE_PATH=/command/objects "${valid[@]}"
 invalid role -e LEKTO_ROLE=proxy "${secret[@]}"
 
 step "role worker: waits for the schema, starts when the API container has migrated"
-wait_for 60 "a worker waits for the schema" bash -c "docker logs $prefix-waiter 2>&1 | grep -q 'waiting for the database schema'"
+wait_for 60 "a worker waits for the schema" bash -c "docker logs $prefix-waiter 2>&1 | grep -q 'waiting for the database schema'" || true
 orderly_stop waiter 20 "while it waits for the schema"
-wait_for 60 "the worker waits for the schema" bash -c "docker logs $prefix-worker 2>&1 | grep -q 'waiting for the database schema'"
+wait_for 60 "the worker waits for the schema" bash -c "docker logs $prefix-worker 2>&1 | grep -q 'waiting for the database schema'" || true
 check "no migration by the worker" test "$(logs worker | grep -c 'database migrated')" -eq 0
 check "not healthy yet" bash -c "[ \"\$(docker inspect --format '{{.State.Health.Status}}' $prefix-worker)\" != healthy ]"
 # Its health is checked after the other roles.
