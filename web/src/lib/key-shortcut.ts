@@ -94,13 +94,21 @@ export function isShown(element: Element | null): boolean {
 }
 
 /** A `keydown` handler that presses `button` on the key of `shortcut` (⌘↵), as a click would:
- * not while it is disabled or busy (`ui/button`), hidden, or under a layer it does not stand in. */
+ * not while it is disabled or busy (`ui/button`), hidden, under a layer it does not stand in, or
+ * from a field of another form (the header's search). */
 export function pressOnKey(shortcut: Shortcut, button: () => HTMLElement | null | undefined) {
 	return (event: KeyboardEvent) => {
 		const target = button();
 		if (!target || !isShown(target)) return;
 		if (!isNamedShortcut(event, shortcut.keys[0][0], target)) return;
+		if (inOtherForm(event, target)) return;
 		event.preventDefault();
 		target.click();
 	};
+}
+
+/** Whether `event` happened in a form that `button` does not stand in. */
+function inOtherForm(event: KeyboardEvent, button: HTMLElement): boolean {
+	const form = event.target instanceof Element ? event.target.closest('form') : null;
+	return form !== null && form !== button.closest('form');
 }

@@ -150,4 +150,24 @@ describe('⌘↵ (Ctrl+Enter)', () => {
 		keydown(press(body.querySelector('#name')!, { key: 'Enter', ctrlKey: true }));
 		expect(clicked).not.toHaveBeenCalled();
 	});
+
+	it('presses the button of its own form, not from a field of another one', () => {
+		deviceOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+		// The header's search, a form of its own, and the document's form.
+		const body = html(`
+			<form role="search"><input id="words" aria-label="Suche" /></form>
+			<form><input id="title" /><button id="confirm" type="submit">Bestätigen</button></form>
+			<a id="back" href="/ui/documents">Zurück</a>`);
+		const confirm = body.querySelector<HTMLButtonElement>('#confirm')!;
+		const clicked = vi.fn((event: Event) => event.preventDefault());
+		confirm.addEventListener('click', clicked);
+		const keydown = pressOnKey(SHORTCUTS.documentConfirm, () => confirm);
+		const ctrlEnter = { key: 'Enter', ctrlKey: true };
+		keydown(press(body.querySelector('#words')!, ctrlEnter));
+		expect(clicked).not.toHaveBeenCalled();
+		// From its own field, and from outside any form.
+		keydown(press(body.querySelector('#title')!, ctrlEnter));
+		keydown(press(body.querySelector('#back')!, ctrlEnter));
+		expect(clicked).toHaveBeenCalledTimes(2);
+	});
 });
