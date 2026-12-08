@@ -119,6 +119,13 @@
 		return value.value ?? m.configuration_unset();
 	}
 
+	/** What follows a secret's source where it is read from a file: the file, else nothing. */
+	function fileSuffix(value: ConfigValue): string {
+		return value.secret_file
+			? ` · ${m.configuration_secret_file({ path: value.secret_file })}`
+			: '';
+	}
+
 	interface Part {
 		text: string;
 		mono: boolean;
@@ -197,7 +204,7 @@
 					? m.configuration_worker_says({
 							value: valueText(setting, setting.worker),
 							source: SOURCES[setting.worker.source]()
-						})
+						}) + fileSuffix(setting.worker)
 					: m.configuration_worker_unknown()}
 			</span>
 		{/if}
@@ -265,7 +272,7 @@
 								</span>
 								{@render value(setting, setting.api)}
 								<span class="text-xs text-muted-foreground">
-									{SOURCES[setting.api.source]()}
+									{SOURCES[setting.api.source]()}{fileSuffix(setting.api)}
 								</span>
 							</span>
 							<span class="flex flex-col text-lane-yellow-foreground">
@@ -274,7 +281,9 @@
 									<span class={cn('break-all', !setting.secret && 'font-mono')}>
 										{valueText(setting, setting.worker)}
 									</span>
-									<span class="text-xs">{SOURCES[setting.worker.source]()}</span>
+									<span class="text-xs">
+										{SOURCES[setting.worker.source]()}{fileSuffix(setting.worker)}
+									</span>
 								{:else}
 									<span>{m.configuration_worker_unknown()}</span>
 								{/if}

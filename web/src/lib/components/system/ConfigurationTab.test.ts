@@ -140,3 +140,62 @@ describe('ConfigurationTab', () => {
 		expect(screen.queryByText('log_level')).toBeNull();
 	});
 });
+
+/** A secret both services read from the environment, the worker from `workerFile`. */
+function serveSecret(workerFile: string | null) {
+	const key: ConfigSetting = {
+		name: 'llm_api_key',
+		section: 'llm',
+		role: 'both',
+		secret: true,
+		default: null,
+		api: { value: null, is_set: true, source: 'environment', secret_file: '/run/secrets/llm-a' },
+		worker: { value: null, is_set: true, source: 'environment', secret_file: workerFile },
+		differs: true
+	};
+	const body: Configuration = {
+		api: API,
+		worker: { ...API, host: 'lekto-worker', recorded_at: '2026-12-07T21:00:00Z' },
+		settings: [key]
+	};
+	vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/configuration': () => body }));
+}
+
+describe('ConfigurationTab, a secret that differs only by its file', () => {
+	it('names the file of each service in the card and in the row', async () => {
+		serveSecret('/run/secrets/llm-b');
+		render(ConfigurationTab);
+		const card = await screen.findByRole('region', { name: m.configuration_differs_title() });
+		expect(
+			within(card).getByText(
+				new RegExp(m.configuration_secret_file({ path: '/run/secrets/llm-a' }))
+			)
+		).toBeTruthy();
+		expect(
+			within(card).getByText(
+				new RegExp(m.configuration_secret_file({ path: '/run/secrets/llm-b' }))
+			)
+		).toBeTruthy();
+		const row = screen
+			.getAllByText(new RegExp(m.configuration_secret_file({ path: '/run/secrets/llm-b' })))
+			.filter((element) => !card.contains(element));
+		expect(row.length).toBe(1);
+		expect(row[0].textContent).toContain(
+			m.configuration_worker_says({
+				value: m.configuration_secret_set(),
+				source: m.configuration_source_environment()
+			})
+		);
+	});
+
+	it('names the file of the API where the worker reads none', async () => {
+		serveSecret(null);
+		render(ConfigurationTab);
+		const card = await screen.findByRole('region', { name: m.configuration_differs_title() });
+		const named = within(card).getAllByText(
+			new RegExp(m.configuration_secret_file({ path: '/run/secrets/llm-a' }))
+		);
+		expect(named.length).toBe(1);
+		expect(within(card).queryByText(/llm-b/)).toBeNull();
+	});
+});

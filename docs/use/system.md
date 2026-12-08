@@ -87,7 +87,8 @@ configuration file ([Configuration](../reference/configuration.md)).
   with their versions. The worker reports its settings each time it starts.
 - **Different in the worker** lists, side by side, the settings where the worker's value is not
   the API's. It shows only while there are any. They usually mean that the two containers have
-  different environments, or that the worker has not restarted since a change.
+  different environments, or that the worker has not restarted since a change. A secret that
+  differs only by the file it is read from names the file of each service.
 - **Set**, the start, shows the settings that do not stand on their default, grouped by where
   they come from: the environment first, as it wins over the file, then the configuration file.
   Beside a value stands its default, where it departs from one. A secret shows only whether it
