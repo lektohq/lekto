@@ -233,7 +233,7 @@
 		<dl
 			class="grid grid-cols-[3.75rem_minmax(0,1fr)] gap-x-2.5 gap-y-1 text-meta sm:flex sm:flex-wrap sm:gap-x-7"
 		>
-			{#each facts as fact (fact.label)}
+			{#each facts as fact, index (index)}
 				<div class="contents sm:flex sm:gap-2">
 					<dt class="text-muted-foreground">{fact.label}</dt>
 					<dd class={cn('break-words', fact.mono && 'font-mono')}>{fact.text}</dd>
