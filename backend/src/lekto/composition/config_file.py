@@ -12,6 +12,7 @@ decides.
 """
 
 import json
+import re
 import tomllib
 from datetime import date, datetime, time
 from pathlib import Path
@@ -27,6 +28,9 @@ type Value = str | list[str] | None
 """A setting's value as the file gives it: text, a list of texts, or None for not set."""
 
 _UNSET = frozenset({"", "null", "~"})
+
+_QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
+"""A piece PyYAML quotes in its message: an alias, a tag handle, a character of the file."""
 
 
 class _TwiceError(Exception):
@@ -95,12 +99,13 @@ def read_config_file(path: Path) -> dict[str, Value]:
 
 
 def _yaml_problem(error: yaml.YAMLError) -> str:
-    """What PyYAML found and where, without the excerpt of the line, which may hold a secret."""
+    """What PyYAML found and where, without the excerpt of the line and with `…` for each piece
+    it quotes, either of which may hold a secret."""
     if not isinstance(error, yaml.MarkedYAMLError):
         return "cannot be parsed"
-    what = error.problem or "cannot be parsed"
+    what = _QUOTED.sub("…", error.problem or "") or "cannot be parsed"
     if error.context:
-        what = f"{error.context}: {what}"
+        what = f"{_QUOTED.sub('…', error.context)}: {what}"
     mark = error.problem_mark or error.context_mark
     if mark is None:
         return what

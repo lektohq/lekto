@@ -118,6 +118,10 @@ SECRET = "Pa55-word-example"
         f"db:\n  password: {SECRET}: x\n",  # `: ` in an unquoted value
         f'db:\n  password: "{SECRET}\n  host: postgres\n',  # an unclosed quote
         f"admin_password: @{SECRET}\n",  # a character that cannot start a value
+        f"secret_key: *{SECRET}\n",  # starts with `*`: an alias, quoted as undefined
+        f"secret_key: !{SECRET}!x\n",  # starts with `!`: a tag handle, quoted as undefined
+        f"admin:\n  password: *{SECRET}\n",  # the same in a section
+        f"db:\n  password: &{SECRET} a\n  user: &{SECRET} b\n",  # an anchor twice, quoted
     ],
 )
 def test_a_yaml_error_names_the_place_and_does_not_quote_a_secret(
