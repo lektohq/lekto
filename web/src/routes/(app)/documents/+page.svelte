@@ -347,13 +347,15 @@
 		}
 	}
 
+	// Bumped whenever the numbers are asked for again; the sums follow it (see `loadSums`).
+	let sumsVersion = $state(0);
 	// An answer overtaken by a later request (the filters changed meanwhile) is dropped.
 	const beginFacets = latest();
 	async function loadFacets() {
 		const current = beginFacets();
 		const query = listQuery();
 		try {
-			void loadSums();
+			untrack(() => (sumsVersion += 1));
 			const found = await unwrap(api.GET('/api/v1/documents/facets', { params: { query } }));
 			if (current()) facets = found;
 		} catch {
@@ -831,8 +833,11 @@
 			if (current()) sums = null;
 		}
 	}
+	// The one way the sums are asked for: when the summed fields or the numbers change; changes
+	// in the same moment (a lens opening) make one request.
 	$effect(() => {
 		void summedKey;
+		void sumsVersion;
 		void untrack(loadSums);
 	});
 

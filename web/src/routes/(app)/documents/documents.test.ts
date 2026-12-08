@@ -27,7 +27,7 @@ import { calls, fakeApi, masterData } from '#lib/testing/api.ts';
 import Page from './+page.svelte';
 import { FakeEventSource } from '#lib/testing/events.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
-import { elapse, fakeTime } from '#lib/testing/time.ts';
+import { elapse, fakeTime, settled as answered } from '#lib/testing/time.ts';
 import { left } from '#lib/testing/layers.ts';
 
 /** No document in any facet. */
@@ -795,6 +795,29 @@ describe('the archive page', () => {
 			expect(urls.sums!.searchParams.getAll(name), name).toContain(value);
 		}
 		expect(urls.sums!.searchParams.getAll('sum_field_id')).toStrictEqual(['f2']);
+	});
+
+	it('asks for the sums of a lens once when it opens', async () => {
+		testPage.url = new URL('http://lekto/ui/documents');
+		const api = archiveApi({
+			'GET /api/v1/fields': () => [{ id: 'f2', name: 'Betrag', data_type: 'amount' }],
+			'GET /api/v1/lenses': () => [lensOf({ card_field_ids: ['f2'], filter: { tag_ids: ['t1'] } })],
+			'GET /api/v1/documents/sums': () => ({
+				sums: [{ field_id: 'f2', currency: 'EUR', total: '1204.80', documents: 4 }]
+			})
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		await vi.waitFor(() => expect(calls(api)).toContain('GET /api/v1/lenses'));
+		await answered(api);
+		const sums = () => calls(api).filter((call) => call.startsWith('GET /api/v1/documents/sums'));
+		expect(sums()).toHaveLength(0);
+
+		// The link of a lens changes the filters and the summed fields at once.
+		testPage.url = new URL('http://lekto/ui/documents?lens=l1&tag=t1');
+		expect(await screen.findByText(formatMoney('1204.80', 'EUR'))).toBeTruthy();
+		await answered(api);
+		expect(sums()).toHaveLength(1);
 	});
 
 	it('offers to keep in the lens what the page shows beyond it, or to go back', async () => {
