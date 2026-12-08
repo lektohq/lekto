@@ -62,27 +62,29 @@ of another Playwright version instead of `pnpm exec playwright install chromium`
 with `pnpm exec playwright install firefox`.
 Without `LEKTO_ADMIN_PASSWORD` the run stops at once: every spec signs in as that admin.
 
+For `pnpm dev`, start the API in `backend/` with `uv run lekto api` and
+`LEKTO_SESSION_COOKIE_SECURE=false` (plain HTTP). Open http://localhost:5173/ui/.
+
 ### Visual spec
 
 `visual.spec.ts` takes each section of the living style guide (`/dev/components`) as an image,
-light and dark, at 1440 and 390 px, and compares it with its reference image in
-`tests/e2e/visual.spec.ts-snapshots/` (at most 0.1 % of the pixels may differ). The references
-come from CI only, Chromium on Linux x64: the job `e2e (chromium)` builds the UI with
+light and dark, on a desktop and a phone, and compares it with its reference image in
+`tests/e2e/visual.spec.ts-snapshots/` (the sizes and the tolerance stand in the spec). The
+references come from CI only, Chromium in the job `e2e (chromium)`, which builds the UI with
 `VITE_LEKTO_STYLEGUIDE=1` (the style guide in a build) and sets `LEKTO_E2E_VISUAL=1`; without it
-the spec skips, as another machine draws text a pixel apart.
+the spec skips.
 
-When a change shows, the job fails and keeps two artifacts for 7 days: `visual-differences`
-(expected, actual and the difference of each image that changed) and `visual-references` (every
-image as it is now). A change that is wanted takes the new images in the same pull request:
+When the job fails, it keeps two artifacts: `visual-differences` (expected, actual and the
+difference of each image that changed) and `visual-references` (every image as it is now). A
+change that is wanted takes the new images in the same pull request, from the repository root:
 
 ```sh
+rm -rf web/tests/e2e/visual.spec.ts-snapshots
 gh run download <run> -n visual-references -D web/tests/e2e/visual.spec.ts-snapshots
 ```
 
-A new section of the style guide fails once, for want of its image, and is taken the same way.
-
-For `pnpm dev`, start the API in `backend/` with `uv run lekto api` and
-`LEKTO_SESSION_COOKIE_SECURE=false` (plain HTTP). Open http://localhost:5173/ui/.
+A new section of the style guide fails once, for want of its image, and is taken the same way; a
+removed one loses its images so.
 
 ## PDF viewer and CSP
 

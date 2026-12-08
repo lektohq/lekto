@@ -2092,7 +2092,7 @@ LayerChart stand here without one.
   guard holds it: a component this document names stands on the page, or in the guard's list of
   parts of one feature that need that feature's data; the list may only shrink.
 - **Visual spec** (Playwright, `tests/e2e/visual.spec.ts`): each section of `/dev/components` as
-  an image, light and dark, at 1440 and 390 px, compared with its reference image; CI only
+  an image, light and dark, on a desktop and a phone, compared with its reference image; CI only
   (Chromium, job `e2e`). A change that shows brings its new images in the same pull request
   (`web/README.md`, "Visual spec"). A change of a building block that the spec does not see
   shows it on the style guide first.
