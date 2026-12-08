@@ -9,6 +9,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from copy import deepcopy
 from pathlib import Path
 from typing import Any, NoReturn
@@ -177,7 +178,7 @@ def test_the_current_api_lists_its_breaks() -> None:
     assert all(version in released() or version == API_VERSION for version in listed)
     newest = released()[-1]
     if newest == API_VERSION:
-        assert API_VERSION not in listed, "a released API lists no breaks of its own"
+        # The current API is the newest kept one: its breaks are those of a released API.
         return
     found = set(breaks(json.loads((HISTORY / f"{newest}.json").read_text()), openapi_document()))
     named = set(listed.get(API_VERSION, {}))
@@ -188,6 +189,29 @@ def test_the_current_api_lists_its_breaks() -> None:
         + ", ".join(sorted(found - named))
     )
     assert named <= found, f"breaks.json lists what no longer breaks: {sorted(named - found)}"
+
+
+def test_a_kept_api_lists_its_breaks_before_api_version_rises(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Between keeping a released API in web/api-history and raising `API_VERSION`, `breaks.json`
+    names its breaks under its version, as for every released API."""
+    later = deepcopy(BASE)
+    del later["paths"]["/items"]["post"]
+    (tmp_path / "0.1.json").write_text(json.dumps(BASE))
+    (tmp_path / "0.2.json").write_text(json.dumps(later))
+    (tmp_path / "breaks.json").write_text(
+        json.dumps({"0.2": {"operation removed: POST /items": "why"}})
+    )
+    module = sys.modules[__name__]
+    monkeypatch.setattr(module, "HISTORY", tmp_path)
+    monkeypatch.setattr(module, "BREAKS", tmp_path / "breaks.json")
+    monkeypatch.setattr(module, "RELEASES", tmp_path / "releases.json")
+    monkeypatch.setattr(module, "API_VERSION", "0.2")
+    monkeypatch.setattr(module, "openapi_document", lambda: later)
+
+    test_each_released_api_lists_its_breaks()
+    test_the_current_api_lists_its_breaks()
 
 
 # --- what counts as a break ---------------------------------------------------------------------
