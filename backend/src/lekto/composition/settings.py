@@ -120,11 +120,11 @@ DEVELOPMENT_SECRET_KEY = "ZGV2LWtleS1kZXYta2V5LWRldi1rZXktZGV2LWtleS0="
 API_ROLES = frozenset({"all", "api"})
 WORKER_ROLES = frozenset({"all", "worker"})
 # Credentials in URLs must not reach logs, error messages or the page of the settings: the user
-# info (`http://user:password@host`) and the values of the query (`?api-key=…`) are masked; the
-# host, the path and the keys of the query stay readable.
+# info (`http://user:password@host`, before the first `/`, `?` or `#`), the values of the query
+# (`?api-key=…`) and each part of the query without `=` (`?token`) are masked; the host, the
+# path, the keys of the query and the fragment stay readable.
 _URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s'\"]+")
-_URL_USERINFO = re.compile(r"(?<=://)[^/@\s]+@")
-_QUERY_VALUE = re.compile(r"((?:^|&)[^=&]*=)[^&]+")
+_URL_USERINFO = re.compile(r"(?<=://)[^/?#@\s]+@")
 
 LogLevel = Annotated[
     Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"],
@@ -832,8 +832,8 @@ def secret_fields(settings_cls: type[BaseSettings]) -> list[str]:
 
 
 def _mask_credentials(text: str) -> str:
-    """`text` with the credentials of its URLs masked: the user info and the values of the
-    query (`https://***@host/v1?api-key=***`)."""
+    """`text` with the credentials of its URLs masked: the user info, the values of the query
+    and each part of it without `=` (`https://***@host/v1?api-key=***&***`)."""
     return _URL.sub(_masked_url, text)
 
 
@@ -841,7 +841,16 @@ def _masked_url(found: re.Match[str]) -> str:
     url = _URL_USERINFO.sub("***@", found.group())
     head, mark, rest = url.partition("?")
     query, hash_mark, fragment = rest.partition("#")
-    return head + mark + _QUERY_VALUE.sub(r"\1***", query) + hash_mark + fragment
+    masked = "&".join(_masked_query_part(part) for part in query.split("&"))
+    return head + mark + masked + hash_mark + fragment
+
+
+def _masked_query_part(part: str) -> str:
+    """A part of a query with its value masked (`key=***`), one without `=` wholly (`***`)."""
+    key, equals, value = part.partition("=")
+    if not equals:
+        return "***" if part else ""
+    return f"{key}=***" if value else part
 
 
 def _env(field_name: str) -> str:

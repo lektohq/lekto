@@ -336,6 +336,37 @@ def test_the_values_of_a_url_query_are_masked(monkeypatch: pytest.MonkeyPatch) -
     assert "hunter2" not in message
 
 
+@pytest.mark.parametrize(
+    ("url", "shown"),
+    [
+        # An `@` in the query is no user info: the host stays.
+        ("http://h.example:::1?mail=a@b.example", "http://h.example:::1?mail=***"),
+        # A part of the query without `=` is masked whole, also beside one with it.
+        ("https://h.example:::1/hook?S3CR3TTOKEN", "https://h.example:::1/hook?***"),
+        (
+            "https://h.example:::1/hook?region=eu&S3CR3TTOKEN#part",
+            "https://h.example:::1/hook?region=***&***#part",
+        ),
+    ],
+)
+def test_the_query_is_masked_where_the_host_and_the_fragment_stay(
+    monkeypatch: pytest.MonkeyPatch, url: str, shown: str
+) -> None:
+    """In a message, which quotes the URL as given (its port is invalid)."""
+    message = error_message(monkeypatch, {"LEKTO_VISION_BASE_URL": url})
+    assert f"(got '{shown}')" in message
+
+
+def test_a_query_without_a_value_is_masked_in_the_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    set_env(
+        monkeypatch,
+        {"LEKTO_LLM_BASE_URL": "https://h.example/hook?S3CR3TTOKEN", "LEKTO_LLM_MODEL": "m"},
+    )
+    assert load_settings().describe()["llm_base_url"] == "https://h.example/hook?***"
+
+
 def test_choices_ignore_case_and_whitespace(monkeypatch: pytest.MonkeyPatch) -> None:
     set_env(
         monkeypatch,

@@ -11701,7 +11701,7 @@ export interface components {
 		SettingValueOut: {
 			/**
 			 * Value
-			 * @description The value as text, as the variable would be written (`true`, `PT30S`, `104857600`); null when not set, and always for a secret. Credentials in URLs are masked: the user and password, and the values of the query (`?api-key=***`).
+			 * @description The value as text, as the variable would be written (`true`, `PT30S`, `104857600`); null when not set, and always for a secret. Credentials in URLs are masked: the user and password, the values of the query (`?api-key=***`) and a part of the query without `=` (`?***`).
 			 */
 			value: string | null;
 			/**

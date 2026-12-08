@@ -95,8 +95,9 @@ configuration file ([Configuration](../reference/configuration.md)).
 - **Set**, the start, shows the settings that do not stand on their default, grouped by where
   they come from: the environment first, as it wins over the file, then the configuration file.
   Beside a value stands its default, where it departs from one. A secret shows only whether it
-  is set and the file it was read from, never its value. In a URL, a user and password and the
-  values of the query show as `***` (`https://proxy.example/v1?api-key=***`).
+  is set and the file it was read from, never its value. In a URL, a user and password, the
+  values of the query and a part of the query without `=` show as `***`
+  (`https://proxy.example/v1?api-key=***`, `https://hooks.example/hook?***`).
 - **All** shows every setting under its section, with the service that reads it and where each
   value comes from: **Environment**, **File** or **Default**. The chips of the sections narrow
   the list to those chosen; a dot marks a section where the worker differs.
