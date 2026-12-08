@@ -20,6 +20,12 @@ The credentials of the services are fixed development values in `compose.yml`
 (`x-test-environment`, also the environment of the `dev` container) and never leave the machine.
 Ports 8000 (API), 5173 (Vite), 7700 (Meilisearch) and 3900 (Garage) are forwarded to the host.
 
+`docker` in the container is the host's Docker: the feature `docker-outside-of-docker` mounts
+the host's socket as `/var/run/docker-host.sock`, and `DOCKER_HOST` (`devcontainer.json`) names
+it. At every start, `docker-group.sh` (the entrypoint in `compose.yml`) lets `vscode` join the
+socket's group, whatever its GID: `root` under OrbStack, `docker` or another group of the
+container on Linux. VS Code's terminals start afterwards and have the group.
+
 ## Two sets of data that never touch each other
 
 | Use | Settings | Database | Bucket | Index |

@@ -44,10 +44,10 @@ services:
       context: ..
       dockerfile: Dockerfile
       target: dev
+    # At every start, `vscode` joins the group of the host's Docker socket, whatever its GID,
+    # and reaches it directly (`DOCKER_HOST` in devcontainer.json); then the command runs.
+    entrypoint: ["bash", "/workspaces/lekto/.devcontainer/docker-group.sh"]
     command: sleep infinity
-    # The group of the host's Docker socket under OrbStack (root:root): `vscode` reaches it
-    # directly (`DOCKER_HOST` in devcontainer.json).
-    group_add: ["0"]
     environment: *test-environment
     volumes:
       - ..:/workspaces/lekto:cached

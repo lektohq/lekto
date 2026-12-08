@@ -14,7 +14,8 @@
     "ghcr.io/devcontainers/features/docker-outside-of-docker:1": { "moby": false }
   },
   "containerEnv": {
-    // Docker of the host straight through its socket, not through the proxy of the feature
+    // Docker of the host straight through its socket, whose group `vscode` joins at every start
+    // (docker-group.sh, the entrypoint in compose.yml), not through the proxy of the feature
     // `docker-outside-of-docker` (why: .knowledge/architecture/lekto-reasons-devcontainer.md).
     "DOCKER_HOST": "unix:///var/run/docker-host.sock",
     "CLAUDE_CONFIG_DIR": "/home/vscode/.claude",
