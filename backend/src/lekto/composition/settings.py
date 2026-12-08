@@ -122,11 +122,11 @@ WORKER_ROLES = frozenset({"all", "worker"})
 # Credentials in URLs must not reach logs, error messages or the page of the settings: the user
 # info (`http://user:password@host`), the values of the query (`?api-key=…`) and each part of the
 # query without `=` (`?token`) are masked; the host, the path, the keys of the query and the
-# fragment stay readable. The user info stands before the first `/`, `?` or `#`; but a `:` there
-# that no port follows (only digits) starts a password, which may hold a raw `?` or `#`: then
-# everything up to the last `@` before the first `/` is the user info.
+# fragment stay readable. The user info is what stands before the last `@` of the authority (the
+# part after `://` up to the first `/`, `?` or `#`). Without an `@` there but with a `:` (a port
+# or a password) and an `@` later in the URL, a raw `/`, `?` or `#` may sit in a password: then
+# everything from `://` to the last `@` of the URL is masked, the host included.
 _URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s'\"]+")
-_URL_USERINFO = re.compile(r"(?<=://)[^/?#@\s]+@")
 
 LogLevel = Annotated[
     Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"],
@@ -848,15 +848,18 @@ def _masked_url(found: re.Match[str]) -> str:
 
 
 def _mask_userinfo(url: str) -> str:
-    """`url` with its user info masked (`***@`)."""
+    """`url` with its user info masked (`***@`): up to the last `@` of the authority, else, if a
+    `:` stands there and an `@` follows, up to the last `@` of the URL (a raw `/`, `?` or `#` in
+    a password); the host may go with it."""
     scheme, separator, rest = url.partition("://")
-    authority, slash, path = rest.partition("/")
-    before_query = re.split(r"[?#]", authority, maxsplit=1)[0]
-    after_colon = before_query.rpartition(":")[2] if ":" in before_query else ""
-    if after_colon and not after_colon.isdigit() and "@" in authority:
-        user_info_end = authority.rindex("@")
-        return f"{scheme}{separator}***@{authority[user_info_end + 1 :]}{slash}{path}"
-    return _URL_USERINFO.sub("***@", url)
+    authority = re.split(r"[/?#]", rest, maxsplit=1)[0]
+    if "@" in authority:
+        end = authority.rindex("@")
+    elif ":" in authority and "@" in rest:
+        end = rest.rindex("@")
+    else:
+        return url
+    return f"{scheme}{separator}***@{rest[end + 1 :]}"
 
 
 def _masked_query_part(part: str) -> str:

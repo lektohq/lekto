@@ -339,10 +339,21 @@ def test_the_values_of_a_url_query_are_masked(monkeypatch: pytest.MonkeyPatch) -
 @pytest.mark.parametrize(
     ("url", "shown"),
     [
-        # A password may hold a raw `?` or `#`: all up to the last `@` is the user info.
+        # A password may hold a raw `/`, `?` or `#`: all up to the last `@` is the user info.
         ("http://user:pa?ss@host.example/v1", "http://***@host.example/v1"),
         ("http://user:pa#ss@host.example", "http://***@host.example"),
-        ("http://h.example:::1?mail=a@b.example", "http://h.example:::1?mail=***"),
+        ("http://user:pa/ss@host.example/v1", "http://***@host.example/v1"),
+        ("http://user:99999#Winter@host.example/v1", "http://***@host.example/v1"),
+        # A raw `@` in a password: the user info ends at the last `@` of the authority.
+        ("http://user:p@ss@host.example:::1/v1", "http://***@host.example:::1/v1"),
+        # The user info ends at the last `@` of the authority, whatever the query holds.
+        (
+            "https://user:pass@shortcuts.example:::1?mail=a@b.example",
+            "https://***@shortcuts.example:::1?mail=***",
+        ),
+        # A `:` and a later `@` without user info in the authority: secrecy goes first, the host
+        # goes with the user info.
+        ("http://h.example:::1?mail=a@b.example", "http://***@b.example"),
         # A part of the query without `=` is masked whole, also beside one with it.
         ("https://h.example:::1/hook?S3CR3TTOKEN", "https://h.example:::1/hook?***"),
         (
@@ -363,11 +374,19 @@ def test_the_query_is_masked_where_the_host_and_the_fragment_stay(
     ("url", "shown"),
     [
         ("http://h.example?mail=a@b.example", "http://h.example/?mail=***"),
-        ("http://h.example:8080?mail=a@b.example", "http://h.example:8080/?mail=***"),
+        ("http://h.example:8080?mail=a@b.example", "http://***@b.example"),
         ("http://user:pass@h.example:8080/v1?k=v", "http://***@h.example:8080/v1?k=***"),
+        (
+            "https://user:pass@shortcuts.example?mail=a@b.example",
+            "https://***@shortcuts.example/?mail=***",
+        ),
+        ("http://user:p@ss@host.example/v1", "http://***@host.example/v1"),
+        ("http://user:2024#Winter@host.example/v1", "http://***@host.example/v1"),
+        ("http://user:2024?Winter@host.example/v1", "http://***@host.example/v1"),
+        ("http://user:2024/Winter@host.example/v1", "http://***@host.example/v1"),
     ],
 )
-def test_an_at_in_the_query_is_no_user_info_in_the_settings(
+def test_the_user_info_ends_at_the_last_at_in_the_settings(
     monkeypatch: pytest.MonkeyPatch, url: str, shown: str
 ) -> None:
     set_env(monkeypatch, {"LEKTO_LLM_BASE_URL": url, "LEKTO_LLM_MODEL": "m"})
@@ -1163,3 +1182,21 @@ def test_every_variable_the_repository_names_is_one_of_lekto() -> None:
         elif not any(field.startswith(variable + "_") for field in fields | files):
             problems.add(f"{name}: {variable} is no setting")
     assert not problems, "\n".join(sorted(problems))
+
+
+@pytest.mark.parametrize(
+    ("url", "shown"),
+    [
+        ("https://user:2024#Winter@shortcuts.example/s/abc", "https://***@shortcuts.example/s/abc"),
+        (
+            "https://user:pass@shortcuts.example?mail=a@b.example",
+            "https://***@shortcuts.example?mail=***",
+        ),
+    ],
+)
+def test_the_shortcut_url_is_masked_as_given(
+    monkeypatch: pytest.MonkeyPatch, url: str, shown: str
+) -> None:
+    """`ui_shortcut_url` is text, not a normalized URL."""
+    set_env(monkeypatch, {"LEKTO_UI_SHORTCUT_URL": url})
+    assert load_settings().describe()["ui_shortcut_url"] == shown
