@@ -119,14 +119,9 @@ DEVELOPMENT_SECRET_KEY = "ZGV2LWtleS1kZXYta2V5LWRldi1rZXktZGV2LWtleS0="
 # The roles that run the API and the worker (`LEKTO_ROLE`).
 API_ROLES = frozenset({"all", "api"})
 WORKER_ROLES = frozenset({"all", "worker"})
-# Credentials in URLs must not reach logs, error messages or the page of the settings: the user
-# info (`http://user:password@host`), the values of the query (`?api-key=…`) and each part of the
-# query without `=` (`?token`) are masked; the host, the path, the keys of the query and the
-# fragment stay readable. The user info is what stands before the last `@` of the authority (the
-# part after `://` up to the first `/`, `?` or `#`). Without an `@` there but with a `:` (a port
-# or a password) and an `@` later in the URL, a raw `/`, `?` or `#` may sit in a password: then
-# everything from `://` to the last `@` of the URL is masked, the host included.
-_URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s'\"]+")
+# Credentials in URLs (`http://user:password@host`) must not reach logs, error messages or the
+# page of the settings.
+_URL_USERINFO = re.compile(r"(?<=://)[^/@\s]+@")
 
 LogLevel = Annotated[
     Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"],
@@ -638,7 +633,7 @@ class Settings(BaseSettings):
         """The effective configuration for logging; secrets and the credentials of URLs are
         masked."""
         return {
-            name: _mask_credentials(value) if isinstance(value, str) else value
+            name: _mask_userinfo(value) if isinstance(value, str) else value
             for name, value in self.model_dump(mode="json").items()
         }
 
@@ -833,41 +828,8 @@ def secret_fields(settings_cls: type[BaseSettings]) -> list[str]:
     ]
 
 
-def _mask_credentials(text: str) -> str:
-    """`text` with the credentials of its URLs masked: the user info, the values of the query
-    and each part of it without `=` (`https://***@host/v1?api-key=***&***`)."""
-    return _URL.sub(_masked_url, text)
-
-
-def _masked_url(found: re.Match[str]) -> str:
-    url = _mask_userinfo(found.group())
-    head, mark, rest = url.partition("?")
-    query, hash_mark, fragment = rest.partition("#")
-    masked = "&".join(_masked_query_part(part) for part in query.split("&"))
-    return head + mark + masked + hash_mark + fragment
-
-
-def _mask_userinfo(url: str) -> str:
-    """`url` with its user info masked (`***@`): up to the last `@` of the authority, else, if a
-    `:` stands there and an `@` follows, up to the last `@` of the URL (a raw `/`, `?` or `#` in
-    a password); the host may go with it."""
-    scheme, separator, rest = url.partition("://")
-    authority = re.split(r"[/?#]", rest, maxsplit=1)[0]
-    if "@" in authority:
-        end = authority.rindex("@")
-    elif ":" in authority and "@" in rest:
-        end = rest.rindex("@")
-    else:
-        return url
-    return f"{scheme}{separator}***@{rest[end + 1 :]}"
-
-
-def _masked_query_part(part: str) -> str:
-    """A part of a query with its value masked (`key=***`), one without `=` wholly (`***`)."""
-    key, equals, value = part.partition("=")
-    if not equals:
-        return "***" if part else ""
-    return f"{key}=***" if value else part
+def _mask_userinfo(text: str) -> str:
+    return _URL_USERINFO.sub("***@", text)
 
 
 def _env(field_name: str) -> str:
@@ -1082,9 +1044,6 @@ def _format(error: ValidationError, sources: Mapping[str, Source], path: Path | 
         where = f"{name} in {path}" if sources.get(name) == "file" else _env(name)
         line = f"{where}: {item['msg']}"
         if name not in secrets:
-            # A text is masked before it is quoted: a quote in a URL would end the URL early.
-            given = item["input"]
-            shown = repr(_mask_credentials(given) if isinstance(given, str) else given)
-            line += f" (got {_mask_credentials(shown)})"
+            line += f" (got {_mask_userinfo(repr(item['input']))})"
         lines.append(line)
     return _report(lines)

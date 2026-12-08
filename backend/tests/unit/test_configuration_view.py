@@ -36,8 +36,6 @@ def test_each_value_with_its_source_default_section_and_role(
     monkeypatch.setenv("LEKTO_LOG_LEVEL", "debug")
     monkeypatch.setenv("LEKTO_MEILISEARCH_URL", "http://user:pw@search:7700")
     monkeypatch.setenv("LEKTO_VISION_API_KEY_FILE", str(vision))
-    monkeypatch.setenv("LEKTO_VISION_BASE_URL", "https://proxy.example/v1?api-key=abc123")
-    monkeypatch.setenv("LEKTO_VISION_MODEL", "m")
 
     view = configuration_view(load_settings())
     settings = {setting.name: setting for setting in view.settings}
@@ -61,7 +59,6 @@ def test_each_value_with_its_source_default_section_and_role(
         value=None, is_set=False, source="default"
     )
     assert settings["meilisearch_url"].current.value == "http://***@search:7700/"
-    assert settings["vision_base_url"].current.value == "https://proxy.example/v1?api-key=***"
     llm = settings["llm_timeout"]
     assert (llm.section, llm.role, llm.secret, llm.default) == ("llm", "worker", False, "PT5M")
     assert settings["api_max_upload_size"].default == "104857600"

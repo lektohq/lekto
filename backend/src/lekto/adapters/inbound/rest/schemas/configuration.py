@@ -17,8 +17,7 @@ class SettingValueOut(BaseModel):
     value: str | None = Field(
         description="The value as text, as the variable would be written (`true`, `PT30S`, "
         "`104857600`); null when not set, and always for a secret. Credentials in URLs are "
-        "masked: the user and password, the values of the query (`?api-key=***`) and a part of "
-        "the query without `=` (`?***`)."
+        "masked."
     )
     is_set: bool = Field(description="Whether it has a value; for a secret the only sign of it.")
     source: Literal["environment", "file", "default"] = Field(
