@@ -759,7 +759,8 @@ def _key(variable: str) -> str:
 
 
 def _unknown_key(key: str) -> str | None:
-    """Why `key` (no setting) stops Lekto; None for a setting removed, which only warns."""
+    """Why `key` (no setting) stops Lekto; None for a setting removed, which only warns. The
+    likeliest name meant is named, with its variable where only the environment sets it."""
     variable = ENV_PREFIX + key.upper()
     base, suffix = (
         (variable.removesuffix(FILE_SUFFIX), "_file")
@@ -776,7 +777,15 @@ def _unknown_key(key: str) -> str | None:
         return f"{key} is set in the environment or with `lekto --config FILE`, not in the file"
     names = list(Settings.model_fields) + [f"{name}_file" for name in secret_fields(Settings)]
     likely = difflib.get_close_matches(key, names, n=1)
-    return f"{key} is no setting" + (f"; did you mean {likely[0]}?" if likely else "")
+    if not likely:
+        return f"{key} is no setting"
+    meant = likely[0]
+    if meant in ENVIRONMENT_ONLY:
+        return (
+            f"{key} is no setting; did you mean {meant}? It is set in the environment as "
+            f"{_env(meant)}"
+        )
+    return f"{key} is no setting; did you mean {meant}?"
 
 
 def _removed(key: str) -> str:

@@ -97,9 +97,10 @@ logo_fetch_enabled = true
   files of the secrets.
 - A setting named twice stops the start, in YAML and JSON as in TOML: two blocks `db:`, or
   `db: {host: …}` beside `db_host`.
-- A key that is no setting stops the start and names the likeliest one meant; a renamed one
-  names its new name ([Renamed variables](#renamed-variables)). A setting a later version
-  removes is only warned about.
+- A key that is no setting stops the start and names the likeliest one meant; where that is
+  `role`, which only the environment sets, it names `LEKTO_ROLE` too. A renamed one names its
+  new name ([Renamed variables](#renamed-variables)). A setting a later version removes is only
+  warned about.
 - `role` is no key of the file: the role is set as `LEKTO_ROLE` only, and a file that names it
   stops the start.
 - A relative path is taken from the working directory, as in a variable.

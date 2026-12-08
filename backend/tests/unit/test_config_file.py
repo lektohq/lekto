@@ -339,7 +339,12 @@ def test_the_environment_wins_over_a_secret_in_the_file(
     [
         ("db_prot: 5\n", "db_prot is no setting; did you mean db_port?"),
         ("colour: blue\n", "colour is no setting"),
-        ("role_file: x\n", "role_file is no setting; did you mean"),
+        (
+            "role_file: x\n",
+            "role_file is no setting; did you mean role? It is set in the environment as "
+            "LEKTO_ROLE",
+        ),
+        ("rol: api\n", "did you mean role? It is set in the environment as LEKTO_ROLE"),
         ("neighbours: 3\n", "neighbours was renamed to neighbours_count"),
         ("s3:\n  bucket: b\n", "s3_bucket was renamed to storage_s3_bucket"),
         ("vlm_api_key_file: x\n", "vlm_api_key_file was renamed to vision_api_key_file"),
