@@ -2009,4 +2009,27 @@ describe('the design system (web/DESIGN.md)', () => {
 			)
 		).toEqual([]);
 	});
+
+	it('carries no ID of a review finding in a test name, a comment or the code', () => {
+		// An ID such as two capitals, a hyphen, an optional K and two digits points to the why and when
+		// of an earlier review; those live in the vault only, not in this repository.
+		const files = {
+			...import.meta.glob<string>(['/src/**/*.{ts,svelte,js}', '!/src/lib/paraglide/**'], {
+				query: '?raw',
+				import: 'default',
+				eager: true
+			}),
+			...import.meta.glob<string>('/tests/**/*.ts', {
+				query: '?raw',
+				import: 'default',
+				eager: true
+			})
+		};
+		const found: string[] = [];
+		for (const [path, source] of Object.entries(files)) {
+			const hit = line(source, /\b[A-Z]{2}-K?\d{2}\b/);
+			if (hit !== null) found.push(`${path}: ${hit.trim().slice(0, 120)}`);
+		}
+		expect(found, 'The why and when of a change belong in the vault, not in a name.').toEqual([]);
+	});
 });
