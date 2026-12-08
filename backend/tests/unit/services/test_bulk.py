@@ -225,6 +225,31 @@ async def test_a_field_is_set_where_its_type_has_it_and_removed_again(world: Wor
         )
 
 
+async def test_a_field_deleted_after_the_start_skips_the_documents_and_the_job_goes_on(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    total = await world.master_data.create_field(Actor(r.admin.id), "Total", FieldType.NUMBER)
+    first, second = await r.arrive(owner), await r.arrive(owner)
+    bulk_service = service(r)
+    operation = await bulk_service.start(
+        Actor(owner.id),
+        ids(first, second),
+        BulkAction(BulkKind.SET_FIELD, field=total.id, value="3"),
+    )
+
+    await world.master_data.delete_field(Actor(r.admin.id), total.id)
+    await builders.drain(bulk_service)
+
+    done = await bulk_service.get(Actor(owner.id), operation.id)
+    assert (done.status, done.position, done.changed) == (ProgressStatus.DONE, 2, 0)
+    assert done.skipped == [
+        (first.id, because(ReasonCode.SKIP_NOT_AVAILABLE)),
+        (second.id, because(ReasonCode.SKIP_NOT_AVAILABLE)),
+    ]
+
+
 async def test_what_an_action_names_is_checked_once_when_it_starts(world: World) -> None:
     """A tag, contact, type, topic, space or field that does not exist is told at the start, not
     with every document; what fits its kind is all an action takes."""
