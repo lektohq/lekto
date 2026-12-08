@@ -184,4 +184,26 @@ describe('UnsavedGuard', () => {
 		render(UnsavedGuard, { dirty: true, keeps: () => true });
 		expect(leave(new URL('http://lekto/ui/webhooks/hook/edit?pane=text'))).toBe(false);
 	});
+
+	it('keeps the state of a later navigation when an earlier one ends', async () => {
+		render(UnsavedGuard, { dirty: true });
+		let endFirst!: () => void;
+		kit.goto
+			.mockImplementationOnce(() => new Promise<void>((done) => (endFirst = done)))
+			.mockImplementationOnce(() => new Promise<void>(() => {}));
+		const first = gotoWithState(INBOX, { upload: true }); // under way
+		void gotoWithState(LIST, { words: 'Strom', by: 'u1' }); // a second one starts
+		endFirst();
+		await first; // the first ends while the second is still under way
+		kit.goto.mockClear();
+		// The guard holds the second back now (SvelteKit asks it once the address is resolved).
+		expect(leave(LIST, { type: 'goto' })).toBe(true);
+		await discard();
+		await waitFor(() =>
+			expect(kit.goto).toHaveBeenCalledWith(LIST, {
+				state: { words: 'Strom', by: 'u1' },
+				persistState: true
+			})
+		);
+	});
 });
