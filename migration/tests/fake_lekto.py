@@ -192,6 +192,7 @@ class FakeLekto:
                 "api_version": self.api_version or API_VERSION,
                 "instance_id": INSTANCE,
                 "shortcut_url": None,
+                "preferences": {"character_keys": True},
             }
         ).model_dump(mode="json")
         if self.api_version is None:
