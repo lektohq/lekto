@@ -135,6 +135,25 @@ def test_a_yaml_error_names_the_place_and_does_not_quote_a_secret(
     assert SECRET not in message
 
 
+@pytest.mark.parametrize(
+    ("text", "readable"),
+    [
+        ("a: 1\nb\n", "could not find expected ':'"),
+        ("\tx: 1\n", "found character '\\t' that cannot start any token"),
+        ("a: [[x] y]\n", "expected ',' or ']', but got '<scalar>'"),
+        ("a: [1\nb: 2\n", "expected ',' or ']', but got ':'"),
+        (" a: 1\nb: 2\n", "expected '<document start>', but found '<block mapping start>'"),
+    ],
+)
+def test_a_yaml_error_keeps_the_words_of_pyyaml_itself(
+    tmp_path: Path, text: str, readable: str
+) -> None:
+    """A token name, a single character that is no letter or digit and an escape stay."""
+    with pytest.raises(ConfigurationError) as info:
+        read_config_file(write(tmp_path, "lekto.yaml", text))
+    assert readable in str(info.value)
+
+
 @pytest.mark.parametrize("text", ["a:\nb: ''\nc: ~\nd: null\n", ""])
 def test_empty_values_and_files_set_nothing(tmp_path: Path, text: str) -> None:
     values = read_config_file(write(tmp_path, "lekto.yaml", text))

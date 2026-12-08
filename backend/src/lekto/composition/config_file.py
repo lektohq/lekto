@@ -29,8 +29,15 @@ type Value = str | list[str] | None
 
 _UNSET = frozenset({"", "null", "~"})
 
-_QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
+_QUOTED = re.compile(r"'([^']*)'|\"([^\"]*)\"")
 """A piece PyYAML quotes in its message: an alias, a tag handle, a character of the file."""
+
+_OWN_WORDS = re.compile(
+    r"<[a-z ]+>"  # a token name: `<document start>`, `<scalar>`
+    r"|[^\w]"  # a single character that is no letter and no digit: `:`, `,`, `]`, ` `
+    r"|\\(?:[tnrabfv0\\'\"]|x[0-9a-f]{2}|u[0-9a-f]{4}|U[0-9a-f]{8})"  # an escape of `repr`
+)
+"""What stays readable inside a quoted piece: the vocabulary of PyYAML itself."""
 
 
 class _TwiceError(Exception):
@@ -100,16 +107,27 @@ def read_config_file(path: Path) -> dict[str, Value]:
 
 def _yaml_problem(error: yaml.YAMLError) -> str:
     """What PyYAML found and where, without the excerpt of the line and with `…` for each piece
-    it quotes, either of which may hold a secret."""
+    it quotes (either of which may hold a secret), except for its own words: a token name, a
+    single character that is no letter or digit, an escape."""
     if not isinstance(error, yaml.MarkedYAMLError):
         return "cannot be parsed"
-    what = _QUOTED.sub("…", error.problem or "") or "cannot be parsed"
+    what = _masked(error.problem or "") or "cannot be parsed"
     if error.context:
-        what = f"{_QUOTED.sub('…', error.context)}: {what}"
+        what = f"{_masked(error.context)}: {what}"
     mark = error.problem_mark or error.context_mark
     if mark is None:
         return what
     return f"{what} (at line {mark.line + 1}, column {mark.column + 1})"
+
+
+def _masked(message: str) -> str:
+    """`message` with each quoted piece replaced by `…` unless it is one of PyYAML's own words."""
+
+    def mask(found: re.Match[str]) -> str:
+        inside = found.group(1) if found.group(1) is not None else found.group(2)
+        return found.group() if _OWN_WORDS.fullmatch(inside) else "…"
+
+    return _QUOTED.sub(mask, message)
 
 
 def _parse(kind: str, text: str) -> Any:
