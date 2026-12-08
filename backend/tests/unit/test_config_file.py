@@ -3,6 +3,7 @@
 Why it is built so: `.knowledge/decisions/2026-12-07-config-file-and-names.md`."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -106,6 +107,28 @@ def test_sections_are_joined_and_names_lower_cased(tmp_path: Path) -> None:
 def test_a_name_given_twice_is_refused(tmp_path: Path, name: str, text: str) -> None:
     with pytest.raises(ConfigurationError, match="twice"):
         read_config_file(write(tmp_path, name, text))
+
+
+SECRET = "Pa55-word-example"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"db:\n  password: {SECRET}: x\n",  # `: ` in an unquoted value
+        f'db:\n  password: "{SECRET}\n  host: postgres\n',  # an unclosed quote
+        f"admin_password: @{SECRET}\n",  # a character that cannot start a value
+    ],
+)
+def test_a_yaml_error_names_the_place_and_does_not_quote_a_secret(
+    tmp_path: Path, text: str
+) -> None:
+    with pytest.raises(ConfigurationError) as info:
+        read_config_file(write(tmp_path, "lekto.yaml", text))
+    message = str(info.value)
+    assert "not valid YAML" in message
+    assert re.search(r"at line \d+, column \d+", message)
+    assert SECRET not in message
 
 
 @pytest.mark.parametrize("text", ["a:\nb: ''\nc: ~\nd: null\n", ""])

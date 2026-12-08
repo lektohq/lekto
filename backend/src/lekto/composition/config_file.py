@@ -81,7 +81,9 @@ def read_config_file(path: Path) -> dict[str, Value]:
         data = _parse(kind, text)
     except _TwiceError as error:
         raise ConfigurationError(f"{path}: {error.key} is set twice") from None
-    except (yaml.YAMLError, tomllib.TOMLDecodeError, json.JSONDecodeError) as error:
+    except yaml.YAMLError as error:
+        raise ConfigurationError(f"{path}: not valid YAML: {_yaml_problem(error)}") from None
+    except (tomllib.TOMLDecodeError, json.JSONDecodeError) as error:
         raise ConfigurationError(f"{path}: not valid {kind}: {error}") from None
     if data is None:
         return {}
@@ -90,6 +92,19 @@ def read_config_file(path: Path) -> dict[str, Value]:
     values: dict[str, Value] = {}
     _flatten(data, "", values, path)
     return values
+
+
+def _yaml_problem(error: yaml.YAMLError) -> str:
+    """What PyYAML found and where, without the excerpt of the line, which may hold a secret."""
+    if not isinstance(error, yaml.MarkedYAMLError):
+        return "cannot be parsed"
+    what = error.problem or "cannot be parsed"
+    if error.context:
+        what = f"{error.context}: {what}"
+    mark = error.problem_mark or error.context_mark
+    if mark is None:
+        return what
+    return f"{what} (at line {mark.line + 1}, column {mark.column + 1})"
 
 
 def _parse(kind: str, text: str) -> Any:
