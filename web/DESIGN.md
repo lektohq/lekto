@@ -238,7 +238,8 @@ phone the page scrolls.
 
 The primitives live in `src/lib/components/ui` (shadcn-svelte on bits-ui, adapted to these
 tokens). The app's own components live in `src/lib/components`. Use them as listed here. Before
-building something, look here and in `/dev/components`.
+building something, look in [COMPONENTS.md](COMPONENTS.md) (every component by its use, with its
+section here), here and in `/dev/components`. A new component gets its line there.
 
 What cannot be used now (`disabled`, also as `data-disabled`, `has-disabled` and the like) is
 greyed with one strength everywhere, half (`opacity-50`): a button, a field, a segment, a chip, a
@@ -2060,7 +2061,9 @@ LayerChart stand here without one.
     ("Stepper"); what is disabled greyed only at `opacity-50`, by a variant as by a condition on
     `disabled` ("Components"); the jobs first on the page "System", the maintenance a dialog of
     theirs for admins, no tab ("System page"); every handler asks for a key of
-    `lib/shortcuts.ts`, never one of its own ("Keyboard shortcuts");
+    `lib/shortcuts.ts`, never one of its own ("Keyboard shortcuts"); every component once in
+    `COMPONENTS.md`, no line there without its component, each with a section of this document
+    ("Components");
   - `src/lib/tips.test.ts`: one box of help at a time, the next without delay; a tooltip opens on
     a focus Tab brought, not on one handed back;
   - `src/lib/via-token.test.ts`: every file that has a person's API token (`via_token`, a

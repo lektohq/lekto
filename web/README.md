@@ -10,7 +10,9 @@ Vitest. Fonts (Geist, Geist Mono) are part of the build; no CDN.
 The design system is binding: [`DESIGN.md`](DESIGN.md) (tokens, type scale, components, patterns,
 texts). Read it before changing the UI. A change it does not cover, or a deviation, changes
 `DESIGN.md` in the same pull request, never a component alone; a decided pattern gets a guard test
-(`tests/design-system.test.ts`). Every text a user reads is in `messages/{en,de}.json`.
+(`tests/design-system.test.ts`). Every component stands with its use in
+[`COMPONENTS.md`](COMPONENTS.md): look there before building one, and extend one that comes close
+instead of adding a second. Every text a user reads is in `messages/{en,de}.json`.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-web-build.md`.
 
