@@ -1,23 +1,31 @@
 """The history of the released APIs (`web/api-history`) and the guard against breaks: every break
 from the newest released API to the current one is listed in `breaks.json` for the current
 version (`.knowledge/decisions/2026-12-03-client-compatibility.md`). During the beta a break is
-allowed at any time."""
+allowed at any time. The API of the last release, read from its git tag, keeps its shape until
+`API_VERSION` is raised; the CI checks out the tags, a clone without them skips that test."""
 
 import itertools
 import json
+import os
 import re
+import subprocess
 from copy import deepcopy
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
+
+import pytest
 
 from lekto.adapters.inbound.rest.version import API_VERSION
 from lekto.composition.openapi import openapi_document
 from tests.api_breaks import breaks
 from tests.api_shape import fingerprint
 
-HISTORY = Path(__file__).parents[3] / "web" / "api-history"
+ROOT = Path(__file__).parents[3]
+HISTORY = ROOT / "web" / "api-history"
 BREAKS = HISTORY / "breaks.json"
 RELEASES = HISTORY / "releases.json"
+# A release's tag; a pre-release (`v1.0.0-rc.1`) is none.
+RELEASE_TAG = re.compile(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)")
 
 
 def version_key(version: str) -> tuple[int, int]:
@@ -73,6 +81,62 @@ def test_the_history_reaches_the_api_being_worked_on() -> None:
         )
 
 
+def git(*arguments: str) -> str | None:
+    """What a git command in the repository prints; None where git, the clone or the object is
+    missing."""
+    try:
+        ran = subprocess.run(
+            ["git", "-C", str(ROOT), *arguments], capture_output=True, check=True, text=True
+        )
+    except OSError, subprocess.CalledProcessError:
+        return None
+    return ran.stdout
+
+
+def without_tags(why: str) -> NoReturn:
+    """Fails in the CI, which checks out every tag (`.github/workflows/ci.yml`); skips in a clone
+    without them."""
+    if os.environ.get("CI", "") not in ("", "0", "false"):
+        pytest.fail(f"{why}: the CI checks out every tag (fetch-depth: 0 in the job backend)")
+    pytest.skip(f"{why}: the CI compares, or here after `git fetch --tags`")
+
+
+def last_release_tag() -> str:
+    """The highest release tag (`vX.Y.Z`) of the clone."""
+    tags = [
+        (tuple(int(part) for part in match.groups()), tag)
+        for tag in (git("tag", "--list", "v*") or "").split()
+        if (match := RELEASE_TAG.fullmatch(tag))
+    ]
+    if not tags:
+        without_tags("the clone has no release tag")
+    return max(tags)[1]
+
+
+def served(tag: str) -> dict[str, Any]:
+    """The API the release of the tag `tag` served: its `web/openapi.json`."""
+    document = git("show", f"{tag}:web/openapi.json")
+    if document is None:
+        without_tags(f"the clone has no web/openapi.json at the tag {tag}")
+    loaded: dict[str, Any] = json.loads(document)
+    return loaded
+
+
+def test_the_api_of_the_last_release_changes_only_with_its_version() -> None:
+    """While `API_VERSION` is the version the last release served (`info.version` of
+    `web/openapi.json` at the highest tag `vX.Y.Z`), the API has that release's shape: the first
+    change after a release raises `API_VERSION`, before the released API is in web/api-history."""
+    tag = last_release_tag()
+    released_api = served(tag)
+    if released_api["info"]["version"] != API_VERSION:
+        return
+    assert fingerprint(openapi_document()) == fingerprint(released_api), (
+        f"The API changed since the release {tag}, which served it as {API_VERSION}: raise "
+        "API_VERSION in adapters/inbound/rest/version.py and keep the released API in "
+        "web/api-history first: web/api-history/README.md"
+    )
+
+
 def test_the_current_api_lists_its_breaks() -> None:
     listed: dict[str, dict[str, str]] = json.loads(BREAKS.read_text())
     assert all(version in released() or version == API_VERSION for version in listed)
@@ -84,7 +148,8 @@ def test_the_current_api_lists_its_breaks() -> None:
     named = set(listed.get(API_VERSION, {}))
     assert found <= named, (
         f"The API breaks clients of {newest} (allowed in the beta; pylekto needs to know): list "
-        f"in web/api-history/breaks.json under {API_VERSION!r}, each with why: "
+        f"in web/api-history/breaks.json under {API_VERSION!r}, each with why, unless the last "
+        f"release served {API_VERSION} (then raise API_VERSION first): "
         + ", ".join(sorted(found - named))
     )
     assert named <= found, f"breaks.json lists what no longer breaks: {sorted(named - found)}"

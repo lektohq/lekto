@@ -23,3 +23,10 @@ while the history has a gap, while `API_VERSION` was raised past the newest file
 keeping it, while a released API changed without raising `API_VERSION`, and until `breaks.json`
 names each break of the API being worked on against the newest file here, under the new
 `API_VERSION`.
+
+Whether `API_VERSION` was raised since the last release, the last release's tag tells: the
+highest tag `vX.Y.Z` (no pre-release). While its `web/openapi.json` names the current
+`API_VERSION` (`info.version`), a test wants the API in that release's shape: the first change
+after a release fails until it raises `API_VERSION`, also before the released API is kept here.
+The test reads the tag with git; the CI checks out every tag, a clone without them skips it
+(`git fetch --tags` brings them).
