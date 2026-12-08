@@ -1,9 +1,8 @@
 // The building blocks as they look: each section of the living style guide (`/dev/components`,
 // web/DESIGN.md "Enforcement") as an image, light and dark, on a desktop and a phone, compared
 // with the reference images beside this file. A change that shows fails until its images are
-// renewed. The references come from CI only (Chromium on Linux x64, job `e2e` with
-// `LEKTO_E2E_VISUAL=1` and a UI built with `VITE_LEKTO_STYLEGUIDE=1`); elsewhere the spec skips,
-// as another machine draws text a pixel apart. How to renew them: README.md, "Visual spec".
+// renewed (README.md, "Visual spec"). Runs with `LEKTO_E2E_VISUAL=1` against a UI built with
+// `VITE_LEKTO_STYLEGUIDE=1`, in Chromium; CI only.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-visual.md`.
 import { expect, test } from '@playwright/test';
@@ -17,11 +16,6 @@ const SIZES = [
 ] as const;
 const THEMES = ['light', 'dark'] as const;
 
-// What stands fixed over the page, apart from the section: the header, "Back to top", a toast.
-const STILL = `header, button[aria-label^="Back to top"], [data-sonner-toaster] {
-	visibility: hidden !important;
-}`;
-
 test.skip(process.env.LEKTO_E2E_VISUAL !== '1', 'the reference images come from CI');
 test.skip(({ browserName }) => browserName !== 'chromium', 'Chromium only');
 
@@ -34,12 +28,10 @@ for (const size of SIZES) {
 				colorScheme: theme,
 				timezoneId: 'Europe/Berlin',
 				reducedMotion: 'reduce',
-				// The stylesheet that hides what stands fixed (`STILL`) is one the CSP would block; it is
-				// added to the page, as `toHaveScreenshot` leaves its option `style` out.
+				// For the stylesheet that leaves out what stands fixed (`visual.css`).
 				bypassCSP: true
 			});
 			const page = await context.newPage();
-			// One day for every run: the samples say "today" and "90 days ago".
 			await page.clock.setFixedTime(new Date('2026-10-15T10:00:00+02:00'));
 			const login = await context.request.post('/api/v1/auth/login', {
 				data: { username: ADMIN, password: ADMIN_PASSWORD }
@@ -48,7 +40,13 @@ for (const size of SIZES) {
 
 			await page.goto('/ui/dev/components');
 			await page.waitForLoadState('networkidle');
-			await page.addStyleTag({ content: STILL });
+			// Every image loaded and drawn before the first section is taken, not when it scrolls
+			// into view.
+			await page.evaluate(async () => {
+				const images = [...document.images];
+				for (const image of images) image.loading = 'eager';
+				await Promise.all(images.map((image) => image.decode().catch(() => {})));
+			});
 			// The sections of the page, not those inside another.
 			const ids = await page
 				.locator('section[aria-labelledby^="dev-"]')
@@ -66,7 +64,10 @@ for (const size of SIZES) {
 				await expect.soft(section).toHaveScreenshot(`${id}-${theme}-${size.name}.png`, {
 					animations: 'disabled',
 					caret: 'hide',
-					maxDiffPixelRatio: 0.001
+					maxDiffPixelRatio: 0.001,
+					stylePath: 'tests/e2e/visual.css',
+					// A section that differs fails in two seconds, so that all of them fit the test.
+					timeout: 2_000
 				});
 			}
 			await context.close();
