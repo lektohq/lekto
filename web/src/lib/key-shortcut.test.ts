@@ -25,7 +25,7 @@ afterEach(() => {
 	session.clear();
 });
 
-describe('a shortcut of one key (WF-02)', () => {
+describe('a shortcut of one key', () => {
 	it('acts on the page, in either case, without a modifier', () => {
 		const body = html('<button>Mehr</button><input aria-label="Suche" />');
 		const field = body.querySelector('input');

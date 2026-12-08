@@ -105,7 +105,7 @@ afterEach(() => {
 });
 
 describe('the archive page', () => {
-	it('asks for its numbers only when an event may change them (WP-03)', async () => {
+	it('asks for its numbers only when an event may change them', async () => {
 		const api = archiveApi({
 			'GET /api/v1/documents': () => ({
 				items: [listedOf({ id: 'd1', title: 'Eins' })],
@@ -158,7 +158,7 @@ describe('the archive page', () => {
 		expect(all.filter((call) => call === 'GET /api/v1/documents/count').length).toBeGreaterThan(1);
 	});
 
-	describe('comes back to the place it was left at (WF-03)', () => {
+	describe('comes back to the place it was left at', () => {
 		// The page goes to its place itself, once the list stands.
 		const listed = () => ({
 			items: [listedOf({ id: 'd1', title: 'Eins' }), listedOf({ id: 'd2', title: 'Zwei' })],
@@ -623,7 +623,7 @@ describe('the archive page', () => {
 		}
 	});
 
-	it('spans the axis of the period over the whole archive, whatever is chosen (WF-04)', async () => {
+	it('spans the axis of the period over the whole archive, whatever is chosen', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?contact=c1');
 		const now = new Date().getFullYear();
 		const yearsOf = (...years: number[]) => years.map((year) => ({ year, count: 1, months: [] }));
@@ -643,7 +643,7 @@ describe('the archive page', () => {
 		expect(calls(api)).toContain('GET /api/v1/documents/facets');
 	});
 
-	it('gathers the years of the archive before a long gap in one bar "Früher" (WF-04)', async () => {
+	it('gathers the years of the archive before a long gap in one bar "Früher"', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?contact=c1');
 		const now = new Date().getFullYear();
 		const yearsOf = (...years: number[]) => years.map((year) => ({ year, count: 1, months: [] }));
@@ -1134,7 +1134,7 @@ describe('the archive page', () => {
 		expect(filtersCollapsed()).toBe(false);
 	});
 
-	it('has its tools after the title and the search in the document, for Tab and readers (WZ-09)', async () => {
+	it('has its tools after the title and the search in the document, for Tab and readers', async () => {
 		vi.stubGlobal('fetch', archiveApi());
 		render(Page);
 		const title = await screen.findByRole('heading', { level: 1 });
@@ -1156,7 +1156,7 @@ describe('the archive page', () => {
 		).toBe(true);
 	});
 
-	it('opens the collapsed filters with the key F, into their search (WF-14)', async () => {
+	it('opens the collapsed filters with the key F, into their search', async () => {
 		rememberFiltersCollapsed(true);
 		desktop.override(true);
 		try {
@@ -1178,7 +1178,7 @@ describe('the archive page', () => {
 		}
 	});
 
-	it('shows the chosen values in the bar beside the list, above it once collapsed (WF-07)', async () => {
+	it('shows the chosen values in the bar beside the list, above it once collapsed', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?contact=c1');
 		desktop.override(true);
 		try {

@@ -77,7 +77,7 @@ describe('UploadSummary', () => {
 		expect(screen.queryByRole('region', { name: m.upload_summary_label() })).toBeNull();
 	});
 
-	it('leads a failed shared file back to its share, to try again (WM-06)', async () => {
+	it('leads a failed shared file back to its share, to try again', async () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({ 'POST /api/v1/documents': () => problem(503, { detail: 'later' }) })

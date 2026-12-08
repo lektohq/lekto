@@ -75,7 +75,7 @@ async function fillConnection(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('MailboxDialog', () => {
-	it('takes the user name as typed: no capital, no correction (WM-K04)', async () => {
+	it('takes the user name as typed: no capital, no correction', async () => {
 		render(MailboxDialog, { open: true, mailbox: null, onsaved: vi.fn() });
 		const name = await screen.findByLabelText(m.mail_username());
 		expect(name.getAttribute('autocapitalize')).toBe('none');

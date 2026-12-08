@@ -23,7 +23,7 @@ describe('the styleguide', () => {
 		expect(screen.getAllByText(m.dev_sample_document()).length).toBeGreaterThan(1);
 	});
 
-	it('shows the parts the pages build on, each for itself (WF-08)', () => {
+	it('shows the parts the pages build on, each for itself', () => {
 		vi.stubGlobal('fetch', fakeApi());
 		render(Page);
 		// A state with its icon, a rule's switch, a progress bar, the lenses, a page with its cut.

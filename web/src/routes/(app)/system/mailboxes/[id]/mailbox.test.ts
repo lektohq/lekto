@@ -80,7 +80,7 @@ describe('the page of a mailbox', () => {
 		expect(await screen.findByText(m.mailbox_log_info({ kept: '300' }))).toBeTruthy();
 	});
 
-	it('loads once when it opens after the stream broke before (WF-K04)', async () => {
+	it('loads once when it opens after the stream broke before', async () => {
 		events.generation = 2; // two reconnects on earlier pages
 		const api = fakeApi({
 			'GET /api/v1/mailboxes/m1': () => MAILBOX,
@@ -134,7 +134,7 @@ describe('the page of a mailbox', () => {
 		expect(within(table).getByText('stadtwerke@example.test')).toBeTruthy();
 	});
 
-	it('loads the log too when trying again brought the mailbox (WF-02)', async () => {
+	it('loads the log too when trying again brought the mailbox', async () => {
 		let down = true;
 		const api = fakeApi({
 			'GET /api/v1/mailboxes/m1': () => (down ? problem(503) : MAILBOX),

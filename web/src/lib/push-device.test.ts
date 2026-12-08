@@ -53,7 +53,7 @@ describe('this device', () => {
 		expect(unblockSteps()).toEqual(['address-bar']);
 	});
 
-	it('names the settings of a phone, not a Mac’s menu bar or a click (WM-03)', () => {
+	it('names the settings of a phone, not a Mac’s menu bar or a click', () => {
 		const standalone = (matches: boolean) =>
 			vi.spyOn(window, 'matchMedia').mockReturnValue({ matches } as MediaQueryList);
 		// The installed app on an iPhone and an iPad (their web apps send no "Safari/").
@@ -114,7 +114,7 @@ function browserWith(endpoint: string | null, shown = 0) {
 const clearedBadge = () =>
 	vi.mocked((navigator as Navigator & { clearAppBadge: () => Promise<void> }).clearAppBadge);
 
-describe('a subscription of an earlier server key (WH-05)', () => {
+describe('a subscription of an earlier server key', () => {
 	// Two keys of the server, as bytes and as the base64url text the API gives.
 	const OLD = 'AQID';
 	const NEW = 'BAUG';
@@ -177,7 +177,7 @@ describe('a subscription of an earlier server key (WH-05)', () => {
 	});
 });
 
-describe('the notification of what waits, once nothing waits (WM-05)', () => {
+describe('the notification of what waits, once nothing waits', () => {
 	it('is closed by the open app, and only that one', async () => {
 		const asked: unknown[] = [];
 		const waiting = [{ close: vi.fn() }];

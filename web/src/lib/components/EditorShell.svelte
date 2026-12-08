@@ -236,8 +236,7 @@
 <Dialog.Root
 	bind:open={() => open, (next) => (next || (!saving && guard.wants(dirty))) && (open = next)}
 >
-	<!-- Without a form of its own the dialog takes the focus as it opens, as a sheet does
-	     (WZ-K06). -->
+	<!-- Without a form of its own the dialog takes the focus as it opens, as a sheet does. -->
 	<Dialog.Content
 		bind:ref={content}
 		{size}

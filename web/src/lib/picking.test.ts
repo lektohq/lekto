@@ -57,7 +57,7 @@ describe('searchWords and matchesWords', () => {
 		expect(matchesWords('anything', '')).toBe(true);
 	});
 
-	it('finds every word wherever it stands, in any order (WH-04)', () => {
+	it('finds every word wherever it stands, in any order', () => {
 		const words = searchWords('Bäckerei  muster');
 		expect(matchesWords('Muster Bäckerei', words)).toBe(true);
 		expect(matchesWords('Muster Bäckerei GmbH', words)).toBe(true);
@@ -69,7 +69,7 @@ describe('searchWords and matchesWords', () => {
 	});
 });
 
-describe('markedWords (WF-06)', () => {
+describe('markedWords', () => {
 	const marks = (text: string, query: string) =>
 		markedWords(text, searchWords(query))
 			.filter((part) => part.marked)

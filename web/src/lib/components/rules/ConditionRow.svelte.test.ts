@@ -48,7 +48,7 @@ describe('a condition on a date', () => {
 		expect(condition.value).toBe(typed);
 	});
 
-	it('keeps a number of a step as it is typed, and none where the field is empty (WD-13)', async () => {
+	it('keeps a number of a step as it is typed, and none where the field is empty', async () => {
 		const condition = $state({
 			...newCondition('step'),
 			path: 'answer.total',
@@ -69,7 +69,7 @@ describe('a condition on a date', () => {
 	});
 });
 
-describe('a condition on tags, groups or the topic (WD-09)', () => {
+describe('a condition on tags, groups or the topic', () => {
 	const tag = (id: string, name: string, scope: Tag['scope']) => tagOf({ id, name, scope });
 	const tagged = lookupOf({
 		...lookup,

@@ -48,7 +48,7 @@ describe('the settings', () => {
 		session.clear();
 	});
 
-	it('shows the page once trying again succeeded (WF-02)', async () => {
+	it('shows the page once trying again succeeded', async () => {
 		let down = true;
 		vi.stubGlobal(
 			'fetch',
@@ -69,7 +69,7 @@ describe('the settings', () => {
 		expect(screen.queryByText('boom')).toBeNull();
 	});
 
-	it('reads the account once after the profile was saved (WF-K05)', async () => {
+	it('reads the account once after the profile was saved', async () => {
 		const api = fakeApi({
 			...masterData(),
 			'GET /api/v1/auth/me': () => ME,
@@ -97,7 +97,7 @@ describe('the settings', () => {
 		).toHaveLength(1);
 	});
 
-	it('names the profile’s heading by its words alone, the hint beside it (WZ-K04)', async () => {
+	it('names the profile’s heading by its words alone, the hint beside it', async () => {
 		vi.stubGlobal(
 			'fetch',
 			fakeApi({

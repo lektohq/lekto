@@ -91,7 +91,7 @@ describe('UnsavedGuard', () => {
 		expect(leave(LIST)).toBe(true);
 	});
 
-	it('guards again when the navigation it let go on fails (WC-K01)', async () => {
+	it('guards again when the navigation it let go on fails', async () => {
 		kit.goto.mockRejectedValueOnce(new Error('the page could not load'));
 		render(UnsavedGuard, { dirty: true });
 		expect(leave(LIST)).toBe(true);

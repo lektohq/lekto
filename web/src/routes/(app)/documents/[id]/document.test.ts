@@ -153,7 +153,7 @@ describe('the frame of the page', () => {
 		expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
 	});
 
-	it('drops "not found" as soon as it goes to another document (WF-K02)', async () => {
+	it('drops "not found" as soon as it goes to another document', async () => {
 		let answer: (() => void) | null = null;
 		serve(() => documentOf(), {
 			'GET /api/v1/documents/doc-1': () => notFound('document', 'doc-1'),
@@ -169,7 +169,7 @@ describe('the frame of the page', () => {
 		expect(screen.queryByText(m.document_not_found())).toBeNull(); // while doc-2 still loads
 	});
 
-	it('asks the facts beside the review and the reading, not after them (WF-K03)', async () => {
+	it('asks the facts beside the review and the reading, not after them', async () => {
 		let review: (() => void) | null = null;
 		// Read again: it has its text, and so facts to ask.
 		const read = documentOf({ lane: 'green', processing: { ...documentOf().processing, run: 2 } });

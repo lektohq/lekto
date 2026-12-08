@@ -18,7 +18,7 @@ describe('field values', () => {
 		expect(toApi('boolean', '')).toBeNull();
 	});
 
-	it('reads and shows a number in the language of the UI (WG-K05)', () => {
+	it('reads and shows a number in the language of the UI', () => {
 		setLocale('de', { reload: false });
 		expect(toApi('number', '1.234,5')).toBe('1234.5');
 		expect(toApi('number', '12,5')).toBe('12.5');

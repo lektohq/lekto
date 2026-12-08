@@ -81,7 +81,7 @@ describe('applying a rule', () => {
 		expect([last.status, seen, waits]).toEqual(['done', [1, 2, 3], [1000, 1000, 1000]]);
 	});
 
-	it('asks on after a failure that passes, and stops at a refusal (WD-04)', async () => {
+	it('asks on after a failure that passes, and stops at a refusal', async () => {
 		const answers: (() => Application)[] = [
 			() => application('running', 1),
 			() => {

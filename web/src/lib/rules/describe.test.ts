@@ -50,7 +50,7 @@ describe('the template of an action', () => {
 });
 
 describe('a fixed value of a field', () => {
-	it('is written as its type shows it: a number in the format of the user (WG-K06)', () => {
+	it('is written as its type shows it: a number in the format of the user', () => {
 		expect(describeAction({ type: 'set_field', field_id: 'f3', value: '12345.5' }, lookup)).toBe(
 			`${m.rule_action_set_field()}: Menge = ${formatNumber(12345.5)}`
 		);

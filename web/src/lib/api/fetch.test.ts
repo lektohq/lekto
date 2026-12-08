@@ -82,7 +82,7 @@ describe('apiFetch', () => {
 		expect(await retried.text()).toBe('{"name":"a"}');
 	});
 
-	it('knows the stale token by the reason’s code, not by the sentence (WG-08)', async () => {
+	it('knows the stale token by the reason’s code, not by the sentence', async () => {
 		const session = hooks();
 		setSessionHooks(session);
 		// Another wording of the same reason: still retried.

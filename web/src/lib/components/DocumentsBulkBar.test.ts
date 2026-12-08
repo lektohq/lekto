@@ -56,7 +56,7 @@ function renderBar(
 }
 
 describe('the selection bar of the documents', () => {
-	it('keeps "Details" of what the last action skipped, until the next one (WZ-06)', async () => {
+	it('keeps "Details" of what the last action skipped, until the next one', async () => {
 		const { run } = renderBar(0);
 		expect(screen.queryByRole('button', { name: m.bulk_details() })).toBeNull();
 		const last = {
@@ -152,7 +152,7 @@ describe('the selection bar of the documents', () => {
 		expect(dialog.textContent).not.toContain(m.bulk_reprocess_model({ calls: '6' }));
 	});
 
-	it('holds its actions above the ids one action takes, and says the way out (WG-04)', async () => {
+	it('holds its actions above the ids one action takes, and says the way out', async () => {
 		vi.stubGlobal('fetch', fakeApi());
 		const actions = () =>
 			[m.field_tags(), m.field_contact(), m.bulk_type(), m.bulk_more()].map(

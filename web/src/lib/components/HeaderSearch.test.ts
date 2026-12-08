@@ -105,7 +105,7 @@ describe('HeaderSearch', () => {
 		}
 	});
 
-	it('goes the magnifier’s way on / where the header shows no field (WB-08)', async () => {
+	it('goes the magnifier’s way on / where the header shows no field', async () => {
 		// A phone, and the widths at which the menu takes the field's room: the form is not drawn.
 		render(HeaderSearch, { class: 'not-drawn' });
 		const field = screen.getByRole('searchbox', { name: m.header_search_label() });

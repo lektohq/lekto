@@ -7,7 +7,7 @@ import NotificationsCard from './NotificationsCard.svelte';
 import { settled } from '#lib/testing/time.ts';
 
 describe('NotificationsCard', () => {
-	it('keeps the latest switch when an earlier answer comes last (WC-K03)', async () => {
+	it('keeps the latest switch when an earlier answer comes last', async () => {
 		const user = userEvent.setup();
 		let first: (() => void) | null = null;
 		const sent: unknown[] = [];

@@ -41,7 +41,7 @@ afterEach(() => {
 const page = createRawSnippet(() => ({ render: () => '<span></span>' }));
 
 describe('PageViewer', () => {
-	it('names each page and says where the text of the pages stands (WZ-08)', () => {
+	it('names each page and says where the text of the pages stands', () => {
 		// The pages are images of the document.
 		const sizes = [1, 2, 3].map(() => ({ width: 600, height: 800 }));
 		render(PageViewer, {

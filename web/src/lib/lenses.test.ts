@@ -94,7 +94,7 @@ describe('a lens in the URL', () => {
 		expect(lensDiffers(lens, opened, '', TODAY)).toBe(false);
 	});
 
-	it('keeps a year chosen as such, though it is last year today (WG-03)', () => {
+	it('keeps a year chosen as such, though it is last year today', () => {
 		// The bar "2025" gives the days of "last year" in 2026; a lens of them must not show
 		// 2026 from the first of January on.
 		const year = { ...NO_FILTERS, ...yearPeriod(TODAY.getFullYear() - 1) };

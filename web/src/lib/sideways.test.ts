@@ -21,7 +21,7 @@ const marks = (room: HTMLElement) => [
 
 afterEach(() => document.body.replaceChildren());
 
-describe('a row that scrolls sideways (WC-12)', () => {
+describe('a row that scrolls sideways', () => {
 	it('marks the edges that have more behind them, as it scrolls', () => {
 		const room = row(300, 100);
 		const stop = sideways(room) as () => void;

@@ -135,7 +135,7 @@ describe('StreamView', () => {
 		expect(within(table).getByRole('button', { name: m.stream_fewer() })).toBeTruthy();
 	});
 
-	it('stays where one looks when the stream is read again (WA-02)', async () => {
+	it('stays where one looks when the stream is read again', async () => {
 		// Every event of any document reads the stream anew: the lanes folded again and the
 		// months jumped back to the newest.
 		const lanes = [

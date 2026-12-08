@@ -9,7 +9,7 @@ import { describeError, describeLoad, fieldErrors } from './errors.ts';
 const before = getLocale();
 afterEach(() => setLocale(before, { reload: false }));
 
-describe('describeLoad (WF-04)', () => {
+describe('describeLoad', () => {
 	const missing = () => 'This rule does not exist.';
 
 	it('says in the page’s words that the address names nothing, without a retry', () => {
@@ -79,7 +79,7 @@ describe('describeError', () => {
 		);
 	});
 
-	it('says a refused input by its reasons, not in the validation’s English (WG-04)', () => {
+	it('says a refused input by its reasons, not in the validation’s English', () => {
 		setLocale('de', { reload: false });
 		const many = {
 			field: 'document_ids',

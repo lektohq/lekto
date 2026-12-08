@@ -42,7 +42,7 @@ beforeEach(() => {
 afterEach(() => session.clear());
 
 describe('TokensCard', () => {
-	it('marks what is missing when a new token is sent without it, its button active (WZ-K09)', async () => {
+	it('marks what is missing when a new token is sent without it, its button active', async () => {
 		const user = userEvent.setup();
 		render(TokensCard);
 		await user.click(await screen.findByRole('button', { name: m.token_new() }));

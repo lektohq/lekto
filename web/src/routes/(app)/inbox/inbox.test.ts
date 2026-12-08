@@ -95,7 +95,7 @@ function tabs() {
 	return within(screen.getByRole('navigation', { name: m.inbox_tabs_label() }));
 }
 
-describe('the inbox comes back to the place it was left at (WF-03)', () => {
+describe('the inbox comes back to the place it was left at', () => {
 	it('loads as many documents as it showed, then goes to the place', async () => {
 		const pages: Record<string, { items: Items; next_cursor: string | null }> = {
 			'': { items: [inboxItem('new', { id: 'd1', title: 'Eins' })], next_cursor: 'c1' },

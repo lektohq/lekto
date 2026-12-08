@@ -62,7 +62,7 @@ describe('AssignmentList', () => {
 		]);
 	});
 
-	it('keeps the order of the candidates, which is the API’s, not the names’ (WB-06)', () => {
+	it('keeps the order of the candidates, which is the API’s, not the names’', () => {
 		// Fields come by their position: "Rechnung" before "Mahnung" before "Brief" here.
 		render(
 			AssignmentList,

@@ -35,7 +35,7 @@ describe('a chip that toggles', () => {
 	});
 });
 
-describe('a chip that is removed (WB-09)', () => {
+describe('a chip that is removed', () => {
 	it('lets a finger hit its ✕ on a phone: 44 px, over the end of the name too', () => {
 		render(Chip, { children: name, onremove: () => {}, removeLabel: 'Filter entfernen' });
 		// 24 px drawn, 10 px beyond it above, below and on the right, on a phone on the left too.

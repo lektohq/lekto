@@ -31,7 +31,7 @@ describe('Select', () => {
 		expect(field.textContent).toContain('Beta');
 	});
 
-	it('controls its list, which carries the field’s name (WZ-07)', async () => {
+	it('controls its list, which carries the field’s name', async () => {
 		const user = userEvent.setup();
 		render(Select, { options: OPTIONS, value: 'a', 'aria-label': 'Pick' });
 		const field = screen.getByRole('combobox', { name: 'Pick' });

@@ -23,7 +23,7 @@ afterEach(() => {
 });
 
 describe('the app frame', () => {
-	it('counts the inbox once when it starts, not twice (WF-K06)', async () => {
+	it('counts the inbox once when it starts, not twice', async () => {
 		streamEvents();
 		signIn('user', { id: 'u1', username: 'jane' });
 		goTo('/ui/inbox');

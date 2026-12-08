@@ -5,7 +5,7 @@ import { settled } from '#lib/testing/time.ts';
 
 describe('PageImage', () => {
 	// A rejection left unhandled fails the run (vitest reports it as an error).
-	it('keeps the placeholder when a file to be added cannot be drawn (WA-K16)', async () => {
+	it('keeps the placeholder when a file to be added cannot be drawn', async () => {
 		const draw = vi.fn(() => Promise.reject(new Error('not an image')));
 		vi.stubGlobal('createImageBitmap', draw);
 		const onsize = vi.fn();

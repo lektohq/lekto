@@ -58,7 +58,7 @@ describe('the files of a share', () => {
 		expect(kept.size).toBe(1);
 	});
 
-	it('leave the device one by one, each when its upload has a result (WM-06)', async () => {
+	it('leave the device one by one, each when its upload has a result', async () => {
 		keep(ID, 0, 'eins.pdf');
 		keep(ID, 1, 'zwei.pdf');
 		const [first] = await readShared(ID);

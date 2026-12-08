@@ -136,7 +136,7 @@ describe('the page of a webhook', () => {
 		expect(calls(api).filter((call) => call.includes('/deliveries'))).toEqual([]);
 	});
 
-	it('loads the deliveries too when trying again brought the webhook (WF-02)', async () => {
+	it('loads the deliveries too when trying again brought the webhook', async () => {
 		const all = routes();
 		let down = true;
 		const api = fakeApi({}, (request, url) =>

@@ -366,7 +366,7 @@ describe('Beam', () => {
 		expect(sheet.querySelectorAll('[data-mark="found"]')).toHaveLength(0);
 	});
 
-	it('marks the same document anew for another source (WB-02)', async () => {
+	it('marks the same document anew for another source', async () => {
 		// The Beam lives across all pages: the same document, opened again for another search,
 		// a rule or the inbox, marks the places of that one.
 		goTo(LIST, {}, { beam: { ...beam(0), source: { kind: 'search', words: 'Strom Rechnung' } } });

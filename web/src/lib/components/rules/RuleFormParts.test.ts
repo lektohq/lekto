@@ -8,7 +8,7 @@ import ruleBuilder from './RuleBuilder.svelte?raw';
 import RuleFormFoot from './RuleFormFoot.svelte';
 import RuleFormHead from './RuleFormHead.svelte';
 
-describe('the parts of the editor of a rule (WD-05)', () => {
+describe('the parts of the editor of a rule', () => {
 	it('names the rule and its priority, each with its problem', () => {
 		render(RuleFormHead, {
 			name: 'Rechnungen',

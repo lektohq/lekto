@@ -274,7 +274,7 @@ describe('the safe areas of the installed app', () => {
 		expect(html).toContain('viewport-fit=cover');
 	});
 
-	it('shrinks with the keyboard of Android rather than standing under it (WM-K03)', () => {
+	it('shrinks with the keyboard of Android rather than standing under it', () => {
 		expect(html).toContain('interactive-widget=resizes-content');
 	});
 
@@ -295,7 +295,7 @@ describe('the safe areas of the installed app', () => {
 	});
 });
 
-describe('the safe areas beside the notch, a phone held sideways (WM-07)', () => {
+describe('the safe areas beside the notch, a phone held sideways', () => {
 	const sheet = sources['/src/lib/components/ui/sheet/sheet-content.svelte'];
 
 	it('keeps a sheet clear of the sides it touches', () => {
@@ -362,7 +362,7 @@ describe('where the toasts stand (DESIGN.md, "Alerts")', () => {
 	});
 });
 
-describe('the number on the app’s icon (WM-05)', () => {
+describe('the number on the app’s icon', () => {
 	it('is the caller’s own inbox, and the stale notification goes with it', () => {
 		const layout = sources['/src/routes/(app)/+layout.svelte'];
 		expect(layout).toContain('setAppBadge(inbox.own)');
@@ -371,7 +371,7 @@ describe('the number on the app’s icon (WM-05)', () => {
 	});
 });
 
-describe('a tap on a notification (WM-04)', () => {
+describe('a tap on a notification', () => {
 	it('asks the open app to go there before any address is loaded', () => {
 		// `navigate()` only for a window that did not answer.
 		const asks = workerSource.indexOf('await askToOpen(app, url)');
@@ -425,7 +425,7 @@ describe('sharing with the installed app', () => {
 		expect(fittingFiles(first)).toEqual([first[1], first[2]]);
 	});
 
-	it('names in the address of a share how many of its files were left out (WR-04)', () => {
+	it('names in the address of a share how many of its files were left out', () => {
 		const id = '0b6f1c1e-6a8a-4a3e-9d0a-3b8c2a1f4e55';
 		expect(shareAddress(BASE, id, 0)).toBe(`${sharePath(BASE)}?id=${id}`);
 		expect(shareAddress(BASE, id, 3)).toBe(`${sharePath(BASE)}?id=${id}&left=3`);
@@ -455,7 +455,7 @@ describe('sharing with the installed app', () => {
 		expect(sharesToForget(alone, 'new', now)).toEqual([]);
 	});
 
-	it('groups the kept files into shares, skipping one removed while it looked (WR-03)', () => {
+	it('groups the kept files into shares, skipping one removed while it looked', () => {
 		const now = 10 * SHARED_FOR_MS;
 		const [older, newer] = [
 			'5a0b6c1e-2d3f-4a5b-8c7d-9e0f1a2b3c4d',

@@ -153,7 +153,7 @@ describe('a name the signals proposed as new', () => {
 	};
 	const line = () => screen.queryByText(`${m.review_new_name()}:`);
 
-	it('stands in its line for an admin where no candidate offers it (WR-09)', () => {
+	it('stands in its line for an admin where no candidate offers it', () => {
 		render(FieldShell, { ...props, oncreate: () => {}, evidence: evidence() });
 		expect(line()).toBeTruthy();
 		expect(document.body.textContent).toContain(NAME);

@@ -42,14 +42,14 @@ describe('PhoneSheet', () => {
 		expect(classes).not.toContain('data-[side=bottom]:h-auto');
 	});
 
-	it('stands only as high as its content needs, up to 85 %, where it fits (WF-07)', () => {
+	it('stands only as high as its content needs, up to 85 %, where it fits', () => {
 		const { dialog } = sheet(true);
 		const classes = dialog.className.split(' ');
 		expect(classes).toContain('max-h-[85dvh]');
 		expect(classes).not.toContain('data-[side=bottom]:h-[85dvh]');
 	});
 
-	it('takes the focus itself when it opens: no field, and not left behind it (WZ-02)', async () => {
+	it('takes the focus itself when it opens: no field, and not left behind it', async () => {
 		const field = createRawSnippet(() => ({ render: () => '<input aria-label="Suche" />' }));
 		const opener = document.createElement('button');
 		document.body.append(opener);

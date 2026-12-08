@@ -77,7 +77,7 @@ describe('completion', () => {
 });
 
 describe('editor', () => {
-	it('cuts what is pasted to the room left, as a field with a maxlength does (WD-K11)', () => {
+	it('cuts what is pasted to the room left, as a field with a maxlength does', () => {
 		const parent = document.createElement('div');
 		document.body.append(parent);
 		const changes: string[] = [];

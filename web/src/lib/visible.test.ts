@@ -18,7 +18,7 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-describe('what a tab holds only while it is looked at (WP-02)', () => {
+describe('what a tab holds only while it is looked at', () => {
 	it('lets go once the tab was hidden for a while, and takes it up again when shown', () => {
 		const open = vi.fn();
 		const close = vi.fn();

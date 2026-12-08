@@ -375,7 +375,7 @@ describe('IdentifiersPanel', () => {
 		await vi.waitFor(async () => expect(await rows()).toHaveLength(1));
 	});
 
-	it('keeps the numbers of the newest request when an older answer comes late (WB-11)', async () => {
+	it('keeps the numbers of the newest request when an older answer comes late', async () => {
 		let late: (() => void) | null = null;
 		serve({
 			'GET /api/v1/identifiers/open': async (request, url) => {

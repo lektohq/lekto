@@ -15,7 +15,7 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-describe('a part loaded when it is wanted (WP-04)', () => {
+describe('a part loaded when it is wanted', () => {
 	it('is not loaded with the page, but as soon as something asks for it', async () => {
 		const load = vi.fn(part);
 		const { rerender } = render(OnDemand, { load, wanted: false });

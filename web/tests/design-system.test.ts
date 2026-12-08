@@ -449,7 +449,7 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(offenders((source) => line(source, /\brounded-(?:3xl|4xl|\[)/))).toEqual([]);
 	});
 
-	it('uses only the radii DESIGN.md gives a role (WY-04)', async () => {
+	it('uses only the radii DESIGN.md gives a role', async () => {
 		const design = (await import('../DESIGN.md?raw')).default;
 		const table = design.slice(
 			design.indexOf('## Radius, borders, shadows'),
@@ -1407,7 +1407,7 @@ describe('the design system (web/DESIGN.md)', () => {
 		).toEqual([]);
 	});
 
-	it('greys what is disabled at one strength, half (WR-14, NB-04)', () => {
+	it('greys what is disabled at one strength, half', () => {
 		// DESIGN.md, "Components": `disabled:`, `data-disabled:`, `has-disabled:` and the like
 		// dim to `opacity-50` only, in the primitives as in the app's components; `opacity-100`
 		// takes a box's own greying back where its frame greys it whole (`Choice`, `ChoiceCard`).

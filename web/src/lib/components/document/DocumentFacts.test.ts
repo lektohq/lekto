@@ -8,7 +8,7 @@ vi.mock('$app/navigation', () => import('#lib/testing/app-navigation.ts'));
 vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
 
 describe('DocumentFacts', () => {
-	it('shows origin and relations of a document without text (WA-03)', async () => {
+	it('shows origin and relations of a document without text', async () => {
 		// Neither hangs on the text.
 		const api = fakeApi({
 			'GET /api/v1/documents/d1/relations': () => ({

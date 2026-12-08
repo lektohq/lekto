@@ -20,7 +20,7 @@ function picker() {
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-describe('the documents a picker finds for what was typed (WA-14)', () => {
+describe('the documents a picker finds for what was typed', () => {
 	it('asks after a pause and shows the hits', async () => {
 		const fetchMock = fakeApi({
 			'POST /api/v1/documents/search': () => ({

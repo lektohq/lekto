@@ -29,7 +29,7 @@ describe('FactDecide', () => {
 		expect((input as HTMLInputElement).value).toBe('M-77');
 	});
 
-	it('asks before it removes a fact only a person added (WA-K08)', async () => {
+	it('asks before it removes a fact only a person added', async () => {
 		const user = userEvent.setup();
 		const ondecide = vi.fn();
 		const added: KeptFact = { ...fact, origins: ['person'], state: 'added' };

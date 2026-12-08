@@ -34,7 +34,7 @@ describe('the actions of the API', () => {
 });
 
 describe('the things of the API', () => {
-	it('each have a word, and no word is left without its thing (WH-03)', () => {
+	it('each have a word, and no word is left without its thing', () => {
 		// The nouns a reason names come from the core; each has a word here.
 		const things = (openapi as unknown as { 'x-things': string[] })['x-things'];
 		expect(Object.keys(THINGS).sort()).toEqual([...things].sort());

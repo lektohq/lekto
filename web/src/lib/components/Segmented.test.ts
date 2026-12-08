@@ -57,7 +57,7 @@ describe('Segmented', () => {
 		expect(list.textContent?.trim()).toBe('');
 	});
 
-	it('is as wide as a finger on a phone, with its icon alone too (WC-07)', () => {
+	it('is as wide as a finger on a phone, with its icon alone too', () => {
 		const { unmount } = render(Segmented, {
 			label: 'Layout',
 			value: 'list',

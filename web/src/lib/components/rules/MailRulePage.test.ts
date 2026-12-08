@@ -50,7 +50,7 @@ afterEach(() => {
 });
 
 describe('the editor of a mail rule, as a page', () => {
-	it('shows what the API refuses at the condition it names (WD-05)', async () => {
+	it('shows what the API refuses at the condition it names', async () => {
 		goTo('/ui/rules/mail/r1/edit', { id: 'r1' });
 		serve(() =>
 			problem(422, { detail: "conditions.all[0]: operator 'ends_with' does not apply to folder" })

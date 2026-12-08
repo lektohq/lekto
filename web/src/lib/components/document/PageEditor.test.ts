@@ -126,7 +126,7 @@ describe('PageEditor', () => {
 		expect(onedited).toHaveBeenCalled();
 	});
 
-	it('lets the Beam forget its parts when it closes (WG-K11)', async () => {
+	it('lets the Beam forget its parts when it closes', async () => {
 		const shown = render(PageEditor, { open: true, document: DOCUMENT, onedited: vi.fn() });
 		vi.mocked(forgetParts).mockClear();
 		await shown.rerender({ open: false, document: DOCUMENT, onedited: vi.fn() });

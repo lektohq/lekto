@@ -61,7 +61,7 @@ describe('the error page', () => {
 		expect(screen.queryByText(m.error_retrying())).toBeNull();
 	});
 
-	it('carries the marker the layout e2e finds it by, whatever its title (WR-12)', () => {
+	it('carries the marker the layout e2e finds it by, whatever its title', () => {
 		// tests/e2e/layout.spec.ts counts a page that fell to this one by the marker.
 		for (const [status, title] of [
 			[500, m.error_title()],

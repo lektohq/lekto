@@ -57,7 +57,7 @@ describe('the documents of the list a document was opened from', () => {
 		expect(sent).toEqual([{ q: 'Strom' }, { q: 'Strom' }]);
 	});
 
-	it('searches by words alone where the list stayed by words (WG-K08)', async () => {
+	it('searches by words alone where the list stayed by words', async () => {
 		const api = fakeApi({
 			'POST /api/v1/documents/search': () => ({
 				items: [],

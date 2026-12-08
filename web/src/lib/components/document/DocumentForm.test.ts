@@ -1278,7 +1278,7 @@ describe('the topic', () => {
 		await waitFor(() => expect(onenabled).toHaveBeenCalledOnce());
 	});
 
-	it('leaves the way the page says when the rules file the document out of reach (WA-08)', async () => {
+	it('leaves the way the page says when the rules file the document out of reach', async () => {
 		signIn('admin', { id: OWNER, username: 'admin' });
 		const bank = { ...filed, contact_id: BANK, topic_id: null } as Document;
 		// The answer of a save that took the document away: its id, and no access.

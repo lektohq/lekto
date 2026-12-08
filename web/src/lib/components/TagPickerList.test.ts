@@ -12,7 +12,7 @@ const topic = (id: string, name: string) =>
 describe('TagPickerList', () => {
 	const tags = [topic('t1', 'Wohnung'), topic('t2', 'Auto')];
 
-	it('tells a topic clicked once, not again by the change of its radio (WC-K13)', async () => {
+	it('tells a topic clicked once, not again by the change of its radio', async () => {
 		const onpicked = vi.fn();
 		// As its callers do: what it tells is chosen at once.
 		const onchange = vi.fn((next: string[]) => void rerender({ selected: next }));
