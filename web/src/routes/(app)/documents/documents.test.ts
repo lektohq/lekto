@@ -23,12 +23,13 @@ import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { OWNER, lensOf, listedOf } from '#lib/testing/documents.ts';
 import { contactOf } from '#lib/testing/master-data.ts';
-import { calls, fakeApi, masterData } from '#lib/testing/api.ts';
+import { calls, fakeApi, json, masterData } from '#lib/testing/api.ts';
 import Page from './+page.svelte';
 import { FakeEventSource } from '#lib/testing/events.ts';
 import { testPage } from '#lib/testing/page-state.svelte.ts';
 import { elapse, fakeTime, settled as answered } from '#lib/testing/time.ts';
 import { left } from '#lib/testing/layers.ts';
+import { optionsOf } from '#lib/testing/select.ts';
 
 /** No document in any facet. */
 const NO_FACETS = {
@@ -1203,6 +1204,131 @@ describe('the archive page', () => {
 		const listed = calls(api).filter((call) => call.startsWith('GET /api/v1/documents'));
 		expect(listed.length).toBeGreaterThan(0);
 		expect(listed.every((call) => !call.includes('lane'))).toBe(true);
+	});
+});
+
+describe('the sums of a lens', () => {
+	const EUROS = (total: string, documents = 2) => ({
+		sums: [{ field_id: 'f2', currency: 'EUR', total, documents }]
+	});
+	const LENS_ROUTES = {
+		'GET /api/v1/fields': () => [
+			{ id: 'f2', name: 'Betrag', data_type: 'amount' },
+			{ id: 'f3', name: 'Rechnungsbetrag', data_type: 'amount', document_type_ids: ['invoice'] }
+		],
+		'GET /api/v1/lenses': () => [lensOf({ card_field_ids: ['f2'] })]
+	};
+	const sumRequests = (api: ReturnType<typeof archiveApi>) =>
+		calls(api).filter((call) => call.startsWith('GET /api/v1/documents/sums'));
+	const choose = async (user: ReturnType<typeof userEvent.setup>, item: string) => {
+		const bar = screen.getByRole('region', { name: /ausgewählt|selected/ });
+		await fireEvent.pointerDown(within(bar).getByRole('button', { name: m.bulk_mode() }), {
+			button: 0,
+			pointerType: 'mouse'
+		});
+		await user.click(await screen.findByRole('menuitem', { name: item }));
+	};
+
+	it('are asked for again when the filters change', async () => {
+		testPage.url = new URL('http://lekto/ui/documents?lens=l1');
+		const api = archiveApi({
+			...LENS_ROUTES,
+			'GET /api/v1/documents/sums': (_, url) =>
+				EUROS(url.searchParams.has('tag_id') ? '10.00' : '1204.80')
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		expect(await screen.findByText(formatMoney('1204.80', 'EUR'))).toBeTruthy();
+
+		testPage.url = new URL('http://lekto/ui/documents?lens=l1&tag=t1');
+		expect(await screen.findByText(formatMoney('10.00', 'EUR'))).toBeTruthy();
+		expect(screen.queryByText(formatMoney('1204.80', 'EUR'))).toBeNull();
+	});
+
+	it('show the answer of the newest request, not of the slowest', async () => {
+		testPage.url = new URL('http://lekto/ui/documents?lens=l1');
+		let slow!: (answer: Response) => void;
+		const api = archiveApi({
+			...LENS_ROUTES,
+			'GET /api/v1/documents/sums': (_, url) =>
+				url.searchParams.has('tag_id')
+					? EUROS('10.00')
+					: new Promise<Response>((resolve) => (slow = resolve))
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		await vi.waitFor(() => expect(sumRequests(api)).toHaveLength(1));
+		testPage.url = new URL('http://lekto/ui/documents?lens=l1&tag=t1');
+		expect(await screen.findByText(formatMoney('10.00', 'EUR'))).toBeTruthy();
+		slow(json(EUROS('1204.80')));
+		await answered(api);
+		expect(screen.queryByText(formatMoney('1204.80', 'EUR'))).toBeNull();
+		expect(screen.getByText(formatMoney('10.00', 'EUR'))).toBeTruthy();
+	});
+
+	it('add up the cards chosen by hand in the bar of the selection', async () => {
+		testPage.url = new URL('http://lekto/ui/documents?lens=l1');
+		const api = archiveApi({
+			...LENS_ROUTES,
+			'GET /api/v1/documents': () => ({
+				items: [
+					listedOf({
+						id: 'd1',
+						title: 'Strom',
+						fields: { f2: { amount: '89.00', currency: 'EUR' } }
+					}),
+					listedOf({ id: 'd2', title: 'Gas', fields: { f2: { amount: '10.50', currency: 'EUR' } } })
+				],
+				next_cursor: null
+			}),
+			'GET /api/v1/documents/sums': () => EUROS('1204.80')
+		});
+		vi.stubGlobal('fetch', api);
+		const user = userEvent.setup();
+		render(Page);
+		await screen.findByText('Strom');
+		await user.click(screen.getAllByRole('button', { name: m.bulk_mode() })[0]);
+		await choose(user, m.bulk_select_page());
+		const bar = screen.getByRole('region', { name: m.selection_selected({ count: '2' }) });
+		expect(within(bar).getByText(formatMoney('99.50', 'EUR'), { exact: false })).toBeTruthy();
+	});
+
+	it('name for how many of all hits a field fits, by the types of the facets', async () => {
+		testPage.url = new URL('http://lekto/ui/documents?lens=l1');
+		const api = archiveApi({
+			...LENS_ROUTES,
+			'GET /api/v1/documents': () => ({
+				items: [listedOf({ id: 'd1', title: 'Strom' })],
+				next_cursor: null
+			}),
+			'GET /api/v1/documents/count': () => ({ total: 55 }),
+			'GET /api/v1/documents/facets': () => ({
+				...NO_FACETS,
+				total: 55,
+				document_types: [
+					{ id: 'invoice', count: 40 },
+					{ id: 'payslip', count: 15 }
+				]
+			}),
+			'GET /api/v1/documents/sums': () => EUROS('1204.80')
+		});
+		vi.stubGlobal('fetch', api);
+		const user = userEvent.setup();
+		render(Page);
+		await screen.findByText('Strom');
+		await user.click(screen.getAllByRole('button', { name: m.bulk_mode() })[0]);
+		await choose(user, m.bulk_select_all({ count: '55' }));
+		const bar = screen.getByRole('region', { name: m.selection_selected({ count: '55' }) });
+		await fireEvent.pointerDown(within(bar).getByRole('button', { name: m.bulk_more() }), {
+			button: 0,
+			pointerType: 'mouse'
+		});
+		await user.click(await screen.findByRole('menuitem', { name: m.bulk_set_field() }));
+		const offered = await optionsOf(screen.getByLabelText(m.bulk_field()));
+		expect(offered.map((option) => option.value)).toStrictEqual(['f2', 'f3']);
+		expect(offered[1].label).toContain(
+			m.bulk_field_fits({ type: m.field_def_type_amount(), fit: '40', total: '55' })
+		);
 	});
 });
 
