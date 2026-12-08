@@ -1718,7 +1718,8 @@ key of its own; the sequences start with `G`.
   after "Einstellungen") and the settings open it. The page's areas first, marked "Diese Seite",
   with only the keys that act on the page (a shortcut's `page`: X and F in the documents, 1 to 6 and
   M in the inbox); the admins' keys only for admins; with the switch off those of one key stand
-  muted. Its footer says whether they are on, with the way to the switch, and "Fertig".
+  muted. Its list takes the focus as it opens, so that the keys scroll it. Its footer says whether
+  they are on, with the way to the switch, and "Fertig".
 - **Hints in place**, only where the shortcut acts now and never on a device one touches
   (`hinted`): in a search field at its end; in a menu item at its right (`ShortcutKeys`); on a
   button with text or an icon button in its tooltip beside its name (`ShortcutTip`,

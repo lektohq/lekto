@@ -44,7 +44,7 @@
 		return { areas: [], list: null };
 	}
 
-	let content = $state<HTMLElement | null>(null);
+	let list = $state<HTMLElement | null>(null);
 
 	const shown = $derived(pageAreas(page.url.pathname));
 	const own = $derived(shown.areas);
@@ -64,15 +64,13 @@
 </script>
 
 <Dialog.Root bind:open={shortcutsDialog.open}>
-	<!-- Nothing in it to fill in: the dialog takes the focus as it opens, not its link, as an
-	     editor without a form does. -->
+	<!-- Nothing in it to fill in: its list takes the focus as it opens, not the link in the
+	     footer, so that the keys scroll it at once. -->
 	<Dialog.Content
-		bind:ref={content}
 		size="xl"
-		tabindex={-1}
 		onOpenAutoFocus={(event) => {
 			event.preventDefault();
-			content?.focus();
+			list?.focus();
 		}}
 		class="flex flex-col"
 	>
@@ -80,7 +78,15 @@
 			<Dialog.Title>{m.shortcuts_title()}</Dialog.Title>
 			<Dialog.Description>{m.shortcuts_description()}</Dialog.Description>
 		</Dialog.Header>
-		<div class="-mx-5 min-h-0 overflow-y-auto overscroll-contain border-y px-5 py-4">
+		<!-- It scrolls: a region the keyboard reaches. -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<div
+			bind:this={list}
+			role="region"
+			tabindex="0"
+			aria-label={m.shortcuts_title()}
+			class="-mx-5 min-h-0 overflow-y-auto overscroll-contain border-y px-5 py-4"
+		>
 			<div class="gap-x-10 sm:columns-2">
 				{#each areas as area (area)}
 					<section class="mb-6 break-inside-avoid last:mb-0" aria-labelledby="shortcuts-{area}">

@@ -86,6 +86,12 @@ test('the shortcuts lead through the areas, the documents and the dialogs', asyn
 	const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
 	await expect(dialog).toBeVisible();
 	await expect(dialog.getByText('Users')).toBeVisible();
+	// Its list has the focus as it opens, longer than it shows: Page Down scrolls it at once.
+	const list = dialog.getByRole('region', { name: 'Keyboard shortcuts' });
+	await expect(list).toBeFocused();
+	expect(await list.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+	await page.keyboard.press('PageDown');
+	await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
 	await page.keyboard.press('Escape');
 	await expect(dialog).toBeHidden();
 
