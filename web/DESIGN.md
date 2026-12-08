@@ -238,7 +238,8 @@ phone the page scrolls.
 
 The primitives live in `src/lib/components/ui` (shadcn-svelte on bits-ui, adapted to these
 tokens). The app's own components live in `src/lib/components`. Use them as listed here. Before
-building something, look here and in `/dev/components`.
+building something, look in [COMPONENTS.md](COMPONENTS.md) (every component by its use, with its
+section here), here and in `/dev/components`. A new component gets its line there.
 
 What cannot be used now (`disabled`, also as `data-disabled`, `has-disabled` and the like) is
 greyed with one strength everywhere, half (`opacity-50`): a button, a field, a segment, a chip, a
@@ -2089,7 +2090,9 @@ LayerChart stand here without one.
     `disabled` ("Components"); the jobs first on the page "System", the maintenance a dialog of
     theirs for admins, no tab ("System page"); every handler asks for a shortcut of
     `lib/shortcuts.ts`, never for a key of its own nor only for its first, and compares no key
-    itself outside the widgets with keys of their own ("Keyboard shortcuts");
+    itself outside the widgets with keys of their own ("Keyboard shortcuts"); every component
+    once in `COMPONENTS.md`, no line there without its component, each with a section of this
+    document ("Components");
   - `src/lib/tips.test.ts`: one box of help at a time, the next without delay; a tooltip opens on
     a focus Tab brought, not on one handed back;
   - `src/lib/via-token.test.ts`: every file that has a person's API token (`via_token`, a
@@ -2117,6 +2120,11 @@ LayerChart stand here without one.
   variant and size, in light and dark. A new component or variant is added there first. A
   guard holds it: a component this document names stands on the page, or in the guard's list of
   parts of one feature that need that feature's data; the list may only shrink.
+- **Visual spec** (Playwright, `tests/e2e/visual.spec.ts`): each section of `/dev/components` as
+  an image, light and dark, on a desktop and a phone, compared with its reference image; CI only
+  (Chromium, job `e2e`). A change that shows brings its new images in the same pull request
+  (`web/README.md`, "Visual spec"). A change of a building block that the spec does not see
+  shows it on the style guide first.
 - **Review:** every pull request that touches `web/` confirms it follows this document (the
   checklist of `.github/pull_request_template.md`); a deviation needs a change of this document
   in the same pull request.

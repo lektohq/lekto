@@ -10,7 +10,9 @@ Vitest. Fonts (Geist, Geist Mono) are part of the build; no CDN.
 The design system is binding: [`DESIGN.md`](DESIGN.md) (tokens, type scale, components, patterns,
 texts). Read it before changing the UI. A change it does not cover, or a deviation, changes
 `DESIGN.md` in the same pull request, never a component alone; a decided pattern gets a guard test
-(`tests/design-system.test.ts`). Every text a user reads is in `messages/{en,de}.json`.
+(`tests/design-system.test.ts`). Every component stands with its use in
+[`COMPONENTS.md`](COMPONENTS.md): look there before building one, and extend one that comes close
+instead of adding a second. Every text a user reads is in `messages/{en,de}.json`.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-web-build.md`.
 
@@ -43,7 +45,8 @@ Ctrl+Enter in a dialog, the switch); `layout.spec.ts` measures every area and
 every frame at four widths against the layout rules of `DESIGN.md` ("Enforcement"), with data
 of its own; a worker beside the API takes its document out of processing; `texts.spec.ts` reads
 what the libraries say on a German page (a date field with its calendar, a toast) and fails on
-their English defaults. CI runs them all, in Chromium and in Firefox (there without the service
+their English defaults; `visual.spec.ts` compares the building blocks with their reference
+images ("Visual spec" below). CI runs them all, in Chromium and in Firefox (there without the service
 worker, `playwright.config.ts`), for every pull request that touches `web/` or the backend's code
 (`backend/src/`; job `e2e`, one per browser); locally (`--project chromium` or `firefox` for one of
 them):
@@ -61,6 +64,27 @@ Without `LEKTO_ADMIN_PASSWORD` the run stops at once: every spec signs in as tha
 
 For `pnpm dev`, start the API in `backend/` with `uv run lekto api` and
 `LEKTO_SESSION_COOKIE_SECURE=false` (plain HTTP). Open http://localhost:5173/ui/.
+
+### Visual spec
+
+`visual.spec.ts` takes each section of the living style guide (`/dev/components`) as an image,
+light and dark, on a desktop and a phone, and compares it with its reference image in
+`tests/e2e/visual.spec.ts-snapshots/` (the sizes and the tolerance stand in the spec). The
+references come from CI only, Chromium in the job `e2e (chromium)`, which builds the UI with
+`VITE_LEKTO_STYLEGUIDE=1` (the style guide in a build) and sets `LEKTO_E2E_VISUAL=1`; without it
+the spec skips.
+
+When the job fails, it keeps two artifacts: `visual-differences` (expected, actual and the
+difference of each image that changed) and `visual-references` (every image as it is now). A
+change that is wanted takes the new images in the same pull request, from the repository root:
+
+```sh
+rm -rf web/tests/e2e/visual.spec.ts-snapshots
+gh run download <run> -n visual-references -D web/tests/e2e/visual.spec.ts-snapshots
+```
+
+A new section of the style guide fails once, for want of its image, and is taken the same way; a
+removed one loses its images so.
 
 ## PDF viewer and CSP
 
