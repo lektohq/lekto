@@ -1038,6 +1038,8 @@ FOREIGN = {
     "LEKTO_DEV_DISPATCH_TOKEN": "a secret of the site workflow in GitHub",
     "LEKTO_E2E_URL": "where the Playwright specs reach Lekto",
     "LEKTO_E2E_CHROMIUM": "the Chromium the Playwright specs run",
+    "LEKTO_E2E_VISUAL": "runs the visual spec of the Playwright specs, in CI",
+    "LEKTO_STYLEGUIDE": "the end of `VITE_LEKTO_STYLEGUIDE`, which builds the style guide in",
     "LEKTO_URL": "where the consumer of the model-calls example reaches Lekto",
     "LEKTO_AUTH": "a variable of an MCP client's own configuration, in the docs' example",
     "LEKTO_TOKEN": "a name of the migration client below its prefix LEKTO_MIGRATION_",
