@@ -81,6 +81,24 @@ describe('setting a field on many documents', () => {
 		}
 	});
 
+	it('forgets the field and the value when it is closed', async () => {
+		const user = userEvent.setup();
+		const start = vi.fn(async () => {});
+		const { rerender } = render(BulkFieldDialog, {
+			open: true,
+			fields: FIELDS,
+			types: null,
+			documents: '3 Dokumente',
+			start
+		});
+		await choose(user, screen.getByLabelText(m.bulk_field()), 'total');
+		expect(screen.getByLabelText(m.bulk_field_value())).toBeTruthy();
+		await rerender({ open: false });
+		await rerender({ open: true });
+		expect(await screen.findByLabelText(m.bulk_field())).toBeTruthy();
+		expect(screen.queryByLabelText(m.bulk_field_value())).toBeNull();
+	});
+
 	it('counts every hit by the facets of its filter', async () => {
 		const user = userEvent.setup();
 		const facets = [
