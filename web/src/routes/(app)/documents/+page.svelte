@@ -195,7 +195,7 @@
 	// them and goes into their search, where it would do nothing else (`isShortcut`); beside the
 	// list the search takes it itself.
 	async function filterKey(event: KeyboardEvent) {
-		if (!desktop.current || !collapsed || !isShortcut(event, SHORTCUTS.filters.keys[0][0])) return;
+		if (!desktop.current || !collapsed || !isShortcut(event, SHORTCUTS.filters)) return;
 		event.preventDefault();
 		toggleFilters();
 		await tick();

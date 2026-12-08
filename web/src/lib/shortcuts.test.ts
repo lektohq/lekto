@@ -7,12 +7,14 @@ import { deviceOf } from '#lib/testing/browser.ts';
 import {
 	acts,
 	ariaKeys,
+	G,
 	keyCaps,
 	SHORTCUTS,
 	shortcutsOf,
 	switchable,
 	type Shortcut,
-	type ShortcutArea
+	type ShortcutArea,
+	wayOf
 } from './shortcuts.ts';
 
 const ALL = Object.values(SHORTCUTS) as Shortcut[];
@@ -33,9 +35,21 @@ describe('the keyboard shortcuts (web/DESIGN.md, "Keyboard shortcuts")', () => {
 			);
 			expect(keys.filter((key, index) => keys.indexOf(key) !== index)).toEqual([]);
 		}
-		// No key of one press starts with the G of the sequences.
+		// No key of one press is the G of the sequences, which all start with it.
 		const single = ALL.flatMap((shortcut) => shortcut.keys.filter((way) => way.length === 1));
-		expect(single.map(([key]) => key)).not.toContain('g');
+		expect(single.map(([key]) => key)).not.toContain(G);
+		const sequences = ALL.flatMap((shortcut) => shortcut.keys.filter((way) => way.length > 1));
+		expect(sequences.every(([first]) => first === G)).toBe(true);
+	});
+
+	it('know an event by any of their keys, the key after G by its step', () => {
+		const key = (init: KeyboardEventInit) => new KeyboardEvent('keydown', init);
+		expect(wayOf(key({ key: '3' }), SHORTCUTS.documentTabs)).toBe(2);
+		expect(wayOf(key({ key: 'J' }), SHORTCUTS.listNext)).toBe(0);
+		expect(wayOf(key({ key: 'j', ctrlKey: true }), SHORTCUTS.listNext)).toBe(-1);
+		expect(wayOf(key({ key: 'Escape' }), SHORTCUTS.documentBack)).toBe(0);
+		expect(wayOf(key({ key: 'i' }), SHORTCUTS.goInbox)).toBe(-1);
+		expect(wayOf(key({ key: 'i' }), SHORTCUTS.goInbox, 1)).toBe(0);
 	});
 
 	it('act for admins only where they are the admins', () => {

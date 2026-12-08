@@ -18,7 +18,7 @@
  */
 
 import { session } from '#lib/session.svelte.ts';
-import { apple, isNamedKey, repeats, type Shortcut } from '#lib/shortcuts.ts';
+import { wayOf, type Shortcut } from '#lib/shortcuts.ts';
 
 /** What takes the keys while it is open. */
 const LAYERS = '[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]';
@@ -29,39 +29,51 @@ const EDITABLE =
 /** Inputs one does not type into: a key on them may be a shortcut (X on a list's box). */
 const PRESSED = ['checkbox', 'radio', 'button', 'submit', 'reset'];
 
-/** Whether `event` is the shortcut `key` (lower case), without Ctrl, ⌘ or Alt, and may act;
- * `field` is where it leads, or null where it leads to nothing shown yet (the collapsed filters).
- * A character typed with AltGr counts as typed without (`altGraph`). */
+/** Whether `event` presses one of the keys of `shortcut`, a shortcut of character keys
+ * (`wayOf`), and may act; `field` is where it leads, or null where it leads to nothing shown yet
+ * (the collapsed filters). */
 export function isShortcut(
 	event: KeyboardEvent,
-	key: string,
+	shortcut: Shortcut,
 	field: Element | null = null
 ): boolean {
-	if (typeof event.key !== 'string' || event.key.toLowerCase() !== key) return false;
+	return shortcutWay(event, shortcut, field) >= 0;
+}
+
+/** Which of the keys of `shortcut` `event` presses where it may act, by its place in `keys` (the
+ * tabs 1 to 6); -1 for none. */
+export function shortcutWay(
+	event: KeyboardEvent,
+	shortcut: Shortcut,
+	field: Element | null = null
+): number {
+	const way = wayOf(event, shortcut);
+	return way >= 0 && mayPress(event, field, shortcut.repeats) ? way : -1;
+}
+
+/** Whether a character key may act where `event` happened, whichever it is (the list above):
+ * what the G of a sequence and the key after it ask (`lib/global-keys.ts`); `repeats` lets it act
+ * again while it is held. */
+export function mayPress(
+	event: KeyboardEvent,
+	field: Element | null = null,
+	repeats = false
+): boolean {
 	if (!session.characterKeys) return false;
-	if (event.repeat && !repeats(key)) return false;
-	if (event.metaKey || ((event.ctrlKey || event.altKey) && !altGraph(event))) return false;
+	if (event.repeat && !repeats) return false;
 	return mayAct(event, field);
 }
 
-/** Whether the character of `event` was typed with AltGr (`#` on a French keyboard), which
- * Windows reports as Ctrl and Alt. Not on Apple devices, whose ⌥ is no AltGr. */
-function altGraph(event: KeyboardEvent): boolean {
-	if (apple()) return false;
-	return (
-		event.getModifierState('AltGraph') || (event.ctrlKey && event.altKey && event.key.length === 1)
-	);
-}
-
-/** Whether `event` is the shortcut `key` that is no character key (`enter`, `shift+enter`,
- * `escape`, `mod+enter`) and may act. These act whether the shortcuts of a single key are on or
- * not; ⌘↵ also in a field, where one presses it after typing. */
+/** Whether `event` presses `shortcut`, one of keys that are no character keys (`enter`,
+ * `shift+enter`, `escape`, `mod+enter`), and may act. These act whether the shortcuts of a single
+ * key are on or not; ⌘↵ also in a field, where one presses it after typing. */
 export function isNamedShortcut(
 	event: KeyboardEvent,
-	key: string,
+	shortcut: Shortcut,
 	field: Element | null = null
 ): boolean {
-	return isNamedKey(event, key) && mayAct(event, field, key === 'mod+enter');
+	const way = wayOf(event, shortcut);
+	return way >= 0 && mayAct(event, field, shortcut.keys[way].includes('mod+enter'));
 }
 
 /** Whether a key may act where `event` happened (the list above); `whileTyping` lets it act in
@@ -113,7 +125,7 @@ export function pressOnKey(shortcut: Shortcut, button: () => HTMLElement | null 
 		if (event.repeat) return;
 		const target = button();
 		if (!target || !isShown(target)) return;
-		if (!isNamedShortcut(event, shortcut.keys[0][0], target)) return;
+		if (!isNamedShortcut(event, shortcut, target)) return;
 		if (inOtherForm(event, target)) return;
 		event.preventDefault();
 		target.click();

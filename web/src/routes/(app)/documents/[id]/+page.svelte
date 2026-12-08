@@ -66,7 +66,7 @@
 	import { inbox as inboxSummary } from '#lib/inbox.svelte.ts';
 	import { PageLookup } from '#lib/lookup.svelte.ts';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
-	import { isShortcut } from '#lib/key-shortcut.ts';
+	import { isShortcut, shortcutWay } from '#lib/key-shortcut.ts';
 	import { SHORTCUTS } from '#lib/shortcuts.ts';
 	import { canEdit } from '#lib/permissions.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -526,13 +526,13 @@
 	// 1 to 3 to the tabs; E into the form, in the document tab (`lib/shortcuts.ts`).
 	async function keydown(event: KeyboardEvent) {
 		if (!document) return;
-		const at = SHORTCUTS.documentTabs.keys.findIndex(([key]) => isShortcut(event, key));
+		const at = shortcutWay(event, SHORTCUTS.documentTabs);
 		if (at >= 0) {
 			event.preventDefault();
 			void goto(tabHref(page.url, tabs[at].tab));
 			return;
 		}
-		if (!editable || !isShortcut(event, SHORTCUTS.documentEdit.keys[0][0])) return;
+		if (!editable || !isShortcut(event, SHORTCUTS.documentEdit)) return;
 		event.preventDefault();
 		// `viewHref` leads into the document tab too.
 		if (phone.current && tab === 'document') showOnPhone('form');

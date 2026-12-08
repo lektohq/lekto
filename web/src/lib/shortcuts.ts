@@ -30,8 +30,11 @@ export interface Shortcut {
 	repeats?: boolean;
 }
 
+/** The first key of the sequences that go to an area: G, then the area's letter. */
+export const G = 'g';
+
 const one = (...keys: string[]): readonly (readonly string[])[] => keys.map((key) => [key]);
-const go = (key: string): readonly (readonly string[])[] => [['g', key]];
+const go = (key: string): readonly (readonly string[])[] => [[G, key]];
 
 export const SHORTCUTS = {
 	help: { keys: one('?'), area: 'everywhere', label: m.shortcut_help },
@@ -97,13 +100,6 @@ export function isCharacterShortcut(shortcut: Shortcut): boolean {
 	return shortcut.keys.every((way) => way.every(isCharacterKey));
 }
 
-/** Whether the key `key` acts again while it is held: one of a shortcut that `repeats` (J, K). */
-export function repeats(key: string): boolean {
-	return Object.values(SHORTCUTS as Record<string, Shortcut>).some(
-		(shortcut) => shortcut.repeats && shortcut.keys.some((way) => way.join(' ') === key)
-	);
-}
-
 /** Whether the switch of the shortcuts of a single key turns `shortcut` off: one of character
  * keys that acts on the whole page, not only on the element with the focus (WCAG 2.1.4). */
 export function switchable(shortcut: Shortcut): boolean {
@@ -122,8 +118,33 @@ export function apple(): boolean {
 	return typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
 }
 
+/** Which way of `shortcut` `event` presses, by its place in `keys`, whichever of its keys it is;
+ * -1 for none. `step` 1 asks for the key after G of a sequence. Where it may act is
+ * `lib/key-shortcut.ts`'s. */
+export function wayOf(event: KeyboardEvent, shortcut: Shortcut, step: 0 | 1 = 0): number {
+	return shortcut.keys.findIndex((way) => way.length === step + 1 && isKey(event, way[step]));
+}
+
+/** Whether `event` is the key `key`: a character in either case without Ctrl, ⌘ or Alt (one
+ * typed with AltGr counts as typed without), or a key that is no character key with its
+ * modifiers (`isNamedKey`). */
+export function isKey(event: KeyboardEvent, key: string): boolean {
+	if (!isCharacterKey(key)) return isNamedKey(event, key);
+	if (typeof event.key !== 'string' || event.key.toLowerCase() !== key) return false;
+	return !event.metaKey && (!(event.ctrlKey || event.altKey) || altGraph(event));
+}
+
+/** Whether the character of `event` was typed with AltGr (`#` on a French keyboard), which
+ * Windows reports as Ctrl and Alt. Not on Apple devices, whose ⌥ is no AltGr. */
+function altGraph(event: KeyboardEvent): boolean {
+	if (apple()) return false;
+	return (
+		event.getModifierState('AltGraph') || (event.ctrlKey && event.altKey && event.key.length === 1)
+	);
+}
+
 /** Whether `event` is the key `key` that is no character key (`enter`, `shift+enter`,
- * `mod+enter`, `escape`); a character key is `isShortcut`'s. */
+ * `mod+enter`, `escape`); a character key is `isKey`'s. */
 export function isNamedKey(event: KeyboardEvent, key: string): boolean {
 	if (event.altKey || event.isComposing) return false;
 	const mod = apple() ? event.metaKey : event.ctrlKey;
@@ -161,6 +182,11 @@ export function keyCaps(key: string): string[] {
 		default:
 			return [key.toUpperCase()];
 	}
+}
+
+/** The keys of `shortcut` as a hint in place shows them: its first way (`keyCaps`). */
+export function hintCaps(shortcut: Shortcut): string[] {
+	return shortcut.keys[0].flatMap(keyCaps);
 }
 
 /** `aria-keyshortcuts` of a shortcut (alternatives by spaces); a sequence has no such form. */

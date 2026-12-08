@@ -41,7 +41,7 @@
 	}
 
 	function keydown(event: KeyboardEvent) {
-		if (!isShortcut(event, SHORTCUTS.search.keys[0][0], input)) return;
+		if (!isShortcut(event, SHORTCUTS.search, input)) return;
 		event.preventDefault();
 		if (isShown(input)) input?.focus();
 		else if (!showPageSearch()) void goto(`${DOCUMENTS}#search`);

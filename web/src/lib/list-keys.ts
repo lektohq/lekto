@@ -24,8 +24,6 @@ export interface ListKeyActions {
 	seen?: (id: string) => void;
 }
 
-const key = (name: keyof typeof SHORTCUTS) => SHORTCUTS[name].keys[0][0];
-
 /** The item `element` stands in, within `list`. */
 function itemOf(list: HTMLElement, element: EventTarget | null): HTMLElement | null {
 	if (!(element instanceof Element)) return null;
@@ -59,11 +57,11 @@ export function listKeys(actions: ListKeyActions) {
 	return async (event: KeyboardEvent) => {
 		const list = actions.list();
 		if (!list) return;
-		for (const [name, by] of [
-			['listNext', 1],
-			['listPrevious', -1]
+		for (const [shortcut, by] of [
+			[SHORTCUTS.listNext, 1],
+			[SHORTCUTS.listPrevious, -1]
 		] as const) {
-			if (isShortcut(event, key(name))) {
+			if (isShortcut(event, shortcut)) {
 				const item = stepItem(list, by);
 				if (!item) return;
 				event.preventDefault();
@@ -73,16 +71,16 @@ export function listKeys(actions: ListKeyActions) {
 		}
 		const id = itemOf(list, event.target)?.dataset.listItem;
 		if (!id) return;
-		if (isNamedShortcut(event, key('listOpenPage'))) {
+		if (isNamedShortcut(event, SHORTCUTS.listOpenPage)) {
 			event.preventDefault();
 			actions.open(id);
-		} else if (actions.choose && isShortcut(event, key('listChoose'))) {
+		} else if (actions.choose && isShortcut(event, SHORTCUTS.listChoose)) {
 			event.preventDefault();
 			actions.choose(id);
 			// Choosing may draw the item anew (its link turns into a box): the focus stays on it.
 			await tick();
 			focusItem(list, id);
-		} else if (actions.seen && isShortcut(event, key('inboxSeen'))) {
+		} else if (actions.seen && isShortcut(event, SHORTCUTS.inboxSeen)) {
 			event.preventDefault();
 			actions.seen(id);
 		}

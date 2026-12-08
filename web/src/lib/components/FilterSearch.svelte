@@ -243,7 +243,7 @@
 
 	// F, where it would do nothing else (`isShortcut`): into the field.
 	function shortcut(event: KeyboardEvent) {
-		if (!isShortcut(event, SHORTCUTS.filters.keys[0][0], input) || !isShown(input)) return;
+		if (!isShortcut(event, SHORTCUTS.filters, input) || !isShown(input)) return;
 		event.preventDefault();
 		focus();
 	}

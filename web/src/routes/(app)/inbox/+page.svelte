@@ -29,7 +29,7 @@
 	import { inboxTabHref, inboxTabOf, type InboxItem, type InboxTab } from '#lib/inbox-view.ts';
 	import { readDrop } from '#lib/intake.ts';
 	import { inboxDocument } from '#lib/document-view.ts';
-	import { isShortcut } from '#lib/key-shortcut.ts';
+	import { shortcutWay } from '#lib/key-shortcut.ts';
 	import { listKeys } from '#lib/list-keys.ts';
 	import { SHORTCUTS } from '#lib/shortcuts.ts';
 	import { PageLookup } from '#lib/lookup.svelte.ts';
@@ -208,7 +208,7 @@
 	});
 
 	function keydown(event: KeyboardEvent) {
-		const at = SHORTCUTS.inboxTabs.keys.findIndex(([key]) => isShortcut(event, key));
+		const at = shortcutWay(event, SHORTCUTS.inboxTabs);
 		if (at >= 0) {
 			event.preventDefault();
 			void goto(inboxTabHref(TABS[at].tab));

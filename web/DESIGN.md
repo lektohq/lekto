@@ -1693,8 +1693,9 @@ glides only for who did not ask for less motion: its behavior comes from `lib/mo
 ### Keyboard shortcuts
 
 Every shortcut stands once in `lib/shortcuts.ts`, by area (everywhere, lists, the document, the
-page view, dialogs); the handlers take their keys from there, and the dialog "Tastenkürzel" lists
-them.
+page view, dialogs), and the dialog "Tastenkürzel" lists them. A handler asks for the shortcut
+itself (`isShortcut(event, SHORTCUTS.help)`), which knows each of its keys (`wayOf`), never for a
+key of its own; the sequences start with `G`.
 
 - **Which keys:** what changes data takes ⌘ (Ctrl elsewhere) with Enter, or opens a dialog that
   asks first (R, P, #); M marks a new document seen, which "Als neu markieren" undoes. Going to an area

@@ -30,7 +30,7 @@
 	import { TEXT_HINT, type TextHint } from '#lib/viewer/text-hint.ts';
 	import { Separator } from '#lib/components/ui/separator/index.ts';
 	import IconButton from '#lib/components/IconButton.svelte';
-	import { SHORTCUTS, type Shortcut } from '#lib/shortcuts.ts';
+	import { isKey, SHORTCUTS, wayOf } from '#lib/shortcuts.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import Loading from '#lib/components/Loading.svelte';
@@ -234,17 +234,13 @@
 		}
 	}
 
-	// Its keys while it has the focus (`lib/shortcuts.ts`); `=` too, the `+` without Shift of an
-	// English keyboard.
-	const key = (shortcut: Shortcut) => shortcut.keys[0][0];
-
+	// Its keys while it has the focus (`lib/shortcuts.ts`), not with Ctrl, ⌘ or Alt; `=` too, the
+	// `+` without Shift of an English keyboard.
 	function keydown(event: KeyboardEvent) {
-		// Not with Ctrl, ⌘ or Alt.
-		if (event.ctrlKey || event.metaKey || event.altKey) return;
-		if (event.key === key(SHORTCUTS.zoomIn) || event.key === '=') {
+		if (wayOf(event, SHORTCUTS.zoomIn) >= 0 || isKey(event, '=')) {
 			void zoomTo(zoom * 1.25, center());
-		} else if (event.key === key(SHORTCUTS.zoomOut)) void zoomTo(zoom / 1.25, center());
-		else if (event.key === key(SHORTCUTS.twoPages)) choose('two');
+		} else if (wayOf(event, SHORTCUTS.zoomOut) >= 0) void zoomTo(zoom / 1.25, center());
+		else if (wayOf(event, SHORTCUTS.twoPages) >= 0) choose('two');
 	}
 
 	/** The page shown in the upper third of the view: the first of its row. */
