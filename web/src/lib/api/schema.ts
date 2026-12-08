@@ -1638,7 +1638,7 @@ export interface paths {
 		};
 		/**
 		 * Sums of fields over the documents of a filter
-		 * @description The sum of each amount or number field `sum_field_id` over the documents `/count` counts (the filter of `GET /documents`), exactly; an amount per currency. A field of another data type: 422. Admins add up every document with `all_users` (others: 403).
+		 * @description The sum of each amount or number field `sum_field_id` over the documents `/count` counts (the filter of `GET /documents`), exactly; an amount per currency. A field of another data type: 422. Admins add up every document with `all_users`, through a token only with `admin:documents_all`, not `admin:count_all` alone (others: 403).
 		 */
 		get: operations['sum_documents_api_v1_documents_sums_get'];
 		put?: never;

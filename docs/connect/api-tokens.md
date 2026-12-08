@@ -48,7 +48,7 @@ the same spaces.
 | Right | What it allows |
 | --- | --- |
 | `admin:count_all` | the numbers of every user's documents: `all_users` at `GET /inbox/summary`, `GET /documents/count`, the facets and the counts of master data |
-| `admin:documents_all` | reaching every space: reading every document (changing it, with `documents:write`), `all_users` at lists and search, events of every document |
+| `admin:documents_all` | reaching every space: reading every document (changing it, with `documents:write`), `all_users` at lists, search and the sums of fields (`GET /documents/sums`), events of every document |
 | `admin:mailboxes` | listing the mailboxes and fetching one now (`GET /mailboxes`, `POST /mailboxes/{id}/fetch`, with `system:read` and `system:write`) |
 | `admin:private_webhooks` | saving a webhook at an address that is not public (`LEKTO_WEBHOOK_PRIVATE_TARGETS`) |
 | `admin:manage` | everything else of an admin: users, master data, global rules, mailboxes and mail rules, runs, the facts and profiles of persons |

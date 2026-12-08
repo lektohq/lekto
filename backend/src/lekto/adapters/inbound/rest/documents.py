@@ -556,7 +556,8 @@ async def count_documents(
     description=(
         "The sum of each amount or number field `sum_field_id` over the documents `/count` counts "
         "(the filter of `GET /documents`), exactly; an amount per currency. A field of another "
-        "data type: 422. Admins add up every document with `all_users` (others: 403)."
+        "data type: 422. Admins add up every document with `all_users`, through a token only "
+        "with `admin:documents_all`, not `admin:count_all` alone (others: 403)."
     ),
     response_model=DocumentSumsOut,
     responses=problem_responses(401, 403, 422),
