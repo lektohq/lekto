@@ -35,9 +35,11 @@ The stages of the `Dockerfile` are listed at its top; `migration/Dockerfile` bui
 - Roles: before the services start, `stage2-hook` (`S6_STAGE2_HOOK`) leaves the service the role
   does not run out of the bundle `user`; it is never started and stays down (`s6-svstat` shows
   it). The scripts go by the settings as Lekto reads them (`lekto check --environment`:
-  whitespace removed, a blank value as not set, any case): `init-lekto` writes them to the
-  container's environment, where the services and the health check take them from;
-  `stage2-hook`, which runs before it, reads the role alike.
+  whitespace removed, a blank value as not set, any case, the configuration file):
+  `init-lekto` writes them to `/run/lekto/image.env`, where the services and the health check
+  read them; the container's environment stays as it was given, so Lekto tells a setting set
+  there from its default and from the file. `stage2-hook`, which runs before it, reads the role
+  alike.
 - The worker of the role `worker` waits for the API container's migration: `svc-worker` runs
   `lekto check-schema --wait 600`, then looks again; `docker stop` ends the wait at once.
 - `init-lekto` makes `PUID`:`PGID` the owner of `/data` and of the paths in

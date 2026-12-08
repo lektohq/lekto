@@ -8,6 +8,10 @@ fail() {
   exit 1
 }
 
+# The settings init-lekto resolves below; until then none, not those of an earlier start either.
+settings=/run/lekto/image.env
+rm -f "$settings"
+
 puid=${PUID:-1000}
 pgid=${PGID:-1000}
 case "$puid$pgid" in
@@ -23,17 +27,20 @@ chown "$puid:$pgid" /run/lekto-home
 chmod 700 /run/lekto-home
 
 # The settings the scripts go by, as Lekto reads them (whitespace removed, a blank value as not
-# set, choices in lower case, its defaults): for this script, and through the container's
-# environment for the services and the healthcheck, which run with with-contenv. `lekto check`
-# fails with a readable message for any invalid or missing setting; it runs as the user of the
-# services, so that secret files must be readable by them.
-resolved=$(lekto-run lekto check --environment) || exit 1
-while IFS= read -r line; do
-  printf %s "${line#*=}" >"/run/s6/container_environment/${line%%=*}"
-  export "$line"
-done <<RESOLVED
-$resolved
-RESOLVED
+# set, choices in lower case, its defaults, the configuration file): `NAME=value` lines in
+# /run/lekto/image.env, which this script, the services and the healthcheck read. The container's
+# environment stays as it was given: Lekto finds there only what was set. `lekto check` fails
+# with a readable message for any invalid or missing setting; it runs as the user of the
+# services, so that secret files and the configuration file must be readable by them.
+mkdir -p /run/lekto
+lekto-run lekto check --environment >"$settings.new" || exit 1
+mv "$settings.new" "$settings"
+setting() { sed -n "s/^$1=//p" "$settings"; }
+role=$(setting LEKTO_ROLE)
+db_type=$(setting LEKTO_DB_TYPE)
+db_sqlite_path=$(setting LEKTO_DB_SQLITE_PATH)
+storage_type=$(setting LEKTO_STORAGE_TYPE)
+storage_path=$(setting LEKTO_STORAGE_PATH)
 
 # The folders of the volume are chowned: refuse relative paths, `..` and system folders.
 safe() { # safe VARIABLE FOLDER
@@ -63,8 +70,8 @@ own() {
   fi
 }
 
-if [ "$LEKTO_DB_TYPE" = sqlite ]; then
-  database=$LEKTO_DB_SQLITE_PATH
+if [ "$db_type" = sqlite ]; then
+  database=$db_sqlite_path
   safe LEKTO_DB_SQLITE_PATH "$(dirname "$database")"
   own "$(dirname "$database")"
   # The database files, whoever owns them.
@@ -74,9 +81,9 @@ if [ "$LEKTO_DB_TYPE" = sqlite ]; then
     fi
   done
 fi
-if [ "$LEKTO_STORAGE_TYPE" = filesystem ]; then
-  safe LEKTO_STORAGE_PATH "$LEKTO_STORAGE_PATH"
-  own "$LEKTO_STORAGE_PATH"
+if [ "$storage_type" = filesystem ]; then
+  safe LEKTO_STORAGE_PATH "$storage_path"
+  own "$storage_path"
 fi
 
-echo "init-lekto: Lekto runs as $puid:$pgid, LEKTO_ROLE=$LEKTO_ROLE"
+echo "init-lekto: Lekto runs as $puid:$pgid, LEKTO_ROLE=$role"
