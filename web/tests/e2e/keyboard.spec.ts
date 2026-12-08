@@ -109,19 +109,24 @@ test('the shortcuts lead through the areas, the documents and the dialogs', asyn
 
 	// J, K and Shift+Enter through the list, J to the next document, Esc back.
 	await page.goto('/ui/documents');
-	await expect(page.locator('[data-list-item]').nth(1)).toBeVisible();
-	await page.keyboard.press('j');
-	await page.keyboard.press('j');
-	await page.keyboard.press('k');
-	const first = await page.locator('[data-list-item]').first().getAttribute('data-list-item');
-	// The focus stands in the first item (on its link; an item may hold more than one).
-	await expect
-		.poll(() =>
-			page.evaluate(
-				() => document.activeElement?.closest<HTMLElement>('[data-list-item]')?.dataset.listItem
-			)
-		)
-		.toBe(first);
+	const items = page.locator('[data-list-item]');
+	await expect(items.nth(1)).toBeVisible();
+	const first = await items.nth(0).getAttribute('data-list-item');
+	const second = await items.nth(1).getAttribute('data-list-item');
+	// The item with the focus (on its link; an item may hold more than one).
+	const focused = () =>
+		page.evaluate(
+			() => document.activeElement?.closest<HTMLElement>('[data-list-item]')?.dataset.listItem
+		);
+	// J to the first item, J to the second, K back to the first.
+	for (const [key, item] of [
+		['j', first],
+		['j', second],
+		['k', first]
+	] as const) {
+		await page.keyboard.press(key);
+		await expect.poll(focused).toBe(item);
+	}
 	await page.keyboard.press('Shift+Enter');
 	await expect(page).toHaveURL(new RegExp(`/ui/documents/${first}`));
 	// J once the document knows its neighbours: its arrows stand.
@@ -155,9 +160,20 @@ test('the shortcuts lead through the areas, the documents and the dialogs', asyn
 	await toggle.click();
 	await expect(toggle).toHaveAttribute('aria-checked', 'false');
 	await page.locator('body').click({ position: { x: 1, y: 1 } });
+	// Each key reaches the page, after its handlers, and none of them takes it.
+	await page.evaluate(() => {
+		const heard: string[] = [];
+		Object.assign(window, { heard });
+		window.addEventListener('keydown', (event) =>
+			heard.push(`${event.key} ${event.defaultPrevented ? 'taken' : 'left'}`)
+		);
+	});
 	await page.keyboard.press('g');
 	await page.keyboard.press('i');
 	await page.keyboard.press('?');
+	await expect
+		.poll(() => page.evaluate(() => (window as unknown as { heard: string[] }).heard))
+		.toEqual(['g left', 'i left', '? left']);
 	await expect(page).toHaveURL(/\/ui\/settings/);
 	await expect(dialog).toBeHidden();
 	await page.getByRole('button', { name: 'Show all keyboard shortcuts' }).click();
