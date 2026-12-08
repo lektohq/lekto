@@ -26,6 +26,7 @@ vi.mock('$app/navigation', () => ({
 
 const HERE = new URL('http://lekto/ui/webhooks/hook/edit');
 const LIST = new URL('http://lekto/ui/documents');
+const INBOX = new URL('http://lekto/ui/inbox');
 
 /** The person tries to leave; whether the guard held them back. */
 function leave(to: URL, how: { type?: string; delta?: number } = {}): boolean {
@@ -43,6 +44,13 @@ function leave(to: URL, how: { type?: string; delta?: number } = {}): boolean {
 async function discard() {
 	const question = await screen.findByRole('alertdialog', { name: m.unsaved_title() });
 	await userEvent.click(within(question).getByRole('button', { name: m.unsaved_discard() }));
+}
+
+/** The person stays: "Abbrechen". */
+async function stay() {
+	const question = await screen.findByRole('alertdialog', { name: m.unsaved_title() });
+	await userEvent.click(within(question).getByRole('button', { name: m.cancel() }));
+	await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
 }
 
 describe('UnsavedGuard', () => {
@@ -112,24 +120,55 @@ describe('UnsavedGuard', () => {
 	});
 
 	it("carries U's wish to upload on with Verwerfen, and drops it where one stays", async () => {
-		const inbox = new URL('http://lekto/ui/inbox');
 		render(UnsavedGuard, { dirty: true });
 		// U starts it; the guard holds it back, and the person stays.
-		void gotoWithState(inbox, { upload: true });
+		void gotoWithState(INBOX, { upload: true });
 		kit.goto.mockClear();
-		expect(leave(inbox, { type: 'goto' })).toBe(true);
-		const question = await screen.findByRole('alertdialog', { name: m.unsaved_title() });
-		await userEvent.click(within(question).getByRole('button', { name: m.cancel() }));
-		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		expect(leave(INBOX, { type: 'goto' })).toBe(true);
+		await stay();
 		expect(kit.goto).not.toHaveBeenCalled();
 		// U again, and "Verwerfen": the inbox is reached with the wish.
-		void gotoWithState(inbox, { upload: true });
+		void gotoWithState(INBOX, { upload: true });
 		kit.goto.mockClear();
-		expect(leave(inbox, { type: 'goto' })).toBe(true);
+		expect(leave(INBOX, { type: 'goto' })).toBe(true);
 		await discard();
 		await waitFor(() =>
-			expect(kit.goto).toHaveBeenCalledWith(inbox, { state: { upload: true }, persistState: true })
+			expect(kit.goto).toHaveBeenCalledWith(INBOX, { state: { upload: true }, persistState: true })
 		);
+	});
+
+	it.each<[string, URL, App.PageState]>([
+		["U's wish to upload", INBOX, { upload: true }],
+		['the words of a search', LIST, { words: 'Strom', by: 'u1' }]
+	])('takes %s held back for no later link to the same address', async (_, to, state) => {
+		render(UnsavedGuard, { dirty: true });
+		void gotoWithState(to, state);
+		expect(leave(to, { type: 'goto' })).toBe(true);
+		await stay();
+		kit.goto.mockClear();
+		// Later a link to the same address, and "Verwerfen": it carries nothing.
+		expect(leave(to)).toBe(true);
+		await discard();
+		await waitFor(() => expect(kit.goto).toHaveBeenCalledWith(to));
+	});
+
+	it('carries the wish once: a later link to the inbox it reached carries none', async () => {
+		render(UnsavedGuard, { dirty: true });
+		void gotoWithState(INBOX, { upload: true });
+		expect(leave(INBOX, { type: 'goto' })).toBe(true);
+		await discard();
+		await waitFor(() =>
+			expect(kit.goto).toHaveBeenLastCalledWith(INBOX, {
+				state: { upload: true },
+				persistState: true
+			})
+		);
+		kit.after.at(-1)?.(); // arrived
+		kit.goto.mockClear();
+		// Unsaved changes again, the link to the inbox and "Verwerfen": the inbox opens nothing.
+		expect(leave(INBOX)).toBe(true);
+		await discard();
+		await waitFor(() => expect(kit.goto).toHaveBeenCalledWith(INBOX));
 	});
 
 	it('takes no state of a navigation to another address', async () => {
