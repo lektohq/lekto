@@ -754,8 +754,10 @@ and the space, the fields node reads the fields of the decided type and the titl
 A signal *names* a value it is sure of: the model, a contact whose name or alias its sender
 matches at least `LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD` (legal forms and punctuation aside) with no other
 close, or a type or tag of the lists; the classifier, its best class from the field's
-threshold on (`LEKTO_CLASSIFIER_CONTACT_THRESHOLD`, `_TYPE`, `_TOPIC`, `_SPACE`; a tag by its own
-probability from `_TAGS` on); the neighbours at least `LEKTO_NEIGHBOURS_MIN_SIMILARITY` similar, a
+threshold on (`LEKTO_CLASSIFIER_CONTACT_THRESHOLD`, `LEKTO_CLASSIFIER_DOCUMENT_TYPE_THRESHOLD`,
+`LEKTO_CLASSIFIER_TOPIC_THRESHOLD`, `LEKTO_CLASSIFIER_SPACE_THRESHOLD`; a tag by its own
+probability from `LEKTO_CLASSIFIER_TAG_THRESHOLD` on); the neighbours at least
+`LEKTO_NEIGHBOURS_MIN_SIMILARITY` similar, a
 value at least two and more than half of them carry, a contact only if no other contact is
 carried by two of them as well. The neighbours name no type; they still cover the types confirmed
 documents carry, and their votes stay candidates. Less similar neighbours vote on nothing but still
