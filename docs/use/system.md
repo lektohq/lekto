@@ -84,7 +84,9 @@ container. Nothing can be changed here: the settings come from the environment a
 configuration file ([Configuration](../reference/configuration.md)).
 
 - At the top: the configuration file, if there is one, and where the API and the worker run,
-  with their versions. The worker reports its settings each time it starts.
+  with their versions. The worker reports its settings each time it starts; a report another
+  version of Lekto made, in a form this one does not read, counts as none until the worker
+  starts again.
 - **Different in the worker** lists, side by side, the settings where the worker's value is not
   the API's. It shows only while there are any. They usually mean that the two containers have
   different environments, or that the worker has not restarted since a change. A secret that

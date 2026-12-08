@@ -22,7 +22,8 @@ class InstanceRepository(Protocol):
         ...
 
     async def worker_configuration(self) -> ConfigurationView | None:
-        """The configuration the worker kept when it last started; None if none did yet."""
+        """The configuration the worker kept when it last started; None if none did yet, or if
+        it is of a shape this version does not read (kept by another version)."""
         ...
 
     async def record_worker_configuration(self, view: ConfigurationView) -> None:

@@ -2,14 +2,20 @@
 at the releases and the worker's configuration."""
 
 import uuid
-from typing import Any
+from typing import Any, get_args
 from uuid import UUID
 
 from sqlalchemy import select, update
 
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.transaction import Transaction
-from lekto.core.domain.configuration import ConfigurationView, Setting, SettingValue
+from lekto.core.domain.configuration import (
+    ConfigurationView,
+    Role,
+    Setting,
+    SettingValue,
+    Source,
+)
 from lekto.core.domain.releases import Release, UpdateCheck
 from lekto.core.ports.instance import InstanceRepository
 
@@ -107,26 +113,56 @@ def _json(view: ConfigurationView) -> dict[str, Any]:
     }
 
 
-def _view(data: dict[str, Any], recorded_at: Any) -> ConfigurationView:
-    return ConfigurationView(
-        host=data["host"],
-        version=data["version"],
-        config_file=data["config_file"],
-        recorded_at=recorded_at,
-        settings=tuple(
-            Setting(
-                name=item["name"],
-                section=item["section"],
-                role=item["role"],
-                secret=item["secret"],
-                default=item["default"],
-                current=SettingValue(
-                    value=item["value"],
-                    is_set=item["is_set"],
-                    source=item["source"],
-                    secret_file=item["secret_file"],
-                ),
-            )
-            for item in data["settings"]
+class _OtherShapeError(Exception):
+    """The kept view is not of the shape `_json` writes."""
+
+
+_ROLES = frozenset(get_args(Role.__value__))
+_SOURCES = frozenset(get_args(Source.__value__))
+_TEXT = (str,)
+_TEXT_OR_NONE = (str, type(None))
+
+
+def _view(data: Any, recorded_at: Any) -> ConfigurationView | None:
+    """The kept view; None where it has another shape (a key missing, a value of another type,
+    no JSON object), as one another version of the worker kept: it counts as none."""
+    try:
+        return ConfigurationView(
+            host=_get(data, "host", _TEXT),
+            version=_get(data, "version", _TEXT),
+            config_file=_get(data, "config_file", _TEXT_OR_NONE),
+            recorded_at=recorded_at,
+            settings=tuple(_setting(item) for item in _get(data, "settings", (list,))),
+        )
+    except _OtherShapeError:
+        return None
+
+
+def _setting(item: Any) -> Setting:
+    return Setting(
+        name=_get(item, "name", _TEXT),
+        section=_get(item, "section", _TEXT_OR_NONE),
+        role=_choice(item, "role", _ROLES),
+        secret=_get(item, "secret", (bool,)),
+        default=_get(item, "default", _TEXT_OR_NONE),
+        current=SettingValue(
+            value=_get(item, "value", _TEXT_OR_NONE),
+            is_set=_get(item, "is_set", (bool,)),
+            source=_choice(item, "source", _SOURCES),
+            secret_file=_get(item, "secret_file", _TEXT_OR_NONE),
         ),
     )
+
+
+def _get(data: Any, key: str, types: tuple[type, ...]) -> Any:
+    """`data[key]`, which must be one of `types`; _OtherShapeError otherwise."""
+    if not isinstance(data, dict) or key not in data or not isinstance(data[key], types):
+        raise _OtherShapeError(key)
+    return data[key]
+
+
+def _choice(data: Any, key: str, choices: frozenset[str]) -> Any:
+    value = _get(data, key, _TEXT)
+    if value not in choices:
+        raise _OtherShapeError(key)
+    return value
