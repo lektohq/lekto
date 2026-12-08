@@ -4,10 +4,70 @@ import { CURATED_MODULE_NAMES, curatedModule } from './curated-modules.ts';
 import { iconLabel } from './labels.ts';
 import { loadIcon as loadAny } from './load.ts';
 import { ICON_NAMES, isIcon, loadIcon } from './lucide.ts';
-import { RENAMED } from './renamed.ts';
+import { currentName, RENAMED } from './renamed.ts';
 import { SEARCH_LIMIT, searchIcons } from './search.ts';
 import { WORDS as DE } from './words.de.ts';
 import { WORDS as EN } from './words.en.ts';
+
+const ALIASES_SOURCE = import.meta.glob<string>('./aliases.js', {
+	base: '/node_modules/@lucide/svelte/dist/aliases',
+	query: '?raw',
+	import: 'default',
+	eager: true
+})['./aliases.js'];
+
+/** The names Lucide keeps as aliases, each with the icon it stands for now, as its own
+ * `aliases.js` lists them: `// <Icon> aliases`, then the old file names under it. */
+function lucideAliases(): Map<string, string> {
+	const byWords = new Map(ICON_NAMES.map((name) => [name.replaceAll('-', ''), name]));
+	const aliases = new Map<string, string>();
+	let target: string | undefined;
+	for (const line of ALIASES_SOURCE.split('\n')) {
+		const heading = /^\/\/ (\w+) aliases$/.exec(line);
+		if (heading) target = byWords.get(heading[1].toLowerCase());
+		const old = /default as \w+ \} from '\.\.\/icons\/([^']+)\.js'/.exec(line);
+		if (old && target) aliases.set(old[1], target);
+	}
+	return aliases;
+}
+
+/** The names Lucide 1.72 renamed, which a contact or document type may still carry. */
+const RENAMED_IN_LUCIDE_1_72 = [
+	'archive-restore',
+	'badge-alert',
+	'battery-warning',
+	'bold',
+	'book-alert',
+	'circle-alert',
+	'circle-arrow-out-down-left',
+	'circle-arrow-out-down-right',
+	'circle-arrow-out-up-left',
+	'circle-arrow-out-up-right',
+	'circle-parking',
+	'circle-parking-off',
+	'clock-alert',
+	'cloud-alert',
+	'copyright',
+	'heading',
+	'mail-warning',
+	'message-circle-warning',
+	'message-square-warning',
+	'music',
+	'music-2',
+	'music-3',
+	'music-4',
+	'octagon-alert',
+	'search-alert',
+	'shield-alert',
+	'square-arrow-out-down-left',
+	'square-arrow-out-down-right',
+	'square-arrow-out-up-left',
+	'square-arrow-out-up-right',
+	'square-m',
+	'square-parking',
+	'square-parking-off',
+	'triangle-alert'
+];
 
 describe('icons', () => {
 	it('come from the build, each loaded on its own', async () => {
@@ -42,6 +102,17 @@ describe('icons', () => {
 		expect(ICON_NAMES).not.toContain('music');
 		expect(await loadIcon('music')).toBe(await loadIcon('eighth-notes'));
 		expect(await loadAny('triangle-alert')).toBe(await loadAny('triangle-exclamation-point'));
+	});
+
+	it('map each renamed name to the icon Lucide itself names as its alias', () => {
+		const aliases = lucideAliases();
+		expect(aliases.size).toBeGreaterThan(200);
+		// Every entry is an alias of Lucide, for the icon Lucide gives it.
+		for (const [old, now] of Object.entries(RENAMED))
+			expect([old, aliases.get(old)]).toEqual([old, now]);
+		// Every name Lekto stored before the rename is kept, with that icon.
+		for (const old of RENAMED_IN_LUCIDE_1_72)
+			expect([old, currentName(old)]).toEqual([old, aliases.get(old)]);
 	});
 
 	it('are labelled by their first word, a name the map lacks by itself', () => {
