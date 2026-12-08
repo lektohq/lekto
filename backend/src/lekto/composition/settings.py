@@ -468,11 +468,12 @@ class Settings(BaseSettings):
         if self.db_ssl_root_cert is not None:
             if self.db_ssl_mode not in ("verify-ca", "verify-full"):
                 problems.append(
-                    f"{_env('db_ssl_root_cert')} needs {_env('db_ssl_mode')}=verify-ca or "
-                    "verify-full: only those check the server's certificate"
+                    f"{_named('db_ssl_root_cert')} needs "
+                    f"{_named('db_ssl_mode', 'verify-ca or verify-full')}: only those check the "
+                    "server's certificate"
                 )
             if not self.db_ssl_root_cert.is_file():
-                problems.append(f"{_env('db_ssl_root_cert')}: no file at {self.db_ssl_root_cert}")
+                problems.append(f"{_named('db_ssl_root_cert')}: no file at {self.db_ssl_root_cert}")
         if self.storage_type == "s3":
             problems += _missing(
                 self,
@@ -488,11 +489,12 @@ class Settings(BaseSettings):
             and self.api_forwarded_allow_ips is None
         ):
             problems.append(
-                f"{_env('api_forwarded_allow_ips')} is required with "
-                f"{_env('session_cookie_secure')}=true: secure cookies need a TLS-terminating "
+                f"{_named('api_forwarded_allow_ips')} is required with "
+                f"{_named('session_cookie_secure', 'true')}: secure cookies need a TLS-terminating "
                 "proxy in front of Lekto; name its address "
                 "(`*` only if the proxy sets X-Forwarded-For itself, replacing what clients "
-                f"send). For development over plain HTTP set {_env('session_cookie_secure')}=false"
+                "send). For development over plain HTTP set "
+                f"{_named('session_cookie_secure', 'false')}"
             )
         if (
             self.role in API_ROLES
@@ -500,54 +502,56 @@ class Settings(BaseSettings):
             and not (self.ui_dir / "index.html").is_file()
         ):
             problems.append(
-                f"{_env('ui_dir')}: no index.html in {self.ui_dir}; point it at the built web UI "
+                f"{_named('ui_dir')}: no index.html in {self.ui_dir}; point it at the built web UI "
                 "or leave it unset to serve the API only"
             )
         if self.secret_key is None:
             # The API encrypts TOTP and webhook secrets, the worker decrypts the latter to sign.
-            problems.append(f"{_env('secret_key')} is required")
+            problems.append(f"{_named('secret_key')} is required")
         if self.secret_key is not None:
             try:
                 key = decode_key(self.secret_key.get_secret_value())
             except ValueError as error:
                 problems.append(
-                    f"{_env('secret_key')}: {error}; create one with `openssl rand -base64 32`"
+                    f"{_named('secret_key')}: {error}; create one with `openssl rand -base64 32`"
                 )
             else:
                 if self.session_cookie_secure and key == decode_key(DEVELOPMENT_SECRET_KEY):
                     problems.append(
-                        f"{_env('secret_key')} is the development key from the repository; "
+                        f"{_named('secret_key')} is the development key from the repository; "
                         "create one with `openssl rand -base64 32`"
                     )
         if (self.admin_username is None) != (self.admin_password is None):
             problems.append(
-                f"{_env('admin_username')} and {_env('admin_password')} must be set together"
+                f"{_named('admin_username')} and {_named('admin_password')} must be set together"
             )
         if self.session_max_age < self.session_idle_timeout:
             problems.append(
-                f"{_env('session_max_age')} must not be shorter than {_env('session_idle_timeout')}"
+                f"{_named('session_max_age')} must not be shorter than "
+                f"{_named('session_idle_timeout')}"
             )
         problems += self._oidc_problems()
         if (self.push_vapid_private_key is None) != (self.push_subject is None):
             problems.append(
-                f"{_env('push_vapid_private_key')} and {_env('push_subject')} must be set together"
+                f"{_named('push_vapid_private_key')} and {_named('push_subject')} must be set "
+                "together"
             )
         if self.push_vapid_private_key is not None:
             try:
                 vapid_key_of(self.push_vapid_private_key.get_secret_value())
             except ValueError:
                 problems.append(
-                    f"{_env('push_vapid_private_key')}: not a VAPID private key (32 bytes, "
+                    f"{_named('push_vapid_private_key')}: not a VAPID private key (32 bytes, "
                     "base64url); create one with `lekto vapid-key`"
                 )
         for prefix in ("llm", "embedding", "vision"):
             url, model = f"{prefix}_base_url", f"{prefix}_model"
             if (getattr(self, url) is None) != (getattr(self, model) is None):
-                problems.append(f"{_env(url)} and {_env(model)} must be set together")
+                problems.append(f"{_named(url)} and {_named(model)} must be set together")
         if self.vision_read != "request" and self.vision_base_url is None:
             problems.append(
-                f"{_env('vision_read')}={self.vision_read} needs a vision language model "
-                f"({_env('vision_base_url')} and {_env('vision_model')})"
+                f"{_named('vision_read', self.vision_read)} needs a vision language model "
+                f"({_named('vision_base_url')} and {_named('vision_model')})"
             )
         if (
             self.meilisearch_url is not None
@@ -555,14 +559,14 @@ class Settings(BaseSettings):
             and self.embedding_dimensions is None
         ):
             problems.append(
-                f"{_env('embedding_dimensions')} is required with {_env('meilisearch_url')} and "
-                f"{_env('embedding_base_url')}: the search index is set up for vectors of that "
-                "length (`bge-m3`: 1024)"
+                f"{_named('embedding_dimensions')} is required with {_named('meilisearch_url')} "
+                f"and {_named('embedding_base_url')}: the search index is set up for vectors of "
+                "that length (`bge-m3`: 1024)"
             )
         if self.master_data_contact_suggest_threshold > self.master_data_contact_match_threshold:
             problems.append(
-                f"{_env('master_data_contact_suggest_threshold')} must not be above "
-                f"{_env('master_data_contact_match_threshold')}"
+                f"{_named('master_data_contact_suggest_threshold')} must not be above "
+                f"{_named('master_data_contact_match_threshold')}"
             )
         if problems:
             # A ConfigurationError, not a ValueError: pydantic does not wrap it.
@@ -579,15 +583,15 @@ class Settings(BaseSettings):
         if not any(given):
             return []
         if not all(given):
-            return [f"{', '.join(_env(name) for name in names)} must be set together"]
+            return [f"{', '.join(_named(name) for name in names)} must be set together"]
         problems = []
         assert self.oidc_issuer is not None
         if not re.fullmatch(r"https://[^\s/?#]+(/[^\s?#]*)?", self.oidc_issuer):
-            problems.append(f"{_env('oidc_issuer')}: must be an https URL without query")
+            problems.append(f"{_named('oidc_issuer')}: must be an https URL without query")
         if "openid" not in self.oidc_scopes.split():
-            problems.append(f"{_env('oidc_scopes')}: must contain 'openid'")
+            problems.append(f"{_named('oidc_scopes')}: must contain 'openid'")
         if self.public_url is None:
-            problems.append(f"{_env('public_url')} is required with OIDC (for the redirect URI)")
+            problems.append(f"{_named('public_url')} is required with OIDC (for the redirect URI)")
         return problems
 
     @classmethod
@@ -845,6 +849,25 @@ def _env(field_name: str) -> str:
     return ENV_PREFIX + field_name.upper()
 
 
+def _named(field_name: str, value: object = None) -> str:
+    """A setting as a message names it: its variable, with `=value` if one is given; while a
+    configuration file is read (`LEKTO_CONFIG_FILE`) its key there too, as in
+    `LEKTO_API_FORWARDED_ALLOW_IPS (api.forwarded_allow_ips in the file)`."""
+    named = _env(field_name) if value is None else f"{_env(field_name)}={value}"
+    if config_file_path() is None or field_name in ENVIRONMENT_ONLY:
+        return named
+    return f"{named} ({_file_key(field_name)} in the file)"
+
+
+def _file_key(field_name: str) -> str:
+    """A setting's key in the configuration file under its section: `api.forwarded_allow_ips`,
+    `master_data.contact_match_threshold`, `secret_key`."""
+    section = section_of(field_name)
+    if section is None or section == field_name:
+        return field_name
+    return f"{section}.{field_name.removeprefix(section + '_')}"
+
+
 def reported(settings: Settings, *field_names: str) -> dict[str, object]:
     """The values of settings under the names of their variables, for a report; a setting
     without a value as empty text."""
@@ -855,7 +878,7 @@ def reported(settings: Settings, *field_names: str) -> dict[str, object]:
 def _missing(settings: Settings, selector: str, *names: str) -> list[str]:
     value = getattr(settings, selector)
     return [
-        f"{_env(name)} is required when {_env(selector)}={value}"
+        f"{_named(name)} is required when {_named(selector, value)}"
         for name in names
         if getattr(settings, name) is None
     ]

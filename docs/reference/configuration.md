@@ -20,11 +20,13 @@ it. This page lists them all, with their defaults, the values they take and what
 
 ## How the variables are read
 
-- Invalid or contradictory values stop the start with a message that names
-  every variable concerned. `lekto check` (in the image: `lekto-run lekto check`) prints the
-  effective configuration, secrets masked. A `LEKTO_` variable that matches no setting is logged
-  as a warning (usually a typo); a variable that was renamed or split is an error that names
-  the new ones (`LEKTO_CLASSIFIER_THRESHOLD` became one per field).
+- Invalid or contradictory values stop the start with a message that names every variable
+  concerned; with a configuration file, a contradiction names the key in the file too
+  (`LEKTO_API_FORWARDED_ALLOW_IPS (api.forwarded_allow_ips in the file)`). `lekto check` (in the
+  image: `lekto-run lekto check`) prints the effective configuration, secrets masked. A `LEKTO_`
+  variable that matches no setting is logged as a warning (usually a typo); a variable that was
+  renamed or split is an error that names the new ones (`LEKTO_CLASSIFIER_THRESHOLD` became one
+  per field).
 - A secret (*secret* below) can also come from a file: `LEKTO_<NAME>_FILE=/run/secrets/…`
   (Docker secrets). The file's content, without one trailing newline, is the value. Setting both
   `LEKTO_<NAME>` and `LEKTO_<NAME>_FILE` is an error. In the image the files must be readable by

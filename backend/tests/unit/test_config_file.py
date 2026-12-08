@@ -378,6 +378,54 @@ def test_the_role_is_set_in_the_environment_only(
     assert "role is set in the environment as LEKTO_ROLE, not in the file" in message
 
 
+def test_with_a_file_a_contradiction_names_the_variable_and_the_key(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """While a file is read, a contradiction names each setting by its variable and its key in
+    the file, wherever its value came from, and the one missing too."""
+    monkeypatch.delenv("LEKTO_API_FORWARDED_ALLOW_IPS")
+    monkeypatch.delenv("LEKTO_SECRET_KEY")
+    monkeypatch.setenv("LEKTO_MASTER_DATA_CONTACT_SUGGEST_THRESHOLD", "0.95")
+    text = "session:\n  cookie_secure: true\nvision:\n  read: fallback\ndb:\n  type: postgres\n"
+    message = refused(monkeypatch, write(tmp_path, "lekto.yaml", text))
+    for line in (
+        "LEKTO_API_FORWARDED_ALLOW_IPS (api.forwarded_allow_ips in the file) is required with "
+        "LEKTO_SESSION_COOKIE_SECURE=true (session.cookie_secure in the file): ",
+        "set LEKTO_SESSION_COOKIE_SECURE=false (session.cookie_secure in the file)",
+        "  - LEKTO_SECRET_KEY (secret_key in the file) is required\n",
+        "LEKTO_DB_HOST (db.host in the file) is required when LEKTO_DB_TYPE=postgres "
+        "(db.type in the file)",
+        "LEKTO_VISION_READ=fallback (vision.read in the file) needs a vision language model "
+        "(LEKTO_VISION_BASE_URL (vision.base_url in the file) and LEKTO_VISION_MODEL "
+        "(vision.model in the file))",
+        "LEKTO_MASTER_DATA_CONTACT_SUGGEST_THRESHOLD "
+        "(master_data.contact_suggest_threshold in the file) must not be above "
+        "LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD (master_data.contact_match_threshold in the "
+        "file)",
+    ):
+        assert line in message
+
+
+def test_without_a_file_a_contradiction_names_the_variable_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("LEKTO_API_FORWARDED_ALLOW_IPS")
+    monkeypatch.delenv("LEKTO_SECRET_KEY")
+    monkeypatch.setenv("LEKTO_VISION_READ", "fallback")
+    with pytest.raises(ConfigurationError) as info:
+        load_settings()
+    message = str(info.value)
+    assert "LEKTO_API_FORWARDED_ALLOW_IPS is required with LEKTO_SESSION_COOKIE_SECURE=true: " in (
+        message
+    )
+    assert "  - LEKTO_SECRET_KEY is required\n" in message
+    assert (
+        "LEKTO_VISION_READ=fallback needs a vision language model (LEKTO_VISION_BASE_URL and "
+        "LEKTO_VISION_MODEL)"
+    ) in message
+    assert "in the file" not in message
+
+
 def test_every_problem_of_the_file_is_reported_at_once(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
