@@ -108,9 +108,13 @@ logo_fetch_enabled = true
   side by side ([The system page](../use/system.md#configuration)).
 
 In the image, mount the file read-only and name it in `LEKTO_CONFIG_FILE`; it must be readable
-by `PUID`:`PGID`. [docker/lekto.example.yaml](https://github.com/lektohq/lekto/blob/main/docker/lekto.example.yaml)
-is a start, and [docker/compose.yml](https://github.com/lektohq/lekto/blob/main/docker/compose.yml)
-has the lines to uncomment.
+by `PUID`:`PGID`. The image sets `LEKTO_DB_SQLITE_PATH`, `LEKTO_STORAGE_PATH` and `LEKTO_UI_DIR`
+as variables, so the file does not change them: set those in the environment.
+[docker/lekto.example.yaml](https://github.com/lektohq/lekto/blob/main/docker/lekto.example.yaml)
+is a start; [docker/compose.yml](https://github.com/lektohq/lekto/blob/main/docker/compose.yml)
+and, for the API and the worker alike,
+[docker/compose.postgres.yml](https://github.com/lektohq/lekto/blob/main/docker/compose.postgres.yml)
+have the lines to uncomment.
 
 ## The least a production setup sets
 

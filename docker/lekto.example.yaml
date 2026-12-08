@@ -1,9 +1,10 @@
-# Lekto's settings as a file, for what the environment of compose.yml does not set; the
+# Lekto's settings as a file, for what the environment of the Compose files does not set; the
 # environment wins. Each key is a setting's variable without LEKTO_, in sections or not:
 # https://docs.lekto.dev/reference/configuration/#the-configuration-file
 #
 #   cp lekto.example.yaml lekto.yaml
-#   # then, in compose.yml, uncomment LEKTO_CONFIG_FILE and the mount of lekto.yaml
+#   # then, in compose.yml or compose.postgres.yml, uncomment LEKTO_CONFIG_FILE and the mount
+#   # of lekto.yaml
 #
 # Secrets stay in .env or come from files of their own (`llm_api_key_file: /run/secrets/llm`),
 # so this file need not be kept from others.
