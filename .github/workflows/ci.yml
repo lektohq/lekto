@@ -92,9 +92,10 @@ jobs:
           # The Compose examples, the scripts and their tests, the workflows, every Dockerfile
           # (test_pinned_images; test_ocr_packages compares the main one's packages with
           # ocr-packages.sh), the ages of a release Renovate and pnpm wait for (test_release_age),
-          # the devcontainer's scripts the tests run (test_siblings, test_uv_wrapper) and the files
-          # that name the repositories beside Lekto as siblings.sh does (test_siblings).
-          release="^docker/|^\.github/(scripts|workflows)/|(^|/)Dockerfile$|^renovate\.json$|^web/pnpm-workspace\.yaml$|^\.devcontainer/(siblings\.sh|uv|compose\.yml)$|^lekto\.code-workspace$|^\.claude/settings\.json$"
+          # the devcontainer's scripts the tests run (test_siblings, test_uv_wrapper), the files
+          # that name the repositories beside Lekto as siblings.sh does (test_siblings) and the
+          # fingerprint of an API pylekto_api.py takes from the backend (test_pylekto_api).
+          release="^docker/|^\.github/(scripts|workflows)/|(^|/)Dockerfile$|^renovate\.json$|^web/pnpm-workspace\.yaml$|^\.devcontainer/(siblings\.sh|uv|compose\.yml)$|^lekto\.code-workspace$|^\.claude/settings\.json$|^backend/tests/api_shape\.py$"
           # The examples with their tests.
           examples="^examples/|^\.github/workflows/ci\.yml$"
           # The YAML files, yamllint's config and what tells it which files are ours.

@@ -96,8 +96,9 @@ documentation of the release ([docs-site/README.md](../docs-site/README.md)).
 A release whose API changed since the previous one (`API_VERSION`) needs the pylekto of that API
 first, for its `lekto-migration`: release pylekto from the `openapi.json` of `main` with the
 version of the release draft, raise `pylekto==` in `migration/` and in the backend's dev group,
-then publish Lekto. `release.yml` warns when the pylekto of
-`migration/uv.lock` speaks another API (`.github/scripts/pylekto_api.py`).
+then publish Lekto. `release.yml` warns when the pylekto of `migration/uv.lock` speaks another
+API, or when its description of the API (`apis/<API>.json` at its tag) has another shape than the
+release's `web/openapi.json` (`.github/scripts/pylekto_api.py`).
 
 The scripts in `.github/scripts` have their tests beside them
 (`python3 -m unittest discover -s .github/scripts`). Two of the tests fail on a tag alone: every

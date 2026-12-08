@@ -10,8 +10,10 @@ name: Release
 # `lekto-migration` is built only when something in `migration/` (its code, its locked
 # dependencies, its Dockerfile) changed since the previous published release; otherwise that
 # release's image gets this release's tags, without a new image.
-# First it warns when the pylekto of `migration/` speaks another API than the release
-# (`.github/scripts/pylekto_api.py`); pylekto is released before Lekto.
+# First it warns when the pylekto of `migration/` does not speak the release's API: another
+# number, or its description of the API (`apis/<API>.json` at its tag) has another shape than the
+# release's `web/openapi.json` (`.github/scripts/pylekto_api.py`); pylekto is released before
+# Lekto.
 # By hand (`workflow_dispatch`) the images of a published release are built again, both.
 # Last, a published release whose `lekto` image got `latest` tells the homelab its version: it
 # starts the homelab's workflow `lekto-release.yml` (`workflow_dispatch`, repository in the secret
