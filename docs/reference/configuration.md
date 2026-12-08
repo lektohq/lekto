@@ -51,7 +51,7 @@ The column Values names what a variable takes:
 | more than 0, at most 1 | a number above 0 and up to 1 |
 | duration | seconds (`30`, `1.5`) or ISO 8601 (`PT1H`, `P7D`); always more than 0 |
 | size | bytes (`1048576`) or with a unit (`50MB`, `100MiB`, `1GiB`) |
-| URL | `http://` or `https://`, e.g. `http://ollama:11434/v1` |
+| URL | `http://` or `https://`, e.g. `http://ollama:11434/v1`; a user and password in it and the values of its query (`?api-key=…`) are masked in logs, messages and the web UI |
 | path | a path in the file system of the container |
 | text | any text |
 | *secret* | also as `LEKTO_<NAME>_FILE` (in the file `<name>_file`); never shown in logs or by `lekto check` |

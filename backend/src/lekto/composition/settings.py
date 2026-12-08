@@ -119,8 +119,12 @@ DEVELOPMENT_SECRET_KEY = "ZGV2LWtleS1kZXYta2V5LWRldi1rZXktZGV2LWtleS0="
 # The roles that run the API and the worker (`LEKTO_ROLE`).
 API_ROLES = frozenset({"all", "api"})
 WORKER_ROLES = frozenset({"all", "worker"})
-# Credentials in URLs (`http://user:password@host`) must not reach logs or error messages.
+# Credentials in URLs must not reach logs, error messages or the page of the settings: the user
+# info (`http://user:password@host`) and the values of the query (`?api-key=…`) are masked; the
+# host, the path and the keys of the query stay readable.
+_URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s'\"]+")
 _URL_USERINFO = re.compile(r"(?<=://)[^/@\s]+@")
+_QUERY_VALUE = re.compile(r"((?:^|&)[^=&]*=)[^&]+")
 
 LogLevel = Annotated[
     Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"],
@@ -625,9 +629,10 @@ class Settings(BaseSettings):
         return self._config_warnings
 
     def describe(self) -> dict[str, Any]:
-        """The effective configuration for logging; secrets are masked."""
+        """The effective configuration for logging; secrets and the credentials of URLs are
+        masked."""
         return {
-            name: _mask_userinfo(value) if isinstance(value, str) else value
+            name: _mask_credentials(value) if isinstance(value, str) else value
             for name, value in self.model_dump(mode="json").items()
         }
 
@@ -822,8 +827,17 @@ def secret_fields(settings_cls: type[BaseSettings]) -> list[str]:
     ]
 
 
-def _mask_userinfo(text: str) -> str:
-    return _URL_USERINFO.sub("***@", text)
+def _mask_credentials(text: str) -> str:
+    """`text` with the credentials of its URLs masked: the user info and the values of the
+    query (`https://***@host/v1?api-key=***`)."""
+    return _URL.sub(_masked_url, text)
+
+
+def _masked_url(found: re.Match[str]) -> str:
+    url = _URL_USERINFO.sub("***@", found.group())
+    head, mark, rest = url.partition("?")
+    query, hash_mark, fragment = rest.partition("#")
+    return head + mark + _QUERY_VALUE.sub(r"\1***", query) + hash_mark + fragment
 
 
 def _env(field_name: str) -> str:
@@ -1019,6 +1033,9 @@ def _format(error: ValidationError, sources: Mapping[str, Source], path: Path | 
         where = f"{name} in {path}" if sources.get(name) == "file" else _env(name)
         line = f"{where}: {item['msg']}"
         if name not in secrets:
-            line += f" (got {_mask_userinfo(repr(item['input']))})"
+            # A text is masked before it is quoted: a quote in a URL would end the URL early.
+            given = item["input"]
+            shown = repr(_mask_credentials(given) if isinstance(given, str) else given)
+            line += f" (got {_mask_credentials(shown)})"
         lines.append(line)
     return _report(lines)

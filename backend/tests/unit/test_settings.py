@@ -316,6 +316,26 @@ def test_url_credentials_are_masked(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "hunter2" not in message
 
 
+def test_the_values_of_a_url_query_are_masked(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A key in the query (`?api-key=…`) is masked; the host, the path and the keys of the
+    query stay readable."""
+    set_env(
+        monkeypatch,
+        {
+            "LEKTO_LLM_BASE_URL": "https://proxy.example/v1?api-key=hunter2&region=eu",
+            "LEKTO_LLM_MODEL": "m",
+        },
+    )
+    description = load_settings().describe()
+    assert description["llm_base_url"] == "https://proxy.example/v1?api-key=***&region=***"
+
+    message = error_message(
+        monkeypatch, {"LEKTO_VISION_BASE_URL": "https://proxy.example:::1/v1?api-key=hunter2"}
+    )
+    assert "https://proxy.example:::1/v1?api-key=***" in message
+    assert "hunter2" not in message
+
+
 def test_choices_ignore_case_and_whitespace(monkeypatch: pytest.MonkeyPatch) -> None:
     set_env(
         monkeypatch,
