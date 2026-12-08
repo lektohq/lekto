@@ -91,6 +91,23 @@ def test_sections_are_joined_and_names_lower_cased(tmp_path: Path) -> None:
     }
 
 
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        # Two blocks of the same section: the first one's keys would vanish.
+        ("lekto.yaml", "db:\n  host: postgres\ndb:\n  port: 5433\n"),
+        ("lekto.yaml", "db_host: first\ndb_host: second\n"),
+        ("lekto.yaml", "db:\n  host: first\n  host: second\n"),
+        ("lekto.json", '{"db_host": "first", "db_host": "second"}'),
+        ("lekto.json", '{"db": {"host": "postgres"}, "db": {"port": 5433}}'),
+        ("lekto.toml", 'db_host = "first"\ndb = {host = "second"}\n'),
+    ],
+)
+def test_a_name_given_twice_is_refused(tmp_path: Path, name: str, text: str) -> None:
+    with pytest.raises(ConfigurationError, match="twice"):
+        read_config_file(write(tmp_path, name, text))
+
+
 @pytest.mark.parametrize("text", ["a:\nb: ''\nc: ~\nd: null\n", ""])
 def test_empty_values_and_files_set_nothing(tmp_path: Path, text: str) -> None:
     values = read_config_file(write(tmp_path, "lekto.yaml", text))

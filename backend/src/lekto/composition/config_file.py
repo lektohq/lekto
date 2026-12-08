@@ -29,6 +29,38 @@ type Value = str | list[str] | None
 _UNSET = frozenset({"", "null", "~"})
 
 
+class _TwiceError(Exception):
+    """A key that stands twice in one mapping of the file."""
+
+    def __init__(self, key: str) -> None:
+        super().__init__(key)
+        self.key = key
+
+
+class _Loader(yaml.BaseLoader):
+    """PyYAML's `BaseLoader` that refuses a key given twice in a mapping, as TOML does."""
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
+        seen: set[str] = set()
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node, deep=True)
+            if isinstance(key, str):
+                if key in seen:
+                    raise _TwiceError(key)
+                seen.add(key)
+        return super().construct_mapping(node, deep=deep)
+
+
+def _no_twice(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """The mapping of a JSON object, refusing a key given twice."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise _TwiceError(key)
+        result[key] = value
+    return result
+
+
 def read_config_file(path: Path) -> dict[str, Value]:
     """The settings `path` names, by name in lower case, sections joined. ConfigurationError for
     a file that cannot be read or parsed, that holds no mapping, or that names a setting twice."""
@@ -47,6 +79,8 @@ def read_config_file(path: Path) -> dict[str, Value]:
         raise ConfigurationError(f"{path}: not valid UTF-8 text") from None
     try:
         data = _parse(kind, text)
+    except _TwiceError as error:
+        raise ConfigurationError(f"{path}: {error.key} is set twice") from None
     except (yaml.YAMLError, tomllib.TOMLDecodeError, json.JSONDecodeError) as error:
         raise ConfigurationError(f"{path}: not valid {kind}: {error}") from None
     if data is None:
@@ -61,11 +95,11 @@ def read_config_file(path: Path) -> dict[str, Value]:
 def _parse(kind: str, text: str) -> Any:
     match kind:
         case "YAML":
-            return yaml.load(text, Loader=yaml.BaseLoader)  # resolves no tags: only text
+            return yaml.load(text, Loader=_Loader)  # resolves no tags: only text
         case "TOML":
             return tomllib.loads(text)
         case _:
-            return json.loads(text)
+            return json.loads(text, object_pairs_hook=_no_twice)
 
 
 def _flatten(data: dict[Any, Any], prefix: str, values: dict[str, Value], path: Path) -> None:

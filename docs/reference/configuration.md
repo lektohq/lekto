@@ -94,6 +94,8 @@ logo_fetch_enabled = true
   `LEKTO_<NAME>_FILE` is; both is an error. A file that holds a secret and that every user of
   the machine can read is warned about: let only Lekto's user read it (`chmod 600`), or name
   files of the secrets.
+- A setting named twice stops the start, in YAML and JSON as in TOML: two blocks `db:`, or
+  `db: {host: …}` beside `db_host`.
 - A key that is no setting stops the start and names the likeliest one meant; a renamed one
   names its new name ([Renamed variables](#renamed-variables)). A setting a later version
   removes is only warned about.
