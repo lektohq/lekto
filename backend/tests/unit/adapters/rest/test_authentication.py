@@ -620,6 +620,15 @@ async def test_the_own_preferences_hold_for_the_user_alone(api: Api) -> None:
         assert changed.json() == {"character_keys": False}
         again = await session.client.get(f"{PREFIX}/auth/me")
         assert again.json()["preferences"] == {"character_keys": False}
+        restored = await session.client.put(
+            f"{PREFIX}/auth/me/preferences", json={"character_keys": True}, headers=session.headers
+        )
+        assert restored.json() == {"character_keys": True}
+        read = await session.client.get(f"{PREFIX}/auth/me")
+        assert read.json()["preferences"] == {"character_keys": True}
+        await session.client.put(
+            f"{PREFIX}/auth/me/preferences", json={"character_keys": False}, headers=session.headers
+        )
         refused = await session.client.put(
             f"{PREFIX}/auth/me/preferences", json={}, headers=session.headers
         )
