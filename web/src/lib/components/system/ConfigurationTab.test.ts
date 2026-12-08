@@ -79,6 +79,15 @@ describe('ConfigurationTab', () => {
 		expect(screen.queryByText(m.configuration_differs_title())).toBeNull();
 	});
 
+	it('breaks a long path of the configuration file in the heading of its group', async () => {
+		serve(false);
+		render(ConfigurationTab);
+		const heading = await screen.findByRole('heading', {
+			name: m.configuration_from_file({ path: '/config/lekto.yaml' })
+		});
+		expect(heading.classList.contains('break-all')).toBe(true);
+	});
+
 	it('puts first what differs in the worker, and says it in the row too', async () => {
 		serve(true);
 		render(ConfigurationTab);

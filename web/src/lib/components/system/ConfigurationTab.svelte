@@ -325,7 +325,7 @@
 				{/if}
 				{#each groups as group, index (group.source)}
 					<div class={cn('flex flex-wrap items-baseline gap-x-2.5 pb-2', index > 0 && 'pt-5')}>
-						<h2 class="text-sm font-semibold">
+						<h2 class="text-sm font-semibold break-all">
 							{group.source === 'environment'
 								? m.configuration_from_environment()
 								: m.configuration_from_file({ path: configuration.api.config_file ?? '' })}
