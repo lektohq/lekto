@@ -1,7 +1,8 @@
 /**
  * The shortcuts that act on every page (`lib/shortcuts.ts`, area "everywhere"): `?` shows them
  * all, U uploads, G then a letter goes to an area. The second key of a sequence counts within
- * `SEQUENCE_MS`; it is taken whatever it is, so G then U never uploads. Esc lets go of it.
+ * `SEQUENCE_MS`; it is taken whatever it is, so G then U never uploads. Esc lets go of it; a held
+ * G waits for it still.
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
@@ -39,7 +40,7 @@ export function globalKeys(actions: GlobalActions, now: () => number = Date.now)
 	let started: number | null = null;
 
 	return (event: KeyboardEvent) => {
-		if (started !== null && !MODIFIERS.has(event.key)) {
+		if (started !== null && !MODIFIERS.has(event.key) && !event.repeat) {
 			const within = now() - started <= SEQUENCE_MS;
 			started = null;
 			if (within && event.key === 'Escape') {

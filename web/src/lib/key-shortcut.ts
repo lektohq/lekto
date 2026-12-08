@@ -7,6 +7,7 @@
  *   root as the template editor's), but on a box;
  * - not where a handler before took it (`defaultPrevented`), nor for a `keydown` without a key
  *   (a browser's autofill sends one);
+ * - not again while the key is held (`repeat`), unless it moves through a list (J, K);
  * - not in a layer over the page (an open dialog or sheet, a list of choices, a menu, or the
  *   trigger of an open one), unless the field it leads to stands in that layer too;
  * - not while the user has the shortcuts of a single character key off (`lib/shortcuts.ts`).
@@ -17,7 +18,7 @@
  */
 
 import { session } from '#lib/session.svelte.ts';
-import { isNamedKey, type Shortcut } from '#lib/shortcuts.ts';
+import { isNamedKey, repeats, type Shortcut } from '#lib/shortcuts.ts';
 
 /** What takes the keys while it is open. */
 const LAYERS = '[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]';
@@ -37,6 +38,7 @@ export function isShortcut(
 ): boolean {
 	if (typeof event.key !== 'string' || event.key.toLowerCase() !== key) return false;
 	if (!session.characterKeys) return false;
+	if (event.repeat && !repeats(key)) return false;
 	if (event.ctrlKey || event.metaKey || event.altKey) return false;
 	return mayAct(event, field);
 }
@@ -95,9 +97,10 @@ export function isShown(element: Element | null): boolean {
 
 /** A `keydown` handler that presses `button` on the key of `shortcut` (⌘↵), as a click would:
  * not while it is disabled or busy (`ui/button`), hidden, under a layer it does not stand in, or
- * from a field of another form (the header's search). */
+ * from a field of another form (the header's search); once, not again while the key is held. */
 export function pressOnKey(shortcut: Shortcut, button: () => HTMLElement | null | undefined) {
 	return (event: KeyboardEvent) => {
+		if (event.repeat) return;
 		const target = button();
 		if (!target || !isShown(target)) return;
 		if (!isNamedShortcut(event, shortcut.keys[0][0], target)) return;

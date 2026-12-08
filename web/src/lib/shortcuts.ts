@@ -25,6 +25,9 @@ export interface Shortcut {
 	admin?: boolean;
 	/** Acts only while its element has the focus (the page view): no switch turns it off. */
 	focused?: boolean;
+	/** Acts again while its key is held (`KeyboardEvent.repeat`): it moves through a list. Any
+	 * other acts once. */
+	repeats?: boolean;
 }
 
 const one = (...keys: string[]): readonly (readonly string[])[] => keys.map((key) => [key]);
@@ -42,8 +45,8 @@ export const SHORTCUTS = {
 	goWebhooks: { keys: go('w'), area: 'everywhere', label: m.nav_webhooks },
 	goMasterData: { keys: go('m'), area: 'everywhere', label: m.nav_master_data, admin: true },
 	goUsers: { keys: go('u'), area: 'everywhere', label: m.nav_users, admin: true },
-	listNext: { keys: one('j'), area: 'lists', label: m.shortcut_list_next },
-	listPrevious: { keys: one('k'), area: 'lists', label: m.shortcut_list_previous },
+	listNext: { keys: one('j'), area: 'lists', label: m.shortcut_list_next, repeats: true },
+	listPrevious: { keys: one('k'), area: 'lists', label: m.shortcut_list_previous, repeats: true },
 	listOpen: { keys: one('enter'), area: 'lists', label: m.shortcut_list_open },
 	listOpenPage: { keys: one('shift+enter'), area: 'lists', label: m.shortcut_list_open_page },
 	listChoose: { keys: one('x'), area: 'lists', label: m.shortcut_list_choose },
@@ -54,8 +57,8 @@ export const SHORTCUTS = {
 		label: m.shortcut_inbox_tabs
 	},
 	inboxSeen: { keys: one('m'), area: 'lists', label: m.inbox_seen },
-	documentNext: { keys: one('j'), area: 'document', label: m.doc_next },
-	documentPrevious: { keys: one('k'), area: 'document', label: m.doc_previous },
+	documentNext: { keys: one('j'), area: 'document', label: m.doc_next, repeats: true },
+	documentPrevious: { keys: one('k'), area: 'document', label: m.doc_previous, repeats: true },
 	documentBack: { keys: one('escape'), area: 'document', label: m.shortcut_document_back },
 	documentTabs: { keys: one('1', '2', '3'), area: 'document', label: m.shortcut_document_tabs },
 	documentEdit: { keys: one('e'), area: 'document', label: m.shortcut_document_edit },
@@ -92,6 +95,13 @@ export function isCharacterKey(key: string): boolean {
 /** Whether every way to press `shortcut` is made of character keys. */
 export function isCharacterShortcut(shortcut: Shortcut): boolean {
 	return shortcut.keys.every((way) => way.every(isCharacterKey));
+}
+
+/** Whether the key `key` acts again while it is held: one of a shortcut that `repeats` (J, K). */
+export function repeats(key: string): boolean {
+	return Object.values(SHORTCUTS as Record<string, Shortcut>).some(
+		(shortcut) => shortcut.repeats && shortcut.keys.some((way) => way.join(' ') === key)
+	);
 }
 
 /** Whether the switch of the shortcuts of a single key turns `shortcut` off: one of character

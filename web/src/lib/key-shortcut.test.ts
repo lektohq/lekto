@@ -91,6 +91,14 @@ describe('a shortcut of one key (WF-02)', () => {
 		expect(isShortcut(press(body), 'f', at('behind'))).toBe(false);
 	});
 
+	it('acts once while its key is held, J and K again and again', () => {
+		const button = html('<button>Mehr</button>').querySelector('button')!;
+		expect(isShortcut(press(button, { key: 'x', repeat: true }), 'x')).toBe(false);
+		expect(isShortcut(press(button, { key: '?', repeat: true }), '?')).toBe(false);
+		expect(isShortcut(press(button, { key: 'j', repeat: true }), 'j')).toBe(true);
+		expect(isShortcut(press(button, { key: 'k', repeat: true }), 'k')).toBe(true);
+	});
+
 	it('acts at a button that opened nothing, though it says it is expanded', () => {
 		const body = html('<button aria-expanded="true">Filter einklappen</button>');
 		expect(isShortcut(press(body.querySelector('button')!), 'f')).toBe(true);
@@ -149,6 +157,23 @@ describe('⌘↵ (Ctrl+Enter)', () => {
 		const keydown = pressOnKey(SHORTCUTS.documentConfirm, () => confirm);
 		keydown(press(body.querySelector('#name')!, { key: 'Enter', ctrlKey: true }));
 		expect(clicked).not.toHaveBeenCalled();
+	});
+
+	it('presses once while the keys are held', () => {
+		deviceOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+		// Held past the moment a question opens, it would press the question's button too.
+		const body = html(`
+			<div role="dialog" aria-modal="true">
+				<input id="name" /><button id="save" type="submit">Speichern</button>
+			</div>`);
+		const save = body.querySelector<HTMLButtonElement>('#save')!;
+		const clicked = vi.fn();
+		save.addEventListener('click', clicked);
+		const keydown = pressOnKey(SHORTCUTS.dialogSubmit, () => save);
+		const field = body.querySelector('#name')!;
+		keydown(press(field, { key: 'Enter', ctrlKey: true }));
+		keydown(press(field, { key: 'Enter', ctrlKey: true, repeat: true }));
+		expect(clicked).toHaveBeenCalledOnce();
 	});
 
 	it('presses the button of its own form, not from a field of another one', () => {
