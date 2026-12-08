@@ -199,3 +199,164 @@ describe('ConfigurationTab, a secret that differs only by its file', () => {
 		expect(within(card).queryByText(/llm-b/)).toBeNull();
 	});
 });
+
+const ENV = (value: string | null) => ({
+	value,
+	is_set: value !== null,
+	source: 'environment' as const,
+	secret_file: null
+});
+const DEFAULT = (value: string) => ({
+	value,
+	is_set: true,
+	source: 'default' as const,
+	secret_file: null
+});
+
+/** Settings with empty values, one on its default though set, and one the worker lacks. */
+function serveMixed() {
+	const base = { secret: false, default: null, differs: false };
+	const settings: ConfigSetting[] = [
+		{
+			...base,
+			name: 'log_level',
+			section: 'log',
+			role: 'both',
+			default: 'INFO',
+			api: { value: 'DEBUG', is_set: true, source: 'file', secret_file: null },
+			worker: DEFAULT('INFO'),
+			differs: true
+		},
+		{
+			...base,
+			name: 'db_port',
+			section: 'db',
+			role: 'both',
+			default: '5432',
+			api: ENV('5432'),
+			worker: ENV('5432')
+		},
+		{
+			...base,
+			name: 'db_host',
+			section: 'db',
+			role: 'both',
+			default: 'localhost',
+			api: DEFAULT('localhost'),
+			worker: DEFAULT('localhost')
+		},
+		{
+			...base,
+			name: 'ocr_lang',
+			section: 'ocr',
+			role: 'worker',
+			api: ENV(null),
+			worker: ENV(null)
+		},
+		{
+			...base,
+			name: 'new_option',
+			section: 'beta',
+			role: 'api',
+			api: { value: 'on', is_set: true, source: 'file', secret_file: null },
+			worker: null,
+			differs: true
+		}
+	];
+	const body: Configuration = {
+		api: API,
+		worker: { ...API, host: 'lekto-worker', recorded_at: '2026-12-07T21:00:00Z' },
+		settings
+	};
+	vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/configuration': () => body }));
+}
+
+/** The rows of `name` outside the card "Different in the worker". */
+function rowsOf(name: string): HTMLElement[] {
+	const card = screen.queryByRole('region', { name: m.configuration_differs_title() });
+	return screen
+		.getAllByText(name)
+		.map((element) => element.closest('li') as HTMLElement)
+		.filter((row) => row && !card?.contains(row));
+}
+
+describe('ConfigurationTab, what a row and a section say', () => {
+	it('names the source of the worker in the card, and where it does not know a setting', async () => {
+		serveMixed();
+		render(ConfigurationTab);
+		const card = await screen.findByRole('region', { name: m.configuration_differs_title() });
+		const known = within(card).getByText('log_level').closest('li') as HTMLElement;
+		expect(within(known).getByText(m.configuration_source_file())).toBeTruthy();
+		expect(within(known).getByText(m.configuration_source_default())).toBeTruthy();
+		const unknown = within(card).getByText('new_option').closest('li') as HTMLElement;
+		expect(within(unknown).getByText(m.configuration_worker_unknown())).toBeTruthy();
+		expect(
+			within(rowsOf('new_option')[0]).getByText(m.configuration_worker_unknown())
+		).toBeTruthy();
+	});
+
+	it('counts the settings set, and says "not set" for an empty value', async () => {
+		serveMixed();
+		render(ConfigurationTab);
+		await screen.findByRole('region', { name: m.configuration_differs_title() });
+		// Set: log_level, db_port, ocr_lang, new_option; all: five.
+		const views = screen.getByRole('group', { name: m.configuration_view() });
+		expect(within(views).getByRole('button', { name: /^Set/ }).textContent).toContain('4');
+		expect(within(views).getByRole('button', { name: /^All/ }).textContent).toContain('5');
+		expect(screen.getByText(m.configuration_defaults_rest_one())).toBeTruthy();
+		expect(within(rowsOf('ocr_lang')[0]).getByText(m.configuration_unset())).toBeTruthy();
+		// The default is named only where the value departs from it.
+		expect(
+			within(rowsOf('log_level')[0]).getByText(m.configuration_default_value({ value: 'INFO' }))
+		).toBeTruthy();
+		expect(within(rowsOf('db_port')[0]).queryByText(/Default/i)).toBeNull();
+	});
+
+	it('names the source of every row and the setting count of a section under "All"', async () => {
+		serveMixed();
+		render(ConfigurationTab);
+		await fireEvent.click(await screen.findByRole('button', { name: m.configuration_show_all() }));
+		// The source is in the head of a group under "Set", in each row under "All".
+		expect(
+			within(rowsOf('db_port')[0]).getByText(m.configuration_source_environment())
+		).toBeTruthy();
+		expect(within(rowsOf('log_level')[0]).getByText(m.configuration_source_file())).toBeTruthy();
+		const host = rowsOf('db_host')[0];
+		expect(within(host).getByText(m.configuration_source_default())).toBeTruthy();
+		expect(
+			within(host).queryByText(m.configuration_default_value({ value: 'localhost' }))
+		).toBeNull();
+		expect(
+			screen.getByText(
+				m.configuration_section_line({
+					role: m.configuration_role_both(),
+					state: m.configuration_section_set({ set: '1', total: '2' })
+				})
+			)
+		).toBeTruthy();
+		expect(
+			screen.getByText(
+				m.configuration_section_line({
+					role: m.configuration_role_worker(),
+					state: m.configuration_section_set({ set: '1', total: '1' })
+				})
+			)
+		).toBeTruthy();
+	});
+
+	it('marks with a dot only the sections where the worker differs', async () => {
+		serveMixed();
+		render(ConfigurationTab);
+		await fireEvent.click(await screen.findByRole('button', { name: m.configuration_show_all() }));
+		const sections = screen.getByRole('group', { name: m.configuration_sections() });
+		for (const [name, dot] of [
+			['log', true],
+			['db', false],
+			['ocr', false],
+			['beta', true]
+		] as const) {
+			const chip = within(sections).getByRole('button', { name: new RegExp(`^${name}`) });
+			expect(within(chip).queryByText(m.configuration_differs_title()) !== null).toBe(dot);
+		}
+	});
+});
