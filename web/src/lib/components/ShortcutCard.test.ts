@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
-import { SHORTCUT_NAME } from '#lib/shortcut.ts';
+import { SHORTCUT_NAME } from '#lib/apple-shortcut.ts';
 import { fakeApi, json } from '#lib/testing/api.ts';
 import { tokensChanged } from '#lib/tokens.svelte.ts';
 import ShortcutCard from './ShortcutCard.svelte';
@@ -38,22 +38,22 @@ describe('ShortcutCard', () => {
 		);
 		const user = userEvent.setup();
 		render(ShortcutCard, { props: { device: 'iPhone', link: LINK } });
-		await user.click(await screen.findByRole('button', { name: m.shortcut_set_up() }));
+		await user.click(await screen.findByRole('button', { name: m.apple_shortcut_set_up() }));
 		await screen.findByText('lekto_secret');
 		expect(created).toEqual([
-			{ name: m.shortcut_token_name({ device: 'iPhone' }), scope: 'upload', expires_at: null }
+			{ name: m.apple_shortcut_token_name({ device: 'iPhone' }), scope: 'upload', expires_at: null }
 		]);
 		expect(screen.getByText(window.location.origin)).toBeTruthy();
-		expect(screen.getByText(m.shortcut_dialog_text({ name: SHORTCUT_NAME }))).toBeTruthy();
-		const add = screen.getByRole('link', { name: m.shortcut_add() });
+		expect(screen.getByText(m.apple_shortcut_dialog_text({ name: SHORTCUT_NAME }))).toBeTruthy();
+		const add = screen.getByRole('link', { name: m.apple_shortcut_add() });
 		expect(add.getAttribute('href')).toBe(LINK);
 	});
 
 	it('says it is set up once there is a token that may only upload', async () => {
 		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/auth/tokens': () => [token('upload')] }));
 		render(ShortcutCard, { props: { device: 'Mac', link: LINK } });
-		await waitFor(() => expect(screen.getByText(m.shortcut_ready())).toBeTruthy());
-		expect(screen.getByRole('button', { name: m.shortcut_another() })).toBeTruthy();
-		expect(screen.getByText(m.shortcut_finder_path({ name: SHORTCUT_NAME }))).toBeTruthy();
+		await waitFor(() => expect(screen.getByText(m.apple_shortcut_ready())).toBeTruthy());
+		expect(screen.getByRole('button', { name: m.apple_shortcut_another() })).toBeTruthy();
+		expect(screen.getByText(m.apple_shortcut_finder_path({ name: SHORTCUT_NAME }))).toBeTruthy();
 	});
 });
