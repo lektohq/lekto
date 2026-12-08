@@ -5,7 +5,7 @@
 // `LEKTO_E2E_VISUAL=1` and a UI built with `VITE_LEKTO_STYLEGUIDE=1`); elsewhere the spec skips,
 // as another machine draws text a pixel apart. How to renew them: README.md, "Visual spec".
 //
-// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
+// Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-visual.md`.
 import { expect, test } from '@playwright/test';
 
 const ADMIN = process.env.LEKTO_ADMIN_USERNAME ?? 'admin';

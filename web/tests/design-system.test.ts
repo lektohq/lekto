@@ -1143,7 +1143,8 @@ describe('the design system (web/DESIGN.md)', () => {
 
 	it('lists every component once in COMPONENTS.md, each with a section of DESIGN.md', () => {
 		// COMPONENTS.md: one line per component below `lib/components` (a primitive of `ui/` per
-		// folder), named by its path without `.svelte`; no line without its component.
+		// folder), named by its path without `.svelte`; no line without its component. Why:
+		// `.knowledge/architecture/lekto-reasons-web-tests-visual.md`.
 		const rows = [...index.matchAll(/^\| `([\w/-]+)` +\|.*\|$/gm)].map(([row, name]) => ({
 			name,
 			row
