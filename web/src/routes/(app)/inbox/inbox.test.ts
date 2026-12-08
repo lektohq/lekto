@@ -171,6 +171,21 @@ describe('inbox tabs', () => {
 		start([]);
 		expect(await screen.findByText(m.inbox_empty_done())).toBeTruthy();
 	});
+
+	it('goes to the tabs with 1 to 6', async () => {
+		start([inboxItem('review')], summaryOf({ review: 1 }));
+		await screen.findByText(m.lane_yellow());
+		vi.mocked(goto).mockClear();
+		await userEvent.keyboard('162345');
+		expect(vi.mocked(goto).mock.calls.map(([href]) => href)).toEqual([
+			'/ui/inbox',
+			'/ui/inbox?tab=done',
+			'/ui/inbox?tab=new',
+			'/ui/inbox?tab=review',
+			'/ui/inbox?tab=intervene',
+			'/ui/inbox?tab=processing'
+		]);
+	});
 });
 
 describe('inbox rows', () => {
@@ -311,6 +326,14 @@ describe('inbox rows', () => {
 			expect(calls(api).filter((call) => call === 'GET /api/v1/inbox/summary')).toHaveLength(1)
 		);
 		expect(calls(api).filter((call) => call === 'GET /api/v1/inbox').length).toBeGreaterThan(1);
+	});
+
+	it('marks the new document J went to seen with M', async () => {
+		const api = start([inboxItem('new', { id: 'n1', title: 'Neu da' })]);
+		await screen.findByText('Neu da');
+		await userEvent.keyboard('j');
+		await userEvent.keyboard('m');
+		await waitFor(() => expect(calls(api)).toContain('PUT /api/v1/documents/n1/seen'));
 	});
 
 	it('asks before it marks everything new as seen', async () => {

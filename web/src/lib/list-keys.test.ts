@@ -61,6 +61,20 @@ describe('the keys of a list', () => {
 		await vi.waitFor(() => expect(focused()?.listItem).toBe('b'));
 	});
 
+	it('keep the focus on an item that choosing draws anew, its box for its link', async () => {
+		const item = document.querySelector<HTMLElement>('[data-list-item="a"]')!;
+		// As the list draws it: after the key's handler, before its next step.
+		actions.choose.mockImplementationOnce(() =>
+			queueMicrotask(() => (item.innerHTML = '<label><input type="checkbox" />A</label>'))
+		);
+		item.querySelector('a')!.focus();
+		press('x');
+		expect(actions.choose).toHaveBeenCalledWith('a');
+		await vi.waitFor(() =>
+			expect(document.activeElement).toBe(item.querySelector('input[type="checkbox"]'))
+		);
+	});
+
 	it('leave Enter to the link and keys outside the list alone', () => {
 		document.querySelector<HTMLElement>('[data-list-item="a"] a')!.focus();
 		expect(press('Enter').defaultPrevented).toBe(false);

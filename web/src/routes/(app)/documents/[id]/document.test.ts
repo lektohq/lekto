@@ -672,6 +672,43 @@ describe('the document tab', () => {
 			reset: false
 		});
 	});
+
+	it('shows the form with E where it is hidden', async () => {
+		goTo('/ui/documents/doc-1?left=text&right=facts', { id: 'doc-1' });
+		serve(parsed, readable);
+		render(Page);
+		await screen.findByRole('complementary', { name: m.facts_title() });
+		await userEvent.keyboard('e');
+		expect(goto).toHaveBeenCalledWith('/ui/documents/doc-1?left=text&right=form', {
+			replace: true,
+			reset: false
+		});
+	});
+
+	it('goes into the form with E', async () => {
+		goTo('/ui/documents/doc-1?left=text&right=form', { id: 'doc-1' });
+		serve(parsed, readable);
+		render(Page);
+		await waitFor(() => expect(titleField()).not.toBeNull());
+		await userEvent.keyboard('e');
+		await waitFor(() => expect(globalThis.document.activeElement).toBe(titleField()));
+		expect(titleField()?.value).toBe(parsed().title);
+	});
+});
+
+describe('the keys of the page (`lib/shortcuts.ts`)', () => {
+	it('go to the tabs with 1 to 3', async () => {
+		serve(() => documentOf({ lane: 'green' }));
+		render(Page);
+		await screen.findByRole('heading', { level: 1, name: documentOf().title });
+		vi.mocked(goto).mockClear();
+		await userEvent.keyboard('132');
+		expect(vi.mocked(goto).mock.calls.map(([href]) => href)).toEqual([
+			'/ui/documents/doc-1',
+			'/ui/documents/doc-1?tab=processing',
+			'/ui/documents/doc-1?tab=properties'
+		]);
+	});
 });
 
 describe('opened from the document list', () => {

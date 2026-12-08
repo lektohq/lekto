@@ -514,6 +514,30 @@ describe('the archive page', () => {
 		);
 	});
 
+	it('chooses the document J went to with X, the focus staying on it', async () => {
+		vi.stubGlobal(
+			'fetch',
+			archiveApi({
+				'GET /api/v1/documents': () => ({
+					items: [listedOf({ id: 'd1', title: 'Strom' }), listedOf({ id: 'd2', title: 'Gas' })],
+					next_cursor: null
+				}),
+				'GET /api/v1/documents/count': () => ({ total: 2 })
+			})
+		);
+		render(Page);
+		await screen.findByText('Gas');
+		(document.activeElement as HTMLElement | null)?.blur();
+		await userEvent.keyboard('jjx');
+		expect(screen.getByRole('region', { name: m.selection_selected({ count: '1' }) })).toBeTruthy();
+		// In the selection mode the item's box stands for its link.
+		await waitFor(() => {
+			const box = document.activeElement as HTMLInputElement;
+			expect(box.closest('[data-list-item]')?.getAttribute('data-list-item')).toBe('d2');
+			expect(box.checked).toBe(true);
+		});
+	});
+
 	it('offers 25, 50 or 100 to a page, remembered for the documents alone', async () => {
 		localStorage.setItem('lekto.page-size.jobs', '100');
 		const api = archiveApi({
