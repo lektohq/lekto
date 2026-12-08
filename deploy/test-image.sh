@@ -14,10 +14,10 @@
 # middle of the processing (the document goes on after the start and ends as if never stopped),
 # health `degraded` without the search, a configuration file (read as PUID:PGID, its port and a
 # secret's file, where each setting comes from), invalid configuration (also an earlier name, a
-# file Lekto cannot read, the role in the file) and a clean `docker stop`. The
-# containers start side by side early on, their waits (migration, health) overlapping;
-# the checks follow one after another. Needs docker, curl and python3 on the host; takes one to
-# two minutes. No language model, no other service.
+# file Lekto cannot read, the role in the file), a clean `docker stop` and no anonymous volume
+# left behind. The containers start side by side early on, their waits (migration, health)
+# overlapping; the checks follow one after another. Needs docker, curl and python3 on the host;
+# takes one to two minutes. No language model, no other service.
 #
 # Why it is built so: `.knowledge/architecture/lekto-reasons-image.md`.
 set -euo pipefail
@@ -34,12 +34,23 @@ uid=1234
 gid=4321
 failures=0
 
-cleanup() {
+# The containers of the run with their anonymous volumes, and its named volumes.
+remove_all() {
   docker rm -fv $(docker ps -aq --filter "name=^${prefix}-") >/dev/null 2>&1 || true
   docker volume rm $(docker volume ls -q --filter "name=^${prefix}-") >/dev/null 2>&1 || true
+}
+cleanup() {
+  remove_all
   rm -rf "$work"
 }
 trap cleanup EXIT
+
+# The anonymous volumes no container uses, sorted (the image declares `VOLUME /data`): those the
+# run leaves behind are the ones that were not there before it.
+loose_volumes() {
+  docker volume ls -q --filter dangling=true | grep -E '^[0-9a-f]{64}$' | sort || true
+}
+loose_before=$(loose_volumes)
 
 step() { printf '\n== %s\n' "$*"; }
 ok() { printf '   ok: %s\n' "$*"; }
@@ -206,7 +217,7 @@ docker run -d --name "$prefix-config" -v "$work/config:/source:ro" -v "$prefix-c
   --entrypoint sh "$image" -c "cp /source/*.yaml /config/ && chmod 600 /config/*.yaml &&
     chown $uid:$gid /config/lekto.yaml /config/renamed.yaml /config/role.yaml" >/dev/null
 [ "$(docker wait "$prefix-config")" = 0 ] || die "the configuration files could not be written"
-docker rm "$prefix-config" >/dev/null
+docker rm -v "$prefix-config" >/dev/null
 config=(-v "$prefix-config:/config:ro")
 
 # The configuration file gives the API's port and the secret key's file; the role is the default.
@@ -434,6 +445,15 @@ check "a configuration file $uid:$gid cannot read is refused" \
 wait_for 60 "the container with the role in its file stops" exited role-file || true
 check "the role in the file is refused" \
   grep -q 'role is set in the environment as LEKTO_ROLE, not in the file' <(logs role-file)
+
+step "the run leaves no anonymous volume behind"
+remove_all
+left=$(comm -13 <(printf '%s\n' "$loose_before") <(loose_volumes))
+if [ -z "$left" ]; then
+  ok "no anonymous volume left"
+else
+  fail "anonymous volumes left: $(tr '\n' ' ' <<<"$left")"
+fi
 
 printf '\n'
 if [ "$failures" -gt 0 ]; then
