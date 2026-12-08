@@ -15884,7 +15884,7 @@
             }
           }
         },
-        "x-right": "documents:count",
+        "x-right": "documents:read",
         "security": [
           {
             "session": []

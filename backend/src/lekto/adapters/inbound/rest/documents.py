@@ -551,7 +551,7 @@ async def count_documents(
 
 @router.get(
     "/sums",
-    openapi_extra=right(TokenRight.DOCUMENTS_COUNT),
+    openapi_extra=right(TokenRight.DOCUMENTS_READ),
     summary="Sums of fields over the documents of a filter",
     description=(
         "The sum of each amount or number field `sum_field_id` over the documents `/count` counts "
