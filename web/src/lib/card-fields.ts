@@ -9,7 +9,7 @@
 import { utcDay } from '#lib/dates.ts';
 import { describeValue } from '#lib/describe.ts';
 import { isMoney } from '#lib/fields.ts';
-import { formatDate, formatMoney, formatNumber } from '#lib/i18n.ts';
+import { formatDate, formatDecimal, formatMoney, formatNumber } from '#lib/i18n.ts';
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -53,7 +53,7 @@ export function dueDay(due: Due): string | null {
 export function fieldText(value: unknown, field: FieldDefinition): string {
 	if (field.data_type === 'number' && typeof value === 'string' && value !== '') {
 		const number = Number(value);
-		if (Number.isFinite(number)) return formatNumber(number);
+		if (Number.isFinite(number)) return formatDecimal(value);
 	}
 	if (isMoney(value)) return formatMoney(value.amount, value.currency);
 	return describeValue(value, null);

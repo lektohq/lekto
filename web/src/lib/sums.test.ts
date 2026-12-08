@@ -54,4 +54,16 @@ describe('the sums of a lens', () => {
 		expect(sumLine(sums, [TOTAL, HOURS], false)).toBe(`total ${euros} · hours 3`);
 		expect(sumLine([], [TOTAL])).toBeNull();
 	});
+
+	it('writes a large sum with every digit', () => {
+		const digits = (text: string | null) => (text ?? '').replace(/\D/g, '');
+		const amount = [
+			{ field_id: 'total', currency: 'EUR', total: '12345678901234567.89', documents: 2 }
+		];
+		const number = [
+			{ field_id: 'hours', currency: null, total: '123456789012345678', documents: 2 }
+		];
+		expect(digits(sumText(amount, TOTAL))).toBe('1234567890123456789');
+		expect(digits(sumText(number, HOURS))).toBe('123456789012345678');
+	});
 });
