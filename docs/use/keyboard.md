@@ -40,6 +40,9 @@ new document as seen; **Mark as new** undoes it.
 
 Press the second key within a second and a half after `G`; `Esc` lets go of `G`.
 
+From a form with unsaved changes, `U` asks first: **Discard** goes on to the upload, **Cancel**
+stays in the form.
+
 ## Lists
 
 In the list of documents and in the inbox:

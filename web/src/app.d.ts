@@ -25,6 +25,8 @@ declare global {
 			identifier?: { kind: import('#lib/identifiers.ts').IdentifierKind; ref: string };
 			/** The cases behind a number of the holders' evaluation (`HolderEvaluationCard`). */
 			holders?: import('#lib/holder-cases.ts').HolderCases;
+			/** U's wish to open the inbox's dialog "Hochladen"; the inbox takes it out (`GlobalShortcuts`). */
+			upload?: true;
 		}
 		// interface Platform {}
 	}

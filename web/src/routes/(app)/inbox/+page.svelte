@@ -135,6 +135,15 @@
 	onMount(() => {
 		place.want(page.state.place);
 		place.cameFrom(returnTo.takeDocument());
+		// U from another page leads here with its wish in the history entry (`GlobalShortcuts`):
+		// the dialog "Hochladen" opens, and the wish leaves the entry, so that Back and Forward to
+		// it show the inbox without the dialog.
+		if (page.state.upload) {
+			uploadDialog.open = true;
+			const state = { ...page.state };
+			delete state.upload;
+			void goto(page.url.href, { shallow: true, replace: true, state, persistState: true });
+		}
 		void lookup.load();
 		// An event fetches the list again, at most once in a while; a step of a document being
 		// processed only if the inbox shows that document (`lib/list-events.ts`).

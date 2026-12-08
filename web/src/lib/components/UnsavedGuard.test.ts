@@ -111,6 +111,27 @@ describe('UnsavedGuard', () => {
 		await waitFor(() => expect(kit.goto).toHaveBeenCalledWith(LIST, { state, persistState: true }));
 	});
 
+	it("carries U's wish to upload on with Verwerfen, and drops it where one stays", async () => {
+		const inbox = new URL('http://lekto/ui/inbox');
+		render(UnsavedGuard, { dirty: true });
+		// U starts it; the guard holds it back, and the person stays.
+		void gotoWithState(inbox, { upload: true });
+		kit.goto.mockClear();
+		expect(leave(inbox, { type: 'goto' })).toBe(true);
+		const question = await screen.findByRole('alertdialog', { name: m.unsaved_title() });
+		await userEvent.click(within(question).getByRole('button', { name: m.cancel() }));
+		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		expect(kit.goto).not.toHaveBeenCalled();
+		// U again, and "Verwerfen": the inbox is reached with the wish.
+		void gotoWithState(inbox, { upload: true });
+		kit.goto.mockClear();
+		expect(leave(inbox, { type: 'goto' })).toBe(true);
+		await discard();
+		await waitFor(() =>
+			expect(kit.goto).toHaveBeenCalledWith(inbox, { state: { upload: true }, persistState: true })
+		);
+	});
+
 	it('takes no state of a navigation to another address', async () => {
 		render(UnsavedGuard, { dirty: true });
 		void gotoWithState('http://lekto/ui/documents?tag=t1', { words: 'Strom' });

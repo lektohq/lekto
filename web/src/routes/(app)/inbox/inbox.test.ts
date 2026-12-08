@@ -1,5 +1,5 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { goto } from '$app/navigation';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,7 +13,8 @@ import { inboxItem, openCheck, openNode, OWNER, summaryOf } from '#lib/testing/d
 import { calls, fakeApi, json, masterData, noContent, problem } from '#lib/testing/api.ts';
 import { uploads } from '#lib/upload.svelte.ts';
 import Page from './+page.svelte';
-import { goTo } from '#lib/testing/page-state.svelte.ts';
+import { fakeBack, fakeGoto, goTo, testPage } from '#lib/testing/page-state.svelte.ts';
+import { uploadDialog } from '#lib/upload-dialog.svelte.ts';
 import { settled } from '#lib/testing/time.ts';
 
 vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
@@ -584,6 +585,30 @@ describe('uploading in the inbox', () => {
 		await settled();
 		expect(calls(api)).not.toContain('POST /api/v1/documents');
 		expect(screen.getByRole('button', { name: m.upload_title() })).toBeTruthy();
+	});
+
+	it("opens the dialog for U's wish in the history entry, once: Back and Forward open nothing", async () => {
+		vi.mocked(goto).mockImplementation(fakeGoto);
+		goTo('/ui/inbox', {}, { upload: true });
+		start([]);
+		await screen.findByText(m.inbox_empty());
+		expect(uploadDialog.open).toBe(true);
+		// The wish leaves the entry in its place.
+		expect(goto).toHaveBeenCalledWith('http://lekto/ui/inbox', {
+			shallow: true,
+			replace: true,
+			state: {},
+			persistState: true
+		});
+		// Away, and back to that entry: the inbox without the dialog.
+		await fakeGoto('/ui/documents');
+		cleanup();
+		expect(uploadDialog.open).toBe(false);
+		fakeBack();
+		expect(testPage.state).toEqual({});
+		start([]);
+		await screen.findByText(m.inbox_empty());
+		expect(uploadDialog.open).toBe(false);
 	});
 
 	it('uploads with the dialog into the personal space, without asking for a space or owner', async () => {

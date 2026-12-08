@@ -1714,10 +1714,14 @@ key of its own; the sequences start with `G`.
   and once while a key is held (J and K again and again, `repeats`). A character typed with AltGr,
   or with ⌥ alone on an Apple device, counts as one typed without (`#` on a French keyboard, Ctrl
   and Alt on Windows; ⌥3 on a British Mac). The everywhere keys listen in the capture phase
-  (`GlobalShortcuts`), before the pages'. ⌘↵ presses the form's own submit button (`pressOnKey`):
-  never while it is disabled or busy, nor from a field of another form (the header's search); the
-  template editor leaves it to the form (Enter starts a new line there). Esc on a document goes the
-  way of its back link, where no field has the focus and nothing lies over the page.
+  (`GlobalShortcuts`), before the pages'. U opens "Hochladen" in the inbox at once; from another
+  page it goes there with the wish in the inbox's history entry (`upload`), which the inbox opens
+  and takes out, so that Back and Forward open nothing. "Verwerfen" of unsaved changes passes the
+  wish on (`lib/held-state.ts`); "Abbrechen" leaves nothing open for later. ⌘↵ presses the form's
+  own submit button (`pressOnKey`): never while it is disabled or busy, nor from a field of another
+  form (the header's search); the template editor leaves it to the form (Enter starts a new line
+  there). Esc on a document goes the way of its back link, where no field has the focus and nothing
+  lies over the page.
 - **The switch:** the shortcuts of a single key act only while the user has them on (Settings ›
   Profil, per user on the server, on by default; WCAG 2.1.4). It does not turn off Esc, Enter and
   ⌘↵, nor the keys of the page view, which act only while it has the focus.

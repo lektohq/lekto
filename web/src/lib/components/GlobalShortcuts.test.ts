@@ -25,14 +25,16 @@ function upload() {
 }
 
 describe('U, the upload', () => {
-	it('opens "Hochladen" once the inbox is reached', async () => {
+	it('goes to the inbox with the wish in its history entry: the inbox opens "Hochladen"', () => {
 		signIn('user');
 		goTo('/ui/documents');
-		vi.mocked(goto).mockImplementation(async (url) => goTo(String(url)));
 		render(GlobalShortcuts);
 		upload();
-		expect(goto).toHaveBeenCalledWith('/ui/inbox');
-		await vi.waitFor(() => expect(uploadDialog.open).toBe(true));
+		expect(goto).toHaveBeenCalledWith('/ui/inbox', {
+			state: { upload: true },
+			persistState: true
+		});
+		expect(uploadDialog.open).toBe(false);
 	});
 
 	it('leaves nothing open for later where the page keeps the user', async () => {
@@ -42,7 +44,7 @@ describe('U, the upload', () => {
 		vi.mocked(goto).mockResolvedValue(undefined);
 		render(GlobalShortcuts);
 		upload();
-		expect(goto).toHaveBeenCalledWith('/ui/inbox');
+		expect(goto).toHaveBeenCalledWith('/ui/inbox', expect.anything());
 		// Once the way has ended.
 		await vi.mocked(goto).mock.results[0].value;
 		expect(uploadDialog.open).toBe(false);

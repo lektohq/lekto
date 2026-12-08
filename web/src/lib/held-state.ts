@@ -1,7 +1,7 @@
 /**
  * The history entry a navigation of the app was about to make, for a guard that holds the
  * navigation back and lets it go on later (`UnsavedGuard`, "Verwerfen"), with the state it
- * carries (the words of a search, `lib/words.ts`).
+ * carries (the words of a search, `lib/words.ts`; U's wish to upload, `GlobalShortcuts`).
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-interface.md`.
  */
