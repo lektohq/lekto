@@ -32,6 +32,7 @@ from pydantic import (
 )
 from pydantic_settings import (
     BaseSettings,
+    EnvSettingsSource,
     PydanticBaseSettingsSource,
     SettingsConfigDict,
 )
@@ -593,7 +594,7 @@ class Settings(BaseSettings):
     ) -> tuple[PydanticBaseSettingsSource, ...]:
         return (
             init_settings,
-            env_settings,
+            _EnvironmentSource(settings_cls),
             _SecretFileSource(settings_cls),
             _ConfigFileSource(settings_cls),
         )
@@ -628,6 +629,17 @@ class Settings(BaseSettings):
         }
 
 
+class _EnvironmentSource(EnvSettingsSource):
+    """The environment's variables, those that are blank left out: they count as not set."""
+
+    def _load_env_vars(self) -> Mapping[str, str | None]:
+        return {
+            name: value
+            for name, value in super()._load_env_vars().items()
+            if value is None or value.strip()
+        }
+
+
 class _SecretFileSource(PydanticBaseSettingsSource):
     """Reads secrets from the file named by `LEKTO_<NAME>_FILE`."""
 
@@ -635,7 +647,7 @@ class _SecretFileSource(PydanticBaseSettingsSource):
         raise NotImplementedError  # unused: __call__ handles all fields at once
 
     def __call__(self) -> dict[str, Any]:
-        environ = {key.upper(): value for key, value in os.environ.items() if value}
+        environ = {key.upper(): value for key, value in os.environ.items() if value.strip()}
         values: dict[str, Any] = {}
         for name in secret_fields(self.settings_cls):
             variable = _env(name)
@@ -966,7 +978,7 @@ def _secret_files(
 
 def _sources(environ: Mapping[str, str], file: Mapping[str, str]) -> dict[str, Source]:
     """Where each setting's value comes from, as `Settings` reads them."""
-    given = {key.upper() for key, value in environ.items() if value}
+    given = {key.upper() for key, value in environ.items() if value.strip()}
     secrets = set(secret_fields(Settings))
     sources: dict[str, Source] = {}
     for name in Settings.model_fields:

@@ -309,6 +309,20 @@ def test_a_secret_set_twice_or_unreadable_is_refused(
     assert "embedding_api_key_file: one path, not a list" in message
 
 
+def test_a_blank_variable_leaves_the_value_of_the_file(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    path = write(
+        tmp_path,
+        "lekto.yaml",
+        "llm:\n  model: from-file\n  base_url: http://ollama:11434/v1\n",
+    )
+    monkeypatch.setenv("LEKTO_LLM_MODEL", "   ")
+    settings = with_file(monkeypatch, path)
+    assert settings.llm_model == "from-file"
+    assert settings.sources["llm_model"] == "file"
+
+
 def test_the_environment_wins_over_a_secret_in_the_file(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
