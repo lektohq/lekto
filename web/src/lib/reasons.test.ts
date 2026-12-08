@@ -96,6 +96,10 @@ describe('a reason in the user language', () => {
 		expect(other(typed('number', '1234.5', '1234.5'))).toBe(
 			'das Modell hat einen anderen Wert gesetzt (1.234,5)'
 		);
+		// Every digit of the API's decimal text, past the 15 to 17 a JavaScript number holds.
+		expect(other(typed('number', '12345678901234567.89', '12345678901234567.89'))).toBe(
+			'das Modell hat einen anderen Wert gesetzt (12.345.678.901.234.567,89)'
+		);
 		const september = { start: '2026-09-01', end: '2026-09-30' };
 		expect(other(typed('period', september, '2026-09'))).toBe(
 			'das Modell hat einen anderen Wert gesetzt (2026-09)'
