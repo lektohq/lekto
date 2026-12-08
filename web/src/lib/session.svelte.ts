@@ -25,6 +25,9 @@ class Session {
 	/** Whether the shortcuts of a single character key act (`lib/shortcuts.ts`); the user's
 	 * preference from `GET /auth/me`, on until it is known. */
 	characterKeys = $state(true);
+	/** The changes of `characterKeys` so far, and how many of them wait for their answer. */
+	#keysChanges = 0;
+	#keysWaiting = 0;
 	#csrf: string | null = null;
 	/** The user this tab last knew; kept when the session ends. */
 	#known: string | null = null;
@@ -60,7 +63,8 @@ class Session {
 			this.#csrf = data.csrf_token;
 			this.version = data.lekto_version;
 			this.shortcutUrl = data.shortcut_url;
-			this.characterKeys = data.preferences.character_keys;
+			// A change on its way has the last word.
+			if (this.#keysWaiting === 0) this.characterKeys = data.preferences.character_keys;
 			return data;
 		}
 		if (response.status !== 401) throw await apiError(response, error);
@@ -85,18 +89,23 @@ class Session {
 	}
 
 	/** Turn the shortcuts of a single character key on or off for the user, on every device.
-	 * The switch follows at once; a failure puts it back and is thrown. */
+	 * The switch follows at once; a failure puts it back and is thrown. Only the answer to the
+	 * last change counts: an earlier one that comes late changes nothing. */
 	async setCharacterKeys(on: boolean): Promise<void> {
+		const change = ++this.#keysChanges;
 		const before = this.characterKeys;
 		this.characterKeys = on;
+		this.#keysWaiting += 1;
 		try {
 			const saved = await unwrap(
 				api.PUT('/api/v1/auth/me/preferences', { body: { character_keys: on } })
 			);
-			this.characterKeys = saved.character_keys;
+			if (change === this.#keysChanges) this.characterKeys = saved.character_keys;
 		} catch (failure) {
-			this.characterKeys = before;
+			if (change === this.#keysChanges) this.characterKeys = before;
 			throw failure;
+		} finally {
+			this.#keysWaiting -= 1;
 		}
 	}
 

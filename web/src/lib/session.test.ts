@@ -304,4 +304,30 @@ describe('the shortcuts of a single key', () => {
 		await expect(session.setCharacterKeys(false)).rejects.toThrow();
 		expect(session.characterKeys).toBe(true);
 	});
+
+	it('keep the last choice when the answer to an earlier one comes late', async () => {
+		const answers: ((response: Response) => void)[] = [];
+		fetchMock.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+		const off = session.setCharacterKeys(false);
+		const on = session.setCharacterKeys(true);
+		await vi.waitFor(() => expect(answers).toHaveLength(2));
+		answers[1](json({ character_keys: true }));
+		await on;
+		answers[0](json({ character_keys: false }));
+		await off;
+		expect(session.characterKeys).toBe(true);
+	});
+
+	it('keep a change on its way when the session is read anew meanwhile', async () => {
+		let answer: (response: Response) => void = () => {};
+		fetchMock.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+		const off = session.setCharacterKeys(false);
+		await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+		fetchMock.mockResolvedValueOnce(json(meOf({ preferences: { character_keys: true } })));
+		await session.load();
+		expect(session.characterKeys).toBe(false);
+		answer(json({ character_keys: false }));
+		await off;
+		expect(session.characterKeys).toBe(false);
+	});
 });
