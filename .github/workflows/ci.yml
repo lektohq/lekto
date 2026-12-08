@@ -94,8 +94,10 @@ jobs:
           # ocr-packages.sh), the ages of a release Renovate and pnpm wait for (test_release_age),
           # the devcontainer's scripts the tests run (test_siblings, test_uv_wrapper), the files
           # that name the repositories beside Lekto as siblings.sh does (test_siblings) and the
-          # fingerprint of an API pylekto_api.py takes from the backend (test_pylekto_api).
-          release="^docker/|^\.github/(scripts|workflows)/|(^|/)Dockerfile$|^renovate\.json$|^web/pnpm-workspace\.yaml$|^\.devcontainer/(siblings\.sh|uv|compose\.yml)$|^lekto\.code-workspace$|^\.claude/settings\.json$|^backend/tests/api_shape\.py$"
+          # files of the repository pylekto_api.py reads: the fingerprint of an API it takes from
+          # the backend, API_VERSION with the recorded fingerprint, the migration client's lock
+          # file and the API description (test_pylekto_api).
+          release="^docker/|^\.github/(scripts|workflows)/|(^|/)Dockerfile$|^renovate\.json$|^web/pnpm-workspace\.yaml$|^\.devcontainer/(siblings\.sh|uv|compose\.yml)$|^lekto\.code-workspace$|^\.claude/settings\.json$|^backend/tests/api_shape\.py$|^backend/src/lekto/adapters/inbound/rest/version\.py$|^migration/uv\.lock$|^web/openapi\.json$"
           # The examples with their tests.
           examples="^examples/|^\.github/workflows/ci\.yml$"
           # The YAML files, yamllint's config and what tells it which files are ours.
