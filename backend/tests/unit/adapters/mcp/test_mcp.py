@@ -298,7 +298,7 @@ async def test_documents_list_adds_up_a_number_field_as_the_lens_does(
     counted = data(await call(api, owner, "documents_list", sum="Seiten"))
     assert counted == {"count": 3, "sum": "0.30"}
     rest = await api.client.get(
-        "/api/v1/documents/sums", params={"field_id": str(pages.id)}, headers=owner
+        "/api/v1/documents/sums", params={"sum_field_id": str(pages.id)}, headers=owner
     )
     assert rest.json()["sums"] == [
         {"field_id": str(pages.id), "currency": None, "total": "0.30", "documents": 2}

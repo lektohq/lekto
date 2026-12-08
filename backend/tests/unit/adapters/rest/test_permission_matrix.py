@@ -447,7 +447,7 @@ ALL_USERS: Mapping[tuple[str, str], Mapping[str, Any]] = MappingProxyType(
         ("GET", "/documents"): {},
         ("GET", "/documents/count"): {},
         ("GET", "/documents/facets"): {},
-        ("GET", "/documents/sums"): {"params": {"field_id": str(UUID(int=1))}},
+        ("GET", "/documents/sums"): {"params": {"sum_field_id": str(UUID(int=1))}},
         ("GET", "/documents/stream"): {},
         ("POST", "/documents/search"): {"json": {"q": "invoice"}},
         ("POST", "/documents/bulk"): {

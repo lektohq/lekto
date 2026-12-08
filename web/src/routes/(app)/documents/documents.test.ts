@@ -739,7 +739,7 @@ describe('the archive page', () => {
 					lensOf({ grouping: 'due', card_field_ids: ['f2', 'f1'], due_field_id: 'f1' })
 				],
 				'GET /api/v1/documents/sums': (request) => {
-					expect(new URL(request.url).searchParams.getAll('field_id')).toStrictEqual(['f2']);
+					expect(new URL(request.url).searchParams.getAll('sum_field_id')).toStrictEqual(['f2']);
 					return {
 						sums: [{ field_id: 'f2', currency: 'EUR', total: '1204.80', documents: 4 }]
 					};
@@ -756,6 +756,45 @@ describe('the archive page', () => {
 		expect(await screen.findByText(formatMoney('1204.80', 'EUR'))).toBeTruthy();
 		const none = screen.getByRole('region', { name: m.lens_group_no_due() });
 		expect(within(none).getByText('Brief')).toBeTruthy();
+	});
+
+	it('asks the sums of a lens with its filter, and names the summed fields apart', async () => {
+		// A lens's link carries its filters, as the page writes them (`writeFilters`).
+		testPage.url = new URL('http://lekto/ui/documents?lens=l1&field=f1');
+		const urls: { facets?: URL; sums?: URL } = {};
+		vi.stubGlobal(
+			'fetch',
+			archiveApi({
+				'GET /api/v1/fields': () => [
+					{ id: 'f1', name: 'Fällig am', data_type: 'date' },
+					{ id: 'f2', name: 'Betrag', data_type: 'amount' }
+				],
+				'GET /api/v1/lenses': () => [
+					lensOf({ card_field_ids: ['f2'], filter: { field_id: 'f1' } })
+				],
+				'GET /api/v1/documents/facets': (request) => {
+					const url = new URL(request.url);
+					if (url.searchParams.has('field_id')) urls.facets = url;
+					return NO_FACETS;
+				},
+				'GET /api/v1/documents/sums': (request) => {
+					urls.sums = new URL(request.url);
+					return { sums: [] };
+				}
+			})
+		);
+		render(Page);
+		await vi.waitFor(() => {
+			expect(urls.facets).toBeDefined();
+			expect(urls.sums).toBeDefined();
+		});
+		// The lens filters by f1 ...
+		expect(urls.facets!.searchParams.getAll('field_id')).toStrictEqual(['f1']);
+		// ... and so do its sums, which add up f2.
+		for (const [name, value] of urls.facets!.searchParams) {
+			expect(urls.sums!.searchParams.getAll(name), name).toContain(value);
+		}
+		expect(urls.sums!.searchParams.getAll('sum_field_id')).toStrictEqual(['f2']);
 	});
 
 	it('offers to keep in the lens what the page shows beyond it, or to go back', async () => {

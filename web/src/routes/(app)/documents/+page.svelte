@@ -822,7 +822,7 @@
 		try {
 			const found = await unwrap(
 				api.GET('/api/v1/documents/sums', {
-					params: { query: { ...listQuery(), field_id: fields } }
+					params: { query: { ...listQuery(), sum_field_id: fields } }
 				})
 			);
 			if (current()) sums = found.sums;

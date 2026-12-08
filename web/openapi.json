@@ -15457,11 +15457,11 @@
           "documents"
         ],
         "summary": "Sums of fields over the documents of a filter",
-        "description": "The sum of each amount or number field `field_id` over the documents `/count` counts (the filter of `GET /documents`), exactly; an amount per currency. A field of another data type: 422. Admins add up every document with `all_users` (others: 403).",
+        "description": "The sum of each amount or number field `sum_field_id` over the documents `/count` counts (the filter of `GET /documents`), exactly; an amount per currency. A field of another data type: 422. Admins add up every document with `all_users` (others: 403).",
         "operationId": "sum_documents_api_v1_documents_sums_get",
         "parameters": [
           {
-            "name": "field_id",
+            "name": "sum_field_id",
             "in": "query",
             "required": true,
             "schema": {
@@ -15473,7 +15473,7 @@
               "minItems": 1,
               "maxItems": 10,
               "description": "The fields to add up.",
-              "title": "Field Id"
+              "title": "Sum Field Id"
             },
             "description": "The fields to add up."
           },
@@ -15631,6 +15631,23 @@
                 }
               ],
               "title": "Lane"
+            }
+          },
+          {
+            "name": "field_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Field Id"
             }
           },
           {

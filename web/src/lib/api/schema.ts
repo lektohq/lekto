@@ -1638,7 +1638,7 @@ export interface paths {
 		};
 		/**
 		 * Sums of fields over the documents of a filter
-		 * @description The sum of each amount or number field `field_id` over the documents `/count` counts (the filter of `GET /documents`), exactly; an amount per currency. A field of another data type: 422. Admins add up every document with `all_users` (others: 403).
+		 * @description The sum of each amount or number field `sum_field_id` over the documents `/count` counts (the filter of `GET /documents`), exactly; an amount per currency. A field of another data type: 422. Admins add up every document with `all_users` (others: 403).
 		 */
 		get: operations['sum_documents_api_v1_documents_sums_get'];
 		put?: never;
@@ -25454,7 +25454,7 @@ export interface operations {
 		parameters: {
 			query: {
 				/** @description The fields to add up. */
-				field_id: string[];
+				sum_field_id: string[];
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
 				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count and its facets take it; an action on many and the search do not. */
@@ -25466,6 +25466,7 @@ export interface operations {
 				tag_id?: string[] | null;
 				space_id?: string[] | null;
 				lane?: components['schemas']['LaneFilter'][] | null;
+				field_id?: string | null;
 				/** @description With `field_id` of a date or period field: its value lies on or after this day (a period: ends on or after it). 422 without `field_id`, or for a field of another type. */
 				field_from?: string | null;
 				/** @description With `field_id` of a date or period field: its value lies on or before this day (a period: starts on or before it). */
