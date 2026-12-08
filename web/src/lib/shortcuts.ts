@@ -16,11 +16,16 @@ import { session } from '#lib/session.svelte.ts';
 /** Where a shortcut acts; the dialog lists them in these groups. */
 export type ShortcutArea = 'everywhere' | 'lists' | 'document' | 'viewer' | 'dialogs';
 
+/** The list a shortcut of the area "lists" acts in alone: the documents' or the inbox's. */
+export type ShortcutPage = 'documents' | 'inbox';
+
 export interface Shortcut {
 	/** The ways to press it: each a key, or a sequence of keys one after another. */
 	keys: readonly (readonly string[])[];
 	area: ShortcutArea;
 	label: () => string;
+	/** Acts in this list alone; without one, in every list of its area. */
+	page?: ShortcutPage;
 	/** Only for admins: others neither see it in the dialog nor can press it. */
 	admin?: boolean;
 	/** Acts only while its element has the focus (the page view): no switch turns it off. */
@@ -52,14 +57,20 @@ export const SHORTCUTS = {
 	listPrevious: { keys: one('k'), area: 'lists', label: m.shortcut_list_previous, repeats: true },
 	listOpen: { keys: one('enter'), area: 'lists', label: m.shortcut_list_open },
 	listOpenPage: { keys: one('shift+enter'), area: 'lists', label: m.shortcut_list_open_page },
-	listChoose: { keys: one('x'), area: 'lists', label: m.shortcut_list_choose },
-	filters: { keys: one('f'), area: 'lists', label: m.shortcut_filters },
+	listChoose: {
+		keys: one('x'),
+		area: 'lists',
+		page: 'documents',
+		label: m.shortcut_list_choose
+	},
+	filters: { keys: one('f'), area: 'lists', page: 'documents', label: m.shortcut_filters },
 	inboxTabs: {
 		keys: one('1', '2', '3', '4', '5', '6'),
 		area: 'lists',
+		page: 'inbox',
 		label: m.shortcut_inbox_tabs
 	},
-	inboxSeen: { keys: one('m'), area: 'lists', label: m.inbox_seen },
+	inboxSeen: { keys: one('m'), area: 'lists', page: 'inbox', label: m.inbox_seen },
 	documentNext: { keys: one('j'), area: 'document', label: m.doc_next, repeats: true },
 	documentPrevious: { keys: one('k'), area: 'document', label: m.doc_previous, repeats: true },
 	documentBack: { keys: one('escape'), area: 'document', label: m.shortcut_document_back },
@@ -217,9 +228,17 @@ function ariaKey(key: string): string {
 	}
 }
 
-/** The shortcuts of `area` the user may press, in the order of `SHORTCUTS`. */
-export function shortcutsOf(area: ShortcutArea, isAdmin: boolean): Shortcut[] {
+/** The shortcuts of `area` the user may press, in the order of `SHORTCUTS`; with `page`, only
+ * those that act there. */
+export function shortcutsOf(
+	area: ShortcutArea,
+	isAdmin: boolean,
+	page: ShortcutPage | null = null
+): Shortcut[] {
 	return Object.values(SHORTCUTS as Record<string, Shortcut>).filter(
-		(shortcut) => shortcut.area === area && (!shortcut.admin || isAdmin)
+		(shortcut) =>
+			shortcut.area === area &&
+			(!shortcut.admin || isAdmin) &&
+			(page === null || shortcut.page === undefined || shortcut.page === page)
 	);
 }

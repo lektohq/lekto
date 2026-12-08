@@ -14,13 +14,15 @@
 		shortcutsOf,
 		switchable,
 		type Shortcut,
-		type ShortcutArea
+		type ShortcutArea,
+		type ShortcutPage
 	} from '#lib/shortcuts.ts';
 	import { cn } from '#lib/utils.ts';
 
 	// Every shortcut of the web UI by area (web/DESIGN.md, "Keyboard shortcuts"), the page's own
-	// areas first and marked; the admins' only for admins. Below, whether the shortcuts of a single
-	// key are on, and the way to the switch. With them off those stand muted: they do nothing.
+	// areas first and marked, with only what acts on the page; the admins' only for admins.
+	// Below, whether the shortcuts of a single key are on, and the way to the switch. With them
+	// off those stand muted: they do nothing.
 
 	const TITLES: Record<ShortcutArea, () => string> = {
 		everywhere: m.shortcuts_area_everywhere,
@@ -34,17 +36,24 @@
 		viewer: m.shortcuts_area_viewer_note
 	};
 
-	/** The areas of the page that is shown, by its path. */
-	function pageAreas(path: string): ShortcutArea[] {
-		if (path === `${BASE}/documents` || path === `${BASE}/inbox`) return ['lists'];
-		if (path.startsWith(`${BASE}/documents/`)) return ['document', 'viewer'];
-		return [];
+	/** The areas of the page that is shown, by its path, and the list it is. */
+	function pageAreas(path: string): { areas: ShortcutArea[]; list: ShortcutPage | null } {
+		if (path === `${BASE}/documents`) return { areas: ['lists'], list: 'documents' };
+		if (path === `${BASE}/inbox`) return { areas: ['lists'], list: 'inbox' };
+		if (path.startsWith(`${BASE}/documents/`)) return { areas: ['document', 'viewer'], list: null };
+		return { areas: [], list: null };
 	}
 
 	let content = $state<HTMLElement | null>(null);
 
-	const own = $derived(pageAreas(page.url.pathname));
+	const shown = $derived(pageAreas(page.url.pathname));
+	const own = $derived(shown.areas);
 	const areas = $derived([...own, ...AREAS.filter((area) => !own.includes(area))]);
+
+	/** What the dialog lists of `area`: of the page's own, only what acts on the page. */
+	function listed(area: ShortcutArea): Shortcut[] {
+		return shortcutsOf(area, session.isAdmin, own.includes(area) ? shown.list : null);
+	}
 
 	/** The ways to press a shortcut as rows of keys: a long run of alternatives (the tabs 1 to 6)
 	 * shows its first and last. */
@@ -89,7 +98,7 @@
 							{/if}
 						</div>
 						<dl>
-							{#each shortcutsOf(area, session.isAdmin) as shortcut (shortcut)}
+							{#each listed(area) as shortcut (shortcut)}
 								<div
 									class={cn(
 										'flex min-h-8 items-center justify-between gap-3 border-t py-1',

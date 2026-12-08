@@ -1714,10 +1714,11 @@ key of its own; the sequences start with `G`.
 - **The switch:** the shortcuts of a single key act only while the user has them on (Settings ›
   Profil, per user on the server, on by default; WCAG 2.1.4). It does not turn off Esc, Enter and
   ⌘↵, nor the keys of the page view, which act only while it has the focus.
-- **The dialog "Tastenkürzel"** (`ShortcutsDialog`, `xl`): `?`, the account's menu
-  ("Tastenkürzel" after "Einstellungen") and the settings open it. The page's areas first,
-  marked "Diese Seite"; the admins' keys only for admins; with the switch off those of one key
-  stand muted. Its footer says whether they are on, with the way to the switch, and "Fertig".
+- **The dialog "Tastenkürzel"** (`ShortcutsDialog`, `xl`): `?`, the account's menu ("Tastenkürzel"
+  after "Einstellungen") and the settings open it. The page's areas first, marked "Diese Seite",
+  with only the keys that act on the page (a shortcut's `page`: X and F in the documents, 1 to 6 and
+  M in the inbox); the admins' keys only for admins; with the switch off those of one key stand
+  muted. Its footer says whether they are on, with the way to the switch, and "Fertig".
 - **Hints in place**, only where the shortcut acts now and never on a device one touches
   (`hinted`): in a search field at its end; in a menu item at its right (`ShortcutKeys`); on a
   button with text or an icon button in its tooltip beside its name (`ShortcutTip`,

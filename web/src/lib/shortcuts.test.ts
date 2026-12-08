@@ -61,6 +61,17 @@ describe('the keyboard shortcuts (web/DESIGN.md, "Keyboard shortcuts")', () => {
 		expect(shortcutsOf('everywhere', true)).toContain(SHORTCUTS.goUsers);
 	});
 
+	it('of one list stand only with that list, and with every list where none is asked', () => {
+		const lists = (page?: 'documents' | 'inbox') => shortcutsOf('lists', false, page);
+		expect(lists('inbox')).not.toContain(SHORTCUTS.listChoose);
+		expect(lists('inbox')).toContain(SHORTCUTS.inboxSeen);
+		expect(lists('documents')).not.toContain(SHORTCUTS.inboxTabs);
+		expect(lists('documents')).toContain(SHORTCUTS.filters);
+		expect(lists()).toEqual(expect.arrayContaining([SHORTCUTS.listChoose, SHORTCUTS.inboxSeen]));
+		expect(lists('inbox')).toContain(SHORTCUTS.listNext);
+		expect(lists('documents')).toContain(SHORTCUTS.listNext);
+	});
+
 	it('of a single key stop with the switch, the others and those of the focus not', () => {
 		signIn('user');
 		session.characterKeys = false;

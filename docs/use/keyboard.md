@@ -2,7 +2,8 @@
 
 The web UI can be used from the keyboard: through lists, from document to document, into the
 areas, and to confirm. Press `?` on any page, or choose **Keyboard shortcuts** in the account's
-menu, for the dialog that lists them all, the ones of the page first under **This page**.
+menu, for the dialog that lists them all, the ones of the page first under **This page**, with
+only those that work there.
 
 A shortcut also shows where it works: in a search field at its end, in a menu at the right of
 the entry, on a button in its tooltip. On a phone or tablet without a keyboard none shows.
@@ -46,8 +47,8 @@ In the list of documents and in the inbox:
 | `J`, `K` | next, previous document |
 | `Enter` | shows the document, as a click does |
 | `Shift Enter` | opens the document |
-| `X` | selects the document ([Many documents at once](documents.md#many-documents-at-once)) |
-| `F` | goes into the search of the filters |
+| `X` | selects the document, in the list of documents ([Many documents at once](documents.md#many-documents-at-once)) |
+| `F` | goes into the search of the filters, in the list of documents |
 | `1` … `6` | the tabs of the inbox: **All**, **New**, **Review**, **Action needed**, **Processing**, **Done** |
 | `M` | marks a new document as seen, in the inbox |
 
