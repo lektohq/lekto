@@ -1702,8 +1702,9 @@ them.
   M master data and U users for admins); the second key counts for 1.5 s, Esc lets go of G, and
   any key after G is taken. One key has one meaning wherever it acts (`shortcuts.test.ts`).
 - **Where they act:** `isShortcut` for a key of one character, `isNamedShortcut` for Esc, Enter
-  and ⌘↵ (`lib/key-shortcut.ts`): not while one types (⌘↵ yes), not under a layer the target does
-  not stand in, not where a handler before took the key. The everywhere keys listen in the capture
+  and ⌘↵ (`lib/key-shortcut.ts`): not while one types (⌘↵ yes), also in a shadow root (the
+  template editor), not under a layer the target does not stand in, not where a handler before
+  took the key. The everywhere keys listen in the capture
   phase (`GlobalShortcuts`), before the pages'. ⌘↵ presses the form's own submit button
   (`pressOnKey`): never while it is disabled or busy. Esc on a document goes the way of its back
   link, where no field has the focus and nothing lies over the page.

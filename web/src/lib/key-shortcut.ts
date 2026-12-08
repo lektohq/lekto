@@ -3,7 +3,8 @@
  * the search of the documents, F into the search of the filters (web/DESIGN.md, "Filter bar"),
  * J and K through a list. Such a key acts only where it would do nothing else:
  *
- * - not while one types (a field, a text area, a select, an editable text), but on a box;
+ * - not while one types (a field, a text area, a select, an editable text, also within a shadow
+ *   root as the template editor's), but on a box;
  * - not where a handler before took it (`defaultPrevented`), nor for a `keydown` without a key
  *   (a browser's autofill sends one);
  * - not in a layer over the page (an open dialog or sheet, a list of choices, a menu, or the
@@ -21,6 +22,9 @@ import { isNamedKey, type Shortcut } from '#lib/shortcuts.ts';
 /** What takes the keys while it is open. */
 const LAYERS = '[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"]';
 const TYPING = ['INPUT', 'TEXTAREA', 'SELECT'];
+/** Editable text, also where the browser does not say so by `isContentEditable` (jsdom). */
+const EDITABLE =
+	'[contenteditable=""], [contenteditable="true"], [contenteditable="plaintext-only"]';
 /** Inputs one does not type into: a key on them may be a shortcut (X on a list's box). */
 const PRESSED = ['checkbox', 'radio', 'button', 'submit', 'reset'];
 
@@ -52,18 +56,24 @@ export function isNamedShortcut(
  * a field too. */
 function mayAct(event: KeyboardEvent, field: Element | null, whileTyping = false): boolean {
 	if (event.defaultPrevented) return false;
+	if (!whileTyping && typing(event)) return false;
 	const target = event.target instanceof Element ? event.target : null;
-	if (!whileTyping && target instanceof HTMLElement && typing(target)) return false;
 	if (target !== null && opens(target)) return false;
 	// A modal layer holds the keys even where the focus stands outside it (on the page's body).
 	const layer = target?.closest(LAYERS) ?? document.querySelector('[aria-modal="true"]');
 	return layer === null || (field !== null && layer.contains(field));
 }
 
-/** Whether one types into `target`. */
-function typing(target: HTMLElement): boolean {
+/** Whether one types where `event` happened: also in a field inside a shadow root (the template
+ * editor), whose host is the target the window hears. */
+function typing(event: KeyboardEvent): boolean {
+	const [first] = event.composedPath();
+	const target = first instanceof HTMLElement ? first : event.target;
+	if (!(target instanceof HTMLElement)) return false;
 	if (target instanceof HTMLInputElement) return !PRESSED.includes(target.type);
-	return target.isContentEditable || TYPING.includes(target.tagName);
+	return (
+		target.isContentEditable || target.closest(EDITABLE) !== null || TYPING.includes(target.tagName)
+	);
 }
 
 /** Whether `target` is the trigger of an open list or menu, which keeps the focus while the keys

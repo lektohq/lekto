@@ -54,6 +54,23 @@ describe('a shortcut of one key (WF-02)', () => {
 		expect(isShortcut(autofill, 'f')).toBe(false);
 	});
 
+	it('leaves a key to a field in a shadow root, as the template editor has it', () => {
+		const host = html('<div id="editor"></div>').querySelector('#editor')!;
+		const root = host.attachShadow({ mode: 'open' });
+		root.innerHTML = '<div contenteditable="true"></div><button>Hilfe</button>';
+		// The window hears both keys from the host; the editable text keeps its own.
+		const acted: boolean[] = [];
+		const hear = (event: Event) => acted.push(isShortcut(event as KeyboardEvent, 'u'));
+		window.addEventListener('keydown', hear);
+		for (const target of [root.querySelector('div')!, root.querySelector('button')!]) {
+			target.dispatchEvent(
+				new KeyboardEvent('keydown', { key: 'u', bubbles: true, composed: true, cancelable: true })
+			);
+		}
+		window.removeEventListener('keydown', hear);
+		expect(acted).toEqual([false, true]);
+	});
+
 	it('does not act in an open dialog, list or menu, unless its field stands there too', () => {
 		const body = html(`
 			<input id="behind" />
