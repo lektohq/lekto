@@ -4,6 +4,7 @@ import {
 	bySource,
 	departs,
 	isSet,
+	leading,
 	matches,
 	sharedRole,
 	variableOf,
@@ -48,6 +49,21 @@ describe('the settings of the tab "Konfiguration"', () => {
 		expect(bySource([port])).toEqual([]);
 	});
 
+	it("takes the worker's value of a setting only the worker reads, once it reported it", () => {
+		const url = value('http://ollama:11434/v1', 'environment');
+		const alone = setting('llm_base_url', 'llm', { role: 'worker', worker: url });
+		expect(leading(alone)).toBe(url);
+		expect(isSet(alone)).toBe(true);
+		expect(bySource([alone])).toEqual([{ source: 'environment', settings: [alone] }]);
+		// Before the worker reports, and for a setting both read, the API's counts.
+		const early = setting('llm_base_url', 'llm', { role: 'worker' });
+		expect(leading(early)).toBe(early.api);
+		expect(isSet(early)).toBe(false);
+		const both = setting('vision_base_url', 'vision', { worker: url });
+		expect(leading(both)).toBe(both.api);
+		expect(isSet(both)).toBe(false);
+	});
+
 	it('names the default only where a value set departs from it', () => {
 		const level = setting('log_level', 'log', { default: 'INFO' });
 		expect(departs(level, value('DEBUG', 'file'))).toBe(true);
@@ -80,6 +96,12 @@ describe('the settings of the tab "Konfiguration"', () => {
 		expect(matches(level, 'warning')).toBe(true);
 		expect(matches(level, 'info')).toBe(false);
 		expect(matches(key, 'secrets/llm')).toBe(true);
+		const theirs = setting('llm_api_key', 'llm', {
+			secret: true,
+			role: 'worker',
+			worker: { value: null, is_set: true, source: 'file', secret_file: '/run/secrets/w' }
+		});
+		expect(matches(theirs, 'secrets/w')).toBe(true);
 	});
 
 	it('groups by section in their order, those without one first', () => {

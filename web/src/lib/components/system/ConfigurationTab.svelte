@@ -18,8 +18,10 @@
 		CONFIGURATION_REFERENCE,
 		departs,
 		isSet,
+		leading,
 		matches,
 		sharedRole,
+		workerLeads,
 		type ConfigSection,
 		type ConfigSetting,
 		type ConfigValue,
@@ -34,7 +36,7 @@
 	// The tab "Konfiguration" of the page "System", for admins (web/DESIGN.md, "System page"): what
 	// differs in the worker first, then the settings set, by where they come from, or all of them
 	// by section, narrowed by the chips of the sections; a row is the name over its value on a
-	// phone. Secrets only as set or
+	// phone, the worker's for a setting only the worker reads (`leading`). Secrets only as set or
 	// not, and their file. Read only: the settings come from the environment and the file.
 	let configuration = $state<Configuration | null>(null);
 	let problem = $state<string | null>(null);
@@ -85,6 +87,12 @@
 		both: m.configuration_role_both
 	};
 
+	/** The configuration file the settings from a file come from: the API's, else the worker's
+	 * (where only settings the worker reads come from it). */
+	function fileOf(configuration: Configuration): string {
+		return configuration.api.config_file ?? configuration.worker?.config_file ?? '';
+	}
+
 	function serviceLine(service: Configuration['api']): string {
 		return m.configuration_service_line({ host: service.host, version: service.version });
 	}
@@ -117,6 +125,17 @@
 		if (setting.secret)
 			return value.is_set ? m.configuration_secret_set() : m.configuration_unset();
 		return value.value ?? m.configuration_unset();
+	}
+
+	/** The line under a row that differs: the value of the service not shown (the worker's, or
+	 * the API's where the worker's leads), or that the worker does not know the setting. */
+	function differenceText(setting: ConfigSetting): string {
+		const [other, says] = workerLeads(setting)
+			? [setting.api, m.configuration_api_says]
+			: [setting.worker, m.configuration_worker_says];
+		if (!other) return m.configuration_worker_unknown();
+		const text = says({ value: valueText(setting, other), source: SOURCES[other.source]() });
+		return text + fileSuffix(other);
 	}
 
 	/** What follows a secret's source where it is read from a file: the file, else nothing. */
@@ -192,20 +211,16 @@
 {/snippet}
 
 {#snippet row(setting: ConfigSetting, all: boolean, role: boolean)}
+	{@const own = leading(setting)}
 	<li
 		class="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 border-t py-2.5 text-meta sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)] sm:gap-x-4"
 	>
 		<span class="basis-full font-mono font-medium break-all">{setting.name}</span>
-		{@render value(setting, setting.api)}
-		{@render note(noteOf(setting, setting.api, all, role))}
+		{@render value(setting, own)}
+		{@render note(noteOf(setting, own, all, role))}
 		{#if setting.differs}
 			<span class="basis-full text-xs text-lane-yellow-foreground sm:col-span-2 sm:col-start-2">
-				{setting.worker
-					? m.configuration_worker_says({
-							value: valueText(setting, setting.worker),
-							source: SOURCES[setting.worker.source]()
-						}) + fileSuffix(setting.worker)
-					: m.configuration_worker_unknown()}
+				{differenceText(setting)}
 			</span>
 		{/if}
 	</li>
@@ -328,7 +343,7 @@
 						<h2 class="text-sm font-semibold break-all">
 							{group.source === 'environment'
 								? m.configuration_from_environment()
-								: m.configuration_from_file({ path: configuration.api.config_file ?? '' })}
+								: m.configuration_from_file({ path: fileOf(configuration) })}
 						</h2>
 						<span class="text-meta text-muted-foreground tabular-nums">
 							{formatNumber(group.settings.length)}

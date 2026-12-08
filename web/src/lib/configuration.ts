@@ -18,9 +18,21 @@ export function variableOf(name: string): string {
 	return `LEKTO_${name.toUpperCase()}`;
 }
 
-/** Whether the API took `setting` from the environment or the file, not from its default. */
+/** Whether the worker's value of `setting` is the one that acts: the setting is one only the
+ * worker reads, and the worker reported it. */
+export function workerLeads(setting: ConfigSetting): boolean {
+	return setting.role === 'worker' && setting.worker !== null;
+}
+
+/** The value that acts: the worker's where it leads (`workerLeads`), else the API's. */
+export function leading(setting: ConfigSetting): ConfigValue {
+	return workerLeads(setting) && setting.worker ? setting.worker : setting.api;
+}
+
+/** Whether the value that acts (`leading`) is taken from the environment or the file, not from
+ * its default. */
 export function isSet(setting: ConfigSetting): boolean {
-	return setting.api.source !== 'default';
+	return leading(setting).source !== 'default';
 }
 
 /** Whether `setting` matches the search `query`: its name, its variable or its value in either
@@ -32,7 +44,8 @@ export function matches(setting: ConfigSetting, query: string): boolean {
 		variableOf(setting.name),
 		setting.api.value,
 		setting.worker?.value,
-		setting.api.secret_file
+		setting.api.secret_file,
+		setting.worker?.secret_file
 	];
 	return texts.some((text) => text?.toLowerCase().includes(needle));
 }
@@ -48,11 +61,15 @@ export interface ConfigSource {
 	settings: ConfigSetting[];
 }
 
-/** The settings among `settings` that are set, by where the API took them from: the
- * environment first, as it wins over the file; a source without any is left out. */
+/** The settings among `settings` that are set, by where their value that acts (`leading`) is
+ * taken from: the environment first, as it wins over the file; a source without any is left
+ * out. */
 export function bySource(settings: readonly ConfigSetting[]): ConfigSource[] {
 	return (['environment', 'file'] as const)
-		.map((source) => ({ source, settings: settings.filter((one) => one.api.source === source) }))
+		.map((source) => ({
+			source,
+			settings: settings.filter((one) => leading(one).source === source)
+		}))
 		.filter((group) => group.settings.length > 0);
 }
 

@@ -18,7 +18,7 @@ from lekto.composition.settings import (
     section_of,
 )
 from lekto.composition.worker import record_configuration
-from lekto.core.domain.configuration import SettingValue
+from lekto.core.domain.configuration import ConfigurationView, SettingValue, side_by_side
 from tests.unit.test_settings import _documented
 
 
@@ -101,6 +101,42 @@ def test_the_roles_are_those_of_the_reference() -> None:
     }
     assert documented == expected
     assert set(Settings.model_fields) >= (API_ONLY | WORKER_ONLY)
+
+
+def _view_with(monkeypatch: pytest.MonkeyPatch, **variables: str) -> ConfigurationView:
+    with monkeypatch.context() as patch:
+        for name, value in variables.items():
+            patch.setenv(name, value)
+        return configuration_view(load_settings())
+
+
+def test_the_split_setup_of_the_compose_example_differs_in_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`docker/compose.postgres.yml`: one environment, `LEKTO_ROLE` api in one container and
+    worker in the other; the role is each service's own."""
+    monkeypatch.setenv("LEKTO_LOG_LEVEL", "info")
+    api = _view_with(monkeypatch, LEKTO_ROLE="api")
+    worker = _view_with(monkeypatch, LEKTO_ROLE="worker")
+    assert [row.setting.name for row in side_by_side(api, worker).rows if row.differs] == []
+
+
+def test_a_setting_only_one_service_reads_does_not_differ_for_lack_of_it_in_the_other(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    api = _view_with(monkeypatch, LEKTO_ROLE="api", LEKTO_API_PORT="9000")
+    worker = _view_with(
+        monkeypatch,
+        LEKTO_ROLE="worker",
+        LEKTO_LLM_BASE_URL="http://ollama:11434/v1",
+        LEKTO_LLM_MODEL="m",
+    )
+    rows = {row.setting.name: row for row in side_by_side(api, worker).rows}
+    assert (rows["api_port"].setting.role, rows["api_port"].differs) == ("api", False)
+    for name in ("llm_base_url", "llm_model"):
+        row = rows[name]
+        assert (row.setting.role, row.differs) == ("worker", False)
+        assert row.worker is not None and row.worker.source == "environment"
 
 
 class _Refusing:

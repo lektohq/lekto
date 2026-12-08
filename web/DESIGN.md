@@ -1352,8 +1352,10 @@ chosen narrows to it. A row is an item of a list, no table: on the phone the nam
 and its note, on a desktop three columns. The value is `font-mono`; a secret says only
 "gesetzt" or "nicht gesetzt". The note (`text-xs`, muted, its parts between dots) names the
 source under "Alle", the file of a secret ("aus <Pfad>") or the default where the value departs
-from it, and the service where those of a section differ. Where the worker differs, a line
-"Worker: <Wert> · <Quelle>" in `lane-yellow-foreground` follows. Below the card, muted: that it
+from it, and the service where those of a section differ. A setting only the worker reads shows
+the worker's value once it reported (`leading`), and counts under "Gesetzt" by it. Where the
+worker differs, a line "Worker: <Wert> · <Quelle>" in `lane-yellow-foreground` follows ("API:
+<Wert> · <Quelle>" where the row shows the worker's value). Below the card, muted: that it
 only reads, how a setting is named as a variable and in the file, and a link to the reference of
 the configuration.
 

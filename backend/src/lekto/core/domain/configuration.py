@@ -68,19 +68,34 @@ class ConfigurationOverview:
     rows: tuple[SettingRow, ...]
 
 
+OWN_TO_EACH = frozenset({"role"})
+"""Settings each service has its own value of: `role` names the services a container runs."""
+
+
 def side_by_side(api: ConfigurationView, worker: ConfigurationView | None) -> ConfigurationOverview:
     """The API's settings, each with the worker's value. They differ when the worker has a view
     and a value, whether set, or the file of a secret is not the API's; a setting the worker does
-    not know (another version) differs too. Secrets are compared only by whether they are set."""
+    not know (another version) differs too. Secrets are compared only by whether they are set.
+
+    Never compared: `OWN_TO_EACH` and the settings only the API reads. A setting only the
+    worker reads is the worker's: it differs only where the API sets it too."""
     theirs = {} if worker is None else {s.name: s.current for s in worker.settings}
     rows = []
     for setting in api.settings:
         other = theirs.get(setting.name)
-        differs = worker is not None and (
-            other is None or _compared(other) != _compared(setting.current)
-        )
+        differs = worker is not None and _differs(setting, other)
         rows.append(SettingRow(setting=setting, worker=other, differs=differs))
     return ConfigurationOverview(api=api, worker=worker, rows=tuple(rows))
+
+
+def _differs(setting: Setting, other: SettingValue | None) -> bool:
+    if setting.name in OWN_TO_EACH or setting.role == "api":
+        return False
+    if other is None:
+        return True  # the worker does not know it: another version
+    if setting.role == "worker" and setting.current.source == "default":
+        return False  # the API does not set it, the worker's own counts
+    return _compared(other) != _compared(setting.current)
 
 
 def _compared(value: SettingValue) -> tuple[str | None, bool, str | None]:

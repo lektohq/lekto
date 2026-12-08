@@ -369,3 +369,79 @@ describe('ConfigurationTab, what a row and a section say', () => {
 		}
 	});
 });
+
+/** The split setup: the language model set in the worker alone, its model in both but other,
+ * and the role, which each service has its own of. */
+function serveSplit(worker: boolean) {
+	const base = { section: 'llm', role: 'worker' as const, secret: false, default: null };
+	const settings: ConfigSetting[] = [
+		{
+			name: 'role',
+			section: null,
+			role: 'both',
+			secret: false,
+			default: 'all',
+			api: ENV('api'),
+			worker: worker ? ENV('worker') : null,
+			differs: false
+		},
+		{
+			...base,
+			name: 'llm_base_url',
+			api: { value: null, is_set: false, source: 'default', secret_file: null },
+			worker: worker ? ENV('http://ollama:11434/v1') : null,
+			differs: false
+		},
+		{
+			...base,
+			name: 'llm_model',
+			api: ENV('model-a'),
+			worker: worker ? ENV('model-b') : null,
+			differs: worker
+		}
+	];
+	const body: Configuration = {
+		api: { ...API, config_file: null },
+		worker: worker ? { ...API, host: 'lekto-worker', recorded_at: '2026-12-07T21:00:00Z' } : null,
+		settings
+	};
+	vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/configuration': () => body }));
+}
+
+describe('ConfigurationTab, a setting only the worker reads', () => {
+	it("shows and counts the worker's value, and names the API's where that differs", async () => {
+		serveSplit(true);
+		render(ConfigurationTab);
+		await screen.findByText(/lekto-worker/);
+		// Set: role, llm_base_url (the worker's) and llm_model.
+		const views = screen.getByRole('group', { name: m.configuration_view() });
+		expect(within(views).getByRole('button', { name: /^Set/ }).textContent).toContain('3');
+		const url = rowsOf('llm_base_url')[0];
+		expect(within(url).getByText('http://ollama:11434/v1')).toBeTruthy();
+		expect(within(url).queryByText(/Worker:/)).toBeNull();
+		const model = rowsOf('llm_model')[0];
+		expect(within(model).getByText('model-b')).toBeTruthy();
+		expect(
+			within(model).getByText(
+				m.configuration_api_says({
+					value: 'model-a',
+					source: m.configuration_source_environment()
+				})
+			)
+		).toBeTruthy();
+		const card = screen.getByRole('region', { name: m.configuration_differs_title() });
+		expect(within(card).queryByText('role')).toBeNull();
+		expect(within(card).queryByText('llm_base_url')).toBeNull();
+		expect(within(card).getByText('llm_model')).toBeTruthy();
+	});
+
+	it("shows the API's value while the worker has not reported", async () => {
+		serveSplit(false);
+		render(ConfigurationTab);
+		await screen.findByText(m.configuration_worker_none());
+		expect(screen.queryByText('llm_base_url')).toBeNull();
+		expect(within(rowsOf('llm_model')[0]).getByText('model-a')).toBeTruthy();
+		await fireEvent.click(screen.getByRole('button', { name: m.configuration_show_all() }));
+		expect(within(rowsOf('llm_base_url')[0]).getByText(m.configuration_unset())).toBeTruthy();
+	});
+});

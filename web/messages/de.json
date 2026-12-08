@@ -226,6 +226,7 @@
 	"configuration_unset": "nicht gesetzt",
 	"configuration_default_value": "Standard {value}",
 	"configuration_worker_says": "Worker: {value} · {source}",
+	"configuration_api_says": "API: {value} · {source}",
 	"configuration_worker_unknown": "kennt der Worker nicht",
 	"configuration_from_environment": "Aus der Umgebung",
 	"configuration_from_environment_hint": "gewinnt über die Datei",
