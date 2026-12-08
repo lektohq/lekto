@@ -55,13 +55,30 @@ describe('setting a field on many documents', () => {
 		const { start, picker } = renderDialog(null);
 
 		const offered = await optionsOf(picker());
-		expect(offered.map((option) => option.value)).toStrictEqual(['paid', 'salary', 'total']);
+		expect(offered.map((option) => option.value)).toStrictEqual(['paid', 'total', 'salary']);
 
 		await choose(user, picker(), 'paid');
 		await user.click(screen.getByRole('button', { name: m.bulk_field_remove() }));
 		await waitFor(() =>
 			expect(start).toHaveBeenCalledWith({ kind: 'set_field', field_id: 'paid', value: null })
 		);
+	});
+
+	it('keeps the API order among fields that fit alike', async () => {
+		const pay = field('pay', 'Zahlbetrag', 'amount');
+		const gross = field('gross', 'Brutto', 'amount');
+		for (const types of [null, countTypes(['a', 'b'])]) {
+			const { unmount } = render(BulkFieldDialog, {
+				open: true,
+				fields: [pay, gross],
+				types,
+				documents: '2 Dokumente',
+				start: vi.fn(async () => {})
+			});
+			const offered = await optionsOf(screen.getByLabelText(m.bulk_field()));
+			expect(offered.map((option) => option.value)).toStrictEqual(['pay', 'gross']);
+			unmount();
+		}
 	});
 
 	it('counts every hit by the facets of its filter', async () => {
