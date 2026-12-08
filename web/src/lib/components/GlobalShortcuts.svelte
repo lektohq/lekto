@@ -9,12 +9,17 @@
 	import { uploadDialog } from '#lib/upload-dialog.svelte.ts';
 
 	// The shortcuts of every page (`lib/global-keys.ts`) and the dialog "Tastenkürzel", loaded
-	// when first wanted. U opens the inbox's dialog "Hochladen", on the way into the inbox.
+	// when first wanted. U goes into the inbox and opens its dialog "Hochladen" once there: a page
+	// that keeps the user (unsaved changes) leaves nothing open for later.
+	const INBOX = `${BASE}/inbox`;
 	const keydown = globalKeys({
 		help: () => (shortcutsDialog.open = true),
 		upload: () => {
-			uploadDialog.open = true;
-			if (page.url.pathname !== `${BASE}/inbox`) void goto(`${BASE}/inbox`);
+			if (page.url.pathname === INBOX) uploadDialog.open = true;
+			else
+				void goto(INBOX).then(() => {
+					if (page.url.pathname === INBOX) uploadDialog.open = true;
+				});
 		},
 		go: (path) => void goto(path)
 	});
