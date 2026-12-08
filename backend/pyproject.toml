@@ -196,6 +196,7 @@ forbidden_modules = [
     "argon2",
     "asyncpg",
     "authlib",
+    "babel",
     "boto3",
     "botocore",
     "cryptography",
@@ -204,7 +205,9 @@ forbidden_modules = [
     "httpx2",
     "joblib",
     "joserfc",
+    "liquid",
     "mcp",
+    "mcp_types",
     "meilisearch",
     "numpy",
     "ocrmypdf",
@@ -224,6 +227,7 @@ forbidden_modules = [
     "threadpoolctl",
     "uvicorn",
     "weasyprint",
+    "yaml",
     "zxingcpp",
 ]
 
