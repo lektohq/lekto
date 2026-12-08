@@ -935,16 +935,17 @@ def load_settings() -> Settings:
 
     Raises ConfigurationError with a message that names the offending variables or keys.
     """
+    present = {key.upper() for key in os.environ}
     renamed = [
         f"{old}{suffix} was renamed to {new}"
         for old, new in RENAMED.items()
         for suffix in ("", FILE_SUFFIX)
-        if old + suffix in os.environ
+        if old + suffix in present
     ] + [
         f"{old}{suffix} was split into {', '.join(new)}"
         for old, new in SPLIT.items()
         for suffix in ("", FILE_SUFFIX)
-        if old + suffix in os.environ
+        if old + suffix in present
     ]
     if renamed:
         raise ConfigurationError("; ".join(renamed))

@@ -929,6 +929,22 @@ def test_the_file_variant_of_a_renamed_variable_is_refused_too(
     assert message == "LEKTO_STEP_RETRY_DELAY_FILE was renamed to LEKTO_PIPELINE_RETRY_DELAY"
 
 
+@pytest.mark.parametrize(
+    ("name", "message"),
+    [
+        ("lekto_s3_bucket", "LEKTO_S3_BUCKET was renamed to LEKTO_STORAGE_S3_BUCKET"),
+        (
+            "Lekto_Vlm_Api_Key_File",
+            "LEKTO_VLM_API_KEY_FILE was renamed to LEKTO_VISION_API_KEY",
+        ),
+    ],
+)
+def test_a_renamed_variable_is_refused_in_any_case(
+    monkeypatch: pytest.MonkeyPatch, name: str, message: str
+) -> None:
+    assert error_message(monkeypatch, {name: "x"}) == message
+
+
 def test_every_new_name_is_a_setting_and_no_old_one_is() -> None:
     """The names of `RENAMED` and `SPLIT` lead to settings, and none of the old ones is one again
     (docs/reference/configuration.md, "Renamed variables")."""
