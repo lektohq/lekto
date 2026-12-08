@@ -374,6 +374,12 @@ def test_the_worker_stops_cleanly_on_sigterm(tmp_path: Path) -> None:
         assert process.wait(timeout=30) == 0
     events = [json.loads(line)["event"] for line in lines]
     assert events[-2:] == ["worker stopping", "worker stopped"]
+    # It kept its configuration for the admins' page of the settings.
+    with sqlite3.connect(tmp_path / "lekto.db") as connection:
+        row = connection.execute("SELECT worker_configuration FROM instance").fetchone()
+    assert row is not None and row[0] is not None, "the worker kept no configuration"
+    kept = {item["name"]: item for item in json.loads(row[0])["settings"]}
+    assert (kept["log_level"]["value"], kept["log_level"]["source"]) == ("INFO", "environment")
 
 
 def test_the_api_serves_health_and_stops_on_sigterm(tmp_path: Path) -> None:
