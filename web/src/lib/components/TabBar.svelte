@@ -1,4 +1,6 @@
 <script lang="ts" module>
+	import type { Shortcut } from '#lib/shortcuts.ts';
+
 	export interface Tab {
 		/** Compared with `current`. */
 		key: string;
@@ -8,12 +10,15 @@
 		count?: number;
 		/** A dot after the name, read out as this (something to look at there). */
 		marker?: string;
+		/** The shortcut that goes to it (`oneWay`), as its `aria-keyshortcuts`. */
+		shortcut?: Shortcut;
 	}
 </script>
 
 <script lang="ts">
 	import AlertDot from '#lib/components/AlertDot.svelte';
 	import SteadyText from '#lib/components/SteadyText.svelte';
+	import { keyshortcuts } from '#lib/shortcut-hints.svelte.ts';
 	import { slidingPill } from '#lib/sliding-pill.ts';
 	import { centre, sideways, SIDEWAYS_FADE } from '#lib/sideways.ts';
 	import { cn } from '#lib/utils.ts';
@@ -68,6 +73,7 @@
 		<a
 			href={tab.href}
 			aria-current={tab.key === current ? 'page' : undefined}
+			aria-keyshortcuts={keyshortcuts(tab.shortcut)}
 			class={cn(
 				'relative inline-flex h-11 shrink-0 items-center justify-center gap-1.5 px-3 text-sm whitespace-nowrap transition-colors max-sm:min-w-11',
 				fill && 'max-sm:px-1',

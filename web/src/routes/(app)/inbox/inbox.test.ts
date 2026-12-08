@@ -142,6 +142,14 @@ describe('inbox tabs', () => {
 			'/ui/inbox?tab=processing',
 			'/ui/inbox?tab=done'
 		]);
+		expect(links.map((link) => link.getAttribute('aria-keyshortcuts'))).toEqual([
+			'1',
+			'2',
+			'3',
+			'4',
+			'5',
+			'6'
+		]);
 		expect(links[0].getAttribute('aria-current')).toBe('page');
 		// The counts of the summary; none for an empty tab.
 		expect(links[0].textContent).toContain('3');

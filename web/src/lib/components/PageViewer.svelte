@@ -31,6 +31,8 @@
 	import { Separator } from '#lib/components/ui/separator/index.ts';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import { isKey, SHORTCUTS, wayOf } from '#lib/shortcuts.ts';
+	import { keyshortcuts } from '#lib/shortcut-hints.svelte.ts';
+	import ShortcutKeys from '#lib/components/ShortcutKeys.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Tooltip from '#lib/components/ui/tooltip/index.ts';
 	import Loading from '#lib/components/Loading.svelte';
@@ -390,13 +392,17 @@
 						variant="ghost"
 						class="min-w-14 px-2 tabular-nums"
 						aria-label={m.pdf_zoom_reset_at({ percent: percent(zoom) })}
+						aria-keyshortcuts={keyshortcuts(SHORTCUTS.twoPages)}
 						onclick={() => choose('two')}
 					>
 						{percent(zoom)}
 					</Button>
 				{/snippet}
 			</Tooltip.Trigger>
-			<Tooltip.Content>{m.pdf_zoom_reset()}</Tooltip.Content>
+			<Tooltip.Content>
+				{m.pdf_zoom_reset()}
+				<ShortcutKeys shortcut={SHORTCUTS.twoPages} plain class="ml-1.5" />
+			</Tooltip.Content>
 		</Tooltip.Root>
 		<IconButton
 			onclick={() => zoomTo(zoom * 1.25, center())}

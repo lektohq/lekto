@@ -189,6 +189,12 @@ export function hintCaps(shortcut: Shortcut): string[] {
 	return shortcut.keys[0].flatMap(keyCaps);
 }
 
+/** The way `way` of `shortcut` as a shortcut of its own: what presses one of several elements
+ * (the tab `way` + 1 of 1 to 6). */
+export function oneWay(shortcut: Shortcut, way: number): Shortcut {
+	return { ...shortcut, keys: [shortcut.keys[way]] };
+}
+
 /** `aria-keyshortcuts` of a shortcut (alternatives by spaces); a sequence has no such form. */
 export function ariaKeys(shortcut: Shortcut): string | undefined {
 	const ways = shortcut.keys.filter((way) => way.length === 1).map(([key]) => ariaKey(key));

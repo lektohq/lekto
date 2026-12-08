@@ -1,5 +1,8 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { flushSync } from 'svelte';
 import { describe, expect, it } from 'vitest';
+import { session } from '#lib/session.svelte.ts';
+import { oneWay, SHORTCUTS } from '#lib/shortcuts.ts';
 import TabBar from './TabBar.svelte';
 
 const TABS = [
@@ -35,6 +38,24 @@ describe('TabBar', () => {
 			'page'
 		);
 		expect(pill.hidden).toBe(false);
+	});
+
+	it('names the key that goes to a tab, while the keys of one character act', () => {
+		const tabs = TABS.map((tab, index) => ({
+			...tab,
+			shortcut: index < 2 ? oneWay(SHORTCUTS.inboxTabs, index) : undefined
+		}));
+		render(TabBar, { label: 'Tabs', tabs, current: '' });
+		const keys = () =>
+			screen.getAllByRole('link').map((link) => link.getAttribute('aria-keyshortcuts'));
+		expect(keys()).toEqual(['1', '2', null]);
+		try {
+			session.characterKeys = false;
+			flushSync();
+			expect(keys()).toEqual([null, null, null]);
+		} finally {
+			session.characterKeys = true;
+		}
 	});
 
 	it('hides the pill when no tab is current', () => {

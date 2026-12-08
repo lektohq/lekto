@@ -86,6 +86,12 @@ describe('PageViewer', () => {
 		await fireEvent.keyDown(view, { key: '+' });
 		expect(zoom()).not.toBe(before);
 	});
+	it('names 0 as the key of the zoom, which it resets', () => {
+		render(PageViewer, { sizes: [{ width: 600, height: 800 }], label: 'PDF', page });
+		const reset = screen.getByRole('button', { name: new RegExp(m.pdf_zoom_reset().slice(1)) });
+		expect(reset.getAttribute('aria-keyshortcuts')).toBe('0');
+	});
+
 	it('reveals a place asked for while the file still loads once its pages stand', async () => {
 		const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
 		const place = { page: 2, boxes: [{ x: 0.1, y: 0.5, width: 0.2, height: 0.05 }] };

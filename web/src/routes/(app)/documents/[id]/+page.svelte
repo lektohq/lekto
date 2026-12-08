@@ -67,7 +67,7 @@
 	import { PageLookup } from '#lib/lookup.svelte.ts';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import { isShortcut, shortcutWay } from '#lib/key-shortcut.ts';
-	import { SHORTCUTS } from '#lib/shortcuts.ts';
+	import { oneWay, SHORTCUTS } from '#lib/shortcuts.ts';
 	import { canEdit } from '#lib/permissions.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { scope } from '#lib/scope.svelte.ts';
@@ -617,11 +617,12 @@
 
 		<TabBar
 			label={m.tabs_label()}
-			tabs={tabs.map((entry) => ({
+			tabs={tabs.map((entry, index) => ({
 				key: entry.tab,
 				href: tabHref(page.url, entry.tab),
 				label: entry.label(),
-				marker: entry.tab === 'processing' && attention ? m.tab_processing_attention() : undefined
+				marker: entry.tab === 'processing' && attention ? m.tab_processing_attention() : undefined,
+				shortcut: oneWay(SHORTCUTS.documentTabs, index)
 			}))}
 			current={tab}
 		/>

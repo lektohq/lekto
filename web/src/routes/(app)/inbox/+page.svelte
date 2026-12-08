@@ -31,7 +31,7 @@
 	import { inboxDocument } from '#lib/document-view.ts';
 	import { shortcutWay } from '#lib/key-shortcut.ts';
 	import { listKeys } from '#lib/list-keys.ts';
-	import { SHORTCUTS } from '#lib/shortcuts.ts';
+	import { oneWay, SHORTCUTS } from '#lib/shortcuts.ts';
 	import { PageLookup } from '#lib/lookup.svelte.ts';
 	import { ListPlace, type Place } from '#lib/list-place.svelte.ts';
 	import { PagedList } from '#lib/paging.svelte.ts';
@@ -255,11 +255,12 @@
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<TabBar
 			label={m.inbox_tabs_label()}
-			tabs={TABS.map((entry) => ({
+			tabs={TABS.map((entry, index) => ({
 				key: entry.tab ?? '',
 				href: inboxTabHref(entry.tab),
 				label: entry.label(),
-				count: inbox.summary ? entry.count(inbox.summary) : 0
+				count: inbox.summary ? entry.count(inbox.summary) : 0,
+				shortcut: oneWay(SHORTCUTS.inboxTabs, index)
 			}))}
 			current={tab ?? ''}
 			class="min-w-0 flex-1 basis-80"
