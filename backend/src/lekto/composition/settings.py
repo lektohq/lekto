@@ -49,6 +49,9 @@ ENV_PREFIX = "LEKTO_"
 FILE_SUFFIX = "_FILE"
 # The variable that names the configuration file (`lekto --config FILE` sets it); no setting.
 CONFIG_FILE_VARIABLE = ENV_PREFIX + "CONFIG_FILE"
+# Settings only their variable sets (`LEKTO_ROLE`, which the image's `stage2-hook` reads); a
+# configuration file that names one is refused.
+ENVIRONMENT_ONLY = frozenset({"role"})
 
 # Where a setting's value comes from: the environment wins over the file, the file over the
 # default.
@@ -695,9 +698,9 @@ class SettingsFile:
 
 def read_settings_file(path: Path) -> SettingsFile:
     """The settings `path` gives. ConfigurationError for a file that cannot be read, a name
-    that is no setting (with the likeliest meant), one renamed (with its new name), a list for
-    a setting of one value, a secret given twice or its file unreadable; a setting removed only
-    warns."""
+    that is no setting (with the likeliest meant), one renamed (with its new name), a setting
+    only the environment sets (`ENVIRONMENT_ONLY`), a list for a setting of one value, a secret
+    given twice or its file unreadable; a setting removed only warns."""
     file = read_config_file(path)
     secrets = set(secret_fields(Settings))
     values: dict[str, str] = {}
@@ -719,6 +722,8 @@ def read_settings_file(path: Path) -> SettingsFile:
                 except ConfigurationError as error:
                     problems.append(str(error))
                 secret_files[name] = value.strip()
+        elif key in ENVIRONMENT_ONLY:
+            problems.append(f"{key} is set in the environment as {_env(key)}, not in the file")
         elif key in Settings.model_fields:
             if isinstance(value, list):
                 if key not in LIST_SEPARATORS:

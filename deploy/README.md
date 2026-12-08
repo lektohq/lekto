@@ -39,7 +39,8 @@ The stages of the `Dockerfile` are listed at its top; `migration/Dockerfile` bui
   `init-lekto` writes them to `/run/lekto/image.env`, where the services and the health check
   read them; the container's environment stays as it was given, so Lekto tells a setting set
   there from its default and from the file. `stage2-hook`, which runs before it, reads the role
-  alike.
+  alike, from `LEKTO_ROLE` only: the configuration file cannot set the role, Lekto refuses a
+  file that names it.
 - The worker of the role `worker` waits for the API container's migration: `svc-worker` runs
   `lekto check-schema --wait 600`, then looks again; `docker stop` ends the wait at once.
 - `init-lekto` makes `PUID`:`PGID` the owner of `/data` and of the paths in

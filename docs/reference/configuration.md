@@ -100,6 +100,8 @@ logo_fetch_enabled = true
 - A key that is no setting stops the start and names the likeliest one meant; a renamed one
   names its new name ([Renamed variables](#renamed-variables)). A setting a later version
   removes is only warned about.
+- `role` is no key of the file: the role is set as `LEKTO_ROLE` only, and a file that names it
+  stops the start.
 - A relative path is taken from the working directory, as in a variable.
 - `lekto check` logs the file and which settings came from it and which from the environment.
   Admins see the same in the web UI, under System › Configuration, for the API and the worker
@@ -135,7 +137,7 @@ setups ([Install](../start/install.md), [Choose a setup](../start/setups.md)).
 
 | Variable | Role | Default | Values | Meaning |
 | --- | --- | --- | --- | --- |
-| `LEKTO_ROLE` | both | `all` | `all`, `api`, `worker` | Which services run in this container (the image's s6 scripts read it); see [Roles](../start/setups.md#roles) |
+| `LEKTO_ROLE` | both | `all` | `all`, `api`, `worker` | Which services run in this container (the image's s6 scripts read it); see [Roles](../start/setups.md#roles). Only as a variable: the configuration file cannot set it |
 | `LEKTO_LOG_FORMAT` | both | `json` | `json`, `console` | `console` for people, `json` for log collectors |
 | `LEKTO_LOG_LEVEL` | both | `INFO` | `DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL` | The least important messages logged |
 

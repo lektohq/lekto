@@ -233,11 +233,11 @@ def test_a_value_in_the_file_is_read_as_its_variable_would_be(
     path = write(
         tmp_path,
         "lekto.yaml",
-        "role: ' API '\nsession:\n  cookie_secure: no\nwebhook_timeout: 20\n"
+        "log_format: ' Console '\nsession:\n  cookie_secure: no\nwebhook_timeout: 20\n"
         "meilisearch_index: ''\n",
     )
     settings = with_file(monkeypatch, path)
-    assert settings.role == "api"
+    assert settings.log_format == "console"
     assert settings.session_cookie_secure is False
     assert settings.webhook_timeout.total_seconds() == 20
     assert settings.meilisearch_index == "lekto-documents"
@@ -351,6 +351,26 @@ def test_a_name_that_is_no_setting_is_refused(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, text: str, message: str
 ) -> None:
     assert message in refused(monkeypatch, write(tmp_path, "lekto.yaml", text))
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("lekto.yaml", "role: api\n"),
+        ("lekto.toml", 'role = "api"\n'),
+        ("lekto.json", '{"role": "api"}'),
+    ],
+)
+@pytest.mark.parametrize("variable", [None, "api"])
+def test_the_role_is_set_in_the_environment_only(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, name: str, text: str, variable: str | None
+) -> None:
+    """Only LEKTO_ROLE sets the role: a file that names it stops the start, also beside the
+    variable."""
+    if variable is not None:
+        monkeypatch.setenv("LEKTO_ROLE", variable)
+    message = refused(monkeypatch, write(tmp_path, name, text))
+    assert "role is set in the environment as LEKTO_ROLE, not in the file" in message
 
 
 def test_every_problem_of_the_file_is_reported_at_once(
