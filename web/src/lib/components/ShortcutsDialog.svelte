@@ -121,7 +121,7 @@
 												{#if key === '…'}
 													<span class="text-muted-foreground">…</span>
 												{:else}
-													{#each keyCaps(key) as cap (cap)}<KeyHint key={cap} />{/each}
+													{#each keyCaps(key) as cap, place (place)}<KeyHint key={cap} />{/each}
 												{/if}
 											{/each}
 										{/each}
