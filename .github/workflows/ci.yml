@@ -383,9 +383,11 @@ jobs:
   # The Playwright specs (web/tests/e2e), all of them, in a browser against the built UI: the
   # layout rules of web/DESIGN.md (every area and every frame at four widths), what the
   # libraries say on a German page, every area and its dialogs, sign-in with TOTP, the rule
-  # builder and the webhook pages, each with data it creates. The built UI behind an API and a
-  # worker of its own, with SQLite and the filesystem and secrets made here; the worker takes
-  # the specs' documents out of processing (without the OCR programs it fails them). In Chromium
+  # builder and the webhook pages, each with data it creates; in Chromium the building blocks of
+  # the style guide against their reference images (web/README.md, "Visual spec"). The built UI
+  # (with the style guide) behind an API and a worker of its own, with SQLite and the filesystem
+  # and secrets made here; the worker takes the specs' documents out of processing (without the
+  # OCR programs it fails them). In Chromium
   # and in Firefox side by side, each with an instance of its own, the browsers of the Playwright
   # version the lock file pins; WebKit not (web/playwright.config.ts). Only for a pull request
   # that changes the web UI or the backend's code (`changes`).
@@ -462,7 +464,8 @@ jobs:
         if: failure()
         run: tail -n 100 "$RUNNER_TEMP"/lekto/*.log
       # Where the building blocks look otherwise than the reference images: the differences, and
-      # the images as they are now, to take into the branch if the change is wanted (web/README.md).
+      # every image as it is now, to take into the branch if the change is wanted (web/README.md).
+      # They run on any failure of the job; the differences then may hold other specs' results.
       - name: Keep the differences of the visual spec
         if: failure() && matrix.browser == 'chromium'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -474,7 +477,9 @@ jobs:
       - name: Take the images of the visual spec anew
         if: failure() && matrix.browser == 'chromium'
         working-directory: web
-        run: pnpm e2e --trace off --project chromium --update-snapshots visual.spec.ts
+        run: |
+          rm -rf tests/e2e/visual.spec.ts-snapshots
+          pnpm e2e visual.spec.ts --trace off --project chromium --update-snapshots=all
       - name: Keep the new images of the visual spec
         if: failure() && matrix.browser == 'chromium'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
