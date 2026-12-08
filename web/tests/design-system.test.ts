@@ -1150,6 +1150,9 @@ describe('the design system (web/DESIGN.md)', () => {
 			row
 		}));
 		const listed = rows.map(({ name }) => name);
+		// Every row of a table is such a line, so that none escapes the checks below.
+		const tableRows = index.split('\n').filter((text) => /^\|(?! *(?:Component|-))/.test(text));
+		expect(tableRows.length).toBe(rows.length);
 		const components = new Set(
 			Object.keys(sources)
 				.filter((path) => path.startsWith('/src/lib/components/'))
@@ -1163,8 +1166,8 @@ describe('the design system (web/DESIGN.md)', () => {
 		const slug = (heading: string) =>
 			heading
 				.toLowerCase()
-				.replace(/[^\w\s-]/g, '')
-				.replace(/\s+/g, '-');
+				.replace(/[^\p{L}\p{N}\s_-]/gu, '')
+				.replace(/ /g, '-');
 		const sections = new Set(
 			[...design.matchAll(/^#{2,3} (.+)$/gm)].map(([, heading]) => slug(heading))
 		);

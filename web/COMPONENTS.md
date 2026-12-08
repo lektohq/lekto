@@ -7,10 +7,12 @@ need is not allowed ([DESIGN.md](DESIGN.md), "Principles"). How a component look
 used stands in [DESIGN.md](DESIGN.md), in the section its line names; `/dev/components` shows
 the building blocks.
 
-- **Building blocks** are for every page. Use them wherever their need comes up.
-- **Parts of a feature** serve one area. They stand here so that nobody builds them twice; one
-  that another area needs becomes a building block first (its line moves, its name may become
-  more general).
+- **Building blocks** know no single area of Lekto: a field, a chip, a dialog, a document's
+  title. Use them wherever their need comes up, also where one has a single user so far.
+- **Parts of a feature** show or change something of one area (a document's facts, a rule's
+  conditions, a tab of the page "System") and stand under it. Where that thing appears elsewhere,
+  the part is used there too; one that turns general becomes a building block (its line moves,
+  its name may become more general).
 - Names are paths below `src/lib/components/` without `.svelte`; `ui/…` are the primitives
   (shadcn-svelte on bits-ui), one line per folder.
 - A new component gets its line in the same commit, a removed one loses it. A guard holds it
@@ -33,6 +35,7 @@ the building blocks.
 | `Logo`              | The owl's head before the wordmark                                          | [Logo and owl](DESIGN.md#logo-and-owl)           |
 | `Mascot`            | The owl as a figure, only at its places                                     | [Logo and owl](DESIGN.md#logo-and-owl)           |
 | `OnDemand`          | A part every page may open, its code loaded on first use                    | [App](DESIGN.md#app)                             |
+| `HeaderSearch`      | The search field of the header, on every page                               | [Navigation](DESIGN.md#navigation)               |
 
 ### States and messages
 
@@ -176,15 +179,16 @@ the building blocks.
 
 ### Documents, wherever they appear
 
-| Component            | For                                                                | DESIGN.md                                |
-| -------------------- | ------------------------------------------------------------------ | ---------------------------------------- |
-| `Beam`               | A document's pages in a sheet from the right                       | [Beam](DESIGN.md#beam)                   |
-| `BeamTitle`          | A document's title that opens it in the Beam                       | [Beam](DESIGN.md#beam)                   |
-| `DocumentLink`       | The part of a card or row that opens a document (Beam or page)     | [Beam](DESIGN.md#beam)                   |
-| `DocumentThumb`      | The preview of a document's first page, or its placeholder         | [Document card](DESIGN.md#document-card) |
-| `NamesLine`          | A document's contact and type by name, with avatar, icon and date  | [Lists](DESIGN.md#lists)                 |
-| `ProcessingProgress` | How far a document's processing is, a segment per step             | [Inbox](DESIGN.md#inbox)                 |
-| `InboxMark`          | "In the inbox" at a document of the archive that stands open there | [Inbox](DESIGN.md#inbox)                 |
+| Component                   | For                                                                                    | DESIGN.md                                                    |
+| --------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `Beam`                      | A document's pages in a sheet from the right                                           | [Beam](DESIGN.md#beam)                                       |
+| `BeamTitle`                 | A document's title that opens it in the Beam                                           | [Beam](DESIGN.md#beam)                                       |
+| `DocumentLink`              | The part of a card or row that opens a document (Beam or page)                         | [Beam](DESIGN.md#beam)                                       |
+| `DocumentThumb`             | The preview of a document's first page, or its placeholder                             | [Document card](DESIGN.md#document-card)                     |
+| `NamesLine`                 | A document's contact and type by name, with avatar, icon and date                      | [Lists](DESIGN.md#lists)                                     |
+| `ProcessingProgress`        | How far a document's processing is, a segment per step                                 | [Inbox](DESIGN.md#inbox)                                     |
+| `InboxMark`                 | "In the inbox" at a document of the archive that stands open there                     | [Inbox](DESIGN.md#inbox)                                     |
+| `templates/ReferencePicker` | A document chosen by searching its words (a template's reference, a relation's target) | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
 
 ## Parts of a feature
 
@@ -193,9 +197,9 @@ the building blocks.
 | Component              | For                                                                   | DESIGN.md                                |
 | ---------------------- | --------------------------------------------------------------------- | ---------------------------------------- |
 | `DocumentCard`         | One document as a card of the grid                                    | [Document card](DESIGN.md#document-card) |
-| `DocumentRow`          | One document as a row of the list                                     | [Document card](DESIGN.md#document-card) |
+| `DocumentRow`          | One document as a row (the documents list, the inbox)                 | [Document card](DESIGN.md#document-card) |
 | `CardFields`           | The fields a lens shows on a card                                     | [Document card](DESIGN.md#document-card) |
-| `documents/GroupTitle` | The title of a group of the list, with count and sum                  | [Sums](DESIGN.md#sums)                   |
+| `documents/GroupTitle` | The title of a group of documents, with count and sum (list, inbox)   | [Sums](DESIGN.md#sums)                   |
 | `documents/StreamView` | The documents in lanes by series                                      | [Lists](DESIGN.md#lists)                 |
 | `DocumentsBulkBar`     | The selection bar of the documents list                               | [Lists](DESIGN.md#lists)                 |
 | `BulkFieldDialog`      | "Feld setzen" on many documents                                       | [Lists](DESIGN.md#lists)                 |
@@ -212,15 +216,14 @@ the building blocks.
 | `Lenses`               | The user's lenses as links with their counts                          | [Lenses](DESIGN.md#lenses)               |
 | `LensEditor`           | Add or change a lens                                                  | [Lenses](DESIGN.md#lenses)               |
 | `LensChanges`          | Keep the page's other filters in the lens, make a new one, or go back | [Lenses](DESIGN.md#lenses)               |
-| `HeaderSearch`         | The search field of the header                                        | [Navigation](DESIGN.md#navigation)       |
-| `UploadDialog`         | Upload into the personal space                                        | [Lists](DESIGN.md#lists)                 |
-| `UploadSummary`        | What came of the uploads, until dismissed                             | [Lists](DESIGN.md#lists)                 |
 
 ### Inbox and overview
 
 | Component                  | For                                                           | DESIGN.md                                  |
 | -------------------------- | ------------------------------------------------------------- | ------------------------------------------ |
 | `InboxRow`                 | One document of the inbox, by where it stands                 | [Inbox](DESIGN.md#inbox)                   |
+| `UploadDialog`             | Upload into the personal space, from the inbox                | [States](DESIGN.md#states)                 |
+| `UploadSummary`            | What came of the uploads, until dismissed                     | [Lists](DESIGN.md#lists)                   |
 | `overview/Tile`            | A tile of the overview: name, icon, what waits, the way there | [Overview tiles](DESIGN.md#overview-tiles) |
 | `overview/Figure`          | The big number of a tile and what it counts                   | [Overview tiles](DESIGN.md#overview-tiles) |
 | `overview/InboxTile`       | The inbox on the overview                                     | [Overview tiles](DESIGN.md#overview-tiles) |
@@ -288,102 +291,101 @@ the building blocks.
 
 ### Master data
 
-| Component              | For                                                            | DESIGN.md                                                    |
-| ---------------------- | -------------------------------------------------------------- | ------------------------------------------------------------ |
-| `MasterDataList`       | Contacts or document types as a list                           | [Master data tabs](DESIGN.md#master-data-tabs)               |
-| `MasterPages`          | One page of a master data list at a time                       | [Master data tabs](DESIGN.md#master-data-tabs)               |
-| `MasterRow`            | A row of a master data list                                    | [Master data tabs](DESIGN.md#master-data-tabs)               |
-| `PanelState`           | A master data panel's problem, loading or nothing to list      | [States](DESIGN.md#states)                                   |
-| `FactLine`             | What else an item holds, in one line                           | [Master data tabs](DESIGN.md#master-data-tabs)               |
-| `UsageCount`           | How often an item is used, a link to where                     | [Master data tabs](DESIGN.md#master-data-tabs)               |
-| `FieldTypeTile`        | A field's data type at the start of its row                    | [Master data tabs](DESIGN.md#master-data-tabs)               |
-| `FieldsPanel`          | The field definitions in their order                           | [Master data tabs](DESIGN.md#master-data-tabs)               |
-| `FieldDialog`          | Add or change a field definition                               | [Master data tabs](DESIGN.md#master-data-tabs)               |
-| `FieldValuesTab`       | The tab "Werte" of a field's editor                            | [Master data tabs](DESIGN.md#master-data-tabs)               |
-| `VerdictBar`           | What people made of a field's read values, as one bar          | [Master data tabs](DESIGN.md#master-data-tabs)               |
-| `TagsPanel`            | Every kind of tag in one place                                 | [Master data tabs](DESIGN.md#master-data-tabs)               |
-| `IdentifiersPanel`     | The tab "Kennungen": identifiers no person has                 | [Master data tabs](DESIGN.md#master-data-tabs)               |
-| `IdentifiersEditor`    | A contact's identifiers, one line each under their kind        | [Lists](DESIGN.md#lists)                                     |
-| `OpenIdentifierDialog` | An open identifier opened from the list                        | [Lists](DESIGN.md#lists)                                     |
-| `AssignmentList`       | What belongs to an item, out of many: rows and a search to add | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
-| `MasterDataDialog`     | Create or change a contact, document type or tag               | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
-| `MasterDataDialogHost` | The master data dialogs, for every page                        | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
-| `MasterDataCreate`     | A dialog that makes a contact, type or tag for a picker        | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
-| `ContactLogoEditor`    | A contact's logo in its dialog: upload, remove, fetch          | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
+| Component              | For                                                                     | DESIGN.md                                                    |
+| ---------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `MasterDataList`       | Contacts or document types as a list                                    | [Master data tabs](DESIGN.md#master-data-tabs)               |
+| `MasterPages`          | One page of a master data list at a time                                | [Master data tabs](DESIGN.md#master-data-tabs)               |
+| `MasterRow`            | A row of a master data list                                             | [Master data tabs](DESIGN.md#master-data-tabs)               |
+| `PanelState`           | A master data panel's problem, loading or nothing to list               | [States](DESIGN.md#states)                                   |
+| `FactLine`             | What else an item holds, in one line                                    | [Master data tabs](DESIGN.md#master-data-tabs)               |
+| `UsageCount`           | How often an item is used, a link to where                              | [Master data tabs](DESIGN.md#master-data-tabs)               |
+| `FieldTypeTile`        | A field's data type at the start of its row                             | [Master data tabs](DESIGN.md#master-data-tabs)               |
+| `FieldsPanel`          | The field definitions in their order                                    | [Master data tabs](DESIGN.md#master-data-tabs)               |
+| `FieldDialog`          | Add or change a field definition                                        | [Master data tabs](DESIGN.md#master-data-tabs)               |
+| `FieldValuesTab`       | The tab "Werte" of a field's editor                                     | [Master data tabs](DESIGN.md#master-data-tabs)               |
+| `VerdictBar`           | What people made of a field's read values, as one bar                   | [Master data tabs](DESIGN.md#master-data-tabs)               |
+| `TagsPanel`            | Every kind of tag in one place                                          | [Master data tabs](DESIGN.md#master-data-tabs)               |
+| `IdentifiersPanel`     | The tab "Kennungen": identifiers no person has                          | [Master data tabs](DESIGN.md#master-data-tabs)               |
+| `IdentifiersEditor`    | Identifiers, one line each under their kind (a contact's, a user's own) | [Lists](DESIGN.md#lists)                                     |
+| `OpenIdentifierDialog` | An open identifier opened from the list                                 | [Lists](DESIGN.md#lists)                                     |
+| `AssignmentList`       | What belongs to an item, out of many: rows and a search to add          | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
+| `MasterDataDialog`     | Create or change a contact, document type or tag                        | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
+| `MasterDataDialogHost` | The master data dialogs, for every page                                 | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
+| `MasterDataCreate`     | A dialog that makes a contact, type or tag for a picker                 | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
+| `ContactLogoEditor`    | A contact's logo in its dialog: upload, remove, fetch                   | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
 
 ### Rules and templates
 
-| Component                   | For                                                               | DESIGN.md                                                    |
-| --------------------------- | ----------------------------------------------------------------- | ------------------------------------------------------------ |
-| `rules/RuleBuilder`         | The form of a document rule                                       | [Intake channels](DESIGN.md#intake-channels)                 |
-| `rules/MailRuleForm`        | The editor of a mail rule                                         | [Intake channels](DESIGN.md#intake-channels)                 |
-| `rules/MailRulePage`        | The page of a mail rule's editor                                  | [Intake channels](DESIGN.md#intake-channels)                 |
-| `rules/RuleFormHead`        | The head of a rule's editor: name and priority                    | [Intake channels](DESIGN.md#intake-channels)                 |
-| `rules/RuleFormFoot`        | The foot of a rule's editor                                       | [Footers](DESIGN.md#footers)                                 |
-| `rules/ConditionGroup`      | A group of conditions: and/or, turned around, subgroups           | [Intake channels](DESIGN.md#intake-channels)                 |
-| `rules/ConditionRow`        | One condition: field, comparison, value                           | [Intake channels](DESIGN.md#intake-channels)                 |
-| `rules/ModeSelect`          | All of the conditions, or at least one                            | [Intake channels](DESIGN.md#intake-channels)                 |
-| `rules/ActionRow`           | One step: an action, a webhook, or a condition                    | [Intake channels](DESIGN.md#intake-channels)                 |
-| `rules/AddActionMenu`       | "Aktion hinzufügen"                                               | [Intake channels](DESIGN.md#intake-channels)                 |
-| `rules/RuleRow`             | A row of a rule's conditions or actions, with moving it           | [Intake channels](DESIGN.md#intake-channels)                 |
-| `rules/ValueInput`          | One value of a field in its JSON form                             | [Fields](DESIGN.md#fields)                                   |
-| `rules/MailValueInput`      | The value of what a mail was marked with                          | [Intake channels](DESIGN.md#intake-channels)                 |
-| `rules/RuleView`            | A document rule to read                                           | [Intake channels](DESIGN.md#intake-channels)                 |
-| `rules/MailRuleView`        | A mail rule to read                                               | [Intake channels](DESIGN.md#intake-channels)                 |
-| `rules/ConditionTree`       | The conditions of a rule to read                                  | [Intake channels](DESIGN.md#intake-channels)                 |
-| `rules/RuleHeader`          | The head of a rule's page                                         | [Intake channels](DESIGN.md#intake-channels)                 |
-| `rules/RuleListRow`         | The row of a rule in a list                                       | [Lists](DESIGN.md#lists)                                     |
-| `rules/MailRulesList`       | The mail rules, one section per mailbox                           | [Intake channels](DESIGN.md#intake-channels)                 |
-| `rules/RuleSwitch`          | The switch of a rule                                              | [Intake channels](DESIGN.md#intake-channels)                 |
-| `rules/DryRunGroup`         | A group of a rule's dry run                                       | [Lists](DESIGN.md#lists)                                     |
-| `rules/RuleApplyBar`        | The bar of a rule's dry run                                       | [Lists](DESIGN.md#lists)                                     |
-| `rules/RuleEffects`         | What a rule does to a document                                    | [Lists](DESIGN.md#lists)                                     |
-| `rules/RuleEffectChange`    | One change a rule makes, as the head of a dry run's group says it | [Lists](DESIGN.md#lists)                                     |
-| `rules/TitlePatternBadge`   | The rule of a document type's title pattern, as a badge           | [Badges](DESIGN.md#badges)                                   |
-| `templates/TemplateInput`   | A Liquid template in a small field                                | [Fields](DESIGN.md#fields)                                   |
-| `templates/TemplateEditor`  | The template editor, from the right                               | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
-| `templates/CodeEditor`      | The editor of a template, loaded on first use                     | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
-| `templates/ReferencePicker` | The document a template is shown with                             | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
-| `templates/TemplateText`    | A template as coloured text                                       | [Typography](DESIGN.md#typography)                           |
+| Component                  | For                                                                  | DESIGN.md                                                    |
+| -------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `rules/RuleBuilder`        | The form of a document rule                                          | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/MailRuleForm`       | The editor of a mail rule                                            | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/MailRulePage`       | The page of a mail rule's editor                                     | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/RuleFormHead`       | The head of a rule's editor: name and priority                       | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/RuleFormFoot`       | The foot of a rule's editor                                          | [Footers](DESIGN.md#footers)                                 |
+| `rules/ConditionGroup`     | A group of conditions: and/or, turned around, subgroups              | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/ConditionRow`       | One condition: field, comparison, value                              | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/ModeSelect`         | All of the conditions, or at least one                               | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/ActionRow`          | One step: an action, a webhook, or a condition                       | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/AddActionMenu`      | "Aktion hinzufügen"                                                  | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/RuleRow`            | A row of a rule's conditions or actions, with moving it              | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/ValueInput`         | One value of a field in its JSON form                                | [Fields](DESIGN.md#fields)                                   |
+| `rules/MailValueInput`     | The value of what a mail was marked with                             | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/RuleView`           | A document rule to read                                              | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/MailRuleView`       | A mail rule to read                                                  | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/ConditionTree`      | The conditions of a rule to read                                     | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/RuleHeader`         | The head of a rule's page                                            | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/RuleListRow`        | The row of a rule in a list                                          | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/MailRulesList`      | The mail rules, one section per mailbox                              | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/RuleSwitch`         | The switch of a rule                                                 | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/DryRunGroup`        | A group of a rule's dry run                                          | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/RuleApplyBar`       | The bar of a rule's dry run                                          | [Lists](DESIGN.md#lists)                                     |
+| `rules/RuleEffects`        | What a rule does to a document (also in a document's change preview) | [Lists](DESIGN.md#lists)                                     |
+| `rules/RuleEffectChange`   | One change a rule makes, as the head of a dry run's group says it    | [Lists](DESIGN.md#lists)                                     |
+| `rules/TitlePatternBadge`  | The rule of a document type's title pattern, as a badge              | [Badges](DESIGN.md#badges)                                   |
+| `templates/TemplateInput`  | A Liquid template in a small field (rules, title patterns, webhooks) | [Fields](DESIGN.md#fields)                                   |
+| `templates/TemplateEditor` | The template editor, from the right                                  | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
+| `templates/CodeEditor`     | The editor of a template, loaded on first use                        | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
+| `templates/TemplateText`   | A template as coloured text                                          | [Typography](DESIGN.md#typography)                           |
 
 ### System, intake and webhooks
 
-| Component                     | For                                                | DESIGN.md                                    |
-| ----------------------------- | -------------------------------------------------- | -------------------------------------------- |
-| `system/JobsTab`              | The tab "Jobs"                                     | [System page](DESIGN.md#system-page)         |
-| `system/MaintenanceDialog`    | The maintenance, for admins                        | [System page](DESIGN.md#system-page)         |
-| `system/AutomationTab`        | The tab "Automation"                               | [System page](DESIGN.md#system-page)         |
-| `system/DecidedViaChoice`     | Which decisions the numbers of "Automation" count  | [System page](DESIGN.md#system-page)         |
-| `system/ClassifierTab`        | The tab "Classifier"                               | [System page](DESIGN.md#system-page)         |
-| `system/HolderEvaluationCard` | The holders against the decisions at the contacts  | [System page](DESIGN.md#system-page)         |
-| `system/HolderCasesDialog`    | The decisions behind one number of that evaluation | [System page](DESIGN.md#system-page)         |
-| `system/SearchTab`            | The tab "Search index"                             | [System page](DESIGN.md#system-page)         |
-| `system/ConfigurationTab`     | The tab "Konfiguration", for admins                | [System page](DESIGN.md#system-page)         |
-| `system/UpdateNotice`         | A newer Lekto is out, for admins                   | [System page](DESIGN.md#system-page)         |
-| `system/IntakeTab`            | The tab "Eingangskanäle": the mailboxes            | [Intake channels](DESIGN.md#intake-channels) |
-| `system/MailboxDialog`        | The dialog of a mailbox                            | [Intake channels](DESIGN.md#intake-channels) |
-| `system/MailboxLines`         | What a mailbox says under its name                 | [Intake channels](DESIGN.md#intake-channels) |
-| `LogCard`                     | The log of a webhook or a mailbox, page by page    | [Intake channels](DESIGN.md#intake-channels) |
-| `WebhookForm`                 | The form of a webhook                              | [Intake channels](DESIGN.md#intake-channels) |
+| Component                     | For                                                    | DESIGN.md                                    |
+| ----------------------------- | ------------------------------------------------------ | -------------------------------------------- |
+| `system/JobsTab`              | The tab "Jobs"                                         | [System page](DESIGN.md#system-page)         |
+| `system/MaintenanceDialog`    | The maintenance, for admins                            | [System page](DESIGN.md#system-page)         |
+| `system/AutomationTab`        | The tab "Automatisierung"                              | [System page](DESIGN.md#system-page)         |
+| `system/DecidedViaChoice`     | Which decisions the numbers of "Automatisierung" count | [System page](DESIGN.md#system-page)         |
+| `system/ClassifierTab`        | The tab "Klassifikator"                                | [System page](DESIGN.md#system-page)         |
+| `system/HolderEvaluationCard` | The holders against the decisions at the contacts      | [System page](DESIGN.md#system-page)         |
+| `system/HolderCasesDialog`    | The decisions behind one number of that evaluation     | [System page](DESIGN.md#system-page)         |
+| `system/SearchTab`            | The tab "Suchindex"                                    | [System page](DESIGN.md#system-page)         |
+| `system/ConfigurationTab`     | The tab "Konfiguration", for admins                    | [System page](DESIGN.md#system-page)         |
+| `system/UpdateNotice`         | A newer Lekto is out, for admins                       | [System page](DESIGN.md#system-page)         |
+| `system/IntakeTab`            | The tab "Eingangskanäle": the mailboxes                | [Intake channels](DESIGN.md#intake-channels) |
+| `system/MailboxDialog`        | The dialog of a mailbox                                | [Intake channels](DESIGN.md#intake-channels) |
+| `system/MailboxLines`         | What a mailbox says under its name                     | [Intake channels](DESIGN.md#intake-channels) |
+| `LogCard`                     | The log of a webhook or a mailbox, page by page        | [Intake channels](DESIGN.md#intake-channels) |
+| `WebhookForm`                 | The form of a webhook                                  | [Intake channels](DESIGN.md#intake-channels) |
 
 ### Settings, account, spaces, users
 
-| Component               | For                                                   | DESIGN.md                                                    |
-| ----------------------- | ----------------------------------------------------- | ------------------------------------------------------------ |
-| `ProfileForm`           | A user's profile                                      | [Settings](DESIGN.md#settings)                               |
-| `PasswordCard`          | Changing the password                                 | [Settings](DESIGN.md#settings)                               |
-| `TotpCard`              | The second factor                                     | [Settings](DESIGN.md#settings)                               |
-| `TokensCard`            | API tokens                                            | [Settings](DESIGN.md#settings)                               |
-| `NotificationsCard`     | Notifications of this device                          | [App](DESIGN.md#app)                                         |
-| `ShortcutCard`          | The shortcut "An Lekto senden" on Apple devices       | [App](DESIGN.md#app)                                         |
-| `KeyboardShortcutsCard` | Whether the shortcuts of a single key are on          | [Keyboard shortcuts](DESIGN.md#keyboard-shortcuts)           |
-| `GlobalShortcuts`       | The shortcuts of every page                           | [Keyboard shortcuts](DESIGN.md#keyboard-shortcuts)           |
-| `ShortcutsDialog`       | Every shortcut by area                                | [Keyboard shortcuts](DESIGN.md#keyboard-shortcuts)           |
-| `LanguageMenu`          | The language menu of the header                       | [Navigation](DESIGN.md#navigation)                           |
-| `LanguageChoices`       | The languages as a group of that menu                 | [Navigation](DESIGN.md#navigation)                           |
-| `ThemeMenu`             | The theme menu of the header                          | [Navigation](DESIGN.md#navigation)                           |
-| `ThemeChoices`          | Light, dark or as the system, as a group of that menu | [Navigation](DESIGN.md#navigation)                           |
-| `SpaceDialog`           | Create or change a space                              | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
-| `SpaceMembers`          | Who is in a space                                     | [Lists](DESIGN.md#lists)                                     |
-| `UserManage`            | Everything an admin does with one account             | [Settings](DESIGN.md#settings)                               |
-| `UserDeleteDialog`      | Deleting a user and deciding on their spaces          | [Destructive actions](DESIGN.md#destructive-actions)         |
+| Component               | For                                                                               | DESIGN.md                                                    |
+| ----------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `ProfileForm`           | A user's profile                                                                  | [Settings](DESIGN.md#settings)                               |
+| `PasswordCard`          | Changing the password                                                             | [Settings](DESIGN.md#settings)                               |
+| `TotpCard`              | The second factor                                                                 | [Settings](DESIGN.md#settings)                               |
+| `TokensCard`            | API tokens                                                                        | [Settings](DESIGN.md#settings)                               |
+| `NotificationsCard`     | Notifications of this device                                                      | [App](DESIGN.md#app)                                         |
+| `ShortcutCard`          | The shortcut "An Lekto senden" on Apple devices                                   | [App](DESIGN.md#app)                                         |
+| `KeyboardShortcutsCard` | Whether the shortcuts of a single key are on                                      | [Keyboard shortcuts](DESIGN.md#keyboard-shortcuts)           |
+| `GlobalShortcuts`       | The shortcuts of every page                                                       | [Keyboard shortcuts](DESIGN.md#keyboard-shortcuts)           |
+| `ShortcutsDialog`       | Every shortcut by area                                                            | [Keyboard shortcuts](DESIGN.md#keyboard-shortcuts)           |
+| `LanguageMenu`          | The language as a menu, on the sign-in page                                       | [Navigation](DESIGN.md#navigation)                           |
+| `LanguageChoices`       | The languages as a group of a menu (the header, the sign-in page)                 | [Navigation](DESIGN.md#navigation)                           |
+| `ThemeMenu`             | The theme as a menu, on the sign-in page                                          | [Navigation](DESIGN.md#navigation)                           |
+| `ThemeChoices`          | Light, dark or as the system, as a group of a menu (the header, the sign-in page) | [Navigation](DESIGN.md#navigation)                           |
+| `SpaceDialog`           | Create or change a space                                                          | [Dialogs, sheets, editors](DESIGN.md#dialogs-sheets-editors) |
+| `SpaceMembers`          | Who is in a space                                                                 | [Lists](DESIGN.md#lists)                                     |
+| `UserManage`            | Everything an admin does with one account                                         | [Settings](DESIGN.md#settings)                               |
+| `UserDeleteDialog`      | Deleting a user and deciding on their spaces                                      | [Destructive actions](DESIGN.md#destructive-actions)         |
