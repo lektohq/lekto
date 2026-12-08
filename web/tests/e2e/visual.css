@@ -1,0 +1,6 @@
+/* What stands fixed over the page, apart from a section, is left out of its image (visual.spec.ts). */
+header,
+button[aria-label^='Back to top'],
+[data-sonner-toaster] {
+	visibility: hidden !important;
+}
