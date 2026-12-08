@@ -6,14 +6,16 @@
 // progress in the selection bar, fields in the API's order, short lines under fields, a document's
 // pages through `DocumentPages`, a topic chosen through the tag picker, a contact by searching, a
 // described switch as `SwitchRow`, one height for fields, dates and times through `DateInput`,
-// "Abbrechen" before the primary action, the owl only at its places. An exception needs its line
-// in DESIGN.md ("Exceptions") and here; the lists of exceptions may only shrink.
+// "Abbrechen" before the primary action, the owl only at its places, every component in
+// COMPONENTS.md. An exception needs its line in DESIGN.md ("Exceptions") and here; the lists of
+// exceptions may only shrink.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { parse } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
 import de from '../messages/de.json';
 import en from '../messages/en.json';
+import index from '../COMPONENTS.md?raw';
 import design from '../DESIGN.md?raw';
 
 const sources = import.meta.glob<string>('/src/**/*.svelte', {
@@ -1137,6 +1139,42 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(missing).toEqual(NOT_IN_STYLE_GUIDE);
 		// The primitive that fills as a run goes on stands there too.
 		expect(page).toMatch(/<Progress\b/);
+	});
+
+	it('lists every component once in COMPONENTS.md, each with a section of DESIGN.md', () => {
+		// COMPONENTS.md: one line per component below `lib/components` (a primitive of `ui/` per
+		// folder), named by its path without `.svelte`; no line without its component.
+		const rows = [...index.matchAll(/^\| `([\w/-]+)` +\|.*\|$/gm)].map(([row, name]) => ({
+			name,
+			row
+		}));
+		const listed = rows.map(({ name }) => name);
+		const components = new Set(
+			Object.keys(sources)
+				.filter((path) => path.startsWith('/src/lib/components/'))
+				.map((path) => path.slice('/src/lib/components/'.length, -'.svelte'.length))
+				.map((name) => (name.startsWith('ui/') ? name.split('/').slice(0, 2).join('/') : name))
+		);
+		expect(listed.filter((name, at) => listed.indexOf(name) !== at)).toEqual([]);
+		expect([...components].filter((name) => !listed.includes(name)).sort()).toEqual([]);
+		expect(listed.filter((name) => !components.has(name))).toEqual([]);
+		// Each line names the section of DESIGN.md that says how its component looks.
+		const slug = (heading: string) =>
+			heading
+				.toLowerCase()
+				.replace(/[^\w\s-]/g, '')
+				.replace(/\s+/g, '-');
+		const sections = new Set(
+			[...design.matchAll(/^#{2,3} (.+)$/gm)].map(([, heading]) => slug(heading))
+		);
+		expect(
+			rows
+				.filter(({ row }) => {
+					const links = [...row.matchAll(/\]\(DESIGN\.md#([\w-]+)\)/g)];
+					return links.length === 0 || links.some(([, anchor]) => !sections.has(anchor));
+				})
+				.map(({ name }) => name)
+		).toEqual([]);
 	});
 
 	it('says on every detail page that its address names nothing, without a retry', () => {
