@@ -137,18 +137,19 @@ export function wayOf(event: KeyboardEvent, shortcut: Shortcut, step: 0 | 1 = 0)
 }
 
 /** Whether `event` is the key `key`: a character in either case without Ctrl, ⌘ or Alt (one
- * typed with AltGr counts as typed without), or a key that is no character key with its
- * modifiers (`isNamedKey`). */
+ * typed with AltGr, or ⌥ on an Apple device, counts as typed without), or a key that is no
+ * character key with its modifiers (`isNamedKey`). */
 export function isKey(event: KeyboardEvent, key: string): boolean {
 	if (!isCharacterKey(key)) return isNamedKey(event, key);
 	if (typeof event.key !== 'string' || event.key.toLowerCase() !== key) return false;
-	return !event.metaKey && (!(event.ctrlKey || event.altKey) || altGraph(event));
+	return !event.metaKey && (!(event.ctrlKey || event.altKey) || characterModifier(event));
 }
 
-/** Whether the character of `event` was typed with AltGr (`#` on a French keyboard), which
- * Windows reports as Ctrl and Alt. Not on Apple devices, whose ⌥ is no AltGr. */
-function altGraph(event: KeyboardEvent): boolean {
-	if (apple()) return false;
+/** Whether the character of `event` was typed with the key that types further characters: AltGr
+ * (`#` on a French keyboard), which Windows reports as Ctrl and Alt, or on an Apple device ⌥
+ * alone, without ⌘ or Ctrl (`#` on a British keyboard). */
+function characterModifier(event: KeyboardEvent): boolean {
+	if (apple()) return event.altKey && !event.ctrlKey && !event.metaKey;
 	return (
 		event.getModifierState('AltGraph') || (event.ctrlKey && event.altKey && event.key.length === 1)
 	);

@@ -132,6 +132,25 @@ describe('a shortcut of one key (WF-02)', () => {
 		).toBe(false);
 	});
 
+	it('acts for a character typed with ⌥ on an Apple device, not with ⌘ or Ctrl beside it', () => {
+		deviceOf('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)');
+		const button = html('<button>Mehr</button>').querySelector('button')!;
+		// `#` on a British keyboard of a Mac is ⌥3.
+		const hash = { key: '#', code: 'Digit3', altKey: true };
+		expect(isShortcut(press(button, hash), SHORTCUTS.documentDelete)).toBe(true);
+		expect(isShortcut(press(button, { ...hash, metaKey: true }), SHORTCUTS.documentDelete)).toBe(
+			false
+		);
+		expect(isShortcut(press(button, { ...hash, ctrlKey: true }), SHORTCUTS.documentDelete)).toBe(
+			false
+		);
+		// What ⌥ makes of a letter is another character (⌥J is ∆): no J.
+		expect(isShortcut(press(button, { key: '∆', altKey: true }), SHORTCUTS.listNext)).toBe(false);
+		// Elsewhere Alt alone types no character.
+		deviceOf('Mozilla/5.0 (Windows NT 10.0; Win64; x64)');
+		expect(isShortcut(press(button, hash), SHORTCUTS.documentDelete)).toBe(false);
+	});
+
 	it('acts once while its key is held, J and K again and again', () => {
 		const button = html('<button>Mehr</button>').querySelector('button')!;
 		expect(isShortcut(press(button, { key: 'x', repeat: true }), SHORTCUTS.listChoose)).toBe(false);
