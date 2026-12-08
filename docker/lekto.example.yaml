@@ -1,6 +1,6 @@
 # Lekto's settings as a file, for what the environment of compose.yml does not set; the
 # environment wins. Each key is a setting's variable without LEKTO_, in sections or not:
-# https://docs.lekto.dev/reference/configuration/#configuration-file
+# https://docs.lekto.dev/reference/configuration/#the-configuration-file
 #
 #   cp lekto.example.yaml lekto.yaml
 #   # then, in compose.yml, uncomment LEKTO_CONFIG_FILE and the mount of lekto.yaml
