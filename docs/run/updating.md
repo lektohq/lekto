@@ -16,6 +16,22 @@ schema, and a database migrated by a newer image is refused by an older one.
 
 To stay on a version, name its tag in place of `latest` ([Tags](container.md#tags)).
 
+## The Compose examples
+
+With the examples of `docker/`, take the files of the release you update to in place of your
+copies (`git pull`, keeping your own changes) before `docker compose up -d`. They pass the values
+of `.env` on under the names of that release: a value `.env` keeps under an earlier name is not
+passed on, and nothing says so. Rename such variables in `.env` as `.env.example` names them
+now. After 0.20.2 these three got new names:
+
+| In `.env` now | Without it |
+| --- | --- |
+| `LEKTO_UI_SHORTCUT_URL` | the web UI offers no shortcut |
+| `LEKTO_STORAGE_S3_ACCESS_KEY_ID` | `compose.s3.yml` stops: "set … in .env" |
+| `LEKTO_STORAGE_S3_SECRET_ACCESS_KEY` | `compose.s3.yml` stops: "set … in .env" |
+
+Their earlier names are in [Renamed variables](../reference/configuration.md#renamed-variables).
+
 ## After an update
 
 A release whose update needs more says so in its release notes, for example:
@@ -27,7 +43,8 @@ A release whose update needs more says so in its release notes, for example:
 
 What each command does and how long it takes: [Commands](commands.md).
 
-A renamed or split variable stops the start with a message that names the new ones.
+A renamed or split variable stops the start with a message that names the new ones
+([Renamed variables](../reference/configuration.md#renamed-variables)).
 
 ## Meilisearch
 
