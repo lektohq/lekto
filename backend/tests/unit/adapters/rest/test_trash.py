@@ -45,10 +45,15 @@ async def test_the_trash_lists_counts_and_restores(api: Api) -> None:
     changed = await api.client.patch(f"{DOCUMENTS}/{ids[2]}", json={"title": "x"}, headers=o)
     assert changed.status_code == 409
     assert changed.json()["reason"]["code"] == "in_trash"
+    facts = await api.client.get(f"{DOCUMENTS}/{ids[2]}/facts", headers=o)
+    assert facts.status_code == 200, facts.text
+    assert facts.json()["editable"] is False
 
     restored = await api.client.post(f"{DOCUMENTS}/{ids[2]}/restore", headers=o)
     assert restored.status_code == 200, restored.text
     assert restored.json()["trash"] is None
+    facts = await api.client.get(f"{DOCUMENTS}/{ids[2]}/facts", headers=o)
+    assert facts.json()["editable"] is True
     again = await api.client.post(f"{DOCUMENTS}/{ids[2]}/restore", headers=o)
     assert again.status_code == 409
     assert again.json()["reason"]["code"] == "not_in_trash"

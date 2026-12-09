@@ -36014,7 +36014,7 @@
           "editable": {
             "type": "boolean",
             "title": "Editable",
-            "description": "Whether the caller decides about the facts: an editor of the space or an admin (`POST /documents/{id}/facts/decisions`).",
+            "description": "Whether the caller decides about the facts: an editor of the space or an admin (`POST /documents/{id}/facts/decisions`), while the document is not in the trash.",
             "default": false
           },
           "persons": {
@@ -46699,6 +46699,12 @@
               }
             ],
             "title": "Document Date"
+          },
+          "in_trash": {
+            "type": "boolean",
+            "title": "In Trash",
+            "description": "It lies in the trash: read only, and the relation with it.",
+            "default": false
           }
         },
         "type": "object",

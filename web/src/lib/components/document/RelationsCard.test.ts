@@ -22,7 +22,8 @@ const other = (id: string, title: string) => ({
 	title,
 	document_type_id: null,
 	contact_id: null,
-	document_date: '2026-06-04'
+	document_date: '2026-06-04',
+	in_trash: false
 });
 
 const suggested: Relations = {

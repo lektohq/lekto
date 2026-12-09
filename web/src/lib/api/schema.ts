@@ -6361,7 +6361,7 @@ export interface components {
 			decided?: components['schemas']['DocumentNumberOut'][];
 			/**
 			 * Editable
-			 * @description Whether the caller decides about the facts: an editor of the space or an admin (`POST /documents/{id}/facts/decisions`).
+			 * @description Whether the caller decides about the facts: an editor of the space or an admin (`POST /documents/{id}/facts/decisions`), while the document is not in the trash.
 			 * @default false
 			 */
 			editable: boolean;
@@ -11729,6 +11729,12 @@ export interface components {
 			contact_id: string | null;
 			/** Document Date */
 			document_date: string | null;
+			/**
+			 * In Trash
+			 * @description It lies in the trash: read only, and the relation with it.
+			 * @default false
+			 */
+			in_trash: boolean;
 		};
 		/** RelatedOut */
 		RelatedOut: {

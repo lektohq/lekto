@@ -250,7 +250,8 @@ class DocumentFacts:
     # admins all of them (a person's numbers, those only the model read), for others those a
     # person decided, none of a person's (`_other_fact_shown`).
     decided: tuple[DocumentNumber, ...] = ()
-    # Whether the caller decides about the facts: an editor of the space or an admin.
+    # Whether the caller decides about the facts: an editor of the space or an admin, while
+    # the document is not in the trash.
     editable: bool = False
 
     @property
@@ -648,7 +649,7 @@ class DocumentService:
             stored=stored,
             numbers=numbers,
             decided=decided,
-            editable=can_edit_document(user, document, space),
+            editable=can_edit_document(user, document, space) and document.trash is None,
         )
 
     async def decide_fact(
