@@ -1370,9 +1370,15 @@ class UnitOfWorkContract:
             assert await uow.documents.count_trash(None) == 2
             assert await uow.documents.count_trash(alice.id, space=space.id) == 2
             assert await uow.documents.count_trash(builders.user().id) == 0
+            of_space = await uow.documents.query_trash(None, space=space.id, limit=9)
+            assert [item.id for item in of_space] == [second.id, first.id]
+            elsewhere = SpaceId(new_id())
+            assert await uow.documents.query_trash(None, space=elsewhere, limit=9) == []
             due = await uow.documents.trash_due(NOW, limit=9)
             assert [item.id for item in due] == [first.id]
             assert await uow.documents.trash_due(NOW - timedelta(seconds=1), limit=9) == []
+            assert [item.id for item in await uow.documents.merged_into(kept.id)] == [second.id]
+            assert await uow.documents.merged_into(first.id) == []
 
             # Out of the trash, it is in sight again.
             trashed.restore(NOW + timedelta(minutes=2))
@@ -1386,6 +1392,28 @@ class UnitOfWorkContract:
             await uow.commit()
         async with uow_factory() as uow:
             assert await uow.documents.find_with_trash(first.id) is None
+
+    async def test_removing_a_user_forgets_who_put_documents_in_the_trash(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        alice, space = await owner_with_space(uow_factory)
+        bob = await a_user(uow_factory)
+        document = builders.document(alice, space, content="bob deleted it")
+        async with uow_factory() as uow:
+            await uow.documents.add(document)
+            await uow.commit()
+        async with uow_factory() as uow:
+            stored = await uow.documents.get(document.id)
+            stored.put_in_trash(Trash(at=NOW, by=bob.id, reason=TrashReason.DELETED))
+            await uow.documents.update(stored)
+            await uow.commit()
+        async with uow_factory() as uow:
+            await uow.users.remove(bob.id)
+            await uow.commit()
+        async with uow_factory() as uow:
+            trashed = await _with_trash(uow, document.id)
+        assert trashed.trash is not None
+        assert (trashed.trash.by, trashed.trash.reason) == (None, TrashReason.DELETED)
 
     async def test_a_file_in_the_trash_may_come_in_again(
         self, uow_factory: UnitOfWorkFactory

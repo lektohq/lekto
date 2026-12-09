@@ -531,10 +531,16 @@ class DocumentRepository(Repository[DocumentId, Document], Protocol):
         ...
 
     async def query_trash(
-        self, user: UserId | None, *, after: TrashPosition | None = None, limit: int
+        self,
+        user: UserId | None,
+        *,
+        space: SpaceId | None = None,
+        after: TrashPosition | None = None,
+        limit: int,
     ) -> list[Document]:
         """The documents in the trash within the user's reach (as `query_visible`; None: every
-        one), the latest put there first, only those after `after`, at most `limit`."""
+        one), of `space` if given, the latest put there first, only those after `after`, at
+        most `limit`."""
         ...
 
     async def count_trash(self, user: UserId | None, *, space: SpaceId | None = None) -> int:
@@ -545,6 +551,11 @@ class DocumentRepository(Repository[DocumentId, Document], Protocol):
     async def trash_due(self, before: datetime, *, limit: int) -> list[Document]:
         """Documents put in the trash at or before `before`, those longest there first, at
         most `limit`."""
+        ...
+
+    async def merged_into(self, target: DocumentId) -> list[Document]:
+        """The documents in the trash that were merged into `target` (`TrashReason.MERGED`):
+        their versions are its."""
         ...
 
     async def field_in_use(

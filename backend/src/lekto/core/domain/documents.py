@@ -76,7 +76,7 @@ from lekto.core.domain.pipeline import (
     ProcessingStatus,
 )
 from lekto.core.domain.reasons import ReasonCode, because
-from lekto.core.domain.trash import Trash
+from lekto.core.domain.trash import Trash, holds
 from lekto.core.domain.validation import require_name, require_utc
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -334,8 +334,10 @@ class Document:
         `space_chosen`: a person chose its space on upload. `edited`: its file is pages a person
         split off another document (`domain.editing`): its run ends in the inbox, as one of a
         new version (`Processing.new_version`), and is no run that migrates a document, though
-        it came in as a migrated one did (`Processing.vision_by_setting`)."""
-        if result.outcome is Outcome.FAILED:
+        it came in as a migrated one did (`Processing.vision_by_setting`). A receive node that
+        failed because the file lies in the trash (`trash.holds`) holds it red: no node is due
+        until a person takes it in (`take_in`)."""
+        if result.outcome is Outcome.FAILED and not holds(result):
             raise ValidationError("a document whose receive node failed is not created")
         filename = require_name(original_filename, "original filename", max_length=None)
         document = cls(
@@ -472,10 +474,44 @@ class Document:
 
     def retry(self, now: datetime) -> tuple[Node, ...]:
         """Repeat the failed nodes; processing then continues with the nodes after them.
-        Returns the nodes that are due now."""
+        Returns the nodes that are due now. One held for the trash is taken in instead
+        (`take_in`)."""
         if self.processing.status is not ProcessingStatus.FAILED:
             raise InvalidTransitionError(because(ReasonCode.ONLY_FAILED_RETRIED, id=str(self.id)))
+        if self.held_for_trash:
+            raise InvalidTransitionError(because(ReasonCode.RECEIVE_NOT_REPEATABLE))
         return self._reset(set(self.processing.failed()), now)
+
+    @property
+    def held_for_trash(self) -> bool:
+        """Whether it came in red because its file lies in the trash (`trash.holds`), and
+        nothing ran since."""
+        return self.processing.outcome(Node.RECEIVE) is Outcome.FAILED
+
+    def take_in(self, now: datetime) -> tuple[Node, ...]:
+        """A person takes it in, though its file lies in the trash: its receive node counts as
+        done, and a new run processes it from the nodes after it. Returns the nodes due now;
+        InvalidTransitionError (`no_trashed_twin`) if it is not held so."""
+        if not self.held_for_trash:
+            raise InvalidTransitionError(because(ReasonCode.NO_TRASHED_TWIN, id=str(self.id)))
+        state = self.processing.nodes[Node.RECEIVE]
+        self.processing.nodes[Node.RECEIVE] = NodeState(
+            status=NodeStatus.DONE,
+            outcome=Outcome.OK,
+            started_at=state.started_at or now,
+            finished_at=now,
+        )
+        due = self._reset((), now)
+        self._record(
+            NodeCompleted(
+                document_id=self.id,
+                occurred_at=now,
+                node=Node.RECEIVE,
+                run=self.processing.run,
+                outcome=Outcome.OK,
+            )
+        )
+        return due
 
     def reprocess_from(self, node: Node, now: datetime) -> tuple[Node, ...]:
         """Discard the results of `node` and the nodes after it and process them again.
@@ -858,14 +894,18 @@ class Document:
         )
         self._touch(trash.at)
 
-    def restore(self, now: datetime) -> None:
+    def restore(self, now: datetime) -> tuple[Node, ...]:
         """Take it out of the trash, as it was when it went there; InvalidTransitionError if it
-        does not lie there."""
+        does not lie there. Processing that ran then starts a new run with the nodes it had not
+        finished (their jobs ended while it lay there); returns the nodes due now."""
         if self.trash is None:
             raise InvalidTransitionError(because(ReasonCode.NOT_IN_TRASH, id=str(self.id)))
         self.trash = None
         self._record(DocumentRestored(document_id=self.id, occurred_at=now))
         self._touch(now)
+        if self.processing.status is ProcessingStatus.PROCESSING:
+            return self._reset((), now)
+        return ()
 
     def require_in_use(self) -> None:
         """InvalidTransitionError while it lies in the trash: it is read there, not changed."""

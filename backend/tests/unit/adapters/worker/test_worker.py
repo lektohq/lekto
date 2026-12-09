@@ -26,7 +26,8 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.users import Role, User
 from lekto.core.services._jobs import NODE_JOB
 from lekto.core.services.indexing import SUBSCRIBER
-from lekto.core.services.maintenance import CLEANUP_JOB, REMOVE_FILES_JOB
+from lekto.core.services.maintenance import CLEANUP_JOB
+from lekto.core.services.objects import REMOVE_FILES_JOB
 from tests import builders
 from tests.api import until
 from tests.builders import DEFAULT_SETTINGS, SAMPLES, incoming

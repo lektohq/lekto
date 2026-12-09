@@ -127,6 +127,7 @@ class DocumentOut(BaseModel):
     fields: dict[str, FieldJson]
     created_at: datetime
     updated_at: datetime
+    trashed_at: datetime | None = None  # deleted: in the trash since, read only
     relations: list[RelationOut] = []
     facts: list[FactOut] = []
     open: list[OpenOut] = []  # why it is yellow or red
@@ -512,6 +513,7 @@ def document_out(document: Document, access: SpaceRole, names: Names) -> Documen
         },
         created_at=document.created_at,
         updated_at=document.updated_at,
+        trashed_at=None if document.trash is None else document.trash.at,
     )
 
 

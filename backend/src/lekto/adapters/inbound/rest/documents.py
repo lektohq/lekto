@@ -39,8 +39,10 @@ from lekto.adapters.inbound.rest.cursors import (
     Cursor,
     decode_cursor,
     decode_inbox_cursor,
+    decode_trash_cursor,
     encode_cursor,
     encode_inbox_cursor,
+    encode_trash_cursor,
 )
 from lekto.adapters.inbound.rest.params import AllDocuments, AllInboxes, InInbox, Listed
 from lekto.adapters.inbound.rest.problems import problem_responses
@@ -66,6 +68,7 @@ from lekto.adapters.inbound.rest.schemas.documents import (
     ReadingOut,
     ReprocessRequest,
     RunExchangeOut,
+    TrashPage,
     UploadFields,
     VisibilityOut,
 )
@@ -609,16 +612,80 @@ async def document_facets(
 
 
 @router.get(
+    "/trash",
+    summary="List the trash",
+    description=(
+        "The deleted documents the caller may read, the latest put in the trash first, each "
+        "with `trash`: since when and why it lies there, and when Lekto deletes it for good "
+        "(`LEKTO_TRASH_DAYS` after). Lists, searches, counts, the inbox and rules leave them "
+        "out. Admins list every user's with `all_users` (others: 403)."
+    ),
+    response_model=TrashPage,
+    responses=problem_responses(401, 403, 422),
+)
+async def list_trash(
+    user: CurrentUser,
+    context: Context,
+    limit: Annotated[int, Query(ge=1, le=PAGE_LIMIT)] = PAGE_SIZE,
+    cursor: Cursor = None,
+    all_users: AllDocuments = False,
+) -> TrashPage:
+    page = await context.trash.query(
+        user, after=decode_trash_cursor(cursor), limit=limit, all_users=all_users
+    )
+    kept = context.trash.kept
+    return TrashPage(
+        items=[DocumentDetails.of(view.document, view.access, kept=kept) for view in page.items],
+        next_cursor=None if page.next is None else encode_trash_cursor(page.next),
+    )
+
+
+@router.get(
+    "/trash/count",
+    openapi_extra=right(TokenRight.DOCUMENTS_COUNT),
+    summary="How many documents lie in the trash",
+    description=(
+        "The documents in the trash the caller may read; admins count every user's with "
+        "`all_users` (others: 403)."
+    ),
+    response_model=DocumentCountOut,
+    responses=problem_responses(401, 403, 422),
+)
+async def count_trash(
+    user: CurrentUser, context: Context, all_users: AllDocuments = False
+) -> DocumentCountOut:
+    return DocumentCountOut(total=await context.trash.count(user, all_users=all_users))
+
+
+@router.delete(
+    "/trash/{id}",
+    status_code=204,
+    summary="Delete a document in the trash for good",
+    description=(
+        "Admins, through a token with `admin:documents_all`: deletes the document now, without "
+        "waiting for its time, with its files; the documents merged into it that lie in the "
+        "trash go with it (their versions are its). A document in use: 409 `not_in_trash`."
+    ),
+    responses=problem_responses(401, 403, 404, 409, 422),
+)
+async def purge_document(id: UUID, user: CurrentUser, context: Context) -> None:
+    await context.trash.purge(user, DocumentId(id))
+
+
+@router.get(
     "/{id}",
     name="get_document",
     summary="A document",
-    description="Metadata, processing state and lane, and the caller's access.",
+    description=(
+        "Metadata, processing state and lane, and the caller's access; for a document in the "
+        "trash also `trash`."
+    ),
     response_model=DocumentDetails,
     responses=problem_responses(401, 404, 422),
 )
 async def get_document(id: UUID, user: CurrentUser, context: Context) -> DocumentDetails:
     view = await context.documents.view(user, DocumentId(id))
-    return DocumentDetails.of(view.document, view.access)
+    return DocumentDetails.of(view.document, view.access, kept=context.trash.kept)
 
 
 Confirm = Annotated[
@@ -717,11 +784,81 @@ async def move_document(
     "/{id}",
     status_code=204,
     summary="Delete a document",
-    description="Editors of the document's space and admins.",
-    responses=problem_responses(401, 403, 404, 422),
+    description=(
+        "Editors of the document's space and admins. The document goes to the trash: read "
+        "only there, out of lists, searches, counts, the inbox and rules, until it is "
+        "restored (`POST /documents/{id}/restore`) or its time is up (`LEKTO_TRASH_DAYS`); "
+        "then Lekto deletes it for good. One in the trash already: 409 `in_trash`."
+    ),
+    responses=problem_responses(401, 403, 404, 409, 422),
 )
 async def delete_document(id: UUID, user: CurrentUser, context: Context) -> None:
     await context.documents.delete(user, DocumentId(id))
+
+
+Replacing = Annotated[
+    UUID | None,
+    Query(
+        description=(
+            "A document that came in red because its file is this one's (receive failed with "
+            "`file_in_trash`): it is deleted for good first, without the trash."
+        )
+    ),
+]
+
+
+@router.post(
+    "/{id}/restore",
+    summary="Restore a document from the trash",
+    description=(
+        EDITORS + ". The document is back as it was when it went to the trash; processing "
+        "that ran then starts again. One merged into another takes its versions back with "
+        "their old numbers; the other keeps its pages and current version. 409: "
+        "`not_in_trash`; `merged_into_trashed` while the other lies in the trash (restore "
+        "that one first); `duplicate_of` if one of its files lies in Lekto again; "
+        "`no_trashed_twin` if `replacing` is no document held for this one's file."
+    ),
+    response_model=DocumentDetails,
+    responses=problem_responses(401, 403, 404, 409, 422),
+)
+async def restore_document(
+    id: UUID, user: CurrentUser, context: Context, replacing: Replacing = None
+) -> DocumentDetails:
+    view = await context.trash.restore(
+        user, DocumentId(id), replacing=None if replacing is None else DocumentId(replacing)
+    )
+    return _details(view)
+
+
+@router.post(
+    "/{id}/accept",
+    status_code=202,
+    summary="Take in a document whose file lies in the trash",
+    description=(
+        EDITORS + ". A document that came in red because its file lies in the trash (receive "
+        "failed with `file_in_trash`) is processed from the nodes after receiving; the one in "
+        "the trash stays there. Any other document: 409 `no_trashed_twin`."
+    ),
+    response_model=DocumentDetails,
+    responses=problem_responses(401, 403, 404, 409, 422),
+)
+async def accept_document(id: UUID, user: CurrentUser, context: Context) -> DocumentDetails:
+    return _details(await context.pipeline.take_in(user, DocumentId(id)))
+
+
+@router.post(
+    "/{id}/discard",
+    status_code=204,
+    summary="Discard a document whose file lies in the trash",
+    description=(
+        EDITORS + ". A document that came in red because its file lies in the trash (receive "
+        "failed with `file_in_trash`) is deleted for good, without the trash: the file lies "
+        "there already. Any other document: 409 `no_trashed_twin`."
+    ),
+    responses=problem_responses(401, 403, 404, 409, 422),
+)
+async def discard_document(id: UUID, user: CurrentUser, context: Context) -> None:
+    await context.trash.discard(user, DocumentId(id))
 
 
 _BINARY = {"type": "string", "format": "binary"}

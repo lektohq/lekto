@@ -113,10 +113,17 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
         return min(found, key=lambda document: document.id) if found else None
 
     async def query_trash(
-        self, user: UserId | None, *, after: TrashPosition | None = None, limit: int
+        self,
+        user: UserId | None,
+        *,
+        space: SpaceId | None = None,
+        after: TrashPosition | None = None,
+        limit: int,
     ) -> list[Document]:
         documents = t.documents
         criteria: list[ColumnElement[bool]] = [] if user is None else [visible_to(user)]
+        if space is not None:
+            criteria.append(documents.c.space_id == space)
         if after is not None:
             criteria.append(
                 or_(
@@ -148,6 +155,17 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
             .limit(limit)
         )
         return await self._entities((await self._tx.read(statement)).all())
+
+    async def merged_into(self, target: DocumentId) -> list[Document]:
+        # Few lie there merged; their detail is read here, not by the database.
+        merged = await self._load(
+            t.documents.c.trash_reason == TrashReason.MERGED.value, trash=True
+        )
+        return [
+            document
+            for document in merged
+            if document.trash is not None and document.trash.detail.get("document") == str(target)
+        ]
 
     async def field_in_use(
         self,

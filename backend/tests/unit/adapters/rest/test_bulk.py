@@ -60,7 +60,8 @@ async def test_documents_by_id_skip_what_the_caller_cannot_change(api: Api) -> N
     assert [(item["document_id"], item["reasons"][0]["code"]) for item in body["skipped"]] == [
         (theirs, "skip_not_available")
     ]
-    assert (await api.client.get(f"{DOCUMENTS}/{mine}", headers=o)).status_code == 404
+    trashed = await api.client.get(f"{DOCUMENTS}/{mine}", headers=o)
+    assert trashed.json()["trash"]["reason"] == "deleted"
 
 
 async def test_a_bulk_request_is_checked(api: Api) -> None:

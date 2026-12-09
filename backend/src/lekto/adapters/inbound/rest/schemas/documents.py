@@ -1,7 +1,7 @@
 """Documents: upload, details, changes, processing."""
 
 from collections.abc import Mapping
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from enum import StrEnum
 from typing import Any, ClassVar, Literal, Self
 from uuid import UUID
@@ -34,6 +34,7 @@ from lekto.core.domain.pipeline import (
 from lekto.core.domain.reading import DocumentReading, VisionAdvice
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.spaces import Space, SpaceRole
+from lekto.core.domain.trash import Trash, TrashReason
 from lekto.core.services.classification.prompts import FACTS_SCHEMA
 from lekto.core.services.documents import DocumentFacets
 from lekto.core.services.objects import EXCHANGE_NODES
@@ -163,6 +164,59 @@ _DOCUMENT_EXAMPLE: dict[str, Any] = {
 }
 
 
+class TrashedInto(BaseModel):
+    """A document a document in the trash went into."""
+
+    id: UUID
+    title: str = Field(description="Its title then.")
+
+
+class TrashOut(BaseModel):
+    """Since when and why a document lies in the trash."""
+
+    trashed_at: datetime
+    trashed_by: UUID | None = Field(
+        description="Who put it there; null if the account is deleted since."
+    )
+    reason: TrashReason = Field(
+        description=(
+            "`deleted`: a person deleted it; `merged`: it was merged into another document "
+            "(`merged_into`), which took its versions; `split`: it was split into other "
+            "documents (`split_into`)."
+        )
+    )
+    merged_into: TrashedInto | None = Field(description="With `merged` only.")
+    split_into: list[TrashedInto] = Field(description="With `split` only.")
+    purge_at: datetime = Field(
+        description=(
+            "When Lekto deletes it for good (`LEKTO_TRASH_DAYS` after `trashed_at`), unless it "
+            "is restored before."
+        )
+    )
+
+    @classmethod
+    def of(cls, trash: Trash, kept: timedelta) -> TrashOut:
+        detail = trash.detail
+        into = detail.get("document")
+        parts = detail.get("documents")
+        return cls(
+            trashed_at=trash.at,
+            trashed_by=trash.by,
+            reason=trash.reason,
+            merged_into=(
+                TrashedInto(id=UUID(str(into)), title=str(detail.get("title", "")))
+                if trash.reason is TrashReason.MERGED and into is not None
+                else None
+            ),
+            split_into=[
+                TrashedInto(id=UUID(str(part["id"])), title=str(part.get("title", "")))
+                for part in (parts if isinstance(parts, list) else [])
+                if isinstance(part, dict) and "id" in part
+            ],
+            purge_at=trash.at + kept,
+        )
+
+
 class DocumentDetails(BaseModel):
     """A document's metadata and processing state, with the caller's access."""
 
@@ -231,6 +285,14 @@ class DocumentDetails(BaseModel):
         ),
     )
     processing: Processing
+    trash: TrashOut | None = Field(
+        default=None,
+        description=(
+            "Since when and why it lies in the trash; null while it is in use. A document in "
+            "the trash is read only (`GET /documents/{id}`, its pages, text, files, versions, "
+            "relations and origin); every change answers 409 `in_trash` until it is restored."
+        ),
+    )
     created_at: datetime = Field(
         description=(
             "When the document came in: when Lekto received it, unless a migration took over "
@@ -241,9 +303,13 @@ class DocumentDetails(BaseModel):
     updated_at: datetime
 
     @classmethod
-    def of(cls, document: Document, access: SpaceRole, **more: Any) -> Self:
-        """The details of `document`, and of a subclass its `more` fields, built in one go."""
+    def of(
+        cls, document: Document, access: SpaceRole, *, kept: timedelta | None = None, **more: Any
+    ) -> Self:
+        """The details of `document`, and of a subclass its `more` fields, built in one go.
+        `kept`: how long the trash keeps a document, for one that lies there."""
         state = document.processing
+        trash = document.trash
         return cls(
             id=document.id,
             title=document.title,
@@ -271,6 +337,7 @@ class DocumentDetails(BaseModel):
                 nodes=[NodeStateOut.of(node, item) for node, item in state.nodes.items()],
                 vision=state.vision,
             ),
+            trash=None if trash is None or kept is None else TrashOut.of(trash, kept),
             created_at=document.created_at,
             updated_at=document.updated_at,
             **more,
@@ -298,6 +365,15 @@ class ListedDocument(DocumentDetails):
 
 class DocumentPage(BaseModel):
     items: list[ListedDocument]
+    next_cursor: str | None = Field(
+        description="Pass as `cursor` for the next page; null on the last page."
+    )
+
+
+class TrashPage(BaseModel):
+    items: list[DocumentDetails] = Field(
+        description="The documents in the trash, the latest put there first, each with `trash`."
+    )
     next_cursor: str | None = Field(
         description="Pass as `cursor` for the next page; null on the last page."
     )

@@ -47,6 +47,7 @@ from lekto.core.services.search import SearchService
 from lekto.core.services.spaces import SpaceService
 from lekto.core.services.stream import StreamService
 from lekto.core.services.tasks.service import TaskService
+from lekto.core.services.trash import TrashService
 from lekto.core.services.updates import UpdateService
 from lekto.core.services.users import UserService
 from lekto.core.services.webhooks import WebhookDeliveryService, WebhookService
@@ -82,6 +83,7 @@ class ApiContext:
     rules: RuleService
     rule_applications: RuleApplicationService
     bulk: BulkService
+    trash: TrashService
     webhooks: WebhookService
     webhook_delivery: WebhookDeliveryService
     tasks: TaskService

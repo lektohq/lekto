@@ -277,6 +277,7 @@ class ReasonCode(StrEnum):
     DUPLICATE_OF_VERSION = "duplicate_of_version"
     DUPLICATE_UNSEEN = "duplicate_unseen"
     FILE_IN_TRASH = "file_in_trash"
+    FILE_IN_TRASH_UNSEEN = "file_in_trash_unseen"
     IN_TRASH = "in_trash"
     NOT_IN_TRASH = "not_in_trash"
     MERGED_INTO_TRASHED = "merged_into_trashed"
@@ -876,7 +877,8 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.NEW_VERSION_DIFFERS: "the new version says something else here",
     ReasonCode.DUPLICATE_OF_VERSION: "duplicate of version {version:number} of document {id}",
     ReasonCode.DUPLICATE_UNSEEN: "the file lies in Lekto already, in a space you cannot see",
-    ReasonCode.FILE_IN_TRASH: "the file lies in the trash",
+    ReasonCode.FILE_IN_TRASH: "the file lies in the trash, as document {id}",
+    ReasonCode.FILE_IN_TRASH_UNSEEN: "the file lies in the trash, in a space you cannot see",
     ReasonCode.IN_TRASH: "document {id} lies in the trash",
     ReasonCode.NOT_IN_TRASH: "document {id} does not lie in the trash",
     ReasonCode.MERGED_INTO_TRASHED: (

@@ -52,6 +52,7 @@ from lekto.core.domain.pipeline import (
 from lekto.core.domain.reasons import Action, ReasonCode, because
 from lekto.core.domain.relations import Relation
 from lekto.core.domain.rights import Actor
+from lekto.core.domain.trash import TrashReason
 from lekto.core.domain.users import User
 from lekto.core.domain.versions import VersionKind
 from lekto.core.ports.clock import Clock
@@ -61,7 +62,8 @@ from lekto.core.ports.pages import PageRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import access_to, controllable_document, load_actor
 from lekto.core.services._intake import delete_derivatives, store_new_version, store_part
-from lekto.core.services.documents import DocumentView, delete_document
+from lekto.core.services._trash import put_in_trash
+from lekto.core.services.documents import DocumentView
 from lekto.core.services.nodes import work_directory
 from lekto.core.services.objects import original_key, remove_unnamed
 from lekto.core.services.pipeline import VERSION_MEDIA_TYPES, IncomingFile
@@ -287,7 +289,17 @@ class EditingService:
             replacing = next((item for item in parts if item.part.replaces), None)
             stale: list[str] = []
             if replacing is None:  # not in a merge (`check_parts`)
-                await delete_document(uow, document, now)
+                parts_made: list[JsonValue] = [
+                    {"id": str(new.id), "title": new.title} for new in created
+                ]
+                await put_in_trash(
+                    uow,
+                    document,
+                    now,
+                    by=user.id,
+                    reason=TrashReason.SPLIT,
+                    detail={"documents": parts_made},
+                )
             else:
                 detail: JsonObject = {
                     **_pages(replacing.part, added),
@@ -302,7 +314,14 @@ class EditingService:
                 moved: list[Relation] = []
                 for other in others:
                     moved += await _move_relations(uow, other.id, document.id, going)
-                    await delete_document(uow, other, now)
+                    await put_in_trash(
+                        uow,
+                        other,
+                        now,
+                        by=user.id,
+                        reason=TrashReason.MERGED,
+                        detail={"document": str(document.id), "title": document.title},
+                    )
                 await uow.outbox.add(relation_events(moved, now))
             remaining = iter(created)
             documents = [document if item.part.replaces else next(remaining) for item in parts]

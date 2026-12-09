@@ -19,8 +19,8 @@ from lekto.core.domain.mail_intake import KEPT_RECORDS
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.webhooks import DeliveryOutcome, WebhookDelivery
 from lekto.core.services import maintenance
-from lekto.core.services.maintenance import CLEANUP_JOB, REMOVE_FILES_JOB
-from lekto.core.services.objects import derivative_keys, original_key
+from lekto.core.services.maintenance import CLEANUP_JOB
+from lekto.core.services.objects import REMOVE_FILES_JOB, derivative_keys, original_key
 from tests import builders
 from tests.builders import PASSWORD, incoming
 from tests.contracts.mail_records import a_mailbox, a_record
@@ -153,8 +153,8 @@ async def test_deleting_a_document_removes_its_files(world: World) -> None:
             await uow.documents.update(stored)
         await uow.commit()
 
-    await world.documents.delete(Actor(alice.id), gone.id)
-    await world.documents.delete(Actor(alice.id), first.id)
+    await world.delete_for_good(Actor(alice.id), gone.id)
+    await world.delete_for_good(Actor(alice.id), first.id)
     other = await world.pipeline().receive(Actor(bob.id), incoming(again_file), filename="c.pdf")
     assert await service.run_next_job() and await service.run_next_job()
     assert not await service.run_next_job()
@@ -177,7 +177,7 @@ async def test_removing_files_is_retried(world: World, monkeypatch: pytest.Monke
         Actor(owner.id), incoming(b"%PDF-1.7 x"), filename="x.pdf"
     )
     await world.drain()
-    await world.documents.delete(Actor(owner.id), document.id)
+    await world.delete_for_good(Actor(owner.id), document.id)
 
     async def broken(key: str) -> None:
         raise OSError("storage unreachable")

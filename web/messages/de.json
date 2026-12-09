@@ -3014,6 +3014,7 @@
 	"reason_duplicate_of": "Diese Datei ist schon in Lekto.",
 	"reason_duplicate_unseen": "Diese Datei ist schon in Lekto, in einem Space, den Du nicht siehst.",
 	"reason_file_in_trash": "Diese Datei liegt im Papierkorb.",
+	"reason_file_in_trash_unseen": "Diese Datei liegt im Papierkorb, in einem Space, den Du nicht siehst.",
 	"reason_in_trash": "Das Dokument liegt im Papierkorb.",
 	"reason_not_in_trash": "Das Dokument liegt nicht im Papierkorb.",
 	"reason_merged_into_trashed": "Es wurde in „{title}“ zusammengeführt, und das liegt im Papierkorb: stelle zuerst dieses wieder her.",

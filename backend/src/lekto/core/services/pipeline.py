@@ -53,8 +53,10 @@ from lekto.core.domain.permissions import (
     document_access,
 )
 from lekto.core.domain.pipeline import (
+    ACTOR,
     CHOSEN_SPACE,
     NODES,
+    PERSON,
     Lane,
     Node,
     NodeResult,
@@ -92,6 +94,7 @@ from lekto.core.services._access import (
     first_version,
     load_actor,
     require_admin,
+    trash_twin,
     visible_space,
 )
 from lekto.core.services._first_runs import keep_first_run, keep_verdicts
@@ -372,9 +375,11 @@ class PipelineService:
         Without `space` the document goes to the uploader's personal space; otherwise the
         caller needs to edit `space`. Every file exists once per installation: one that lies
         in Lekto already is rejected with DuplicateDocumentError (naming the document if the
-        caller may read it), also if the same file arrives twice at the same moment. An
-        original left in the store (its document deleted, its files not removed yet) is not
-        stored again.
+        caller may read it), also if the same file arrives twice at the same moment. One that
+        lies in the trash comes in red, its receive node failed with `file_in_trash` (naming the
+        document there if the caller may read it): no node runs until a person takes it in,
+        restores the old one or discards it (`TrashService`). An original left in the store
+        (its document deleted, its files not removed yet) is not stored again.
         `channel`: how the document arrived (for rules).
 
         `uploaded_by`: an active admin may receive the document on behalf of another active
@@ -470,6 +475,10 @@ class PipelineService:
                 await self._store.upload(key, path, content_type=media_type)
             # Rights and duplicates are checked again, after the file was stored.
             await self._target_space(uow, actor, uploader, target, sha256)
+            # A file in the trash comes in red, held before any model reads it (`trash.holds`).
+            held = await trash_twin(uow, await load_actor(uow, actor), sha256)
+            if held is not None:
+                result = NodeResult(outcome=Outcome.FAILED, output=result.output, reasons=(held,))
             document = Document.receive(
                 uploaded_by=uploader,
                 space_id=target,
@@ -566,6 +575,36 @@ class PipelineService:
             await self._restart(uow, document)
         return DocumentView(document, access)
 
+    async def take_in(self, actor: Actor, id: DocumentId) -> DocumentView:
+        """Editors and admins: process a document that came in red because its file lies in
+        the trash (`Document.take_in`), from the nodes after receiving; the one in the trash
+        stays there. InvalidTransitionError (`no_trashed_twin`) for any other document."""
+        async with self._uow() as uow:
+            user = await load_actor(uow, actor)
+            document, _ = await controllable_document(uow, user, id, Action.CONTROL_PROCESSING)
+            access = await access_to(uow, user, document)
+            now = self._clock.now()
+            held = ProcessingHistory(await uow.processing_log.list_for(id)).latest(Node.RECEIVE)
+            document.take_in(now)
+            await uow.processing_log.append(
+                NodeRun(
+                    document_id=document.id,
+                    node=Node.RECEIVE,
+                    run=document.processing.run,
+                    result=NodeResult(
+                        outcome=Outcome.OK,
+                        model_version=PERSON,
+                        input={ACTOR: str(user.id)},
+                        output={} if held is None else held.result.output,
+                    ),
+                    pipeline_version=self._version,
+                    started_at=now,
+                    duration=timedelta(0),
+                )
+            )
+            await self._restart(uow, document)
+        return DocumentView(document, access)
+
     async def reprocess_from(self, actor: Actor, id: DocumentId, node: Node) -> DocumentView:
         """Editors and admins: discard the results of `node` and the nodes after it and process
         them again; the vision language model reads as `LEKTO_VISION_READ` says, a migrated
@@ -658,7 +697,7 @@ class PipelineService:
         text was found or nothing was recognised in it, or with a poorly read page."""
         async with self._uow() as uow:
             document, _ = await controllable_document(
-                uow, await load_actor(uow, actor), id, Action.CONTROL_PROCESSING
+                uow, await load_actor(uow, actor), id, Action.CONTROL_PROCESSING, with_trash=True
             )
             log = await uow.processing_log.list_for(id)
         history = ProcessingHistory(log)

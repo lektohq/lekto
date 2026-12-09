@@ -13,14 +13,15 @@ import pytest
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import (
     ConflictError,
+    InvalidTransitionError,
     NotFoundError,
     PermissionDeniedError,
     ValidationError,
 )
 from lekto.core.domain.events import (
-    DocumentDeleted,
     DocumentFiled,
     DocumentMoved,
+    DocumentTrashed,
     DocumentUpdated,
 )
 from lekto.core.domain.exchanges import ModelCall, RunExchange, exchanges_to_json
@@ -40,6 +41,7 @@ from lekto.core.domain.pipeline import PERSON_SPACE, Lane, Node
 from lekto.core.domain.reasons import Action, ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import Space, SpaceRole
+from lekto.core.domain.trash import TrashReason
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.services.documents import DocumentFile, DocumentService, FileInfo
@@ -299,21 +301,32 @@ async def test_admin_moves_any_document_into_any_space(world: World, scene: Scen
         await world.documents.move(Actor(admin.id), scene.document.id, SpaceId(new_id()))
 
 
-async def test_editors_delete(world: World, scene: Scene) -> None:
+async def test_editors_delete_into_the_trash(world: World, scene: Scene) -> None:
     with pytest.raises(PermissionDeniedError):
         await world.documents.delete(Actor(scene.reader.id), scene.document.id)
     await world.documents.delete(Actor(scene.writer.id), scene.document.id)
-    with pytest.raises(NotFoundError):
+    # Read only there: every other way to it says where it lies, to who may read it.
+    with pytest.raises(InvalidTransitionError, match="lies in the trash"):
         await world.documents.get(Actor(scene.owner.id), scene.document.id)
+    with pytest.raises(NotFoundError):
+        await world.documents.get(Actor(scene.stranger.id), scene.document.id)
+    view = await world.documents.view(Actor(scene.owner.id), scene.document.id)
+    assert view.document.trash is not None
+    assert (view.document.trash.by, view.document.trash.reason) == (
+        scene.writer.id,
+        TrashReason.DELETED,
+    )
     (event,) = world.events()
-    assert isinstance(event, DocumentDeleted)
-    assert event.document_id == scene.document.id
+    assert isinstance(event, DocumentTrashed)
+    assert (event.document_id, event.reason) == (scene.document.id, "deleted")
+    with pytest.raises(InvalidTransitionError, match="lies in the trash"):
+        await world.documents.delete(Actor(scene.owner.id), scene.document.id)
 
 
-async def test_the_deletion_records_who_could_read_the_document(world: World, scene: Scene) -> None:
+async def test_the_trash_records_who_could_read_the_document(world: World, scene: Scene) -> None:
     await world.documents.delete(Actor(scene.owner.id), scene.document.id)
     (event,) = world.events()
-    assert isinstance(event, DocumentDeleted)
+    assert isinstance(event, DocumentTrashed)
     assert set(event.readers) == {scene.owner.id, scene.reader.id, scene.writer.id}
     assert scene.stranger.id not in event.readers
 
@@ -325,7 +338,7 @@ async def test_a_deactivated_user_and_a_document_in_the_inbox_have_fewer_readers
     await world.users.update(Actor(admin.id), scene.reader.id, active=False)
     await world.documents.delete(Actor(scene.owner.id), scene.document.id)
     (event,) = world.events()
-    assert isinstance(event, DocumentDeleted)
+    assert isinstance(event, DocumentTrashed)
     assert set(event.readers) == {scene.owner.id, scene.writer.id}
 
     world.database.outbox.clear()
@@ -338,7 +351,7 @@ async def test_a_deactivated_user_and_a_document_in_the_inbox_have_fewer_readers
     world.database.outbox.clear()
     await world.documents.delete(Actor(scene.owner.id), yellow.id)
     (event,) = world.events()
-    assert isinstance(event, DocumentDeleted)
+    assert isinstance(event, DocumentTrashed)
     assert set(event.readers) == {scene.owner.id, scene.writer.id}  # editors see yellow ones
 
 

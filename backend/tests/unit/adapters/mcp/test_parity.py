@@ -21,6 +21,7 @@ class Excluded(StrEnum):
     RULES = "rules are only read; made, changed and applied in the web UI"
     UPLOAD = "no uploads"
     WEB_UI = "cannot be undone or changes many at once: the client links to the web UI"
+    TRASH = "the trash belongs to deleting, which is left to the web UI"
     RELATIONS = "relations are set in the web UI: a document's text could relate it unnoticed"
     VLM = "sending pages to a VLM is a person's decision"
     BROWSER = "for the browser: event streams, files, page layout, references in addresses"
@@ -96,6 +97,12 @@ ENDPOINTS: dict[str, str | Excluded] = {
     "GET /documents/{id}": "documents_get",
     "PATCH /documents/{id}": "documents_update",
     "DELETE /documents/{id}": WEB_UI,
+    "GET /documents/trash": Excluded.TRASH,
+    "GET /documents/trash/count": Excluded.TRASH,
+    "DELETE /documents/trash/{id}": Excluded.TRASH,
+    "POST /documents/{id}/restore": Excluded.TRASH,
+    "POST /documents/{id}/accept": Excluded.TRASH,
+    "POST /documents/{id}/discard": Excluded.TRASH,
     "POST /documents/{id}/move": WEB_UI,
     "POST /documents/{id}/reprocess": WEB_UI,
     "POST /documents/{id}/versions": Excluded.UPLOAD,

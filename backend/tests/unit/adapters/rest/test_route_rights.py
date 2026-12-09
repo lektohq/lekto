@@ -74,4 +74,8 @@ def test_only_numbers_of_no_document_need_the_counting_right() -> None:
         for key, operation in _operations().items()
         if operation.get(RIGHT_KEY) == "documents:count"
     }
-    assert counting == {("GET", "/documents/count"), ("GET", "/inbox/summary")}
+    assert counting == {
+        ("GET", "/documents/count"),
+        ("GET", "/documents/trash/count"),
+        ("GET", "/inbox/summary"),
+    }

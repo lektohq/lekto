@@ -39,7 +39,7 @@ from lekto.core.domain.users import (
 )
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.identity import PasswordHasher
-from lekto.core.ports.repository import DocumentFilter
+from lekto.core.ports.repository import PAGE_LIMIT, DocumentFilter, TrashPosition
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import load_actor, require_admin
 from lekto.core.services._moves import check_receiver, move_by_person
@@ -350,6 +350,11 @@ class UserService:
                             rules=self._rules,
                             prepared=prepared.get(document.id),
                         )
+                    # Those in the trash go along, unseen: no one hears of them there.
+                    for document in await _trash_in(uow, space.id):
+                        document.move_to(target.id, now, by_person=True)
+                        document.pull_events()
+                        await uow.documents.update(document)
                 elif settlement.editor is not None:
                     editor = await uow.users.find(settlement.editor)
                     if editor is None or not editor.active or editor.id == id:
@@ -477,6 +482,7 @@ async def _blocking(uow: UnitOfWork, id: UserId) -> list[tuple[BlockingSpace, Sp
         if not personal and space.editors != {id}:
             continue
         documents = await uow.documents.count(DocumentFilter(spaces=frozenset({space.id})), None)
+        documents += await uow.documents.count_trash(None, space=space.id)
         if personal and not documents:
             continue  # goes with the user
         if personal:
@@ -492,6 +498,22 @@ async def _blocking(uow: UnitOfWork, id: UserId) -> list[tuple[BlockingSpace, Sp
 async def _documents_in(uow: UnitOfWork, space: SpaceId) -> list[Document]:
     """Every document in the space, whoever may read it."""
     return await documents_in(uow, DocumentFilter(spaces=frozenset({space})))
+
+
+async def _trash_in(uow: UnitOfWork, space: SpaceId) -> list[Document]:
+    """Every document of the space that lies in the trash."""
+    found: list[Document] = []
+    while True:
+        after = None if not found else _position(found[-1])
+        page = await uow.documents.query_trash(None, space=space, after=after, limit=PAGE_LIMIT)
+        found += page
+        if len(page) < PAGE_LIMIT:
+            return found
+
+
+def _position(document: Document) -> TrashPosition:
+    assert document.trash is not None
+    return TrashPosition(at=document.trash.at, id=document.id)
 
 
 async def _move_target(uow: UnitOfWork, id: SpaceId, leaving: set[SpaceId]) -> Space:

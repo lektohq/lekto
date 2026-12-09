@@ -4,6 +4,7 @@
   of failed sign-ins, old webhook deliveries, the previous secrets of webhooks whose grace
   period is over, what only the inbox's done needs once it is older than `DONE_PERIOD`, and the
   records of an intake folder beyond its latest (`folder_intake.KEPT_RECORDS`).
+- The cleanup deletes for good what lay in the trash for its time (`TrashService.purge_due`).
 - `documents.remove_files`, queued with the deletion of a document, removes its derivatives
   and its original, unless another document (of any owner) has the same file. Deleting the
   original and storing it for a new upload lock the original's key (`UnitOfWork.lock`), so an
@@ -17,72 +18,30 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-pipeline.md`.
 """
 
 import logging
-from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from lekto.core.domain import folder_intake
-from lekto.core.domain.documents import Sha256
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identity import ACCOUNT_THROTTLE, SOURCE_THROTTLE
-from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.inbox import DONE_PERIOD
 from lekto.core.domain.jobs import Job, RetryPolicy
-from lekto.core.domain.json_value import JsonObject, as_int
 from lekto.core.domain.mail_intake import KEPT_RECORDS
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.event_bus import EventBus
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._jobs import LEASE, JobRunner, document_payload, payload_document
-from lekto.core.services.objects import derivative_keys, remove_unnamed
+from lekto.core.services._jobs import LEASE, JobRunner
+from lekto.core.services.objects import (
+    REMOVE_FILES_JOB,
+    RemoveFiles,
+    derivative_keys,
+    remove_unnamed,
+)
+from lekto.core.services.trash import TrashService
 
 log = logging.getLogger(__name__)
 
 CLEANUP_JOB = "maintenance.cleanup"
-REMOVE_FILES_JOB = "documents.remove_files"
-"""Payload: `RemoveFiles`."""
-
-
-@dataclass(frozen=True)
-class RemoveFiles:
-    """The payload of a `REMOVE_FILES_JOB`: the files of a deleted document."""
-
-    document_id: DocumentId
-    sha256: Sha256
-    page_count: int | None
-    # The originals of its earlier versions (`domain.versions`); jobs queued before them have
-    # none.
-    earlier: tuple[Sha256, ...] = ()
-
-    def to_json(self) -> JsonObject:
-        return document_payload(self.document_id) | {
-            "sha256": self.sha256.hex,
-            "page_count": self.page_count,
-            "earlier": [sha256.hex for sha256 in self.earlier],
-        }
-
-    @classmethod
-    def from_json(cls, payload: JsonObject) -> RemoveFiles:
-        """KeyError, ValueError or ValidationError for a payload that is none."""
-        pages = payload.get("page_count")
-        if pages is not None and as_int(pages) is None:
-            raise ValueError(f"page_count {pages!r}")
-        earlier = payload.get("earlier", [])
-        if not isinstance(earlier, list):
-            raise ValueError(f"earlier {earlier!r}")
-        return cls(
-            payload_document(payload),
-            Sha256(str(payload["sha256"])),
-            as_int(pages),
-            tuple(Sha256(str(item)) for item in earlier),
-        )
-
-    @property
-    def originals(self) -> tuple[Sha256, ...]:
-        """The originals of all its versions, the current one first."""
-        return (self.sha256, *self.earlier)
-
-
 # Removing the files of a deleted document: five attempts, waiting a minute, doubling.
 _REMOVE_RETRY = RetryPolicy(max_attempts=5, delay=timedelta(minutes=1))
 
@@ -107,10 +66,12 @@ class MaintenanceService:
         retention: timedelta,
         session_idle: timedelta,
         object_store: ObjectStore | None = None,
+        trash: TrashService | None = None,
     ) -> None:
         """Every `interval`, remove finished jobs, delivered events, webhook deliveries and
         ended tasks older than `retention`, sessions that expired or were idle for
-        `session_idle`, and counts of failed sign-ins that no longer matter."""
+        `session_idle`, and counts of failed sign-ins that no longer matter; with `trash`,
+        delete for good what lay there for its time (`TrashService.purge_due`)."""
         self._uow = uow
         self._clock = clock
         self._bus = event_bus
@@ -118,6 +79,7 @@ class MaintenanceService:
         self._retention = retention
         self._session_idle = session_idle
         self._store = object_store
+        self._trash = trash
         self._jobs = JobRunner(uow, clock)
 
     @property
@@ -187,6 +149,8 @@ class MaintenanceService:
         next_run = now + self._interval
         try:
             events = await self._bus.purge(before=before)
+            # In transactions of its own: after a failure, the next run goes on from there.
+            purged = 0 if self._trash is None else await self._trash.purge_due(now)
             async with self._uow() as uow:
                 jobs = await uow.jobs.purge(before=before)
                 sessions = await uow.sessions.purge(now=now, idle_before=now - self._session_idle)
@@ -221,6 +185,7 @@ class MaintenanceService:
                 "inbox_marks_removed": inbox,
                 "mail_records_forgotten": mails,
                 "folder_records_removed": files,
+                "trashed_documents_purged": purged,
             },
         )
 

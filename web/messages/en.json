@@ -3014,6 +3014,7 @@
 	"reason_duplicate_of": "This file is already in Lekto.",
 	"reason_duplicate_unseen": "This file is already in Lekto, in a space you cannot see.",
 	"reason_file_in_trash": "This file lies in the trash.",
+	"reason_file_in_trash_unseen": "This file lies in the trash, in a space you cannot see.",
 	"reason_in_trash": "The document lies in the trash.",
 	"reason_not_in_trash": "The document does not lie in the trash.",
 	"reason_merged_into_trashed": "It was merged into “{title}”, which lies in the trash: restore that one first.",

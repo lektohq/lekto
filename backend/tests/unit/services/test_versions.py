@@ -105,7 +105,7 @@ async def test_deleting_a_document_removes_the_originals_of_all_its_versions(
     )
     second = await with_earlier_version(world, document)
     await world.drain()
-    await world.documents.delete(Actor(owner.id), document.id)
+    await world.delete_for_good(Actor(owner.id), document.id)
     service = world.maintenance()
     while await service.run_next_job():
         pass

@@ -7,6 +7,7 @@ import asyncio
 import logging
 from collections.abc import Sequence
 from dataclasses import replace
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -23,6 +24,7 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.pipeline import Lane, Node, ProcessingHistory
 from lekto.core.domain.rights import Actor
+from lekto.core.domain.trash import TrashReason
 from lekto.core.domain.users import Role, User
 from lekto.core.domain.versions import VersionKind
 from lekto.core.ports.composer import PageSource
@@ -34,6 +36,7 @@ from tests.unit.services.flows import mailed
 from tests.unit.services.support import (
     CONFIRMED_ON,
     STACK,
+    TRASH_DAYS,
     CancelledCommit,
     World,
     confirmed,
@@ -142,19 +145,30 @@ async def test_pages_split_off_a_migrated_document_are_read_as_set(world: World)
     assert edited.processing.vision_by_setting and new.processing.vision_by_setting
 
 
-async def test_without_a_part_that_replaces_it_the_document_is_deleted(world: World) -> None:
+async def test_without_a_part_that_replaces_it_the_document_goes_to_the_trash(
+    world: World,
+) -> None:
     owner, document = await received(world)
     result = await world.editing.edit(Actor(owner.id), document.id, [part(1), part(2, 3)])
     assert result.deleted
     first, second = (view.document for view in result.documents)
     assert document.id not in (first.id, second.id)
-    with pytest.raises(NotFoundError):
-        await world.documents.get(Actor(owner.id), document.id)
-    assert "document.deleted" in world.event_types()
+    trashed = (await world.documents.view(Actor(owner.id), document.id)).document.trash
+    assert trashed is not None
+    assert trashed.reason is TrashReason.SPLIT
+    assert trashed.detail == {
+        "documents": [{"id": str(new.id), "title": new.title} for new in (first, second)]
+    }
+    assert "document.trashed" in world.event_types()
     service = world.maintenance()
+    await service.schedule()
     while await service.run_next_job():
         pass
-    # Its original goes; the parts are originals of their own.
+    assert await world.object_store.exists(original_key(document.sha256))
+    # Once its time in the trash is up, its original goes; the parts are originals of their own.
+    world.clock.advance(timedelta(days=TRASH_DAYS, hours=1))
+    while await service.run_next_job():
+        pass
     assert not await world.object_store.exists(original_key(document.sha256))
     for new in (first, second):
         assert await world.object_store.exists(original_key(new.sha256))

@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Row, delete
+from sqlalchemy import Row, delete, update
 
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.repositories import SqlRepository, Values
@@ -19,6 +19,14 @@ from lekto.core.ports.repository import ProfileRepository, UserRepository
 class SqlUserRepository(SqlRepository[UserId, User], UserRepository):
     kind = "user"
     table = t.users
+
+    async def remove(self, id: UserId) -> None:
+        # `documents.trashed_by` has no key: the documents they put in the trash forget them.
+        documents = t.documents
+        await self._tx.write(
+            update(documents).where(documents.c.trashed_by == id).values(trashed_by=None)
+        )
+        await super().remove(id)
 
     async def find_by_username(self, username: str) -> User | None:
         found = await self._load(t.users.c.username_key == name_key(username))

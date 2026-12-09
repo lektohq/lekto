@@ -144,6 +144,7 @@ from lekto.core.domain.profiles import Profile
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.relations import Relation
 from lekto.core.domain.spaces import Space
+from lekto.core.domain.trash import TrashReason
 from lekto.core.domain.users import User
 from lekto.core.domain.validation import name_key, require_utc
 from lekto.core.domain.verdict import KnownLabels, known_space
@@ -575,16 +576,22 @@ class MemoryUserRepository(MemoryRepository[UserId, User], UserRepository):
         return next((_copy(row) for row in self._all() if name_key(row.username) == key), None)
 
     async def remove(self, id: UserId) -> None:
-        """As the SQL schema's foreign keys: the user's documents keep no uploader, the
-        relations they decided no decider, the versions they made no maker (SET NULL); the
-        contacts' identifiers that named them, their profile and their bulk operations go with
-        them (CASCADE)."""
+        """As the SQL schema's foreign keys: the user's documents keep no uploader (and those
+        they put in the trash no one who did), the relations they decided no decider, the
+        versions they made no maker (SET NULL); the contacts' identifiers that named them, their
+        profile and their bulk operations go with them (CASCADE)."""
         await self.get(id)
         self._uow._check_unreferenced(self._table, id)
         for row in self._uow._rows(DOCUMENTS):
             if row.uploaded_by == id:
                 changed = _copy(row)
                 changed.uploaded_by = None
+                self._uow._write(DOCUMENTS, row.id, changed)
+        # `trashed_by` has no key in SQL; the user repository forgets it there as here.
+        for row in self._uow._rows(DOCUMENTS):
+            if row.trash is not None and row.trash.by == id:
+                changed = _copy(row)
+                changed.trash = dataclasses.replace(row.trash, by=None)
                 self._uow._write(DOCUMENTS, row.id, changed)
         for relation in self._uow._rows(DOCUMENT_RELATIONS):
             if relation.relation.decided_by == id:
@@ -694,9 +701,14 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
         return _copy(found[0]) if found else None
 
     async def query_trash(
-        self, user: UserId | None, *, after: TrashPosition | None = None, limit: int
+        self,
+        user: UserId | None,
+        *,
+        space: SpaceId | None = None,
+        after: TrashPosition | None = None,
+        limit: int,
     ) -> list[Document]:
-        rows = await self._trash_of(user)
+        rows = [row for row in await self._trash_of(user) if space in (None, row.space_id)]
         ordered = sorted(rows, key=lambda row: (_trashed_at(row), row.id), reverse=True)
         if after is not None:
             ordered = [row for row in ordered if (_trashed_at(row), row.id) < (after.at, after.id)]
@@ -710,6 +722,15 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
         due = [row for row in self._trash() if _trashed_at(row) <= before]
         return [_copy(row) for row in sorted(due, key=lambda row: (_trashed_at(row), row.id))][
             :limit
+        ]
+
+    async def merged_into(self, target: DocumentId) -> list[Document]:
+        return [
+            _copy(row)
+            for row in self._trash()
+            if row.trash is not None
+            and row.trash.reason is TrashReason.MERGED
+            and row.trash.detail.get("document") == str(target)
         ]
 
     async def _trash_of(self, user: UserId | None) -> list[Document]:

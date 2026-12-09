@@ -9,6 +9,8 @@ from enum import StrEnum
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import UserId
 from lekto.core.domain.json_value import JsonObject
+from lekto.core.domain.pipeline import NodeResult, Outcome
+from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.validation import require_utc
 
 KEPT_AT_ZERO = timedelta(hours=2)
@@ -45,3 +47,13 @@ def kept_for(days: int) -> timedelta:
     if days < 0:
         raise ValidationError(f"the trash keeps documents 0 days or more, not {days}")
     return timedelta(days=days) if days > 0 else KEPT_AT_ZERO
+
+
+HELD = frozenset({ReasonCode.FILE_IN_TRASH, ReasonCode.FILE_IN_TRASH_UNSEEN})
+"""The reasons of a receive node that holds a document whose file lies in the trash."""
+
+
+def holds(result: NodeResult) -> bool:
+    """Whether the receive node's `result` holds the new document because its file lies in the
+    trash: it is red until a person takes it in, restores the old one or discards it."""
+    return result.outcome is Outcome.FAILED and any(r.code in HELD for r in result.reasons)

@@ -81,8 +81,8 @@ class RelationService:
         NotFoundError if they do not read the document."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            document, space = await readable_document(uow, user, id)
-            visible = await visible_relations(uow, user, document, space)
+            document, space = await readable_document(uow, user, id, with_trash=True)
+            visible = await visible_relations(uow, user, document, space, with_trash=True)
         refers = [item for item in visible if item.relation.state is RelationState.SET]
         return DocumentRelations(
             refers_to=tuple(item for item in refers if item.direction is Direction.REFERS_TO),
@@ -90,7 +90,7 @@ class RelationService:
             suggested=tuple(
                 item for item in visible if item.relation.state is RelationState.SUGGESTED
             ),
-            editable=can_edit_document(user, document, space),
+            editable=can_edit_document(user, document, space) and document.trash is None,
         )
 
     async def relate(
@@ -223,10 +223,11 @@ async def find_pair(uow: UnitOfWork, first: DocumentId, second: DocumentId) -> R
 
 
 async def visible_relations(
-    uow: UnitOfWork, user: User, document: Document, space: Space
+    uow: UnitOfWork, user: User, document: Document, space: Space, *, with_trash: bool = False
 ) -> list[Related]:
     """The relations of the document `user` reads whose other end they read too, rejected ones
-    aside, the newest first."""
+    aside, the newest first. `with_trash`: also those set with a document in the trash, which
+    nobody changes until it is restored."""
     found: list[Related] = []
     spaces = {space.id: space}
     relations = [
@@ -235,10 +236,12 @@ async def visible_relations(
         if relation.state is not RelationState.REJECTED
     ]
     # The other ends at once, not one query each.
-    ends = await uow.documents.find_many([item.other(document.id) for item in relations])
+    ends = await uow.documents.find_many(
+        [item.other(document.id) for item in relations], with_trash=with_trash
+    )
     for relation in relations:
         other = ends.get(relation.other(document.id))
-        if other is None:
+        if other is None or (other.trash is not None and relation.state is not RelationState.SET):
             continue
         if not can_read_document(user, other, await cached_space(uow, spaces, other.space_id)):
             continue
@@ -249,7 +252,9 @@ async def visible_relations(
                 relation,
                 other,
                 Direction.REFERS_TO if newer is document else Direction.REFERRED_BY,
-                can_edit_document(user, newer, spaces[newer.space_id]),
+                can_edit_document(user, newer, spaces[newer.space_id])
+                and document.trash is None
+                and other.trash is None,
             )
         )
     return found

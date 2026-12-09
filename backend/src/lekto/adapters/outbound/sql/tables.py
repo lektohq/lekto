@@ -378,7 +378,7 @@ documents = Table(
     # When processing last made it new for the inbox (see `Document.new_at`); no index.
     Column("new_at", UtcDateTime, nullable=True),
     # Since when and why it lies in the trash (`Document.trash`); all four null while it is in
-    # use. `trashed_by` has no key: it may name a deleted account, read as nobody.
+    # use. `trashed_by` has no key: removing a user clears it (`SqlUserRepository.remove`).
     Column("trashed_at", UtcDateTime, nullable=True, index=True),
     Column("trashed_by", Uuid, nullable=True),
     Column("trash_reason", Text, nullable=True),

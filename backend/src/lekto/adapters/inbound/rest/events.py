@@ -11,9 +11,9 @@ token's only with `admin:manage`). Events are pushed only to connected
 clients; there is no replay: a client that reconnects fetches the current state. One API
 instance is assumed.
 
-Admins get the events of every document. `document.deleted` goes to the users who had the
-document within their reach when it was deleted (the event carries their ids) and to the
-active admins. The ids are not sent on.
+Admins get the events of every document. `document.deleted` and `document.trashed` go to the
+users who had the document within their reach when it was deleted or put in the trash (the event
+carries their ids) and to the active admins. The ids are not sent on.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-rest.md`.
 """
@@ -33,6 +33,7 @@ from lekto.core.domain.events import (
     ClassifierTrained,
     DocumentDeleted,
     DocumentEvent,
+    DocumentTrashed,
     DocumentUpdated,
     DomainEvent,
     IntakeFolderScanned,
@@ -161,7 +162,7 @@ class EventHub:
         if not listeners:
             return
         actors = {listener.actor for listener in listeners}
-        if isinstance(event, DocumentDeleted):
+        if isinstance(event, DocumentDeleted | DocumentTrashed):
             readers = {actor for actor in actors if actor.id in event.readers}
             readers |= await self._documents.who_may(actors, TokenRight.ADMIN_DOCUMENTS_ALL)
         else:

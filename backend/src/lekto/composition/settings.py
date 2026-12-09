@@ -42,6 +42,7 @@ from lekto.adapters.outbound.liquid import language_name
 from lekto.adapters.outbound.webpush.sender import private_key_of as vapid_key_of
 from lekto.composition.config_file import read_config_file
 from lekto.composition.errors import ConfigurationError
+from lekto.core.domain.trash import DEFAULT_DAYS as DEFAULT_TRASH_DAYS
 from lekto.core.services.documents import TEXT_MAX
 from lekto.core.services.rules.retroactive import MAX_APPLY_DOCUMENTS
 
@@ -307,6 +308,10 @@ class Settings(BaseSettings):
     event_max_attempts: Annotated[int, Field(ge=1, le=100)] = 10
     cleanup_interval: Seconds = timedelta(hours=1)
     cleanup_retention: Seconds = timedelta(days=7)
+
+    # The trash: how many days a deleted document lies there before it goes for good; 0: two
+    # hours (the trash is never off).
+    trash_days: Annotated[int, Field(ge=0, le=3650)] = DEFAULT_TRASH_DAYS
 
     # Processing: OCR (OCRmyPDF, Tesseract language codes joined by `+`); the text is read from
     # the archive's text layer as it is set (PDFium), which needs no settings.

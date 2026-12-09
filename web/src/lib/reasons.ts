@@ -319,6 +319,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	new_version_differs: entry(m.reason_new_version_differs),
 	duplicate_unseen: entry(m.reason_duplicate_unseen),
 	file_in_trash: entry(m.reason_file_in_trash),
+	file_in_trash_unseen: entry(m.reason_file_in_trash_unseen),
 	in_trash: entry(m.reason_in_trash),
 	not_in_trash: entry(m.reason_not_in_trash),
 	merged_into_trashed: entry(m.reason_merged_into_trashed),

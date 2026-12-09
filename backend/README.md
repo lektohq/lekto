@@ -369,9 +369,20 @@ the months begin in (`tz`); a report is kept for a minute per API process (`serv
   a page the VLM read, a webhook's context and calls before `propose-6` – the raw answer and the
   endpoint's whole usage report); editors and admins read it through
   `GET /documents/{id}/exchanges/{node}`. The files go with the document's other derivatives.
-- Deleting a document queues `documents.remove_files` in the same transaction: the worker
-  removes its derivatives and its original, unless a document in any space still has the same
-  file (failures are repeated up to five times, from one minute, doubling). The removal and an
+- Deleting a document puts it in the trash (`domain.trash`, `services/trash.py`): its rows and
+  files stay, `documents.trashed_at` and the other `trash_` columns say since when and why, and
+  `document_versions.trashed` marks its versions. The repositories leave it out of every
+  lookup, list and count unless the call asks for the trash (`find_with_trash`,
+  `query_trash`, ...); the unique indexes on `sha256` hold among the documents in use only
+  (partial), so a file in the trash may come in again (`receive` fails then with
+  `file_in_trash`: red, no node runs until a person takes it in, restores the old one or
+  discards it). Reads of a document (details, files, text, log) reach the trash; every change
+  answers `in_trash`. Merging and splitting put their sources in the trash too; restoring a
+  merged one moves its versions back from the target (detail `moved`).
+- Deleting a document for good (an admin in the trash, the cleanup when its time is up, the
+  documents merged into it with it) queues `documents.remove_files` in the same transaction:
+  the worker removes its derivatives and its original, unless a document in any space, also
+  one in the trash, still has the same file (failures are repeated up to five times, from one minute, doubling). The removal and an
   upload of the same file lock the original's key (`UnitOfWork.lock`: a Postgres advisory lock,
   on SQLite the write lock); under that lock the upload stores the original again if it is
   gone, so no document is left without its original.
@@ -1413,8 +1424,9 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
 - Event streams: the API subscribes to the event bus as `api.sse` and polls the outbox every
   `LEKTO_EVENT_POLL_INTERVAL`. Each event goes to the streams of the users who may read the
   document at that moment (other users once it is green). No replay: after reconnecting,
-  clients fetch the state. `document.deleted` goes to the streams of the users who could read the
-  document when it was deleted (the event carries their ids; the stream message does not).
+  clients fetch the state. `document.trashed` and `document.deleted` go to the streams of the
+  users who could read the document when it went (the event carries their ids; the stream
+  message does not).
   `classifier.trained` (a new model: `number`, `examples`) goes to the active admins' streams
   that do not follow one document; webhooks cannot choose it. One API instance
   is assumed. While the API is down, its
@@ -1441,8 +1453,10 @@ OpenAPI document, which is the reference. `lekto api` (with `LEKTO_ROLE` `all` o
   failed sign-ins, the previous secrets of webhooks whose grace period
   (`LEKTO_WEBHOOK_SECRET_GRACE`) is over, what only the inbox's done needs after 14 days
   (see Inbox), and what a mailbox's fetched mails beyond its latest 500 keep of the mail
-  (sender, subject, recipients, attachments; the rows stay, so no mail is fetched twice). The
-  same loop runs the removal of a deleted document's files.
+  (sender, subject, recipients, attachments; the rows stay, so no mail is fetched twice). It
+  deletes for good what lay in the trash for `LEKTO_TRASH_DAYS` (`TrashService.purge_due`, 50
+  documents a transaction, the documents merged into one with it). The same loop runs the
+  removal of a deleted document's files.
 - Pipeline steps go before index jobs: the search index lags behind a bulk ingest and catches
   up when no step is due.
 - Rule applications (`rules.apply`) and changes of many documents (`documents.bulk`) run 25
