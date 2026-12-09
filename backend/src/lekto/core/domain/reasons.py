@@ -505,6 +505,18 @@ class ReasonCode(StrEnum):
     DELIVERY_SECRET_UNUSABLE = "delivery_secret_unusable"
     WEBHOOK_HEADERS_AGAIN = "webhook_headers_again"
     MAIL_RULE_UNREADABLE = "mail_rule_unreadable"
+    # why an intake folder could not be read, or a file in it not taken
+    FOLDER_MISSING = "folder_missing"
+    FOLDER_NOT_READABLE = "folder_not_readable"
+    FOLDER_NOT_WRITABLE = "folder_not_writable"
+    FOLDER_SCAN_FAILED = "folder_scan_failed"
+    FOLDER_PAUSED = "folder_paused"
+    FOLDER_OVERLAPS = "folder_overlaps"
+    FOLDER_FILE_TOO_LARGE = "folder_file_too_large"
+    FOLDER_AFTER_FAILED = "folder_after_failed"
+    FOLDER_RULE_PERSON_GONE = "folder_rule_person_gone"
+    FOLDER_RULE_SPACE_UNREACHABLE = "folder_rule_space_unreachable"
+    FOLDER_RULE_UNREADABLE = "folder_rule_unreadable"
 
 
 TEMPLATES: Mapping[ReasonCode, str] = {
@@ -1194,6 +1206,27 @@ TEMPLATES: Mapping[ReasonCode, str] = {
         "its stored conditions or steps cannot be read: {detail}; edit it and save it with "
         "both anew"
     ),
+    ReasonCode.FOLDER_MISSING: "there is no folder {path} in the container",
+    ReasonCode.FOLDER_NOT_READABLE: "Lekto may not read the folder {path}",
+    ReasonCode.FOLDER_NOT_WRITABLE: (
+        "Lekto may not write in the folder {path}, so it cannot delete or move files there"
+    ),
+    ReasonCode.FOLDER_SCAN_FAILED: (
+        "reading the folder stopped at an error in Lekto; the next run tries again"
+    ),
+    ReasonCode.FOLDER_PAUSED: "the folder is paused; activate it to read it",
+    ReasonCode.FOLDER_OVERLAPS: "{path} lies in the folder '{name}', or holds it",
+    ReasonCode.FOLDER_FILE_TOO_LARGE: (
+        "the file has {size:number} MB; Lekto takes files of up to {max:number} MB"
+    ),
+    ReasonCode.FOLDER_AFTER_FAILED: "the file '{file}' could not be deleted or moved: {detail}",
+    ReasonCode.FOLDER_RULE_PERSON_GONE: ("the person it takes files for is deleted or deactivated"),
+    ReasonCode.FOLDER_RULE_SPACE_UNREACHABLE: (
+        "its space is deleted, or the person it takes files for no longer edits it"
+    ),
+    ReasonCode.FOLDER_RULE_UNREADABLE: (
+        "its stored conditions cannot be read: {detail}; edit it and save it with them anew"
+    ),
 }
 
 
@@ -1237,6 +1270,9 @@ class Thing(StrEnum):
     MAIL_RECORD = "mail record"
     MAIL_RULE = "mail rule"
     MAILBOX = "mailbox"
+    INTAKE_FOLDER = "intake folder"
+    FOLDER_RULE = "folder rule"
+    FOLDER_RECORD = "folder record"
     MEDIA_TYPE = "media type"
     NAME = "name"
     OBJECT = "object"
@@ -1320,6 +1356,7 @@ class Action(StrEnum):
     RESET_OWN_PASSWORD = "reset_own_password"
     TURN_OFF_OWN_TOTP = "turn_off_own_totp"
     MANAGE_MAILBOXES = "manage_mailboxes"
+    MANAGE_INTAKE_FOLDERS = "manage_intake_folders"
     READ_CONFIGURATION = "read_configuration"
 
 
@@ -1361,6 +1398,7 @@ ACTIONS: Mapping[Action, str] = {
     Action.RESET_OWN_PASSWORD: "reset their own password here",
     Action.TURN_OFF_OWN_TOTP: "turn off their own TOTP here",
     Action.MANAGE_MAILBOXES: "manage the mailboxes Lekto fetches from",
+    Action.MANAGE_INTAKE_FOLDERS: "manage the folders Lekto reads from",
     Action.READ_CONFIGURATION: "read the configuration of the API and the worker",
 }
 
