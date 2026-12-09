@@ -25,6 +25,7 @@ from sqlalchemy import (
     not_,
     or_,
     select,
+    true,
 )
 
 from lekto.adapters.outbound.sql import tables as t
@@ -60,6 +61,7 @@ from lekto.core.domain.pipeline import (
 from lekto.core.domain.reasons import reasons_from_json, reasons_to_json
 from lekto.core.domain.sorting import sort_key
 from lekto.core.domain.spaces import SpaceRole
+from lekto.core.domain.trash import Trash, TrashReason
 from lekto.core.domain.verdict import KnownLabels, known_space
 from lekto.core.ports.repository import (
     MICROSECOND,
@@ -73,6 +75,7 @@ from lekto.core.ports.repository import (
     InboxCriterion,
     ProcessingLog,
     SortKey,
+    TrashPosition,
 )
 
 
@@ -80,17 +83,71 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
     kind = "document"
     table = t.documents
 
-    async def find_many(self, ids: Collection[DocumentId]) -> dict[DocumentId, Document]:
+    async def find_many(
+        self, ids: Collection[DocumentId], *, with_trash: bool = False
+    ) -> dict[DocumentId, Document]:
         keys = list(dict.fromkeys(ids))
         found: dict[DocumentId, Document] = {}
         for start in range(0, len(keys), KEYS_PER_QUERY):
             chunk = keys[start : start + KEYS_PER_QUERY]
-            found |= {item.id: item for item in await self._load(self.table.c.id.in_(chunk))}
+            loaded = await self._load(
+                self.table.c.id.in_(chunk), trash=None if with_trash else False
+            )
+            found |= {item.id: item for item in loaded}
         return found
 
     async def find_by_sha256(self, sha256: Sha256) -> Document | None:
         found = await self._load(t.documents.c.sha256 == sha256.hex)
         return found[0] if found else None
+
+    async def find_with_trash(self, id: DocumentId) -> Document | None:
+        found = await self._load(t.documents.c.id == id, trash=None)
+        return found[0] if found else None
+
+    async def find_in_trash(self, id: DocumentId) -> Document | None:
+        found = await self._load(t.documents.c.id == id, trash=True)
+        return found[0] if found else None
+
+    async def find_in_trash_by_sha256(self, sha256: Sha256) -> Document | None:
+        found = await self._load(t.documents.c.sha256 == sha256.hex, trash=True)
+        return min(found, key=lambda document: document.id) if found else None
+
+    async def query_trash(
+        self, user: UserId | None, *, after: TrashPosition | None = None, limit: int
+    ) -> list[Document]:
+        documents = t.documents
+        criteria: list[ColumnElement[bool]] = [] if user is None else [visible_to(user)]
+        if after is not None:
+            criteria.append(
+                or_(
+                    documents.c.trashed_at < after.at,
+                    and_(documents.c.trashed_at == after.at, documents.c.id < after.id),
+                )
+            )
+        statement = (
+            select(documents)
+            .where(_IN_TRASH, *criteria)
+            .order_by(documents.c.trashed_at.desc(), documents.c.id.desc())
+            .limit(limit)
+        )
+        return await self._entities((await self._tx.read(statement)).all())
+
+    async def count_trash(self, user: UserId | None, *, space: SpaceId | None = None) -> int:
+        criteria: list[ColumnElement[bool]] = [] if user is None else [visible_to(user)]
+        if space is not None:
+            criteria.append(t.documents.c.space_id == space)
+        statement = select(func.count()).select_from(t.documents).where(_IN_TRASH, *criteria)
+        return int((await self._tx.read(statement)).scalar_one())
+
+    async def trash_due(self, before: datetime, *, limit: int) -> list[Document]:
+        documents = t.documents
+        statement = (
+            select(documents)
+            .where(_IN_TRASH, documents.c.trashed_at <= before)
+            .order_by(documents.c.trashed_at, documents.c.id)
+            .limit(limit)
+        )
+        return await self._entities((await self._tx.read(statement)).all())
 
     async def field_in_use(
         self,
@@ -276,7 +333,7 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
         return await self._entities(rows)
 
     async def count_all(self) -> int:
-        statement = select(func.count()).select_from(t.documents)
+        statement = select(func.count()).select_from(t.documents).where(_IN_USE)
         return int((await self._tx.read(statement)).scalar_one())
 
     async def count_confirmed(self, *, after: datetime | None = None) -> int:
@@ -285,12 +342,12 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
             criterion = or_(*(column.is_not(None) for column in decided))
         else:
             criterion = or_(*(column > after for column in decided))
-        statement = select(func.count()).select_from(t.documents).where(criterion)
+        statement = select(func.count()).select_from(t.documents).where(criterion, _IN_USE)
         return int((await self._tx.read(statement)).scalar_one())
 
     async def confirmed_labels(self, reader: UserId) -> KnownLabels:
         documents, tags = t.documents, t.document_tags
-        confirmed = documents.c.confirmed_at.is_not(None)
+        confirmed = and_(documents.c.confirmed_at.is_not(None), _IN_USE)
         readable = visible_to(reader)
 
         async def values(column: ColumnElement[Any], source: FromClause) -> list[UUID]:
@@ -374,6 +431,15 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
         found = await self._tx.read(select(documents.c.id).where(*criteria).limit(1))
         return found.first() is not None
 
+    async def _load(
+        self, where: ColumnElement[bool], *, trash: bool | None = False
+    ) -> list[Document]:
+        """The documents that meet `where`: those in use (`trash` False, what every lookup
+        sees unless it asks), those in the trash (True) or both (None)."""
+        kept = {False: _IN_USE, True: _IN_TRASH, None: true()}[trash]
+        rows = (await self._tx.read(select(self.table).where(where, kept))).all()
+        return await self._entities(rows)
+
     async def _entities(self, rows: Sequence[Row[Any]]) -> list[Document]:
         ids = [row.id for row in rows]
         tags = await self._children(t.document_tags, "document_id", ids)
@@ -402,6 +468,7 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
                 confirmed_at=row.confirmed_at,
                 space_confirmed_at=row.space_confirmed_at,
                 new_at=row.new_at,
+                trash=_trash(row),
                 processing=Processing(
                     status=ProcessingStatus(row.processing_status),
                     run=row.processing_run,
@@ -454,6 +521,7 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
             "processing_new_version": processing.new_version,
             "processing_baseline": processing.baseline,
             "processing_decided": processing.decided,
+            **_trash_values(entity.trash),
             "created_at": entity.created_at,
             "updated_at": entity.updated_at,
             "version": entity.version,
@@ -482,6 +550,32 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
     async def _delete_children(self, ids: list[UUID]) -> None:
         for table in (t.document_tags, t.document_fields, t.document_questions):
             await self._tx.write(delete(table).where(table.c.document_id.in_(ids)))
+
+
+_IN_USE = t.documents.c.trashed_at.is_(None)
+_IN_TRASH = t.documents.c.trashed_at.is_not(None)
+
+
+def _trash(row: Row[Any]) -> Trash | None:
+    if row.trashed_at is None:
+        return None
+    return Trash(
+        at=row.trashed_at,
+        by=None if row.trashed_by is None else UserId(row.trashed_by),
+        reason=TrashReason(row.trash_reason),
+        detail=row.trash_detail or {},
+    )
+
+
+def _trash_values(trash: Trash | None) -> Values:
+    if trash is None:
+        return {"trashed_at": None, "trashed_by": None, "trash_reason": None, "trash_detail": None}
+    return {
+        "trashed_at": trash.at,
+        "trashed_by": trash.by,
+        "trash_reason": trash.reason.value,
+        "trash_detail": trash.detail or None,
+    }
 
 
 _EMPTY_VALUE: Values = {
@@ -637,6 +731,7 @@ def _criteria(
     """What a document must meet: one `user` may read (None: any) that matches `filter`; the
     same for every query and count of documents."""
     return [
+        _IN_USE,
         *([] if user is None else [visible_to(user)]),
         *([] if filter is None else _matching(filter)),
     ]

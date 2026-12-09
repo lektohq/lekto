@@ -41,6 +41,8 @@ from lekto.core.domain.events import (
     DocumentFiled,
     DocumentMoved,
     DocumentReceived,
+    DocumentRestored,
+    DocumentTrashed,
     DocumentUpdated,
     LaneChanged,
     NodeCompleted,
@@ -74,6 +76,7 @@ from lekto.core.domain.pipeline import (
     ProcessingStatus,
 )
 from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.trash import Trash
 from lekto.core.domain.validation import require_name, require_utc
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -274,6 +277,8 @@ class Document:
     # confirmed it out of yellow or red since, or it never was).
     # Who saw it since is per user (`domain.inbox`).
     new_at: datetime | None = None
+    # Since when and why it lies in the trash (`domain.trash`); None while it is in use.
+    trash: Trash | None = None
     # When it came in: when it was received, unless a migration took over the source system's
     # date or a person corrected it since (`DocumentChanges.created_at`). The id still tells
     # when Lekto received it.
@@ -836,6 +841,36 @@ class Document:
             )
         )
         self._touch(now)
+
+    def put_in_trash(self, trash: Trash, readers: Iterable[UserId] = ()) -> None:
+        """Lay it in the trash; InvalidTransitionError if it lies there already. `readers`: the
+        users who may read the document now, for the event."""
+        if self.trash is not None:
+            raise InvalidTransitionError(because(ReasonCode.IN_TRASH, id=str(self.id)))
+        self.trash = trash
+        self._record(
+            DocumentTrashed(
+                document_id=self.id,
+                occurred_at=trash.at,
+                reason=trash.reason.value,
+                readers=tuple(dict.fromkeys(readers)),
+            )
+        )
+        self._touch(trash.at)
+
+    def restore(self, now: datetime) -> None:
+        """Take it out of the trash, as it was when it went there; InvalidTransitionError if it
+        does not lie there."""
+        if self.trash is None:
+            raise InvalidTransitionError(because(ReasonCode.NOT_IN_TRASH, id=str(self.id)))
+        self.trash = None
+        self._record(DocumentRestored(document_id=self.id, occurred_at=now))
+        self._touch(now)
+
+    def require_in_use(self) -> None:
+        """InvalidTransitionError while it lies in the trash: it is read there, not changed."""
+        if self.trash is not None:
+            raise InvalidTransitionError(because(ReasonCode.IN_TRASH, id=str(self.id)))
 
     def delete(self, now: datetime, readers: Iterable[UserId] = ()) -> None:
         """Record the deletion; the caller removes the document from the repository.

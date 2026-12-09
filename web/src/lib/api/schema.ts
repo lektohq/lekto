@@ -5936,7 +5936,9 @@ export interface components {
 				| 'document.node_delegated'
 				| 'document.node_started'
 				| 'document.received'
+				| 'document.restored'
 				| 'document.review_required'
+				| 'document.trashed'
 				| 'document.updated'
 				| 'webhook.test';
 			/**
@@ -11207,6 +11209,7 @@ export interface components {
 			| 'rule_follows_type'
 			| 'personal_space_undeletable'
 			| 'space_not_empty'
+			| 'space_has_trash'
 			| 'space_name_taken'
 			| 'no_write_access_to_space'
 			| 'username_taken'
@@ -11226,6 +11229,11 @@ export interface components {
 			| 'new_version_differs'
 			| 'duplicate_of_version'
 			| 'duplicate_unseen'
+			| 'file_in_trash'
+			| 'in_trash'
+			| 'not_in_trash'
+			| 'merged_into_trashed'
+			| 'no_trashed_twin'
 			| 'no_text_yet'
 			| 'no_structure_yet'
 			| 'being_processed'
@@ -13826,7 +13834,7 @@ export interface components {
 			url: string;
 			/**
 			 * Event Types
-			 * @description Event types: `document.confirmed`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.review_required`, `document.updated`, or `*` for all, also future ones. None: the webhook serves rules only.
+			 * @description Event types: `document.confirmed`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.updated`, or `*` for all, also future ones. None: the webhook serves rules only.
 			 * @default []
 			 */
 			event_types: string[];
@@ -14052,7 +14060,7 @@ export interface components {
 			url?: string | null;
 			/**
 			 * Event Types
-			 * @description Event types: `document.confirmed`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.review_required`, `document.updated`, or `*` for all, also future ones. Empty: the webhook serves rules only.
+			 * @description Event types: `document.confirmed`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.updated`, or `*` for all, also future ones. Empty: the webhook serves rules only.
 			 */
 			event_types?: string[] | null;
 			/**

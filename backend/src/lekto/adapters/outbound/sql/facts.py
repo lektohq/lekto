@@ -115,6 +115,7 @@ class SqlDocumentFactRepository(DocumentFactRepository):
                     table.c.state != FactState.REJECTED.value,
                     documents.c.confirmed_at.is_not(None),
                     documents.c.contact_id.is_not(None),
+                    documents.c.trashed_at.is_(None),
                 )
                 .distinct()
             )
@@ -138,6 +139,7 @@ class SqlDocumentFactRepository(DocumentFactRepository):
             .outerjoin(spaces, spaces.c.id == documents.c.space_id)
             .where(
                 table.c.kind.in_(sorted(kind.value for kind in kinds)),
+                documents.c.trashed_at.is_(None),
                 table.c.state != FactState.REJECTED.value,
                 documents.c.confirmed_at.is_not(None),
                 documents.c.contact_id.is_not(None),

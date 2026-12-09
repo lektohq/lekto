@@ -5031,13 +5031,29 @@ def _drawer(table: sa.TableClause) -> sa.TableClause:
 _INBOX_COLUMNS = frozenset({"new_at", "processing_baseline", "processing_decided"})
 
 
+def _before_0094(table: sa.Table) -> sa.TableClause:
+    """`table` as the revisions before 0094 had it: no trash."""
+    added = {
+        "documents": {"trashed_at", "trashed_by", "trash_reason", "trash_detail"},
+        "document_versions": {"trashed"},
+    }
+    return sa.table(
+        table.name,
+        *(sa.column(c.name, c.type) for c in table.c if c.name not in added.get(table.name, ())),
+    )
+
+
 def _before_0090(table: sa.Table) -> sa.TableClause:
     """`table` as the revisions before 0090 had it: no choice of the shortcuts of a single
     character key."""
     added = {"users": {"character_keys"}}
     return sa.table(
         table.name,
-        *(sa.column(c.name, c.type) for c in table.c if c.name not in added.get(table.name, ())),
+        *(
+            sa.column(c.name, c.type)
+            for c in _before_0094(table).c
+            if c.name not in added.get(table.name, ())
+        ),
     )
 
 

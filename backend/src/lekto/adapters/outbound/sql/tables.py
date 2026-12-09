@@ -28,6 +28,7 @@ from sqlalchemy import (
     UniqueConstraint,
     Uuid,
     false,
+    not_,
     true,
 )
 
@@ -376,11 +377,15 @@ documents = Table(
     Column("space_confirmed_at", UtcDateTime, nullable=True),
     # When processing last made it new for the inbox (see `Document.new_at`); no index.
     Column("new_at", UtcDateTime, nullable=True),
+    # Since when and why it lies in the trash (`Document.trash`); all four null while it is in
+    # use. `trashed_by` has no key: it may name a deleted account, read as nobody.
+    Column("trashed_at", UtcDateTime, nullable=True, index=True),
+    Column("trashed_by", Uuid, nullable=True),
+    Column("trash_reason", Text, nullable=True),
+    Column("trash_detail", json_type(), nullable=True),
     Column("created_at", UtcDateTime, nullable=False),
     Column("updated_at", UtcDateTime, nullable=False),
     Column("version", Integer, nullable=False),
-    # Every file exists once per installation, also against concurrent uploads.
-    Index(None, "sha256", unique=True),
     # Lists sorted by date, title or when documents came in page by these and the id.
     Index(None, "document_date", "id"),
     Index(None, "title_key", "id"),
@@ -480,8 +485,24 @@ document_versions = Table(
     Column("created_at", UtcDateTime, nullable=False),
     Column("created_by", Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
     Column("detail", json_type(), nullable=False, server_default="{}"),
-    # Every file exists once per installation, the earlier versions' too.
-    Index(None, "sha256", unique=True),
+    # Its document lies in the trash (`documents.trashed_at`), kept alike.
+    Column("trashed", Boolean, nullable=False, server_default=false()),
+)
+# Every file exists once per installation, also against concurrent uploads, the earlier
+# versions' too; a document in the trash may share its file with one that came in again.
+Index(
+    "ix_documents_sha256",
+    documents.c.sha256,
+    unique=True,
+    sqlite_where=documents.c.trashed_at.is_(None),
+    postgresql_where=documents.c.trashed_at.is_(None),
+)
+Index(
+    "ix_document_versions_sha256",
+    document_versions.c.sha256,
+    unique=True,
+    sqlite_where=not_(document_versions.c.trashed),
+    postgresql_where=not_(document_versions.c.trashed),
 )
 
 processing_log = Table(

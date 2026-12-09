@@ -26,7 +26,9 @@ A webhook chooses the events it hears of, or `*` for all, also those that come l
 | `document.filed` | it was filed; not while it is still being processed |
 | `document.moved` | it lies in another space now |
 | `document.updated` | it changed, also when a relation to another document was set, changed or removed |
-| `document.deleted` | it was deleted; sent to whoever could read it then |
+| `document.trashed` | it was put in the trash; sent to whoever could read it then |
+| `document.restored` | it came back out of the trash |
+| `document.deleted` | it was deleted for good: by an admin in the trash, or when its time in the trash was up; sent to whoever could read it then |
 
 A webhook that only rules use needs no events ([Rules that send](#rules-that-send)).
 

@@ -34623,7 +34623,9 @@
               "document.node_delegated",
               "document.node_started",
               "document.received",
+              "document.restored",
               "document.review_required",
+              "document.trashed",
               "document.updated",
               "webhook.test"
             ],
@@ -45338,6 +45340,7 @@
           "rule_follows_type",
           "personal_space_undeletable",
           "space_not_empty",
+          "space_has_trash",
           "space_name_taken",
           "no_write_access_to_space",
           "username_taken",
@@ -45357,6 +45360,11 @@
           "new_version_differs",
           "duplicate_of_version",
           "duplicate_unseen",
+          "file_in_trash",
+          "in_trash",
+          "not_in_trash",
+          "merged_into_trashed",
+          "no_trashed_twin",
           "no_text_yet",
           "no_structure_yet",
           "being_processed",
@@ -50397,9 +50405,9 @@
               "type": "string"
             },
             "type": "array",
-            "maxItems": 13,
+            "maxItems": 15,
             "title": "Event Types",
-            "description": "Event types: `document.confirmed`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.review_required`, `document.updated`, or `*` for all, also future ones. None: the webhook serves rules only.",
+            "description": "Event types: `document.confirmed`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.updated`, or `*` for all, also future ones. None: the webhook serves rules only.",
             "default": []
           },
           "active": {
@@ -50864,14 +50872,14 @@
                   "type": "string"
                 },
                 "type": "array",
-                "maxItems": 13
+                "maxItems": 15
               },
               {
                 "type": "null"
               }
             ],
             "title": "Event Types",
-            "description": "Event types: `document.confirmed`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.review_required`, `document.updated`, or `*` for all, also future ones. Empty: the webhook serves rules only."
+            "description": "Event types: `document.confirmed`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.updated`, or `*` for all, also future ones. Empty: the webhook serves rules only."
           },
           "active": {
             "anyOf": [
@@ -51978,6 +51986,9 @@
     "space_not_empty": {
       "space": "text"
     },
+    "space_has_trash": {
+      "space": "text"
+    },
     "space_name_taken": {
       "space": "text"
     },
@@ -52025,6 +52036,19 @@
       "id": "text"
     },
     "duplicate_unseen": {},
+    "file_in_trash": {},
+    "in_trash": {
+      "id": "text"
+    },
+    "not_in_trash": {
+      "id": "text"
+    },
+    "merged_into_trashed": {
+      "title": "text"
+    },
+    "no_trashed_twin": {
+      "id": "text"
+    },
     "no_text_yet": {},
     "no_structure_yet": {},
     "being_processed": {
@@ -52595,6 +52619,7 @@
     "manage_mailboxes",
     "manage_users",
     "move_document",
+    "purge_document",
     "read_configuration",
     "read_exchanges",
     "read_facts_all",
@@ -52605,6 +52630,7 @@
     "render_pages_all",
     "reparse_all",
     "reset_own_password",
+    "restore_document",
     "retry_jobs",
     "review_document",
     "search_all_documents",
