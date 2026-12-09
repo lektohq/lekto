@@ -1,7 +1,7 @@
 # Adding documents
 
-A document comes in through the web UI, the share menu of a phone or computer, a mailbox, or the
-API. Wherever it comes from, it lands in the personal space of whoever brought it, and Lekto
+A document comes in through the web UI, the share menu of a phone or computer, a mailbox, a
+folder, or the API. Wherever it comes from, it lands in the personal space of whoever brought it, and Lekto
 processes it ([How a document is processed](processing.md)); the rules of the space file it on.
 
 Lekto takes PDF, JPEG, PNG, TIFF and mails saved as `.eml`, each file up to
@@ -54,6 +54,37 @@ mail rules under **Rules › Mails**.
 
 The mail server's certificate, a server of your own and the time limits:
 [Network](../run/network.md#mailboxes).
+
+## Folder
+
+Lekto reads files from folders in the container and makes documents of them: an admin sets them
+up under **System › Intake channels › Folders** with **New folder**, and decides what a file
+brings in with folder rules under **Rules › Folders**. A scanner that saves to a share, or a
+folder another program fills, brings its files in so.
+
+- The folder is a **Path in the container**, such as `/inbox`: mount it into the container
+  ([The container](../run/container.md#intake-folders)). **Check folder** shows whether the
+  path and its targets are there and whether Lekto may read and write in them.
+- Lekto looks for new files every minute, or as often as the folder says, and **Read now** at
+  once; with **Read subfolders too** it reads the folders below it as well. A file counts once it
+  has stood still for two looks and at least 30 seconds, so a scan still being written is not
+  taken half. Hidden and temporary files, such as `.*`, `~*`, `*.tmp` and `*.part`, do not count.
+- It takes PDF, JPEG, PNG, TIFF and `.eml` (read as a mail), as an upload does.
+- The first folder rule of the folder that matches decides **For** whom and into which space. A
+  rule's conditions look at the **Subfolder**, the **File name** and the **File type**. The
+  subfolder and the file name can be compared with **matches the path pattern**: `*` stands for
+  one folder or part of a name, `**` for any number of folders, `?` for one character, without
+  case; `**/post` matches `post` and `2026/post`. Before you switch a rule on, Lekto shows what it would do with
+  the files it read last and those still waiting.
+- A file no rule takes goes by the folder's fallback: nothing (it stays and is taken once a rule
+  matches), or everything for one person.
+- **Once taken**, Lekto deletes the file, or moves it to the **Target**, by default `done/`. A
+  file Lekto cannot take goes to `failed/` and shows at the folder, with a notification. A
+  relative target lies in the folder and is not read; an absolute one lies elsewhere in the
+  container. A file Lekto has already counts as taken and goes the same way.
+- The folder's page shows, for each file, what Lekto took in, by which rule, and where the file
+  went. The documents name where they came from: the folder, the rule, the subfolder and the
+  file name.
 
 ## Through the API
 

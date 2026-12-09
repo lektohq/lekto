@@ -54,6 +54,8 @@ services:
     volumes:
       - lekto-data:/data
       # - ./lekto.yaml:/config/lekto.yaml:ro
+      # An intake folder: https://docs.lekto.dev/run/container/#intake-folders
+      # - ./inbox:/inbox
     depends_on:
       meilisearch:
         condition: service_healthy

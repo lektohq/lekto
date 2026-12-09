@@ -23,6 +23,8 @@ x-lekto: &lekto
   volumes:
     - lekto-data:/data
     # - ./lekto.yaml:/config/lekto.yaml:ro
+    # An intake folder, for API and worker: https://docs.lekto.dev/run/container/#intake-folders
+    # - ./inbox:/inbox
 
 x-environment: &environment
   PUID: 1000

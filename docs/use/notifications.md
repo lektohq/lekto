@@ -27,6 +27,7 @@ Under **When** you choose what you are notified about; everything is on until yo
 | **Documents wait for you** | the editors of the space | a document comes to wait in your inbox, yellow or red: how many wait, how many are new since the last notification, up to three titles |
 | **A webhook was paused** | its owner | Lekto paused one of your webhooks because it failed too often ([Webhooks](../connect/webhooks.md)) |
 | **A mailbox reports an error** | admins | Lekto cannot fetch the mails of a mailbox; once, until it works again |
+| **A folder reports an error** | admins | Lekto cannot read an intake folder, once until it works again, or could not take one of its files |
 | **A job gave up** | admins | a job failed after its last attempt; **System › Jobs** shows which ([The system page](system.md#jobs)) |
 
 Lekto waits a minute of quiet after what caused a notification, then sends one for all of it. A

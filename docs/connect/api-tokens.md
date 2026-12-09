@@ -30,7 +30,7 @@ Each area has a right to read and one to change (`…:read`, `…:write`).
 | `webhooks` | your own webhooks and their deliveries |
 | `lenses` | your saved views |
 | `push` | the devices and settings of notifications |
-| `system` | jobs, the search index, the classifier, processing; runs of them; mailboxes and mail rules; users (most of it for admins only) |
+| `system` | jobs, the search index, the classifier, processing; runs of them; mailboxes, intake folders and their rules; users (most of it for admins only) |
 
 Each operation of the REST API names the right it needs as `x-right` in the OpenAPI document
 (`/api/v1/openapi.json`): a right, `any` (every token, such as `GET /auth/me`) or `session`
@@ -51,7 +51,7 @@ the same spaces.
 | `admin:documents_all` | reaching every space: reading every document (changing it, with `documents:write`), `all_users` at lists, search and the sums of fields (`GET /documents/sums`), events of every document |
 | `admin:mailboxes` | listing the mailboxes and fetching one now (`GET /mailboxes`, `POST /mailboxes/{id}/fetch`, with `system:read` and `system:write`) |
 | `admin:private_webhooks` | saving a webhook at an address that is not public (`LEKTO_WEBHOOK_PRIVATE_TARGETS`) |
-| `admin:manage` | everything else of an admin: users, master data, global rules, mailboxes and mail rules, runs, the facts and profiles of persons |
+| `admin:manage` | everything else of an admin: users, master data, global rules, mailboxes, intake folders and their rules, runs, the facts and profiles of persons |
 
 A token for Home Assistant that counts the whole household, reads its user's documents, uploads,
 fetches the mailboxes and keeps its own webhook at Home Assistant's address takes:
