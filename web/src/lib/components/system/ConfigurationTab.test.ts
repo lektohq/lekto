@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it, vi } from 'vitest';
 import { fakeApi } from '#lib/testing/api.ts';
 import { m } from '#lib/paraglide/messages.js';
-import type { Configuration, ConfigSetting } from '#lib/configuration.ts';
+import { SECRET_MASK, type Configuration, type ConfigSetting } from '#lib/configuration.ts';
 import ConfigurationTab from './ConfigurationTab.svelte';
 
 const API = {
@@ -61,15 +61,27 @@ describe('ConfigurationTab', () => {
 		serve(false);
 		render(ConfigurationTab);
 		expect(await screen.findByText('log_level')).toBeTruthy();
-		expect(screen.getByText('/config/lekto.yaml')).toBeTruthy();
+		expect(screen.getAllByText('/config/lekto.yaml').length).toBeGreaterThan(0);
 		expect(screen.getByText(m.configuration_worker_none())).toBeTruthy();
-		expect(screen.getByText(m.configuration_from_environment())).toBeTruthy();
-		expect(
-			screen.getByText(m.configuration_from_file({ path: '/config/lekto.yaml' }))
-		).toBeTruthy();
+		// Each group's head names its source by its badge, the file by its path.
+		const environment = screen.getByRole('heading', {
+			name: m.configuration_source_environment()
+		});
+		expect(environment.querySelector('[data-slot="badge"]')?.className).toContain('text-brand');
+		const file = screen.getByRole('heading', {
+			name: `${m.configuration_source_file()} /config/lekto.yaml`
+		});
+		expect(file.querySelector('[data-slot="badge"]')?.className).toContain('text-note-foreground');
 		expect(screen.getByText('DEBUG')).toBeTruthy();
-		expect(screen.getByText(m.configuration_default_value({ value: 'INFO' }))).toBeTruthy();
-		expect(screen.getByText(m.configuration_secret_set())).toBeTruthy();
+		// The default beside a value apart from it: its badge, then the value.
+		const level = rowsOf('log_level')[0];
+		const standard = within(level).getByText(m.configuration_source_default());
+		expect(standard.getAttribute('data-slot')).toBe('badge');
+		expect(standard.className).toContain('text-muted-foreground');
+		expect(level.textContent).toMatch(new RegExp(`${m.configuration_source_default()}\\s*INFO`));
+		// A secret set is its mask, and "set" to a screen reader.
+		expect(screen.getByText(SECRET_MASK).getAttribute('aria-hidden')).toBe('true');
+		expect(screen.getByText(m.configuration_secret_set()).className).toContain('sr-only');
 		expect(
 			screen.getByText(m.configuration_secret_file({ path: '/run/secrets/llm' }))
 		).toBeTruthy();
@@ -83,9 +95,11 @@ describe('ConfigurationTab', () => {
 		serve(false);
 		render(ConfigurationTab);
 		const heading = await screen.findByRole('heading', {
-			name: m.configuration_from_file({ path: '/config/lekto.yaml' })
+			name: `${m.configuration_source_file()} /config/lekto.yaml`
 		});
-		expect(heading.classList.contains('break-all')).toBe(true);
+		expect(within(heading).getByText('/config/lekto.yaml').classList.contains('break-all')).toBe(
+			true
+		);
 	});
 
 	it('puts first what differs in the worker, and says it in the row too', async () => {
@@ -215,7 +229,7 @@ describe('ConfigurationTab, a secret that differs only by its file', () => {
 		expect(row.length).toBe(1);
 		expect(row[0].textContent).toContain(
 			m.configuration_worker_says({
-				value: m.configuration_secret_set(),
+				value: SECRET_MASK,
 				source: m.configuration_source_environment()
 			})
 		);
@@ -339,9 +353,9 @@ describe('ConfigurationTab, what a row and a section say', () => {
 		expect(screen.getByText(m.configuration_defaults_rest_one())).toBeTruthy();
 		expect(within(rowsOf('ocr_lang')[0]).getByText(m.configuration_unset())).toBeTruthy();
 		// The default is named only where the value departs from it.
-		expect(
-			within(rowsOf('log_level')[0]).getByText(m.configuration_default_value({ value: 'INFO' }))
-		).toBeTruthy();
+		expect(rowsOf('log_level')[0].textContent).toContain(
+			`${m.configuration_source_default()} INFO`
+		);
 		expect(within(rowsOf('db_port')[0]).queryByText(/Default/i)).toBeNull();
 	});
 
@@ -356,9 +370,7 @@ describe('ConfigurationTab, what a row and a section say', () => {
 		expect(within(rowsOf('log_level')[0]).getByText(m.configuration_source_file())).toBeTruthy();
 		const host = rowsOf('db_host')[0];
 		expect(within(host).getByText(m.configuration_source_default())).toBeTruthy();
-		expect(
-			within(host).queryByText(m.configuration_default_value({ value: 'localhost' }))
-		).toBeNull();
+		expect(host.textContent).not.toContain(`${m.configuration_source_default()} localhost`);
 		expect(
 			screen.getByText(
 				m.configuration_section_line({
@@ -467,5 +479,47 @@ describe('ConfigurationTab, a setting only the worker reads', () => {
 		expect(within(rowsOf('llm_model')[0]).getByText('model-a')).toBeTruthy();
 		await fireEvent.click(screen.getByRole('button', { name: m.configuration_show_all() }));
 		expect(within(rowsOf('llm_base_url')[0]).getByText(m.configuration_unset())).toBeTruthy();
+	});
+});
+
+describe('ConfigurationTab, the source of a value', () => {
+	it('shows each source as a badge in its tone, and none where nothing gives a value', async () => {
+		const base = { section: 'db', role: 'both' as const, secret: false, differs: false };
+		const settings: ConfigSetting[] = [
+			{ ...base, name: 'db_type', default: 'sqlite', api: ENV('postgres'), worker: null },
+			{
+				...base,
+				name: 'db_host',
+				default: null,
+				api: { value: 'postgres', is_set: true, source: 'file', secret_file: null },
+				worker: null
+			},
+			{ ...base, name: 'db_port', default: '5432', api: DEFAULT('5432'), worker: null },
+			{
+				...base,
+				name: 'db_sslmode',
+				default: null,
+				api: { value: null, is_set: false, source: 'default', secret_file: null },
+				worker: null
+			}
+		];
+		const body: Configuration = { api: API, worker: null, settings };
+		vi.stubGlobal('fetch', fakeApi({ 'GET /api/v1/configuration': () => body }));
+		render(ConfigurationTab);
+		await fireEvent.click(await screen.findByRole('button', { name: m.configuration_show_all() }));
+		const badge = (name: string) =>
+			rowsOf(name)[0].querySelector('[data-slot="badge"]') as HTMLElement | null;
+		expect(badge('db_type')?.textContent).toBe(m.configuration_source_environment());
+		expect(badge('db_type')?.className).toContain('text-brand');
+		expect(badge('db_host')?.className).toContain('text-note-foreground');
+		expect(badge('db_port')?.className).toContain('text-muted-foreground');
+		// An empty default: not set, and no badge that would name a source.
+		const ssl = rowsOf('db_sslmode')[0];
+		expect(within(ssl).getByText(m.configuration_unset())).toBeTruthy();
+		expect(badge('db_sslmode')).toBeNull();
+		// The default beside a value apart from it, with a space between the word and the value.
+		expect(rowsOf('db_type')[0].textContent).toMatch(
+			new RegExp(`${m.configuration_source_default()}\\s+sqlite`)
+		);
 	});
 });

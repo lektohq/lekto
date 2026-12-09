@@ -13,6 +13,23 @@ export const CONFIGURATION_REFERENCE = 'https://docs.lekto.dev/reference/configu
 export const CONFIGURATION_VIEWS = ['set', 'all'] as const;
 export type ConfigurationView = (typeof CONFIGURATION_VIEWS)[number];
 
+/** What stands for a secret that is set: never its value, nor its length. */
+export const SECRET_MASK = '********';
+
+/** The tone of the badge of a source (web/DESIGN.md, "Badges"): the environment, which wins,
+ * in the accent, the file as a note, the default muted. */
+export const SOURCE_TONES = {
+	environment: 'primary',
+	file: 'note',
+	default: 'muted'
+} as const satisfies Record<ConfigValue['source'], string>;
+
+/** Whether `value` comes from anywhere: from the environment or the file, or from a default
+ * that holds something. An empty default comes from nowhere, and its row names no source. */
+export function hasSource(value: ConfigValue): boolean {
+	return value.source !== 'default' || value.is_set;
+}
+
 /** The variable of a setting: `log_level` is `LEKTO_LOG_LEVEL`. */
 export function variableOf(name: string): string {
 	return `LEKTO_${name.toUpperCase()}`;

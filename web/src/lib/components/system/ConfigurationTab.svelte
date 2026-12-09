@@ -17,10 +17,13 @@
 		bySource,
 		CONFIGURATION_REFERENCE,
 		departs,
+		hasSource,
 		isSet,
 		leading,
 		matches,
+		SECRET_MASK,
 		sharedRole,
+		SOURCE_TONES,
 		workerLeads,
 		type ConfigSection,
 		type ConfigSetting,
@@ -123,10 +126,9 @@
 		];
 	});
 
-	/** A value as words: a secret as set or not, an empty one as not set. */
+	/** A value as words: a secret as its mask or not set, an empty one as not set. */
 	function valueText(setting: ConfigSetting, value: ConfigValue): string {
-		if (setting.secret)
-			return value.is_set ? m.configuration_secret_set() : m.configuration_unset();
+		if (setting.secret) return value.is_set ? SECRET_MASK : m.configuration_unset();
 		return value.value ?? m.configuration_unset();
 	}
 
@@ -148,14 +150,14 @@
 			: '';
 	}
 
-	interface Part {
-		text: string;
-		mono: boolean;
-	}
+	type Part =
+		| { kind: 'source'; source: ConfigValue['source'] }
+		| { kind: 'default'; value: string }
+		| { kind: 'text'; text: string; mono: boolean };
 
-	/** What follows a value: where it comes from (unless its group says so), the file of a
-	 * secret or the default where the value departs from it, and who reads it (where the
-	 * services of its section differ). */
+	/** What follows a value: the badge of its source (unless its group says so, or nothing
+	 * gives it a value), the file of a secret or the default where the value departs from it,
+	 * and who reads it (where the services of its section differ). */
 	function noteOf(
 		setting: ConfigSetting,
 		own: ConfigValue,
@@ -163,14 +165,14 @@
 		role: boolean
 	): Part[] {
 		const parts: Part[] = [];
-		if (source) parts.push({ text: SOURCES[own.source](), mono: false });
+		if (source && hasSource(own)) parts.push({ kind: 'source', source: own.source });
 		if (own.secret_file) {
-			parts.push({ text: m.configuration_secret_file({ path: own.secret_file }), mono: true });
+			const text = m.configuration_secret_file({ path: own.secret_file });
+			parts.push({ kind: 'text', text, mono: true });
 		} else if (departs(setting, own)) {
-			const text = m.configuration_default_value({ value: setting.default ?? '' });
-			parts.push({ text, mono: true });
+			parts.push({ kind: 'default', value: setting.default ?? '' });
 		}
-		if (role) parts.push({ text: ROLES[setting.role](), mono: false });
+		if (role) parts.push({ kind: 'text', text: ROLES[setting.role](), mono: false });
 		return parts;
 	}
 
@@ -189,26 +191,51 @@
 	}
 </script>
 
+<!-- A value; one on its default or not set is muted, so that what is set stands out. A secret
+     set is its mask, said as "set" to a screen reader. -->
 {#snippet value(setting: ConfigSetting, own: ConfigValue)}
 	<span
 		class={cn(
 			'min-w-0 break-all',
-			!setting.secret && own.value !== null && 'font-mono',
-			!own.is_set && 'text-muted-foreground'
+			own.is_set && 'font-mono',
+			(!own.is_set || own.source === 'default') && 'text-muted-foreground'
 		)}
 	>
-		{valueText(setting, own)}
+		{#if setting.secret && own.is_set}
+			<span aria-hidden="true">{SECRET_MASK}</span>
+			<span class="sr-only">{m.configuration_secret_set()}</span>
+		{:else}
+			{valueText(setting, own)}
+		{/if}
 	</span>
 {/snippet}
 
-<!-- The parts after a value, between dots: see `noteOf`. -->
+<!-- The badge of a source, with the file a secret is read from. -->
+{#snippet origin(own: ConfigValue)}
+	<span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+		<Badge variant={SOURCE_TONES[own.source]}>{SOURCES[own.source]()}</Badge>
+		{#if own.secret_file}
+			<span class="font-mono break-all">
+				{m.configuration_secret_file({ path: own.secret_file })}
+			</span>
+		{/if}
+	</span>
+{/snippet}
+
+<!-- The parts after a value, side by side: see `noteOf`. -->
 {#snippet note(parts: Part[])}
-	<span class="text-xs text-muted-foreground">
+	<span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
 		{#each parts as part, index (index)}
-			{#if index > 0}
-				·
+			{#if part.kind === 'source'}
+				<Badge variant={SOURCE_TONES[part.source]}>{SOURCES[part.source]()}</Badge>
+			{:else if part.kind === 'default'}
+				<span class="inline-flex min-w-0 items-center gap-x-1.5">
+					<Badge variant={SOURCE_TONES.default}>{m.configuration_source_default()}</Badge>
+					<span class="font-mono break-all text-foreground">{part.value}</span>
+				</span>
+			{:else}
+				<span class={cn(part.mono && 'font-mono break-all')}>{part.text}</span>
 			{/if}
-			<span class={cn(part.mono && 'font-mono break-all')}>{part.text}</span>
 		{/each}
 	</span>
 {/snippet}
@@ -231,11 +258,15 @@
 
 {#snippet sectionRows(one: ConfigSection)}
 	{@const mixed = sharedRole(one.settings) === null}
-	<h2 class={cn('text-md font-medium', one.name !== null && 'font-mono')}>
-		{sectionName(one.name)}
-	</h2>
-	<p class="text-meta text-muted-foreground">{sectionLine(one)}</p>
-	<ul class="mt-2">
+	<div
+		class="-mx-3 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 rounded-md bg-muted/60 px-3 py-2"
+	>
+		<h2 class={cn('text-md font-semibold', one.name !== null && 'font-mono')}>
+			{sectionName(one.name)}
+		</h2>
+		<p class="text-meta text-muted-foreground">{sectionLine(one)}</p>
+	</div>
+	<ul class="mt-1 [&>li:first-child]:border-t-0">
 		{#each one.settings as setting (setting.name)}
 			{@render row(setting, true, mixed)}
 		{/each}
@@ -289,19 +320,15 @@
 									{m.configuration_col_api()}
 								</span>
 								{@render value(setting, setting.api)}
-								<span class="text-xs text-muted-foreground">
-									{SOURCES[setting.api.source]()}{fileSuffix(setting.api)}
-								</span>
+								<span class="mt-1">{@render origin(setting.api)}</span>
 							</span>
 							<span class="flex flex-col text-lane-yellow-foreground">
 								<span class="text-xs sm:sr-only">{m.configuration_col_worker()}</span>
 								{#if setting.worker}
-									<span class={cn('break-all', !setting.secret && 'font-mono')}>
+									<span class={cn('break-all', setting.worker.is_set && 'font-mono')}>
 										{valueText(setting, setting.worker)}
 									</span>
-									<span class="text-xs">
-										{SOURCES[setting.worker.source]()}{fileSuffix(setting.worker)}
-									</span>
+									<span class="mt-1">{@render origin(setting.worker)}</span>
 								{:else}
 									<span>{m.configuration_worker_unknown()}</span>
 								{/if}
@@ -340,11 +367,17 @@
 					<EmptyNote>{m.configuration_none_set()}</EmptyNote>
 				{/if}
 				{#each groups as group, index (group.source)}
-					<div class={cn('flex flex-wrap items-baseline gap-x-2.5 pb-2', index > 0 && 'pt-5')}>
-						<h2 class="text-sm font-semibold break-all">
-							{group.source === 'environment'
-								? m.configuration_from_environment()
-								: m.configuration_from_file({ path: fileOf(configuration) })}
+					<div
+						class={cn(
+							'-mx-3 flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md bg-muted/60 px-3 py-2',
+							index > 0 && 'mt-5'
+						)}
+					>
+						<h2 class="flex min-w-0 flex-wrap items-center gap-x-2 text-sm font-semibold">
+							<Badge variant={SOURCE_TONES[group.source]}>{SOURCES[group.source]()}</Badge>
+							{#if group.source === 'file'}
+								<span class="font-mono break-all">{fileOf(configuration)}</span>
+							{/if}
 						</h2>
 						<span class="text-meta text-muted-foreground tabular-nums">
 							{formatNumber(group.settings.length)}
@@ -355,7 +388,7 @@
 								: m.configuration_from_file_hint()}
 						</span>
 					</div>
-					<ul>
+					<ul class="mt-1 [&>li:first-child]:border-t-0">
 						{#each group.settings as setting (setting.name)}
 							{@render row(setting, false, false)}
 						{/each}
@@ -404,7 +437,7 @@
 					<EmptyNote class="mt-4">{m.configuration_none_found()}</EmptyNote>
 				{/if}
 				{#each shown as one (keyOf(one))}
-					<div class="mt-4 border-t pt-3">{@render sectionRows(one)}</div>
+					<div class="mt-4">{@render sectionRows(one)}</div>
 				{/each}
 			{/if}
 		</Card.Root>

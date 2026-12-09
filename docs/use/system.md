@@ -93,13 +93,16 @@ configuration file ([Configuration](../reference/configuration.md)).
   differs only by the file it is read from names the file of each service. The role, which
   each container has its own of, and the settings only the API reads are not compared.
 - **Set**, the start, shows the settings that do not stand on their default, grouped by where
-  they come from: the environment first, as it wins over the file, then the configuration file.
-  Beside a value stands its default, where it departs from one. A secret shows only whether it
-  is set and the file it was read from, never its value. In a URL, a user and password
+  they come from: the environment first, as it wins over the file, then the configuration file,
+  each under a head with the coloured badge of its source. Beside a value stands its default,
+  where it departs from one, after a badge **Default**. A secret shows `********` when
+  it is set, and the file it was read from, never its value. In a URL, a user and password
   show as `***` (`https://***@proxy.example/v1`).
 - **All** shows every setting under its section, with the service that reads it and where each
-  value comes from: **Environment**, **File** or **Default**. The chips of the sections narrow
-  the list to those chosen; a dot marks a section where the worker differs.
+  value comes from, as a coloured badge: **Environment**, **File** or **Default**. A value on its
+  default is greyed, so that what is set stands out; a setting whose default is empty and that
+  nothing sets says **not set** and has no badge. The chips of the sections narrow the list to
+  those chosen; a dot marks a section where the worker differs.
 - A setting only the worker reads (the language model, OCR, …) shows the worker's value once
   the worker has reported, under **Set** and **All**; it counts as different only where the API
   sets it too. Until the worker reports, the API's value stands there.
