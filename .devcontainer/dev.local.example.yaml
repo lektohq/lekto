@@ -1,0 +1,90 @@
+# Settings of the development instance in the devcontainer: copy to dev.local.yaml (not in the
+# repository) or let the VS Code task "Lekto: Set up dev instance" do it. The instance shares
+# Postgres, Garage and Meilisearch with the tests, but has its own database, bucket and index;
+# the tests do not touch them. See .devcontainer/README.md.
+#
+# A configuration file (docs/reference/configuration.md, "The configuration file"): a key is a
+# variable's name without LEKTO_, sections are joined with `_`. The tasks run
+# `lekto --env-file /dev/null --config ../.devcontainer/dev.local.yaml`: the empty env file
+# clears the container's LEKTO_ variables (the tests' settings), which would win over the file.
+log:
+  format: console
+  level: INFO
+
+# 32 random bytes, base64 (`openssl rand -base64 32`); the setup task fills it in. Keep it:
+# TOTP and webhook secrets cannot be read without it.
+secret_key: ""
+# The first admin, created at API start while there is none. Use the user name of the owner of
+# your documents in Paperless, so that the migration maps them to you.
+admin:
+  username: ""
+  password: ""
+# Plain HTTP inside the devcontainer.
+session:
+  cookie_secure: false
+
+db:
+  type: postgres
+  host: postgres
+  port: 5432
+  name: lekto_dev
+  user: lekto
+  password: lekto
+
+storage:
+  type: s3
+  s3:
+    endpoint_url: http://garage:3900
+    region: garage
+    bucket: lekto-dev
+    access_key_id: GKdeadbeefdeadbeefdeadbeef
+    secret_access_key: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+    path_style: true
+
+meilisearch:
+  url: http://meilisearch:7700
+  api_key: dev-meilisearch-master-key
+  index: lekto-dev-documents
+
+ui:
+  # The built web UI, served below /ui (the task "Lekto: Build UI" writes it).
+  dir: ../web/build
+  # The shortcut "An Lekto senden" for iPhone, iPad and Mac (docs/use/shortcut.md); empty: none.
+  shortcut_url: https://www.icloud.com/shortcuts/8d752558e38f4f64bf9c61faa4694a75
+
+worker:
+  # Jobs at the same time; the OCR shares the CPU cores among them (backend/README.md, Worker).
+  concurrency: 3
+
+# Language model and embeddings via Open WebUI (OpenAI-compatible, in front of Ollama). The base
+# URL is Open WebUI's `/api`; the key is from Settings > Account > API keys. On a CPU a document
+# takes minutes; see the rules for mass runs in .devcontainer/README.md.
+llm:
+  base_url: https://openwebui.example.org/api
+  api_key: ""
+  model: qwen3:8b-ctx8k
+  timeout: 600
+# Search vectors: Qwen3-Embedding 4B, after `ollama pull hf.co/Qwen/Qwen3-Embedding-4B-GGUF:Q8_0`
+# (backend/evaluation/search/reports). It wants an instruction before a query, `\n` for the
+# line break (in single quotes, as written); the documents get none.
+embedding:
+  base_url: https://openwebui.example.org/api
+  api_key: ""
+  model: hf.co/Qwen/Qwen3-Embedding-4B-GGUF:Q8_0
+  query_prefix: 'Instruct: Given a search query, retrieve the German personal documents (letters, invoices, statements, contracts) that answer it\nQuery:'
+  dimensions: 2560
+
+# Optional: a vision language model that reads a document's pages when you press "Read with
+# VLM" (page images go there, only then). It must take images and give pixel boxes.
+# vision:
+#   base_url: https://openwebui.example.org/api
+#   api_key: ""
+#   model: anthropic.claude-sonnet-5-5
+
+# Optional: fetch the logos of contacts from their own websites (HTTPS to public addresses
+# only; the worker asks a contact's website once it has a domain among its identifiers, and the
+# task "Lekto: Fetch logos" for all of them). Off, Lekto never asks the web on its own; uploaded
+# logos work either way.
+# master_data:
+#   contact:
+#     logo_fetch_enabled: true

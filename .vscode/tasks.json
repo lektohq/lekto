@@ -1,7 +1,8 @@
 {
 	// Lekto as a development instance inside the devcontainer (see .devcontainer/README.md).
-	// Every task runs with the settings of .devcontainer/dev.local.env (not in the repository;
-	// "Lekto: Set up dev instance" creates it): `lekto --env-file`.
+	// Every task runs with the settings of .devcontainer/dev.local.yaml (not in the repository;
+	// "Lekto: Set up dev instance" creates it): `lekto --env-file /dev/null --config FILE`. The
+	// empty env file clears the container's LEKTO_ variables (the tests'), which would win.
 	"version": "2.0.0",
 	"options": {
 		"shell": { "executable": "/bin/bash", "args": ["-c"] }
@@ -9,7 +10,7 @@
 	"tasks": [
 		{
 			"label": "Lekto: Set up dev instance",
-			"detail": "Once: dev.local.env from the example, database lekto_dev, bucket lekto-dev",
+			"detail": "Once: dev.local.yaml from the example, database lekto_dev, bucket lekto-dev",
 			"type": "shell",
 			"command": ".devcontainer/dev-setup.sh",
 			"problemMatcher": []
@@ -18,7 +19,7 @@
 			"label": "Lekto: Migrate schema",
 			"detail": "Bring the database of the dev instance to the newest schema",
 			"type": "shell",
-			"command": "cd backend && uv run lekto --env-file ../.devcontainer/dev.local.env migrate",
+			"command": "cd backend && uv run lekto --env-file /dev/null --config ../.devcontainer/dev.local.yaml migrate",
 			"problemMatcher": []
 		},
 		{
@@ -32,7 +33,7 @@
 			"label": "Lekto: API",
 			"detail": "REST API, MCP and the built UI on http://localhost:8000/ui/",
 			"type": "shell",
-			"command": "cd backend && uv run lekto --env-file ../.devcontainer/dev.local.env api",
+			"command": "cd backend && uv run lekto --env-file /dev/null --config ../.devcontainer/dev.local.yaml api",
 			"isBackground": true,
 			"problemMatcher": {
 				"owner": "lekto",
@@ -51,7 +52,7 @@
 			"label": "Lekto: Worker",
 			"detail": "Pipeline, events, webhooks, search index",
 			"type": "shell",
-			"command": "cd backend && uv run lekto --env-file ../.devcontainer/dev.local.env worker",
+			"command": "cd backend && uv run lekto --env-file /dev/null --config ../.devcontainer/dev.local.yaml worker",
 			"isBackground": true,
 			"problemMatcher": {
 				"owner": "lekto",
@@ -100,45 +101,46 @@
 			"label": "Lekto: Rebuild search index",
 			"detail": "Rebuild the search index of the dev instance (reindex)",
 			"type": "shell",
-			"command": "cd backend && uv run lekto --env-file ../.devcontainer/dev.local.env reindex",
+			"command": "cd backend && uv run lekto --env-file /dev/null --config ../.devcontainer/dev.local.yaml reindex",
 			"problemMatcher": []
 		},
 		{
 			"label": "Lekto: Render page images",
 			"detail": "Queue the page images of documents from before the pages node (render-pages)",
 			"type": "shell",
-			"command": "cd backend && uv run lekto --env-file ../.devcontainer/dev.local.env render-pages",
+			"command": "cd backend && uv run lekto --env-file /dev/null --config ../.devcontainer/dev.local.yaml render-pages",
 			"problemMatcher": []
 		},
 		{
 			"label": "Lekto: Read facts",
 			"detail": "Queue reading the facts of every document again: codes, identifiers, holders (read-facts)",
 			"type": "shell",
-			"command": "cd backend && uv run lekto --env-file ../.devcontainer/dev.local.env read-facts",
+			"command": "cd backend && uv run lekto --env-file /dev/null --config ../.devcontainer/dev.local.yaml read-facts",
 			"problemMatcher": []
 		},
 		{
 			"label": "Lekto: Relate",
 			"detail": "Queue finding the relations of every document, e.g. after marking a relation target (relate)",
 			"type": "shell",
-			"command": "cd backend && uv run lekto --env-file ../.devcontainer/dev.local.env relate",
+			"command": "cd backend && uv run lekto --env-file /dev/null --config ../.devcontainer/dev.local.yaml relate",
 			"problemMatcher": []
 		},
 		{
 			"label": "Lekto: Fetch logos",
 			"detail": "Queue fetching the logos of contacts without one from their websites (fetch-logos; needs LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED=true)",
 			"type": "shell",
-			"command": "cd backend && uv run lekto --env-file ../.devcontainer/dev.local.env fetch-logos",
+			"command": "cd backend && uv run lekto --env-file /dev/null --config ../.devcontainer/dev.local.yaml fetch-logos",
 			"problemMatcher": []
 		},
 		{
-			// A new terminal for the migration from Paperless-ngx: in migration/, with the settings
-			// of dev.local.env loaded for it, the commands shown; it stays open for plan, check,
-			// prepare and run.
+			// A new terminal for the migration from Paperless-ngx: in migration/, with the
+			// LEKTO_MIGRATION_ settings of the development instance (Paperless on the host's port
+			// 8765, this Lekto, the tokens in files below /tmp), the commands shown; it stays open
+			// for plan, check, prepare and run.
 			"label": "Lekto: Paperless migration",
-			"detail": "Take a Paperless-ngx archive over: a terminal in migration/ with dev.local.env, showing lekto-migration --help",
+			"detail": "Take a Paperless-ngx archive over: a terminal in migration/ with the settings of the dev instance, showing lekto-migration --help",
 			"type": "shell",
-			"command": "set -a && . .devcontainer/dev.local.env && set +a && cd migration && uv run lekto-migration --help; exec zsh -l",
+			"command": "export LEKTO_MIGRATION_PAPERLESS_URL=http://host.docker.internal:8765 LEKTO_MIGRATION_PAPERLESS_TOKEN_FILE=/tmp/paperless-token LEKTO_MIGRATION_LEKTO_URL=http://localhost:8000 LEKTO_MIGRATION_LEKTO_TOKEN_FILE=/tmp/lekto-token && cd migration && uv run lekto-migration --help; exec zsh -l",
 			"problemMatcher": [],
 			"presentation": { "panel": "new", "reveal": "always", "focus": true, "clear": true }
 		},

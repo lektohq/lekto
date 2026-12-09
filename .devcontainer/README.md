@@ -30,7 +30,7 @@ container on Linux. VS Code's terminals start afterwards and have the group.
 
 | Use | Settings | Database | Bucket | Index |
 | --- | --- | --- | --- | --- |
-| Development instance (the tasks) | `dev.local.env` (not in the repository) | `lekto_dev` | `lekto-dev` | `lekto-dev-documents` |
+| Development instance (the tasks) | `dev.local.yaml` (not in the repository) | `lekto_dev` | `lekto-dev` | `lekto-dev-documents` |
 | Tests (`uv run pytest -m integration`), CI | `x-test-environment` in `compose.yml`, the environment of the container; the tests derive their own names | `lekto_test_<random>` | `lekto`, prefix `tests/<random>/` | `lekto-test-<random>` |
 
 The tests create and remove their databases, prefixes and indexes themselves. Running
@@ -43,23 +43,29 @@ in `.devcontainer/` deletes them all, including the development instance.
 
 Once, in the devcontainer (VS Code: Terminal → Run Task):
 
-1. **Lekto: Set up dev instance** copies `dev.local.env.example` to `dev.local.env` with a fresh
-   `LEKTO_SECRET_KEY` and creates the database `lekto_dev` (the bucket comes from
-   `garage-init`, the index from Lekto). It never overwrites an existing `dev.local.env`. In a
+1. **Lekto: Set up dev instance** copies `dev.local.example.yaml` to `dev.local.yaml` with a
+   fresh `secret_key` and creates the database `lekto_dev` (the bucket comes from
+   `garage-init`, the index from Lekto). It never overwrites an existing `dev.local.yaml`. In a
    devcontainer that was started before the bucket `lekto-dev` existed, run `garage-init`
    once (`docker compose -f .devcontainer/compose.yml run --rm garage-init`, from the container
    or the host) or rebuild the container; `/api/v1/health` says `object_store: failed` until then.
-2. Fill in `dev.local.env`: `LEKTO_ADMIN_USERNAME` and `LEKTO_ADMIN_PASSWORD` for the first admin
+2. Fill in `dev.local.yaml`: `admin.username` and `admin.password` for the first admin
    (use the user name you have in Paperless, so the migration maps the documents to you), the
-   address of your Open WebUI (`https://<host>/api`) in `LEKTO_LLM_BASE_URL` and
-   `LEKTO_EMBEDDING_BASE_URL` and its API key in `LEKTO_LLM_API_KEY` and
-   `LEKTO_EMBEDDING_API_KEY` (or remove the model variables to run without a language model: documents then stop yellow for the
+   address of your Open WebUI (`https://<host>/api`) in `llm.base_url` and
+   `embedding.base_url` and its API key in `llm.api_key` and
+   `embedding.api_key` (or remove the sections `llm` and `embedding` to run without a language model: documents then stop yellow for the
    contact and the type, and the search works with words only). The other values fit the
-   devcontainer. All variables: [docs/reference/configuration.md](../docs/reference/configuration.md).
+   devcontainer. It is a configuration file of Lekto: a key is a variable's name without
+   `LEKTO_`, sections joined with `_`. All settings and the file:
+   [docs/reference/configuration.md](../docs/reference/configuration.md).
 3. **Lekto: Start** (below).
 
-Keep `LEKTO_SECRET_KEY` (TOTP and webhook secrets are encrypted with it) and the admin password
-in your password manager, not only in `dev.local.env`.
+Keep `secret_key` (TOTP and webhook secrets are encrypted with it) and the admin password
+in your password manager, not only in `dev.local.yaml`.
+
+The container's environment holds the tests' `LEKTO_` variables, and a variable wins over the
+file. So every task runs `lekto --env-file /dev/null --config ../.devcontainer/dev.local.yaml`:
+the empty env file clears those variables first.
 
 Never call the file `dev.env`: older commits, every tag up to v0.4 among them, track a
 `.devcontainer/dev.env`.
@@ -71,17 +77,17 @@ Never call the file `dev.env`: older commits, every tag up to v0.4 among them, t
 | **Lekto: Start** | `Lekto: Migrate schema`, `Lekto: Build UI`, then `Lekto: API` and `Lekto: Worker` side by side, each in its own terminal |
 | **Lekto: Stop** | Ends the API and worker tasks (SIGTERM; the worker finishes running jobs within `LEKTO_WORKER_SHUTDOWN_TIMEOUT`, 30 s) |
 | Lekto: API, Lekto: Worker | One service alone (both run migration first; the API also builds the UI) |
-| Lekto: Migrate schema | `lekto migrate` with `dev.local.env` |
+| Lekto: Migrate schema | `lekto migrate` with `dev.local.yaml` |
 | Lekto: Build UI | `pnpm build` in `web/`; the API serves `web/build` below `/ui` (`LEKTO_UI_DIR`) |
 | Lekto: UI dev | Vite on <http://localhost:5173/ui/> with `/api` proxied to the API, for UI work with hot reload |
 | Lekto: Rebuild search index | `reindex`: rebuild the search index from database and bucket (after a restore, a model change, or to add vectors) |
 | Lekto: Render page images | `render-pages`: queue the page images of documents from before the pages node; the worker renders them |
 | Lekto: Read facts | `read-facts`: queue reading the facts of every document again; the worker reads the codes on its pages and the identifiers its text shows, with their holders |
 | Lekto: Relate | `relate`: queue finding the relations of every document not being processed (after the update, after marking a relation target); the worker relates them |
-| Lekto: Paperless migration | A new terminal in `migration/` with the variables of `dev.local.env` (`LEKTO_MIGRATION_*`), showing `lekto-migration --help`; the commands are typed there (see below) |
+| Lekto: Paperless migration | A new terminal in `migration/` with the `LEKTO_MIGRATION_*` of the development instance (set in the task), showing `lekto-migration --help`; the commands are typed there (see below) |
 
 After **Lekto: Start**, open <http://localhost:8000/ui/> and sign in as the admin from
-`dev.local.env`; the API documentation is at <http://localhost:8000/api/v1/docs>. The tasks use the terminals of VS Code; the logs are
+`dev.local.yaml`; the API documentation is at <http://localhost:8000/api/v1/docs>. The tasks use the terminals of VS Code; the logs are
 there (`LEKTO_LOG_FORMAT=console`).
 
 **Update after `git pull`:** `uv sync` in `backend/` and `pnpm install` in `web/` when the lock
@@ -90,15 +96,15 @@ files changed (the devcontainer runs both after a rebuild), then **Lekto: Stop**
 and worker come up) and builds the UI anew. A schema migration cannot be undone: take a backup first
 when the pull brings a new revision (`git log --stat -- backend/src/lekto/adapters/outbound/sql/migrations/versions`).
 
-**Rebuild of the devcontainer** ("Rebuild Container"): the volumes stay, `dev.local.env` stays
+**Rebuild of the devcontainer** ("Rebuild Container"): the volumes stay, `dev.local.yaml` stays
 (it is a file in the workspace), the tasks work as before.
 
 ## The language model
 
-`dev.local.env.example` points at Open WebUI (in front of Ollama) with `qwen3:8b-ctx8k`
+`dev.local.example.yaml` points at Open WebUI (in front of Ollama) with `qwen3:8b-ctx8k`
 (classification) and Qwen3-Embedding 4B (search vectors), the models evaluated in
 `.knowledge/measurements/` (`2026-10-07-local-llm-qwen3.md`, `2026-10-21-embedding-models.md`). On a CPU a document takes 3 to 10 minutes in the model
-(`LEKTO_LLM_TIMEOUT=600`); embeddings take about 4 s per section of 1500 characters on Ollama
+(`llm.timeout: 600`); embeddings take about 4 s per section of 1500 characters on Ollama
 with two vGPUs, a query about 0.5 s. Single uploads are fine at any time. Mass runs (the migration with
 embeddings on, `reindex` after switching embeddings on, a reprocessing of many documents) load
 the model's machine for a long time: run them in sections of at most 40 minutes, not after
@@ -111,7 +117,7 @@ endpoint outside the local network.
 ## Memory
 
 A job needs little memory (OCRmyPDF about 150 MB, the worker about 0.5 GB); the OCR is bound
-by the CPU. `dev.local.env.example` sets `LEKTO_WORKER_CONCURRENCY=3`; more jobs than the VM has
+by the CPU. `dev.local.example.yaml` sets `worker.concurrency: 3`; more jobs than the VM has
 cores gain nothing (Docker Desktop or OrbStack: the cores of the VM, not of the Mac). See
 [backend/README.md](../backend/README.md#worker).
 
@@ -121,8 +127,8 @@ cores gain nothing (Docker Desktop or OrbStack: the cores of the VM, not of the 
 instance:
 
 1. In Lekto (as the admin): Settings → API tokens → create a token with scope `read_write`;
-   write it to the file `LEKTO_MIGRATION_LEKTO_TOKEN_FILE` names in `dev.local.env`
-   (`/tmp/lekto-token`, outside the repository). Write the Paperless API key to
+   write it to `/tmp/lekto-token` (`LEKTO_MIGRATION_LEKTO_TOKEN_FILE` in the task, outside the
+   repository). Write the Paperless API key to
    `LEKTO_MIGRATION_PAPERLESS_TOKEN_FILE` (`/tmp/paperless-token`). `/tmp` is emptied when the
    container restarts; recreate the files then.
 2. **Lekto: Paperless migration** opens a terminal for the client; run the phases there:
@@ -139,7 +145,7 @@ instance:
      before. Ctrl-C stops cleanly; running it again continues. The state is in
      `migration/migration-state.sqlite`.
 
-Run the migration with the embedding variables commented out in `dev.local.env` (restart API and
+Run the migration with the section `embedding` commented out in `dev.local.yaml` (restart API and
 worker after changing it): the pipeline then does not call Ollama for every document. Afterwards
 switch them on again, restart, and run **Lekto: Rebuild search index** once to get the vectors.
 The rebuild runs in one go and cannot be split; over a reverse proxy it takes about 10 s per
@@ -219,7 +225,7 @@ docker exec lekto-dev-postgres-1 createdb -U lekto -O lekto lekto_dev
 docker exec -i lekto-dev-postgres-1 pg_restore -U lekto -d lekto_dev --no-owner --role=lekto < lekto_dev.dump
 ```
 
-`uv run lekto --env-file ../.devcontainer/dev.local.env check-schema` in `backend/` confirms the
+`uv run lekto --env-file /dev/null --config ../.devcontainer/dev.local.yaml check-schema` in `backend/` confirms the
 schema. The old volume (`lekto-dev_postgres-data` up to Postgres 17) stays as it was until you
 remove it (`docker volume rm lekto-dev_postgres-data`). The databases of the tests
 (`lekto_test_*`) need no copy. The folder `data/` is ignored by Git.
@@ -249,16 +255,18 @@ Python (`.python-version`), which uv fetches.
 ## Without VS Code
 
 Every task is a shell command (`.vscode/tasks.json`). Lekto's commands are `lekto` (`lekto --help`
-lists them); `--env-file` gives them the settings of the development instance instead of the
-test settings the container's environment holds, for example
+lists them); `--env-file /dev/null --config ../.devcontainer/dev.local.yaml` gives them the
+settings of the development instance instead of the test settings the container's environment
+holds, for example
 
 ```sh
 cd backend
-uv run lekto --env-file ../.devcontainer/dev.local.env api      # and `worker` in a second terminal
-uv run lekto --env-file ../.devcontainer/dev.local.env reindex
+uv run lekto --env-file /dev/null --config ../.devcontainer/dev.local.yaml api      # and `worker` in a second terminal
+uv run lekto --env-file /dev/null --config ../.devcontainer/dev.local.yaml reindex
 ```
 
-Without `--env-file`, `lekto` works on the tests' database, bucket and index.
+Without `--env-file /dev/null`, the container's variables win over the file; without either,
+`lekto` works on the tests' database, bucket and index.
 
 ## Audit
 

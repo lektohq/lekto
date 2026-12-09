@@ -1,43 +1,42 @@
 #!/usr/bin/env bash
 # Prepare the development instance in the devcontainer, once; safe to run again:
-#   - .devcontainer/dev.local.env from dev.local.env.example, with a fresh LEKTO_SECRET_KEY
+#   - .devcontainer/dev.local.yaml from dev.local.example.yaml, with a fresh secret_key
 #   - the database lekto_dev (the bucket lekto-dev is created by garage-init at every start,
 #     the search index by Lekto itself)
 # Run from the repository root (the VS Code task "Lekto: Set up dev instance" does).
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
-env_file=$here/dev.local.env
+config_file=$here/dev.local.yaml
 
-if [ -e "$env_file" ]; then
-  echo "dev.local.env exists; keeping it"
+if [ -e "$config_file" ]; then
+  echo "dev.local.yaml exists; keeping it"
 else
   key=$(openssl rand -base64 32)
-  sed "s|^LEKTO_SECRET_KEY=$|LEKTO_SECRET_KEY=$key|" "$here/dev.local.env.example" >"$env_file"
-  chmod 600 "$env_file"
-  echo "dev.local.env written with a new LEKTO_SECRET_KEY; fill in LEKTO_ADMIN_USERNAME, LEKTO_ADMIN_PASSWORD the Open WebUI address and its API keys"
+  sed "s|^secret_key: \"\"$|secret_key: \"$key\"|" "$here/dev.local.example.yaml" >"$config_file"
+  chmod 600 "$config_file"
+  echo "dev.local.yaml written with a new secret_key; fill in admin, the Open WebUI address and its API keys"
 fi
 
-set -a
-# shellcheck disable=SC1090
-. "$env_file"
-set +a
-
 cd "$here/../backend"
-uv run python - <<'PY'
+DEV_CONFIG_FILE=$config_file uv run python - <<'PY'
 import asyncio
 import os
+from pathlib import Path
 
 import asyncpg
+import yaml
+
+db = yaml.safe_load(Path(os.environ["DEV_CONFIG_FILE"]).read_text(encoding="utf-8"))["db"]
 
 
 async def main() -> None:
-    name = os.environ["LEKTO_DB_NAME"]
+    name = db["name"]
     connection = await asyncpg.connect(
-        host=os.environ["LEKTO_DB_HOST"],
-        port=int(os.environ.get("LEKTO_DB_PORT", "5432")),
-        user=os.environ["LEKTO_DB_USER"],
-        password=os.environ["LEKTO_DB_PASSWORD"],
+        host=db["host"],
+        port=int(db.get("port", 5432)),
+        user=db["user"],
+        password=str(db["password"]),
         database="postgres",
     )
     try:
