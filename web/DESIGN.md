@@ -1317,10 +1317,11 @@ closed one counts as closed.
 The page "System" shows its tabs in this order: Jobs · Automatisierung · Klassifikator ·
 Suchindex · Eingangskanäle · Konfiguration (the last two for admins only, see below); without
 `?tab=` it shows the jobs. The maintenance, the actions that catch up over the existing documents
-("Bezüge neu suchen", "Seitenbilder nachholen", "Fakten neu lesen", "Logos holen"), is no tab:
-beside the kinds of the jobs an admin opens "Wartung" (`outline`, `Wrench`), a dialog (`lg`)
-with the rows (the name with its `InfoTip`, how many jobs wait, "Einreihen", which asks first in
-a `ConfirmDialog` over it), on a phone a `PhoneSheet` (`fit`). Others see no button.
+("Fakten neu lesen", "Bezüge neu suchen", "Seitenbilder nachholen", "Logos holen", in this
+order), is no tab: beside the kinds of the jobs an admin opens "Wartung" (`outline`, `Wrench`), a
+dialog (`lg`) with the rows (the name with its `InfoTip`, how many jobs wait, "Einreihen", which
+asks first in a `ConfirmDialog` over it), on a phone a `PhoneSheet` (`fit`). While Lekto does not
+fetch logos, "Logos holen" says why instead of the count, its button disabled. Others see no button.
 
 While a newer Lekto is out (`GET /version`, `update_available`), an admin sees above the tabs an
 `Alert` `note` (`role="status"`): "Lekto 0.16.0 ist da", below it the running version, the day it
@@ -1355,8 +1356,8 @@ section under its title (the key in `font-mono`, "ohne Abschnitt" first), below 
 reads it where all agree and how many are set, the head on a band of `bg-muted/60`; above them
 the sections as `Chip`s with `pressed`
 and their counts, a yellow `AlertDot` where the worker differs: none chosen shows all, each one
-chosen narrows to it. A row is an item of a list, no table: on the phone the name over its value
-and its note, on a desktop three columns. The value is `font-mono`, muted where it stands on its
+chosen narrows to it. A row is an item of a list, no table: on the phone the name (with dots,
+`storage.s3.bucket`) over its value and its note, on a desktop three columns. The value is `font-mono`, muted where it stands on its
 default or is not set; a secret set is `********` ("gesetzt" to a screen reader), else "nicht
 gesetzt". The note (`text-xs`, muted, its parts side by side with a gap, no dots) names the
 source under "Alle" as a `Badge` (Umgebung `primary`, Datei `note`, Standard `muted`; none
@@ -1389,7 +1390,7 @@ not see it. So far it holds one section, Mail: its title with an `InfoTip`, "Neu
   state of its fetches as a `Badge`: "Abruf in Ordnung" (`green`, `CircleCheck`), "Abruf gestört"
   (`red`, `OctagonX`) or "Noch nicht abgerufen" (`muted`, no icon). Below: server · folders ·
   interval · the last fetch · counts, and the reason of a failure as a line in `destructive`; a
-  mail left out because it was too large (beyond `LEKTO_API_MAX_UPLOAD_SIZE` with its Base64) as a
+  mail left out because it was too large (beyond `api.max_upload_size` with its Base64) as a
   line in `lane-yellow-foreground`: "Ausgelassen am …: Die Mail „…“ hat … MB …".
   Trailing: the `Switch` (Aktiv / Pausiert, no badge for it) and the `EditButton`, which opens
   the dialog. The lines under the name are `MailboxLines`, the same in the head of its page.
@@ -1912,6 +1913,11 @@ What the components already guarantee and new code keeps:
 ## Texts
 
 Every text a user reads is in `messages/en.json` and `messages/de.json` (`no-raw-text.test.ts`).
+
+A setting is named by its name with dots, as the configuration file nests it and
+`GET /configuration` gives it (`key`): "Lekto holt keine Logos:
+master_data.contact.logo_fetch_enabled ist aus.", `public_url`, `pdf.separator_codes`. Never its
+variable (`LEKTO_…`): that is for those who run Lekto, in `docs/`.
 
 ### German
 

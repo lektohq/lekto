@@ -19,6 +19,7 @@ function value(value: string | null, source: ConfigValue['source'] = 'default'):
 function setting(name: string, section: string | null, more: Partial<ConfigSetting> = {}) {
 	return {
 		name,
+		key: name.replace('_', '.'),
 		section,
 		role: 'both',
 		secret: false,

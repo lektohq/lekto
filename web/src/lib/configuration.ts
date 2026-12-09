@@ -52,12 +52,14 @@ export function isSet(setting: ConfigSetting): boolean {
 	return leading(setting).source !== 'default';
 }
 
-/** Whether `setting` matches the search `query`: its name, its variable or its value in either
- * service, regardless of case; an empty query matches all. */
+/** Whether `setting` matches the search `query`: its name with dots (`db.host`), its flat name
+ * and variable (`db_host`, `LEKTO_DB_HOST`) or its value in either service, regardless of case;
+ * an empty query matches all. */
 export function matches(setting: ConfigSetting, query: string): boolean {
 	const needle = query.trim().toLowerCase();
 	if (!needle) return true;
 	const texts = [
+		setting.key,
 		variableOf(setting.name),
 		setting.api.value,
 		setting.worker?.value,

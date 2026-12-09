@@ -86,6 +86,12 @@ ocr_languages = ["deu", "eng"]
 logo_fetch_enabled = true
 ```
 
+The web UI names each setting so, its sections and its name joined with dots: `db.port`,
+`ocr.languages`, `master_data.contact.logo_fetch_enabled`. A section has subsections where its
+settings come in variants or kinds: `db.sqlite`, `storage.s3` and `master_data.contact`. A file
+may nest a setting otherwise (`storage: {s3_bucket: …}`, or flat as `storage_s3_bucket`); it is
+the same setting.
+
 - A value is read as the variable's text would be, by the rules above. YAML resolves no types:
   `no` is the text `no` (a switch that is off), `3.10` stays `3.10`. A number or switch of TOML
   or JSON counts as written. An empty value or `null` counts as not set, a section with all its entries

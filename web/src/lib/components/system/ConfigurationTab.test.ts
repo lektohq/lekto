@@ -15,6 +15,7 @@ const API = {
 function configuration(worker: boolean): Configuration {
 	const level: ConfigSetting = {
 		name: 'log_level',
+		key: 'log.level',
 		section: 'log',
 		role: 'both',
 		secret: false,
@@ -25,6 +26,7 @@ function configuration(worker: boolean): Configuration {
 	};
 	const key: ConfigSetting = {
 		name: 'llm_api_key',
+		key: 'llm.api_key',
 		section: 'llm',
 		role: 'worker',
 		secret: true,
@@ -37,6 +39,7 @@ function configuration(worker: boolean): Configuration {
 	};
 	const role: ConfigSetting = {
 		name: 'role',
+		key: 'role',
 		section: null,
 		role: 'both',
 		secret: false,
@@ -60,7 +63,7 @@ describe('ConfigurationTab', () => {
 	it('shows the settings set by their source, a secret only as set and its file', async () => {
 		serve(false);
 		render(ConfigurationTab);
-		expect(await screen.findByText('log_level')).toBeTruthy();
+		expect(await screen.findByText('log.level')).toBeTruthy();
 		expect(screen.getAllByText('/config/lekto.yaml').length).toBeGreaterThan(0);
 		expect(screen.getByText(m.configuration_worker_none())).toBeTruthy();
 		// Each group's head names its source by its badge, the file by its path.
@@ -74,7 +77,7 @@ describe('ConfigurationTab', () => {
 		expect(file.querySelector('[data-slot="badge"]')?.className).toContain('text-note-foreground');
 		expect(screen.getByText('DEBUG')).toBeTruthy();
 		// The default beside a value apart from it: its badge, then the value.
-		const level = rowsOf('log_level')[0];
+		const level = rowsOf('log.level')[0];
 		const standard = within(level).getByText(m.configuration_source_default());
 		expect(standard.getAttribute('data-slot')).toBe('badge');
 		expect(standard.className).toContain('text-muted-foreground');
@@ -106,10 +109,10 @@ describe('ConfigurationTab', () => {
 		serve(true);
 		render(ConfigurationTab);
 		const card = await screen.findByRole('region', { name: m.configuration_differs_title() });
-		expect(within(card).getByText('log_level')).toBeTruthy();
+		expect(within(card).getByText('log.level')).toBeTruthy();
 		expect(within(card).getByText('DEBUG')).toBeTruthy();
 		expect(within(card).getByText('INFO')).toBeTruthy();
-		expect(within(card).queryByText('llm_api_key')).toBeNull();
+		expect(within(card).queryByText('llm.api_key')).toBeNull();
 		expect(screen.getByText(/lekto-worker/)).toBeTruthy();
 		expect(
 			screen.getByText(
@@ -123,7 +126,7 @@ describe('ConfigurationTab', () => {
 		render(ConfigurationTab);
 		await fireEvent.click(await screen.findByRole('button', { name: m.configuration_show_all() }));
 		expect(screen.getByText('role')).toBeTruthy();
-		expect(screen.getByText('llm_api_key')).toBeTruthy();
+		expect(screen.getByText('llm.api_key')).toBeTruthy();
 		const sections = screen.getByRole('group', { name: m.configuration_sections() });
 		// The section where the worker differs carries a dot.
 		const log = within(sections).getByRole('button', { name: /^log/ });
@@ -133,26 +136,32 @@ describe('ConfigurationTab', () => {
 		await fireEvent.click(llm);
 		expect(llm.getAttribute('aria-pressed')).toBe('true');
 		expect(screen.queryByText('role')).toBeNull();
-		expect(screen.getByText('llm_api_key')).toBeTruthy();
+		expect(screen.getByText('llm.api_key')).toBeTruthy();
 		expect(screen.getByText(new RegExp(m.configuration_role_worker()))).toBeTruthy();
 		await fireEvent.click(log);
-		expect(screen.getAllByText('log_level').length).toBeGreaterThan(0);
+		expect(screen.getAllByText('log.level').length).toBeGreaterThan(0);
 		await fireEvent.click(llm);
 		await fireEvent.click(log);
 		expect(screen.getByText('role')).toBeTruthy();
 	});
 
-	it('finds a setting by its name, its variable or a value', async () => {
+	it('finds a setting by its name with dots, its flat name, its variable or a value', async () => {
 		serve(false);
 		render(ConfigurationTab);
-		await screen.findByText('log_level');
+		await screen.findByText('log.level');
 		const search = screen.getByLabelText(m.configuration_search());
 		await fireEvent.input(search, { target: { value: 'secrets' } });
-		expect(screen.queryByText('log_level')).toBeNull();
-		expect(screen.getByText('llm_api_key')).toBeTruthy();
+		expect(screen.queryByText('log.level')).toBeNull();
+		expect(screen.getByText('llm.api_key')).toBeTruthy();
 		await fireEvent.input(search, { target: { value: 'LEKTO_LOG' } });
-		expect(screen.getByText('log_level')).toBeTruthy();
-		expect(screen.queryByText('llm_api_key')).toBeNull();
+		expect(screen.getByText('log.level')).toBeTruthy();
+		expect(screen.queryByText('llm.api_key')).toBeNull();
+		// By the name a row shows, and by the flat name of the file.
+		await fireEvent.input(search, { target: { value: 'llm.api' } });
+		expect(screen.getByText('llm.api_key')).toBeTruthy();
+		expect(screen.queryByText('log.level')).toBeNull();
+		await fireEvent.input(search, { target: { value: 'log_lev' } });
+		expect(screen.getByText('log.level')).toBeTruthy();
 		await fireEvent.input(search, { target: { value: 'nothing like it' } });
 		expect(screen.getByText(m.configuration_none_found())).toBeTruthy();
 
@@ -161,13 +170,13 @@ describe('ConfigurationTab', () => {
 		await fireEvent.click(screen.getByRole('button', { name: m.configuration_show_all() }));
 		await fireEvent.input(search, { target: { value: 'all' } });
 		expect(screen.getByText('role')).toBeTruthy();
-		expect(screen.queryByText('log_level')).toBeNull();
+		expect(screen.queryByText('log.level')).toBeNull();
 	});
 
 	it('searches every setting from "Gesetzt", those on their default too, until emptied', async () => {
 		serve(false);
 		render(ConfigurationTab);
-		await screen.findByText('log_level');
+		await screen.findByText('log.level');
 		const search = screen.getByLabelText(m.configuration_search());
 		// `role` stands on its default: "Gesetzt" only counts it.
 		await fireEvent.input(search, { target: { value: 'LEKTO_ROLE' } });
@@ -192,6 +201,7 @@ describe('ConfigurationTab', () => {
 function serveSecret(workerFile: string | null) {
 	const key: ConfigSetting = {
 		name: 'llm_api_key',
+		key: 'llm.api_key',
 		section: 'llm',
 		role: 'both',
 		secret: true,
@@ -267,6 +277,7 @@ function serveMixed() {
 		{
 			...base,
 			name: 'log_level',
+			key: 'log.level',
 			section: 'log',
 			role: 'both',
 			default: 'INFO',
@@ -277,6 +288,7 @@ function serveMixed() {
 		{
 			...base,
 			name: 'db_port',
+			key: 'db.port',
 			section: 'db',
 			role: 'both',
 			default: '5432',
@@ -286,6 +298,7 @@ function serveMixed() {
 		{
 			...base,
 			name: 'db_host',
+			key: 'db.host',
 			section: 'db',
 			role: 'both',
 			default: 'localhost',
@@ -295,6 +308,7 @@ function serveMixed() {
 		{
 			...base,
 			name: 'ocr_lang',
+			key: 'ocr.lang',
 			section: 'ocr',
 			role: 'worker',
 			api: ENV(null),
@@ -303,6 +317,7 @@ function serveMixed() {
 		{
 			...base,
 			name: 'new_option',
+			key: 'new.option',
 			section: 'beta',
 			role: 'api',
 			api: { value: 'on', is_set: true, source: 'file', secret_file: null },
@@ -332,13 +347,13 @@ describe('ConfigurationTab, what a row and a section say', () => {
 		serveMixed();
 		render(ConfigurationTab);
 		const card = await screen.findByRole('region', { name: m.configuration_differs_title() });
-		const known = within(card).getByText('log_level').closest('li') as HTMLElement;
+		const known = within(card).getByText('log.level').closest('li') as HTMLElement;
 		expect(within(known).getByText(m.configuration_source_file())).toBeTruthy();
 		expect(within(known).getByText(m.configuration_source_default())).toBeTruthy();
-		const unknown = within(card).getByText('new_option').closest('li') as HTMLElement;
+		const unknown = within(card).getByText('new.option').closest('li') as HTMLElement;
 		expect(within(unknown).getByText(m.configuration_worker_unknown())).toBeTruthy();
 		expect(
-			within(rowsOf('new_option')[0]).getByText(m.configuration_worker_unknown())
+			within(rowsOf('new.option')[0]).getByText(m.configuration_worker_unknown())
 		).toBeTruthy();
 	});
 
@@ -351,12 +366,12 @@ describe('ConfigurationTab, what a row and a section say', () => {
 		expect(within(views).getByRole('button', { name: /^Set/ }).textContent).toContain('4');
 		expect(within(views).getByRole('button', { name: /^All/ }).textContent).toContain('5');
 		expect(screen.getByText(m.configuration_defaults_rest_one())).toBeTruthy();
-		expect(within(rowsOf('ocr_lang')[0]).getByText(m.configuration_unset())).toBeTruthy();
+		expect(within(rowsOf('ocr.lang')[0]).getByText(m.configuration_unset())).toBeTruthy();
 		// The default is named only where the value departs from it.
-		expect(rowsOf('log_level')[0].textContent).toContain(
+		expect(rowsOf('log.level')[0].textContent).toContain(
 			`${m.configuration_source_default()} INFO`
 		);
-		expect(within(rowsOf('db_port')[0]).queryByText(/Default/i)).toBeNull();
+		expect(within(rowsOf('db.port')[0]).queryByText(/Default/i)).toBeNull();
 	});
 
 	it('names the source of every row and the setting count of a section under "All"', async () => {
@@ -365,10 +380,10 @@ describe('ConfigurationTab, what a row and a section say', () => {
 		await fireEvent.click(await screen.findByRole('button', { name: m.configuration_show_all() }));
 		// The source is in the head of a group under "Set", in each row under "All".
 		expect(
-			within(rowsOf('db_port')[0]).getByText(m.configuration_source_environment())
+			within(rowsOf('db.port')[0]).getByText(m.configuration_source_environment())
 		).toBeTruthy();
-		expect(within(rowsOf('log_level')[0]).getByText(m.configuration_source_file())).toBeTruthy();
-		const host = rowsOf('db_host')[0];
+		expect(within(rowsOf('log.level')[0]).getByText(m.configuration_source_file())).toBeTruthy();
+		const host = rowsOf('db.host')[0];
 		expect(within(host).getByText(m.configuration_source_default())).toBeTruthy();
 		expect(host.textContent).not.toContain(`${m.configuration_source_default()} localhost`);
 		expect(
@@ -413,6 +428,7 @@ function serveSplit(worker: boolean) {
 	const settings: ConfigSetting[] = [
 		{
 			name: 'role',
+			key: 'role',
 			section: null,
 			role: 'both',
 			secret: false,
@@ -424,6 +440,7 @@ function serveSplit(worker: boolean) {
 		{
 			...base,
 			name: 'llm_base_url',
+			key: 'llm.base_url',
 			api: { value: null, is_set: false, source: 'default', secret_file: null },
 			worker: worker ? ENV('http://ollama:11434/v1') : null,
 			differs: false
@@ -431,6 +448,7 @@ function serveSplit(worker: boolean) {
 		{
 			...base,
 			name: 'llm_model',
+			key: 'llm.model',
 			api: ENV('model-a'),
 			worker: worker ? ENV('model-b') : null,
 			differs: worker
@@ -452,10 +470,10 @@ describe('ConfigurationTab, a setting only the worker reads', () => {
 		// Set: role, llm_base_url (the worker's) and llm_model.
 		const views = screen.getByRole('group', { name: m.configuration_view() });
 		expect(within(views).getByRole('button', { name: /^Set/ }).textContent).toContain('3');
-		const url = rowsOf('llm_base_url')[0];
+		const url = rowsOf('llm.base_url')[0];
 		expect(within(url).getByText('http://ollama:11434/v1')).toBeTruthy();
 		expect(within(url).queryByText(/Worker:/)).toBeNull();
-		const model = rowsOf('llm_model')[0];
+		const model = rowsOf('llm.model')[0];
 		expect(within(model).getByText('model-b')).toBeTruthy();
 		expect(
 			within(model).getByText(
@@ -467,18 +485,18 @@ describe('ConfigurationTab, a setting only the worker reads', () => {
 		).toBeTruthy();
 		const card = screen.getByRole('region', { name: m.configuration_differs_title() });
 		expect(within(card).queryByText('role')).toBeNull();
-		expect(within(card).queryByText('llm_base_url')).toBeNull();
-		expect(within(card).getByText('llm_model')).toBeTruthy();
+		expect(within(card).queryByText('llm.base_url')).toBeNull();
+		expect(within(card).getByText('llm.model')).toBeTruthy();
 	});
 
 	it("shows the API's value while the worker has not reported", async () => {
 		serveSplit(false);
 		render(ConfigurationTab);
 		await screen.findByText(m.configuration_worker_none());
-		expect(screen.queryByText('llm_base_url')).toBeNull();
-		expect(within(rowsOf('llm_model')[0]).getByText('model-a')).toBeTruthy();
+		expect(screen.queryByText('llm.base_url')).toBeNull();
+		expect(within(rowsOf('llm.model')[0]).getByText('model-a')).toBeTruthy();
 		await fireEvent.click(screen.getByRole('button', { name: m.configuration_show_all() }));
-		expect(within(rowsOf('llm_base_url')[0]).getByText(m.configuration_unset())).toBeTruthy();
+		expect(within(rowsOf('llm.base_url')[0]).getByText(m.configuration_unset())).toBeTruthy();
 	});
 });
 
@@ -486,18 +504,34 @@ describe('ConfigurationTab, the source of a value', () => {
 	it('shows each source as a badge in its tone, and none where nothing gives a value', async () => {
 		const base = { section: 'db', role: 'both' as const, secret: false, differs: false };
 		const settings: ConfigSetting[] = [
-			{ ...base, name: 'db_type', default: 'sqlite', api: ENV('postgres'), worker: null },
+			{
+				...base,
+				name: 'db_type',
+				key: 'db.type',
+				default: 'sqlite',
+				api: ENV('postgres'),
+				worker: null
+			},
 			{
 				...base,
 				name: 'db_host',
+				key: 'db.host',
 				default: null,
 				api: { value: 'postgres', is_set: true, source: 'file', secret_file: null },
 				worker: null
 			},
-			{ ...base, name: 'db_port', default: '5432', api: DEFAULT('5432'), worker: null },
+			{
+				...base,
+				name: 'db_port',
+				key: 'db.port',
+				default: '5432',
+				api: DEFAULT('5432'),
+				worker: null
+			},
 			{
 				...base,
 				name: 'db_sslmode',
+				key: 'db.sslmode',
 				default: null,
 				api: { value: null, is_set: false, source: 'default', secret_file: null },
 				worker: null
@@ -509,16 +543,16 @@ describe('ConfigurationTab, the source of a value', () => {
 		await fireEvent.click(await screen.findByRole('button', { name: m.configuration_show_all() }));
 		const badge = (name: string) =>
 			rowsOf(name)[0].querySelector('[data-slot="badge"]') as HTMLElement | null;
-		expect(badge('db_type')?.textContent).toBe(m.configuration_source_environment());
-		expect(badge('db_type')?.className).toContain('text-brand');
-		expect(badge('db_host')?.className).toContain('text-note-foreground');
-		expect(badge('db_port')?.className).toContain('text-muted-foreground');
+		expect(badge('db.type')?.textContent).toBe(m.configuration_source_environment());
+		expect(badge('db.type')?.className).toContain('text-brand');
+		expect(badge('db.host')?.className).toContain('text-note-foreground');
+		expect(badge('db.port')?.className).toContain('text-muted-foreground');
 		// An empty default: not set, and no badge that would name a source.
-		const ssl = rowsOf('db_sslmode')[0];
+		const ssl = rowsOf('db.sslmode')[0];
 		expect(within(ssl).getByText(m.configuration_unset())).toBeTruthy();
-		expect(badge('db_sslmode')).toBeNull();
+		expect(badge('db.sslmode')).toBeNull();
 		// The default beside a value apart from it, with a space between the word and the value.
-		expect(rowsOf('db_type')[0].textContent).toMatch(
+		expect(rowsOf('db.type')[0].textContent).toMatch(
 			new RegExp(`${m.configuration_source_default()}\\s+sqlite`)
 		);
 	});
