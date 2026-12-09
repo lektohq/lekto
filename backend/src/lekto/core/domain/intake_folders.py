@@ -211,3 +211,19 @@ def overlapping(path: str, other: str) -> bool:
     a file twice."""
     one, two = PurePosixPath(path), PurePosixPath(other)
     return one.is_relative_to(two) or two.is_relative_to(one)
+
+
+def clash(folder: IntakeFolder, other: IntakeFolder) -> str | None:
+    """Where reading one of two folders would take a file of the other: the path of `folder`
+    (it lies in `other`, or holds it) or one of its targets elsewhere in the container (it lies
+    in `other`, or holds it); also where a target of `other` lies in `folder`. None if they keep
+    apart. A target in its own folder is left out of reading there."""
+    if overlapping(folder.path, other.path):
+        return folder.path
+    for one, two in ((folder, other), (other, folder)):
+        own = PurePosixPath(one.path)
+        for to in (one.move_to, one.failed_to):
+            target = one.target(to)
+            if not target.is_relative_to(own) and overlapping(target.as_posix(), two.path):
+                return target.as_posix() if one is folder else folder.path
+    return None

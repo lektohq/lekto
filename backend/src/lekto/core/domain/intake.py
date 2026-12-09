@@ -22,6 +22,15 @@ class Fallback(StrEnum):
     EVERYTHING = "everything"
 
 
+class Decider(StrEnum):
+    """Who would decide an item of a channel now, as a dry run of a rule shows it."""
+
+    RULE = "rule"  # the rule of the dry run
+    OTHER = "other"  # another rule of the channel, before it
+    FALLBACK = "fallback"  # no rule: the channel's fallback takes everything
+    NOTHING = "nothing"  # no rule, and the fallback takes nothing
+
+
 class ChannelRule(Protocol):
     """A rule of an intake channel, as far as its order goes."""
 
@@ -48,3 +57,8 @@ def first_match[R: ChannelRule](rules: Iterable[R], matches: Callable[[R], bool]
     """The first active rule that `matches`, in `rule_order`."""
     ordered = sorted((rule for rule in rules if rule.enabled), key=rule_order)
     return next((rule for rule in ordered if matches(rule)), None)
+
+
+def megabytes(size: int) -> int:
+    """Whole megabytes of `size` bytes, rounded up: what a reason about a size says."""
+    return -(-size // (1024 * 1024))

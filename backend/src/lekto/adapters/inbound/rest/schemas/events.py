@@ -10,7 +10,8 @@ class EventMessage(BaseModel):
     """A domain event, thin: fetch the document for details. Fields beyond `type`, `id`,
     `occurred_at` and `document_id` depend on the type (`classifier.trained`: `number` and
     `examples` of the new model; `mailbox.fetched`: the `mailbox_id`, its new `mails` and the
-    mails without a rule a rule took `later`; `search.meaning_ready`: the `query`)."""
+    mails without a rule a rule took `later`; `intake_folder.scanned`: the `folder_id` and the
+    `files` it took in; `search.meaning_ready`: the `query`)."""
 
     model_config = ConfigDict(extra="allow")
 
@@ -20,7 +21,7 @@ class EventMessage(BaseModel):
     document_id: UUID | None = Field(
         default=None,
         description=(
-            "The document; absent from `classifier.trained`, `mailbox.fetched` and "
-            "`search.meaning_ready`."
+            "The document; absent from `classifier.trained`, `mailbox.fetched`, "
+            "`intake_folder.scanned` and `search.meaning_ready`."
         ),
     )

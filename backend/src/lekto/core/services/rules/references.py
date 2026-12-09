@@ -4,10 +4,10 @@ Deleting a contact, type, field or space is not blocked by rules that refer to i
 affected rules are disabled, with the reason, in the same unit of work. Enabling such a rule
 checks its references again.
 
-Mail rules go the same way: deleting a document type, a space or a person, or deactivating a
-person, pauses the mail rules that name them, with the reason, in the same unit of work
-(`pause_mail_rules`). Intake still pauses a rule that cannot take a mail when one comes (a person
-who lost the right to a space).
+The rules of the intake channels go the same way: deleting a document type, a space or a
+person, or deactivating a person, pauses the mail and folder rules that name them, with the
+reason, in the same unit of work (`pause_mail_rules`, `pause_folder_rules`). Intake still pauses
+a rule that cannot take an item when one comes (a person who lost the right to a space).
 
 Tags are the exception: a tag in use, by a rule too, is not deleted.
 
@@ -19,6 +19,7 @@ from datetime import datetime
 
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import FieldDefinition, Writing
+from lekto.core.domain.folder_rules import FolderRule
 from lekto.core.domain.ids import DocumentTypeId, FieldId, SpaceId, UserId
 from lekto.core.domain.mail_rules import MailRule
 from lekto.core.domain.reasons import Reason, ReasonCode, because
@@ -53,21 +54,45 @@ async def pause_mail_rules(
     return count
 
 
-async def pause_mail_rules_of_person(uow: UnitOfWork, now: datetime, person: UserId) -> int:
-    """The mail rules that take mails for a person who is deleted or deactivated."""
-    return await pause_mail_rules(
+async def pause_folder_rules(
+    uow: UnitOfWork, now: datetime, reason: Reason, affected: Callable[[FolderRule], bool]
+) -> int:
+    """Pause every enabled folder rule for which `affected` holds; returns how many."""
+    count = 0
+    for rule in await uow.folder_rules.list_all():
+        if rule.enabled and affected(rule):
+            rule.pause(reason, now=now)
+            await uow.folder_rules.update(rule)
+            count += 1
+    return count
+
+
+async def pause_intake_rules_of_person(uow: UnitOfWork, now: datetime, person: UserId) -> int:
+    """The mail and folder rules that take items for a person who is deleted or deactivated."""
+    mail = await pause_mail_rules(
         uow, now, because(ReasonCode.MAIL_RULE_PERSON_GONE), lambda rule: rule.user_id == person
     )
+    folder = await pause_folder_rules(
+        uow, now, because(ReasonCode.FOLDER_RULE_PERSON_GONE), lambda rule: rule.user_id == person
+    )
+    return mail + folder
 
 
-async def pause_mail_rules_into(uow: UnitOfWork, now: datetime, space: SpaceId) -> int:
-    """The mail rules that file into a space that is deleted."""
-    return await pause_mail_rules(
+async def pause_intake_rules_into(uow: UnitOfWork, now: datetime, space: SpaceId) -> int:
+    """The mail and folder rules that file into a space that is deleted."""
+    mail = await pause_mail_rules(
         uow,
         now,
         because(ReasonCode.MAIL_RULE_SPACE_UNREACHABLE),
         lambda rule: rule.space_id == space,
     )
+    folder = await pause_folder_rules(
+        uow,
+        now,
+        because(ReasonCode.FOLDER_RULE_SPACE_UNREACHABLE),
+        lambda rule: rule.space_id == space,
+    )
+    return mail + folder
 
 
 async def pause_mail_rules_typing(uow: UnitOfWork, now: datetime, type_id: DocumentTypeId) -> int:

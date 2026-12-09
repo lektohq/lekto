@@ -14,6 +14,7 @@ from lekto.adapters.outbound.memory.crypto import (
 )
 from lekto.adapters.outbound.memory.database import MemoryDatabase
 from lekto.adapters.outbound.memory.event_bus import MemoryEventBus
+from lekto.adapters.outbound.memory.folder_files import MemoryFolderFiles
 from lekto.adapters.outbound.memory.images import FAKE_LOGO, FakeImageNormaliser
 from lekto.adapters.outbound.memory.language_model import (
     BagOfWordsEmbeddings,
@@ -21,7 +22,6 @@ from lekto.adapters.outbound.memory.language_model import (
     FakeLanguageModel,
 )
 from lekto.adapters.outbound.memory.logos import FakeLogoFetcher
-from lekto.adapters.outbound.memory.folder_files import MemoryFolderFiles
 from lekto.adapters.outbound.memory.mail_server import MemoryMailServer
 from lekto.adapters.outbound.memory.object_store import MemoryObjectStore
 from lekto.adapters.outbound.memory.oidc import FakeOidcProvider

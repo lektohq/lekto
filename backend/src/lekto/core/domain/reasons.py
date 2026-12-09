@@ -513,6 +513,7 @@ class ReasonCode(StrEnum):
     FOLDER_PAUSED = "folder_paused"
     FOLDER_OVERLAPS = "folder_overlaps"
     FOLDER_FILE_TOO_LARGE = "folder_file_too_large"
+    FOLDER_FILE_FAILED = "folder_file_failed"
     FOLDER_AFTER_FAILED = "folder_after_failed"
     FOLDER_FILE_GONE = "folder_file_gone"
     FOLDER_FILE_UNREADABLE = "folder_file_unreadable"
@@ -1222,6 +1223,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.FOLDER_FILE_TOO_LARGE: (
         "the file has {size:number} MB; Lekto takes files of up to {max:number} MB"
     ),
+    ReasonCode.FOLDER_FILE_FAILED: "the file '{file}' could not be taken: {detail}",
     ReasonCode.FOLDER_AFTER_FAILED: "the file '{file}' could not be deleted or moved: {detail}",
     ReasonCode.FOLDER_FILE_GONE: "the file '{file}' is no longer there",
     ReasonCode.FOLDER_FILE_UNREADABLE: "Lekto may not read the file '{file}'",

@@ -9,7 +9,15 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import ClassVar
 
-from lekto.core.domain.ids import DocumentId, EventId, MailboxId, SpaceId, UserId, new_id
+from lekto.core.domain.ids import (
+    DocumentId,
+    EventId,
+    IntakeFolderId,
+    MailboxId,
+    SpaceId,
+    UserId,
+    new_id,
+)
 from lekto.core.domain.pipeline import Lane, Node, Outcome
 from lekto.core.domain.validation import require_utc
 
@@ -167,6 +175,17 @@ class MailboxFetched(DomainEvent):
 
 
 @dataclass(frozen=True, kw_only=True)
+class IntakeFolderScanned(DomainEvent):
+    """A run of an intake folder ended: its page and the intake channels show what became of
+    its files anew. `files`: the files it took in. For the active admins' event streams, not for
+    webhooks."""
+
+    type: ClassVar[str] = "intake_folder.scanned"
+    folder_id: IntakeFolderId
+    files: int = 0
+
+
+@dataclass(frozen=True, kw_only=True)
 class SearchMeaningReady(DomainEvent):
     """The meaning of a query that a search of `user_id` had to do without (it was not ready in
     time) is ready now: a search for it again takes the meaning into account. Not stored, for
@@ -200,4 +219,5 @@ EVENT_TYPES: dict[str, type[DomainEvent]] = {
     **DOCUMENT_EVENT_TYPES,
     ClassifierTrained.type: ClassifierTrained,
     MailboxFetched.type: MailboxFetched,
+    IntakeFolderScanned.type: IntakeFolderScanned,
 }

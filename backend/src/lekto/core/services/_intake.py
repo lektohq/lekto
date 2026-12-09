@@ -90,7 +90,8 @@ async def store_part(
 ) -> Document:
     """A new document of pages split off `source`, its file a PDF (`sha256`, `size`) named after
     the source's as its part `number`: as the source came in (its uploader, space, channel,
-    receipt, and the mail it came with), its version 1 `split` with `detail`, by `created_by`.
+    receipt, and the mail or folder it came from), its version 1 `split` with `detail`, by
+    `created_by`.
     `chooser`: who chose its space, the source's (through `trigger`); none where rules may.
     `edited`: a person put its pages together, and its run ends in the inbox."""
     result = NodeResult(
@@ -140,6 +141,9 @@ async def store_part(
     mail = await uow.mail_origins.find(source.id)
     if mail is not None:
         await uow.mail_origins.add(replace(mail, document_id=document.id))
+    folder = await uow.folder_origins.find(source.id)
+    if folder is not None:
+        await uow.folder_origins.add(replace(folder, document_id=document.id))
     return document
 
 

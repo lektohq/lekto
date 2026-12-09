@@ -113,14 +113,10 @@ class MemoryFolderFiles(FolderFiles):
         self.folders.update(target.parents)
         return target
 
-    def _children(
-        self, folder: PurePosixPath
-    ) -> tuple[list[PurePosixPath], list[PurePosixPath]]:
+    def _children(self, folder: PurePosixPath) -> tuple[list[PurePosixPath], list[PurePosixPath]]:
         """The files and folders directly in `folder`; hidden and temporary ones left out."""
         files = [
-            path
-            for path in self.files_by_path
-            if path.parent == folder and not left_out(path.name)
+            path for path in self.files_by_path if path.parent == folder and not left_out(path.name)
         ]
         folders = [
             path

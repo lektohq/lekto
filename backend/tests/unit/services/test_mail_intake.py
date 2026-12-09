@@ -23,7 +23,7 @@ from lekto.core.domain.errors import ConflictError, PermissionDeniedError, Valid
 from lekto.core.domain.events import MailboxFetched
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.ids import DocumentTypeId, new_id
-from lekto.core.domain.intake import Fallback
+from lekto.core.domain.intake import Decider, Fallback
 from lekto.core.domain.jobs import JobState, JobStatus
 from lekto.core.domain.mail import (
     FetchStart,
@@ -61,7 +61,6 @@ from lekto.core.services.mail_intake import (
     MailIntakeService,
     fetch_key,
 )
-from lekto.core.services.mail_rules import Decider
 from lekto.core.services.objects import text_key
 from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.relating import relate

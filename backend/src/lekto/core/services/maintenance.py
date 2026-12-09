@@ -2,7 +2,8 @@
 
 - The recurring cleanup removes finished jobs, delivered events, ended sessions, stale counts
   of failed sign-ins, old webhook deliveries, the previous secrets of webhooks whose grace
-  period is over, and what only the inbox's done needs once it is older than `DONE_PERIOD`.
+  period is over, what only the inbox's done needs once it is older than `DONE_PERIOD`, and the
+  records of an intake folder beyond its latest (`folder_intake.KEPT_RECORDS`).
 - `documents.remove_files`, queued with the deletion of a document, removes its derivatives
   and its original, unless another document (of any owner) has the same file. Deleting the
   original and storing it for a new upload lock the original's key (`UnitOfWork.lock`), so an
@@ -19,6 +20,7 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from lekto.core.domain import folder_intake
 from lekto.core.domain.documents import Sha256
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identity import ACCOUNT_THROTTLE, SOURCE_THROTTLE
@@ -195,6 +197,7 @@ class MaintenanceService:
                 secrets = await _drop_expired_secrets(uow, now)
                 inbox = await uow.inbox.purge(before=now - DONE_PERIOD)
                 mails = await _forget_old_mails(uow, now)
+                files = await _prune_folder_records(uow)
                 await uow.jobs.complete(job, now=now)
                 await uow.jobs.enqueue(CLEANUP_JOB, {}, run_at=next_run, dedup_key=CLEANUP_JOB)
                 await uow.commit()
@@ -217,6 +220,7 @@ class MaintenanceService:
                 "webhook_secrets_dropped": secrets,
                 "inbox_marks_removed": inbox,
                 "mail_records_forgotten": mails,
+                "folder_records_removed": files,
             },
         )
 
@@ -228,6 +232,15 @@ async def _forget_old_mails(uow: UnitOfWork, now: datetime) -> int:
     for mailbox in await uow.mailboxes.list_all():
         forgotten += await uow.mail_records.forget_beyond(mailbox.id, keep=KEPT_RECORDS, now=now)
     return forgotten
+
+
+async def _prune_folder_records(uow: UnitOfWork) -> int:
+    """A folder's records beyond its latest `KEPT_RECORDS` go, but none of a file that lies in
+    it still."""
+    removed = 0
+    for folder in await uow.intake_folders.list_all():
+        removed += await uow.folder_records.prune(folder.id, keep=folder_intake.KEPT_RECORDS)
+    return removed
 
 
 async def _drop_expired_secrets(uow: UnitOfWork, now: datetime) -> int:

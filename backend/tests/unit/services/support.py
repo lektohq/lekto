@@ -19,6 +19,7 @@ from lekto.adapters.outbound.memory import (
     ManualClock,
     MemoryDatabase,
     MemoryEventBus,
+    MemoryFolderFiles,
     MemoryMailServer,
     MemoryObjectStore,
     MemoryUnitOfWork,
@@ -44,7 +45,10 @@ from lekto.core.ports.repository import PAGE_LIMIT, DocumentFilter
 from lekto.core.services.auth import AuthService
 from lekto.core.services.documents import DocumentService
 from lekto.core.services.editing import EditingService
+from lekto.core.services.folder_intake import FolderIntakeService
+from lekto.core.services.folder_rules import FolderRuleService
 from lekto.core.services.inbox import InboxService
+from lekto.core.services.intake_folders import IntakeFolderService
 from lekto.core.services.lenses import LensService
 from lekto.core.services.logos import LogoService
 from lekto.core.services.mail_intake import MailIntakeService
@@ -126,6 +130,7 @@ class World:
     idp: FakeOidcProvider = field(default_factory=FakeOidcProvider)
     sender: FakeWebhookSender = field(default_factory=FakeWebhookSender)
     mail_server: MemoryMailServer = field(default_factory=MemoryMailServer)
+    folder_files: MemoryFolderFiles = field(default_factory=MemoryFolderFiles)
     images: FakeImageNormaliser = field(default_factory=FakeImageNormaliser)
     composer: FakePageComposer = field(default_factory=FakePageComposer)
     normalise_batch: int = NORMALISE_BATCH
@@ -242,6 +247,21 @@ class World:
             self.mail_server,
             pipeline or self.pipeline(),
             max_attachment=max_attachment,
+        )
+
+    @property
+    def intake_folders(self) -> IntakeFolderService:
+        return IntakeFolderService(self.uow, self.clock, self.folder_files)
+
+    @property
+    def folder_rules(self) -> FolderRuleService:
+        return FolderRuleService(self.uow, self.clock)
+
+    def folder_intake(
+        self, pipeline: PipelineService | None = None, *, max_file: int = 10_000_000
+    ) -> FolderIntakeService:
+        return FolderIntakeService(
+            self.uow, self.clock, self.folder_files, pipeline or self.pipeline(), max_file=max_file
         )
 
     def webhook_delivery(self, policy: WebhookPolicy | None = None) -> WebhookDeliveryService:

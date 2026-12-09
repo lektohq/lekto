@@ -34,6 +34,7 @@ from lekto.core.domain.events import (
     DocumentEvent,
     DocumentUpdated,
     DomainEvent,
+    IntakeFolderScanned,
     MailboxFetched,
     SearchMeaningReady,
 )
@@ -145,6 +146,9 @@ class EventHub:
             return
         if isinstance(event, MailboxFetched):
             await self._to_admins(event, TokenRight.ADMIN_MAILBOXES)
+            return
+        if isinstance(event, IntakeFolderScanned):
+            await self._to_admins(event, TokenRight.ADMIN_MANAGE)
             return
         if not isinstance(event, DocumentEvent):
             return
