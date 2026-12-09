@@ -14,9 +14,12 @@ from lekto.core.domain.entity import Identified
 from lekto.core.domain.events import DomainEvent
 from lekto.core.domain.fields import FieldDefinition
 from lekto.core.domain.first_runs import FieldVerdict, FirstRun
+from lekto.core.domain.folder_intake import FolderOrigin, FolderRecord, FolderSighting
+from lekto.core.domain.folder_rules import FolderRule
 from lekto.core.domain.identity import ApiToken, ExternalIdentity, KnownDevice, Session, ViaToken
-from lekto.core.domain.ids import DocumentId, EventId, JobId, UserId
+from lekto.core.domain.ids import DocumentId, EventId, IntakeFolderId, JobId, UserId
 from lekto.core.domain.inbox import Confirmation
+from lekto.core.domain.intake_folders import IntakeFolder
 from lekto.core.domain.jobs import Job
 from lekto.core.domain.lenses import Lens
 from lekto.core.domain.mail import Mailbox
@@ -74,6 +77,20 @@ def relation_row_id(newer: DocumentId, older: DocumentId) -> UUID:
 
 
 @dataclass
+class SightingRow:
+    """A file a folder's run saw (a row keyed by `sighting_row_id`)."""
+
+    id: UUID
+    folder_id: IntakeFolderId
+    sighting: FolderSighting
+
+
+def sighting_row_id(folder: IntakeFolderId, path: str) -> UUID:
+    """The key of the row of the sighting of `path` in `folder`."""
+    return uuid5(NAMESPACE_URL, f"lekto:sighting:{folder}:{path}")
+
+
+@dataclass
 class FactsRow:
     """The facts of one document (a row keyed by the document's id)."""
 
@@ -125,6 +142,10 @@ def _mailbox_keys(mailbox: Mailbox) -> Iterable[Hashable]:
 
 def _mail_record_keys(record: MailRecord) -> Iterable[Hashable]:
     return [("uid", record.mailbox_id, record.folder, record.uidvalidity, record.uid)]
+
+
+def _intake_folder_keys(folder: IntakeFolder) -> Iterable[Hashable]:
+    return [("name", name_key(folder.name))]
 
 
 def _rule_keys(rule: Rule) -> Iterable[Hashable]:
@@ -195,6 +216,11 @@ MAILBOXES = Table("mailbox", _mailbox_keys)
 MAIL_RECORDS = Table("mail record", _mail_record_keys)
 MAIL_ORIGINS = Table[MailOrigin]("mail origin", _no_keys)
 MAIL_RULES = Table[MailRule]("mail rule", _no_keys)
+INTAKE_FOLDERS = Table("intake folder", _intake_folder_keys)
+FOLDER_RULES = Table[FolderRule]("folder rule", _no_keys)
+FOLDER_RECORDS = Table[FolderRecord]("folder record", _no_keys)
+FOLDER_SIGHTINGS = Table[SightingRow]("folder sighting", _no_keys)
+FOLDER_ORIGINS = Table[FolderOrigin]("folder origin", _no_keys)
 
 
 @dataclass

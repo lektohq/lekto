@@ -33,6 +33,11 @@ from lekto.adapters.outbound.memory.database import (
     DOCUMENTS,
     EXTERNAL_IDENTITIES,
     FIELDS,
+    FOLDER_ORIGINS,
+    FOLDER_RECORDS,
+    FOLDER_RULES,
+    FOLDER_SIGHTINGS,
+    INTAKE_FOLDERS,
     KNOWN_DEVICES,
     LENSES,
     LOGIN_FAILURES,
@@ -70,6 +75,13 @@ from lekto.adapters.outbound.memory.identity import (
 )
 from lekto.adapters.outbound.memory.inbox import MemoryInboxRepository, SeenKey
 from lekto.adapters.outbound.memory.instance import MemoryInstanceRepository
+from lekto.adapters.outbound.memory.intake_folders import (
+    MemoryFolderOriginRepository,
+    MemoryFolderRecordRepository,
+    MemoryFolderRuleRepository,
+    MemoryFolderSightingRepository,
+    MemoryIntakeFolderRepository,
+)
 from lekto.adapters.outbound.memory.lenses import MemoryLensRepository
 from lekto.adapters.outbound.memory.mail_records import (
     MemoryMailOriginRepository,
@@ -212,6 +224,11 @@ class MemoryUnitOfWork(UnitOfWork):
         self.mail_records = MemoryMailRecordRepository(self, MAIL_RECORDS)
         self.mail_origins = MemoryMailOriginRepository(self, MAIL_ORIGINS)
         self.mail_rules = MemoryMailRuleRepository(self, MAIL_RULES)
+        self.intake_folders = MemoryIntakeFolderRepository(self, INTAKE_FOLDERS)
+        self.folder_rules = MemoryFolderRuleRepository(self, FOLDER_RULES)
+        self.folder_records = MemoryFolderRecordRepository(self, FOLDER_RECORDS)
+        self.folder_sightings = MemoryFolderSightingRepository(self, FOLDER_SIGHTINGS)
+        self.folder_origins = MemoryFolderOriginRepository(self, FOLDER_ORIGINS)
         self.outbox = MemoryOutbox(self)
         self.jobs = MemoryJobQueue(self)
         self.credentials = MemoryCredentialRepository(self, CREDENTIALS)

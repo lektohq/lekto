@@ -20,6 +20,7 @@ DOCUMENT = "/documents/{id}"
 INBOX = "/inbox"
 NOTIFICATIONS = "/settings?tab=notifications"
 MAILBOX = "/system/mailboxes/{id}"
+INTAKE_FOLDER = "/system/folders/{id}"
 WEBHOOK = "/webhooks/{id}"
 JOBS = "/system?tab=jobs"
 

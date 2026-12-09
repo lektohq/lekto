@@ -36,6 +36,9 @@ export interface Lookup {
 	/** The mailboxes, for an admin on the rule pages (for a document rule's mail conditions),
 	 * with the keywords their folders know. */
 	mailboxes?: { id: string; name: string; keywords: string[] }[];
+	/** The intake folders, for an admin on the rule pages (for a document rule's folder
+	 * conditions). */
+	folders?: { id: string; name: string }[];
 }
 
 /** No master data: while a page's has not loaded. */
@@ -72,10 +75,11 @@ export async function loadLookup(): Promise<Lookup> {
 
 /** The master data with the webhooks the caller sees, for the rule pages. */
 export async function loadRuleLookup(): Promise<Lookup> {
-	const [lookup, webhooks, mailboxes] = await Promise.all([
+	const [lookup, webhooks, mailboxes, folders] = await Promise.all([
 		loadLookup(),
 		unwrap(api.GET('/api/v1/webhooks')),
-		session.isAdmin ? unwrap(api.GET('/api/v1/mailboxes')) : Promise.resolve([])
+		session.isAdmin ? unwrap(api.GET('/api/v1/mailboxes')) : Promise.resolve([]),
+		session.isAdmin ? unwrap(api.GET('/api/v1/intake-folders')) : Promise.resolve([])
 	]);
 	return {
 		...lookup,
@@ -84,7 +88,8 @@ export async function loadRuleLookup(): Promise<Lookup> {
 			id,
 			name,
 			keywords: status.keywords
-		}))
+		})),
+		folders: folders.map(({ id, name }) => ({ id, name }))
 	};
 }
 

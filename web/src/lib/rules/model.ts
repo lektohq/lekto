@@ -22,6 +22,7 @@ import {
 	type TreeGroup
 } from '#lib/rules/tree.ts';
 import { isMoney, isPeriod } from '#lib/fields.ts';
+import { FOLDER_FIELD_OPERATORS } from '#lib/folder-fields.ts';
 import { isKeyword, MAIL_FIELD_OPERATORS, MAIL_TEXT_FIELDS } from '#lib/mail-traits.ts';
 import { readPeriod, writePeriod } from '#lib/periods.ts';
 import { TIMEOUT } from '#lib/tasks.ts';
@@ -116,7 +117,7 @@ export const LIMITS = {
 
 export const DEFAULT_PRIORITY = 100;
 export const TRIGGERS: readonly Trigger[] = ['ingest', 'change'];
-export const CHANNELS: readonly Channel[] = ['web', 'api', 'migration', 'mail'];
+export const CHANNELS: readonly Channel[] = ['web', 'api', 'migration', 'mail', 'folder'];
 /** The fields of a rule's head; a condition step has `step` too. */
 export const CONDITION_FIELDS: readonly ConditionField[] = [
 	'contact',
@@ -139,17 +140,43 @@ export const CONDITION_FIELDS: readonly ConditionField[] = [
 	'mail_subject',
 	'mail_importance',
 	'mail_keyword',
-	'mail_flag'
+	'mail_flag',
+	'folder',
+	'folder_subfolder',
+	'folder_filename'
 ];
 export const STEP_CONDITION_FIELDS: readonly ConditionField[] = ['step', ...CONDITION_FIELDS];
-/** The parts of the mail a document came with, chosen after the subject "Mail" (as "Feld" is
- * followed by the field), in the mail rules' order. */
-export const MAIL_PARTS: readonly ConditionField[] = CONDITION_FIELDS.filter(isMailField);
-/** The subject choice says "Mail" for all of them. */
-export const MAIL_SUBJECT = 'mail';
+/** Where a document came from, as a condition looks at it: the mail it came with, the intake
+ * folder its file lay in. The subject choice names the source ("Mail", "Ordner"), a second
+ * choice its part (as "Feld" is followed by the field), in the order of the channel's rules. */
+export const SOURCES = ['mail', 'folder'] as const;
+export type Source = (typeof SOURCES)[number];
 
-export function isMailField(field: string): boolean {
-	return field.startsWith('mail_');
+/** The source a condition field is a part of; null for the others. */
+export function sourceOf(field: string): Source | null {
+	return SOURCES.find((source) => field === source || field.startsWith(`${source}_`)) ?? null;
+}
+
+/** The parts of a source, in the order of `CONDITION_FIELDS`. */
+export const SOURCE_PARTS: Record<Source, readonly ConditionField[]> = {
+	mail: CONDITION_FIELDS.filter((field) => sourceOf(field) === 'mail'),
+	folder: CONDITION_FIELDS.filter((field) => sourceOf(field) === 'folder')
+};
+
+/** The conditions on a path: `matches` takes a pattern of paths there (`*`, `**`, `?`), no
+ * regular expression. */
+export const PATH_FIELDS: readonly ConditionField[] = ['folder_subfolder', 'folder_filename'];
+
+/** Whether a condition runs a regular expression: `matches`, but on a path a pattern. Only
+ * then it may heed the case. */
+export function isRegex(condition: Pick<ConditionNode, 'field' | 'op'>): boolean {
+	return condition.op === 'matches' && !PATH_FIELDS.includes(condition.field);
+}
+
+/** A pattern of paths `matches` takes: some level besides the slashes, no `.` or `..`. */
+export function isPathPattern(value: string): boolean {
+	const levels = value.trim().split('/').filter(Boolean);
+	return levels.length > 0 && !levels.some((level) => level === '.' || level === '..');
 }
 
 const ALL_OPERATORS: readonly Operator[] = [
@@ -205,7 +232,11 @@ export const CONDITION_FIELD_OPERATORS: Record<
 	mail_subject: MAIL_FIELD_OPERATORS.subject,
 	mail_importance: MAIL_FIELD_OPERATORS.importance,
 	mail_keyword: MAIL_FIELD_OPERATORS.keyword,
-	mail_flag: MAIL_FIELD_OPERATORS.flag
+	mail_flag: MAIL_FIELD_OPERATORS.flag,
+	folder: REFERENCE,
+	// The file's fields take the comparisons the folder rules give them.
+	folder_subfolder: FOLDER_FIELD_OPERATORS.subfolder,
+	folder_filename: FOLDER_FIELD_OPERATORS.filename
 };
 
 export const FIELD_TYPE_OPERATORS: Record<FieldType, readonly Operator[]> = {
@@ -456,7 +487,7 @@ export function changeField(
 	condition.fieldId = fieldId;
 	const operators = operatorsFor(condition, fields);
 	if (!operators.includes(condition.op)) condition.op = operators[0];
-	if (condition.op !== 'matches') condition.caseSensitive = false;
+	if (!isRegex(condition)) condition.caseSensitive = false;
 	const field = fields.find((entry) => entry.id === fieldId) ?? null;
 	condition.value = defaultValue('field', condition.op, field);
 }
@@ -470,7 +501,7 @@ export function changeOperator(
 	const before = condition.value;
 	const field = fields.find((entry) => entry.id === condition.fieldId) ?? null;
 	condition.op = op;
-	if (op !== 'matches') condition.caseSensitive = false;
+	if (!isRegex(condition)) condition.caseSensitive = false;
 	const empty = defaultValue(condition.field, op, field);
 	if (empty === null) {
 		condition.value = null;
@@ -607,7 +638,8 @@ export type ProblemCode =
 	| 'step_name'
 	| 'timeout'
 	| 'path'
-	| 'step_unknown';
+	| 'step_unknown'
+	| 'pattern';
 
 export interface Problem {
 	code: ProblemCode;
@@ -724,9 +756,12 @@ function checkValue(
 		condition.field === 'text' ||
 		(condition.field === 'field' && textual) ||
 		condition.field === 'fact' ||
-		MAIL_TEXT_FIELDS.some((part) => condition.field === `mail_${part}`)
+		MAIL_TEXT_FIELDS.some((part) => condition.field === `mail_${part}`) ||
+		PATH_FIELDS.includes(condition.field)
 	) {
-		return checkText(value, condition.op === 'matches' ? LIMITS.pattern : LIMITS.text);
+		const problem = checkText(value, isRegex(condition) ? LIMITS.pattern : LIMITS.text);
+		if (problem || condition.op !== 'matches' || isRegex(condition)) return problem;
+		return isPathPattern(value as string) ? null : { code: 'pattern' };
 	}
 	switch (condition.field) {
 		case 'contact':
@@ -738,6 +773,7 @@ function checkValue(
 		case 'document_type_group':
 		case 'channel':
 		case 'mail_mailbox':
+		case 'folder':
 		case 'mail_importance':
 		case 'mail_flag':
 			return typeof value === 'string' && value !== '' ? null : { code: 'choose' };

@@ -16,7 +16,8 @@ from lekto.core.domain.codes import Code
 from lekto.core.domain.documents import MAX_DOCUMENT_PAGES, Channel, Document
 from lekto.core.domain.editing import EditPart, PagePick
 from lekto.core.domain.errors import InvalidTransitionError
-from lekto.core.domain.ids import DocumentId
+from lekto.core.domain.folder_intake import FolderOrigin
+from lekto.core.domain.ids import DocumentId, FolderRecordId, IntakeFolderId, new_id
 from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.locations import Box
 from lekto.core.domain.pipeline import (
@@ -222,6 +223,31 @@ async def test_the_parts_of_a_mailed_stack_keep_its_mail(world: World) -> None:
     assert part.channel is Channel.MAIL
     async with world.uow() as uow:
         assert await uow.mail_origins.find(part.id) == replace(origin, document_id=part.id)
+
+
+async def test_the_parts_of_a_stack_from_a_folder_keep_where_it_came_from(world: World) -> None:
+    owner = await world.user()
+    pipeline = separating(world, sheets(4))
+    stack = await pipeline.receive(
+        Actor(owner.id), incoming(STACK), filename="scans.pdf", channel=Channel.FOLDER
+    )
+    origin = FolderOrigin(
+        document_id=stack.id,
+        record_id=FolderRecordId(new_id()),
+        folder_id=IntakeFolderId(new_id()),
+        folder="Scanner",
+        rule=None,
+        path="post/scans.pdf",
+        read_at=builders.NOW,
+    )
+    async with world.uow() as uow:
+        await uow.folder_origins.add(origin)
+        await uow.commit()
+    await world.drain(pipeline)
+    _, part = await documents(world)
+    assert part.channel is Channel.FOLDER
+    async with world.uow() as uow:
+        assert await uow.folder_origins.find(part.id) == replace(origin, document_id=part.id)
 
 
 async def test_a_stack_without_a_sheet_stays_as_it_is(world: World) -> None:

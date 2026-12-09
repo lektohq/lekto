@@ -2310,7 +2310,7 @@ export interface paths {
 		};
 		/**
 		 * Progress of documents (server-sent events)
-		 * @description A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; an active admin gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended. A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it, and an event from shortly before may still follow, as events reach the streams a moment after they happened. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks every 5 seconds that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).
+		 * @description A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; an active admin gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended, `intake_folder.scanned` (with the `folder_id`) when a run of an intake folder ended. A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it, and an event from shortly before may still follow, as events reach the streams a moment after they happened. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks every 5 seconds that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).
 		 */
 		get: operations['events_api_v1_events_get'];
 		put?: never;
@@ -2883,6 +2883,210 @@ export interface paths {
 		patch: operations['update_mail_rule_api_v1_mail_rules__id__patch'];
 		trace?: never;
 	};
+	'/api/v1/intake-folders': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * List intake folders
+		 * @description All intake folders by name, with the status of their runs. Only admins (403).
+		 */
+		get: operations['list_intake_folders_api_v1_intake_folders_get'];
+		put?: never;
+		/**
+		 * Create an intake folder
+		 * @description A worker reads it from then on. The person of the fallback must be an active user, with `everything` (422); the path an absolute one, the targets not the folder itself or one above it (422). 409: a folder has that name (regardless of case), or the folder clashes with another: one lies in the other, or a target of one in the other. Only admins (403).
+		 */
+		post: operations['create_intake_folder_api_v1_intake_folders_post'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/intake-folders/check': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Check a folder's paths
+		 * @description What is at the folder's path and its targets in the container, as the form holds them: whether a folder is there, whether Lekto may read and write in it, how many files and folders lie directly in it (`move_to` only with `after: move`). A missing target Lekto makes when it first moves a file there. 422 for a path that is none; 409 if the folder would clash with another than `folder_id`. Only admins (403).
+		 */
+		post: operations['check_intake_folder_api_v1_intake_folders_check_post'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/intake-folders/{id}/scan': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Read an intake folder now
+		 * @description Brings the folder's next run forward to now; a worker does it. A file seen for the first time is taken at a later run, once it stands still. 422 if the folder is paused. Only admins (403).
+		 */
+		post: operations['scan_intake_folder_api_v1_intake_folders__id__scan_post'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/intake-folders/{id}/files': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * The files an intake folder brought
+		 * @description Latest first: what became of each file, the rule that took it (afterwards, `later`), its document as far as the caller may read it and where the file went; for a file no rule took yet the rule that takes it at the next run. `outcome` and `rule_id` narrow the log; `GET /intake-folders/{id}/files/summary` counts it by outcome. Only admins (403).
+		 */
+		get: operations['list_folder_files_api_v1_intake_folders__id__files_get'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/intake-folders/{id}/files/summary': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * What the log of an intake folder holds
+		 * @description How many files by outcome (of those `rule_id` took, if given), the folder's rules, and how many files no rule took yet each active rule takes at the next run. Only admins (403).
+		 */
+		get: operations['folder_file_summary_api_v1_intake_folders__id__files_summary_get'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/intake-folders/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * An intake folder
+		 * @description Only admins (403).
+		 */
+		get: operations['get_intake_folder_api_v1_intake_folders__id__get'];
+		put?: never;
+		post?: never;
+		/**
+		 * Delete an intake folder
+		 * @description With its rules and log. The files in the folder stay, the documents too. Only admins (403).
+		 */
+		delete: operations['delete_intake_folder_api_v1_intake_folders__id__delete'];
+		options?: never;
+		head?: never;
+		/**
+		 * Change an intake folder
+		 * @description Checks as when creating; a change counts at the next run, which comes now. Only admins (403).
+		 */
+		patch: operations['update_intake_folder_api_v1_intake_folders__id__patch'];
+		trace?: never;
+	};
+	'/api/v1/folder-rules': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * List folder rules
+		 * @description Every folder rule, by folder, priority and name. Of a folder's active rules the first that matches a file decides, by priority (higher first, as with document rules), the same priority by name; a file no rule takes goes by the folder's fallback. Only admins (403).
+		 */
+		get: operations['list_folder_rules_api_v1_folder_rules_get'];
+		put?: never;
+		/**
+		 * Create a folder rule
+		 * @description Of a folder's active rules the first that matches a file decides, by priority (higher first, as with document rules), the same priority by name; a file no rule takes goes by the folder's fallback. The person must be active, the space one they file into (422). A new active rule brings its folder's next run forward to now, which gives it the files waiting for a rule. Only admins (403).
+		 */
+		post: operations['create_folder_rule_api_v1_folder_rules_post'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/folder-rules/dry-run': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * Dry run of a folder rule
+		 * @description What a rule (saved or not; with `rule_id` in place of the stored one) would do with the folder's latest 50 files and every file still waiting for a rule (`waiting`), as Lekto recorded them, the latest first: whether its conditions hold and who would decide each, this rule, another before it, or the folder's fallback. A waiting file goes to its rule at the next run. Reads only. Only admins (403).
+		 */
+		post: operations['dry_run_folder_rule_api_v1_folder_rules_dry_run_post'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/folder-rules/{id}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * A folder rule
+		 * @description Only admins (403).
+		 */
+		get: operations['get_folder_rule_api_v1_folder_rules__id__get'];
+		put?: never;
+		post?: never;
+		/**
+		 * Delete a folder rule
+		 * @description Only admins (403).
+		 */
+		delete: operations['delete_folder_rule_api_v1_folder_rules__id__delete'];
+		options?: never;
+		head?: never;
+		/**
+		 * Change a folder rule
+		 * @description Checks as when creating. Switching a rule on brings its folder's next run forward to now, which gives it the files waiting for a rule. Only admins (403).
+		 */
+		patch: operations['update_folder_rule_api_v1_folder_rules__id__patch'];
+		trace?: never;
+	};
 	'/api/v1/documents/{id}/origin': {
 		parameters: {
 			query?: never;
@@ -2892,7 +3096,7 @@ export interface paths {
 		};
 		/**
 		 * Where a document came from
-		 * @description Needs read access. For a document a mail brought: the mailbox, the rule, sender, recipients, subject, its dates and who forwarded it; `mail` is null for any other.
+		 * @description Needs read access. For a document a mail brought (`mail`): the mailbox, the rule, sender, recipients, subject, its dates and who forwarded it. For one an intake folder brought (`folder`): the folder, the rule and the file's path. Null for any other.
 		 */
 		get: operations['origin_api_v1_documents__id__origin_get'];
 		put?: never;
@@ -3374,6 +3578,12 @@ export interface components {
 			/** Address */
 			address: string;
 		};
+		/**
+		 * AfterTaking
+		 * @description What becomes of a file once Lekto took it: deleted, or moved to the folder's `move_to`.
+		 * @enum {string}
+		 */
+		AfterTaking: 'delete' | 'move';
 		/** AllGroup[ConditionSchema] */
 		'AllGroup_ConditionSchema_-Input': {
 			all: components['schemas']['GroupItems_ConditionSchema_-Input'];
@@ -3386,6 +3596,24 @@ export interface components {
 		/** AllGroup[ConditionSchema] */
 		'AllGroup_ConditionSchema_-Output': {
 			all: components['schemas']['GroupItems_ConditionSchema_-Output'];
+			/**
+			 * Not
+			 * @default false
+			 */
+			not: boolean;
+		};
+		/** AllGroup[FolderConditionBody] */
+		'AllGroup_FolderConditionBody_-Input': {
+			all: components['schemas']['GroupItems_FolderConditionBody_-Input'];
+			/**
+			 * Not
+			 * @default false
+			 */
+			not: boolean;
+		};
+		/** AllGroup[FolderConditionBody] */
+		'AllGroup_FolderConditionBody_-Output': {
+			all: components['schemas']['GroupItems_FolderConditionBody_-Output'];
 			/**
 			 * Not
 			 * @default false
@@ -3438,6 +3666,24 @@ export interface components {
 		/** AnyGroup[ConditionSchema] */
 		'AnyGroup_ConditionSchema_-Output': {
 			any: components['schemas']['GroupItems_ConditionSchema_-Output'];
+			/**
+			 * Not
+			 * @default false
+			 */
+			not: boolean;
+		};
+		/** AnyGroup[FolderConditionBody] */
+		'AnyGroup_FolderConditionBody_-Input': {
+			any: components['schemas']['GroupItems_FolderConditionBody_-Input'];
+			/**
+			 * Not
+			 * @default false
+			 */
+			not: boolean;
+		};
+		/** AnyGroup[FolderConditionBody] */
+		'AnyGroup_FolderConditionBody_-Output': {
+			any: components['schemas']['GroupItems_FolderConditionBody_-Output'];
 			/**
 			 * Not
 			 * @default false
@@ -4046,7 +4292,7 @@ export interface components {
 		 * @description How a document came in (its intake channel).
 		 * @enum {string}
 		 */
-		Channel: 'web' | 'api' | 'migration' | 'mail';
+		Channel: 'web' | 'api' | 'migration' | 'mail' | 'folder';
 		/** ClassesOut */
 		ClassesOut: {
 			/**
@@ -4214,7 +4460,10 @@ export interface components {
 			| 'mail_subject'
 			| 'mail_importance'
 			| 'mail_keyword'
-			| 'mail_flag';
+			| 'mail_flag'
+			| 'folder'
+			| 'folder_subfolder'
+			| 'folder_filename';
 		/**
 		 * ConditionSchema
 		 * @description `field` `op` `value`. Operators by field: contact, document_type: `is`, `in`, `present`,
@@ -4241,7 +4490,12 @@ export interface components {
 		 *     mail_subject: `contains`, `is`, `starts_with`, `ends_with` (regardless of case);
 		 *     mail_importance: `is` (`high`, `normal`, `low`); mail_keyword: `contains` (an IMAP keyword
 		 *     the mail had, regardless of case), `present`, `missing`; mail_flag: `present`, `missing`,
-		 *     `is` (a colour: `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `gray`).
+		 *     `is` (a colour: `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `gray`); the intake
+		 *     folder a document came from (none: every folder condition fails): folder: `is`, `in` (the
+		 *     folder ids), `present`, `missing`; folder_subfolder (the path below the folder, empty in
+		 *     the folder itself), folder_filename: `contains`, `is`, `starts_with`, `ends_with`
+		 *     (regardless of case), `matches` (a pattern of paths: `*`, `?`, `[...]` within a name,
+		 *     `**` over folders; no regular expression).
 		 * @example {
 		 *       "field": "contact",
 		 *       "op": "is",
@@ -4296,7 +4550,7 @@ export interface components {
 			path?: string | null;
 			/**
 			 * Case Sensitive
-			 * @description For `matches` only; other comparisons ignore case.
+			 * @description For `matches` with a regular expression only (not on a path); other comparisons ignore case.
 			 * @default false
 			 */
 			case_sensitive: boolean;
@@ -4645,7 +4899,7 @@ export interface components {
 		DecidedVia: 'session' | 'token';
 		/**
 		 * Decider
-		 * @description Who would decide a mail now.
+		 * @description Who would decide an item of a channel now, as a dry run of a rule shows it.
 		 * @enum {string}
 		 */
 		Decider: 'rule' | 'other' | 'fallback' | 'nothing';
@@ -5534,6 +5788,57 @@ export interface components {
 			origin: components['schemas']['DocumentRefOut'] | null;
 		};
 		/**
+		 * DryRunFileOut
+		 * @description A file read lately, and what would become of it with the rule.
+		 */
+		DryRunFileOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 * @description The record of the file.
+			 */
+			id: string;
+			/**
+			 * Path
+			 * @description Relative to the folder.
+			 */
+			path: string;
+			/** Subfolder */
+			subfolder: string;
+			/** Filename */
+			filename: string;
+			file_type: components['schemas']['FileType'] | null;
+			/**
+			 * Read At
+			 * Format: date-time
+			 */
+			read_at: string;
+			/** @description What became of it when it came. */
+			outcome: components['schemas']['FolderOutcome'];
+			/**
+			 * Matches
+			 * @description Whether the rule's conditions hold.
+			 */
+			matches: boolean;
+			/** @description Who would decide it now: `rule` (this one), `other` (another rule before it: `rule`, `rule_id`), `fallback` (the folder takes everything), `nothing` (no rule, the folder takes nothing). */
+			decider: components['schemas']['Decider'];
+			/**
+			 * Rule
+			 * @description The name of the rule before it; null otherwise.
+			 */
+			rule: string | null;
+			/**
+			 * Rule Id
+			 * @description The rule before it; null otherwise.
+			 */
+			rule_id: string | null;
+			/**
+			 * Waiting
+			 * @description No rule took it yet: the next run gives it to the rule or fallback that decides it now, as long as it lies in the folder.
+			 */
+			waiting: boolean;
+		};
+		/**
 		 * DryRunMailOut
 		 * @description A mail fetched lately, and what would become of it with the rule.
 		 */
@@ -5940,7 +6245,7 @@ export interface components {
 		};
 		/**
 		 * Fallback
-		 * @description What a mail no rule takes brings in: nothing, or everything (for `fallback_user_id`).
+		 * @description What a thing no rule takes brings in: nothing, or everything for one person.
 		 * @enum {string}
 		 */
 		Fallback: 'nothing' | 'everything';
@@ -6351,6 +6656,12 @@ export interface components {
 			 */
 			early: number;
 		};
+		/**
+		 * FileAfter
+		 * @description Where the file went.
+		 * @enum {string}
+		 */
+		FileAfter: 'deleted' | 'moved';
 		/** FileMetadataOut */
 		FileMetadataOut: {
 			/**
@@ -6394,6 +6705,12 @@ export interface components {
 			entries: components['schemas']['MetadataEntryOut'][];
 		};
 		/**
+		 * FileType
+		 * @description What kind of file it is, as a folder rule looks at it: by its content.
+		 * @enum {string}
+		 */
+		FileType: 'pdf' | 'image' | 'mail';
+		/**
 		 * FlagColor
 		 * @description Apple Mail's colours of a flag, in the order of their numbers.
 		 * @enum {string}
@@ -6407,7 +6724,443 @@ export interface components {
 			/** Count */
 			count: number;
 		};
+		/**
+		 * FolderCheckBody
+		 * @description A folder's paths as the form holds them.
+		 * @example {
+		 *       "path": "/inbox"
+		 *     }
+		 */
+		FolderCheckBody: {
+			/**
+			 * Path
+			 * @description The folder's absolute path in the container, such as `/inbox`: a folder mounted into it, or a share the host mounts. Not `/` itself, no `.` or `..`.
+			 */
+			path: string;
+			/**
+			 * @description What becomes of a file once taken: `delete`, or `move` to `move_to`.
+			 * @default delete
+			 */
+			after: components['schemas']['AfterTaking'];
+			/**
+			 * Move To
+			 * @description Left out: `done`.
+			 */
+			move_to?: string | null;
+			/**
+			 * Failed To
+			 * @description Left out: `failed`.
+			 */
+			failed_to?: string | null;
+			/**
+			 * Folder Id
+			 * @description The folder being changed: it does not clash with itself.
+			 */
+			folder_id?: string | null;
+		};
+		/** FolderConditionBody */
+		FolderConditionBody: {
+			field: components['schemas']['FolderField'];
+			op: components['schemas']['FolderOperator'];
+			/** Value */
+			value: string;
+		};
+		/**
+		 * FolderField
+		 * @enum {string}
+		 */
+		FolderField: 'subfolder' | 'filename' | 'file_type';
+		/**
+		 * FolderFileOut
+		 * @description A file Lekto looked at in the folder, and what became of it.
+		 */
+		FolderFileOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/**
+			 * Path
+			 * @description Relative to the folder.
+			 */
+			path: string;
+			/**
+			 * Subfolder
+			 * @description The folder it lay in below the folder; empty: in it.
+			 */
+			subfolder: string;
+			/** Filename */
+			filename: string;
+			/**
+			 * Size
+			 * @description Bytes.
+			 */
+			size: number;
+			/**
+			 * Modified At
+			 * Format: date-time
+			 * @description When the file last changed.
+			 */
+			modified_at: string;
+			/** @description By its content; null: none Lekto takes. */
+			file_type: components['schemas']['FileType'] | null;
+			/** @description `taken`: a document made; `no_rule`: no rule took it and the fallback takes nothing (it stays); `known`: Lekto has that file already; `failed`: it could not be taken. */
+			outcome: components['schemas']['FolderOutcome'];
+			/** @description Why it failed, or why it could not leave. */
+			reason: components['schemas']['ReasonOut'] | null;
+			/**
+			 * Rule
+			 * @description The rule that took it, by its name then.
+			 */
+			rule: string | null;
+			/**
+			 * Rule Id
+			 * @description That rule; null for the fallback or no rule.
+			 */
+			rule_id: string | null;
+			/**
+			 * Read At
+			 * Format: date-time
+			 * @description When Lekto first looked at it.
+			 */
+			read_at: string;
+			/**
+			 * Decided At
+			 * @description When a rule or the fallback took it; later than `read_at`: afterwards.
+			 */
+			decided_at: string | null;
+			/**
+			 * Later
+			 * @description A rule switched on after it came took it.
+			 */
+			later: boolean;
+			/** @description The document, if the caller reads it. */
+			document: components['schemas']['DocumentRefOut'] | null;
+			/**
+			 * Document Hidden
+			 * @description It has a document the caller may not read.
+			 */
+			document_hidden: boolean;
+			/** @description Where the file went; null: it lies there still. */
+			after: components['schemas']['FileAfter'] | null;
+			/**
+			 * Moved To
+			 * @description Its path after a move: relative to the folder, or absolute.
+			 */
+			moved_to: string | null;
+			/**
+			 * Gone At
+			 * @description When a run found it gone while it waited for a rule or should have left.
+			 */
+			gone_at: string | null;
+			/**
+			 * Waiting
+			 * @description No rule took it yet, and one switched on later may.
+			 */
+			waiting: boolean;
+			/**
+			 * Leaving
+			 * @description It should have left the folder, but deleting or moving it failed; the next run tries again.
+			 */
+			leaving: boolean;
+			/** @description For a waiting file: the rule that takes it at the next run. */
+			next_rule: components['schemas']['IntakeRuleRefOut'] | null;
+		};
+		/** FolderFilePageOut */
+		FolderFilePageOut: {
+			/** Items */
+			items: components['schemas']['FolderFileOut'][];
+			/**
+			 * Total
+			 * @description How many files match in all.
+			 */
+			total: number;
+			/**
+			 * Next Offset
+			 * @description Pass as `offset` for the next page; null on the last page.
+			 */
+			next_offset: number | null;
+		};
+		/**
+		 * FolderFileSummaryOut
+		 * @description What the log of a folder holds.
+		 */
+		FolderFileSummaryOut: {
+			/**
+			 * Counts
+			 * @description Files by outcome (of `rule_id`, if given); outcomes without any left out.
+			 */
+			counts: {
+				[key: string]: number;
+			};
+			/**
+			 * Rules
+			 * @description The folder's rules, to narrow the log.
+			 */
+			rules: components['schemas']['IntakeRuleRefOut'][];
+			/**
+			 * Waiting
+			 * @description Files no rule took yet that an active rule takes at the next run, by rule (those without any left out).
+			 */
+			waiting: components['schemas']['FolderWaitingOut'][];
+			/**
+			 * Kept
+			 * @description Files whose record Lekto keeps, the latest 1000, and every file that lies in the folder still.
+			 */
+			kept: number;
+		};
 		FolderName: string;
+		/**
+		 * FolderOperator
+		 * @enum {string}
+		 */
+		FolderOperator: 'contains' | 'is' | 'starts_with' | 'ends_with' | 'matches';
+		/**
+		 * FolderOriginOut
+		 * @description The file in an intake folder a document came from, as it was then (a folder renamed or
+		 *     deleted since keeps its name here).
+		 */
+		FolderOriginOut: {
+			/**
+			 * Folder
+			 * @description The intake folder's name.
+			 */
+			folder: string;
+			/**
+			 * Rule
+			 * @description The folder rule that took it; null: the fallback.
+			 */
+			rule: string | null;
+			/**
+			 * Path
+			 * @description The file's path, relative to the folder.
+			 */
+			path: string;
+			/**
+			 * Subfolder
+			 * @description The folder it lay in below the folder; empty: in it.
+			 */
+			subfolder: string;
+			/** Filename */
+			filename: string;
+			/**
+			 * Read At
+			 * Format: date-time
+			 * @description When Lekto first looked at the file.
+			 */
+			read_at: string;
+		};
+		/**
+		 * FolderOutcome
+		 * @description What became of a file.
+		 * @enum {string}
+		 */
+		FolderOutcome: 'taken' | 'no_rule' | 'known' | 'failed';
+		/**
+		 * FolderRuleCreate
+		 * @description A new rule of a folder; what is left out gets the default (priority 100, no conditions:
+		 *     every file, the person's personal space, active).
+		 * @example {
+		 *       "conditions": {
+		 *         "all": [
+		 *           {
+		 *             "field": "subfolder",
+		 *             "op": "matches",
+		 *             "value": "**\/post"
+		 *           }
+		 *         ]
+		 *       },
+		 *       "folder_id": "01a1a7fc-702c-736e-a661-ff59645bdc60",
+		 *       "name": "Letters of the household",
+		 *       "user_id": "01a1a7fc-7013-741e-ae72-58401e634e5d"
+		 *     }
+		 */
+		FolderRuleCreate: {
+			/**
+			 * Priority
+			 * @description Higher first.
+			 */
+			priority?: number | null;
+			/**
+			 * Conditions
+			 * @description A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items are conditions or groups again, nested at most 5 deep, at most 50 conditions. Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` (regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, `**` any number of levels, `?` one character; `post/**` is `post` and all below it); `file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file.
+			 */
+			conditions?:
+				| components['schemas']['AllGroup_FolderConditionBody_-Input']
+				| components['schemas']['AnyGroup_FolderConditionBody_-Input']
+				| null;
+			/**
+			 * Space Id
+			 * @description A space the person files into; null: their personal one.
+			 */
+			space_id?: string | null;
+			/** Enabled */
+			enabled?: boolean | null;
+			/**
+			 * Folder Id
+			 * Format: uuid
+			 */
+			folder_id: string;
+			/** Name */
+			name: string;
+			/**
+			 * User Id
+			 * Format: uuid
+			 * @description Whom it takes the file for.
+			 */
+			user_id: string;
+		};
+		/**
+		 * FolderRuleDryRun
+		 * @description A rule as the editor holds it, saved or not; `rule_id`: the stored one it stands for.
+		 * @example {
+		 *       "conditions": {
+		 *         "all": [
+		 *           {
+		 *             "field": "subfolder",
+		 *             "op": "matches",
+		 *             "value": "**\/post"
+		 *           }
+		 *         ]
+		 *       },
+		 *       "folder_id": "01a1a7fc-702c-736e-a661-ff59645bdc60",
+		 *       "name": "Letters of the household",
+		 *       "user_id": "01a1a7fc-7013-741e-ae72-58401e634e5d"
+		 *     }
+		 */
+		FolderRuleDryRun: {
+			/**
+			 * Priority
+			 * @description Higher first.
+			 */
+			priority?: number | null;
+			/**
+			 * Conditions
+			 * @description A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items are conditions or groups again, nested at most 5 deep, at most 50 conditions. Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` (regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, `**` any number of levels, `?` one character; `post/**` is `post` and all below it); `file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file.
+			 */
+			conditions?:
+				| components['schemas']['AllGroup_FolderConditionBody_-Input']
+				| components['schemas']['AnyGroup_FolderConditionBody_-Input']
+				| null;
+			/**
+			 * Space Id
+			 * @description A space the person files into; null: their personal one.
+			 */
+			space_id?: string | null;
+			/** Enabled */
+			enabled?: boolean | null;
+			/**
+			 * Folder Id
+			 * Format: uuid
+			 */
+			folder_id: string;
+			/** Name */
+			name: string;
+			/**
+			 * User Id
+			 * Format: uuid
+			 * @description Whom it takes the file for.
+			 */
+			user_id: string;
+			/**
+			 * Rule Id
+			 * @description The rule being edited: the dry run puts this one in its place.
+			 */
+			rule_id?: string | null;
+		};
+		/** FolderRuleOut */
+		FolderRuleOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/**
+			 * Folder Id
+			 * Format: uuid
+			 */
+			folder_id: string;
+			/** Name */
+			name: string;
+			/** Priority */
+			priority: number;
+			/**
+			 * Conditions
+			 * @description A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items are conditions or groups again, nested at most 5 deep, at most 50 conditions. Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` (regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, `**` any number of levels, `?` one character; `post/**` is `post` and all below it); `file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file.
+			 */
+			conditions:
+				| components['schemas']['AllGroup_FolderConditionBody_-Output']
+				| components['schemas']['AnyGroup_FolderConditionBody_-Output']
+				| null;
+			/**
+			 * User Id
+			 * Format: uuid
+			 */
+			user_id: string;
+			/** Space Id */
+			space_id: string | null;
+			/** Enabled */
+			enabled: boolean;
+			/** @description Why Lekto paused it; null otherwise. */
+			disabled_reason: components['schemas']['ReasonOut'] | null;
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
+			/**
+			 * Updated At
+			 * Format: date-time
+			 */
+			updated_at: string;
+		};
+		/**
+		 * FolderRulePatch
+		 * @description What changes; what is left out stays. `conditions` and `space_id` given as null clear it
+		 *     (no conditions: every file). Switching it on clears why it was paused.
+		 * @example {
+		 *       "enabled": false
+		 *     }
+		 */
+		FolderRulePatch: {
+			/**
+			 * Priority
+			 * @description Higher first.
+			 */
+			priority?: number | null;
+			/**
+			 * Conditions
+			 * @description A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items are conditions or groups again, nested at most 5 deep, at most 50 conditions. Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` (regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, `**` any number of levels, `?` one character; `post/**` is `post` and all below it); `file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file.
+			 */
+			conditions?:
+				| components['schemas']['AllGroup_FolderConditionBody_-Input']
+				| components['schemas']['AnyGroup_FolderConditionBody_-Input']
+				| null;
+			/**
+			 * Space Id
+			 * @description A space the person files into; null: their personal one.
+			 */
+			space_id?: string | null;
+			/** Enabled */
+			enabled?: boolean | null;
+			/** Name */
+			name?: string | null;
+			/**
+			 * User Id
+			 * @description Whom it takes the file for.
+			 */
+			user_id?: string | null;
+		};
+		/** FolderWaitingOut */
+		FolderWaitingOut: {
+			rule: components['schemas']['IntakeRuleRefOut'];
+			/**
+			 * Files
+			 * @description Waiting files it takes at the next run.
+			 */
+			files: number;
+		};
 		/** ForceReviewAction */
 		ForceReviewAction: {
 			/**
@@ -6558,6 +7311,16 @@ export interface components {
 			| components['schemas']['ConditionSchema']
 			| components['schemas']['AllGroup_ConditionSchema_-Output']
 			| components['schemas']['AnyGroup_ConditionSchema_-Output']
+		)[];
+		'GroupItems_FolderConditionBody_-Input': (
+			| components['schemas']['FolderConditionBody']
+			| components['schemas']['AllGroup_FolderConditionBody_-Input']
+			| components['schemas']['AnyGroup_FolderConditionBody_-Input']
+		)[];
+		'GroupItems_FolderConditionBody_-Output': (
+			| components['schemas']['FolderConditionBody']
+			| components['schemas']['AllGroup_FolderConditionBody_-Output']
+			| components['schemas']['AnyGroup_FolderConditionBody_-Output']
 		)[];
 		'GroupItems_MailConditionBody_-Input': (
 			| components['schemas']['MailConditionBody']
@@ -7053,6 +7816,193 @@ export interface components {
 			 * @description Its size on disk, if the index tells.
 			 */
 			size_bytes: number | null;
+		};
+		/**
+		 * IntakeFolderCreate
+		 * @description A new folder; what is left out gets the default (with its subfolders, every minute,
+		 *     nothing without a rule, files deleted once taken, `done` and `failed` as targets,
+		 *     enabled).
+		 * @example {
+		 *       "after": "move",
+		 *       "fallback": "everything",
+		 *       "fallback_user_id": "01a1a7fc-7013-741e-ae72-58401e634e5d",
+		 *       "name": "Scanner",
+		 *       "path": "/inbox"
+		 *     }
+		 */
+		IntakeFolderCreate: {
+			/**
+			 * Recursive
+			 * @description Its subfolders too.
+			 */
+			recursive?: boolean | null;
+			/**
+			 * Interval Minutes
+			 * @description Minutes between two runs.
+			 */
+			interval_minutes?: number | null;
+			/** @description What a file no folder rule takes brings in: `nothing` (it stays in the folder until a rule takes it), or `everything` for the person `fallback_user_id`. */
+			fallback?: components['schemas']['Fallback'] | null;
+			/**
+			 * Fallback User Id
+			 * @description With `fallback: everything`.
+			 */
+			fallback_user_id?: string | null;
+			/** @description What becomes of a file once taken: `delete`, or `move` to `move_to`. */
+			after?: components['schemas']['AfterTaking'] | null;
+			/**
+			 * Move To
+			 * @description With `move`. A folder relative to the folder (reading leaves it out), or an absolute path elsewhere in the container; Lekto makes it when it first moves a file there, keeping the subfolder.
+			 */
+			move_to?: string | null;
+			/**
+			 * Failed To
+			 * @description Where a file goes that Lekto cannot take. A folder relative to the folder (reading leaves it out), or an absolute path elsewhere in the container; Lekto makes it when it first moves a file there, keeping the subfolder.
+			 */
+			failed_to?: string | null;
+			/**
+			 * Enabled
+			 * @description Whether Lekto reads it.
+			 */
+			enabled?: boolean | null;
+			/** Name */
+			name: string;
+			/**
+			 * Path
+			 * @description The folder's absolute path in the container, such as `/inbox`: a folder mounted into it, or a share the host mounts. Not `/` itself, no `.` or `..`.
+			 */
+			path: string;
+		};
+		/** IntakeFolderOut */
+		IntakeFolderOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Name */
+			name: string;
+			/** Path */
+			path: string;
+			/** Recursive */
+			recursive: boolean;
+			/** Interval Minutes */
+			interval_minutes: number;
+			fallback: components['schemas']['Fallback'];
+			/** Fallback User Id */
+			fallback_user_id: string | null;
+			after: components['schemas']['AfterTaking'];
+			/** Move To */
+			move_to: string;
+			/** Failed To */
+			failed_to: string;
+			/** Enabled */
+			enabled: boolean;
+			status: components['schemas']['IntakeFolderStatusOut'];
+			/**
+			 * Created At
+			 * Format: date-time
+			 */
+			created_at: string;
+			/**
+			 * Updated At
+			 * Format: date-time
+			 */
+			updated_at: string;
+		};
+		/**
+		 * IntakeFolderPatch
+		 * @description What changes; what is left out stays. `fallback_user_id` given as null clears it.
+		 * @example {
+		 *       "enabled": false
+		 *     }
+		 */
+		IntakeFolderPatch: {
+			/**
+			 * Recursive
+			 * @description Its subfolders too.
+			 */
+			recursive?: boolean | null;
+			/**
+			 * Interval Minutes
+			 * @description Minutes between two runs.
+			 */
+			interval_minutes?: number | null;
+			/** @description What a file no folder rule takes brings in: `nothing` (it stays in the folder until a rule takes it), or `everything` for the person `fallback_user_id`. */
+			fallback?: components['schemas']['Fallback'] | null;
+			/**
+			 * Fallback User Id
+			 * @description With `fallback: everything`.
+			 */
+			fallback_user_id?: string | null;
+			/** @description What becomes of a file once taken: `delete`, or `move` to `move_to`. */
+			after?: components['schemas']['AfterTaking'] | null;
+			/**
+			 * Move To
+			 * @description With `move`. A folder relative to the folder (reading leaves it out), or an absolute path elsewhere in the container; Lekto makes it when it first moves a file there, keeping the subfolder.
+			 */
+			move_to?: string | null;
+			/**
+			 * Failed To
+			 * @description Where a file goes that Lekto cannot take. A folder relative to the folder (reading leaves it out), or an absolute path elsewhere in the container; Lekto makes it when it first moves a file there, keeping the subfolder.
+			 */
+			failed_to?: string | null;
+			/**
+			 * Enabled
+			 * @description Whether Lekto reads it.
+			 */
+			enabled?: boolean | null;
+			/** Name */
+			name?: string | null;
+			/**
+			 * Path
+			 * @description The folder's absolute path in the container, such as `/inbox`: a folder mounted into it, or a share the host mounts. Not `/` itself, no `.` or `..`.
+			 */
+			path?: string | null;
+		};
+		/**
+		 * IntakeFolderStatusOut
+		 * @description What the runs found.
+		 */
+		IntakeFolderStatusOut: {
+			/** Last Attempt At */
+			last_attempt_at: string | null;
+			/** Last Success At */
+			last_success_at: string | null;
+			/** @description Why the last attempt failed (the folder missing, not readable); none after a success. */
+			error: components['schemas']['ReasonOut'] | null;
+			/**
+			 * Files
+			 * @description Files taken in.
+			 */
+			files: number;
+			/**
+			 * Documents
+			 * @description Documents made from them.
+			 */
+			documents: number;
+			/**
+			 * File Failed At
+			 * @description When a file last could not be taken, deleted or moved.
+			 */
+			file_failed_at: string | null;
+			/** @description Which file that was, and why. */
+			file_failed: components['schemas']['ReasonOut'] | null;
+		};
+		/**
+		 * IntakeRuleRefOut
+		 * @description A rule of an intake channel (a mail rule, a folder rule) as a log names it.
+		 */
+		IntakeRuleRefOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Name */
+			name: string;
+			/** Enabled */
+			enabled: boolean;
 		};
 		/** JobDurationsOut */
 		JobDurationsOut: {
@@ -8119,7 +9069,7 @@ export interface components {
 			 */
 			waiting: boolean;
 			/** @description For a waiting mail: the rule that takes it at the next fetch. */
-			next_rule: components['schemas']['MailRuleRefOut'] | null;
+			next_rule: components['schemas']['IntakeRuleRefOut'] | null;
 		};
 		/**
 		 * MailOutcome
@@ -8409,18 +9359,6 @@ export interface components {
 			/** Name */
 			name?: string | null;
 		};
-		/** MailRuleRefOut */
-		MailRuleRefOut: {
-			/**
-			 * Id
-			 * Format: uuid
-			 */
-			id: string;
-			/** Name */
-			name: string;
-			/** Enabled */
-			enabled: boolean;
-		};
 		/**
 		 * MailSecurity
 		 * @description How the connection is secured: TLS from the start (IMAPS, port 993), TLS after the
@@ -8458,7 +9396,7 @@ export interface components {
 			 * Rules
 			 * @description The mailbox's rules, to narrow the log.
 			 */
-			rules: components['schemas']['MailRuleRefOut'][];
+			rules: components['schemas']['IntakeRuleRefOut'][];
 			/**
 			 * Waiting
 			 * @description Mails no rule took yet that an active rule takes at the next fetch, by rule (those without any left out).
@@ -8472,7 +9410,7 @@ export interface components {
 		};
 		/** MailWaitingOut */
 		MailWaitingOut: {
-			rule: components['schemas']['MailRuleRefOut'];
+			rule: components['schemas']['IntakeRuleRefOut'];
 			/**
 			 * Mails
 			 * @description Waiting mails it takes at the next fetch.
@@ -9390,10 +10328,12 @@ export interface components {
 			| 'ends_with';
 		/**
 		 * OriginOut
-		 * @description Where a document came from; `mail` for one a mail brought, else null.
+		 * @description Where a document came from: `mail` for one a mail brought, `folder` for one an intake
+		 *     folder brought; both null for any other.
 		 */
 		OriginOut: {
 			mail: components['schemas']['MailOriginOut'] | null;
+			folder: components['schemas']['FolderOriginOut'] | null;
 		};
 		/**
 		 * OriginRole
@@ -9502,6 +10442,47 @@ export interface components {
 			 */
 			revoke_tokens: boolean;
 		};
+		/**
+		 * PathCheckOut
+		 * @description What is at one of a folder's paths in the container.
+		 */
+		PathCheckOut: {
+			/** @description `folder`: the one Lekto reads; `move_to`: where taken files go (with `move`); `failed_to`: where files go Lekto cannot take. */
+			role: components['schemas']['PathRole'];
+			/**
+			 * Path
+			 * @description Absolute, in the container.
+			 */
+			path: string;
+			/**
+			 * Exists
+			 * @description A folder is there; a missing target Lekto makes.
+			 */
+			exists: boolean;
+			/** Readable */
+			readable: boolean;
+			/**
+			 * Writable
+			 * @description Lekto may make, delete and move files in it.
+			 */
+			writable: boolean;
+			/**
+			 * Files
+			 * @description Files directly in it.
+			 */
+			files: number;
+			/**
+			 * Folders
+			 * @description Folders directly in it.
+			 */
+			folders: number;
+		};
+		/**
+		 * PathRole
+		 * @description Which of a folder's paths.
+		 * @enum {string}
+		 */
+		PathRole: 'folder' | 'move_to' | 'failed_to';
 		/**
 		 * Period
 		 * @description The period the numbers cover, up to now: 30 days, the current month and the eleven
@@ -9919,7 +10900,7 @@ export interface components {
 			 * Kinds
 			 * @description What the caller is told about: `waiting` (documents wait in their inbox), `webhook_disabled` (one of their webhooks was switched off), and for admins `mailbox_failed` (a mailbox fails to fetch) and `job_failed` (a job was given up).
 			 */
-			kinds: ('waiting' | 'mailbox_failed' | 'webhook_disabled' | 'job_failed')[];
+			kinds: ('waiting' | 'mailbox_failed' | 'folder_failed' | 'webhook_disabled' | 'job_failed')[];
 			/**
 			 * Titles
 			 * @description Whether a notification names the documents' titles.
@@ -10470,7 +11451,22 @@ export interface components {
 			| 'delivery_webhook_deleted'
 			| 'delivery_secret_unusable'
 			| 'webhook_headers_again'
-			| 'mail_rule_unreadable';
+			| 'mail_rule_unreadable'
+			| 'folder_missing'
+			| 'folder_not_readable'
+			| 'folder_not_writable'
+			| 'folder_scan_failed'
+			| 'folder_paused'
+			| 'folder_overlaps'
+			| 'folder_file_too_large'
+			| 'folder_file_failed'
+			| 'folder_after_failed'
+			| 'folder_file_gone'
+			| 'folder_file_unreadable'
+			| 'folder_io_failed'
+			| 'folder_rule_person_gone'
+			| 'folder_rule_space_unreachable'
+			| 'folder_rule_unreadable';
 		/**
 		 * ReasonOut
 		 * @description A reason with its code: a client translates `code` with `params`; the English text
@@ -13101,7 +14097,8 @@ export interface components {
 		 * @description A domain event, thin: fetch the document for details. Fields beyond `type`, `id`,
 		 *     `occurred_at` and `document_id` depend on the type (`classifier.trained`: `number` and
 		 *     `examples` of the new model; `mailbox.fetched`: the `mailbox_id`, its new `mails` and the
-		 *     mails without a rule a rule took `later`; `search.meaning_ready`: the `query`).
+		 *     mails without a rule a rule took `later`; `intake_folder.scanned`: the `folder_id` and the
+		 *     `files` it took in; `search.meaning_ready`: the `query`).
 		 */
 		EventMessage: {
 			/**
@@ -13121,7 +14118,7 @@ export interface components {
 			occurred_at: string;
 			/**
 			 * Document Id
-			 * @description The document; absent from `classifier.trained`, `mailbox.fetched` and `search.meaning_ready`.
+			 * @description The document; absent from `classifier.trained`, `mailbox.fetched`, `intake_folder.scanned` and `search.meaning_ready`.
 			 * @default null
 			 */
 			document_id: string | null;
@@ -33493,6 +34490,1697 @@ export interface operations {
 				};
 				content: {
 					'application/json': components['schemas']['MailRuleOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	list_intake_folders_api_v1_intake_folders_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['IntakeFolderOut'][];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	create_intake_folder_api_v1_intake_folders_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['IntakeFolderCreate'];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['IntakeFolderOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	check_intake_folder_api_v1_intake_folders_check_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['FolderCheckBody'];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['PathCheckOut'][];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	scan_intake_folder_api_v1_intake_folders__id__scan_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			202: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': unknown;
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	list_folder_files_api_v1_intake_folders__id__files_get: {
+		parameters: {
+			query?: {
+				/** @description Repeat for several. */
+				outcome?: components['schemas']['FolderOutcome'][] | null;
+				/** @description Only the files this rule took. */
+				rule_id?: string | null;
+				offset?: number;
+				limit?: number;
+			};
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['FolderFilePageOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	folder_file_summary_api_v1_intake_folders__id__files_summary_get: {
+		parameters: {
+			query?: {
+				/** @description Only the files this rule took. */
+				rule_id?: string | null;
+			};
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['FolderFileSummaryOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	get_intake_folder_api_v1_intake_folders__id__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['IntakeFolderOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	delete_intake_folder_api_v1_intake_folders__id__delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	update_intake_folder_api_v1_intake_folders__id__patch: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['IntakeFolderPatch'];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['IntakeFolderOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Conflict */
+			409: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Conflict",
+					 *       "status": 409,
+					 *       "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	list_folder_rules_api_v1_folder_rules_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['FolderRuleOut'][];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	create_folder_rule_api_v1_folder_rules_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['FolderRuleCreate'];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			201: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['FolderRuleOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	dry_run_folder_rule_api_v1_folder_rules_dry_run_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['FolderRuleDryRun'];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['DryRunFileOut'][];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	get_folder_rule_api_v1_folder_rules__id__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['FolderRuleOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	delete_folder_rule_api_v1_folder_rules__id__delete: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			204: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content?: never;
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	update_folder_rule_api_v1_folder_rules__id__patch: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['FolderRulePatch'];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['FolderRuleOut'];
 				};
 			};
 			/** @description Unauthorized */

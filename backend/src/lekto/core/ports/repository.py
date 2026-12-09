@@ -36,6 +36,13 @@ from lekto.core.domain.documents import Channel, Document, Sha256
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import FieldDefinition, sort_value
 from lekto.core.domain.first_runs import FieldVerdict, FirstRun, Verdict
+from lekto.core.domain.folder_intake import (
+    FolderOrigin,
+    FolderOutcome,
+    FolderRecord,
+    FolderSighting,
+)
+from lekto.core.domain.folder_rules import FolderRule
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import (
@@ -45,6 +52,9 @@ from lekto.core.domain.ids import (
     DocumentId,
     DocumentTypeId,
     FieldId,
+    FolderRecordId,
+    FolderRuleId,
+    IntakeFolderId,
     LensId,
     MailboxId,
     MailRecordId,
@@ -60,6 +70,7 @@ from lekto.core.domain.ids import (
     id_reference,
 )
 from lekto.core.domain.inbox import Confirmation, InboxGroup, InboxTab
+from lekto.core.domain.intake_folders import IntakeFolder
 from lekto.core.domain.lenses import Lens
 from lekto.core.domain.mail import Mailbox
 from lekto.core.domain.mail_intake import MailOrigin, MailOutcome, MailRecord
@@ -1175,6 +1186,120 @@ class MailOriginRepository(Protocol):
 
     async def of_record(self, record: MailRecordId) -> list[MailOrigin]:
         """The origins of the documents one mail brought, by letter, the cover letter first."""
+        ...
+
+
+class IntakeFolderRepository(Protocol):
+    """The folders Lekto reads files from (`domain.intake_folders`)."""
+
+    async def get(self, id: IntakeFolderId) -> IntakeFolder: ...
+
+    async def find(self, id: IntakeFolderId) -> IntakeFolder | None: ...
+
+    async def add(self, folder: IntakeFolder) -> None:
+        """ConflictError if a folder has that name (regardless of case)."""
+        ...
+
+    async def update(self, folder: IntakeFolder) -> None:
+        """As `add` for the name; ConcurrencyError if it was changed meanwhile."""
+        ...
+
+    async def remove(self, id: IntakeFolderId) -> None:
+        """Delete the folder with its rules, records and sightings. NotFoundError if it does
+        not exist."""
+        ...
+
+    async def list_all(self) -> list[IntakeFolder]:
+        """All folders, in no order: the service sorts them by name (`sort_key`)."""
+        ...
+
+
+class FolderRuleRepository(Protocol):
+    """The folder rules of the intake folders (`domain.folder_rules`)."""
+
+    async def get(self, id: FolderRuleId) -> FolderRule: ...
+
+    async def find(self, id: FolderRuleId) -> FolderRule | None: ...
+
+    async def add(self, rule: FolderRule) -> None: ...
+
+    async def update(self, rule: FolderRule) -> None:
+        """ConcurrencyError if it was changed meanwhile."""
+        ...
+
+    async def remove(self, id: FolderRuleId) -> None:
+        """NotFoundError if it does not exist."""
+        ...
+
+    async def of_folder(self, folder: IntakeFolderId) -> list[FolderRule]:
+        """The folder's rules in `domain.intake.rule_order`, the order they are asked in."""
+        ...
+
+    async def list_all(self) -> list[FolderRule]:
+        """Every folder rule, by folder, then as `of_folder`."""
+        ...
+
+
+class FolderRecordRepository(Protocol):
+    """The files Lekto looked at in the folders (`domain.folder_intake.FolderRecord`)."""
+
+    async def find(self, id: FolderRecordId) -> FolderRecord | None: ...
+
+    async def put(self, record: FolderRecord) -> None:
+        """Store the record, in place of the one with its id. Only the run of its folder
+        writes records, one at a time."""
+        ...
+
+    async def page(
+        self,
+        folder: IntakeFolderId,
+        *,
+        outcomes: Collection[FolderOutcome] | None = None,
+        rule: FolderRuleId | None = None,
+        offset: int = 0,
+        limit: int = PAGE_SIZE,
+    ) -> list[FolderRecord]:
+        """The folder's records, the latest read first, `offset` in; only `outcomes` and those
+        `rule` took where given."""
+        ...
+
+    async def counts(
+        self, folder: IntakeFolderId, *, rule: FolderRuleId | None = None
+    ) -> dict[FolderOutcome, int]:
+        """How many of the folder's records by outcome (of those `rule` took, if given);
+        outcomes without any left out."""
+        ...
+
+    async def present(self, folder: IntakeFolderId) -> list[FolderRecord]:
+        """The folder's records of files that lie in it still (`FolderRecord.present`), the
+        latest read first."""
+        ...
+
+    async def prune(self, folder: IntakeFolderId, *, keep: int) -> int:
+        """Delete the folder's records beyond its latest `keep`, but none of a file that lies
+        in it still (`present`). How many."""
+        ...
+
+
+class FolderSightingRepository(Protocol):
+    """The files a folder's runs saw that Lekto has not taken yet (`FolderSighting`)."""
+
+    async def of_folder(self, folder: IntakeFolderId) -> list[FolderSighting]:
+        """By path."""
+        ...
+
+    async def replace(self, folder: IntakeFolderId, sightings: Iterable[FolderSighting]) -> None:
+        """The folder's sightings are `sightings` from now on."""
+        ...
+
+
+class FolderOriginRepository(Protocol):
+    """Where documents came from that a folder brought (`domain.folder_intake.FolderOrigin`)."""
+
+    async def add(self, origin: FolderOrigin) -> None: ...
+
+    async def find(self, document: DocumentId) -> FolderOrigin | None:
+        """None if the document came from no folder (or is gone)."""
         ...
 
 

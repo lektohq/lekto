@@ -150,7 +150,7 @@ INVALID_CONDITIONS: list[tuple[JsonObject, str]] = [
     # case_sensitive only for matches
     (
         {"field": "text", "op": "contains", "value": "x", "case_sensitive": True},
-        "case_sensitive applies to 'matches' only",
+        "case_sensitive applies to a regular expression only",
     ),
     ({"field": "text", "op": "matches", "value": "x", "case_sensitive": "yes"}, "true or false"),
     # values

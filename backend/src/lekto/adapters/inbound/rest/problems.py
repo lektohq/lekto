@@ -53,6 +53,7 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.users import UserDeletionBlockedError
+from lekto.core.ports.folder_files import FolderFilesError
 from lekto.core.ports.mail_server import MailServerError
 
 __all__ = [
@@ -175,6 +176,7 @@ NOT_FROM_REQUESTS: frozenset[type[DomainError]] = frozenset(
         PatternTimeoutError,  # the rules skip the pattern and note it
         MissingValueError,  # a template's: the rules skip the action and note it
         MailServerError,  # the mailbox test and the intake report it with its reason
+        FolderFilesError,  # reading a folder in the worker: the folder and its log note it
     }
 )
 """Domain errors no request lets through: the services catch them, or they arise in the worker

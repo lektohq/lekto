@@ -1,10 +1,5 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
-	import CircleCheck from '@lucide/svelte/icons/circle-check';
-	import OctagonX from '@lucide/svelte/icons/octagon-x';
-	import Pencil from '@lucide/svelte/icons/pencil';
-	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
-	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { untrack } from 'svelte';
 	import { onChange } from '#lib/watch.svelte.ts';
 	import { toast } from 'svelte-sonner';
@@ -15,19 +10,14 @@
 	import { BASE } from '#lib/base.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
-	import IconButton from '#lib/components/IconButton.svelte';
 	import InfoTip from '#lib/components/InfoTip.svelte';
 	import LoadProblem from '#lib/components/LoadProblem.svelte';
 	import Loading from '#lib/components/Loading.svelte';
-	import PageHeader from '#lib/components/page/PageHeader.svelte';
-	import Segmented from '#lib/components/Segmented.svelte';
-	import Select from '#lib/components/Select.svelte';
-	import StatusBadge from '#lib/components/StatusBadge.svelte';
+	import ChannelHead from '#lib/components/system/ChannelHead.svelte';
+	import ChannelLogBar from '#lib/components/system/ChannelLogBar.svelte';
 	import MailboxDialog from '#lib/components/system/MailboxDialog.svelte';
-	import MailboxLines from '#lib/components/system/MailboxLines.svelte';
-	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
-	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
+	import { buttonVariants } from '#lib/components/ui/button/index.ts';
 	import * as Table from '#lib/components/ui/table/index.ts';
 	import { describeLoad, reportError, type LoadFailure } from '#lib/errors.ts';
 	import { events } from '#lib/events.svelte.ts';
@@ -48,7 +38,7 @@
 		type MailSummary,
 		type MailView
 	} from '#lib/mail-log.ts';
-	import { folderLabel, statusOf, type Mailbox, type StatusTone } from '#lib/mailboxes.ts';
+	import { cautions, folderLabel, statusOf, summaryOf, type Mailbox } from '#lib/mailboxes.ts';
 	import { rememberedPageSize } from '#lib/page-size.ts';
 	import { SummaryPager } from '#lib/summary-pager.svelte.ts';
 	import LogCard from '#lib/components/LogCard.svelte';
@@ -69,12 +59,15 @@
 	let view = $state<MailView>('all');
 	let rule = $state('');
 
-	// A state with its icon; "not fetched yet" is a plain fact (web/DESIGN.md, "Badges").
-	const ICONS: Partial<Record<StatusTone, typeof CircleCheck>> = {
-		green: CircleCheck,
-		red: OctagonX
-	};
-	const status = $derived(mailbox ? statusOf(mailbox) : null);
+	const head = $derived(
+		mailbox && {
+			enabled: mailbox.enabled,
+			status: statusOf(mailbox),
+			summary: summaryOf(mailbox),
+			error: mailbox.status.error,
+			cautions: cautions(mailbox)
+		}
+	);
 
 	const log = new SummaryPager<MailItem, MailSummary>(async (offset, limit) => {
 		const path = { id };
@@ -101,10 +94,6 @@
 			count: summary ? formatNumber(viewCount(summary, value)) : undefined
 		}))
 	);
-	const ruleOptions = $derived([
-		{ value: '', label: m.mailbox_rules_all() },
-		...(summary?.rules ?? []).map((item) => ({ value: item.id, label: item.name }))
-	]);
 	const waiting = $derived(summary ? waitingText(summary) : '');
 	const filtered = $derived(view !== 'all' || rule !== '');
 	const NUMBER = 'text-right tabular-nums';
@@ -208,40 +197,16 @@
 </svelte:head>
 
 <div class="flex flex-col gap-6">
-	<PageHeader
+	<ChannelHead
 		title={mailbox?.name ?? m.mailbox_short()}
-		back={{ href: `${BASE}/system?tab=intake`, label: m.system_tab_intake() }}
-	>
-		{#snippet actions()}
-			{#if mailbox}
-				<Button variant="outline" onclick={() => (editing = true)}>
-					<Pencil aria-hidden="true" />
-					{m.edit_do()}
-				</Button>
-				{#if mailbox.enabled}
-					<Button variant="outline" disabled={fetching} onclick={fetchNow}>
-						<RefreshCw aria-hidden="true" />
-						{m.mailbox_fetch()}
-					</Button>
-				{/if}
-				<IconButton
-					label={m.mailbox_delete_title({ name: mailbox.name })}
-					onclick={() => (removing = true)}
-				>
-					<Trash2 aria-hidden="true" />
-				</IconButton>
-			{/if}
-		{/snippet}
-		{#snippet below()}
-			{#if mailbox && status}
-				<span class="mt-1 flex flex-wrap items-center gap-2">
-					<StatusBadge tone={status.tone} label={status.label} icon={ICONS[status.tone]} />
-					{#if !mailbox.enabled}<Badge variant="muted">{m.mailbox_paused()}</Badge>{/if}
-				</span>
-				<MailboxLines {mailbox} />
-			{/if}
-		{/snippet}
-	</PageHeader>
+		channel={head}
+		runLabel={m.mailbox_fetch()}
+		running={fetching}
+		deleteLabel={m.mailbox_delete_title({ name: mailbox?.name ?? '' })}
+		onrun={fetchNow}
+		onedit={() => (editing = true)}
+		ondelete={() => (removing = true)}
+	/>
 
 	{#if failure}
 		<LoadProblem problem={failure.text} onretry={failure.final ? undefined : () => open(id)} />
@@ -249,32 +214,19 @@
 		<Loading />
 	{/if}
 
-	{#if waiting}
-		<Alert.Root variant="note" class="flex flex-wrap items-center justify-between gap-3">
-			<Alert.Description>{waiting}</Alert.Description>
-			{#if mailbox?.enabled}
-				<Button size="sm" disabled={fetching} onclick={fetchNow}>
-					<RefreshCw aria-hidden="true" />
-					{m.mailbox_fetch()}
-				</Button>
-			{/if}
-		</Alert.Root>
-	{/if}
-
-	{#if mailbox && summary}
-		<div class="flex flex-wrap items-center justify-between gap-3">
-			<Segmented label={m.mailbox_log()} value={view} onchange={show} options={views} />
-			{#if summary.rules.length > 0}
-				<Select
-					aria-label={m.mailbox_rule_filter()}
-					class="w-auto min-w-56"
-					value={rule}
-					onchange={chooseRule}
-					options={ruleOptions}
-				/>
-			{/if}
-		</div>
-	{/if}
+	<ChannelLogBar
+		{waiting}
+		enabled={mailbox?.enabled ?? false}
+		runLabel={m.mailbox_fetch()}
+		running={fetching}
+		onrun={fetchNow}
+		{view}
+		{views}
+		onview={show}
+		rules={mailbox && summary ? summary.rules : null}
+		{rule}
+		onrule={chooseRule}
+	/>
 
 	{#if mailbox}
 		<LogCard

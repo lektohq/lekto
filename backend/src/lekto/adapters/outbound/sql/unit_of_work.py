@@ -25,6 +25,11 @@ from lekto.adapters.outbound.sql.classifier_models import SqlClassifierModelRepo
 from lekto.adapters.outbound.sql.database import Database
 from lekto.adapters.outbound.sql.documents import SqlDocumentRepository, SqlProcessingLog
 from lekto.adapters.outbound.sql.facts import SqlDocumentFactRepository
+from lekto.adapters.outbound.sql.folder_records import (
+    SqlFolderOriginRepository,
+    SqlFolderRecordRepository,
+    SqlFolderSightingRepository,
+)
 from lekto.adapters.outbound.sql.identity import (
     SqlApiTokenRepository,
     SqlCredentialRepository,
@@ -35,6 +40,10 @@ from lekto.adapters.outbound.sql.identity import (
 )
 from lekto.adapters.outbound.sql.inbox import SqlInboxRepository
 from lekto.adapters.outbound.sql.instance import SqlInstanceRepository
+from lekto.adapters.outbound.sql.intake_folders import (
+    SqlFolderRuleRepository,
+    SqlIntakeFolderRepository,
+)
 from lekto.adapters.outbound.sql.job_queue import SqlJobQueue
 from lekto.adapters.outbound.sql.lenses import SqlLensRepository
 from lekto.adapters.outbound.sql.mail_records import (
@@ -136,6 +145,11 @@ class SqlUnitOfWork(UnitOfWork):
         self.mail_records = SqlMailRecordRepository(self._tx)
         self.mail_origins = SqlMailOriginRepository(self._tx)
         self.mail_rules = SqlMailRuleRepository(self._tx)
+        self.intake_folders = SqlIntakeFolderRepository(self._tx)
+        self.folder_rules = SqlFolderRuleRepository(self._tx)
+        self.folder_records = SqlFolderRecordRepository(self._tx)
+        self.folder_sightings = SqlFolderSightingRepository(self._tx)
+        self.folder_origins = SqlFolderOriginRepository(self._tx)
         self.outbox = SqlOutbox(self._tx)
         self.jobs = SqlJobQueue(self._tx)
         self.credentials = SqlCredentialRepository(self._tx)

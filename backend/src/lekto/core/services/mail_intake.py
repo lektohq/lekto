@@ -36,10 +36,10 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.events import MailboxFetched
 from lekto.core.domain.ids import DocumentId, MailboxId, new_id
+from lekto.core.domain.intake import Fallback, megabytes
 from lekto.core.domain.jobs import Job
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.mail import (
-    Fallback,
     FetchStart,
     MailAction,
     Mailbox,
@@ -473,8 +473,8 @@ class MailIntakeService:
             reason = because(
                 ReasonCode.MAIL_TOO_LARGE,
                 subject=record.subject,
-                size=_megabytes(info.size),
-                max=_megabytes(self._max_mail),
+                size=megabytes(info.size),
+                max=megabytes(self._max_mail),
             )
             log.warning(
                 "a mail too large to fetch",
@@ -840,11 +840,6 @@ def _named(record: MailRecord, head: bytes | None) -> MailRecord:
         subject=message.subject,
         sent_at=message.date,
     )
-
-
-def _megabytes(size: int) -> int:
-    """Whole megabytes, rounded up."""
-    return -(-size // (1024 * 1024))
 
 
 def _search(mailbox: Mailbox) -> MailSearch:

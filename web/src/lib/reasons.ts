@@ -548,7 +548,22 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	delivery_owner_no_admin: entry(m.reason_delivery_owner_no_admin),
 	delivery_webhook_deleted: entry(m.reason_delivery_webhook_deleted),
 	delivery_secret_unusable: entry(m.reason_delivery_secret_unusable),
-	mail_rule_unreadable: entry(m.reason_mail_rule_unreadable)
+	mail_rule_unreadable: entry(m.reason_mail_rule_unreadable),
+	folder_missing: entry(m.reason_folder_missing),
+	folder_not_readable: entry(m.reason_folder_not_readable),
+	folder_not_writable: entry(m.reason_folder_not_writable),
+	folder_scan_failed: entry(m.reason_folder_scan_failed),
+	folder_paused: entry(m.reason_folder_paused),
+	folder_overlaps: entry(m.reason_folder_overlaps),
+	folder_file_too_large: entry(m.reason_folder_file_too_large, { size: 'number', max: 'number' }),
+	folder_file_failed: entry(m.reason_folder_file_failed),
+	folder_after_failed: entry(m.reason_folder_after_failed),
+	folder_file_gone: entry(m.reason_folder_file_gone),
+	folder_file_unreadable: entry(m.reason_folder_file_unreadable),
+	folder_io_failed: entry(m.reason_folder_io_failed),
+	folder_rule_person_gone: entry(m.reason_folder_rule_person_gone),
+	folder_rule_space_unreachable: entry(m.reason_folder_rule_space_unreachable),
+	folder_rule_unreadable: entry(m.reason_folder_rule_unreadable)
 };
 
 /** The reasons that call the name the signals proposed new (`core/domain/verdict.py`). */
@@ -614,6 +629,9 @@ export const THINGS: Record<string, () => string> = {
 	'media type': m.thing_media_type,
 	mailbox: m.thing_mailbox,
 	'mail rule': m.thing_mail_rule,
+	'intake folder': m.thing_intake_folder,
+	'folder rule': m.thing_folder_rule,
+	'folder record': m.thing_folder_record,
 	'API token': m.thing_api_token,
 	'push device': m.thing_push_device,
 	'bulk operation': m.thing_bulk_operation,
@@ -675,6 +693,7 @@ export const ACTIONS: Record<string, () => string> = {
 	reset_own_password: m.action_reset_own_password,
 	turn_off_own_totp: m.action_turn_off_own_totp,
 	manage_mailboxes: m.action_manage_mailboxes,
+	manage_intake_folders: m.action_manage_intake_folders,
 	read_configuration: m.action_read_configuration
 };
 

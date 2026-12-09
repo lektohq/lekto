@@ -37,6 +37,14 @@ describe('the words of a notification', () => {
 			'Webhook „HA“ wurde pausiert'
 		);
 		expect(pushText(payload('job_failed', {})).title).toBe('Ein Job hat aufgegeben');
+		const folder = payload('folder_failed', { name: 'Scanner', file: '' });
+		expect(pushText(folder)).toEqual({
+			title: 'Ordner „Scanner“ meldet einen Fehler',
+			body: 'Lekto kann den Ordner nicht einlesen.'
+		});
+		expect(pushText(payload('folder_failed', { name: 'Scanner', file: 'scan.pdf' })).body).toBe(
+			'Lekto konnte „scan.pdf“ nicht übernehmen.'
+		);
 		expect(pushText(payload('test', {})).title).toBe('Benachrichtigungen funktionieren');
 		expect(pushText(payload('something new', {})).title).toBe('Benachrichtigungen funktionieren');
 	});

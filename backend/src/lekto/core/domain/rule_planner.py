@@ -80,7 +80,7 @@ from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Outcome
 from lekto.core.domain.reasons import Reason, ReasonCode, because, typed_value, written
-from lekto.core.domain.rule_conditions import MailOf, Match, Taxonomy
+from lekto.core.domain.rule_conditions import FolderOf, MailOf, Match, Taxonomy
 from lekto.core.domain.rules import (
     AddTags,
     AskWebhook,
@@ -190,6 +190,7 @@ class Situation:
     )
     codes: tuple[Code, ...] = ()
     mail: MailOf | None = None
+    folder: FolderOf | None = None
 
 
 @dataclass(frozen=True)

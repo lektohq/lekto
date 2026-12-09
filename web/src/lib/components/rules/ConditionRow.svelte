@@ -20,14 +20,23 @@
 	import { readNumber } from '#lib/i18n.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { own } from '#lib/utils.ts';
-	import { CHANNEL_LABELS, fieldLabel, mailPartLabel, operatorLabel } from '#lib/rules/describe.ts';
+	import {
+		CHANNEL_LABELS,
+		fieldLabel,
+		operatorLabel,
+		partLabel,
+		SOURCE_LABELS,
+		SOURCE_PART_LABELS
+	} from '#lib/rules/describe.ts';
 	import { Choice } from '#lib/components/ui/choice/index.ts';
 	import {
 		CHANNELS,
 		CONDITION_FIELDS,
-		isMailField,
-		MAIL_PARTS,
-		MAIL_SUBJECT,
+		isRegex,
+		PATH_FIELDS,
+		sourceOf,
+		SOURCE_PARTS,
+		SOURCES,
 		STEP_CONDITION_FIELDS,
 		TAG_FIELDS,
 		isTagField,
@@ -90,24 +99,35 @@
 		).map((role) => ({ value: role, label: roleLabel(role) }))
 	]);
 	const operators = $derived(operatorsFor(condition, lookup.fields));
-	// The mail's parts follow "Mail" in a second choice, as a field follows "Feld". The mailbox
-	// only where the mailboxes are known (an admin's); the part a condition has stays.
-	const mail = $derived(isMailField(condition.field));
+	// A source's parts follow it ("Mail", "Ordner") in a second choice, as a field follows
+	// "Feld". The mailbox and the folder only where they are known (an admin's); the part a
+	// condition has stays.
+	const source = $derived(sourceOf(condition.field));
 	const conditionFieldOptions = $derived([
 		...(steps === null ? CONDITION_FIELDS : STEP_CONDITION_FIELDS)
-			.filter((field) => !isMailField(field))
+			.filter((field) => !sourceOf(field))
 			.map((field) => ({ value: field, label: fieldLabel(field) })),
-		{ value: MAIL_SUBJECT, label: m.rule_field_mail() }
+		...SOURCES.map((each) => ({ value: each, label: SOURCE_LABELS[each]() }))
 	]);
-	const mailPartOptions = $derived(
-		MAIL_PARTS.filter(
-			(field) =>
-				field !== 'mail_mailbox' || (lookup.mailboxes?.length ?? 0) > 0 || condition.field === field
-		).map((field) => ({ value: field, label: mailPartLabel(field) }))
+	/** The mailboxes or folders a part on them chooses from; null for another part. */
+	function namesFor(field: ConditionField): readonly { id: string; name: string }[] | null {
+		if (field === 'mail_mailbox') return lookup.mailboxes ?? [];
+		if (field === 'folder') return lookup.folders ?? [];
+		return null;
+	}
+	const partOptions = $derived(
+		source
+			? SOURCE_PARTS[source]
+					.filter((field) => (namesFor(field)?.length ?? 1) > 0 || condition.field === field)
+					.map((field) => ({ value: field, label: partLabel(field) }))
+			: []
 	);
+	/** The part a source starts with: one everybody may choose. */
+	const FIRST_PARTS = { mail: 'mail_sender', folder: 'folder_subfolder' } as const;
 	function changeSubject(subject: string) {
-		if (subject === MAIL_SUBJECT) {
-			if (!mail) changeConditionField(condition, 'mail_sender', lookup.fields);
+		const chosen = sourceOf(subject);
+		if (chosen && SOURCES.includes(subject as typeof chosen)) {
+			if (source !== chosen) changeConditionField(condition, FIRST_PARTS[chosen], lookup.fields);
 			return;
 		}
 		changeConditionField(condition, subject as ConditionField, lookup.fields);
@@ -200,7 +220,11 @@
 			case 'channel':
 				return CHANNELS.map((channel) => ({ value: channel, label: CHANNEL_LABELS[channel]() }));
 			case 'mail_mailbox':
-				return (lookup.mailboxes ?? []).map((entry) => ({ value: entry.id, label: entry.name }));
+			case 'folder':
+				return (namesFor(condition.field) ?? []).map((entry) => ({
+					value: entry.id,
+					label: entry.name
+				}));
 			case 'field':
 				return field?.data_type === 'choice'
 					? field.choices.map((choice) => ({ value: choice, label: choice }))
@@ -228,6 +252,8 @@
 	const textual = $derived(
 		condition.field === 'text' || condition.op === 'contains' || condition.op === 'matches'
 	);
+	/** `matches` on a path takes a pattern of paths (`**`/post), no regular expression. */
+	const pattern = $derived(condition.op === 'matches' && PATH_FIELDS.includes(condition.field));
 	const valueLabel = m.rule_condition_value();
 	const invalid = $derived(Boolean(error));
 </script>
@@ -235,16 +261,16 @@
 <RuleRow key={condition.key} {name} {error} moves {onup} {ondown} {onremove}>
 	<Select
 		aria-label={m.rule_condition_subject()}
-		value={mail ? MAIL_SUBJECT : condition.field}
+		value={source ?? condition.field}
 		options={conditionFieldOptions}
 		onchange={changeSubject}
 		class="w-full sm:w-44"
 	/>
-	{#if mail}
+	{#if source}
 		<Select
-			aria-label={m.rule_condition_mail_part()}
+			aria-label={SOURCE_PART_LABELS[source]()}
 			value={condition.field}
-			options={mailPartOptions}
+			options={partOptions}
 			onchange={(field) => changeConditionField(condition, field as ConditionField, lookup.fields)}
 			class="w-full sm:w-44"
 		/>
@@ -426,6 +452,21 @@
 				onchange={(next) => (condition.value = next)}
 				{onunreadable}
 			/>
+		{:else if pattern}
+			<!-- A pattern of paths, explained beside it, as in a folder rule. -->
+			<div class="flex items-center gap-1">
+				<Input
+					aria-label={valueLabel}
+					aria-invalid={invalid || undefined}
+					placeholder={m.rule_path_pattern_placeholder()}
+					value={single}
+					oninput={(event) => (condition.value = event.currentTarget.value)}
+					class="font-mono"
+				/>
+				<InfoTip label={m.hint_about({ name: m.rule_path_pattern() })} size="sm" class="w-80">
+					<p>{m.rule_path_pattern_hint()}</p>
+				</InfoTip>
+			</div>
 		{:else}
 			<Input
 				aria-label={valueLabel}
@@ -434,7 +475,7 @@
 				oninput={(event) => (condition.value = event.currentTarget.value)}
 			/>
 		{/if}
-		{#if condition.op === 'matches'}
+		{#if isRegex(condition)}
 			<Choice bind:checked={condition.caseSensitive} class="mt-2">
 				{m.rule_case_sensitive()}
 			</Choice>

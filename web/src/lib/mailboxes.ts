@@ -5,6 +5,14 @@
  */
 import type { components } from '#lib/api/schema.ts';
 import { formatMoment, formatNumber } from '#lib/i18n.ts';
+import {
+	fallbackBody,
+	fallbackChoice,
+	intervalLabel,
+	NOTHING,
+	toneOf,
+	type StatusTone
+} from '#lib/intake-channels.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { reasonText } from '#lib/reasons.ts';
 
@@ -56,43 +64,21 @@ export function cautions(mailbox: Mailbox): { key: string; text: string }[] {
 /** The usual port of each kind of security. */
 export const DEFAULT_PORTS: Record<MailSecurity, number> = { tls: 993, starttls: 143, none: 143 };
 
-/** The intervals offered, in minutes. */
-export const INTERVALS = [1, 5, 15, 30, 60, 180, 720, 1440] as const;
-
-/** The fallback "nothing" in the one choice of the fallback and its person. */
-export const NOTHING = 'nothing';
-
 /** A folder as a person reads it: the inbox in their language, the rest as the server names it. */
 export function folderLabel(name: string): string {
 	return name.toUpperCase() === INBOX ? m.mail_folder_inbox() : name;
 }
 
-/** "every 5 minutes", "every hour", "once a day". */
-export function intervalLabel(minutes: number): string {
-	if (minutes === 1) return m.mail_interval_minute();
-	if (minutes < 60) return m.mail_interval_minutes({ count: formatNumber(minutes) });
-	if (minutes === 60) return m.mail_interval_hour();
-	if (minutes === 1440) return m.mail_interval_day();
-	if (minutes % 60 === 0) return m.mail_interval_hours({ count: formatNumber(minutes / 60) });
-	return m.mail_interval_minutes({ count: formatNumber(minutes) });
-}
-
-/** The intervals to choose from, with the mailbox's own where it is none of them. */
-export function intervalOptions(current: number): { value: string; label: string }[] {
-	const minutes: number[] = [...INTERVALS];
-	if (!minutes.includes(current)) minutes.push(current);
-	return minutes
-		.sort((a, b) => a - b)
-		.map((value) => ({ value: String(value), label: intervalLabel(value) }));
-}
-
-export type StatusTone = 'green' | 'red' | 'muted';
+const STATUS_LABELS: Record<StatusTone, () => string> = {
+	red: m.mail_status_failing,
+	green: m.mail_status_ok,
+	muted: m.mail_status_never
+};
 
 /** The state of a mailbox's fetches as its badge shows it. */
 export function statusOf(mailbox: Mailbox): { tone: StatusTone; label: string } {
-	if (mailbox.status.error) return { tone: 'red', label: m.mail_status_failing() };
-	if (mailbox.status.last_success_at) return { tone: 'green', label: m.mail_status_ok() };
-	return { tone: 'muted', label: m.mail_status_never() };
+	const tone = toneOf(mailbox.status);
+	return { tone, label: STATUS_LABELS[tone]() };
 }
 
 /** The line under a mailbox's name: server, folders, interval, the last fetch, counts. */
@@ -156,7 +142,7 @@ export function formOf(mailbox: Mailbox | null): MailboxForm {
 		interval: String(mailbox.interval_minutes),
 		start: mailbox.start,
 		since: mailbox.since ?? '',
-		fallback: mailbox.fallback === 'everything' ? (mailbox.fallback_user_id ?? NOTHING) : NOTHING,
+		fallback: fallbackChoice(mailbox),
 		bodyTypeId: mailbox.body_type_id ?? ''
 	};
 }
@@ -178,14 +164,12 @@ export function complete(form: MailboxForm, creating: boolean): boolean {
 }
 
 function settings(form: MailboxForm) {
-	const everything = form.fallback !== NOTHING;
 	return {
 		folders: form.folders,
 		interval_minutes: Number(form.interval),
 		start: form.start,
 		since: form.start === 'since_date' ? form.since : null,
-		fallback: everything ? ('everything' as const) : ('nothing' as const),
-		fallback_user_id: everything ? form.fallback : null,
+		...fallbackBody(form.fallback),
 		body_type_id: form.bodyTypeId || null
 	};
 }

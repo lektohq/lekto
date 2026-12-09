@@ -27,6 +27,11 @@ from lekto.adapters.outbound.memory.database import (
     DOCUMENTS,
     EXTERNAL_IDENTITIES,
     FIELDS,
+    FOLDER_ORIGINS,
+    FOLDER_RECORDS,
+    FOLDER_RULES,
+    FOLDER_SIGHTINGS,
+    INTAKE_FOLDERS,
     KNOWN_DEVICES,
     LENSES,
     MAIL_ORIGINS,
@@ -90,6 +95,7 @@ REFERENCES: tuple[Reference, ...] = (
     Reference(BULK_OPERATIONS, USERS, _one(lambda operation: operation.user_id), _CASCADE),
     Reference(RULE_APPLICATIONS, USERS, _one(lambda application: application.user_id), _CASCADE),
     Reference(MAILBOXES, USERS, _one(lambda mailbox: mailbox.fallback_user_id)),
+    Reference(INTAKE_FOLDERS, USERS, _one(lambda folder: folder.fallback_user_id)),
     Reference(
         CONTACTS,
         USERS,
@@ -121,12 +127,16 @@ REFERENCES: tuple[Reference, ...] = (
     Reference(DOCUMENT_RELATIONS, DOCUMENTS, _one(lambda row: row.relation.older), _CASCADE),
     Reference(DOCUMENT_VERSIONS, DOCUMENTS, _one(lambda row: row.version.document_id), _CASCADE),
     Reference(MAIL_ORIGINS, DOCUMENTS, _one(lambda origin: origin.document_id), _CASCADE),
-    # The rules', mailboxes' and webhooks'.
+    Reference(FOLDER_ORIGINS, DOCUMENTS, _one(lambda origin: origin.document_id), _CASCADE),
+    # The rules', mailboxes', intake folders' and webhooks'.
     Reference(RULES, SPACES, _one(lambda rule: rule.space_id), _CASCADE),
     Reference(RULE_VERSIONS, RULES, _one(lambda row: row.item.rule_id), _CASCADE),
     Reference(RULE_APPLICATIONS, RULES, _one(lambda application: application.rule_id), _CASCADE),
     Reference(MAIL_RECORDS, MAILBOXES, _one(lambda record: record.mailbox_id), _CASCADE),
     Reference(MAIL_RULES, MAILBOXES, _one(lambda rule: rule.mailbox_id), _CASCADE),
+    Reference(FOLDER_RECORDS, INTAKE_FOLDERS, _one(lambda record: record.folder_id), _CASCADE),
+    Reference(FOLDER_RULES, INTAKE_FOLDERS, _one(lambda rule: rule.folder_id), _CASCADE),
+    Reference(FOLDER_SIGHTINGS, INTAKE_FOLDERS, _one(lambda row: row.folder_id), _CASCADE),
     Reference(WEBHOOK_DELIVERIES, WEBHOOKS, _one(lambda row: row.item.webhook_id), _CASCADE),
 )
 """Every foreign key of the SQL schema between rows the memory keeps as tables (`tables.py`)."""

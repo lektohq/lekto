@@ -20552,7 +20552,7 @@
           "events"
         ],
         "summary": "Progress of documents (server-sent events)",
-        "description": "A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; an active admin gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended. A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it, and an event from shortly before may still follow, as events reach the streams a moment after they happened. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks every 5 seconds that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).",
+        "description": "A stream of document events (`document.received`, `document.node_started`, `document.node_deferred`, `document.node_completed`, `document.lane_changed`, `document.filed`, `document.updated`, `document.deleted`), only for documents the caller may read at that moment (`document.deleted`: could read when it was deleted); other users' documents are visible once green. Every user also gets `classifier.trained` (a new model, with its `number` and `examples`), unless the stream follows one document; an active admin gets `mailbox.fetched` (with the `mailbox_id`) when a fetch of a mailbox ended, `intake_folder.scanned` (with the `folder_id`) when a run of an intake folder ended. A searcher gets `search.meaning_ready` (with the `query`) when the meaning of a query that had to go by words alone is ready (`meaning_pending` of the search), unless the stream follows one document. Each event has the event type as `event`, the event id as `id`, and JSON as `data` (see `EventMessage`). Events are thin: fetch the document for its state. There is no replay; after reconnecting, fetch the current state. The stream starts with the comment `: ready` once it is registered: every event after that reaches it, and an event from shortly before may still follow, as events reach the streams a moment after they happened. Without events it sends the comment `: ping` every 15 seconds: a client may take 30 seconds of silence as a broken connection. It checks every 5 seconds that its session or token is still valid and ends otherwise. A user holds at most 10 streams open, over all their sessions and tokens; one more is refused (429 `too_many_streams`, with `Retry-After`).",
         "operationId": "events_api_v1_events_get",
         "parameters": [
           {
@@ -25698,13 +25698,1983 @@
         ]
       }
     },
+    "/api/v1/intake-folders": {
+      "get": {
+        "tags": [
+          "intake folders"
+        ],
+        "summary": "List intake folders",
+        "description": "All intake folders by name, with the status of their runs. Only admins (403).",
+        "operationId": "list_intake_folders_api_v1_intake_folders_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/IntakeFolderOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Intake Folders Api V1 Intake Folders Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "system:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "intake folders"
+        ],
+        "summary": "Create an intake folder",
+        "description": "A worker reads it from then on. The person of the fallback must be an active user, with `everything` (422); the path an absolute one, the targets not the folder itself or one above it (422). 409: a folder has that name (regardless of case), or the folder clashes with another: one lies in the other, or a target of one in the other. Only admins (403).",
+        "operationId": "create_intake_folder_api_v1_intake_folders_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntakeFolderCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntakeFolderOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Content Too Large",
+                  "status": 413,
+                  "detail": "the request body is larger than 1048576 bytes"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "system:write",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/intake-folders/check": {
+      "post": {
+        "tags": [
+          "intake folders"
+        ],
+        "summary": "Check a folder's paths",
+        "description": "What is at the folder's path and its targets in the container, as the form holds them: whether a folder is there, whether Lekto may read and write in it, how many files and folders lie directly in it (`move_to` only with `after: move`). A missing target Lekto makes when it first moves a file there. 422 for a path that is none; 409 if the folder would clash with another than `folder_id`. Only admins (403).",
+        "operationId": "check_intake_folder_api_v1_intake_folders_check_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderCheckBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PathCheckOut"
+                  },
+                  "type": "array",
+                  "title": "Response Check Intake Folder Api V1 Intake Folders Check Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Content Too Large",
+                  "status": 413,
+                  "detail": "the request body is larger than 1048576 bytes"
+                }
+              }
+            }
+          }
+        },
+        "x-reads": true,
+        "x-right": "system:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/intake-folders/{id}/scan": {
+      "post": {
+        "tags": [
+          "intake folders"
+        ],
+        "summary": "Read an intake folder now",
+        "description": "Brings the folder's next run forward to now; a worker does it. A file seen for the first time is taken at a later run, once it stands still. 422 if the folder is paused. Only admins (403).",
+        "operationId": "scan_intake_folder_api_v1_intake_folders__id__scan_post",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "system:write",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/intake-folders/{id}/files": {
+      "get": {
+        "tags": [
+          "intake folders"
+        ],
+        "summary": "The files an intake folder brought",
+        "description": "Latest first: what became of each file, the rule that took it (afterwards, `later`), its document as far as the caller may read it and where the file went; for a file no rule took yet the rule that takes it at the next run. `outcome` and `rule_id` narrow the log; `GET /intake-folders/{id}/files/summary` counts it by outcome. Only admins (403).",
+        "operationId": "list_folder_files_api_v1_intake_folders__id__files_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FolderOutcome"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Repeat for several.",
+              "title": "Outcome"
+            },
+            "description": "Repeat for several."
+          },
+          {
+            "name": "rule_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the files this rule took.",
+              "title": "Rule Id"
+            },
+            "description": "Only the files this rule took."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderFilePageOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "system:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/intake-folders/{id}/files/summary": {
+      "get": {
+        "tags": [
+          "intake folders"
+        ],
+        "summary": "What the log of an intake folder holds",
+        "description": "How many files by outcome (of those `rule_id` took, if given), the folder's rules, and how many files no rule took yet each active rule takes at the next run. Only admins (403).",
+        "operationId": "folder_file_summary_api_v1_intake_folders__id__files_summary_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          },
+          {
+            "name": "rule_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the files this rule took.",
+              "title": "Rule Id"
+            },
+            "description": "Only the files this rule took."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderFileSummaryOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "system:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/intake-folders/{id}": {
+      "get": {
+        "tags": [
+          "intake folders"
+        ],
+        "summary": "An intake folder",
+        "description": "Only admins (403).",
+        "operationId": "get_intake_folder_api_v1_intake_folders__id__get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntakeFolderOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "system:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "intake folders"
+        ],
+        "summary": "Change an intake folder",
+        "description": "Checks as when creating; a change counts at the next run, which comes now. Only admins (403).",
+        "operationId": "update_intake_folder_api_v1_intake_folders__id__patch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntakeFolderPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntakeFolderOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Content Too Large",
+                  "status": 413,
+                  "detail": "the request body is larger than 1048576 bytes"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "system:write",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "intake folders"
+        ],
+        "summary": "Delete an intake folder",
+        "description": "With its rules and log. The files in the folder stay, the documents too. Only admins (403).",
+        "operationId": "delete_intake_folder_api_v1_intake_folders__id__delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "system:write",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/folder-rules": {
+      "get": {
+        "tags": [
+          "folder rules"
+        ],
+        "summary": "List folder rules",
+        "description": "Every folder rule, by folder, priority and name. Of a folder's active rules the first that matches a file decides, by priority (higher first, as with document rules), the same priority by name; a file no rule takes goes by the folder's fallback. Only admins (403).",
+        "operationId": "list_folder_rules_api_v1_folder_rules_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FolderRuleOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Folder Rules Api V1 Folder Rules Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "system:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "folder rules"
+        ],
+        "summary": "Create a folder rule",
+        "description": "Of a folder's active rules the first that matches a file decides, by priority (higher first, as with document rules), the same priority by name; a file no rule takes goes by the folder's fallback. The person must be active, the space one they file into (422). A new active rule brings its folder's next run forward to now, which gives it the files waiting for a rule. Only admins (403).",
+        "operationId": "create_folder_rule_api_v1_folder_rules_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderRuleCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderRuleOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Content Too Large",
+                  "status": 413,
+                  "detail": "the request body is larger than 1048576 bytes"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "system:write",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/folder-rules/dry-run": {
+      "post": {
+        "tags": [
+          "folder rules"
+        ],
+        "summary": "Dry run of a folder rule",
+        "description": "What a rule (saved or not; with `rule_id` in place of the stored one) would do with the folder's latest 50 files and every file still waiting for a rule (`waiting`), as Lekto recorded them, the latest first: whether its conditions hold and who would decide each, this rule, another before it, or the folder's fallback. A waiting file goes to its rule at the next run. Reads only. Only admins (403).",
+        "operationId": "dry_run_folder_rule_api_v1_folder_rules_dry_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderRuleDryRun"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DryRunFileOut"
+                  },
+                  "type": "array",
+                  "title": "Response Dry Run Folder Rule Api V1 Folder Rules Dry Run Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Content Too Large",
+                  "status": 413,
+                  "detail": "the request body is larger than 1048576 bytes"
+                }
+              }
+            }
+          }
+        },
+        "x-reads": true,
+        "x-right": "system:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/folder-rules/{id}": {
+      "get": {
+        "tags": [
+          "folder rules"
+        ],
+        "summary": "A folder rule",
+        "description": "Only admins (403).",
+        "operationId": "get_folder_rule_api_v1_folder_rules__id__get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderRuleOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "system:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "folder rules"
+        ],
+        "summary": "Change a folder rule",
+        "description": "Checks as when creating. Switching a rule on brings its folder's next run forward to now, which gives it the files waiting for a rule. Only admins (403).",
+        "operationId": "update_folder_rule_api_v1_folder_rules__id__patch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderRulePatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FolderRuleOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Content Too Large",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Content Too Large",
+                  "status": 413,
+                  "detail": "the request body is larger than 1048576 bytes"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "system:write",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "folder rules"
+        ],
+        "summary": "Delete a folder rule",
+        "description": "Only admins (403).",
+        "operationId": "delete_folder_rule_api_v1_folder_rules__id__delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "system:write",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
     "/api/v1/documents/{id}/origin": {
       "get": {
         "tags": [
           "documents"
         ],
         "summary": "Where a document came from",
-        "description": "Needs read access. For a document a mail brought: the mailbox, the rule, sender, recipients, subject, its dates and who forwarded it; `mail` is null for any other.",
+        "description": "Needs read access. For a document a mail brought (`mail`): the mailbox, the rule, sender, recipients, subject, its dates and who forwarded it. For one an intake folder brought (`folder`): the folder, the rule and the file's path. Null for any other.",
         "operationId": "origin_api_v1_documents__id__origin_get",
         "parameters": [
           {
@@ -27995,6 +29965,15 @@
         ],
         "title": "AddressOut"
       },
+      "AfterTaking": {
+        "type": "string",
+        "enum": [
+          "delete",
+          "move"
+        ],
+        "title": "AfterTaking",
+        "description": "What becomes of a file once Lekto took it: deleted, or moved to the folder's `move_to`."
+      },
       "AllGroup_ConditionSchema_-Input": {
         "properties": {
           "all": {
@@ -28030,6 +30009,42 @@
           "all"
         ],
         "title": "AllGroup[ConditionSchema]"
+      },
+      "AllGroup_FolderConditionBody_-Input": {
+        "properties": {
+          "all": {
+            "$ref": "#/components/schemas/GroupItems_FolderConditionBody_-Input"
+          },
+          "not": {
+            "type": "boolean",
+            "title": "Not",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "all"
+        ],
+        "title": "AllGroup[FolderConditionBody]"
+      },
+      "AllGroup_FolderConditionBody_-Output": {
+        "properties": {
+          "all": {
+            "$ref": "#/components/schemas/GroupItems_FolderConditionBody_-Output"
+          },
+          "not": {
+            "type": "boolean",
+            "title": "Not",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "all"
+        ],
+        "title": "AllGroup[FolderConditionBody]"
       },
       "AllGroup_MailConditionBody_-Input": {
         "properties": {
@@ -28123,6 +30138,42 @@
           "any"
         ],
         "title": "AnyGroup[ConditionSchema]"
+      },
+      "AnyGroup_FolderConditionBody_-Input": {
+        "properties": {
+          "any": {
+            "$ref": "#/components/schemas/GroupItems_FolderConditionBody_-Input"
+          },
+          "not": {
+            "type": "boolean",
+            "title": "Not",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "any"
+        ],
+        "title": "AnyGroup[FolderConditionBody]"
+      },
+      "AnyGroup_FolderConditionBody_-Output": {
+        "properties": {
+          "any": {
+            "$ref": "#/components/schemas/GroupItems_FolderConditionBody_-Output"
+          },
+          "not": {
+            "type": "boolean",
+            "title": "Not",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "any"
+        ],
+        "title": "AnyGroup[FolderConditionBody]"
       },
       "AnyGroup_MailConditionBody_-Input": {
         "properties": {
@@ -29281,7 +31332,8 @@
           "web",
           "api",
           "migration",
-          "mail"
+          "mail",
+          "folder"
         ],
         "title": "Channel",
         "description": "How a document came in (its intake channel)."
@@ -29558,7 +31610,10 @@
           "mail_subject",
           "mail_importance",
           "mail_keyword",
-          "mail_flag"
+          "mail_flag",
+          "folder",
+          "folder_subfolder",
+          "folder_filename"
         ],
         "title": "ConditionField"
       },
@@ -29656,7 +31711,7 @@
           "case_sensitive": {
             "type": "boolean",
             "title": "Case Sensitive",
-            "description": "For `matches` only; other comparisons ignore case.",
+            "description": "For `matches` with a regular expression only (not on a path); other comparisons ignore case.",
             "default": false
           },
           "fact_kind": {
@@ -29689,7 +31744,7 @@
           "op"
         ],
         "title": "ConditionSchema",
-        "description": "`field` `op` `value`. Operators by field: contact, document_type: `is`, `in`, `present`,\n`missing`; topic: the same, where a topic matches the ones below it too (unknown while the\nmodel set it and nobody confirmed it); tags (document tags), contact_group (the groups of\nthe document's contact),\ndocument_type_group (those of its type): `contains` (this one), `in` (one of), `present`\n(any), `missing` (none), where a tag or group matches the ones below it too; channel:\n`is`, `in`; text: `contains`, `matches` (regular expression); document_date and\nnumber, amount, date fields: `is`, `gt`, `lt`, `present`, `missing`; text and link\nfields: `is`, `in`, `contains`, `matches`, `present`, `missing`; choice: `is`, `in`,\n`present`, `missing`; boolean: `is`, `present`, `missing`; period fields: `is`,\n`overlaps` (shares a day with the given period), `gt` (starts after the date), `lt` (ends\nbefore the date), `present`, `missing`; step (in a condition step only: what a step that\nasks brought, at `path`): `is`, `in` (texts without case, numbers as numbers, true or\nfalse), `contains` (a text in a text, an item of a list), `gt`, `lt` (a number or a date),\n`present`, `missing`; fact (`fact_kind`, `fact_role` if given; facts a person rejected do\nnot count): `is`, `in` (the values as written, compared as Lekto compares them), `matches`\n(against each value as the text writes it; `^` and `$` mark its ends), `present`,\n`missing`; relation (the documents it refers to by a set relation; suggestions do not\ncount): `present` (any), `missing` (none), `is`, `in` (one of the document type ids); the\nmail a document came with (none: every mail condition fails): mail_mailbox: `is`, `in`,\n`present`, `missing`; mail_sender, mail_recipient (To or Cc), mail_to, mail_cc,\nmail_subject: `contains`, `is`, `starts_with`, `ends_with` (regardless of case);\nmail_importance: `is` (`high`, `normal`, `low`); mail_keyword: `contains` (an IMAP keyword\nthe mail had, regardless of case), `present`, `missing`; mail_flag: `present`, `missing`,\n`is` (a colour: `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `gray`).",
+        "description": "`field` `op` `value`. Operators by field: contact, document_type: `is`, `in`, `present`,\n`missing`; topic: the same, where a topic matches the ones below it too (unknown while the\nmodel set it and nobody confirmed it); tags (document tags), contact_group (the groups of\nthe document's contact),\ndocument_type_group (those of its type): `contains` (this one), `in` (one of), `present`\n(any), `missing` (none), where a tag or group matches the ones below it too; channel:\n`is`, `in`; text: `contains`, `matches` (regular expression); document_date and\nnumber, amount, date fields: `is`, `gt`, `lt`, `present`, `missing`; text and link\nfields: `is`, `in`, `contains`, `matches`, `present`, `missing`; choice: `is`, `in`,\n`present`, `missing`; boolean: `is`, `present`, `missing`; period fields: `is`,\n`overlaps` (shares a day with the given period), `gt` (starts after the date), `lt` (ends\nbefore the date), `present`, `missing`; step (in a condition step only: what a step that\nasks brought, at `path`): `is`, `in` (texts without case, numbers as numbers, true or\nfalse), `contains` (a text in a text, an item of a list), `gt`, `lt` (a number or a date),\n`present`, `missing`; fact (`fact_kind`, `fact_role` if given; facts a person rejected do\nnot count): `is`, `in` (the values as written, compared as Lekto compares them), `matches`\n(against each value as the text writes it; `^` and `$` mark its ends), `present`,\n`missing`; relation (the documents it refers to by a set relation; suggestions do not\ncount): `present` (any), `missing` (none), `is`, `in` (one of the document type ids); the\nmail a document came with (none: every mail condition fails): mail_mailbox: `is`, `in`,\n`present`, `missing`; mail_sender, mail_recipient (To or Cc), mail_to, mail_cc,\nmail_subject: `contains`, `is`, `starts_with`, `ends_with` (regardless of case);\nmail_importance: `is` (`high`, `normal`, `low`); mail_keyword: `contains` (an IMAP keyword\nthe mail had, regardless of case), `present`, `missing`; mail_flag: `present`, `missing`,\n`is` (a colour: `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `gray`); the intake\nfolder a document came from (none: every folder condition fails): folder: `is`, `in` (the\nfolder ids), `present`, `missing`; folder_subfolder (the path below the folder, empty in\nthe folder itself), folder_filename: `contains`, `is`, `starts_with`, `ends_with`\n(regardless of case), `matches` (a pattern of paths: `*`, `?`, `[...]` within a name,\n`**` over folders; no regular expression).",
         "examples": [
           {
             "field": "contact",
@@ -30451,7 +32506,7 @@
           "nothing"
         ],
         "title": "Decider",
-        "description": "Who would decide a mail now."
+        "description": "Who would decide an item of a channel now, as a dry run of a rule shows it."
       },
       "DeliveryOut": {
         "properties": {
@@ -32308,6 +34363,104 @@
         "title": "DocumentVersionOut",
         "description": "A version of the document's original: its number (from 1), whether it is the current\none, its file, how and when it came, by whom (null where nobody is known), and what it was\nmade from (an edit: the version and its pages). Its file:\n`GET /documents/{id}/versions/{number}/original`."
       },
+      "DryRunFileOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id",
+            "description": "The record of the file."
+          },
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "Relative to the folder."
+          },
+          "subfolder": {
+            "type": "string",
+            "title": "Subfolder"
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "file_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "read_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Read At"
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/FolderOutcome",
+            "description": "What became of it when it came."
+          },
+          "matches": {
+            "type": "boolean",
+            "title": "Matches",
+            "description": "Whether the rule's conditions hold."
+          },
+          "decider": {
+            "$ref": "#/components/schemas/Decider",
+            "description": "Who would decide it now: `rule` (this one), `other` (another rule before it: `rule`, `rule_id`), `fallback` (the folder takes everything), `nothing` (no rule, the folder takes nothing)."
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule",
+            "description": "The name of the rule before it; null otherwise."
+          },
+          "rule_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Id",
+            "description": "The rule before it; null otherwise."
+          },
+          "waiting": {
+            "type": "boolean",
+            "title": "Waiting",
+            "description": "No rule took it yet: the next run gives it to the rule or fallback that decides it now, as long as it lies in the folder."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "path",
+          "subfolder",
+          "filename",
+          "file_type",
+          "read_at",
+          "outcome",
+          "matches",
+          "decider",
+          "rule",
+          "rule_id",
+          "waiting"
+        ],
+        "title": "DryRunFileOut",
+        "description": "A file read lately, and what would become of it with the rule."
+      },
       "DryRunMailOut": {
         "properties": {
           "id": {
@@ -33084,7 +35237,7 @@
           "everything"
         ],
         "title": "Fallback",
-        "description": "What a mail no rule takes brings in: nothing, or everything (for `fallback_user_id`)."
+        "description": "What a thing no rule takes brings in: nothing, or everything for one person."
       },
       "FetchStart": {
         "type": "string",
@@ -33919,6 +36072,15 @@
         ],
         "title": "FieldVerdictsOut"
       },
+      "FileAfter": {
+        "type": "string",
+        "enum": [
+          "deleted",
+          "moved"
+        ],
+        "title": "FileAfter",
+        "description": "Where the file went."
+      },
       "FileMetadataOut": {
         "properties": {
           "format": {
@@ -34027,6 +36189,16 @@
         ],
         "title": "FileMetadataOut"
       },
+      "FileType": {
+        "type": "string",
+        "enum": [
+          "pdf",
+          "image",
+          "mail"
+        ],
+        "title": "FileType",
+        "description": "What kind of file it is, as a folder rule looks at it: by its content."
+      },
       "FlagColor": {
         "type": "string",
         "enum": [
@@ -34070,10 +36242,890 @@
         ],
         "title": "FlowOut"
       },
+      "FolderCheckBody": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Path",
+            "description": "The folder's absolute path in the container, such as `/inbox`: a folder mounted into it, or a share the host mounts. Not `/` itself, no `.` or `..`."
+          },
+          "after": {
+            "$ref": "#/components/schemas/AfterTaking",
+            "description": "What becomes of a file once taken: `delete`, or `move` to `move_to`.",
+            "default": "delete"
+          },
+          "move_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Move To",
+            "description": "Left out: `done`."
+          },
+          "failed_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed To",
+            "description": "Left out: `failed`."
+          },
+          "folder_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Folder Id",
+            "description": "The folder being changed: it does not clash with itself."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "title": "FolderCheckBody",
+        "description": "A folder's paths as the form holds them.",
+        "examples": [
+          {
+            "path": "/inbox"
+          }
+        ]
+      },
+      "FolderConditionBody": {
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/FolderField"
+          },
+          "op": {
+            "$ref": "#/components/schemas/FolderOperator"
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "field",
+          "op",
+          "value"
+        ],
+        "title": "FolderConditionBody"
+      },
+      "FolderField": {
+        "type": "string",
+        "enum": [
+          "subfolder",
+          "filename",
+          "file_type"
+        ],
+        "title": "FolderField"
+      },
+      "FolderFileOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "Relative to the folder."
+          },
+          "subfolder": {
+            "type": "string",
+            "title": "Subfolder",
+            "description": "The folder it lay in below the folder; empty: in it."
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size",
+            "description": "Bytes."
+          },
+          "modified_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Modified At",
+            "description": "When the file last changed."
+          },
+          "file_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileType"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "By its content; null: none Lekto takes."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/FolderOutcome",
+            "description": "`taken`: a document made; `no_rule`: no rule took it and the fallback takes nothing (it stays); `known`: Lekto has that file already; `failed`: it could not be taken."
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReasonOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why it failed, or why it could not leave."
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule",
+            "description": "The rule that took it, by its name then."
+          },
+          "rule_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Id",
+            "description": "That rule; null for the fallback or no rule."
+          },
+          "read_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Read At",
+            "description": "When Lekto first looked at it."
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At",
+            "description": "When a rule or the fallback took it; later than `read_at`: afterwards."
+          },
+          "later": {
+            "type": "boolean",
+            "title": "Later",
+            "description": "A rule switched on after it came took it."
+          },
+          "document": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The document, if the caller reads it."
+          },
+          "document_hidden": {
+            "type": "boolean",
+            "title": "Document Hidden",
+            "description": "It has a document the caller may not read."
+          },
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FileAfter"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Where the file went; null: it lies there still."
+          },
+          "moved_to": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Moved To",
+            "description": "Its path after a move: relative to the folder, or absolute."
+          },
+          "gone_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gone At",
+            "description": "When a run found it gone while it waited for a rule or should have left."
+          },
+          "waiting": {
+            "type": "boolean",
+            "title": "Waiting",
+            "description": "No rule took it yet, and one switched on later may."
+          },
+          "leaving": {
+            "type": "boolean",
+            "title": "Leaving",
+            "description": "It should have left the folder, but deleting or moving it failed; the next run tries again."
+          },
+          "next_rule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntakeRuleRefOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a waiting file: the rule that takes it at the next run."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "path",
+          "subfolder",
+          "filename",
+          "size",
+          "modified_at",
+          "file_type",
+          "outcome",
+          "reason",
+          "rule",
+          "rule_id",
+          "read_at",
+          "decided_at",
+          "later",
+          "document",
+          "document_hidden",
+          "after",
+          "moved_to",
+          "gone_at",
+          "waiting",
+          "leaving",
+          "next_rule"
+        ],
+        "title": "FolderFileOut",
+        "description": "A file Lekto looked at in the folder, and what became of it."
+      },
+      "FolderFilePageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FolderFileOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "How many files match in all."
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset",
+            "description": "Pass as `offset` for the next page; null on the last page."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "next_offset"
+        ],
+        "title": "FolderFilePageOut"
+      },
+      "FolderFileSummaryOut": {
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "$ref": "#/components/schemas/FolderOutcome"
+            },
+            "type": "object",
+            "title": "Counts",
+            "description": "Files by outcome (of `rule_id`, if given); outcomes without any left out."
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/IntakeRuleRefOut"
+            },
+            "type": "array",
+            "title": "Rules",
+            "description": "The folder's rules, to narrow the log."
+          },
+          "waiting": {
+            "items": {
+              "$ref": "#/components/schemas/FolderWaitingOut"
+            },
+            "type": "array",
+            "title": "Waiting",
+            "description": "Files no rule took yet that an active rule takes at the next run, by rule (those without any left out)."
+          },
+          "kept": {
+            "type": "integer",
+            "title": "Kept",
+            "description": "Files whose record Lekto keeps, the latest 1000, and every file that lies in the folder still."
+          }
+        },
+        "type": "object",
+        "required": [
+          "counts",
+          "rules",
+          "waiting",
+          "kept"
+        ],
+        "title": "FolderFileSummaryOut",
+        "description": "What the log of a folder holds."
+      },
       "FolderName": {
         "type": "string",
         "maxLength": 1000,
         "minLength": 1
+      },
+      "FolderOperator": {
+        "type": "string",
+        "enum": [
+          "contains",
+          "is",
+          "starts_with",
+          "ends_with",
+          "matches"
+        ],
+        "title": "FolderOperator"
+      },
+      "FolderOriginOut": {
+        "properties": {
+          "folder": {
+            "type": "string",
+            "title": "Folder",
+            "description": "The intake folder's name."
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule",
+            "description": "The folder rule that took it; null: the fallback."
+          },
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "The file's path, relative to the folder."
+          },
+          "subfolder": {
+            "type": "string",
+            "title": "Subfolder",
+            "description": "The folder it lay in below the folder; empty: in it."
+          },
+          "filename": {
+            "type": "string",
+            "title": "Filename"
+          },
+          "read_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Read At",
+            "description": "When Lekto first looked at the file."
+          }
+        },
+        "type": "object",
+        "required": [
+          "folder",
+          "rule",
+          "path",
+          "subfolder",
+          "filename",
+          "read_at"
+        ],
+        "title": "FolderOriginOut",
+        "description": "The file in an intake folder a document came from, as it was then (a folder renamed or\ndeleted since keeps its name here)."
+      },
+      "FolderOutcome": {
+        "type": "string",
+        "enum": [
+          "taken",
+          "no_rule",
+          "known",
+          "failed"
+        ],
+        "title": "FolderOutcome",
+        "description": "What became of a file."
+      },
+      "FolderRuleCreate": {
+        "properties": {
+          "priority": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority",
+            "description": "Higher first."
+          },
+          "conditions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AllGroup_FolderConditionBody_-Input"
+              },
+              {
+                "$ref": "#/components/schemas/AnyGroup_FolderConditionBody_-Input"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditions",
+            "description": "A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items are conditions or groups again, nested at most 5 deep, at most 50 conditions. Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` (regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, `**` any number of levels, `?` one character; `post/**` is `post` and all below it); `file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file."
+          },
+          "space_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Space Id",
+            "description": "A space the person files into; null: their personal one."
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "folder_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Folder Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id",
+            "description": "Whom it takes the file for."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "folder_id",
+          "name",
+          "user_id"
+        ],
+        "title": "FolderRuleCreate",
+        "description": "A new rule of a folder; what is left out gets the default (priority 100, no conditions:\nevery file, the person's personal space, active).",
+        "examples": [
+          {
+            "conditions": {
+              "all": [
+                {
+                  "field": "subfolder",
+                  "op": "matches",
+                  "value": "**/post"
+                }
+              ]
+            },
+            "folder_id": "01a1a7fc-702c-736e-a661-ff59645bdc60",
+            "name": "Letters of the household",
+            "user_id": "01a1a7fc-7013-741e-ae72-58401e634e5d"
+          }
+        ]
+      },
+      "FolderRuleDryRun": {
+        "properties": {
+          "priority": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority",
+            "description": "Higher first."
+          },
+          "conditions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AllGroup_FolderConditionBody_-Input"
+              },
+              {
+                "$ref": "#/components/schemas/AnyGroup_FolderConditionBody_-Input"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditions",
+            "description": "A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items are conditions or groups again, nested at most 5 deep, at most 50 conditions. Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` (regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, `**` any number of levels, `?` one character; `post/**` is `post` and all below it); `file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file."
+          },
+          "space_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Space Id",
+            "description": "A space the person files into; null: their personal one."
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "folder_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Folder Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id",
+            "description": "Whom it takes the file for."
+          },
+          "rule_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rule Id",
+            "description": "The rule being edited: the dry run puts this one in its place."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "folder_id",
+          "name",
+          "user_id"
+        ],
+        "title": "FolderRuleDryRun",
+        "description": "A rule as the editor holds it, saved or not; `rule_id`: the stored one it stands for.",
+        "examples": [
+          {
+            "conditions": {
+              "all": [
+                {
+                  "field": "subfolder",
+                  "op": "matches",
+                  "value": "**/post"
+                }
+              ]
+            },
+            "folder_id": "01a1a7fc-702c-736e-a661-ff59645bdc60",
+            "name": "Letters of the household",
+            "user_id": "01a1a7fc-7013-741e-ae72-58401e634e5d"
+          }
+        ]
+      },
+      "FolderRuleOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "folder_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Folder Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "priority": {
+            "type": "integer",
+            "title": "Priority"
+          },
+          "conditions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AllGroup_FolderConditionBody_-Output"
+              },
+              {
+                "$ref": "#/components/schemas/AnyGroup_FolderConditionBody_-Output"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditions",
+            "description": "A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items are conditions or groups again, nested at most 5 deep, at most 50 conditions. Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` (regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, `**` any number of levels, `?` one character; `post/**` is `post` and all below it); `file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file."
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id"
+          },
+          "space_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Space Id"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "disabled_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReasonOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why Lekto paused it; null otherwise."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "folder_id",
+          "name",
+          "priority",
+          "conditions",
+          "user_id",
+          "space_id",
+          "enabled",
+          "disabled_reason",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "FolderRuleOut"
+      },
+      "FolderRulePatch": {
+        "properties": {
+          "priority": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority",
+            "description": "Higher first."
+          },
+          "conditions": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AllGroup_FolderConditionBody_-Input"
+              },
+              {
+                "$ref": "#/components/schemas/AnyGroup_FolderConditionBody_-Input"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conditions",
+            "description": "A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items are conditions or groups again, nested at most 5 deep, at most 50 conditions. Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` (regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, `**` any number of levels, `?` one character; `post/**` is `post` and all below it); `file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file."
+          },
+          "space_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Space Id",
+            "description": "A space the person files into; null: their personal one."
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id",
+            "description": "Whom it takes the file for."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "FolderRulePatch",
+        "description": "What changes; what is left out stays. `conditions` and `space_id` given as null clear it\n(no conditions: every file). Switching it on clears why it was paused.",
+        "examples": [
+          {
+            "enabled": false
+          }
+        ]
+      },
+      "FolderWaitingOut": {
+        "properties": {
+          "rule": {
+            "$ref": "#/components/schemas/IntakeRuleRefOut"
+          },
+          "files": {
+            "type": "integer",
+            "title": "Files",
+            "description": "Waiting files it takes at the next run."
+          }
+        },
+        "type": "object",
+        "required": [
+          "rule",
+          "files"
+        ],
+        "title": "FolderWaitingOut"
       },
       "ForceReviewAction": {
         "properties": {
@@ -34401,6 +37453,42 @@
             },
             {
               "$ref": "#/components/schemas/AnyGroup_ConditionSchema_-Output"
+            }
+          ]
+        },
+        "type": "array",
+        "maxItems": 50,
+        "minItems": 1
+      },
+      "GroupItems_FolderConditionBody_-Input": {
+        "items": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/FolderConditionBody"
+            },
+            {
+              "$ref": "#/components/schemas/AllGroup_FolderConditionBody_-Input"
+            },
+            {
+              "$ref": "#/components/schemas/AnyGroup_FolderConditionBody_-Input"
+            }
+          ]
+        },
+        "type": "array",
+        "maxItems": 50,
+        "minItems": 1
+      },
+      "GroupItems_FolderConditionBody_-Output": {
+        "items": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/FolderConditionBody"
+            },
+            {
+              "$ref": "#/components/schemas/AllGroup_FolderConditionBody_-Output"
+            },
+            {
+              "$ref": "#/components/schemas/AnyGroup_FolderConditionBody_-Output"
             }
           ]
         },
@@ -35329,6 +38417,478 @@
           "size_bytes"
         ],
         "title": "IndexStatsOut"
+      },
+      "IntakeFolderCreate": {
+        "properties": {
+          "recursive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recursive",
+            "description": "Its subfolders too."
+          },
+          "interval_minutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1440.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interval Minutes",
+            "description": "Minutes between two runs."
+          },
+          "fallback": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Fallback"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What a file no folder rule takes brings in: `nothing` (it stays in the folder until a rule takes it), or `everything` for the person `fallback_user_id`."
+          },
+          "fallback_user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback User Id",
+            "description": "With `fallback: everything`."
+          },
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AfterTaking"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What becomes of a file once taken: `delete`, or `move` to `move_to`."
+          },
+          "move_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Move To",
+            "description": "With `move`. A folder relative to the folder (reading leaves it out), or an absolute path elsewhere in the container; Lekto makes it when it first moves a file there, keeping the subfolder."
+          },
+          "failed_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed To",
+            "description": "Where a file goes that Lekto cannot take. A folder relative to the folder (reading leaves it out), or an absolute path elsewhere in the container; Lekto makes it when it first moves a file there, keeping the subfolder."
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled",
+            "description": "Whether Lekto reads it."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Path",
+            "description": "The folder's absolute path in the container, such as `/inbox`: a folder mounted into it, or a share the host mounts. Not `/` itself, no `.` or `..`."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "path"
+        ],
+        "title": "IntakeFolderCreate",
+        "description": "A new folder; what is left out gets the default (with its subfolders, every minute,\nnothing without a rule, files deleted once taken, `done` and `failed` as targets,\nenabled).",
+        "examples": [
+          {
+            "after": "move",
+            "fallback": "everything",
+            "fallback_user_id": "01a1a7fc-7013-741e-ae72-58401e634e5d",
+            "name": "Scanner",
+            "path": "/inbox"
+          }
+        ]
+      },
+      "IntakeFolderOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "recursive": {
+            "type": "boolean",
+            "title": "Recursive"
+          },
+          "interval_minutes": {
+            "type": "integer",
+            "title": "Interval Minutes"
+          },
+          "fallback": {
+            "$ref": "#/components/schemas/Fallback"
+          },
+          "fallback_user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback User Id"
+          },
+          "after": {
+            "$ref": "#/components/schemas/AfterTaking"
+          },
+          "move_to": {
+            "type": "string",
+            "title": "Move To"
+          },
+          "failed_to": {
+            "type": "string",
+            "title": "Failed To"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "status": {
+            "$ref": "#/components/schemas/IntakeFolderStatusOut"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "path",
+          "recursive",
+          "interval_minutes",
+          "fallback",
+          "fallback_user_id",
+          "after",
+          "move_to",
+          "failed_to",
+          "enabled",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "IntakeFolderOut"
+      },
+      "IntakeFolderPatch": {
+        "properties": {
+          "recursive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recursive",
+            "description": "Its subfolders too."
+          },
+          "interval_minutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 1440.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interval Minutes",
+            "description": "Minutes between two runs."
+          },
+          "fallback": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Fallback"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What a file no folder rule takes brings in: `nothing` (it stays in the folder until a rule takes it), or `everything` for the person `fallback_user_id`."
+          },
+          "fallback_user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fallback User Id",
+            "description": "With `fallback: everything`."
+          },
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AfterTaking"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What becomes of a file once taken: `delete`, or `move` to `move_to`."
+          },
+          "move_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Move To",
+            "description": "With `move`. A folder relative to the folder (reading leaves it out), or an absolute path elsewhere in the container; Lekto makes it when it first moves a file there, keeping the subfolder."
+          },
+          "failed_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failed To",
+            "description": "Where a file goes that Lekto cannot take. A folder relative to the folder (reading leaves it out), or an absolute path elsewhere in the container; Lekto makes it when it first moves a file there, keeping the subfolder."
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled",
+            "description": "Whether Lekto reads it."
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "path": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path",
+            "description": "The folder's absolute path in the container, such as `/inbox`: a folder mounted into it, or a share the host mounts. Not `/` itself, no `.` or `..`."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "IntakeFolderPatch",
+        "description": "What changes; what is left out stays. `fallback_user_id` given as null clears it.",
+        "examples": [
+          {
+            "enabled": false
+          }
+        ]
+      },
+      "IntakeFolderStatusOut": {
+        "properties": {
+          "last_attempt_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Attempt At"
+          },
+          "last_success_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Success At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReasonOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why the last attempt failed (the folder missing, not readable); none after a success."
+          },
+          "files": {
+            "type": "integer",
+            "title": "Files",
+            "description": "Files taken in."
+          },
+          "documents": {
+            "type": "integer",
+            "title": "Documents",
+            "description": "Documents made from them."
+          },
+          "file_failed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Failed At",
+            "description": "When a file last could not be taken, deleted or moved."
+          },
+          "file_failed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReasonOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Which file that was, and why."
+          }
+        },
+        "type": "object",
+        "required": [
+          "last_attempt_at",
+          "last_success_at",
+          "error",
+          "files",
+          "documents",
+          "file_failed_at",
+          "file_failed"
+        ],
+        "title": "IntakeFolderStatusOut",
+        "description": "What the runs found."
+      },
+      "IntakeRuleRefOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "enabled"
+        ],
+        "title": "IntakeRuleRefOut",
+        "description": "A rule of an intake channel (a mail rule, a folder rule) as a log names it."
       },
       "JobDurationsOut": {
         "properties": {
@@ -37668,7 +41228,7 @@
           "next_rule": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/MailRuleRefOut"
+                "$ref": "#/components/schemas/IntakeRuleRefOut"
               },
               {
                 "type": "null"
@@ -38351,30 +41911,6 @@
           }
         ]
       },
-      "MailRuleRefOut": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Id"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "enabled": {
-            "type": "boolean",
-            "title": "Enabled"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "enabled"
-        ],
-        "title": "MailRuleRefOut"
-      },
       "MailSecurity": {
         "type": "string",
         "enum": [
@@ -38461,7 +41997,7 @@
           },
           "rules": {
             "items": {
-              "$ref": "#/components/schemas/MailRuleRefOut"
+              "$ref": "#/components/schemas/IntakeRuleRefOut"
             },
             "type": "array",
             "title": "Rules",
@@ -38494,7 +42030,7 @@
       "MailWaitingOut": {
         "properties": {
           "rule": {
-            "$ref": "#/components/schemas/MailRuleRefOut"
+            "$ref": "#/components/schemas/IntakeRuleRefOut"
           },
           "mails": {
             "type": "integer",
@@ -40426,14 +43962,25 @@
                 "type": "null"
               }
             ]
+          },
+          "folder": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FolderOriginOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
         "required": [
-          "mail"
+          "mail",
+          "folder"
         ],
         "title": "OriginOut",
-        "description": "Where a document came from; `mail` for one a mail brought, else null."
+        "description": "Where a document came from: `mail` for one a mail brought, `folder` for one an intake\nfolder brought; both null for any other."
       },
       "OriginRole": {
         "type": "string",
@@ -40630,6 +44177,65 @@
             "revoke_tokens": true
           }
         ]
+      },
+      "PathCheckOut": {
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/PathRole",
+            "description": "`folder`: the one Lekto reads; `move_to`: where taken files go (with `move`); `failed_to`: where files go Lekto cannot take."
+          },
+          "path": {
+            "type": "string",
+            "title": "Path",
+            "description": "Absolute, in the container."
+          },
+          "exists": {
+            "type": "boolean",
+            "title": "Exists",
+            "description": "A folder is there; a missing target Lekto makes."
+          },
+          "readable": {
+            "type": "boolean",
+            "title": "Readable"
+          },
+          "writable": {
+            "type": "boolean",
+            "title": "Writable",
+            "description": "Lekto may make, delete and move files in it."
+          },
+          "files": {
+            "type": "integer",
+            "title": "Files",
+            "description": "Files directly in it."
+          },
+          "folders": {
+            "type": "integer",
+            "title": "Folders",
+            "description": "Folders directly in it."
+          }
+        },
+        "type": "object",
+        "required": [
+          "role",
+          "path",
+          "exists",
+          "readable",
+          "writable",
+          "files",
+          "folders"
+        ],
+        "title": "PathCheckOut",
+        "description": "What is at one of a folder's paths in the container."
+      },
+      "PathRole": {
+        "type": "string",
+        "enum": [
+          "folder",
+          "move_to",
+          "failed_to"
+        ],
+        "title": "PathRole",
+        "description": "Which of a folder's paths."
       },
       "Period": {
         "type": "string",
@@ -41351,12 +44957,13 @@
               "enum": [
                 "waiting",
                 "mailbox_failed",
+                "folder_failed",
                 "webhook_disabled",
                 "job_failed"
               ]
             },
             "type": "array",
-            "maxItems": 4,
+            "maxItems": 5,
             "title": "Kinds",
             "description": "What the caller is told about: `waiting` (documents wait in their inbox), `webhook_disabled` (one of their webhooks was switched off), and for admins `mailbox_failed` (a mailbox fails to fetch) and `job_failed` (a job was given up)."
           },
@@ -41975,7 +45582,22 @@
           "delivery_webhook_deleted",
           "delivery_secret_unusable",
           "webhook_headers_again",
-          "mail_rule_unreadable"
+          "mail_rule_unreadable",
+          "folder_missing",
+          "folder_not_readable",
+          "folder_not_writable",
+          "folder_scan_failed",
+          "folder_paused",
+          "folder_overlaps",
+          "folder_file_too_large",
+          "folder_file_failed",
+          "folder_after_failed",
+          "folder_file_gone",
+          "folder_file_unreadable",
+          "folder_io_failed",
+          "folder_rule_person_gone",
+          "folder_rule_space_unreachable",
+          "folder_rule_unreadable"
         ],
         "title": "ReasonCode"
       },
@@ -47368,7 +50990,7 @@
       },
       "EventMessage": {
         "additionalProperties": true,
-        "description": "A domain event, thin: fetch the document for details. Fields beyond `type`, `id`,\n`occurred_at` and `document_id` depend on the type (`classifier.trained`: `number` and\n`examples` of the new model; `mailbox.fetched`: the `mailbox_id`, its new `mails` and the\nmails without a rule a rule took `later`; `search.meaning_ready`: the `query`).",
+        "description": "A domain event, thin: fetch the document for details. Fields beyond `type`, `id`,\n`occurred_at` and `document_id` depend on the type (`classifier.trained`: `number` and\n`examples` of the new model; `mailbox.fetched`: the `mailbox_id`, its new `mails` and the\nmails without a rule a rule took `later`; `intake_folder.scanned`: the `folder_id` and the\n`files` it took in; `search.meaning_ready`: the `query`).",
         "properties": {
           "type": {
             "examples": [
@@ -47398,7 +51020,7 @@
               }
             ],
             "default": null,
-            "description": "The document; absent from `classifier.trained`, `mailbox.fetched` and `search.meaning_ready`.",
+            "description": "The document; absent from `classifier.trained`, `mailbox.fetched`, `intake_folder.scanned` and `search.meaning_ready`.",
             "title": "Document Id"
           }
         },
@@ -48907,6 +52529,48 @@
     "webhook_headers_again": {},
     "mail_rule_unreadable": {
       "detail": "text"
+    },
+    "folder_missing": {
+      "path": "text"
+    },
+    "folder_not_readable": {
+      "path": "text"
+    },
+    "folder_not_writable": {
+      "path": "text"
+    },
+    "folder_scan_failed": {},
+    "folder_paused": {},
+    "folder_overlaps": {
+      "path": "text",
+      "name": "text"
+    },
+    "folder_file_too_large": {
+      "size": "number",
+      "max": "number"
+    },
+    "folder_file_failed": {
+      "file": "text",
+      "detail": "text"
+    },
+    "folder_after_failed": {
+      "file": "text",
+      "detail": "text"
+    },
+    "folder_file_gone": {
+      "file": "text"
+    },
+    "folder_file_unreadable": {
+      "file": "text"
+    },
+    "folder_io_failed": {
+      "path": "text",
+      "detail": "text"
+    },
+    "folder_rule_person_gone": {},
+    "folder_rule_space_unreachable": {},
+    "folder_rule_unreadable": {
+      "detail": "text"
     }
   },
   "x-actions": [
@@ -48927,6 +52591,7 @@
     "list_all_spaces",
     "make_global_rules",
     "make_space_rules",
+    "manage_intake_folders",
     "manage_mailboxes",
     "manage_users",
     "move_document",
@@ -48970,9 +52635,12 @@
     "fact",
     "field",
     "file",
+    "folder record",
+    "folder rule",
     "identifier",
     "identity provider",
     "instance",
+    "intake folder",
     "issuer",
     "job",
     "known device",
@@ -49259,6 +52927,25 @@
       "is",
       "missing",
       "present"
+    ]
+  },
+  "x-folder-operators": {
+    "subfolder": [
+      "contains",
+      "ends_with",
+      "is",
+      "matches",
+      "starts_with"
+    ],
+    "filename": [
+      "contains",
+      "ends_with",
+      "is",
+      "matches",
+      "starts_with"
+    ],
+    "file_type": [
+      "is"
     ]
   }
 }

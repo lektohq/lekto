@@ -1126,6 +1126,121 @@ mail_rules = Table(
     Column("version", Integer, nullable=False),
 )
 
+# The folders Lekto reads files from (`domain.intake_folders`): the interval in seconds, the
+# status of the runs with the reason of the last failure (`Reason.to_json`). Names unique
+# regardless of case. The person a fallback takes everything for is kept: they cannot be deleted
+# while a folder names them.
+intake_folders = Table(
+    "intake_folders",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("name", Text, nullable=False),
+    Column("name_key", Text, nullable=False, unique=True),
+    Column("path", Text, nullable=False),
+    Column("recursive", Boolean, nullable=False),
+    Column("interval_seconds", Integer, nullable=False),
+    Column("fallback", Text, nullable=False),
+    Column("fallback_user_id", Uuid, ForeignKey("users.id"), nullable=True),
+    Column("after", Text, nullable=False),
+    Column("move_to", Text, nullable=False),
+    Column("failed_to", Text, nullable=False),
+    Column("enabled", Boolean, nullable=False),
+    Column("last_attempt_at", UtcDateTime, nullable=True),
+    Column("last_success_at", UtcDateTime, nullable=True),
+    Column("error", json_type(), nullable=True),
+    Column("files", Integer, nullable=False),
+    Column("documents", Integer, nullable=False),
+    # The latest file Lekto could not take, delete or move (`IntakeFolderStatus.file_failed`).
+    Column("file_failed_at", UtcDateTime, nullable=True),
+    Column("file_failed", json_type(), nullable=True),
+    Column("created_at", UtcDateTime, nullable=False),
+    Column("updated_at", UtcDateTime, nullable=False),
+    Column("version", Integer, nullable=False),
+)
+
+# The folder rules of an intake folder (`domain.folder_rules`): the conditions as JSON. The person
+# and space a rule names have no foreign key: a rule whose one is gone is paused. They go with
+# their folder.
+folder_rules = Table(
+    "folder_rules",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column(
+        "folder_id",
+        Uuid,
+        ForeignKey("intake_folders.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    ),
+    Column("name", Text, nullable=False),
+    Column("priority", Integer, nullable=False),
+    # The tree of conditions as every rule has it (`condition_tree`); NULL: every file.
+    Column("conditions", json_type(), nullable=True),
+    Column("user_id", Uuid, nullable=False),
+    Column("space_id", Uuid, nullable=True),
+    Column("enabled", Boolean, nullable=False),
+    Column("disabled_reason", json_type(), nullable=True),
+    Column("created_at", UtcDateTime, nullable=False),
+    Column("updated_at", UtcDateTime, nullable=False),
+    Column("version", Integer, nullable=False),
+)
+
+# The files Lekto looked at in a folder (`domain.folder_intake.FolderRecord`); the id stands for
+# the file's path, size and time of change. The rule and the document have no foreign key. They
+# go with their folder.
+folder_records = Table(
+    "folder_records",
+    metadata,
+    Column("id", Uuid, primary_key=True),
+    Column("folder_id", Uuid, ForeignKey("intake_folders.id", ondelete="CASCADE"), nullable=False),
+    Column("path", Text, nullable=False),
+    Column("size", BigInteger, nullable=False),
+    Column("modified_at", UtcDateTime, nullable=False),
+    Column("file_type", Text, nullable=True),
+    Column("outcome", Text, nullable=False),
+    Column("reason", json_type(), nullable=True),
+    Column("rule", Text, nullable=True),
+    Column("rule_id", Uuid, nullable=True),
+    Column("document_id", Uuid, nullable=True),
+    Column("read_at", UtcDateTime, nullable=False),
+    Column("decided_at", UtcDateTime, nullable=True),
+    Column("after", Text, nullable=True),
+    Column("moved_to", Text, nullable=True),
+    Column("gone_at", UtcDateTime, nullable=True),
+    Index(None, "folder_id", "read_at"),
+)
+
+# The files a folder's runs saw that Lekto has not taken yet (`FolderSighting`): from when on each
+# stood still as it is. They go with their folder.
+folder_sightings = Table(
+    "folder_sightings",
+    metadata,
+    Column(
+        "folder_id",
+        Uuid,
+        ForeignKey("intake_folders.id", ondelete="CASCADE"),
+        primary_key=True,
+    ),
+    Column("path", Text, primary_key=True),
+    Column("size", BigInteger, nullable=False),
+    Column("modified_at", UtcDateTime, nullable=False),
+    Column("seen_at", UtcDateTime, nullable=False),
+)
+
+# Where a document came from when a folder brought it (`domain.folder_intake.FolderOrigin`). It
+# stays when the folder and its records go: `record_id` and `folder_id` have no foreign key.
+folder_origins = Table(
+    "folder_origins",
+    metadata,
+    Column("document_id", Uuid, ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True),
+    Column("record_id", Uuid, nullable=False),
+    Column("folder_id", Uuid, nullable=False),
+    Column("folder", Text, nullable=False),
+    Column("rule", Text, nullable=True),
+    Column("path", Text, nullable=False),
+    Column("read_at", UtcDateTime, nullable=False),
+)
+
 # The log of delivery attempts. The answer of the receiver is not kept. `document_id` has no
 # foreign key: the document may be deleted while its log lives on.
 webhook_deliveries = Table(

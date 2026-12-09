@@ -49,7 +49,8 @@
 		{ value: 'web', label: m.automation_channel_web },
 		{ value: 'api', label: m.automation_channel_api },
 		{ value: 'migration', label: m.automation_channel_migration },
-		{ value: 'mail', label: m.automation_channel_mail }
+		{ value: 'mail', label: m.automation_channel_mail },
+		{ value: 'folder', label: m.automation_channel_folder }
 	];
 	const PERIODS: { value: Period; label: () => string }[] = [
 		{ value: '30d', label: m.automation_period_30d },
@@ -93,7 +94,7 @@
 	} satisfies Chart.ChartConfig;
 	const zone = browserZone();
 
-	let channels = $state<Channel[]>(['web', 'api', 'mail']);
+	let channels = $state<Channel[]>(['web', 'api', 'mail', 'folder']);
 	let period = $state<Period>('12m');
 	let via = $state<DecidedVia>('all');
 	let report = $state<Report | null>(null);

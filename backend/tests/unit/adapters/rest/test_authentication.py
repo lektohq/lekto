@@ -563,6 +563,8 @@ READING_POSTS = {
     "/rules/{id}/apply/preview",
     "/templates/preview",
     "/mail-rules/dry-run",
+    "/intake-folders/check",
+    "/folder-rules/dry-run",
     "/search/check",
 }
 

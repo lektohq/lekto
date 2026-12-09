@@ -18,6 +18,7 @@ from enum import StrEnum
 from lekto.core.domain.changes import UNSET, Unset, apply_changes
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import DocumentTypeId, MailboxId, UserId, new_id
+from lekto.core.domain.intake import MAX_INTERVAL, MIN_INTERVAL, Fallback
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.mail_traits import (
     COLOR_BITS,
@@ -36,8 +37,6 @@ MIN_PORT, MAX_PORT = 1, 65535
 MAX_USERNAME = 320
 MAX_FOLDERS = 20
 MAX_FOLDER = 1000  # characters of a folder's name
-MIN_INTERVAL = timedelta(minutes=1)
-MAX_INTERVAL = timedelta(hours=24)
 DEFAULT_INTERVAL = timedelta(minutes=5)
 DEFAULT_FOLDER = "INBOX"
 
@@ -58,13 +57,6 @@ class FetchStart(StrEnum):
     SINCE_SETUP = "since_setup"
     SINCE_DATE = "since_date"
     UNREAD = "unread"
-
-
-class Fallback(StrEnum):
-    """What a mail no rule takes brings in: nothing, or everything (for `fallback_user_id`)."""
-
-    NOTHING = "nothing"
-    EVERYTHING = "everything"
 
 
 class MailAction(StrEnum):

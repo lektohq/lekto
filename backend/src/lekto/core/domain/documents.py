@@ -127,6 +127,7 @@ class Channel(StrEnum):
     API = "api"  # uploaded with an API token
     MIGRATION = "migration"  # taken over from another system with its metadata
     MAIL = "mail"  # fetched from a mailbox
+    FOLDER = "folder"  # read from an intake folder
 
 
 @dataclass(frozen=True, kw_only=True)

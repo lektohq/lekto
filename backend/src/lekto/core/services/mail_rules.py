@@ -7,11 +7,10 @@ A rule's person must be active, its space one the person files into, its type on
 """
 
 from dataclasses import dataclass
-from enum import StrEnum
 
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import MailboxId, MailRuleId
-from lekto.core.domain.mail import Fallback
+from lekto.core.domain.intake import Decider, Fallback
 from lekto.core.domain.mail_intake import MailRecord
 from lekto.core.domain.mail_rules import MailRule, MailRuleChanges, first_match, record_facts
 from lekto.core.domain.reasons import Action, ReasonCode
@@ -24,15 +23,6 @@ from lekto.core.services.mail_intake import rule_unfit, schedule_fetch
 DRY_RUN_MAILS = 50
 """The latest mails of a mailbox a dry run looks at, besides every mail still waiting for a
 rule (`MailRecord.waiting`)."""
-
-
-class Decider(StrEnum):
-    """Who would decide a mail now."""
-
-    RULE = "rule"  # the rule of the dry run
-    OTHER = "other"  # another rule of the mailbox, before it
-    FALLBACK = "fallback"  # no rule: the mailbox's fallback takes everything
-    NOTHING = "nothing"  # no rule, and the fallback takes nothing
 
 
 @dataclass(frozen=True)

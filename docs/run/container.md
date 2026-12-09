@@ -24,7 +24,7 @@ migration, API, worker and the OCR they start) runs as `PUID`:`PGID`, by default
 `0` is refused. At start the container makes that user the owner of `/data` (and of the paths
 in `LEKTO_DB_SQLITE_PATH` and `LEKTO_STORAGE_PATH`).
 
-- `/data` is the only volume: the SQLite database `/data/lekto.db` and the files
+- `/data` is Lekto's volume: the SQLite database `/data/lekto.db` and the files
   `/data/objects`. With Postgres and S3 it stays empty.
 - SQLite needs a local disk, never a network share. A share that does not allow `chown` stops
   the start with that message: set the owner on the share instead.
@@ -37,6 +37,35 @@ Commands of Lekto run in the container through `lekto-run`, as `PUID`:`PGID` lik
 ```sh
 docker compose exec lekto lekto-run lekto check
 ```
+
+## Intake folders
+
+An intake folder ([Adding documents](../use/adding.md#folder)) is a folder in the container: mount
+it as a volume of its own, such as at `/inbox`, into the API (it checks the path) and into every
+worker (they read it). `PUID`:`PGID` needs to read and write in it, to delete or move the files
+it took.
+
+```yaml
+volumes:
+  - lekto-data:/data
+  - /srv/scans:/inbox
+```
+
+A share on the network, SMB or NFS, the host mounts, and Lekto sees it as a folder; Lekto itself
+speaks neither. With Docker the share can also be a volume of its own, mounted as `scans:/inbox`:
+
+```yaml
+volumes:
+  scans:
+    driver: local
+    driver_opts:
+      type: cifs
+      device: //nas.example/scans
+      o: username=scanner,password=${SCANS_PASSWORD},uid=1000,gid=1000
+```
+
+A scanner that writes to a share often writes the file in pieces: Lekto takes a file only once it
+has stood still for two looks and at least 30 seconds.
 
 ## Health
 

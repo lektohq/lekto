@@ -82,6 +82,7 @@ from lekto.core.domain.progress import Progress
 from lekto.core.domain.reasons import Reason
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.tasks import DEFAULT_TIMEOUT, validate_timeout
+from lekto.core.domain.text_match import PATH_OPERATORS, check_pattern
 from lekto.core.domain.validation import require_name, require_utc
 
 DEFAULT_PRIORITY = 100
@@ -141,13 +142,18 @@ class ConditionField(StrEnum):
     MAIL_IMPORTANCE = "mail_importance"  # high, normal or low (`mail_traits`)
     MAIL_KEYWORD = "mail_keyword"  # an IMAP keyword the mail had on the server
     MAIL_FLAG = "mail_flag"  # flagged, in a colour
+    # The intake folder the document came from (`folder_origins`): the folder, the subfolder the
+    # file lay in below it, and the file's name.
+    FOLDER = "folder"
+    FOLDER_SUBFOLDER = "folder_subfolder"
+    FOLDER_FILENAME = "folder_filename"
 
 
 class Operator(StrEnum):
     IS = "is"  # for a topic: it, or one below it
     IN = "in"  # is one of; for tags, groups and topics: has one of (or one below it)
     CONTAINS = "contains"  # for tags and groups: has this one (or one below it)
-    MATCHES = "matches"  # regular expression
+    MATCHES = "matches"  # regular expression; a pattern of paths on a path (`PATH_FIELDS`)
     GT = "gt"  # for a period: starts after the date
     LT = "lt"  # for a period: ends before the date
     OVERLAPS = "overlaps"  # a period shares a day with the given one
@@ -173,38 +179,48 @@ MAIL_FIELDS = frozenset(
     }
 )
 """The conditions on the mail a document came with (none: it came otherwise)."""
-_FIELD_OPERATORS: dict[ConditionField, frozenset[Operator]] = {
-    ConditionField.STEP: frozenset(
-        {
-            Operator.IS,
-            Operator.IN,
-            Operator.CONTAINS,
-            Operator.GT,
-            Operator.LT,
-            Operator.PRESENT,
-            Operator.MISSING,
-        }
-    ),
-    ConditionField.CONTACT: _REFERENCE_OPERATORS,
-    ConditionField.CONTACT_GROUP: _TAG_OPERATORS,
-    ConditionField.DOCUMENT_TYPE: _REFERENCE_OPERATORS,
-    ConditionField.DOCUMENT_TYPE_GROUP: _TAG_OPERATORS,
-    ConditionField.TOPIC: _REFERENCE_OPERATORS,
-    ConditionField.TAGS: _TAG_OPERATORS,
-    ConditionField.CHANNEL: frozenset({Operator.IS, Operator.IN}),
-    ConditionField.TEXT: frozenset({Operator.CONTAINS, Operator.MATCHES}),
-    ConditionField.DOCUMENT_DATE: frozenset(
-        {Operator.IS, Operator.GT, Operator.LT, Operator.PRESENT, Operator.MISSING}
-    ),
-    ConditionField.FACT: frozenset(
-        {Operator.IS, Operator.IN, Operator.MATCHES, Operator.PRESENT, Operator.MISSING}
-    ),
-    ConditionField.RELATION: _REFERENCE_OPERATORS,
-    ConditionField.MAIL_MAILBOX: _REFERENCE_OPERATORS,
-} | {
-    ConditionField(f"{MAIL_PREFIX}{name}"): frozenset(Operator(op) for op in ops)
-    for name, ops in MAIL_OPERATORS.items()
-}
+PATH_FIELDS = frozenset({ConditionField.FOLDER_SUBFOLDER, ConditionField.FOLDER_FILENAME})
+"""The conditions on a path: `matches` takes a pattern of paths there (`text_match`), no regular
+expression."""
+FOLDER_FIELDS = frozenset({ConditionField.FOLDER, *PATH_FIELDS})
+"""The conditions on the intake folder a document came from (none: it came otherwise)."""
+_FIELD_OPERATORS: dict[ConditionField, frozenset[Operator]] = (
+    {
+        ConditionField.STEP: frozenset(
+            {
+                Operator.IS,
+                Operator.IN,
+                Operator.CONTAINS,
+                Operator.GT,
+                Operator.LT,
+                Operator.PRESENT,
+                Operator.MISSING,
+            }
+        ),
+        ConditionField.CONTACT: _REFERENCE_OPERATORS,
+        ConditionField.CONTACT_GROUP: _TAG_OPERATORS,
+        ConditionField.DOCUMENT_TYPE: _REFERENCE_OPERATORS,
+        ConditionField.DOCUMENT_TYPE_GROUP: _TAG_OPERATORS,
+        ConditionField.TOPIC: _REFERENCE_OPERATORS,
+        ConditionField.TAGS: _TAG_OPERATORS,
+        ConditionField.CHANNEL: frozenset({Operator.IS, Operator.IN}),
+        ConditionField.TEXT: frozenset({Operator.CONTAINS, Operator.MATCHES}),
+        ConditionField.DOCUMENT_DATE: frozenset(
+            {Operator.IS, Operator.GT, Operator.LT, Operator.PRESENT, Operator.MISSING}
+        ),
+        ConditionField.FACT: frozenset(
+            {Operator.IS, Operator.IN, Operator.MATCHES, Operator.PRESENT, Operator.MISSING}
+        ),
+        ConditionField.RELATION: _REFERENCE_OPERATORS,
+        ConditionField.MAIL_MAILBOX: _REFERENCE_OPERATORS,
+        ConditionField.FOLDER: _REFERENCE_OPERATORS,
+    }
+    | {field: frozenset(Operator(op) for op in PATH_OPERATORS) for field in PATH_FIELDS}
+    | {
+        ConditionField(f"{MAIL_PREFIX}{name}"): frozenset(Operator(op) for op in ops)
+        for name, ops in MAIL_OPERATORS.items()
+    }
+)
 TAG_FIELDS: dict[ConditionField, TagScope] = {
     ConditionField.TAGS: TagScope.DOCUMENT,
     ConditionField.CONTACT_GROUP: TagScope.CONTACT,
@@ -218,6 +234,7 @@ _ID_FIELDS = frozenset(
         ConditionField.DOCUMENT_TYPE,
         ConditionField.RELATION,
         ConditionField.MAIL_MAILBOX,
+        ConditionField.FOLDER,
         *TAG_FIELDS,
     }
 )
@@ -298,8 +315,8 @@ class Condition:
             object.__setattr__(self, "path", validate_step_path(self.path))
         if self.field is not ConditionField.FIELD and self.op not in _FIELD_OPERATORS[self.field]:
             raise ValidationError(f"operator '{self.op}' does not apply to {self.field}")
-        if self.case_sensitive and self.op is not Operator.MATCHES:
-            raise ValidationError("case_sensitive applies to 'matches' only")
+        if self.case_sensitive and not self.regex:
+            raise ValidationError("case_sensitive applies to a regular expression only")
         if self.op in (Operator.PRESENT, Operator.MISSING):
             if self.value is not None:
                 raise ValidationError(f"'{self.op}' takes no value")
@@ -353,6 +370,15 @@ class Condition:
                 _text(value, MAX_PATTERN if self.op is Operator.MATCHES else MAX_TEXT)
             case field if field in MAIL_FIELDS and field is not ConditionField.MAIL_MAILBOX:
                 check_mail_value(mail_trait(field), value, label=field.value)
+            case field if field in PATH_FIELDS:
+                _text(value, MAX_TEXT)
+                if self.op is Operator.MATCHES:
+                    check_pattern(str(value), label=field.value)
+
+    @property
+    def regex(self) -> bool:
+        """Whether it runs a regular expression: `matches`, but on a path a pattern of paths."""
+        return self.op is Operator.MATCHES and self.field not in PATH_FIELDS
 
     @property
     def target(self) -> str:
@@ -740,7 +766,7 @@ class RuleDefinition:
         return {
             (condition.target, str(condition.value), condition.case_sensitive)
             for condition in self.all_conditions()
-            if condition.op is Operator.MATCHES
+            if condition.regex
         }
 
 

@@ -194,6 +194,13 @@ const NOT_IN_STYLE_GUIDE = [
 	'Beam',
 	'CandidateSources',
 	'CardFields',
+	'ChannelDryRun',
+	'ChannelHead',
+	'ChannelLines',
+	'ChannelLogBar',
+	'ChannelRulesList',
+	'ChannelSection',
+	'ChannelStatus',
 	'ClassifierTab',
 	'CodeThumb',
 	'ConditionGroup',
@@ -217,7 +224,6 @@ const NOT_IN_STYLE_GUIDE = [
 	'InboxRow',
 	'LanguageChoices',
 	'LensEditor',
-	'MailboxLines',
 	'Mascot',
 	'MasterPages',
 	'ModeSelect',
@@ -239,6 +245,7 @@ const NOT_IN_STYLE_GUIDE = [
 	'RuleHeader',
 	'RuleListRow',
 	'RuleRow',
+	'RuleTakerRows',
 	'RuleView',
 	'SearchTab',
 	'SeparationDetails',
@@ -1239,7 +1246,7 @@ describe('the design system (web/DESIGN.md)', () => {
 		// a parameter loads through `describeLoad` (the rule pages through `RuleLoader`), the
 		// document's page says it itself.
 		const own = new Set(['/src/routes/(app)/documents/[id]/+page.svelte']);
-		const through = /\bdescribeLoad\(|\bnew RuleLoader\b|<MailRulePage\b/;
+		const through = /\bdescribeLoad\(|\bnew RuleLoader\b|<(?:Mail|Folder)RulePage\b/;
 		expect(
 			Object.entries(sources)
 				.filter(([path]) => /^\/src\/routes\/.*\[[^\]]+\].*\/\+page\.svelte$/.test(path))
@@ -1556,7 +1563,6 @@ describe('the design system (web/DESIGN.md)', () => {
 		// the form's own. This list may only shrink.
 		const NOT_YET = new Set([
 			'/src/lib/components/ColorPicker.svelte',
-			'/src/lib/components/SearchSelect.svelte',
 			'/src/lib/components/SpaceDialog.svelte',
 			'/src/lib/components/WebhookForm.svelte',
 			'/src/lib/components/rules/ActionRow.svelte',

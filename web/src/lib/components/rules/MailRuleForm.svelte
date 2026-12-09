@@ -5,6 +5,7 @@
 	import RuleFormHead from '#lib/components/rules/RuleFormHead.svelte';
 	import ConditionGroup, { type RowMoves } from '#lib/components/rules/ConditionGroup.svelte';
 	import RuleRow from '#lib/components/rules/RuleRow.svelte';
+	import RuleTakerRows from '#lib/components/rules/RuleTakerRows.svelte';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 	import SearchSelect from '#lib/components/SearchSelect.svelte';
 	import Select from '#lib/components/Select.svelte';
@@ -33,12 +34,7 @@
 	import { MAIL_FIELD_LABELS, MAIL_FIELD_OPERATORS } from '#lib/mail-traits.ts';
 	import { mailOperatorLabel } from '#lib/rules/describe.ts';
 	import { folderLabel, LIMITS as MAILBOX_LIMITS, type Mailbox } from '#lib/mailboxes.ts';
-	import {
-		userChoice,
-		type DocumentType,
-		type Space,
-		type UserName
-	} from '#lib/masterdata.svelte.ts';
+	import type { DocumentType, Space, UserName } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { move } from '#lib/rules/tree.ts';
 
@@ -85,31 +81,6 @@
 	const addable = $derived(takes ? OPTIONALS.filter((item) => !form.shown.includes(item)) : []);
 	const steps = $derived(addableSteps(form.steps));
 
-	const people = $derived(
-		users
-			.filter((user) => user.active || user.id === form.userId)
-			.map((user) => ({ value: user.id, label: userChoice(user) }))
-	);
-	/** The person's personal space (empty), and the shared spaces they edit. */
-	const editable = $derived(
-		spaces
-			.filter(
-				(space) =>
-					space.personal_of === null &&
-					space.members.some((item) => item.user_id === form.userId && item.role === 'edit')
-			)
-			.map((space) => ({ value: space.id, label: space.name }))
-	);
-	// A space the person does not edit (another person was chosen since): kept and named, but
-	// saving needs another choice, as `ActionRow` says it.
-	const unreachable = $derived(
-		form.spaceId !== '' && !editable.some((entry) => entry.value === form.spaceId)
-	);
-	const places = $derived([
-		{ value: '', label: m.mail_rule_space_personal() },
-		...editable,
-		...(unreachable ? [{ value: form.spaceId, label: m.rule_space_unreachable() }] : [])
-	]);
 	const folders = $derived(
 		(mailbox?.folders ?? []).map((name) => ({ value: name, label: folderLabel(name) }))
 	);
@@ -239,39 +210,16 @@
 		</RuleRow>
 
 		{#if takes}
-			<RuleRow label={m.mail_rule_action_user()} error={errors.user}>
-				<div class="flex min-w-0 flex-1 basis-64 flex-col gap-2">
-					<SearchSelect
-						id="mail-rule-user"
-						aria-label={m.mail_rule_action_user()}
-						aria-invalid={errors.user ? true : undefined}
-						title={m.mail_rule_action_user()}
-						bind:value={form.userId}
-						options={people}
-						placeholder={m.rule_choose()}
-					/>
-				</div>
-			</RuleRow>
-		{/if}
-
-		{#if takes && form.shown.includes('space')}
-			<RuleRow
-				label={m.rule_action_set_space()}
-				error={errors.space}
-				onremove={() => hide('space')}
-			>
-				<div class="flex min-w-0 flex-1 basis-64 flex-col gap-2">
-					<Select
-						aria-label={m.rule_action_set_space()}
-						aria-invalid={errors.space ? true : undefined}
-						bind:value={form.spaceId}
-						options={places}
-					/>
-					{#if unreachable}
-						<p class="text-sm text-muted-foreground">{m.rule_space_unreachable_hint()}</p>
-					{/if}
-				</div>
-			</RuleRow>
+			<RuleTakerRows
+				bind:userId={form.userId}
+				bind:spaceId={form.spaceId}
+				{users}
+				{spaces}
+				space={form.shown.includes('space')}
+				{errors}
+				prefix="mail-rule"
+				onremovespace={() => hide('space')}
+			/>
 		{/if}
 
 		{#if takes && form.shown.includes('type')}

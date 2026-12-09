@@ -9,20 +9,19 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
 
 from lekto.adapters.inbound.rest.schemas.common import following_offset
+from lekto.adapters.inbound.rest.schemas.intake import IntakeRuleRefOut
 from lekto.adapters.inbound.schemas import DocumentRefOut, ReasonOut, RequestBody
 from lekto.core.domain.changes import UNSET
 from lekto.core.domain.ids import DocumentTypeId, UserId
+from lekto.core.domain.intake import MAX_INTERVAL, MIN_INTERVAL, Fallback
 from lekto.core.domain.mail import (
     MAX_FOLDER,
     MAX_FOLDERS,
     MAX_HOST,
-    MAX_INTERVAL,
     MAX_NAME,
     MAX_PORT,
     MAX_USERNAME,
-    MIN_INTERVAL,
     MIN_PORT,
-    Fallback,
     FetchStart,
     MailAction,
     Mailbox,
@@ -31,7 +30,6 @@ from lekto.core.domain.mail import (
     StepOutcome,
 )
 from lekto.core.domain.mail_intake import KEPT_RECORDS, MailOutcome
-from lekto.core.domain.mail_rules import MailRule
 from lekto.core.services.mailboxes import (
     MAX_PASSWORD,
     ConnectionTest,
@@ -311,16 +309,6 @@ class ConnectionTestOut(BaseModel):
         )
 
 
-class MailRuleRefOut(BaseModel):
-    id: UUID
-    name: str
-    enabled: bool
-
-    @classmethod
-    def of(cls, rule: MailRule) -> MailRuleRefOut:
-        return cls(id=rule.id, name=rule.name, enabled=rule.enabled)
-
-
 class MailStepOut(BaseModel):
     action: MailAction
     value: str | None
@@ -368,7 +356,7 @@ class MailOut(BaseModel):
     )
     forgotten: bool = Field(description="Lekto let go of what its head said (an old mail).")
     waiting: bool = Field(description="No rule took it yet, and one switched on later may.")
-    next_rule: MailRuleRefOut | None = Field(
+    next_rule: IntakeRuleRefOut | None = Field(
         description="For a waiting mail: the rule that takes it at the next fetch."
     )
 
@@ -396,7 +384,7 @@ class MailOut(BaseModel):
             gone_at=record.gone_at,
             forgotten=record.forgotten_at is not None,
             waiting=record.waiting,
-            next_rule=None if view.next_rule is None else MailRuleRefOut.of(view.next_rule),
+            next_rule=None if view.next_rule is None else IntakeRuleRefOut.of(view.next_rule),
         )
 
 
@@ -417,7 +405,7 @@ class MailPageOut(BaseModel):
 
 
 class MailWaitingOut(BaseModel):
-    rule: MailRuleRefOut
+    rule: IntakeRuleRefOut
     mails: int = Field(description="Waiting mails it takes at the next fetch.")
 
 
@@ -427,7 +415,7 @@ class MailSummaryOut(BaseModel):
     counts: dict[MailOutcome, int] = Field(
         description="Mails by outcome (of `rule_id`, if given); outcomes without any left out."
     )
-    rules: list[MailRuleRefOut] = Field(description="The mailbox's rules, to narrow the log.")
+    rules: list[IntakeRuleRefOut] = Field(description="The mailbox's rules, to narrow the log.")
     waiting: list[MailWaitingOut] = Field(
         description=(
             "Mails no rule took yet that an active rule takes at the next fetch, by rule (those "
@@ -442,9 +430,9 @@ class MailSummaryOut(BaseModel):
     def of(cls, summary: MailSummary) -> MailSummaryOut:
         return cls(
             counts=dict(summary.counts),
-            rules=[MailRuleRefOut.of(rule) for rule in summary.rules],
+            rules=[IntakeRuleRefOut.of(rule) for rule in summary.rules],
             waiting=[
-                MailWaitingOut(rule=MailRuleRefOut.of(rule), mails=count)
+                MailWaitingOut(rule=IntakeRuleRefOut.of(rule), mails=count)
                 for rule, count in summary.waiting
             ],
             kept=KEPT_RECORDS,

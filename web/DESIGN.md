@@ -1382,8 +1382,12 @@ line.
 ### Intake channels
 
 The page "System" has a tab "Eingangskanäle" for admins only; other users do
-not see it. So far it holds one section, Mail: its title with an `InfoTip`, "Neues Postfach"
-(`default`) at its end, then the mailboxes as cards in a column (see [Lists](#lists)):
+not see it. It holds one section per kind of channel, Mail and Ordner, both `ChannelSection`: its
+title with an `InfoTip`, "Neues Postfach" or "Neuer Ordner" (`default`) at its end, then the
+channels as cards in a column (see [Lists](#lists)). A mailbox and a folder are the same parts
+with words of their own: the row, the head of the page (`ChannelHead`), the state of the runs
+(`ChannelStatus`), the lines under the name (`ChannelLines`), what stands over the log
+(`ChannelLogBar`), the rules (`ChannelRulesList`) and their dry run (`ChannelDryRun`).
 
 - **The row of a mailbox:** its name opens its page (the whole row is the
   link, the switch and the pencil above it), beside it the
@@ -1393,10 +1397,10 @@ not see it. So far it holds one section, Mail: its title with an `InfoTip`, "Neu
   mail left out because it was too large (beyond `api.max_upload_size` with its Base64) as a
   line in `lane-yellow-foreground`: "Ausgelassen am …: Die Mail „…“ hat … MB …".
   Trailing: the `Switch` (Aktiv / Pausiert, no badge for it) and the `EditButton`, which opens
-  the dialog. The lines under the name are `MailboxLines`, the same in the head of its page.
+  the dialog. The lines under the name are `ChannelLines`, the same in the head of its page.
 - **The page of a mailbox** (`/system/mailboxes/<id>`), built as the page of a webhook: `PageHeader`
   with the name, back to "Eingangskanäle", the state of its fetches (`StatusBadge`, "Pausiert"
-  `muted` when paused) and `MailboxLines` below; actions "Bearbeiten" (`outline`, `Pencil`: the
+  `muted` when paused) and `ChannelLines` below; actions "Bearbeiten" (`outline`, `Pencil`: the
   dialog), "Jetzt abrufen" (`outline`, `RefreshCw`, not while paused) and delete (`IconButton`,
   `ConfirmDialog`). When mails without a rule now match an active rule, an `Alert` (`note`) says how
   many and which rules take them at the next fetch, with "Jetzt abrufen" (`sm`). Above the log a
@@ -1429,16 +1433,39 @@ not see it. So far it holds one section, Mail: its title with an `InfoTip`, "Neu
     ungelesenen, egal wie alt"; what each means is in its `HintLabel`, no line under it.
   - A new mailbox opens at "Verbindung" and goes on to "Abruf" once a test found the folders.
     Deleting is in the footer.
+- **The row of a folder** is the row of a mailbox: "Einlesen in Ordnung", "Einlesen gestört",
+  "Noch nicht eingelesen"; below: path · with or without subfolders · interval · the last run ·
+  counts · what becomes of a taken file ("danach löschen", "danach nach done/"), the reason of a
+  failure in `destructive` and the latest file Lekto could not take, delete or move in
+  `lane-yellow-foreground`.
+- **The page of a folder** (`/system/folders/<id>`) is the page of a mailbox with "Jetzt
+  einlesen"; the `Segmented` has Alle, Übernommen, Ohne Regel, Schon bekannt, Fehlgeschlagen; the
+  table: Eingelesen · Datei (its name; the subfolder below in `font-mono`) · Ergebnis (as a mail's,
+  "als „…“" for a file Lekto knew) · Dokument (its title, a link into the Beam; "nicht sichtbar") ·
+  Datei danach ("gelöscht", "nach done/…", "liegt noch im Ordner", "nicht mehr da"; in
+  `lane-yellow-foreground` while deleting or moving it fails). Live: `intake_folder.scanned`.
+- **The dialog of a folder** (`EditorShell`, `lg`, one height) has two parts, "Ordner ·
+  Einlesen". **Ordner:** name; "Pfad im Container" (`font-mono`, `/inbox` as placeholder); "Nach
+  dem Übernehmen" (`Select`: Löschen, Verschieben) with "Ziel" beside it when moving; "Fehlerhafte
+  Dateien nach"; "Ordner prüfen" (`outline`, `FolderSearch`) with a line per path
+  (`role="status"`: the path in `font-mono`, what Lekto may do there in `lane-green-foreground`,
+  or in `destructive` what it lacks) and "Jetzt einlesen" beside it for a stored folder that is
+  not paused. **Einlesen:** "Unterordner mit einlesen" (`SwitchRow`), "Wie oft" and "Ohne
+  passende Regel" as a mailbox has them. Every explanation stands behind the `HintLabel`.
 - **The origin of a document**: a document a mail brought shows the card "Herkunft" in
   its facts pane, above "Bezüge": label and value rows as the file information has them
   (Kanal, Postfach, Regel or "Ohne Regel (Rückfall des Postfachs)", Von, An, CC, Betreff,
   Wichtigkeit when high or low, Schlagwörter, Markierung with its colour, Empfangen,
-  Weitergeleitet von, Anhang), only those with a value. Other documents show no card.
+  Weitergeleitet von, Anhang), only those with a value; one from an intake folder: Kanal,
+  Ordner, Regel or "Ohne Regel (Rückfall des Ordners)", Unterordner, Dateiname, Eingelesen.
+  Other documents show no card.
   A relation of the documents of one mail says "aus derselben Mail" with the subject.
 
-- **Mail rules** (no special case beside the document rules): the
-  page "Regeln" has for admins a `Segmented` "Dokumente | Mails" with counts above its list
-  (`?kind=mail`); others see the document rules alone. Mails: one section per mailbox, its title
+- **Mail rules and folder rules** (no special case beside the document rules): the
+  page "Regeln" has for admins a `Segmented` "Dokumente | Mails | Ordner" with counts above its
+  list (`?kind=mail`, `?kind=folder`); others see the document rules alone. Both kinds of channel
+  are one `ChannelRulesList`; a folder's are those of a mailbox in its words ("Ordner „…“",
+  "Ordner ansehen", "Am Ordner ändern"). Mails: one section per mailbox, its title
   "Postfach „…“" with "Postfach ansehen" (a text link to the mailbox's page,
   `/system/mailboxes/<id>`) and "Neue Regel" (`outline`, `sm`: a mail rule for this
   mailbox) at its end, its rules as cards in a column in the order they are
@@ -1449,7 +1476,8 @@ not see it. So far it holds one section, Mail: its title with an `InfoTip`, "Neu
   `DryRunGroup`). A mail rule goes the document rules' way: its page (the
   switch, "Bearbeiten", "Probelauf", delete in the head; mailbox and priority below; the rule to
   read as `RuleView` shows one), its editor (`…/edit`), saving switched off ("Speichern und
-  Probelauf") into its dry run (`…/apply?saved=1`), which switches it on.
+  Probelauf") into its dry run (`…/apply?saved=1`), which switches it on. A folder rule goes the
+  same way below `/rules/folder/`.
 - **One set of parts and words for every rule:** the conditions are the same tree for every
   kind: `ConditionGroup` with its "Verknüpfung" (`ModeSelect`: "Alle treffen
   zu", "Mindestens eine trifft zu"), "Umkehren (nicht)", subgroups ("Gruppe hinzufügen") and the
@@ -1460,7 +1488,10 @@ not see it. So far it holds one section, Mail: its title with an `InfoTip`, "Neu
   the comparisons ("ist", "enthält", "beginnt mit", "endet auf"), "Bedingung hinzufügen",
   "Aktion hinzufügen", "In Space ablegen", the priority's line. A mail rule's editor has the
   mailbox (`Select`); "Übernehmen" and "Für" always, "In Space ablegen" and "Typ des
-  Mailtexts" added with "Aktion hinzufügen". Below them the steps on the mail on the server,
+  Mailtexts" added with "Aktion hinzufügen"; "Für" and "In Space ablegen" are `RuleTakerRows`,
+  the same in a folder rule's editor, which has the folder (`Select`), the conditions on a file
+  (Unterordner, Dateiname, Dateityp: PDF, Bild, Mail; `folder-fields.ts`), "Für" always and "In
+  Space ablegen" added. Below them the steps on the mail on the server,
   added under the label "Mail danach" of the same menu, one row each named
   by its step: "Als gelesen markieren", "Als ungelesen markieren", "Markierung setzen" (a colour,
   `Select`), "Markierung entfernen", "Schlagwort hinzufügen" / "entfernen" (as a keyword
@@ -1480,7 +1511,8 @@ not see it. So far it holds one section, Mail: its title with an `InfoTip`, "Neu
   "vorhanden", "fehlen"; a `SearchSelect` of the keywords the mailboxes' folders know, a typed
   one offered as "„…“ verwenden"); Markierung ("ist gesetzt", "fehlt", "ist" one of Apple Mail's
   colours: Rot, Orange, Gelb, Grün, Blau, Lila, Grau). Words of `mail-traits.ts`.
-- **A rule's dry run is one page for both kinds** (`DryRunGroup`): the head with the rule's switch
+- **A rule's dry run is one page for every kind** (`DryRunGroup`; `ChannelDryRun` for the rules
+  of a channel): the head with the rule's switch
   and a hint, the bar (`SelectionBar`), groups as cards whose head says once what the rule does,
   rows below, yellow groups last for what the rule cannot do alone. A mail rule's dry run reads the
   mailbox's latest 50 mails and every mail no rule has taken yet as Lekto recorded them and changes
@@ -1490,12 +1522,17 @@ not see it. So far it holds one section, Mail: its title with an `InfoTip`, "Neu
   attachments), then a yellow group per rule of higher priority that takes some of them first
   ("Vorher: …"); the bar counts them ("12 von 50 Mails · 3 davon beim nächsten Abruf") and switches
   the rule on ("Aktivieren"), which brings the mailbox's fetch forward, and a toast says how many
-  waiting mails it takes.
-- **Mail conditions in document rules**: the subject choice of a condition offers
-  "Mail" once; a second `Select` beside it, where "Feld" has its field and "Fakt" its kind,
-  chooses the part: "Postfach" (admins only) and a
-  mail's fields (see "A mail's fields"), "Absender" first. A rule's text keeps "Mail: Absender …"; a document no mail brought matches none of them (but "Mail:
-  Postfach" "fehlt"), nor does one taken before Lekto kept a mail's importance and marks.
+  waiting mails it takes. A folder rule's reads the folder's latest files in the same groups
+  ("beim nächsten Einlesen"; rows: the file's name; subfolder · read · type).
+- **Mail and folder conditions in document rules**: the subject choice of a condition offers
+  each source once, "Mail" and "Ordner"; a second `Select` beside it, where "Feld" has its field
+  and "Fakt" its kind, chooses the part: "Postfach" (admins only) and a mail's fields (see "A
+  mail's fields"), "Absender" first; "Eingangsordner" (admins only), "Unterordner" (first) and
+  "Dateiname". A rule's text keeps "Mail: Absender …", "Ordner: Unterordner …"; a document no
+  mail brought matches no mail condition (but "Mail: Postfach" "fehlt"), nor does one taken
+  before Lekto kept a mail's importance and marks; one from no folder matches no folder
+  condition. A path "passt auf Muster" (`*` within a level, `**` over levels, `?`; no case, no
+  "Groß-/Kleinschreibung beachten"), its `InfoTip` beside the value, in a folder rule as well.
 
 ### Navigation between list and detail
 

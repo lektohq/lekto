@@ -73,6 +73,13 @@ export function pushText(payload: PushPayload): PushText {
 				title: m.push_mailbox_failed_title({ name: text(params.name) }, options),
 				body: m.push_mailbox_failed_body({}, options)
 			};
+		case 'folder_failed':
+			return {
+				title: m.push_folder_failed_title({ name: text(params.name) }, options),
+				body: text(params.file)
+					? m.push_folder_file_failed_body({ file: text(params.file) }, options)
+					: m.push_folder_failed_body({}, options)
+			};
 		case 'job_failed':
 			return {
 				title: m.push_job_failed_title({}, options),

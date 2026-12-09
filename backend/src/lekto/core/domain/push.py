@@ -115,6 +115,7 @@ class PushKind(StrEnum):
     TEST = "test"
     WAITING = "waiting"
     MAILBOX_FAILED = "mailbox_failed"
+    FOLDER_FAILED = "folder_failed"  # an intake folder, or a file in it, could not be read
     WEBHOOK_DISABLED = "webhook_disabled"
     JOB_FAILED = "job_failed"
 
@@ -150,11 +151,17 @@ class PushMessage:
 PENDING_LIMIT = 50
 """Documents that came to wait since the last notification, kept for the next one at most."""
 
-ADMIN_KINDS = frozenset({PushKind.MAILBOX_FAILED, PushKind.JOB_FAILED})
+ADMIN_KINDS = frozenset({PushKind.MAILBOX_FAILED, PushKind.FOLDER_FAILED, PushKind.JOB_FAILED})
 """What only admins are told about."""
 
 DEFAULT_KINDS = frozenset(
-    {PushKind.WAITING, PushKind.MAILBOX_FAILED, PushKind.WEBHOOK_DISABLED, PushKind.JOB_FAILED}
+    {
+        PushKind.WAITING,
+        PushKind.MAILBOX_FAILED,
+        PushKind.FOLDER_FAILED,
+        PushKind.WEBHOOK_DISABLED,
+        PushKind.JOB_FAILED,
+    }
 )
 
 

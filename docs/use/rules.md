@@ -2,8 +2,8 @@
 
 A rule acts on documents by itself: it files them, tags them, sets their values, holds them for a
 review, or tells another program about them. Rules for documents stand under
-**Rules › Documents**; the rules for mails decide what a mailbox brings in
-([Adding documents](adding.md#mail)).
+**Rules › Documents**; the rules for mails and folders decide what a mailbox or an intake folder
+brings in ([Mail](adding.md#mail), [Folder](adding.md#folder)).
 
 For example, a rule "Utilities": **When a document arrives**, if the **Contact** **is**
 Muster Energie, **File into space** Household and **Add tags** utilities.
@@ -63,13 +63,14 @@ Conditions stand in groups: **All of these apply** or **At least one applies**, 
 | **Topic** | the same; a topic matches the topics below it |
 | **Tags** | **include**, **include one of**, **exist**, **are missing**; a tag matches the tags below it |
 | **Contact groups**, **Type groups** | as tags, over the groups of the contact or the type |
-| **Channel** | **is**, **is one of**: **Web**, **API**, **Migration**, **E-mail** |
+| **Channel** | **is**, **is one of**: **Web**, **API**, **Migration**, **E-mail**, **Folder** |
 | **Text** | **contains**, **matches the pattern** (a regular expression; **Match case**) |
 | **Document date** | **is on**, **is after**, **is before**, **is set**, **is not set** |
 | **Field** | by its type: text and link as the text, numbers, amounts and dates by their size, yes/no and choices by their value, a period **overlaps**, **starts after**, **ends before**; every field **is set**, **is not set** |
 | **Fact** | a fact of a kind, in a role or any: **is set**, **is not set**, **is**, **is one of**, **matches the pattern**; a fact a person rejected does not count |
 | **Relation** | **to a document**, **to none**, **to type**, **to one of the types**: the relations that are set, not the suggestions |
 | **Mail** | the mail a document came with: its mailbox, sender, recipients, subject, importance, keyword and flag ([Adding documents](adding.md#mail)) |
+| **Folder** | the intake folder a document came from: the folder, the subfolder and the file name, which can be compared with **matches the path pattern** ([Adding documents](adding.md#folder)) |
 
 A pattern may run `LEKTO_RULE_PATTERN_TIMEOUT` per text; one that takes longer does not match.
 Rules read the first `LEKTO_RULE_MAX_TEXT` characters of the text.

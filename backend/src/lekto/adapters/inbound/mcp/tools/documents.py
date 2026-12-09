@@ -102,6 +102,13 @@ class MailOut(BaseModel):
     attachment: str | None = None  # the file's name, for an attachment
 
 
+class FolderOut(BaseModel):
+    """The file in an intake folder a document came from."""
+
+    folder: str
+    path: str  # relative to the folder
+
+
 class DocumentOut(BaseModel):
     id: str
     title: str
@@ -126,6 +133,7 @@ class DocumentOut(BaseModel):
     poorly_read: list[int] = []  # pages; their text may be wrong
     read_by_vision: bool | None = None
     mail: MailOut | None = None
+    folder: FolderOut | None = None
 
 
 class SearchItem(BaseModel):
@@ -328,6 +336,10 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
                     sent_at=origin.sent_at,
                     attachment=origin.filename if origin.role is OriginRole.ATTACHMENT else None,
                 )
+        elif document.channel is Channel.FOLDER:
+            found = await context.folder_intake.origin(user, document.id)
+            if found is not None:
+                out.folder = FolderOut(folder=found.folder, path=found.path)
         if "relations" in wanted:
             out.relations = await relations(context, user, document.id, names)
         if "facts" in wanted:

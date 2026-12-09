@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 import { formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
-import { actionTemplate, describeAction, describeCondition, operatorLabel } from './describe.ts';
+import {
+	actionTemplate,
+	describeAction,
+	describeCondition,
+	operatorLabel,
+	pathOperatorLabel
+} from './describe.ts';
 import { fieldOf, lookupOf } from '#lib/testing/master-data.ts';
 
 function textField(id: string, name: string, data_type: FieldDefinition['data_type']) {
@@ -71,6 +77,43 @@ describe('operators in the words of a relation', () => {
 		expect(operatorLabel('relation', 'is')).toBe(m.rule_op_relation_is());
 		expect(operatorLabel('relation', 'present')).toBe(m.rule_op_relation_present());
 		expect(operatorLabel('relation', 'missing')).toBe(m.rule_op_relation_missing());
+	});
+});
+
+describe('conditions on the intake folder', () => {
+	const folders = lookupOf({ ...lookup, folders: [{ id: 'i1', name: 'Scanner' }] });
+	const condition = (
+		field: 'folder' | 'folder_subfolder',
+		op: 'is' | 'matches',
+		value: string
+	) => ({
+		kind: 'condition' as const,
+		key: 'c1',
+		field,
+		op,
+		value,
+		fieldId: null,
+		caseSensitive: false,
+		path: null,
+		factKind: null,
+		factRole: null
+	});
+
+	it('read as the folder by name and a part of it as "Ordner: …"', () => {
+		expect(describeCondition(condition('folder', 'is', 'i1'), folders)).toBe(
+			`${m.rule_field_folder()} ${m.rule_op_is()} Scanner`
+		);
+		expect(describeCondition(condition('folder_subfolder', 'matches', '**/post'), folders)).toBe(
+			`${m.rule_field_of_folder({ field: m.folder_rule_field_subfolder() })} ` +
+				`${m.rule_op_path_matches()} ${m.rule_quoted({ text: '**/post' })}`
+		);
+	});
+
+	it('say "passt auf Muster" for a path, in a folder rule as well', () => {
+		expect(operatorLabel('folder_filename', 'matches')).toBe(m.rule_op_path_matches());
+		expect(pathOperatorLabel('matches')).toBe(m.rule_op_path_matches());
+		expect(pathOperatorLabel('contains')).toBe(m.rule_op_contains());
+		expect(operatorLabel('text', 'matches')).toBe(m.rule_op_matches());
 	});
 });
 

@@ -8,7 +8,8 @@ from sqlalchemy import Row, select
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.repositories import SqlRepository, Values
 from lekto.core.domain.ids import DocumentTypeId, MailboxId, UserId
-from lekto.core.domain.mail import Fallback, FetchStart, Mailbox, MailboxStatus, MailSecurity
+from lekto.core.domain.intake import Fallback
+from lekto.core.domain.mail import FetchStart, Mailbox, MailboxStatus, MailSecurity
 from lekto.core.domain.reasons import Reason
 from lekto.core.domain.validation import name_key
 from lekto.core.ports.repository import MailboxRepository

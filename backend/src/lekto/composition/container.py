@@ -23,7 +23,7 @@ from lekto.adapters.outbound.crypto import (
     PyotpTotp,
     decode_key,
 )
-from lekto.adapters.outbound.filesystem import FilesystemObjectStore
+from lekto.adapters.outbound.filesystem import FilesystemFolderFiles, FilesystemObjectStore
 from lekto.adapters.outbound.github.releases import GitHubReleaseFeed
 from lekto.adapters.outbound.imap import ImapMailServer
 from lekto.adapters.outbound.liquid import LiquidTemplateRenderer, language_name
@@ -48,6 +48,7 @@ from lekto.adapters.outbound.memory import (
     FakeWebhookSender,
     MemoryDatabase,
     MemoryEventBus,
+    MemoryFolderFiles,
     MemoryMailServer,
     MemoryObjectStore,
     MemorySearchIndex,
@@ -86,6 +87,7 @@ from lekto.core.ports.codes import CodeReader
 from lekto.core.ports.composer import PageComposer
 from lekto.core.ports.embeddings import Embeddings
 from lekto.core.ports.event_bus import DELIVERY_DELAY, DELIVERY_MAX_DELAY, EventBus
+from lekto.core.ports.folder_files import FolderFiles
 from lekto.core.ports.identity import (
     OidcProvider,
     PasswordHasher,
@@ -133,9 +135,12 @@ from lekto.core.services.configuration import ConfigurationService
 from lekto.core.services.documents import DocumentService
 from lekto.core.services.editing import EditingService
 from lekto.core.services.expected import ExpectedService
+from lekto.core.services.folder_intake import FolderIntakeService
+from lekto.core.services.folder_rules import FolderRuleService
 from lekto.core.services.imports import ImportedFieldsNode, ImportedJudgeNode, ImportedSignal
 from lekto.core.services.inbox import InboxService
 from lekto.core.services.indexing import INDEX_ROUNDS, IndexingPolicy, IndexingService
+from lekto.core.services.intake_folders import IntakeFolderService
 from lekto.core.services.jobs import JobsService
 from lekto.core.services.lenses import LensService
 from lekto.core.services.logos import LogoService
@@ -433,6 +438,7 @@ class Container:
     push_sender: PushSender | None  # with a VAPID key
     mail_server: MailServer
     mail_renderer: MailRenderer
+    folder_files: FolderFiles  # the intake folders, in the container's file system
     totp: Totp
     patterns: PatternMatcher
     templates: TemplateRenderer
@@ -514,6 +520,7 @@ def build_container(settings: Settings) -> Container:
             else None
         ),
         mail_server=ImapMailServer(timeout=settings.mail_timeout),
+        folder_files=FilesystemFolderFiles(),
         mail_renderer=WeasyPrintMailRenderer(
             templates.writing.language,
             timeout=settings.mail_render_timeout,
@@ -570,6 +577,7 @@ def build_memory_container(
         webhook_sender=FakeWebhookSender(),
         push_sender=FakePushSender(),
         mail_server=MemoryMailServer(),
+        folder_files=MemoryFolderFiles(),
         mail_renderer=FakeMailRenderer(),
         totp=FakeTotp(),
         patterns=RegexPatternMatcher(settings.rule_pattern_timeout.total_seconds()),
@@ -607,6 +615,9 @@ class Services:
     mailboxes: MailboxService
     mail_intake: MailIntakeService
     mail_rules: MailRuleService
+    intake_folders: IntakeFolderService
+    folder_intake: FolderIntakeService
+    folder_rules: FolderRuleService
     relations: RelationService
     expected: ExpectedService
     stream: StreamService
@@ -1041,6 +1052,15 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             container.mail_server,
             pipeline,
             max_attachment=int(settings.api_max_upload_size),
+        ),
+        intake_folders=IntakeFolderService(uow, clock, container.folder_files),
+        folder_rules=FolderRuleService(uow, clock),
+        folder_intake=FolderIntakeService(
+            uow,
+            clock,
+            container.folder_files,
+            pipeline,
+            max_file=int(settings.api_max_upload_size),
         ),
         bulk=BulkService(uow, clock, documents, pipeline, search),
         updates=UpdateService(uow, clock, container.release_feed, running=__version__),

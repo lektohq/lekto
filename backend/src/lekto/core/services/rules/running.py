@@ -76,6 +76,7 @@ from lekto.core.domain.pipeline import (
 from lekto.core.domain.reasons import Reason, ReasonCode, because, reasons_to_json
 from lekto.core.domain.rule_conditions import (
     Facts,
+    FolderOf,
     MailOf,
     PatternSubject,
     Taxonomy,
@@ -528,12 +529,14 @@ def facts(
     kept_facts: Sequence[DocumentFact] = (),
     referred_types: Sequence[DocumentTypeId | None] = (),
     mail: MailOf | None = None,
+    folder: FolderOf | None = None,
 ) -> Facts:
     return Facts.of(
         document,
         kept_facts=kept_facts,
         referred_types=referred_types,
         mail=mail,
+        folder=folder,
         text=prepared.text,
         patterns={**prepared.patterns, **patterns},
         unverified=origin.unverified,
@@ -604,6 +607,7 @@ async def situation(
     codes: Sequence[Code] = (),
     referred_types: Mapping[UserId | None, tuple[DocumentTypeId | None, ...]] | None = None,
     mail: MailOf | None = None,
+    folder: FolderOf | None = None,
 ) -> Situation:
     """Everything `plan` needs to know besides the matching rules. `loaded`: the master data
     of the run (`taxonomy`, for the document and at least `rules`); beyond it, only the
@@ -677,6 +681,7 @@ async def situation(
         codes=tuple(codes),
         referred_types=dict(referred_types or {}),
         mail=mail,
+        folder=folder,
     )
 
 

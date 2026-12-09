@@ -24,7 +24,12 @@ from lekto.core.ports.repository import (
     DocumentTypeRepository,
     DocumentVersionRepository,
     FieldDefinitionRepository,
+    FolderOriginRepository,
+    FolderRecordRepository,
+    FolderRuleRepository,
+    FolderSightingRepository,
     InboxRepository,
+    IntakeFolderRepository,
     LensRepository,
     MailboxRepository,
     MailOriginRepository,
@@ -87,6 +92,11 @@ class UnitOfWork(Protocol):
     mail_records: MailRecordRepository
     mail_origins: MailOriginRepository
     mail_rules: MailRuleRepository
+    intake_folders: IntakeFolderRepository
+    folder_rules: FolderRuleRepository
+    folder_records: FolderRecordRepository
+    folder_sightings: FolderSightingRepository
+    folder_origins: FolderOriginRepository
     outbox: Outbox
     jobs: JobQueue
     credentials: CredentialRepository

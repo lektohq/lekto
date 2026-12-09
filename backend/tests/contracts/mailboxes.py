@@ -7,14 +7,8 @@ from typing import Any
 import pytest
 
 from lekto.core.domain.errors import ConcurrencyError, ConflictError, NotFoundError
-from lekto.core.domain.mail import (
-    Fallback,
-    FetchStart,
-    Mailbox,
-    MailboxChanges,
-    MailboxStatus,
-    MailSecurity,
-)
+from lekto.core.domain.intake import Fallback
+from lekto.core.domain.mail import FetchStart, Mailbox, MailboxChanges, MailboxStatus, MailSecurity
 from lekto.core.domain.master_data import DocumentType
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory

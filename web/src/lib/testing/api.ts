@@ -163,7 +163,15 @@ export function recording(routes: Routes, sent: Sent[]): Routes {
 
 /** The lists of master data a page reads (`loadLookup`, `loadRuleLookup`), by their path. */
 type MasterData =
-	'contacts' | 'document-types' | 'tags' | 'fields' | 'spaces' | 'users' | 'webhooks' | 'mailboxes';
+	| 'contacts'
+	| 'document-types'
+	| 'tags'
+	| 'fields'
+	| 'spaces'
+	| 'users'
+	| 'webhooks'
+	| 'mailboxes'
+	| 'intake-folders';
 
 /**
  * The routes of the master data a page reads, each list empty unless given
@@ -178,7 +186,8 @@ export function masterData(given: Partial<Record<MasterData, unknown[]>> = {}): 
 		'spaces',
 		'users',
 		'webhooks',
-		'mailboxes'
+		'mailboxes',
+		'intake-folders'
 	];
 	return Object.fromEntries(lists.map((list) => [`GET /api/v1/${list}`, () => given[list] ?? []]));
 }

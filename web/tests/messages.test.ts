@@ -67,6 +67,7 @@ const NO_SINGULAR: ReadonlySet<string> = new Set([
 	'filter_dialog_count',
 	'filters_expand_active',
 	'filters_show',
+	'folder_rule_preview_waiting',
 	'holders_cases_first',
 	'holders_cases_open',
 	'holders_of',

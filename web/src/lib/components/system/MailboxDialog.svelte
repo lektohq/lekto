@@ -24,9 +24,7 @@
 		createBody,
 		folderLabel,
 		formOf,
-		intervalOptions,
 		LIMITS,
-		NOTHING,
 		patchBody,
 		portAfter,
 		type ConnectionTest,
@@ -35,7 +33,8 @@
 		type MailboxForm,
 		type MailSecurity
 	} from '#lib/mailboxes.ts';
-	import { userChoice, type DocumentType, type UserName } from '#lib/masterdata.svelte.ts';
+	import { fallbackOptions, intervalOptions } from '#lib/intake-channels.ts';
+	import type { DocumentType, UserName } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { reasonText } from '#lib/reasons.ts';
 
@@ -123,15 +122,7 @@
 		{ value: 'unread', label: m.mail_start_unread() }
 	]);
 
-	const fallbacks = $derived([
-		{ value: NOTHING, label: m.mail_fallback_nothing() },
-		...users
-			.filter((user) => user.active || user.id === form.fallback)
-			.map((user) => ({
-				value: user.id,
-				label: m.mail_fallback_everything({ name: userChoice(user) })
-			}))
-	]);
+	const fallbacks = $derived(fallbackOptions(users, form.fallback));
 
 	/** The folders to pick from: those the test found, and those chosen already. */
 	const folders = $derived(

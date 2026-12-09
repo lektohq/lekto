@@ -25,7 +25,8 @@ const attachment: Origin = {
 		importance: 'high',
 		keywords: ['Lekto', '$label1'],
 		flag: 'green'
-	}
+	},
+	folder: null
 };
 
 describe('OriginCard', () => {
@@ -59,9 +60,31 @@ describe('OriginCard', () => {
 		expect(calls(api)).toEqual(['GET /api/v1/documents/d1/origin']);
 	});
 
+	it('names the intake folder a document came from', async () => {
+		answer = {
+			mail: null,
+			folder: {
+				folder: 'Scanner',
+				rule: 'Post',
+				path: 'post/scan.pdf',
+				subfolder: 'post',
+				filename: 'scan.pdf',
+				read_at: '2026-11-04T09:01:00Z'
+			}
+		};
+		render(OriginCard, { props: { documentId: 'd2' } });
+		expect(await screen.findByText('Scanner')).toBeTruthy();
+		expect(screen.getByText(m.origin_channel_folder())).toBeTruthy();
+		expect(screen.getByText('Post')).toBeTruthy();
+		expect(screen.getByText('post/')).toBeTruthy();
+		expect(screen.getByText('scan.pdf')).toBeTruthy();
+		expect(screen.queryByText(m.origin_mailbox())).toBeNull();
+	});
+
 	it('leaves out what the mail had not or Lekto did not know', async () => {
 		answer = {
-			mail: { ...attachment.mail!, importance: 'normal', keywords: null, flag: null, cc: [] }
+			mail: { ...attachment.mail!, importance: 'normal', keywords: null, flag: null, cc: [] },
+			folder: null
 		};
 		render(OriginCard, { props: { documentId: 'd3' } });
 		expect(await screen.findByText('Haushalt')).toBeTruthy();
@@ -75,8 +98,8 @@ describe('OriginCard', () => {
 		}
 	});
 
-	it('shows nothing for a document no mail brought', async () => {
-		answer = { mail: null };
+	it('shows nothing for a document no channel brought', async () => {
+		answer = { mail: null, folder: null };
 		render(OriginCard, { props: { documentId: 'd2' } });
 		await vi.waitFor(() => expect(api).toHaveBeenCalled());
 		await vi.waitFor(() => expect(screen.queryByText(m.origin_title())).toBeNull());

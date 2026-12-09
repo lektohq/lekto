@@ -27,7 +27,7 @@ contact for the logos), never twice. The same as commands: [Commands](../run/com
 
 ## Automation
 
-How much Lekto filed by itself, for a **Channel** (**Web**, **API**, **E-mail**, **Migration**;
+How much Lekto filed by itself, for a **Channel** (**Web**, **API**, **E-mail**, **Folder**, **Migration**;
 all but the migration at first) and a **Period** (**30 days**, **12 months**, **All time**):
 
 | Part | Shows |
@@ -75,7 +75,8 @@ The search itself: [Search](search.md).
 
 ## Intake channels
 
-Admins only: the mailboxes Lekto fetches documents from ([Adding documents](adding.md#mail)).
+Admins only: the mailboxes and the folders Lekto takes documents from
+([Mail](adding.md#mail), [Folder](adding.md#folder)).
 
 ## Configuration
 

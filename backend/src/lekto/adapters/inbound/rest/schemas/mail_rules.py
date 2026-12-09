@@ -11,6 +11,7 @@ from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
 from lekto.core.domain.changes import UNSET, Unset
 from lekto.core.domain.condition_tree import MAX_CONDITIONS, MAX_DEPTH
 from lekto.core.domain.ids import DocumentTypeId, SpaceId, UserId
+from lekto.core.domain.intake import Decider
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.mail import MAX_FOLDER, MAX_STEPS, MailAction, MailStep
 from lekto.core.domain.mail_intake import KEPT_RECORDS, MailOutcome, MailParts
@@ -27,7 +28,7 @@ from lekto.core.domain.mail_rules import (
 )
 from lekto.core.domain.mail_traits import MAX_MAIL_TEXT
 from lekto.core.domain.validation import MAX_NAME
-from lekto.core.services.mail_rules import Decider, DryRunMail
+from lekto.core.services.mail_rules import DryRunMail
 
 PARTS_HELP = (
     "What it takes: `all` (the attachments and the text), `attachments`, `text`, `nothing`."

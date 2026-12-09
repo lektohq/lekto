@@ -25,6 +25,7 @@ from lekto.core.domain.links import (
     DOCUMENT,
     HOME,
     INBOX,
+    INTAKE_FOLDER,
     JOBS,
     MAILBOX,
     NOTIFICATIONS,
@@ -317,10 +318,12 @@ class PushService:
 
 
 def _notice(links: Links, kind: PushKind, params: JsonObject) -> PushMessage:
-    """A notification about one thing: a mailbox, a webhook, jobs."""
+    """A notification about one thing: a mailbox, an intake folder, a webhook, jobs."""
     match kind:
         case PushKind.MAILBOX_FAILED:
             path = MAILBOX.format(id=params.get("mailbox_id", ""))
+        case PushKind.FOLDER_FAILED:
+            path = INTAKE_FOLDER.format(id=params.get("folder_id", ""))
         case PushKind.WEBHOOK_DISABLED:
             path = WEBHOOK.format(id=params.get("webhook_id", ""))
         case PushKind.JOB_FAILED:

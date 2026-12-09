@@ -48,8 +48,8 @@ from lekto.core.services.profiles import USER_NAMES_LOCK, check_display_name, ch
 from lekto.core.services.rules.changes import ChangeRules
 from lekto.core.services.rules.references import (
     disable_rules,
-    pause_mail_rules_into,
-    pause_mail_rules_of_person,
+    pause_intake_rules_into,
+    pause_intake_rules_of_person,
     refers_to,
 )
 from lekto.core.services.rules.running import Prepared
@@ -216,7 +216,7 @@ class UserService:
                 await uow.users.update(user)
                 if not new_active:
                     await uow.sessions.remove_for_user(id)
-                    await pause_mail_rules_of_person(uow, self._clock.now(), id)
+                    await pause_intake_rules_of_person(uow, self._clock.now(), id)
                 await uow.commit()
                 log.info(
                     "account changed",
@@ -371,8 +371,8 @@ class UserService:
                     else because(ReasonCode.RULE_DISABLED_DELETED, kind="space", name=gone.name),
                     refers_to(lambda refs: refs.spaces, space_id),
                 )
-                await pause_mail_rules_into(uow, now, space_id)
-            await pause_mail_rules_of_person(uow, now, id)
+                await pause_intake_rules_into(uow, now, space_id)
+            await pause_intake_rules_of_person(uow, now, id)
             await uow.rules.remove_applications_by(id)
             webhooks = await uow.webhooks.list_for_owner(id)
             await disable_sending_rules(uow, webhooks, now)

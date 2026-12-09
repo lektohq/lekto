@@ -39,7 +39,7 @@ from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.services._access import load_actor, require_admin
 from lekto.core.services._kept import Kept
 
-DEFAULT_CHANNELS = frozenset({Channel.WEB, Channel.API, Channel.MAIL})
+DEFAULT_CHANNELS = frozenset({Channel.WEB, Channel.API, Channel.MAIL, Channel.FOLDER})
 HISTORY_MONTHS = 12
 """The months of the history, for the periods that end now; all time goes back to the first."""
 MAX_CASES = 100
