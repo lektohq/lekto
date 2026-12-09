@@ -14,6 +14,7 @@
 	import { countOf, OPEN_STATES, type JobsSummary } from '#lib/jobs.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
+	import { cn } from '#lib/utils.ts';
 
 	// The maintenance (a dialog of the tab "Jobs" for admins, a sheet from the bottom on a
 	// phone): what Lekto does by itself for new documents, caught up
@@ -57,6 +58,15 @@
 
 	const ACTIONS: Action[] = [
 		{
+			key: 'codes',
+			name: m.maintenance_facts_name(),
+			info: m.maintenance_facts_info(),
+			confirm: m.maintenance_facts_confirm(),
+			kind: 'pipeline.facts',
+			queue: async () => (await unwrap(api.POST('/api/v1/pipeline/read-facts'))).queued,
+			queued: documents
+		},
+		{
 			key: 'relate',
 			name: m.maintenance_relate_name(),
 			info: m.maintenance_relate_info(),
@@ -72,15 +82,6 @@
 			confirm: m.maintenance_pages_confirm(),
 			kind: 'pipeline.catch_up',
 			queue: async () => (await unwrap(api.POST('/api/v1/pipeline/render-pages'))).queued,
-			queued: documents
-		},
-		{
-			key: 'codes',
-			name: m.maintenance_facts_name(),
-			info: m.maintenance_facts_info(),
-			confirm: m.maintenance_facts_confirm(),
-			kind: 'pipeline.facts',
-			queue: async () => (await unwrap(api.POST('/api/v1/pipeline/read-facts'))).queued,
 			queued: documents
 		},
 		{
@@ -138,14 +139,27 @@
 						<p>{action.info}</p>
 					</InfoTip>
 				</div>
-				<span class="text-meta text-muted-foreground tabular-nums max-sm:flex-1">
-					{count > 0
-						? m.maintenance_waiting({ count: formatNumber(count) })
-						: m.maintenance_waiting_none()}
-				</span>
-				<div class="flex items-center gap-3">
+				<!-- Switched off, nothing can wait: why it is off stands in place of the count, beside
+				     the button; on a phone on a line of its own above it. -->
+				{#if !off}
+					<span class="text-meta text-muted-foreground tabular-nums max-sm:flex-1">
+						{count > 0
+							? m.maintenance_waiting({ count: formatNumber(count) })
+							: m.maintenance_waiting_none()}
+					</span>
+				{/if}
+				<div
+					class={cn(
+						'flex items-center gap-3',
+						off && 'ml-auto min-w-0 flex-wrap justify-end gap-y-2 max-sm:basis-full'
+					)}
+				>
 					{#if off}
-						<span class="text-meta text-muted-foreground">{m.maintenance_logos_off()}</span>
+						<span
+							class="min-w-0 flex-1 text-meta wrap-anywhere text-muted-foreground max-sm:basis-full"
+						>
+							{m.maintenance_logos_off()}
+						</span>
 					{/if}
 					<Button size="sm" variant="outline" disabled={off} onclick={() => ask(action)}>
 						<Play aria-hidden="true" />{m.maintenance_run()}

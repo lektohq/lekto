@@ -33,6 +33,7 @@ class Setting:
     """A setting as the service describes it, and its value there."""
 
     name: str  # the variable without `LEKTO_`, in lower case
+    key: str  # the name as the configuration file nests it, with dots: `storage.s3.bucket`
     section: str | None  # the first part of the name; None for those without (`role`)
     role: Role
     secret: bool

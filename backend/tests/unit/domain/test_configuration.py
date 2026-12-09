@@ -21,6 +21,7 @@ def setting(
 ) -> Setting:
     return Setting(
         name=name,
+        key=name.replace("_", ".", 1),
         section=name.split("_")[0],
         role=role,
         secret=secret,

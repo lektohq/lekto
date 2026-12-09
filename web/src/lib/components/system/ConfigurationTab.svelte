@@ -245,7 +245,7 @@
 	<li
 		class="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 border-t py-2.5 text-meta sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)] sm:gap-x-4"
 	>
-		<span class="basis-full font-mono font-medium break-all">{setting.name}</span>
+		<span class="basis-full font-mono font-medium break-all">{setting.key}</span>
 		{@render value(setting, own)}
 		{@render note(noteOf(setting, own, all, role))}
 		{#if setting.differs}
@@ -313,7 +313,7 @@
 							class="grid grid-cols-2 gap-x-4 gap-y-1 border-t py-2.5 text-meta sm:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)]"
 						>
 							<span class="col-span-2 font-mono font-medium break-all sm:col-span-1">
-								{setting.name}
+								{setting.key}
 							</span>
 							<span class="flex flex-col">
 								<span class="text-xs text-muted-foreground sm:sr-only">

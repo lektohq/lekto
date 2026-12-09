@@ -40,14 +40,20 @@ class SettingValueOut(BaseModel):
 
 class SettingOut(BaseModel):
     name: str = Field(
-        description="The key in the configuration file; the variable is `LEKTO_` and the name in "
-        "upper case.",
-        examples=["log_level"],
+        description="The flat key in the configuration file; the variable is `LEKTO_` and the "
+        "name in upper case.",
+        examples=["storage_s3_bucket"],
+    )
+    key: str = Field(
+        description="The setting's name as the configuration file nests it, its parts joined "
+        "with dots: section, subsection where there is one, and the rest. The web UI names a "
+        "setting so.",
+        examples=["storage.s3.bucket"],
     )
     section: str | None = Field(
         description="The section of the configuration file the name starts with; null for "
         "`role`, `secret_key` and `public_url`.",
-        examples=["log"],
+        examples=["storage"],
     )
     role: Literal["api", "worker", "both"] = Field(description="Which service reads it.")
     secret: bool
@@ -68,6 +74,7 @@ class SettingOut(BaseModel):
         setting = row.setting
         return cls(
             name=setting.name,
+            key=setting.key,
             section=setting.section,
             role=setting.role,
             secret=setting.secret,
@@ -116,6 +123,7 @@ class ConfigurationOut(BaseModel):
                     "settings": [
                         {
                             "name": "log_level",
+                            "key": "log.level",
                             "section": "log",
                             "role": "both",
                             "secret": False,

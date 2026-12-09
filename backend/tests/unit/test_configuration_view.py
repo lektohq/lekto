@@ -6,14 +6,19 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from lekto.composition.configuration import configuration_view
 from lekto.composition.settings import (
     API_ONLY,
     CONFIG_FILE_VARIABLE,
+    ENVIRONMENT_ONLY,
+    SUBSECTIONS,
     WORKER_ONLY,
     Settings,
+    key_of,
     load_settings,
+    read_settings_file,
     role_of,
     section_of,
 )
@@ -86,6 +91,49 @@ def test_settings_made_otherwise_come_from_defaults() -> None:
 )
 def test_the_section_is_the_start_of_the_name(name: str, section: str | None) -> None:
     assert section_of(name) == section
+
+
+@pytest.mark.parametrize(
+    ("name", "key"),
+    [
+        ("db_host", "db.host"),
+        ("db_ssl_mode", "db.ssl_mode"),
+        ("db_sqlite_path", "db.sqlite.path"),
+        ("storage_path", "storage.path"),
+        ("storage_s3_bucket", "storage.s3.bucket"),
+        ("master_data_contact_logo_fetch_enabled", "master_data.contact.logo_fetch_enabled"),
+        ("update_check_enabled", "update_check.enabled"),
+        ("api_forwarded_allow_ips", "api.forwarded_allow_ips"),
+        ("role", "role"),
+        ("secret_key", "secret_key"),
+    ],
+)
+def test_the_key_nests_the_name_by_section_and_subsection(name: str, key: str) -> None:
+    assert key_of(name) == key
+
+
+def test_each_key_written_nested_in_the_file_is_its_setting(tmp_path: Path) -> None:
+    """The name the web UI shows is the one to write in the file: each key, nested by its dots,
+    reads back as its own setting and no other."""
+    for name in Settings.model_fields.keys() - ENVIRONMENT_ONLY:
+        nested: dict[str, Any] = {}
+        *parents, last = key_of(name).split(".")
+        level = nested
+        for part in parents:
+            level = level.setdefault(part, {})
+        level[last] = "x"
+        path = tmp_path / f"{name}.yaml"
+        path.write_text(yaml.safe_dump(nested), encoding="utf-8")
+        path.chmod(0o600)
+        assert set(read_settings_file(path).values) == {name}, key_of(name)
+
+
+def test_each_subsection_holds_settings() -> None:
+    for section, subsections in SUBSECTIONS.items():
+        for sub in subsections:
+            assert any(
+                key_of(name).startswith(f"{section}.{sub}.") for name in Settings.model_fields
+            )
 
 
 def test_the_roles_are_those_of_the_reference() -> None:

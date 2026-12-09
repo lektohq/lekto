@@ -88,6 +88,9 @@ WORKER_ONLY = frozenset({
 LONG_SECTIONS = ("master_data", "update_check")
 # The settings without a section.
 UNSECTIONED = frozenset({"role", "secret_key", "public_url"})
+# The subsections of a section, the word after it: a variant (`db_sqlite_path`,
+# `storage_s3_bucket`) or a kind of master data (`master_data_contact_…`).
+SUBSECTIONS = {"db": ("sqlite",), "storage": ("s3",), "master_data": ("contact",)}
 
 
 def role_of(name: str) -> Literal["api", "worker", "both"]:
@@ -101,6 +104,19 @@ def section_of(name: str) -> str | None:
     if name in UNSECTIONED:
         return None
     return next((long for long in LONG_SECTIONS if name.startswith(long + "_")), name.split("_")[0])
+
+
+def key_of(name: str) -> str:
+    """The name of the setting `name` as the configuration file nests it, its parts joined with
+    dots: `db.host`, `storage.s3.bucket`, `master_data.contact.logo_fetch_enabled`,
+    `secret_key`. The web UI names a setting so; the variable is `LEKTO_` and `name` in upper
+    case."""
+    section = section_of(name)
+    if section is None or section == name:
+        return name
+    rest = name.removeprefix(section + "_")
+    sub = next((sub for sub in SUBSECTIONS.get(section, ()) if rest.startswith(sub + "_")), None)
+    return f"{section}.{rest}" if sub is None else f"{section}.{sub}.{rest.removeprefix(sub + '_')}"
 
 
 # The settings that hold several values in one text, and what joins them; the configuration
@@ -840,20 +856,11 @@ def _env(field_name: str) -> str:
 def _named(field_name: str, value: object = None) -> str:
     """A setting as a message names it: its variable, with `=value` if one is given; while a
     configuration file is read (`LEKTO_CONFIG_FILE`) its key there too, as in
-    `LEKTO_API_FORWARDED_ALLOW_IPS (api.forwarded_allow_ips in the file)`."""
+    `LEKTO_API_FORWARDED_ALLOW_IPS (api.forwarded_allow_ips in the file)` (`key_of`)."""
     named = _env(field_name) if value is None else f"{_env(field_name)}={value}"
     if config_file_path() is None or field_name in ENVIRONMENT_ONLY:
         return named
-    return f"{named} ({_file_key(field_name)} in the file)"
-
-
-def _file_key(field_name: str) -> str:
-    """A setting's key in the configuration file under its section: `api.forwarded_allow_ips`,
-    `master_data.contact_match_threshold`, `secret_key`."""
-    section = section_of(field_name)
-    if section is None or section == field_name:
-        return field_name
-    return f"{section}.{field_name.removeprefix(section + '_')}"
+    return f"{named} ({key_of(field_name)} in the file)"
 
 
 def reported(settings: Settings, *field_names: str) -> dict[str, object]:

@@ -424,8 +424,8 @@ def test_with_a_file_a_contradiction_names_the_variable_and_the_key(
         "(LEKTO_VISION_BASE_URL (vision.base_url in the file) and LEKTO_VISION_MODEL "
         "(vision.model in the file))",
         "LEKTO_MASTER_DATA_CONTACT_SUGGEST_THRESHOLD "
-        "(master_data.contact_suggest_threshold in the file) must not be above "
-        "LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD (master_data.contact_match_threshold in the "
+        "(master_data.contact.suggest_threshold in the file) must not be above "
+        "LEKTO_MASTER_DATA_CONTACT_MATCH_THRESHOLD (master_data.contact.match_threshold in the "
         "file)",
     ):
         assert line in message

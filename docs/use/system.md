@@ -21,8 +21,8 @@ updates every 5 seconds.
 - Done and failed jobs stay for `LEKTO_CLEANUP_RETENTION`, then Lekto removes them.
 
 **Maintenance** (admins) catches up on the documents already there with what Lekto does by
-itself for new ones: **Find relations again**, **Render missing page images**,
-**Read facts again** and **Fetch logos**. Each asks first, then queues one job per document (per
+itself for new ones: **Read facts again**, **Find relations again**, **Render missing page
+images** and **Fetch logos**. Each asks first, then queues one job per document (per
 contact for the logos), never twice. The same as commands: [Commands](../run/commands.md).
 
 ## Automation
@@ -106,8 +106,10 @@ configuration file ([Configuration](../reference/configuration.md)).
 - A setting only the worker reads (the language model, OCR, …) shows the worker's value once
   the worker has reported, under **Set** and **All**; it counts as different only where the API
   sets it too. Until the worker reports, the API's value stands there.
+- A setting is named as the configuration file nests it, with dots: `db.host`,
+  `storage.s3.bucket`, `master_data.contact.logo_fetch_enabled`. As a variable, it is `LEKTO_`
+  and its name in capitals, the dots as `_` (`LEKTO_STORAGE_S3_BUCKET`).
 - The search finds a setting by its name, its variable (`LEKTO_…`) or a value, among all
   settings, also those on their default: while it holds text, the list shows its matches as
-  **All** does; emptied, it shows the view chosen again. As a variable, a setting is `LEKTO_`
-  and its name in capitals; in the file it stands under its section.
+  **All** does; emptied, it shows the view chosen again.
 

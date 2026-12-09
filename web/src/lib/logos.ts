@@ -7,7 +7,7 @@ import { unwrap } from '#lib/api/call.ts';
 import type { Contact } from '#lib/masterdata.svelte.ts';
 import { pipeline } from '#lib/pipeline.ts';
 
-/** Whether Lekto fetches logos from websites (`LEKTO_MASTER_DATA_CONTACT_LOGO_FETCH_ENABLED`); false if it cannot tell. */
+/** Whether Lekto fetches logos from websites (`master_data.contact.logo_fetch_enabled`); false if it cannot tell. */
 export function logoFetching(): Promise<boolean> {
 	return pipeline().then(
 		(found) => found.logo_fetch,

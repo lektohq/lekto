@@ -17,6 +17,7 @@ async def test_admins_see_the_settings_of_the_api_and_the_worker(api: Api) -> No
     settings = {setting["name"]: setting for setting in body["settings"]}
     assert settings["log_level"] | {"api": None} == {
         "name": "log_level",
+        "key": "log.level",
         "section": "log",
         "role": "both",
         "secret": False,
@@ -26,6 +27,8 @@ async def test_admins_see_the_settings_of_the_api_and_the_worker(api: Api) -> No
         "differs": False,
     }
     assert settings["role"]["section"] is None
+    assert settings["role"]["key"] == "role"
+    assert settings["storage_s3_bucket"]["key"] == "storage.s3.bucket"
     assert settings["secret_key"]["secret"]
     assert settings["secret_key"]["api"]["value"] is None  # never the value of a secret
 

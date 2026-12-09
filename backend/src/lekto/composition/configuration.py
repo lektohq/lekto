@@ -1,5 +1,6 @@
 """The settings of this process as `ConfigurationView`: each value as text, secrets only as set
-or not and the file they came from, where each came from, its default, section and role."""
+or not and the file they came from, where each came from, its default, its name with dots
+(`key_of`), section and role."""
 
 import socket
 from typing import Any
@@ -7,7 +8,7 @@ from typing import Any
 from pydantic_core import to_jsonable_python
 
 from lekto import __version__
-from lekto.composition.settings import Settings, role_of, secret_fields, section_of
+from lekto.composition.settings import Settings, key_of, role_of, secret_fields, section_of
 from lekto.core.domain.configuration import ConfigurationView, Setting, SettingValue
 
 
@@ -21,6 +22,7 @@ def configuration_view(settings: Settings) -> ConfigurationView:
         settings=tuple(
             Setting(
                 name=name,
+                key=key_of(name),
                 section=section_of(name),
                 role=role_of(name),
                 secret=name in secrets,
