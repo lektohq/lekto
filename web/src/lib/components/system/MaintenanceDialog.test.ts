@@ -100,6 +100,23 @@ describe('the maintenance dialog', () => {
 			'disabled',
 			true
 		);
+		// Switched off, nothing can wait: no count beside why.
+		expect(within(logos).queryByText(m.maintenance_waiting_none())).toBeNull();
+	});
+
+	it('orders the actions: facts, relations, page images, logos', async () => {
+		vi.stubGlobal('fetch', routes());
+		render(MaintenanceDialog, { open: true, summary, onqueued });
+		await screen.findByText(m.maintenance_facts_name());
+		const names = [
+			m.maintenance_facts_name(),
+			m.maintenance_relate_name(),
+			m.maintenance_pages_name(),
+			m.maintenance_logos_name()
+		];
+		const rows = names.map((name) => screen.getByText(name).closest('li') as HTMLElement);
+		const list = rows[0].parentElement as HTMLElement;
+		expect(rows.map((row) => [...list.children].indexOf(row))).toEqual([0, 1, 2, 3]);
 	});
 
 	it('opens as a sheet named "Wartung" on a phone', async () => {
