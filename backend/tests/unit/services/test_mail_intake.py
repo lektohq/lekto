@@ -23,9 +23,9 @@ from lekto.core.domain.errors import ConflictError, PermissionDeniedError, Valid
 from lekto.core.domain.events import MailboxFetched
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.ids import DocumentTypeId, new_id
+from lekto.core.domain.intake import Fallback
 from lekto.core.domain.jobs import JobState, JobStatus
 from lekto.core.domain.mail import (
-    Fallback,
     FetchStart,
     MailAction,
     Mailbox,

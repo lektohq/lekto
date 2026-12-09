@@ -11,7 +11,7 @@ from enum import StrEnum
 
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import MailboxId, MailRuleId
-from lekto.core.domain.mail import Fallback
+from lekto.core.domain.intake import Fallback
 from lekto.core.domain.mail_intake import MailRecord
 from lekto.core.domain.mail_rules import MailRule, MailRuleChanges, first_match, record_facts
 from lekto.core.domain.reasons import Action, ReasonCode

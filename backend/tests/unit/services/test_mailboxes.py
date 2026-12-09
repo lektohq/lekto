@@ -10,8 +10,8 @@ import pytest
 
 from lekto.core.domain.errors import ConflictError, PermissionDeniedError, ValidationError
 from lekto.core.domain.ids import DocumentTypeId, new_id
+from lekto.core.domain.intake import Fallback
 from lekto.core.domain.mail import (
-    Fallback,
     FetchStart,
     Mailbox,
     MailboxChanges,

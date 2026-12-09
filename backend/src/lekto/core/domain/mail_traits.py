@@ -19,7 +19,9 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 
+from lekto.core.domain import text_match
 from lekto.core.domain.errors import ValidationError
+from lekto.core.domain.text_match import TEXT_OPERATORS
 
 
 class Importance(StrEnum):
@@ -47,13 +49,12 @@ MAX_KEYWORD = 100
 MAX_MAIL_TEXT = 500
 """The longest text a condition on a mail's sender, recipients or subject compares."""
 
-_TEXT_OPERATORS = frozenset({"contains", "is", "starts_with", "ends_with"})
 MAIL_OPERATORS: Mapping[str, frozenset[str]] = {
-    "sender": _TEXT_OPERATORS,
-    "recipient": _TEXT_OPERATORS,
-    "to": _TEXT_OPERATORS,
-    "cc": _TEXT_OPERATORS,
-    "subject": _TEXT_OPERATORS,
+    "sender": TEXT_OPERATORS,
+    "recipient": TEXT_OPERATORS,
+    "to": TEXT_OPERATORS,
+    "cc": TEXT_OPERATORS,
+    "subject": TEXT_OPERATORS,
     "importance": frozenset({"is"}),
     "keyword": frozenset({"contains", "present", "missing"}),
     "flag": frozenset({"is", "present", "missing"}),
@@ -197,22 +198,7 @@ class MailHead:
     def text_holds(self, field: str, op: str, wanted: str) -> bool:
         """Whether a text of `field` `is`, `starts_with`, `ends_with` or `contains` `wanted`,
         regardless of case. ValueError for another `op`."""
-        wanted = wanted.casefold()
-        return any(_compare(op, text.casefold(), wanted) for text in self.texts(field))
-
-
-def _compare(op: str, text: str, wanted: str) -> bool:
-    match op:
-        case "is":
-            return text == wanted
-        case "starts_with":
-            return text.startswith(wanted)
-        case "ends_with":
-            return text.endswith(wanted)
-        case "contains":
-            return wanted in text
-    # A text's operators are `_TEXT_OPERATORS`: another is a mistake, not a `contains`.
-    raise ValueError(f"no operator of a text: {op!r}")
+        return any(text_match.text_holds(op, text, wanted) for text in self.texts(field))
 
 
 def importance_holds(importance: Importance | None, wanted: str) -> bool:

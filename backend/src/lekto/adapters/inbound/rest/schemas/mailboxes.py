@@ -12,17 +12,15 @@ from lekto.adapters.inbound.rest.schemas.common import following_offset
 from lekto.adapters.inbound.schemas import DocumentRefOut, ReasonOut, RequestBody
 from lekto.core.domain.changes import UNSET
 from lekto.core.domain.ids import DocumentTypeId, UserId
+from lekto.core.domain.intake import MAX_INTERVAL, MIN_INTERVAL, Fallback
 from lekto.core.domain.mail import (
     MAX_FOLDER,
     MAX_FOLDERS,
     MAX_HOST,
-    MAX_INTERVAL,
     MAX_NAME,
     MAX_PORT,
     MAX_USERNAME,
-    MIN_INTERVAL,
     MIN_PORT,
-    Fallback,
     FetchStart,
     MailAction,
     Mailbox,

@@ -36,10 +36,10 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.events import MailboxFetched
 from lekto.core.domain.ids import DocumentId, MailboxId, new_id
+from lekto.core.domain.intake import Fallback
 from lekto.core.domain.jobs import Job
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.mail import (
-    Fallback,
     FetchStart,
     MailAction,
     Mailbox,

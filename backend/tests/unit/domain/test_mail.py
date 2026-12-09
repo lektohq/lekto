@@ -8,14 +8,8 @@ import pytest
 
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.ids import UserId, new_id
-from lekto.core.domain.mail import (
-    Fallback,
-    FetchStart,
-    Mailbox,
-    MailboxChanges,
-    MailboxStatus,
-    MailSecurity,
-)
+from lekto.core.domain.intake import Fallback
+from lekto.core.domain.mail import FetchStart, Mailbox, MailboxChanges, MailboxStatus, MailSecurity
 from tests.builders import HOUR, NOW
 
 
