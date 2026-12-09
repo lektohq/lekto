@@ -516,6 +516,11 @@ def test_the_example_of_the_development_instance_is_valid(
     assert 'secret_key: ""\n' in text
     key = 'secret_key: "ZGV2LWtleS1kZXYta2V5LWRldi1rZXktZGV2LWtleS0="\n'
     path = write(tmp_path, "dev.local.yaml", text.replace('secret_key: ""\n', key))
+    # The tasks run in backend/, beside the built web UI (`ui.dir: ../web/build`).
+    (tmp_path / "web" / "build").mkdir(parents=True)
+    (tmp_path / "web" / "build" / "index.html").write_text("<html></html>", encoding="utf-8")
+    (tmp_path / "backend").mkdir()
+    monkeypatch.chdir(tmp_path / "backend")
     file = read_settings_file(path)
     assert file.warnings == ()
     settings = with_file(monkeypatch, path)
