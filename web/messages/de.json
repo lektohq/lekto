@@ -224,7 +224,6 @@
 	"configuration_secret_set": "gesetzt",
 	"configuration_secret_file": "aus {path}",
 	"configuration_unset": "nicht gesetzt",
-	"configuration_default_value": "Standard {value}",
 	"configuration_worker_says": "Worker: {value} · {source}",
 	"configuration_api_says": "API: {value} · {source}",
 	"configuration_worker_unknown": "kennt der Worker nicht",
