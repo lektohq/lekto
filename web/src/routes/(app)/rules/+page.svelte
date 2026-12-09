@@ -3,11 +3,21 @@
 	import Plus from '@lucide/svelte/icons/plus';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import MailRulesList from '#lib/components/rules/MailRulesList.svelte';
+	import ChannelRulesList from '#lib/components/rules/ChannelRulesList.svelte';
 	import RuleListRow from '#lib/components/rules/RuleListRow.svelte';
 	import Segmented from '#lib/components/Segmented.svelte';
-	import { loadMailRuleLookup, type MailRuleLookup } from '#lib/mail-rule-lookup.ts';
-	import type { MailRule } from '#lib/mail-rules.ts';
+	import {
+		loadFolderRuleLookup,
+		namesOf as folderNames,
+		type FolderRuleLookup
+	} from '#lib/folder-rule-lookup.ts';
+	import { summaryOf as folderSummary, type FolderRule } from '#lib/folder-rules.ts';
+	import {
+		loadMailRuleLookup,
+		namesOf as mailNames,
+		type MailRuleLookup
+	} from '#lib/mail-rule-lookup.ts';
+	import { summaryOf as mailSummary, type MailRule } from '#lib/mail-rules.ts';
 	import { untrack } from 'svelte';
 	import { latest } from '#lib/latest.ts';
 	import { api } from '#lib/api/client.ts';
@@ -27,7 +37,7 @@
 	import { scope } from '#lib/scope.svelte.ts';
 	import { canChangeRule } from '#lib/permissions.ts';
 	import { TRIGGER_LABELS } from '#lib/rules/describe.ts';
-	import { switchRule } from '#lib/rules/switch.ts';
+	import { switchFolderRule, switchMailRule, switchRule } from '#lib/rules/switch.ts';
 	import { placeLabel, placeOf } from '#lib/rules/places.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { cn } from '#lib/utils.ts';
@@ -36,27 +46,35 @@
 
 	type Rule = components['schemas']['RuleOut'];
 
-	// The rules of the documents, and for admins the mail rules beside them: a `Segmented`
-	// "Dokumente | Mails" with their counts; the choice stands in the URL.
-	const kind = $derived(
-		session.isAdmin && page.url.searchParams.get('kind') === 'mail' ? 'mail' : 'documents'
-	);
+	// The rules of the documents, and for admins the rules of the intake channels beside them:
+	// a `Segmented` "Dokumente | Mails | Ordner" with their counts; the choice stands in the URL.
+	const CHANNEL_KINDS = ['mail', 'folder'] as const;
+	const kind = $derived.by(() => {
+		const wanted = page.url.searchParams.get('kind');
+		return session.isAdmin && CHANNEL_KINDS.some((each) => each === wanted)
+			? (wanted as (typeof CHANNEL_KINDS)[number])
+			: 'documents';
+	});
 	let mailRules = $state<MailRule[] | null>(null);
 	// What a mail rule names (every space).
 	let mailLookup = $state<MailRuleLookup | null>(null);
+	let folderRules = $state<FolderRule[] | null>(null);
+	let folderLookup = $state<FolderRuleLookup | null>(null);
 
 	// Its own count, as `load`: an answer overtaken by a later load is dropped.
-	const nextMail = latest();
+	const nextChannels = latest();
 
-	async function loadMail() {
+	async function loadChannels() {
 		if (!session.isAdmin) return;
-		const current = nextMail();
+		const current = nextChannels();
 		try {
 			const found = await Promise.all([
 				unwrap(api.GET('/api/v1/mail-rules')),
-				loadMailRuleLookup()
+				loadMailRuleLookup(),
+				unwrap(api.GET('/api/v1/folder-rules')),
+				loadFolderRuleLookup()
 			]);
-			if (current()) [mailRules, mailLookup] = found;
+			if (current()) [mailRules, mailLookup, folderRules, folderLookup] = found;
 		} catch (error) {
 			if (current()) problem = describeError(error);
 		}
@@ -65,12 +83,12 @@
 	function retry() {
 		problem = null;
 		void load();
-		void loadMail();
+		void loadChannels();
 	}
 
 	$effect(() => {
 		void session.isAdmin;
-		untrack(() => void loadMail());
+		untrack(() => void loadChannels());
 	});
 
 	let rules = $state<Rule[] | null>(null);
@@ -125,7 +143,7 @@
 	<PageHeader title={m.nav_rules()}>
 		{#snippet actions()}
 			<a
-				href={kind === 'mail' ? `${BASE}/rules/mail/new` : `${BASE}/rules/new`}
+				href={kind === 'documents' ? `${BASE}/rules/new` : `${BASE}/rules/${kind}/new`}
 				class={cn(buttonVariants())}
 			>
 				<Plus aria-hidden="true" />
@@ -140,9 +158,10 @@
 			value={kind}
 			options={[
 				{ value: 'documents', label: m.rules_kind_documents(), count: rules?.length },
-				{ value: 'mail', label: m.rules_kind_mail(), count: mailRules?.length }
+				{ value: 'mail', label: m.rules_kind_mail(), count: mailRules?.length },
+				{ value: 'folder', label: m.rules_kind_folder(), count: folderRules?.length }
 			]}
-			onchange={(value) => goto(value === 'mail' ? '?kind=mail' : '?')}
+			onchange={(value) => goto(value === 'documents' ? '?' : `?kind=${value}`)}
 			class="self-start"
 		/>
 	{/if}
@@ -151,7 +170,49 @@
 		<LoadProblem {problem} onretry={retry} />
 	{:else if kind === 'mail'}
 		{#if mailRules && mailLookup}
-			<MailRulesList bind:rules={mailRules} lookup={mailLookup} />
+			{@const names = mailNames(mailLookup)}
+			<ChannelRulesList
+				kind="mail"
+				channels={mailLookup.mailboxes}
+				bind:rules={mailRules}
+				channelOf={(rule) => rule.mailbox_id}
+				channelHref={(mailbox) => `${BASE}/system/mailboxes/${mailbox.id}`}
+				summaryOf={(rule) => mailSummary(rule, names)}
+				userName={names.user}
+				texts={{
+					none: m.mail_rules_no_mailbox(),
+					newChannel: m.mailbox_new(),
+					section: (name) => m.mail_rules_mailbox({ name }),
+					toChannel: m.mail_rules_to_mailbox(),
+					newFor: (name) => m.mail_rules_new_for({ name }),
+					fallbackChange: m.mail_rules_fallback_change()
+				}}
+				onswitch={(id, enabled) => switchMailRule(id, enabled)}
+			/>
+		{:else}
+			<Loading />
+		{/if}
+	{:else if kind === 'folder'}
+		{#if folderRules && folderLookup}
+			{@const names = folderNames(folderLookup)}
+			<ChannelRulesList
+				kind="folder"
+				channels={folderLookup.folders}
+				bind:rules={folderRules}
+				channelOf={(rule) => rule.folder_id}
+				channelHref={(folder) => `${BASE}/system/folders/${folder.id}`}
+				summaryOf={(rule) => folderSummary(rule, names)}
+				userName={names.user}
+				texts={{
+					none: m.folder_rules_no_folder(),
+					newChannel: m.folder_new(),
+					section: (name) => m.folder_rules_folder({ name }),
+					toChannel: m.folder_rules_to_folder(),
+					newFor: (name) => m.folder_rules_new_for({ name }),
+					fallbackChange: m.folder_rules_fallback_change()
+				}}
+				onswitch={(id, enabled) => switchFolderRule(id, enabled)}
+			/>
 		{:else}
 			<Loading />
 		{/if}

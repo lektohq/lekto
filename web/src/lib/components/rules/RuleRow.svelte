@@ -12,7 +12,8 @@
 
 	// A row of a rule's conditions or actions, the same for document and mail rules: its label
 	// (an action names its kind), its fields, then moving it up and down where the order counts
-	// (`moves`) and removing it where it may go (`onremove`), and its error below. `name` says
+	// (`moves`) and removing it where it may go (`onremove`), and its error below (`errorId`: the
+	// id its fields name in `aria-describedby`). `name` says
 	// which row it is ("Bedingung 2"): the buttons bear it in their names, as every icon button
 	// of a list names its object, and show the plain word on hover. The focus stays with the
 	// row when it moves or goes (`lib/rules/row-focus.ts`).
@@ -21,6 +22,7 @@
 		label,
 		name,
 		error = null,
+		errorId,
 		moves = false,
 		onup,
 		ondown,
@@ -31,6 +33,7 @@
 		label?: string;
 		name?: string;
 		error?: string | null;
+		errorId?: string;
 		/** Up and down: the order counts (a document rule's conditions and actions). */
 		moves?: boolean;
 		onup?: () => void;
@@ -83,5 +86,5 @@
 			</div>
 		{/if}
 	</div>
-	{#if error}<Field.Error>{error}</Field.Error>{/if}
+	{#if error}<Field.Error id={errorId}>{error}</Field.Error>{/if}
 </div>

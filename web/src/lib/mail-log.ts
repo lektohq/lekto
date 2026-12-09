@@ -5,6 +5,7 @@
  */
 import type { components } from '#lib/api/schema.ts';
 import { formatDate, formatNumber } from '#lib/i18n.ts';
+import { outcomeCount } from '#lib/intake-channels.ts';
 import { stepText } from '#lib/mail-rules.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { reasonText } from '#lib/reasons.ts';
@@ -50,14 +51,8 @@ export const VIEW_TONE: Record<Exclude<MailView, 'all'>, Tone> = {
 };
 
 /** How many mails of the summary a view shows. */
-export function viewCount(summary: MailSummary, view: MailView): number {
-	const outcomes = VIEW_OUTCOMES[view];
-	return Object.entries(summary.counts).reduce(
-		(sum, [outcome, count]) =>
-			!outcomes || outcomes.includes(outcome as MailOutcome) ? sum + (count ?? 0) : sum,
-		0
-	);
-}
+export const viewCount = (summary: MailSummary, view: MailView): number =>
+	outcomeCount(summary.counts, VIEW_OUTCOMES[view]);
 
 /** Who took it, under the badge: a rule (afterwards: when), the fallback, nothing in it. */
 export function takenText(item: MailItem): string {

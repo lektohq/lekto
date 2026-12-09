@@ -1,9 +1,10 @@
 /** Builders for tests of what an admin sets up and watches, in the form the API sends it:
- * mailboxes, webhooks, the jobs. */
+ * mailboxes, intake folders, webhooks, the jobs. */
 import type { components } from '#lib/api/schema.ts';
 
 type Schemas = components['schemas'];
 type Mailbox = Schemas['MailboxOut'];
+type IntakeFolder = Schemas['IntakeFolderOut'];
 type Webhook = Schemas['WebhookOut'];
 type JobsSummary = Schemas['JobsSummaryOut'];
 type KindSummary = Schemas['KindSummaryOut'];
@@ -45,6 +46,42 @@ export function mailboxOf(
 			step_failed: null,
 			keywords: [],
 			own_keywords: null,
+			...status
+		}
+	};
+}
+
+/** The intake folder `f1` "Eingang" at /inbox: with its subfolders, every minute, nothing
+ * without a rule, taken files deleted, nothing read yet. */
+export function folderOf(
+	overrides: Omit<Partial<IntakeFolder>, 'status'> & {
+		status?: Partial<IntakeFolder['status']>;
+	} = {}
+): IntakeFolder {
+	const { status, ...rest } = overrides;
+	return {
+		id: 'f1',
+		name: 'Eingang',
+		path: '/inbox',
+		recursive: true,
+		interval_minutes: 1,
+		fallback: 'nothing',
+		fallback_user_id: null,
+		after: 'delete',
+		move_to: 'done',
+		failed_to: 'failed',
+		enabled: true,
+		created_at: SET_UP,
+		updated_at: SET_UP,
+		...rest,
+		status: {
+			last_attempt_at: null,
+			last_success_at: null,
+			error: null,
+			files: 0,
+			documents: 0,
+			file_failed_at: null,
+			file_failed: null,
 			...status
 		}
 	};

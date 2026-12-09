@@ -40,6 +40,7 @@
 		searchLabel = m.assignment_search(),
 		'aria-label': ariaLabel,
 		'aria-invalid': ariaInvalid,
+		'aria-describedby': ariaDescribedby,
 		onchange,
 		create,
 		createLabel = (args: { name: string }) => m.create_named(args),
@@ -60,6 +61,8 @@
 		/** The name where no label stands for it (a row of a rule). */
 		'aria-label'?: string;
 		'aria-invalid'?: boolean;
+		/** The id of the error that makes it invalid. */
+		'aria-describedby'?: string;
 		/** Called with the new value when the user picks one. */
 		onchange?: (value: string) => void;
 		/** Make an entry named so to begin with (a dialog); null when it closed without. */
@@ -117,6 +120,7 @@
 		role="combobox"
 		aria-label={ariaLabel}
 		aria-invalid={ariaInvalid}
+		aria-describedby={ariaDescribedby}
 		data-value={value}
 		class={cn(FIELD, FIELD_HEIGHT, 'flex items-center gap-2 text-left')}
 	>

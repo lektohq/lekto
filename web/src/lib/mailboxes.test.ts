@@ -7,9 +7,6 @@ import {
 	createBody,
 	folderLabel,
 	formOf,
-	intervalLabel,
-	intervalOptions,
-	NOTHING,
 	patchBody,
 	portAfter,
 	cautions,
@@ -17,6 +14,7 @@ import {
 	summaryOf,
 	type Mailbox
 } from './mailboxes.ts';
+import { NOTHING } from '#lib/intake-channels.ts';
 import { mailboxOf } from '#lib/testing/system.ts';
 
 const MAILBOX = mailboxOf({
@@ -33,25 +31,6 @@ describe('a mailbox in words', () => {
 	it('names the inbox in the language of the UI, the rest as the server does', () => {
 		expect(folderLabel('INBOX')).toBe(m.mail_folder_inbox());
 		expect(folderLabel('Rechnungen')).toBe('Rechnungen');
-	});
-
-	it('says how often it fetches', () => {
-		expect(intervalLabel(1)).toBe(m.mail_interval_minute());
-		expect(intervalLabel(15)).toBe(m.mail_interval_minutes({ count: 15 }));
-		expect(intervalLabel(60)).toBe(m.mail_interval_hour());
-		expect(intervalLabel(180)).toBe(m.mail_interval_hours({ count: 3 }));
-		expect(intervalLabel(1440)).toBe(m.mail_interval_day());
-		expect(intervalOptions(7).map((option) => option.value)).toEqual([
-			'1',
-			'5',
-			'7',
-			'15',
-			'30',
-			'60',
-			'180',
-			'720',
-			'1440'
-		]);
 	});
 
 	it('tells the state of its fetches', () => {

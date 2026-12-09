@@ -336,7 +336,12 @@ the building blocks.
 | `rules/ConditionTree`      | The conditions of a rule to read                                     | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/RuleHeader`         | The head of a rule's page                                            | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/RuleListRow`        | The row of a rule in a list                                          | [Intake channels](DESIGN.md#intake-channels)                 |
-| `rules/MailRulesList`      | The mail rules, one section per mailbox                              | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/ChannelRulesList`   | The rules of a kind of channel, one section per channel              | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/ChannelDryRun`      | The groups and the bar of a channel rule's dry run                   | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/RuleTakerRows`      | "Für" and "In Space ablegen" of a channel rule                       | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/FolderRuleForm`     | The editor of a folder rule                                          | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/FolderRulePage`     | The page of a folder rule's editor                                   | [Intake channels](DESIGN.md#intake-channels)                 |
+| `rules/FolderRuleView`     | A folder rule to read                                                | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/RuleSwitch`         | The switch of a rule                                                 | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/DryRunGroup`        | A group of a rule's dry run                                          | [Intake channels](DESIGN.md#intake-channels)                 |
 | `rules/RuleApplyBar`       | The bar of a rule's dry run                                          | [Lists](DESIGN.md#lists)                                     |
@@ -362,10 +367,15 @@ the building blocks.
 | `system/SearchTab`            | The tab "Suchindex"                                    | [System page](DESIGN.md#system-page)         |
 | `system/ConfigurationTab`     | The tab "Konfiguration", for admins                    | [System page](DESIGN.md#system-page)         |
 | `system/UpdateNotice`         | A newer Lekto is out, for admins                       | [System page](DESIGN.md#system-page)         |
-| `system/IntakeTab`            | The tab "Eingangskanäle": the mailboxes                | [Intake channels](DESIGN.md#intake-channels) |
+| `system/IntakeTab`            | The tab "Eingangskanäle": mailboxes and folders        | [Intake channels](DESIGN.md#intake-channels) |
+| `system/ChannelSection`       | One kind of intake channel in that tab                 | [Intake channels](DESIGN.md#intake-channels) |
+| `system/ChannelStatus`        | The state of a channel's runs                          | [Intake channels](DESIGN.md#intake-channels) |
+| `system/ChannelLines`         | What a channel says under its name                     | [Intake channels](DESIGN.md#intake-channels) |
+| `system/ChannelHead`          | The head of a channel's page                           | [Intake channels](DESIGN.md#intake-channels) |
+| `system/ChannelLogBar`        | What stands over a channel's log                       | [Intake channels](DESIGN.md#intake-channels) |
 | `system/MailboxDialog`        | The dialog of a mailbox                                | [Intake channels](DESIGN.md#intake-channels) |
-| `system/MailboxLines`         | What a mailbox says under its name                     | [Intake channels](DESIGN.md#intake-channels) |
-| `LogCard`                     | The log of a webhook or a mailbox, page by page        | [Intake channels](DESIGN.md#intake-channels) |
+| `system/FolderDialog`         | The dialog of an intake folder                         | [Intake channels](DESIGN.md#intake-channels) |
+| `LogCard`                     | The log of a webhook or a channel, page by page        | [Intake channels](DESIGN.md#intake-channels) |
 | `WebhookForm`                 | The form of a webhook                                  | [Intake channels](DESIGN.md#intake-channels) |
 
 ### Settings, account, spaces, users
