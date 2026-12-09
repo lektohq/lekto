@@ -27,9 +27,9 @@ export LEKTO_MIGRATION_LEKTO_TOKEN=...         # an admin's API token, preset re
 uv run lekto-migration plan       # then check, prepare, run
 ```
 
-In the devcontainer, `--env-file ../.devcontainer/dev.local.env` (before or after the command)
-takes the `LEKTO_MIGRATION_*` settings of the development instance from that file of
-`KEY=value` lines instead of the environment.
+`--env-file FILE` (before or after the command) takes the `LEKTO_MIGRATION_*` settings from a
+file of `KEY=value` lines instead of the environment. In the devcontainer, the task
+"Lekto: Paperless migration" sets those of the development instance.
 
 ## Checks
 

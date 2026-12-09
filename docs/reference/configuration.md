@@ -36,8 +36,8 @@ it. This page lists them all, with their defaults, the values they take and what
 - Variables of the other variant (`LEKTO_DB_HOST` with `LEKTO_DB_TYPE=sqlite`) are not
   required, but must still be well-formed if set.
 - `lekto --env-file FILE …` takes the `LEKTO_` variables of
-  a file of `KEY=value` lines in place of the environment's (the development instance in the
-  devcontainer uses it, see [.devcontainer/README.md](https://github.com/lektohq/lekto/blob/main/.devcontainer/README.md)).
+  a file of `KEY=value` lines in place of the environment's; `--env-file /dev/null` clears them,
+  so that only the configuration file counts (the development instance in the devcontainer, see [.devcontainer/README.md](https://github.com/lektohq/lekto/blob/main/.devcontainer/README.md)).
 
 The column Role says which service reads a variable: `API`, `Worker` or `both`. A container with
 `LEKTO_ROLE=all` (the default) needs them all; separate API and worker containers need only
