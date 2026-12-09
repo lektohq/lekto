@@ -1616,8 +1616,9 @@ values and meaning, the file, how secrets come from files and the least a produc
 sets: [docs/reference/configuration.md](../docs/reference/configuration.md) (a test checks it
 against `settings.py`). `lekto` (`lekto check`) validates the configuration and logs it
 without secrets, with the file and which settings came from it and which from the environment
-(`Settings.sources`); `lekto --env-file FILE` takes the variables from a file, for the
-development instance in the devcontainer (`.devcontainer/dev.local.env`).
+(`Settings.sources`); `lekto --env-file FILE` takes the variables from a file in place of the
+environment's. The development instance in the devcontainer runs with
+`--env-file /dev/null --config ../.devcontainer/dev.local.yaml`: no variables, only its file.
 
 ## Tests
 

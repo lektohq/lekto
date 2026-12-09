@@ -224,8 +224,8 @@ HELP: Mapping[str, str] = {
     "vapid-key": "print a new VAPID key for notifications (LEKTO_PUSH_VAPID_PRIVATE_KEY)",
 }
 ENV_FILE = (
-    "take the LEKTO_ settings from this file of KEY=value lines instead of the environment "
-    "(the development instance: .devcontainer/dev.local.env)"
+    "take the LEKTO_ settings from this file of KEY=value lines instead of the environment; "
+    "/dev/null clears them (the development instance: with --config .devcontainer/dev.local.yaml)"
 )
 CONFIG = (
     "the configuration file (YAML, TOML or JSON) for what the environment does not set; "

@@ -58,7 +58,7 @@ COMMANDS = (
 
 ENV_FILE = (
     "take the LEKTO_MIGRATION_ settings from this file of KEY=value lines, before or after the "
-    "command (the development instance: .devcontainer/dev.local.env)"
+    "command"
 )
 
 
