@@ -3,6 +3,7 @@
 Why it is built so: `.knowledge/decisions/2026-12-07-config-file-and-names.md`."""
 
 import json
+import os
 import re
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from lekto.composition.settings import (
 )
 
 EXAMPLE = Path(__file__).parents[3] / "docker" / "lekto.example.yaml"
+DEV_EXAMPLE = Path(__file__).parents[3] / ".devcontainer" / "dev.local.example.yaml"
 
 # The same settings in each format.
 SAME = {
@@ -500,3 +502,28 @@ def test_the_example_of_the_compose_files_is_valid(monkeypatch: pytest.MonkeyPat
     )
     secrets = {name for name, field in Settings.model_fields.items() if "SecretStr" in str(field)}
     assert not set(file.values) & secrets
+
+
+def test_the_example_of_the_development_instance_is_valid(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """.devcontainer/dev.local.example.yaml, with the secret key `dev-setup.sh` fills in: every
+    key is a setting, and the instance has its own database, bucket and index. The tasks clear
+    the container's variables first (`--env-file /dev/null`); so does the test."""
+    for name in [name for name in os.environ if name.startswith("LEKTO_")]:
+        monkeypatch.delenv(name)
+    text = DEV_EXAMPLE.read_text(encoding="utf-8")
+    assert 'secret_key: ""\n' in text
+    key = 'secret_key: "ZGV2LWtleS1kZXYta2V5LWRldi1rZXktZGV2LWtleS0="\n'
+    path = write(tmp_path, "dev.local.yaml", text.replace('secret_key: ""\n', key))
+    file = read_settings_file(path)
+    assert file.warnings == ()
+    settings = with_file(monkeypatch, path)
+    assert {name for name, source in settings.sources.items() if source == "file"} == set(
+        file.values
+    )
+    assert (
+        settings.db_name,
+        settings.storage_s3_bucket,
+        settings.meilisearch_index,
+    ) == ("lekto_dev", "lekto-dev", "lekto-dev-documents")
