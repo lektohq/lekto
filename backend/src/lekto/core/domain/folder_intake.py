@@ -212,6 +212,11 @@ class FolderRecord:
         )
 
     @property
+    def later(self) -> bool:
+        """Whether a later run took it: a rule switched on after it came."""
+        return self.decided_at is not None and self.decided_at > self.read_at
+
+    @property
     def waiting(self) -> bool:
         """Whether a rule may still take it: no rule took it and it lies in the folder."""
         return self.outcome is FolderOutcome.NO_RULE and self.gone_at is None

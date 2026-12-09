@@ -69,8 +69,13 @@ LEASE = timedelta(minutes=5)
 SQL_SUITES = frozenset(
     {
         "EventBusContract",
+        "FolderOriginRepositoryContract",
+        "FolderRecordRepositoryContract",
+        "FolderRuleRepositoryContract",
+        "FolderSightingRepositoryContract",
         "IdentityRepositoriesContract",
         "InboxRepositoryContract",
+        "IntakeFolderRepositoryContract",
         "JobQueueContract",
         "LensRepositoryContract",
         "MailOriginRepositoryContract",

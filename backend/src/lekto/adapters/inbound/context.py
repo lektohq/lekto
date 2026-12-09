@@ -23,8 +23,11 @@ from lekto.core.services.configuration import ConfigurationService
 from lekto.core.services.documents import DocumentService
 from lekto.core.services.editing import EditingService
 from lekto.core.services.expected import ExpectedService
+from lekto.core.services.folder_intake import FolderIntakeService
+from lekto.core.services.folder_rules import FolderRuleService
 from lekto.core.services.inbox import InboxService
 from lekto.core.services.indexing import IndexingService
+from lekto.core.services.intake_folders import IntakeFolderService
 from lekto.core.services.jobs import JobsService
 from lekto.core.services.lenses import LensService
 from lekto.core.services.logos import LogoService
@@ -87,6 +90,9 @@ class ApiContext:
     mailboxes: MailboxService
     mail_intake: MailIntakeService
     mail_rules: MailRuleService
+    intake_folders: IntakeFolderService
+    folder_intake: FolderIntakeService
+    folder_rules: FolderRuleService
     relations: RelationService
     expected: ExpectedService
     stream: StreamService

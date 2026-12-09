@@ -25,7 +25,8 @@ const attachment: Origin = {
 		importance: 'high',
 		keywords: ['Lekto', '$label1'],
 		flag: 'green'
-	}
+	},
+	folder: null
 };
 
 describe('OriginCard', () => {
@@ -61,7 +62,8 @@ describe('OriginCard', () => {
 
 	it('leaves out what the mail had not or Lekto did not know', async () => {
 		answer = {
-			mail: { ...attachment.mail!, importance: 'normal', keywords: null, flag: null, cc: [] }
+			mail: { ...attachment.mail!, importance: 'normal', keywords: null, flag: null, cc: [] },
+			folder: null
 		};
 		render(OriginCard, { props: { documentId: 'd3' } });
 		expect(await screen.findByText('Haushalt')).toBeTruthy();
@@ -76,7 +78,7 @@ describe('OriginCard', () => {
 	});
 
 	it('shows nothing for a document no mail brought', async () => {
-		answer = { mail: null };
+		answer = { mail: null, folder: null };
 		render(OriginCard, { props: { documentId: 'd2' } });
 		await vi.waitFor(() => expect(api).toHaveBeenCalled());
 		await vi.waitFor(() => expect(screen.queryByText(m.origin_title())).toBeNull());

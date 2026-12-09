@@ -87,7 +87,8 @@ export const CHANNEL_LABELS: Record<Channel, () => string> = {
 	web: m.rule_channel_web,
 	api: m.rule_channel_api,
 	migration: m.rule_channel_migration,
-	mail: m.rule_channel_mail
+	mail: m.rule_channel_mail,
+	folder: m.rule_channel_folder
 };
 
 export const ACTION_LABELS: Record<ActionType, () => string> = {

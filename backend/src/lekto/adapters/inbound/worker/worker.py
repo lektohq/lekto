@@ -48,6 +48,7 @@ from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.ports.wakeup import Channel, Wakeup
 from lekto.core.services.bulk import BulkService
 from lekto.core.services.classifier import ClassifierService
+from lekto.core.services.folder_intake import FolderIntakeService
 from lekto.core.services.indexing import IndexingService
 from lekto.core.services.logos import LogoService
 from lekto.core.services.mail_intake import MailIntakeService
@@ -120,12 +121,14 @@ class Worker:
         logos: LogoService | None = None,
         master_data: MasterDataService | None = None,
         mail: MailIntakeService | None = None,
+        folders: FolderIntakeService | None = None,
         push: PushService | None = None,
         updates: UpdateService | None = None,
     ) -> None:
         self._pipeline = pipeline
         self._master_data = master_data
         self._mail = mail
+        self._folders = folders
         self._push = push
         self._updates = updates
         self._logos = logos
@@ -165,6 +168,8 @@ class Worker:
             await self._classifier.schedule()
         if self._mail is not None:
             await self._mail.schedule()
+        if self._folders is not None:
+            await self._folders.schedule()
         groups = [_group("jobs", self._run_job, self._job_kinds(), self._concurrency)]
         if self._webhooks is not None:
             groups.append(
@@ -283,13 +288,14 @@ class Worker:
 
     def _job_services(self) -> tuple[_JobRunner, ...]:
         """The services that run jobs, in the order a free worker loop asks them (one list for
-        `_job_kinds` and `_run_job`): the cleanup first, a mailbox's fetch before the pipeline,
-        the pipeline, rule applications and changes of many documents before the index,
-        training late, the look for a newer Lekto last."""
+        `_job_kinds` and `_run_job`): the cleanup first, a mailbox's fetch and a folder's run
+        before the pipeline, the pipeline, rule applications and changes of many documents before
+        the index, training late, the look for a newer Lekto last."""
         services: tuple[_JobRunner | None, ...] = (
             self._maintenance,
             self._tasks,
             self._mail,
+            self._folders,
             self._push,
             self._pipeline,
             self._rules,

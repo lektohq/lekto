@@ -141,7 +141,7 @@ async def test_what_a_person_is_told_about(api: Api) -> None:
     path = f"{PREFIX}/push/preferences"
     defaults = (await api.client.get(path, headers=auth(user))).json()
     assert defaults == {
-        "kinds": ["job_failed", "mailbox_failed", "waiting", "webhook_disabled"],
+        "kinds": ["folder_failed", "job_failed", "mailbox_failed", "waiting", "webhook_disabled"],
         "titles": True,
     }
     changed = await api.client.put(

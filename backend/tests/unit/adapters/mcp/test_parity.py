@@ -14,8 +14,8 @@ from tests.unit.test_openapi import CHECKED_IN
 class Excluded(StrEnum):
     ACCOUNT = "one's own account and signing in"
     MANAGING = (
-        "managing Lekto: users, spaces, webhooks, lenses, mailboxes and their rules, "
-        "pipeline runs, training, index, the settings"
+        "managing Lekto: users, spaces, webhooks, lenses, mailboxes, intake folders and their "
+        "rules, pipeline runs, training, index, the settings"
     )
     MASTER_DATA = "master data is only read"
     RULES = "rules are only read; made, changed and applied in the web UI"
@@ -185,7 +185,7 @@ ENDPOINTS: dict[str, str | Excluded] = {
     "POST /rules/{id}/apply": RULES,
     "GET /rule-applications/{id}": RULES,
     "POST /templates/preview": RULES,
-    # lenses, mailboxes, spaces, users, webhooks
+    # lenses, mailboxes, intake folders, spaces, users, webhooks
     "GET /lenses": "lenses_list",
     "POST /lenses": MANAGING,
     "PUT /lenses/order": MANAGING,
@@ -208,6 +208,21 @@ ENDPOINTS: dict[str, str | Excluded] = {
     "GET /mail-rules/{id}": MANAGING,
     "PATCH /mail-rules/{id}": MANAGING,
     "DELETE /mail-rules/{id}": MANAGING,
+    "GET /intake-folders": MANAGING,
+    "POST /intake-folders": MANAGING,
+    "POST /intake-folders/check": MANAGING,
+    "GET /intake-folders/{id}": MANAGING,
+    "PATCH /intake-folders/{id}": MANAGING,
+    "DELETE /intake-folders/{id}": MANAGING,
+    "POST /intake-folders/{id}/scan": MANAGING,
+    "GET /intake-folders/{id}/files": MANAGING,
+    "GET /intake-folders/{id}/files/summary": MANAGING,
+    "GET /folder-rules": MANAGING,
+    "POST /folder-rules": MANAGING,
+    "POST /folder-rules/dry-run": MANAGING,
+    "GET /folder-rules/{id}": MANAGING,
+    "PATCH /folder-rules/{id}": MANAGING,
+    "DELETE /folder-rules/{id}": MANAGING,
     "GET /spaces": "spaces_list",
     "POST /spaces": MANAGING,
     "GET /spaces/{id}": "spaces_list",

@@ -29,6 +29,7 @@ listed: they are the bases of the repository ports below.
 | [`Embeddings`](../../core/ports/embeddings.py) | [`BagOfWordsEmbeddings`](memory/language_model.py), [`FakeEmbeddings`](memory/language_model.py), [`OpenAiCompatEmbeddings`](openai_compat/client.py) |
 | [`Outbox`](../../core/ports/event_bus.py) | [`MemoryOutbox`](memory/unit_of_work.py), [`SqlOutbox`](sql/unit_of_work.py) |
 | [`EventBus`](../../core/ports/event_bus.py) | [`MemoryEventBus`](memory/event_bus.py), [`SqlEventBus`](sql/event_bus.py) |
+| [`FolderFiles`](../../core/ports/folder_files.py) | [`FilesystemFolderFiles`](filesystem/folder_files.py), [`MemoryFolderFiles`](memory/folder_files.py) |
 | [`CredentialRepository`](../../core/ports/identity.py) | [`MemoryCredentialRepository`](memory/identity.py), [`SqlCredentialRepository`](sql/identity.py) |
 | [`SessionRepository`](../../core/ports/identity.py) | [`MemorySessionRepository`](memory/identity.py), [`SqlSessionRepository`](sql/identity.py) |
 | [`ApiTokenRepository`](../../core/ports/identity.py) | [`MemoryApiTokenRepository`](memory/identity.py), [`SqlApiTokenRepository`](sql/identity.py) |
@@ -82,6 +83,11 @@ listed: they are the bases of the repository ports below.
 | [`MailRecordRepository`](../../core/ports/repository.py) | [`MemoryMailRecordRepository`](memory/mail_records.py), [`SqlMailRecordRepository`](sql/mail_records.py) |
 | [`MailRuleRepository`](../../core/ports/repository.py) | [`MemoryMailRuleRepository`](memory/mail_rules.py), [`SqlMailRuleRepository`](sql/mail_rules.py) |
 | [`MailOriginRepository`](../../core/ports/repository.py) | [`MemoryMailOriginRepository`](memory/mail_records.py), [`SqlMailOriginRepository`](sql/mail_records.py) |
+| [`IntakeFolderRepository`](../../core/ports/repository.py) | [`MemoryIntakeFolderRepository`](memory/intake_folders.py), [`SqlIntakeFolderRepository`](sql/intake_folders.py) |
+| [`FolderRuleRepository`](../../core/ports/repository.py) | [`MemoryFolderRuleRepository`](memory/intake_folders.py), [`SqlFolderRuleRepository`](sql/intake_folders.py) |
+| [`FolderRecordRepository`](../../core/ports/repository.py) | [`MemoryFolderRecordRepository`](memory/intake_folders.py), [`SqlFolderRecordRepository`](sql/folder_records.py) |
+| [`FolderSightingRepository`](../../core/ports/repository.py) | [`MemoryFolderSightingRepository`](memory/intake_folders.py), [`SqlFolderSightingRepository`](sql/folder_records.py) |
+| [`FolderOriginRepository`](../../core/ports/repository.py) | [`MemoryFolderOriginRepository`](memory/intake_folders.py), [`SqlFolderOriginRepository`](sql/folder_records.py) |
 | [`WebhookRepository`](../../core/ports/repository.py) | [`MemoryWebhookRepository`](memory/webhooks.py), [`SqlWebhookRepository`](sql/webhooks.py) |
 | [`TaskRepository`](../../core/ports/repository.py) | [`MemoryTaskRepository`](memory/tasks.py), [`SqlTaskRepository`](sql/tasks.py) |
 | [`IndexBuild`](../../core/ports/search_index.py) | [`_MeilisearchBuild`](meilisearch/index.py), [`_MemoryBuild`](memory/search_index.py) |

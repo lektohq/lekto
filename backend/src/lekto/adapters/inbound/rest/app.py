@@ -28,8 +28,10 @@ from lekto.adapters.inbound.rest import (
     documents,
     expected,
     external,
+    folder_rules,
     health,
     identifiers,
+    intake_folders,
     jobs,
     lenses,
     mail_rules,
@@ -70,6 +72,7 @@ from lekto.adapters.inbound.rest.ui import UI_PREFIX, ui_routes
 from lekto.adapters.inbound.rest.version import API_VERSION
 from lekto.adapters.inbound.waiting import dispatch_events
 from lekto.core.domain.document_facts import ROLES as FACT_ROLES
+from lekto.core.domain.folder_rules import OPERATORS as FOLDER_OPERATORS
 from lekto.core.domain.identifiers import catalog as identifier_kinds
 from lekto.core.domain.links import TASK_RESULT
 from lekto.core.domain.mail_rules import OPERATORS as MAIL_OPERATORS
@@ -248,6 +251,8 @@ def create_app(context: ApiContext, mounts: Sequence[Mount] = ()) -> FastAPI:
         push.router,
         mailboxes.router,
         mail_rules.router,
+        intake_folders.router,
+        folder_rules.router,
         origins.router,
         relations.router,
         expected.router,
@@ -314,6 +319,10 @@ def create_app(context: ApiContext, mounts: Sequence[Mount] = ()) -> FastAPI:
         # The operators each field of a mail takes in a condition (`mail_rules.OPERATORS`).
         schema["x-mail-operators"] = {
             field.value: sorted(op.value for op in ops) for field, ops in MAIL_OPERATORS.items()
+        }
+        # The operators each field of a file takes in a condition (`folder_rules.OPERATORS`).
+        schema["x-folder-operators"] = {
+            field.value: sorted(op.value for op in ops) for field, ops in FOLDER_OPERATORS.items()
         }
         for route_context in iter_route_contexts(app.routes):
             route = route_context.original_route

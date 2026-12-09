@@ -7,5 +7,11 @@
     "field changed: TotpSetupOut.otpauth_uri": "A secret Lekto gives out is marked `format: password` now, as the passwords of requests are: a generated client keeps it out of its logs (a `SecretStr` in pylekto).",
     "field changed: TotpSetupOut.secret": "A secret Lekto gives out is marked `format: password` now, as the passwords of requests are: a generated client keeps it out of its logs (a `SecretStr` in pylekto).",
     "field changed: WebhookCreated.secret": "A secret Lekto gives out is marked `format: password` now, as the passwords of requests are: a generated client keeps it out of its logs (a `SecretStr` in pylekto)."
+  },
+  "0.20": {
+    "field changed: MailOut.next_rule": "A rule of an intake channel is named by one model in the logs of mailboxes and intake folders alike: MailRuleRefOut is IntakeRuleRefOut now, with the same fields (id, name, enabled).",
+    "field changed: MailSummaryOut.rules": "A rule of an intake channel is named by one model in the logs of mailboxes and intake folders alike: MailRuleRefOut is IntakeRuleRefOut now, with the same fields (id, name, enabled).",
+    "field changed: MailWaitingOut.rule": "A rule of an intake channel is named by one model in the logs of mailboxes and intake folders alike: MailRuleRefOut is IntakeRuleRefOut now, with the same fields (id, name, enabled).",
+    "schema removed: MailRuleRefOut": "A rule of an intake channel is named by one model in the logs of mailboxes and intake folders alike: MailRuleRefOut is IntakeRuleRefOut now, with the same fields (id, name, enabled)."
   }
 }

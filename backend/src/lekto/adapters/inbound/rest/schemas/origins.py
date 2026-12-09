@@ -1,9 +1,10 @@
-"""Where a document came from: the mail that brought it."""
+"""Where a document came from: the mail or the intake folder that brought it."""
 
 from datetime import datetime
 
 from pydantic import BaseModel, Field
 
+from lekto.core.domain.folder_intake import FolderOrigin
 from lekto.core.domain.mail_intake import MailOrigin, OriginRole
 from lekto.core.domain.mail_message import Address
 from lekto.core.domain.mail_traits import FlagColor, Importance
@@ -69,7 +70,32 @@ class MailOriginOut(BaseModel):
         )
 
 
+class FolderOriginOut(BaseModel):
+    """The file in an intake folder a document came from, as it was then (a folder renamed or
+    deleted since keeps its name here)."""
+
+    folder: str = Field(description="The intake folder's name.")
+    rule: str | None = Field(description="The folder rule that took it; null: the fallback.")
+    path: str = Field(description="The file's path, relative to the folder.")
+    subfolder: str = Field(description="The folder it lay in below the folder; empty: in it.")
+    filename: str
+    read_at: datetime = Field(description="When Lekto first looked at the file.")
+
+    @classmethod
+    def of(cls, origin: FolderOrigin) -> FolderOriginOut:
+        return cls(
+            folder=origin.folder,
+            rule=origin.rule,
+            path=origin.path,
+            subfolder=origin.subfolder,
+            filename=origin.filename,
+            read_at=origin.read_at,
+        )
+
+
 class OriginOut(BaseModel):
-    """Where a document came from; `mail` for one a mail brought, else null."""
+    """Where a document came from: `mail` for one a mail brought, `folder` for one an intake
+    folder brought; both null for any other."""
 
     mail: MailOriginOut | None
+    folder: FolderOriginOut | None
