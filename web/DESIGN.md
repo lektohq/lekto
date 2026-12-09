@@ -511,6 +511,7 @@ with every lane mark:
 | `yellow` without icon               | A caveat that matters: "Unsigniert"                                                        |
 | `green`, `muted` without icon       | A recommendation ("Übernehmen empfohlen" `green`, "Verwerfen empfohlen" `muted`)           |
 | `note`                              | Neutral information with meaning ("Persönlich", scope, kind)                               |
+| `primary`, `note`, `muted`          | The source of a setting: Umgebung (it wins), Datei, Standard                               |
 | `muted`                             | Plain facts ("+3", counts, "Pausiert", read only)                                          |
 | `primary`                           | What is marked as chosen: the current version, a suggestion                                |
 | `outline`                           | A person or an owner; the space of a foreign document                                      |
@@ -1342,20 +1343,25 @@ the API and the worker (host and version, when the worker reported; "Noch nicht 
 without it): a column of labels on the phone, one line on a desktop. While the worker differs, a
 card "Beim Worker anders" with a `yellow` badge of the count: a row each, the name over API and
 worker side by side on the phone, three columns on a desktop, the worker's value in
-`lane-yellow-foreground`. Then a `Segmented` Gesetzt · Alle with counts beside a `SearchField`
+`lane-yellow-foreground`, each value with the badge of its source. Then a `Segmented` Gesetzt ·
+Alle with counts beside a `SearchField`
 (name, variable or value), and one card. While the search holds text, the card shows its
 matches among all settings as "Alle" does, whichever view is chosen; emptied, the chosen view is
 back. "Gesetzt" (the start) groups the settings set by their source, "Aus der Umgebung" first,
 then "Aus <Datei>", each with its count and a hint, and ends with how many stand on their default
 and "Alle zeigen" (`outline`, `sm`). "Alle" shows every
 section under its title (the key in `font-mono`, "ohne Abschnitt" first), below it which service
-reads it where all agree and how many are set; above them the sections as `Chip`s with `pressed`
+reads it where all agree and how many are set, the head on a band of `bg-muted/60`; above them
+the sections as `Chip`s with `pressed`
 and their counts, a yellow `AlertDot` where the worker differs: none chosen shows all, each one
 chosen narrows to it. A row is an item of a list, no table: on the phone the name over its value
-and its note, on a desktop three columns. The value is `font-mono`; a secret says only
-"gesetzt" or "nicht gesetzt". The note (`text-xs`, muted, its parts between dots) names the
-source under "Alle", the file of a secret ("aus <Pfad>") or the default where the value departs
-from it, and the service where those of a section differ. A setting only the worker reads shows
+and its note, on a desktop three columns. The value is `font-mono`, muted where it stands on its
+default or is not set; a secret set is `********` ("gesetzt" to a screen reader), else "nicht
+gesetzt". The note (`text-xs`, muted, its parts side by side with a gap, no dots) names the
+source under "Alle" as a `Badge` (Umgebung `primary`, Datei `note`, Standard `muted`; none
+where an empty default gives no value), the file of a secret ("aus <Pfad>") or "Standard"
+with the default in `font-mono` where the value departs from it, and the service where those of
+a section differ. A setting only the worker reads shows
 the worker's value once it reported (`leading`), and counts under "Gesetzt" by it. Where the
 worker differs, a line "Worker: <Wert> · <Quelle>" in `lane-yellow-foreground` follows ("API:
 <Wert> · <Quelle>" where the row shows the worker's value). Below the card, muted: that it
