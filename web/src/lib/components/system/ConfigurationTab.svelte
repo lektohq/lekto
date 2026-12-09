@@ -229,8 +229,8 @@
 			{#if part.kind === 'source'}
 				<Badge variant={SOURCE_TONES[part.source]}>{SOURCES[part.source]()}</Badge>
 			{:else if part.kind === 'default'}
-				<span>
-					{m.configuration_source_default()}
+				<span class="inline-flex min-w-0 items-center gap-x-1.5">
+					<Badge variant={SOURCE_TONES.default}>{m.configuration_source_default()}</Badge>
 					<span class="font-mono break-all text-foreground">{part.value}</span>
 				</span>
 			{:else}
@@ -367,11 +367,17 @@
 					<EmptyNote>{m.configuration_none_set()}</EmptyNote>
 				{/if}
 				{#each groups as group, index (group.source)}
-					<div class={cn('flex flex-wrap items-baseline gap-x-2.5 pb-2', index > 0 && 'pt-5')}>
-						<h2 class="text-sm font-semibold break-all">
-							{group.source === 'environment'
-								? m.configuration_from_environment()
-								: m.configuration_from_file({ path: fileOf(configuration) })}
+					<div
+						class={cn(
+							'-mx-3 flex flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md bg-muted/60 px-3 py-2',
+							index > 0 && 'mt-5'
+						)}
+					>
+						<h2 class="flex min-w-0 flex-wrap items-center gap-x-2 text-sm font-semibold">
+							<Badge variant={SOURCE_TONES[group.source]}>{SOURCES[group.source]()}</Badge>
+							{#if group.source === 'file'}
+								<span class="font-mono break-all">{fileOf(configuration)}</span>
+							{/if}
 						</h2>
 						<span class="text-meta text-muted-foreground tabular-nums">
 							{formatNumber(group.settings.length)}
@@ -382,7 +388,7 @@
 								: m.configuration_from_file_hint()}
 						</span>
 					</div>
-					<ul>
+					<ul class="mt-1 [&>li:first-child]:border-t-0">
 						{#each group.settings as setting (setting.name)}
 							{@render row(setting, false, false)}
 						{/each}

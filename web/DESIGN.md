@@ -1347,8 +1347,9 @@ worker side by side on the phone, three columns on a desktop, the worker's value
 Alle with counts beside a `SearchField`
 (name, variable or value), and one card. While the search holds text, the card shows its
 matches among all settings as "Alle" does, whichever view is chosen; emptied, the chosen view is
-back. "Gesetzt" (the start) groups the settings set by their source, "Aus der Umgebung" first,
-then "Aus <Datei>", each with its count and a hint, and ends with how many stand on their default
+back. "Gesetzt" (the start) groups the settings set by their source, Umgebung first, then Datei:
+the head on a band of `bg-muted/60` with the source's `Badge` (the file's path beside it in
+`font-mono`), its count and a hint; the rows carry no badge of their own. It ends with how many stand on their default
 and "Alle zeigen" (`outline`, `sm`). "Alle" shows every
 section under its title (the key in `font-mono`, "ohne Abschnitt" first), below it which service
 reads it where all agree and how many are set, the head on a band of `bg-muted/60`; above them
@@ -1359,8 +1360,8 @@ and its note, on a desktop three columns. The value is `font-mono`, muted where 
 default or is not set; a secret set is `********` ("gesetzt" to a screen reader), else "nicht
 gesetzt". The note (`text-xs`, muted, its parts side by side with a gap, no dots) names the
 source under "Alle" as a `Badge` (Umgebung `primary`, Datei `note`, Standard `muted`; none
-where an empty default gives no value), the file of a secret ("aus <Pfad>") or "Standard"
-with the default in `font-mono` where the value departs from it, and the service where those of
+where an empty default gives no value), the file of a secret ("aus <Pfad>") or the badge Standard
+with the default in `font-mono` beside it where the value departs from it (in both views), and the service where those of
 a section differ. A setting only the worker reads shows
 the worker's value once it reported (`leading`), and counts under "Gesetzt" by it. Where the
 worker differs, a line "Worker: <Wert> · <Quelle>" in `lane-yellow-foreground` follows ("API:

@@ -61,16 +61,24 @@ describe('ConfigurationTab', () => {
 		serve(false);
 		render(ConfigurationTab);
 		expect(await screen.findByText('log_level')).toBeTruthy();
-		expect(screen.getByText('/config/lekto.yaml')).toBeTruthy();
+		expect(screen.getAllByText('/config/lekto.yaml').length).toBeGreaterThan(0);
 		expect(screen.getByText(m.configuration_worker_none())).toBeTruthy();
-		expect(screen.getByText(m.configuration_from_environment())).toBeTruthy();
-		expect(
-			screen.getByText(m.configuration_from_file({ path: '/config/lekto.yaml' }))
-		).toBeTruthy();
+		// Each group's head names its source by its badge, the file by its path.
+		const environment = screen.getByRole('heading', {
+			name: m.configuration_source_environment()
+		});
+		expect(environment.querySelector('[data-slot="badge"]')?.className).toContain('text-brand');
+		const file = screen.getByRole('heading', {
+			name: `${m.configuration_source_file()} /config/lekto.yaml`
+		});
+		expect(file.querySelector('[data-slot="badge"]')?.className).toContain('text-note-foreground');
 		expect(screen.getByText('DEBUG')).toBeTruthy();
-		expect(rowsOf('log_level')[0].textContent).toContain(
-			`${m.configuration_source_default()} INFO`
-		);
+		// The default beside a value apart from it: its badge, then the value.
+		const level = rowsOf('log_level')[0];
+		const standard = within(level).getByText(m.configuration_source_default());
+		expect(standard.getAttribute('data-slot')).toBe('badge');
+		expect(standard.className).toContain('text-muted-foreground');
+		expect(level.textContent).toMatch(new RegExp(`${m.configuration_source_default()}\\s*INFO`));
 		// A secret set is its mask, and "set" to a screen reader.
 		expect(screen.getByText(SECRET_MASK).getAttribute('aria-hidden')).toBe('true');
 		expect(screen.getByText(m.configuration_secret_set()).className).toContain('sr-only');
@@ -87,9 +95,11 @@ describe('ConfigurationTab', () => {
 		serve(false);
 		render(ConfigurationTab);
 		const heading = await screen.findByRole('heading', {
-			name: m.configuration_from_file({ path: '/config/lekto.yaml' })
+			name: `${m.configuration_source_file()} /config/lekto.yaml`
 		});
-		expect(heading.classList.contains('break-all')).toBe(true);
+		expect(within(heading).getByText('/config/lekto.yaml').classList.contains('break-all')).toBe(
+			true
+		);
 	});
 
 	it('puts first what differs in the worker, and says it in the row too', async () => {

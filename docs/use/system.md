@@ -93,8 +93,9 @@ configuration file ([Configuration](../reference/configuration.md)).
   differs only by the file it is read from names the file of each service. The role, which
   each container has its own of, and the settings only the API reads are not compared.
 - **Set**, the start, shows the settings that do not stand on their default, grouped by where
-  they come from: the environment first, as it wins over the file, then the configuration file.
-  Beside a value stands its default, where it departs from one. A secret shows `********` when
+  they come from: the environment first, as it wins over the file, then the configuration file,
+  each under a head with the coloured badge of its source. Beside a value stands its default,
+  where it departs from one, after a badge **Default**. A secret shows `********` when
   it is set, and the file it was read from, never its value. In a URL, a user and password
   show as `***` (`https://***@proxy.example/v1`).
 - **All** shows every setting under its section, with the service that reads it and where each
