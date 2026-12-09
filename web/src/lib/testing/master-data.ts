@@ -111,7 +111,7 @@ export function lookupOf(
 		fields?: Given<FieldDefinition>[];
 		spaces?: Given<Space>[];
 		users?: Given<UserName>[];
-	} & Pick<Lookup, 'webhooks' | 'mailboxes'> = {}
+	} & Pick<Lookup, 'webhooks' | 'mailboxes' | 'folders'> = {}
 ): Lookup {
 	const { contacts, documentTypes, tags, fields, spaces, users, ...rest } = given;
 	return {

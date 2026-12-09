@@ -17,6 +17,7 @@ from lekto.core.domain.mail_traits import FlagColor, Importance, MailMarks
 from lekto.core.domain.periods import Period
 from lekto.core.domain.rule_conditions import (
     Facts,
+    FolderOf,
     MailOf,
     Match,
     Truth,
@@ -33,6 +34,7 @@ from lekto.core.domain.rules import (
     ForceReview,
     Group,
     Operator,
+    RuleDefinition,
     SetSpace,
 )
 from tests.unit.domain.rules_support import (
@@ -556,3 +558,67 @@ def test_text_operators_only_for_the_mail() -> None:
         cond(ConditionField.MAIL_KEYWORD, Operator.CONTAINS, "two words")
     with pytest.raises(ValidationError):
         cond(ConditionField.MAIL_MAILBOX, Operator.IS, "not an id")
+
+
+FOLDER = FolderOf(
+    folder_id=UUID("01a1a7fc-702c-736e-a661-ff59645bdc60"),
+    subfolder="kunden/a/Post",
+    filename="Brief.pdf",
+)
+
+
+@pytest.mark.parametrize(
+    ("condition", "holds", "without"),
+    [
+        (cond(ConditionField.FOLDER, Operator.IS, str(FOLDER.folder_id)), True, False),
+        (cond(ConditionField.FOLDER, Operator.PRESENT), True, False),
+        (cond(ConditionField.FOLDER, Operator.MISSING), False, True),
+        (cond(ConditionField.FOLDER_SUBFOLDER, Operator.MATCHES, "**/post"), True, False),
+        (cond(ConditionField.FOLDER_SUBFOLDER, Operator.MATCHES, "kunden/**"), True, False),
+        (cond(ConditionField.FOLDER_SUBFOLDER, Operator.MATCHES, "kunden/*"), False, False),
+        (cond(ConditionField.FOLDER_SUBFOLDER, Operator.STARTS_WITH, "kunden/"), True, False),
+        (cond(ConditionField.FOLDER_FILENAME, Operator.ENDS_WITH, ".PDF"), True, False),
+        (cond(ConditionField.FOLDER_FILENAME, Operator.MATCHES, "brief.*"), True, False),
+        (cond(ConditionField.FOLDER_FILENAME, Operator.IS, "brief"), False, False),
+    ],
+)
+def test_conditions_on_the_folder_a_document_came_from(
+    condition: Condition, holds: bool, without: bool
+) -> None:
+    document = doc()
+    assert evaluate(all_(condition), Facts.of(document, folder=FOLDER), {}) is holds
+    assert evaluate(all_(condition), Facts.of(document), {}) is without
+
+
+def test_a_file_directly_in_the_folder_has_no_subfolder_to_match() -> None:
+    folder = FolderOf(folder_id=FOLDER.folder_id, subfolder="", filename="Brief.pdf")
+    for pattern in ("**", "*"):
+        condition = cond(ConditionField.FOLDER_SUBFOLDER, Operator.MATCHES, pattern)
+        assert evaluate(all_(condition), Facts.of(doc(), folder=folder), {}) is False
+    with pytest.raises(ValidationError):
+        cond(ConditionField.FOLDER_SUBFOLDER, Operator.IS, "")
+
+
+def test_conditions_on_the_folder_take_a_pattern_of_paths_not_a_regular_expression() -> None:
+    with pytest.raises(ValidationError):
+        cond(ConditionField.FOLDER_SUBFOLDER, Operator.MATCHES, "../post")
+    with pytest.raises(ValidationError):
+        cond(ConditionField.FOLDER_FILENAME, Operator.MATCHES, "/")
+    with pytest.raises(ValidationError):
+        Condition(
+            field=ConditionField.FOLDER_SUBFOLDER,
+            op=Operator.MATCHES,
+            value="**/post",
+            case_sensitive=True,
+        )
+    with pytest.raises(ValidationError):
+        cond(ConditionField.FOLDER, Operator.IS, "not an id")
+    with pytest.raises(ValidationError):
+        cond(ConditionField.FOLDER, Operator.MATCHES, "x")
+    path = cond(ConditionField.FOLDER_SUBFOLDER, Operator.MATCHES, "**/post")
+    text = cond(ConditionField.TEXT, Operator.MATCHES, "Rechnung [0-9]+")
+    assert (path.regex, text.regex) == (False, True)
+    definition = RuleDefinition(
+        name="Post", conditions=all_(path, text), actions=(SetSpace(SHARED),)
+    )
+    assert {value for _, value, _ in definition.patterns()} == {"Rechnung [0-9]+"}

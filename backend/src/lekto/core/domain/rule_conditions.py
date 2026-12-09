@@ -23,6 +23,7 @@ from lekto.core.domain.documents import Channel, Document
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.evidence import DocumentText, contains, normalise, without_markup
 from lekto.core.domain.fields import FieldDefinition, FieldType, FieldValue, Money, Url
+from lekto.core.domain.folder_intake import FolderOrigin
 from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, TagId, UserId
 from lekto.core.domain.json_value import JsonValue, require_date
 from lekto.core.domain.mail_intake import MailOrigin
@@ -40,6 +41,7 @@ from lekto.core.domain.rules import (
     mail_trait,
 )
 from lekto.core.domain.tag_tree import TagTree
+from lekto.core.domain.text_match import text_holds
 
 type Truth = bool | None
 """Three-valued: None is unknown."""
@@ -88,6 +90,27 @@ class MailOf(MailHead):
 
 
 @dataclass(frozen=True, kw_only=True)
+class FolderOf:
+    """The intake folder a document came from, as conditions see it: the folder, the subfolder
+    the file lay in below it (empty: directly in it) and the file's name."""
+
+    folder_id: UUID
+    subfolder: str
+    filename: str
+
+    @classmethod
+    def of(cls, origin: FolderOrigin | None) -> FolderOf | None:
+        if origin is None:
+            return None
+        return cls(folder_id=origin.folder_id, subfolder=origin.subfolder, filename=origin.filename)
+
+    def text_holds(self, field: ConditionField, op: Operator, wanted: str) -> bool:
+        """A condition on the subfolder or the name; an empty one holds none."""
+        text = self.subfolder if field is ConditionField.FOLDER_SUBFOLDER else self.filename
+        return bool(text) and text_holds(op.value, text, wanted)
+
+
+@dataclass(frozen=True, kw_only=True)
 class Facts:
     """A document's state as conditions see it.
 
@@ -119,6 +142,7 @@ class Facts:
     kept_facts: tuple[DocumentFact, ...] = ()
     referred_types: tuple[DocumentTypeId | None, ...] = ()
     mail: MailOf | None = None
+    folder: FolderOf | None = None
 
     @classmethod
     def of(
@@ -134,6 +158,7 @@ class Facts:
         steps: Mapping[str, JsonValue] | None = None,
         referred_types: Sequence[DocumentTypeId | None] = (),
         mail: MailOf | None = None,
+        folder: FolderOf | None = None,
     ) -> Facts:
         taxonomy = taxonomy or Taxonomy()
         return cls(
@@ -155,6 +180,7 @@ class Facts:
             kept_facts=tuple(kept_facts),
             referred_types=tuple(referred_types),
             mail=mail,
+            folder=folder,
         )
 
 
@@ -302,6 +328,13 @@ def _condition(
         ):
             return facts.mail is not None and facts.mail.text_holds(
                 mail_trait(condition.field), op.value, str(condition.value)
+            )
+        case ConditionField.FOLDER:
+            folder = None if facts.folder is None else str(facts.folder.folder_id)
+            return _reference(op, folder, values)
+        case ConditionField.FOLDER_SUBFOLDER | ConditionField.FOLDER_FILENAME:
+            return facts.folder is not None and facts.folder.text_holds(
+                condition.field, op, str(condition.value)
             )
         case ConditionField.FACT:
             # Never unknown.

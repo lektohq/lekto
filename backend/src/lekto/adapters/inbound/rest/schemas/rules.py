@@ -87,7 +87,12 @@ class ConditionSchema(BaseModel):
     mail_subject: `contains`, `is`, `starts_with`, `ends_with` (regardless of case);
     mail_importance: `is` (`high`, `normal`, `low`); mail_keyword: `contains` (an IMAP keyword
     the mail had, regardless of case), `present`, `missing`; mail_flag: `present`, `missing`,
-    `is` (a colour: `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `gray`)."""
+    `is` (a colour: `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `gray`); the intake
+    folder a document came from (none: every folder condition fails): folder: `is`, `in` (the
+    folder ids), `present`, `missing`; folder_subfolder (the path below the folder, empty in
+    the folder itself), folder_filename: `contains`, `is`, `starts_with`, `ends_with`
+    (regardless of case), `matches` (a pattern of paths: `*`, `?`, `[...]` within a name,
+    `**` over folders; no regular expression)."""
 
     model_config = ConfigDict(
         extra="forbid",
@@ -147,7 +152,11 @@ class ConditionSchema(BaseModel):
         ),
     )
     case_sensitive: bool = Field(
-        default=False, description="For `matches` only; other comparisons ignore case."
+        default=False,
+        description=(
+            "For `matches` with a regular expression only (not on a path); other comparisons "
+            "ignore case."
+        ),
     )
     fact_kind: IdentifierKind | None = Field(
         default=None, description="Only when `field` is `fact`: the kind of the facts."

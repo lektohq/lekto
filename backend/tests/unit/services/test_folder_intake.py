@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from lekto.adapters.outbound.memory import fake_pdf
+from lekto.adapters.outbound.regex import RegexPatternMatcher
 from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.errors import ValidationError
@@ -30,14 +31,19 @@ from lekto.core.domain.folder_rules import (
 from lekto.core.domain.intake import Fallback
 from lekto.core.domain.intake_folders import AfterTaking, IntakeFolder, IntakeFolderChanges
 from lekto.core.domain.jobs import JobState
+from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor
+from lekto.core.domain.rules import Condition, ConditionField, Operator, RuleScope
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.services import folder_intake as intake_module
 from lekto.core.services._push_queue import PUSH_JOB
 from lekto.core.services.folder_intake import SCAN_JOB, FolderIntakeService
-from tests.builders import drain
+from lekto.core.services.rules.management import RuleService
+from lekto.core.services.rules.nodes import ApplyRulesNode
+from tests.builders import TEMPLATES, drain
+from tests.unit.services.rules_support import add_tags, all_of, definition
 from tests.unit.services.support import World
 
 INBOX = PurePosixPath("/inbox")
@@ -399,3 +405,34 @@ async def test_a_paused_folder_is_not_read(world: World) -> None:
     assert await _planned(world) == []
     with pytest.raises(ValidationError):
         await world.intake_folders.scan_now(Actor(admin.id), folder.id)
+
+
+async def test_a_document_rule_looks_at_the_folder_a_document_came_from(world: World) -> None:
+    admin, person, folder = await _setup(world)
+    tag = await world.master_data.create_tag(Actor(admin.id), "Post")
+    rules = RuleService(world.uow, world.clock, TEMPLATES, RegexPatternMatcher(0.2))
+    await rules.create(
+        Actor(admin.id),
+        RuleScope.GLOBAL,
+        definition(
+            "Post aus dem Scanner",
+            all_of(
+                Condition(field=ConditionField.FOLDER, op=Operator.IS, value=str(folder.id)),
+                Condition(
+                    field=ConditionField.FOLDER_SUBFOLDER, op=Operator.MATCHES, value="**/post"
+                ),
+            ),
+            add_tags(tag.id),
+        ),
+    )
+    step = ApplyRulesNode(
+        world.uow, world.object_store, RegexPatternMatcher(0.2), TEMPLATES, max_text=200_000
+    )
+    pipeline = world.pipeline({Node.APPLY_RULES: step})
+    _drop(world, "kunden/a/post/brief.pdf")
+    _drop(world, "scan.pdf")
+    await _read(world, world.folder_intake(pipeline))
+    await world.drain(pipeline)
+    by_name = {document.original_filename: document for document in await world.visible(person.id)}
+    assert tag.id in by_name["brief.pdf"].tag_ids
+    assert tag.id not in by_name["scan.pdf"].tag_ids

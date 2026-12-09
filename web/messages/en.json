@@ -3541,5 +3541,20 @@
 	"settings_character_keys_line": "Such as J and K in lists or G, then I.",
 	"settings_character_keys_hint": "Turn them off when voice input or an assistive tool sets them off by mistake. Shortcuts with ⌘ or Ctrl and the keys of the page view stay.",
 	"settings_shortcuts_show": "Show all keyboard shortcuts",
-	"shortcuts_done": "Done"
+	"shortcuts_done": "Done",
+	"rule_field_folder": "Folder",
+	"rule_field_of_folder": "Folder: {field}",
+	"rule_condition_folder_part": "Part of the folder",
+	"rule_folder_part_folder": "Intake folder",
+	"folder_rule_field_subfolder": "Subfolder",
+	"folder_rule_field_filename": "File name",
+	"rule_op_path_matches": "matches the path pattern",
+	"rule_error_pattern": "Fill in a pattern such as **/post, with no . or .. as a level.",
+	"rule_path_pattern": "Pattern",
+	"rule_path_pattern_placeholder": "**/post",
+	"rule_path_pattern_hint": "* stands for any characters within one level, ** for any number of levels, ? for one character. Case does not matter. Example: clients/*/post.",
+	"folder_rule_field_file_type": "File type",
+	"folder_file_type_pdf": "PDF",
+	"folder_file_type_image": "Image",
+	"folder_file_type_mail": "Mail"
 }

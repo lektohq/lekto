@@ -2,6 +2,7 @@
 import { formatNumber } from '#lib/i18n.ts';
 import { fieldText } from '#lib/card-fields.ts';
 import { describeValue } from '#lib/describe.ts';
+import { FOLDER_FIELD_LABELS } from '#lib/folder-fields.ts';
 import { roleLabel, type FactRole } from '#lib/facts.ts';
 import { kindLabel, type IdentifierKind } from '#lib/identifiers.ts';
 import { byId, holderOf, spaceLabel, userLabel, type Lookup } from '#lib/masterdata.svelte.ts';
@@ -18,7 +19,7 @@ import type {
 	Problem,
 	Trigger
 } from '#lib/rules/model.ts';
-import { isTagField, isTemplated } from '#lib/rules/model.ts';
+import { isTagField, isTemplated, PATH_FIELDS, type Source } from '#lib/rules/model.ts';
 import { session } from '#lib/session.svelte.ts';
 import { pathLabel } from '#lib/tags.ts';
 import {
@@ -51,7 +52,23 @@ const CONDITION_FIELDS: Record<Exclude<ConditionField, 'field'>, () => string> =
 	mail_subject: () => m.rule_field_of_mail({ field: MAIL_FIELD_LABELS.subject() }),
 	mail_importance: () => m.rule_field_of_mail({ field: MAIL_FIELD_LABELS.importance() }),
 	mail_keyword: () => m.rule_field_of_mail({ field: MAIL_FIELD_LABELS.keyword() }),
-	mail_flag: () => m.rule_field_of_mail({ field: MAIL_FIELD_LABELS.flag() })
+	mail_flag: () => m.rule_field_of_mail({ field: MAIL_FIELD_LABELS.flag() }),
+	// The folder's parts in the words of the folder rules ("Ordner: Unterordner").
+	folder: m.rule_field_folder,
+	folder_subfolder: () => m.rule_field_of_folder({ field: FOLDER_FIELD_LABELS.subfolder() }),
+	folder_filename: () => m.rule_field_of_folder({ field: FOLDER_FIELD_LABELS.filename() })
+};
+
+/** A source of conditions as the subject choice names it ("Mail", "Ordner"). */
+export const SOURCE_LABELS: Record<Source, () => string> = {
+	mail: m.rule_field_mail,
+	folder: m.rule_field_folder
+};
+
+/** The second choice after a source, by the name of what it chooses ("Angabe der Mail"). */
+export const SOURCE_PART_LABELS: Record<Source, () => string> = {
+	mail: m.rule_condition_mail_part,
+	folder: m.rule_condition_folder_part
 };
 
 /** The part of the mail a document rule's condition looks at, by the mail rules' name of it. */
@@ -66,12 +83,23 @@ const MAIL_PART: Partial<Record<ConditionField, MailField>> = {
 	mail_flag: 'flag'
 };
 
-/** A part of the mail as the second choice after "Mail" names it ("Absender"); a rule's text
- * keeps "Mail: Absender" (`fieldLabel`). */
-export function mailPartLabel(field: ConditionField): string {
+/** A part of a source as the second choice after it names it ("Absender" after "Mail",
+ * "Eingangsordner" after "Ordner"); a rule's text keeps "Mail: Absender" (`fieldLabel`). */
+export function partLabel(field: ConditionField): string {
 	const part = MAIL_PART[field];
 	if (part) return MAIL_FIELD_LABELS[part]();
-	return field === 'mail_mailbox' ? m.mail_rule_mailbox() : fieldLabel(field);
+	switch (field) {
+		case 'mail_mailbox':
+			return m.mail_rule_mailbox();
+		case 'folder':
+			return m.rule_folder_part_folder();
+		case 'folder_subfolder':
+			return FOLDER_FIELD_LABELS.subfolder();
+		case 'folder_filename':
+			return FOLDER_FIELD_LABELS.filename();
+		default:
+			return fieldLabel(field);
+	}
 }
 
 export function fieldLabel(field: ConditionField): string {
@@ -144,6 +172,10 @@ const PERIOD_OPERATORS: Partial<Record<Operator, () => string>> = {
 	gt: m.rule_op_period_gt,
 	lt: m.rule_op_period_lt
 };
+// A path "passt auf Muster" (`*`, `**`), no regular expression.
+const PATH_OPERATORS: Partial<Record<Operator, () => string>> = {
+	matches: m.rule_op_path_matches
+};
 
 /** The operator in the words of the field: tags "has", dates "after", numbers "greater". */
 export function operatorLabel(
@@ -159,7 +191,13 @@ export function operatorLabel(
 	else if (field === 'document_date' || type === 'date') special = DATE_OPERATORS;
 	else if (type === 'number' || type === 'amount') special = NUMBER_OPERATORS;
 	else if (type === 'period') special = PERIOD_OPERATORS;
+	else if (PATH_FIELDS.includes(field)) special = PATH_OPERATORS;
 	return (special[op] ?? OPERATORS[op])();
+}
+
+/** A comparison of a path in its words, in a folder rule and in a document rule alike. */
+export function pathOperatorLabel(op: Operator): string {
+	return operatorLabel('folder_subfolder', op);
 }
 
 /** A comparison of a mail's field in its words, in a mail rule and in a document rule alike:
@@ -199,7 +237,8 @@ const PROBLEMS: Record<Problem['code'], (params: Record<string, string | number>
 	step_name: () => m.rule_error_step_name(),
 	timeout: (params) => m.rule_error_timeout({ max: formatNumber(Number(params.max)) }),
 	path: () => m.rule_error_path(),
-	step_unknown: () => m.rule_error_step_unknown()
+	step_unknown: () => m.rule_error_step_unknown(),
+	pattern: () => m.rule_error_pattern()
 };
 
 export function problemText(problem: Problem): string {
@@ -259,11 +298,12 @@ function describeConditionValue(
 		if (isTagField(condition.field) || condition.field === 'topic') return tagName(value, lookup);
 		if (condition.field === 'channel') return CHANNEL_LABELS[value as Channel]?.() ?? value;
 		if (condition.field === 'mail_mailbox') return nameOf(value, lookup?.mailboxes ?? []);
+		if (condition.field === 'folder') return nameOf(value, lookup?.folders ?? []);
 		if (condition.field === 'mail_importance') return importanceLabel(value);
 		if (condition.field === 'mail_flag') return flagLabel(value);
 		if (condition.field === 'text' || condition.field === 'fact') return value;
 		if (condition.op === 'contains' || condition.op === 'matches') return value;
-		if (condition.field.startsWith('mail_')) return value;
+		if (condition.field.startsWith('mail_') || PATH_FIELDS.includes(condition.field)) return value;
 	}
 	return describeValue(value, null);
 }

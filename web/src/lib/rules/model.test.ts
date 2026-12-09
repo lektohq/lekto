@@ -199,7 +199,10 @@ describe('the rule model', () => {
 			mail_subject: ['ends_with', 'contains', 'is', 'starts_with'],
 			mail_importance: ['is'],
 			mail_keyword: ['contains', 'present', 'missing'],
-			mail_flag: ['present', 'missing', 'is']
+			mail_flag: ['present', 'missing', 'is'],
+			folder: ['is', 'in', 'present', 'missing'],
+			folder_subfolder: ['matches', 'contains', 'is', 'starts_with', 'ends_with'],
+			folder_filename: ['contains', 'is', 'starts_with', 'ends_with', 'matches']
 		});
 		expect(FIELD_TYPE_OPERATORS.boolean).toEqual(['is', 'present', 'missing']);
 		expect(FIELD_TYPE_OPERATORS.choice).toEqual(['is', 'in', 'present', 'missing']);
@@ -353,7 +356,14 @@ describe('checking a rule', () => {
 				undefined
 			],
 			[{ field: 'field', op: 'gt', value: { start: '', end: '' }, fieldId: ID(108) }, 'date'],
-			[{ field: 'field', op: 'lt', value: '2026-10-01', fieldId: ID(108) }, undefined]
+			[{ field: 'field', op: 'lt', value: '2026-10-01', fieldId: ID(108) }, undefined],
+			// A path's pattern: some level, no . or ..; as long as a text, no regular expression.
+			[{ field: 'folder_subfolder', op: 'matches', value: '**/post' }, undefined],
+			[{ field: 'folder_subfolder', op: 'matches', value: '../post' }, 'pattern'],
+			[{ field: 'folder_filename', op: 'matches', value: '/' }, 'pattern'],
+			[{ field: 'folder_filename', op: 'matches', value: 'x'.repeat(300) }, undefined],
+			[{ field: 'folder_filename', op: 'ends_with', value: '' }, 'value'],
+			[{ field: 'folder', op: 'is', value: '' }, 'choose']
 		];
 		for (const [change, code] of cases) {
 			const condition = { ...newCondition(), ...change } as ConditionNode;

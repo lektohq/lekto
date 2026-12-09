@@ -4460,7 +4460,10 @@ export interface components {
 			| 'mail_subject'
 			| 'mail_importance'
 			| 'mail_keyword'
-			| 'mail_flag';
+			| 'mail_flag'
+			| 'folder'
+			| 'folder_subfolder'
+			| 'folder_filename';
 		/**
 		 * ConditionSchema
 		 * @description `field` `op` `value`. Operators by field: contact, document_type: `is`, `in`, `present`,
@@ -4487,7 +4490,12 @@ export interface components {
 		 *     mail_subject: `contains`, `is`, `starts_with`, `ends_with` (regardless of case);
 		 *     mail_importance: `is` (`high`, `normal`, `low`); mail_keyword: `contains` (an IMAP keyword
 		 *     the mail had, regardless of case), `present`, `missing`; mail_flag: `present`, `missing`,
-		 *     `is` (a colour: `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `gray`).
+		 *     `is` (a colour: `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `gray`); the intake
+		 *     folder a document came from (none: every folder condition fails): folder: `is`, `in` (the
+		 *     folder ids), `present`, `missing`; folder_subfolder (the path below the folder, empty in
+		 *     the folder itself), folder_filename: `contains`, `is`, `starts_with`, `ends_with`
+		 *     (regardless of case), `matches` (a pattern of paths: `*`, `?`, `[...]` within a name,
+		 *     `**` over folders; no regular expression).
 		 * @example {
 		 *       "field": "contact",
 		 *       "op": "is",
@@ -4542,7 +4550,7 @@ export interface components {
 			path?: string | null;
 			/**
 			 * Case Sensitive
-			 * @description For `matches` only; other comparisons ignore case.
+			 * @description For `matches` with a regular expression only (not on a path); other comparisons ignore case.
 			 * @default false
 			 */
 			case_sensitive: boolean;

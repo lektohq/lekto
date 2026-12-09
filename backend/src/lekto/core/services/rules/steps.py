@@ -39,6 +39,7 @@ from lekto.core.domain.pipeline import PERSON, Node, NodeRun
 from lekto.core.domain.reasons import Reason
 from lekto.core.domain.rule_conditions import (
     Facts,
+    FolderOf,
     MailOf,
     Match,
     distrusted_fields,
@@ -351,6 +352,7 @@ class Walker:
             taxonomy=self.context.taxonomy,
             steps=steps,
             mail=self.context.mail,
+            folder=self.context.folder,
         )
 
 
@@ -413,12 +415,22 @@ async def run_rules(
     loaded = await taxonomy(uow, [document, *([] if before is None else [before[0]])], rules)
     referred = await referred_types(uow, document, {rule.current.created_by for rule in rules})
     mail = MailOf.of(await uow.mail_origins.find(document.id))
-    now_facts = facts(document, prepared, patterns, origin, loaded.taxonomy, kept, mail=mail)
+    folder = FolderOf.of(await uow.folder_origins.find(document.id))
+    now_facts = facts(
+        document, prepared, patterns, origin, loaded.taxonomy, kept, mail=mail, folder=folder
+    )
     before_facts = None
     if before is not None:
         earlier = kept if kept_before is None else tuple(kept_before)
         before_facts = facts(
-            before[0], prepared, before[1], origin, loaded.taxonomy, earlier, mail=mail
+            before[0],
+            prepared,
+            before[1],
+            origin,
+            loaded.taxonomy,
+            earlier,
+            mail=mail,
+            folder=folder,
         )
     matched = matches(rules, now_facts, definitions, before=before_facts, referred=referred)
     context = await situation(
@@ -439,6 +451,7 @@ async def run_rules(
         codes=prepared.codes,
         referred_types=referred,
         mail=mail,
+        folder=folder,
     )
     walker = Walker(
         uow,

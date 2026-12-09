@@ -3541,5 +3541,20 @@
 	"settings_character_keys_line": "Etwa J und K in Listen oder G, dann I.",
 	"settings_character_keys_hint": "Aus, wenn eine Spracheingabe oder ein Hilfsmittel sie versehentlich auslöst. Kürzel mit ⌘ oder Strg und die Tasten der Seitenansicht bleiben.",
 	"settings_shortcuts_show": "Alle Tastenkürzel anzeigen",
-	"shortcuts_done": "Fertig"
+	"shortcuts_done": "Fertig",
+	"rule_field_folder": "Ordner",
+	"rule_field_of_folder": "Ordner: {field}",
+	"rule_condition_folder_part": "Angabe des Ordners",
+	"rule_folder_part_folder": "Eingangsordner",
+	"folder_rule_field_subfolder": "Unterordner",
+	"folder_rule_field_filename": "Dateiname",
+	"rule_op_path_matches": "passt auf Muster",
+	"rule_error_pattern": "Gib ein Muster wie **/post ein, ohne . und .. als Ebene.",
+	"rule_path_pattern": "Muster",
+	"rule_path_pattern_placeholder": "**/post",
+	"rule_path_pattern_hint": "* steht für beliebige Zeichen in einer Ebene, ** für beliebig viele Ebenen, ? für ein Zeichen. Groß- und Kleinschreibung zählen nicht. Beispiel: kunden/*/post.",
+	"folder_rule_field_file_type": "Dateityp",
+	"folder_file_type_pdf": "PDF",
+	"folder_file_type_image": "Bild",
+	"folder_file_type_mail": "Mail"
 }
