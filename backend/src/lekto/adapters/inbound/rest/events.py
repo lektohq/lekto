@@ -6,7 +6,8 @@ classifier, and for a searcher that the meaning of their query is ready
 with `waiting.dispatch_events`) and hands each document event to the open streams of the users
 who may read the document at that moment, and `classifier.trained` to every stream that does not
 follow one document (a token's only with `system:read`); `mailbox.fetched` to those streams of
-the active admins (a token's only with `admin:mailboxes`). Events are pushed only to connected
+the active admins (a token's only with `admin:mailboxes`), `intake_folder.scanned` too (a
+token's only with `admin:manage`). Events are pushed only to connected
 clients; there is no replay: a client that reconnects fetches the current state. One API
 instance is assumed.
 
