@@ -322,6 +322,7 @@ class SqlAdapterSuite(ServicesOverPersistence):
         error; a key more is left alone."""
         setting = {
             "name": "log_level",
+            "key": "log.level",
             "section": "log",
             "role": "both",
             "secret": False,

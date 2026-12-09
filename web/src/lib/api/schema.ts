@@ -4352,6 +4352,7 @@ export interface components {
 		 *           },
 		 *           "default": "INFO",
 		 *           "differs": true,
+		 *           "key": "log.level",
 		 *           "name": "log_level",
 		 *           "role": "both",
 		 *           "secret": false,
@@ -11664,14 +11665,20 @@ export interface components {
 		SettingOut: {
 			/**
 			 * Name
-			 * @description The key in the configuration file; the variable is `LEKTO_` and the name in upper case.
-			 * @example log_level
+			 * @description The flat key in the configuration file; the variable is `LEKTO_` and the name in upper case.
+			 * @example storage_s3_bucket
 			 */
 			name: string;
 			/**
+			 * Key
+			 * @description The setting's name as the configuration file nests it, its parts joined with dots: section, subsection where there is one, and the rest. The web UI names a setting so.
+			 * @example storage.s3.bucket
+			 */
+			key: string;
+			/**
 			 * Section
 			 * @description The section of the configuration file the name starts with; null for `role`, `secret_key` and `public_url`.
-			 * @example log
+			 * @example storage
 			 */
 			section: string | null;
 			/**

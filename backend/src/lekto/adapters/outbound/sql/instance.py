@@ -99,6 +99,7 @@ def _json(view: ConfigurationView) -> dict[str, Any]:
         "settings": [
             {
                 "name": setting.name,
+                "key": setting.key,
                 "section": setting.section,
                 "role": setting.role,
                 "secret": setting.secret,
@@ -141,6 +142,7 @@ def _view(data: Any, recorded_at: Any) -> ConfigurationView | None:
 def _setting(item: Any) -> Setting:
     return Setting(
         name=_get(item, "name", _TEXT),
+        key=_get(item, "key", _TEXT),
         section=_get(item, "section", _TEXT_OR_NONE),
         role=_choice(item, "role", _ROLES),
         secret=_get(item, "secret", (bool,)),

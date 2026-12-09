@@ -279,6 +279,7 @@ class UnitOfWorkContract:
                 settings=(
                     Setting(
                         name="log_level",
+                        key="log.level",
                         section="log",
                         role="both",
                         secret=False,
@@ -287,6 +288,7 @@ class UnitOfWorkContract:
                     ),
                     Setting(
                         name="llm_api_key",
+                        key="llm.api_key",
                         section="llm",
                         role="worker",
                         secret=True,
@@ -300,6 +302,7 @@ class UnitOfWorkContract:
                     ),
                     Setting(
                         name="worker_concurrency",
+                        key="worker.concurrency",
                         section="worker",
                         role="worker",
                         secret=False,
