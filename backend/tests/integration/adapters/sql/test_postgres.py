@@ -25,6 +25,13 @@ from tests.api import until
 from tests.contracts.event_bus import EventBusContract, Recorder, publish, received
 from tests.contracts.identity import IdentityRepositoriesContract
 from tests.contracts.inbox import InboxRepositoryContract
+from tests.contracts.intake_folders import (
+    FolderOriginRepositoryContract,
+    FolderRecordRepositoryContract,
+    FolderRuleRepositoryContract,
+    FolderSightingRepositoryContract,
+    IntakeFolderRepositoryContract,
+)
 from tests.contracts.job_queue import JobQueueContract
 from tests.contracts.lenses import LensRepositoryContract
 from tests.contracts.mail_records import (
@@ -100,6 +107,26 @@ class TestPostgresMailOriginRepository(MailOriginRepositoryContract):
 
 
 class TestPostgresMailRuleRepository(MailRuleRepositoryContract):
+    pass
+
+
+class TestPostgresIntakeFolderRepository(IntakeFolderRepositoryContract):
+    pass
+
+
+class TestPostgresFolderRuleRepository(FolderRuleRepositoryContract):
+    pass
+
+
+class TestPostgresFolderRecordRepository(FolderRecordRepositoryContract):
+    pass
+
+
+class TestPostgresFolderSightingRepository(FolderSightingRepositoryContract):
+    pass
+
+
+class TestPostgresFolderOriginRepository(FolderOriginRepositoryContract):
     pass
 
 

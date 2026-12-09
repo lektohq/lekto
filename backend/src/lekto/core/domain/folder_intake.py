@@ -191,7 +191,8 @@ class FolderRecord:
     moved_to: str | None = None
     """Its path after a move: relative to the folder, or absolute."""
     gone_at: datetime | None = None
-    """When a run found a file no rule took no longer in the folder."""
+    """When a run found the file no longer in the folder while it waited (no rule took it) or
+    was leaving (`leaving`)."""
 
     def __post_init__(self) -> None:
         require_utc(self.read_at, "read_at")
@@ -219,7 +220,13 @@ class FolderRecord:
     def leaving(self) -> bool:
         """Whether it should have left the folder but lies there still: deleting or moving it
         failed. The next run tries again."""
-        return self.outcome in DONE_OUTCOMES and self.after is None
+        return self.outcome in DONE_OUTCOMES and self.after is None and self.gone_at is None
+
+    @property
+    def present(self) -> bool:
+        """Whether the file lies in the folder still, as far as Lekto knows: waiting or
+        leaving."""
+        return self.after is None and self.gone_at is None
 
 
 @dataclass(kw_only=True)

@@ -514,6 +514,9 @@ class ReasonCode(StrEnum):
     FOLDER_OVERLAPS = "folder_overlaps"
     FOLDER_FILE_TOO_LARGE = "folder_file_too_large"
     FOLDER_AFTER_FAILED = "folder_after_failed"
+    FOLDER_FILE_GONE = "folder_file_gone"
+    FOLDER_FILE_UNREADABLE = "folder_file_unreadable"
+    FOLDER_IO_FAILED = "folder_io_failed"
     FOLDER_RULE_PERSON_GONE = "folder_rule_person_gone"
     FOLDER_RULE_SPACE_UNREACHABLE = "folder_rule_space_unreachable"
     FOLDER_RULE_UNREADABLE = "folder_rule_unreadable"
@@ -1220,6 +1223,9 @@ TEMPLATES: Mapping[ReasonCode, str] = {
         "the file has {size:number} MB; Lekto takes files of up to {max:number} MB"
     ),
     ReasonCode.FOLDER_AFTER_FAILED: "the file '{file}' could not be deleted or moved: {detail}",
+    ReasonCode.FOLDER_FILE_GONE: "the file '{file}' is no longer there",
+    ReasonCode.FOLDER_FILE_UNREADABLE: "Lekto may not read the file '{file}'",
+    ReasonCode.FOLDER_IO_FAILED: "the file system refused at {path}: {detail}",
     ReasonCode.FOLDER_RULE_PERSON_GONE: ("the person it takes files for is deleted or deactivated"),
     ReasonCode.FOLDER_RULE_SPACE_UNREACHABLE: (
         "its space is deleted, or the person it takes files for no longer edits it"

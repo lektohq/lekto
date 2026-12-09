@@ -65,6 +65,13 @@ from tests.contracts.identity import (
 )
 from tests.contracts.images import ImageNormaliserContract
 from tests.contracts.inbox import InboxRepositoryContract
+from tests.contracts.intake_folders import (
+    FolderOriginRepositoryContract,
+    FolderRecordRepositoryContract,
+    FolderRuleRepositoryContract,
+    FolderSightingRepositoryContract,
+    IntakeFolderRepositoryContract,
+)
 from tests.contracts.job_queue import JobQueueContract
 from tests.contracts.language_model import EmbeddingsContract, LanguageModelContract
 from tests.contracts.lenses import LensRepositoryContract
@@ -181,6 +188,26 @@ class TestMemoryMailOriginRepository(MailOriginRepositoryContract):
 
 
 class TestMemoryMailRuleRepository(MailRuleRepositoryContract):
+    pass
+
+
+class TestMemoryIntakeFolderRepository(IntakeFolderRepositoryContract):
+    pass
+
+
+class TestMemoryFolderRuleRepository(FolderRuleRepositoryContract):
+    pass
+
+
+class TestMemoryFolderRecordRepository(FolderRecordRepositoryContract):
+    pass
+
+
+class TestMemoryFolderSightingRepository(FolderSightingRepositoryContract):
+    pass
+
+
+class TestMemoryFolderOriginRepository(FolderOriginRepositoryContract):
     pass
 
 

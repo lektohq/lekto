@@ -23,6 +23,13 @@ from tests.builders import NOW
 from tests.contracts.event_bus import EventBusContract
 from tests.contracts.identity import IdentityRepositoriesContract
 from tests.contracts.inbox import InboxRepositoryContract
+from tests.contracts.intake_folders import (
+    FolderOriginRepositoryContract,
+    FolderRecordRepositoryContract,
+    FolderRuleRepositoryContract,
+    FolderSightingRepositoryContract,
+    IntakeFolderRepositoryContract,
+)
 from tests.contracts.job_queue import JobQueueContract
 from tests.contracts.lenses import LensRepositoryContract
 from tests.contracts.mail_records import (
@@ -86,6 +93,26 @@ class TestSqliteMailOriginRepository(MailOriginRepositoryContract):
 
 
 class TestSqliteMailRuleRepository(MailRuleRepositoryContract):
+    pass
+
+
+class TestSqliteIntakeFolderRepository(IntakeFolderRepositoryContract):
+    pass
+
+
+class TestSqliteFolderRuleRepository(FolderRuleRepositoryContract):
+    pass
+
+
+class TestSqliteFolderRecordRepository(FolderRecordRepositoryContract):
+    pass
+
+
+class TestSqliteFolderSightingRepository(FolderSightingRepositoryContract):
+    pass
+
+
+class TestSqliteFolderOriginRepository(FolderOriginRepositoryContract):
     pass
 
 
