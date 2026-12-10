@@ -14,6 +14,7 @@ import { bulkResult } from '#lib/bulk.ts';
 import { isPassing, reportError } from '#lib/errors.ts';
 import { formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { trashedToast } from '#lib/trash.ts';
 
 export type BulkOperation = components['schemas']['BulkOperationOut'];
 export type BulkAction = components['schemas']['BulkActionIn'];
@@ -40,6 +41,8 @@ export class BulkRun {
 	#stopped = false;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 	#ondone: () => void;
+	// The documents of the running action by id, if it took them so: deleting them is undone.
+	#ids: string[] | null = null;
 
 	/** `ondone` hears of an action that ended: the list loads again. */
 	constructor(ondone: () => void) {
@@ -63,6 +66,7 @@ export class BulkRun {
 		if (this.#stopped) return;
 		this.last = null;
 		this.operation = operation;
+		this.#ids = ids;
 		this.#follow(operation.id);
 	}
 
@@ -112,9 +116,37 @@ export class BulkRun {
 				description: m.bulk_skipped({ count: formatNumber(operation.skipped.length) }),
 				action: { label: m.bulk_details(), onClick: () => (this.skipped = operation) }
 			});
+		} else if (operation.kind === 'delete') {
+			this.#trashed(operation);
 		} else {
-			toast.success(result);
+			toast.success(done(operation) ?? result);
 		}
 		this.#ondone();
 	}
+
+	/** Deleted: in the trash, with the way there and, for documents chosen by id, back. */
+	#trashed(operation: BulkOperation): void {
+		const ids = this.#ids;
+		trashedToast({
+			count: operation.changed,
+			undo:
+				ids && operation.changed > 0
+					? () => this.start({ ids, query: {} }, { kind: 'restore' })
+					: null
+		});
+	}
+}
+
+/** What restoring and deleting for good did, in their words; null for the other actions. */
+function done(operation: BulkOperation): string | null {
+	const count = operation.changed;
+	if (operation.kind === 'restore')
+		return count === 1
+			? m.trash_restored_count_one()
+			: m.trash_restored_count({ count: formatNumber(count) });
+	if (operation.kind === 'purge')
+		return count === 1
+			? m.trash_purged_count_one()
+			: m.trash_purged_count({ count: formatNumber(count) });
+	return null;
 }

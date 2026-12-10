@@ -202,6 +202,7 @@ the building blocks.
 | `documents/GroupTitle` | The title of a group of documents, with count and sum (list, inbox)   | [Sums](DESIGN.md#sums)                   |
 | `documents/StreamView` | The documents in lanes by series                                      | [Lists](DESIGN.md#lists)                 |
 | `DocumentsBulkBar`     | The selection bar of the documents list                               | [Lists](DESIGN.md#lists)                 |
+| `documents/TrashLink`  | The way to the trash from the documents list, with how many lie there | [Trash](DESIGN.md#trash)                 |
 | `BulkFieldDialog`      | "Feld setzen" on many documents                                       | [Lists](DESIGN.md#lists)                 |
 | `ReprocessFields`      | The fields of "Neu verarbeiten", for one document and for many        | [Lists](DESIGN.md#lists)                 |
 | `FilterPanel`          | The filters beside the list, or in a sheet on a phone                 | [Filter bar](DESIGN.md#filter-bar)       |
@@ -233,61 +234,63 @@ the building blocks.
 
 ### Document view
 
-| Component                     | For                                                                 | DESIGN.md                                                                          |
-| ----------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `document/DocumentHeader`     | The head of the document view                                       | [Page frame](DESIGN.md#page-frame)                                                 |
-| `document/DocumentBackLink`   | The way back from a document                                        | [Navigation between list and detail](DESIGN.md#navigation-between-list-and-detail) |
-| `document/DocumentPlace`      | Where the document stands among those of its list, before and after | [Navigation between list and detail](DESIGN.md#navigation-between-list-and-detail) |
-| `ToTop`                       | Back to the top of a long page on a phone, with the page one is on  | [Radius, borders, shadows](DESIGN.md#radius-borders-shadows)                       |
-| `document/PaneHead`           | The head of a pane of the document tab                              | [Sticky heads](DESIGN.md#sticky-heads)                                             |
-| `document/DocumentPages`      | A document's pages, the one way the view and the Beam show them     | [Beam](DESIGN.md#beam)                                                             |
-| `PageViewer`                  | Pages side by side, zoomed                                          | [Beam](DESIGN.md#beam)                                                             |
-| `PdfViewer`                   | A PDF's pages through PDF.js in the page viewer                     | [Beam](DESIGN.md#beam)                                                             |
-| `document/PageImages`         | Page images in the viewer until the PDF exists                      | [Beam](DESIGN.md#beam)                                                             |
-| `document/DocumentForm`       | The metadata of a document in its groups                            | [Fields](DESIGN.md#fields)                                                         |
-| `document/FieldGroup`         | A group of fields on a card of its own                              | [Fields](DESIGN.md#fields)                                                         |
-| `document/FieldShell`         | One field with what backs it, or what waits for a decision          | [What the signals propose](DESIGN.md#what-the-signals-propose)                     |
-| `document/CandidateList`      | The values the signals proposed for an open field                   | [What the signals propose](DESIGN.md#what-the-signals-propose)                     |
-| `document/CandidateSources`   | What each signal said about a value, as chips                       | [What the signals propose](DESIGN.md#what-the-signals-propose)                     |
-| `document/SourceChip`         | Where a quote stands; a click shows the passage                     | [Chips](DESIGN.md#chips)                                                           |
-| `document/SourcesInfo`        | Where a checked value comes from, behind an info icon               | [Help and tooltips](DESIGN.md#help-and-tooltips)                                   |
-| `document/FilingBox`          | Where the document lies and who sees it; the space check            | [Inbox](DESIGN.md#inbox)                                                           |
-| `document/ChangePreview`      | What saving the document's form would do                            | [Lists](DESIGN.md#lists)                                                           |
-| `document/ReceiptEdit`        | When the document came in, set anew                                 | [Fields](DESIGN.md#fields)                                                         |
-| `document/DocumentFacts`      | The facts as a pane of the document tab                             | [Lists](DESIGN.md#lists)                                                           |
-| `document/FactsPanel`         | The facts beside the text                                           | [Lists](DESIGN.md#lists)                                                           |
-| `document/FactRows`           | What the text names, as rows                                        | [Lists](DESIGN.md#lists)                                                           |
-| `document/FactAdd`            | A fact added by a person                                            | [Fields](DESIGN.md#fields)                                                         |
-| `document/FactDecide`         | A person's decision about one fact                                  | [Fields](DESIGN.md#fields)                                                         |
-| `document/FactFields`         | The value and role fields of `FactAdd` and `FactDecide`             | [Fields](DESIGN.md#fields)                                                         |
-| `document/RelationsCard`      | The relations of the document, older and newer                      | [Lists](DESIGN.md#lists)                                                           |
-| `document/OriginCard`         | Where the document came from (mail, rule, sender)                   | [Lists](DESIGN.md#lists)                                                           |
-| `document/DocumentText`       | What was read, as set, in a fixed-pitch font                        | [Typography](DESIGN.md#typography)                                                 |
-| `document/DocumentFiles`      | The document's files as a passport                                  | [Lists](DESIGN.md#lists)                                                           |
-| `document/DocumentVersions`   | The versions of the original                                        | [Glossary](DESIGN.md#glossary)                                                     |
-| `document/VersionUpload`      | "Neue Fassung hochladen"                                            | [Glossary](DESIGN.md#glossary)                                                     |
-| `document/PageEditor`         | "PDF bearbeiten": the stack of pages to cut, turn and join          | [Page stack](DESIGN.md#page-stack)                                                 |
-| `document/PageEditorOnDemand` | The page editor, loaded when it first opens                         | [Page stack](DESIGN.md#page-stack)                                                 |
-| `document/DocumentChoice`     | "Dokument aus Lekto wählen": a document whose pages join the stack  | [Page stack](DESIGN.md#page-stack)                                                 |
-| `pages/PageTile`              | A page of the stack to edit                                         | [Page stack](DESIGN.md#page-stack)                                                 |
-| `pages/PageCut`               | The gap between two pages of the stack, a toggle to cut there       | [Page stack](DESIGN.md#page-stack)                                                 |
-| `pages/PageImage`             | The image of a page, from the API or a file about to be uploaded    | [Page stack](DESIGN.md#page-stack)                                                 |
-| `document/CodeThumb`          | A code as it stands on its page                                     | [Page stack](DESIGN.md#page-stack)                                                 |
-| `document/SeparationDetails`  | The separation drawn: the stack, its parts and where they went      | [Glossary](DESIGN.md#glossary)                                                     |
-| `document/SeparationRows`     | The rows of the separation step                                     | [Glossary](DESIGN.md#glossary)                                                     |
-| `document/DocumentProcessing` | The processing tab: summary, runs, steps                            | [Processing tab](DESIGN.md#processing-tab)                                         |
-| `document/ProcessingSummary`  | How the run went at a glance                                        | [Processing tab](DESIGN.md#processing-tab)                                         |
-| `document/ProcessingBand`     | The run in one bar, by duration                                     | [Processing tab](DESIGN.md#processing-tab)                                         |
-| `document/ProcessingRuns`     | The runs of a document, one to choose                               | [Processing tab](DESIGN.md#processing-tab)                                         |
-| `document/ProcessingGraph`    | The steps of a run on a desktop, phases as columns                  | [Processing tab](DESIGN.md#processing-tab)                                         |
-| `document/ProcessingTimeline` | The steps of a run on a narrower screen, on a line                  | [Processing tab](DESIGN.md#processing-tab)                                         |
-| `document/StepCard`           | One step of a run as a card                                         | [Processing tab](DESIGN.md#processing-tab)                                         |
-| `document/StepDetails`        | What a step did in one entry of the log, drawn                      | [Processing tab](DESIGN.md#processing-tab)                                         |
-| `document/StepEntries`        | What a step did in the run shown, per entry                         | [Processing tab](DESIGN.md#processing-tab)                                         |
-| `document/SignalMatrix`       | "Wer hat was erkannt?": per property what each signal said          | [Processing tab](DESIGN.md#processing-tab)                                         |
-| `document/SignalSummary`      | What a signal said in one run                                       | [Processing tab](DESIGN.md#processing-tab)                                         |
-| `document/PromptDialog`       | The prompt of a model call and its answer                           | [Processing tab](DESIGN.md#processing-tab)                                         |
-| `document/TokenInfo`          | The token figures of a model call, behind an info icon              | [Processing tab](DESIGN.md#processing-tab)                                         |
+| Component                     | For                                                                  | DESIGN.md                                                                          |
+| ----------------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `document/DocumentHeader`     | The head of the document view                                        | [Page frame](DESIGN.md#page-frame)                                                 |
+| `document/DocumentBackLink`   | The way back from a document                                         | [Navigation between list and detail](DESIGN.md#navigation-between-list-and-detail) |
+| `document/DocumentPlace`      | Where the document stands among those of its list, before and after  | [Navigation between list and detail](DESIGN.md#navigation-between-list-and-detail) |
+| `ToTop`                       | Back to the top of a long page on a phone, with the page one is on   | [Radius, borders, shadows](DESIGN.md#radius-borders-shadows)                       |
+| `document/PaneHead`           | The head of a pane of the document tab                               | [Sticky heads](DESIGN.md#sticky-heads)                                             |
+| `document/DocumentPages`      | A document's pages, the one way the view and the Beam show them      | [Beam](DESIGN.md#beam)                                                             |
+| `PageViewer`                  | Pages side by side, zoomed                                           | [Beam](DESIGN.md#beam)                                                             |
+| `PdfViewer`                   | A PDF's pages through PDF.js in the page viewer                      | [Beam](DESIGN.md#beam)                                                             |
+| `document/PageImages`         | Page images in the viewer until the PDF exists                       | [Beam](DESIGN.md#beam)                                                             |
+| `document/DocumentForm`       | The metadata of a document in its groups                             | [Fields](DESIGN.md#fields)                                                         |
+| `document/FieldGroup`         | A group of fields on a card of its own                               | [Fields](DESIGN.md#fields)                                                         |
+| `document/FieldShell`         | One field with what backs it, or what waits for a decision           | [What the signals propose](DESIGN.md#what-the-signals-propose)                     |
+| `document/CandidateList`      | The values the signals proposed for an open field                    | [What the signals propose](DESIGN.md#what-the-signals-propose)                     |
+| `document/CandidateSources`   | What each signal said about a value, as chips                        | [What the signals propose](DESIGN.md#what-the-signals-propose)                     |
+| `document/SourceChip`         | Where a quote stands; a click shows the passage                      | [Chips](DESIGN.md#chips)                                                           |
+| `document/SourcesInfo`        | Where a checked value comes from, behind an info icon                | [Help and tooltips](DESIGN.md#help-and-tooltips)                                   |
+| `document/FilingBox`          | Where the document lies and who sees it; the space check             | [Inbox](DESIGN.md#inbox)                                                           |
+| `document/ChangePreview`      | What saving the document's form would do                             | [Lists](DESIGN.md#lists)                                                           |
+| `document/ReceiptEdit`        | When the document came in, set anew                                  | [Fields](DESIGN.md#fields)                                                         |
+| `document/DocumentFacts`      | The facts as a pane of the document tab                              | [Lists](DESIGN.md#lists)                                                           |
+| `document/FactsPanel`         | The facts beside the text                                            | [Lists](DESIGN.md#lists)                                                           |
+| `document/FactRows`           | What the text names, as rows                                         | [Lists](DESIGN.md#lists)                                                           |
+| `document/FactAdd`            | A fact added by a person                                             | [Fields](DESIGN.md#fields)                                                         |
+| `document/FactDecide`         | A person's decision about one fact                                   | [Fields](DESIGN.md#fields)                                                         |
+| `document/FactFields`         | The value and role fields of `FactAdd` and `FactDecide`              | [Fields](DESIGN.md#fields)                                                         |
+| `document/RelationsCard`      | The relations of the document, older and newer                       | [Lists](DESIGN.md#lists)                                                           |
+| `document/OriginCard`         | Where the document came from (mail, rule, sender)                    | [Lists](DESIGN.md#lists)                                                           |
+| `document/TrashBanner`        | A document in the trash: why, until when; restore, delete for good   | [Trash](DESIGN.md#trash)                                                           |
+| `document/TrashTwin`          | Its file lies in the trash: take it in, restore the old one, discard | [Trash](DESIGN.md#trash)                                                           |
+| `document/DocumentText`       | What was read, as set, in a fixed-pitch font                         | [Typography](DESIGN.md#typography)                                                 |
+| `document/DocumentFiles`      | The document's files as a passport                                   | [Lists](DESIGN.md#lists)                                                           |
+| `document/DocumentVersions`   | The versions of the original                                         | [Glossary](DESIGN.md#glossary)                                                     |
+| `document/VersionUpload`      | "Neue Fassung hochladen"                                             | [Glossary](DESIGN.md#glossary)                                                     |
+| `document/PageEditor`         | "PDF bearbeiten": the stack of pages to cut, turn and join           | [Page stack](DESIGN.md#page-stack)                                                 |
+| `document/PageEditorOnDemand` | The page editor, loaded when it first opens                          | [Page stack](DESIGN.md#page-stack)                                                 |
+| `document/DocumentChoice`     | "Dokument aus Lekto wählen": a document whose pages join the stack   | [Page stack](DESIGN.md#page-stack)                                                 |
+| `pages/PageTile`              | A page of the stack to edit                                          | [Page stack](DESIGN.md#page-stack)                                                 |
+| `pages/PageCut`               | The gap between two pages of the stack, a toggle to cut there        | [Page stack](DESIGN.md#page-stack)                                                 |
+| `pages/PageImage`             | The image of a page, from the API or a file about to be uploaded     | [Page stack](DESIGN.md#page-stack)                                                 |
+| `document/CodeThumb`          | A code as it stands on its page                                      | [Page stack](DESIGN.md#page-stack)                                                 |
+| `document/SeparationDetails`  | The separation drawn: the stack, its parts and where they went       | [Glossary](DESIGN.md#glossary)                                                     |
+| `document/SeparationRows`     | The rows of the separation step                                      | [Glossary](DESIGN.md#glossary)                                                     |
+| `document/DocumentProcessing` | The processing tab: summary, runs, steps                             | [Processing tab](DESIGN.md#processing-tab)                                         |
+| `document/ProcessingSummary`  | How the run went at a glance                                         | [Processing tab](DESIGN.md#processing-tab)                                         |
+| `document/ProcessingBand`     | The run in one bar, by duration                                      | [Processing tab](DESIGN.md#processing-tab)                                         |
+| `document/ProcessingRuns`     | The runs of a document, one to choose                                | [Processing tab](DESIGN.md#processing-tab)                                         |
+| `document/ProcessingGraph`    | The steps of a run on a desktop, phases as columns                   | [Processing tab](DESIGN.md#processing-tab)                                         |
+| `document/ProcessingTimeline` | The steps of a run on a narrower screen, on a line                   | [Processing tab](DESIGN.md#processing-tab)                                         |
+| `document/StepCard`           | One step of a run as a card                                          | [Processing tab](DESIGN.md#processing-tab)                                         |
+| `document/StepDetails`        | What a step did in one entry of the log, drawn                       | [Processing tab](DESIGN.md#processing-tab)                                         |
+| `document/StepEntries`        | What a step did in the run shown, per entry                          | [Processing tab](DESIGN.md#processing-tab)                                         |
+| `document/SignalMatrix`       | "Wer hat was erkannt?": per property what each signal said           | [Processing tab](DESIGN.md#processing-tab)                                         |
+| `document/SignalSummary`      | What a signal said in one run                                        | [Processing tab](DESIGN.md#processing-tab)                                         |
+| `document/PromptDialog`       | The prompt of a model call and its answer                            | [Processing tab](DESIGN.md#processing-tab)                                         |
+| `document/TokenInfo`          | The token figures of a model call, behind an info icon               | [Processing tab](DESIGN.md#processing-tab)                                         |
 
 ### Master data
 

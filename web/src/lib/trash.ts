@@ -1,0 +1,144 @@
+/**
+ * The trash (docs/use/trash.md): a deleted document lies there, read only, until its time is
+ * up (`LEKTO_TRASH_DAYS`); the editors of its space restore it, admins delete it for good
+ * before. Here what the views say of it, and the toast after deleting with its way back.
+ *
+ * Why it is built so: `.knowledge/plans/trash.md`.
+ */
+import { goto } from '$app/navigation';
+import { toast } from 'svelte-sonner';
+import { api } from '#lib/api/client.ts';
+import { unwrap } from '#lib/api/call.ts';
+import type { components } from '#lib/api/schema.ts';
+import { BASE } from '#lib/base.ts';
+import { reportError } from '#lib/errors.ts';
+import { formatList, formatNumber, quoted } from '#lib/i18n.ts';
+import { userName, type UserName } from '#lib/masterdata.svelte.ts';
+import { m } from '#lib/paraglide/messages.js';
+
+export type Trash = components['schemas']['TrashOut'];
+type Document = components['schemas']['DocumentDetails'];
+
+/** The trash page. */
+export const TRASH_PATH = `${BASE}/documents/trash`;
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+/** Restore a document from the trash; `replacing`: the upload of its file held red, which it
+ * takes the place of. */
+export async function restoreDocument(id: string, replacing?: string): Promise<Document> {
+	return unwrap(
+		api.POST('/api/v1/documents/{id}/restore', {
+			params: { path: { id }, query: replacing ? { replacing } : {} }
+		})
+	);
+}
+
+/** Why a document lies in the trash: "Gelöscht von Erika Mustermann", "Zusammengeführt in
+ * „Nebenkosten 2025“", "Geteilt in 2 Dokumente „A“ und „B“". */
+export function trashReason(trash: Trash, users: readonly UserName[]): string {
+	if (trash.reason === 'merged' && trash.merged_into)
+		return m.trash_reason_merged({ title: quoted(trash.merged_into.title) });
+	if (trash.reason === 'split' && trash.split_into.length > 0) {
+		const titles = formatList(trash.split_into.map((part) => quoted(part.title)));
+		return trash.split_into.length === 1
+			? m.trash_reason_split_one({ titles })
+			: m.trash_reason_split({ count: formatNumber(trash.split_into.length), titles });
+	}
+	return trash.trashed_by
+		? m.trash_reason_deleted({ name: userName(users, trash.trashed_by) })
+		: m.trash_reason_deleted_anonymous();
+}
+
+/** How long the trash keeps a document, as one of them shows it: "30 Tage", "2 Stunden" (at
+ * `LEKTO_TRASH_DAYS=0`). */
+export function keptFor(trash: Trash): string {
+	const span = Date.parse(trash.purge_at) - Date.parse(trash.trashed_at);
+	if (span >= DAY) {
+		const days = Math.round(span / DAY);
+		return days === 1 ? m.trash_kept_days_one() : m.trash_kept_days({ count: formatNumber(days) });
+	}
+	const hours = Math.max(1, Math.round(span / HOUR));
+	return hours === 1
+		? m.trash_kept_hours_one()
+		: m.trash_kept_hours({ count: formatNumber(hours) });
+}
+
+/** How long until Lekto deletes it for good, from `now`: "in 30 Tagen", "in 5 Stunden", "in
+ * Kürze" (within the hour, or due: the next cleanup takes it). */
+export function leftUntil(purgeAt: string, now: number = Date.now()): string {
+	const left = Date.parse(purgeAt) - now;
+	if (left >= DAY) {
+		const days = Math.floor(left / DAY);
+		return days === 1 ? m.trash_left_days_one() : m.trash_left_days({ count: formatNumber(days) });
+	}
+	if (left >= HOUR) {
+		const hours = Math.floor(left / HOUR);
+		return hours === 1
+			? m.trash_left_hours_one()
+			: m.trash_left_hours({ count: formatNumber(hours) });
+	}
+	return m.trash_left_soon();
+}
+
+/** What lies in the trash after deleting: one by its title, else how many. */
+function trashedText(title: string | null, count: number): string {
+	if (title !== null) return m.trash_toast_one({ title: quoted(title) });
+	return count === 1
+		? m.trash_toast_count_one()
+		: m.trash_toast_count({ count: formatNumber(count) });
+}
+
+/** After deleting: where it lies now, with the way there ("Papierkorb", on the left) and back
+ * ("Rückgängig", on the right; only where the deleted ones are known by id). `undo` restores
+ * them and says so; a failure is reported. */
+export function trashedToast({
+	title = null,
+	count = 1,
+	undo = null
+}: {
+	title?: string | null;
+	count?: number;
+	undo?: (() => Promise<void>) | null;
+}): void {
+	toast.success(trashedText(title, count), {
+		cancel: { label: m.trash_title(), onClick: () => void goto(TRASH_PATH) },
+		...(undo && {
+			action: {
+				label: m.trash_undo(),
+				onClick: () => {
+					undo().catch(reportError);
+				}
+			}
+		})
+	});
+}
+
+/** Restore one document deleted just now, and say so. */
+export async function undoTrash(id: string, title: string): Promise<void> {
+	await restoreDocument(id);
+	toast.success(m.trash_restored_one({ title: quoted(title) }));
+}
+
+type Reason = Pick<components['schemas']['ReasonOut'], 'code' | 'params'>;
+
+/** A document held red because its file lies in the trash (its receiving failed with
+ * `file_in_trash`): the id of the one there, null where the caller does not read it
+ * (`file_in_trash_unseen`); undefined for any other reasons. */
+export function trashTwin(reasons: readonly Reason[] | undefined): string | null | undefined {
+	for (const reason of reasons ?? []) {
+		if (reason.code === 'file_in_trash_unseen') return null;
+		if (reason.code === 'file_in_trash') {
+			const id = reason.params.id;
+			return typeof id === 'string' ? id : null;
+		}
+	}
+	return undefined;
+}
+
+/** Held red for a file in the trash: its receiving failed, which nothing else fails. It is not
+ * repeated; a person takes it in or discards it. */
+export function heldForTrash(processing: Pick<Document['processing'], 'nodes'>): boolean {
+	return processing.nodes.some((node) => node.node === 'receive' && node.outcome === 'failed');
+}

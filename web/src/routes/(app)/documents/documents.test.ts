@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { POLL } from '#lib/bulk.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
-import { usageLabel } from '#lib/components/UsageCount.svelte';
 import { events } from '#lib/events.svelte.ts';
 import { formatDate } from '#lib/i18n.ts';
 import { forgetMeaningSearch } from '#lib/meaning-search.ts';
@@ -52,6 +51,7 @@ function archiveApi(...[routes, otherwise]: Parameters<typeof fakeApi>) {
 		{
 			...masterData(),
 			'GET /api/v1/documents/count': () => ({ total: 0 }),
+			'GET /api/v1/documents/trash/count': () => ({ total: 0 }),
 			'GET /api/v1/documents/facets': () => NO_FACETS,
 			'GET /api/v1/documents': () => ({ items: [], next_cursor: null }),
 			'GET /api/v1/lenses': () => [],
@@ -494,7 +494,7 @@ describe('the archive page', () => {
 		).toBeNull();
 	});
 
-	it('chooses a document by a tap on it, and deletes after asking with the number', async () => {
+	it('chooses a document by a tap on it, and puts it in the trash without asking', async () => {
 		const sent: unknown[] = [];
 		const api = archiveApi({
 			'GET /api/v1/documents': () => ({
@@ -518,11 +518,8 @@ describe('the archive page', () => {
 			button: 0,
 			pointerType: 'mouse'
 		});
-		await userEvent.click(await screen.findByRole('menuitem', { name: m.bulk_delete() }));
-		const dialog = await screen.findByRole('alertdialog', {
-			name: m.bulk_delete_title({ documents: usageLabel(1) })
-		});
-		await userEvent.click(within(dialog).getByRole('button', { name: m.delete_title() }));
+		await userEvent.click(await screen.findByRole('menuitem', { name: m.trash_move() }));
+		expect(screen.queryByRole('alertdialog')).toBeNull();
 		await vi.waitFor(() =>
 			expect(sent).toEqual([{ document_ids: ['d2'], action: { kind: 'delete' } }])
 		);

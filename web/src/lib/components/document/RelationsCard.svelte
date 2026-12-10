@@ -56,6 +56,11 @@
 	}: { documentId: string; documentTitle?: string; lookup: Lookup | null } = $props();
 
 	let relations = $state<Relations | null>(null);
+	/** One of the documents the card shows. */
+	const related = (id: string) =>
+		[relations?.refers_to, relations?.referred_by, relations?.suggested].some((items) =>
+			items?.some((item) => item.document.id === id)
+		);
 	let problem = $state<string | null>(null);
 	let busy = $state(false);
 	let adding = $state<Reference | null>(null);
@@ -81,14 +86,16 @@
 		problem = null;
 		void load(id);
 		return events.subscribe((event) => {
-			if (
+			const changed =
 				event.document_id === id &&
 				event.type === 'document.updated' &&
 				Array.isArray(event.fields) &&
-				event.fields.includes('relations')
-			) {
-				void load(id);
-			}
+				event.fields.includes('relations');
+			// A related document went to the trash or came back: it shows so.
+			const trashed =
+				(event.type === 'document.trashed' || event.type === 'document.restored') &&
+				related(event.document_id);
+			if (changed || trashed) void load(id);
 		});
 	});
 
@@ -233,7 +240,13 @@
 	{#each groups as group (group.key)}
 		<Eyebrow as="h3" class="mt-2 px-1">{group.title}</Eyebrow>
 		{#each group.items as item (item.document.id)}
-			<div class="flex items-center gap-2 rounded-xl px-2.5 py-2">
+			<!-- One in the trash stands dimmed, marked so: read only, and the relation with it. -->
+			<div
+				class={[
+					'flex items-center gap-2 rounded-xl px-2.5 py-2',
+					item.document.in_trash && 'opacity-60'
+				]}
+			>
 				<Link2 class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
 				<div class="flex min-w-0 flex-1 flex-col gap-0.5">
 					<BeamTitle
@@ -247,6 +260,7 @@
 					/>
 					<span class="truncate text-xs text-muted-foreground">
 						{[
+							item.document.in_trash ? m.trash_related() : null,
 							typeName(item.document.document_type_id),
 							item.document.document_date ? formatDate(item.document.document_date) : null
 						]

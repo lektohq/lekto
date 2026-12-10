@@ -126,6 +126,7 @@
 	import PageTitle from '#lib/components/page/PageTitle.svelte';
 	import SearchField from '#lib/components/SearchField.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
+	import TrashLink from '#lib/components/documents/TrashLink.svelte';
 	import PhoneSheet from '#lib/components/PhoneSheet.svelte';
 	import Loading from '#lib/components/Loading.svelte';
 	import Upload from '@lucide/svelte/icons/upload';
@@ -1128,6 +1129,7 @@ is its own. -->
 						<Pencil aria-hidden="true" />
 					</IconButton>
 				{/if}
+				<TrashLink />
 			</div>
 		</div>
 		<div class={[!collapsed && 'lg:hidden']}>

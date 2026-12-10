@@ -139,7 +139,7 @@ describe('DocumentHeader', () => {
 	it('offers nothing without a model', async () => {
 		render(DocumentHeader, props({ vision: null }));
 		await openMenu();
-		await screen.findByRole('menuitem', { name: m.delete_title() });
+		await screen.findByRole('menuitem', { name: m.trash_move() });
 		expect(screen.queryByRole('menuitem', { name: new RegExp(m.vision_read()) })).toBeNull();
 	});
 
@@ -373,12 +373,23 @@ describe('the keys of the document (`lib/shortcuts.ts`)', () => {
 	it.each([
 		['d', downloadOpen],
 		['r', () => screen.findByRole('dialog', { name: m.reprocess_title() })],
-		['p', () => screen.findByRole('dialog', { name: m.page_edit_title({ title: 'Scan' }) })],
-		['#', () => screen.findByRole('alertdialog', { name: m.doc_delete_named({ title: 'Scan' }) })]
+		['p', () => screen.findByRole('dialog', { name: m.page_edit_title({ title: 'Scan' }) })]
 	])('opens with %s what the buttons and the menu offer', async (key, opened) => {
 		render(DocumentHeader, props());
 		await userEvent.setup().keyboard(key);
 		await opened();
+	});
+
+	it('puts the document in the trash with #, without asking, and goes back', async () => {
+		fetchMock = fakeApi({ 'DELETE /api/v1/documents/doc-1': () => noContent() });
+		vi.stubGlobal('fetch', fetchMock);
+		const onleave = vi.fn();
+		render(DocumentHeader, props({ onleave }));
+		await userEvent.setup().keyboard('#');
+		await waitFor(() => expect(onleave).toHaveBeenCalled());
+		expect(screen.queryByRole('alertdialog')).toBeNull();
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(goto).toHaveBeenCalledWith('/ui/documents', expect.anything());
 	});
 
 	it('let a reader download, nothing else', async () => {
@@ -389,5 +400,61 @@ describe('the keys of the document (`lib/shortcuts.ts`)', () => {
 		expect(screen.queryByRole('alertdialog')).toBeNull();
 		await user.keyboard('d');
 		await downloadOpen();
+	});
+});
+
+describe('a document in the trash', () => {
+	const trashed = (): Document => ({
+		...document('ok'),
+		trash: {
+			trashed_at: '2026-12-09T10:00:00Z',
+			trashed_by: OWNER,
+			reason: 'deleted',
+			merged_into: null,
+			split_into: [],
+			purge_at: '2027-01-08T10:00:00Z'
+		}
+	});
+
+	beforeEach(() => {
+		fetchMock = fakeApi({
+			'POST /api/v1/documents/doc-1/restore': () => json({ ...trashed(), trash: null }),
+			'DELETE /api/v1/documents/trash/doc-1': () => noContent()
+		});
+		vi.stubGlobal('fetch', fetchMock);
+	});
+
+	it('is read only, says since when and until when, and is restored', async () => {
+		const onchanged = vi.fn();
+		render(DocumentHeader, props({ document: trashed(), onchanged }));
+		expect(screen.getByText(m.trash_badge())).toBeTruthy();
+		expect(screen.queryByRole('button', { name: m.doc_more() })).toBeNull();
+		expect(screen.queryByRole('button', { name: m.move_title() })).toBeNull();
+		const banner = screen.getByRole('status');
+		expect(banner.textContent).toContain(m.trash_reason_deleted({ name: m.user_unknown() }));
+		expect(within(banner).queryByRole('button', { name: m.trash_purge() })).toBeNull();
+		// Its keys change nothing there.
+		await userEvent.setup().keyboard('#');
+		expect(fetchMock).not.toHaveBeenCalled();
+
+		await userEvent.click(within(banner).getByRole('button', { name: m.trash_restore() }));
+		await waitFor(() => expect(onchanged).toHaveBeenCalled());
+		const [request] = fetchMock.mock.calls[0];
+		expect(new URL(request.url).pathname).toBe('/api/v1/documents/doc-1/restore');
+	});
+
+	it('is deleted for good by an admin, after asking', async () => {
+		signIn('admin', { id: 'admin-1' });
+		const onleave = vi.fn();
+		render(DocumentHeader, props({ document: trashed(), onleave }));
+		const user = userEvent.setup();
+		await user.click(screen.getByRole('button', { name: m.trash_purge() }));
+		const dialog = await screen.findByRole('alertdialog', { name: m.trash_purge_title() });
+		expect(fetchMock).not.toHaveBeenCalled();
+		await user.click(within(dialog).getByRole('button', { name: m.trash_purge() }));
+		await waitFor(() => expect(onleave).toHaveBeenCalled());
+		const [request] = fetchMock.mock.calls[0];
+		expect(request.method).toBe('DELETE');
+		expect(new URL(request.url).pathname).toBe('/api/v1/documents/trash/doc-1');
 	});
 });

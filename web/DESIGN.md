@@ -628,7 +628,7 @@ auswählen", "Alle N Treffer auswählen" where there are more than the page, "Ke
 and after a separator "Auswahlmodus beenden"), how many are chosen, a hint while none is, and
 the actions, disabled while none is chosen: "Tags" (`Tag`), "Kontakt" (`Users`), "Typ"
 (`Shapes`) and "Mehr" (`Ellipsis`, a menu: Thema, Feld,
-Space, Bestätigen, Neu verarbeiten, and after a separator Löschen in `destructive`). "Feld
+Space, Bestätigen, Neu verarbeiten, and after a separator In den Papierkorb in `destructive`). "Feld
 setzen" (`BulkFieldDialog`) takes a field (`SearchSelect`, its data type as the chosen one's
 `FieldTypeTile`) and its value in the input the document's form has for its data type; left
 empty, the button says "Wert entfernen". Where the page knows the types of the chosen
@@ -1194,7 +1194,39 @@ the phone a full-screen editor carries the same two actions in its top bar.
 
 Delete, remove, revoke, leave and hand over **always** ask with `ConfirmDialog`. This includes
 removing a space member and a relation. The dialog names the object and the consequence.
-Destructive actions are in editors and on detail pages, not in list rows.
+Destructive actions are in editors and on detail pages, not in list rows. Putting a document in
+the trash is no such action: it can be undone, so it does not ask ([Trash](#trash)).
+
+### Trash
+
+A deleted document lies in the trash (`lib/trash.ts`) until Lekto deletes it for good.
+
+- **Into the trash** without asking: "In den Papierkorb" in the document's menu (key `#`) and in
+  the bar of the documents list. The toast says where it lies ("„Strom“ liegt im Papierkorb.",
+  "3 Dokumente liegen im Papierkorb.") with "Papierkorb" (`cancel`, on the left: the way there)
+  and "Rückgängig" (`action`, on the right: restore). Every hit of a search and filters goes
+  after a `ConfirmDialog` with the count, without "Rückgängig".
+- **The way there**: an outline icon button with `Trash2` at the end of the documents list's
+  title row (`documents/TrashLink`), with the count as the collapsed filters show theirs; none at
+  nought.
+- **The page** (`/documents/trash`): the way back to the documents, the title, a subtitle with the
+  count and how long the trash keeps a document. A `ui/table` on a desktop (Dokument with contact
+  · type below, Space, Grund, Gelöscht, Endgültig weg with "in 30 Tagen" below, and
+  "Wiederherstellen" `outline` `sm` at the end), rows on a phone; "Mehr laden" below. The title
+  shows the document in the Beam. "Auswählen" (`ListChecks`, `aria-pressed`) turns on the
+  selection mode: a `ChoiceBox` before each row and the `SelectionBar` with an X, the count, the
+  hint while none is chosen, then "Endgültig löschen" (`outline`, destructive text, admins only)
+  and "Wiederherstellen" (`default`, last). "Endgültig löschen" asks.
+- **A document in the trash** is read only: no pen, no menu, no move, no form, the badge "Im
+  Papierkorb" (`muted`, `Trash2`) in place of the lane. `document/TrashBanner` below the head
+  says since when and why it lies there and when it goes, with "Endgültig löschen"
+  (`destructive`, admins, asks) on the left and "Wiederherstellen" (`default`) on the right. A
+  relation with a document in the trash stands dimmed (`opacity-60`), "im Papierkorb" before
+  its type.
+- **A file that lies in the trash** and comes in again waits red: `document/TrashTwin` in the
+  form, a `caution` alert in place of the failed step's, names the old one (or says that it lies
+  in a space the person does not see) with "Trotzdem aufnehmen", "Altes wiederherstellen" (its
+  editors) and "Verwerfen" (`destructive`).
 
 ### Settings
 

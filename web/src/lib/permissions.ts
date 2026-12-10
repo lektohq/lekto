@@ -8,6 +8,7 @@
 import type { components } from '#lib/api/schema.ts';
 
 type Document = Pick<components['schemas']['DocumentDetails'], 'access'>;
+type Trashable = Pick<components['schemas']['DocumentDetails'], 'access' | 'trash'>;
 type Actor = {
 	id: string;
 	role?: components['schemas']['Role'] | null;
@@ -28,9 +29,20 @@ const edits = (spaces: readonly SpaceLike[], id: string | null): boolean =>
 	spaces.some((space) => space.id === id && space.role === 'edit');
 
 /** Change the metadata, review, retry, reprocess, delete, read the processing log and move:
- * the editors of the document's space and admins (their access is `edit`). */
+ * the editors of the document's space and admins (their access is `edit`). In the trash they
+ * read its log and restore it, nothing else (`canChange`). */
 export function canEdit(document: Document, user: Actor): boolean {
 	return user !== null && document.access === 'edit';
+}
+
+/** Change it (`canEdit`), while it is not in the trash: there it is read only. */
+export function canChange(document: Trashable, user: Actor): boolean {
+	return canEdit(document, user) && !document.trash;
+}
+
+/** Restore it from the trash: its editors (`canEdit`). */
+export function canRestore(document: Trashable, user: Actor): boolean {
+	return canEdit(document, user) && Boolean(document.trash);
 }
 
 /** Spaces the caller files into and moves into: the ones they edit (every one for admins), also

@@ -33,7 +33,7 @@ describe('how often webhook events come for one document', () => {
 			steps: { least: 0, most: 0 }
 		});
 		const all = selectionVolume([], true);
-		expect(all).toEqual({ least: 31, most: 75, steps: { least: 26, most: 54 } });
+		expect(all).toEqual({ least: 31, most: 77, steps: { least: 26, most: 54 } });
 		expect(selectionVolume([...WEBHOOK_EVENT_TYPES], false)).toEqual(all);
 	});
 

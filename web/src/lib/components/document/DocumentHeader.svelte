@@ -39,7 +39,7 @@
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import { spaceLabel, userLabel, userName, type Lookup } from '#lib/masterdata.svelte.ts';
 	import { NODE_LABELS } from '#lib/node-labels.ts';
-	import { canEdit } from '#lib/permissions.ts';
+	import { canChange } from '#lib/permissions.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { isReprocessNode, progress, reprocessable, type GraphNode } from '#lib/pipeline.ts';
 	import { phone } from '#lib/phone.svelte.ts';
@@ -58,6 +58,9 @@
 	import DocumentPlace from '#lib/components/document/DocumentPlace.svelte';
 	import PageTitle from '#lib/components/page/PageTitle.svelte';
 	import { leaveDocument } from '#lib/way-back.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import TrashBanner from '#lib/components/document/TrashBanner.svelte';
+	import { heldForTrash, trashedToast, undoTrash } from '#lib/trash.ts';
 	import FormDialog from '#lib/components/FormDialog.svelte';
 	import PageEditor from '#lib/components/document/PageEditorOnDemand.svelte';
 	import VersionUpload from '#lib/components/document/VersionUpload.svelte';
@@ -103,7 +106,6 @@
 		onmerged?: (target: string) => void;
 	} = $props();
 
-	let confirmDelete = $state(false);
 	let moveOpen = $state(false);
 	let reprocessOpen = $state(false);
 	let visionOpen = $state(false);
@@ -118,8 +120,9 @@
 
 	const base = $derived(documentApi(document.id));
 	const user = $derived(session.user);
-	// Editors of the document's space (and admins) change, move and delete it.
-	const manageable = $derived(canEdit(document, user));
+	// Editors of the document's space (and admins) change, move and delete it; in the trash it
+	// is read only, with the banner that restores it.
+	const manageable = $derived(canChange(document, user));
 	const status = $derived(document.processing.status);
 	const users = $derived(lookup?.users ?? []);
 	// Into a space the caller edits, or handed over into another user's personal space (the
@@ -166,7 +169,7 @@
 	const fileOfPages = $derived(
 		manageable && status !== 'processing' && document.media_type !== 'message/rfc822'
 	);
-	// "Löschen" stands last in the menu, behind a line when anything stands before it.
+	// "In den Papierkorb" stands last in the menu, behind a line when anything stands before it.
 	const actions = $derived(
 		status === 'failed' || (status !== 'processing' && nodes.length > 0) || fileOfPages || readable
 	);
@@ -207,7 +210,7 @@
 		if (key(SHORTCUTS.documentDownload)) act = () => (downloading = true);
 		else if (key(SHORTCUTS.documentReprocess) && canReprocess && !busy) act = startReprocess;
 		else if (key(SHORTCUTS.documentPages) && canEditPages && !busy) act = () => (editing = true);
-		else if (key(SHORTCUTS.documentDelete) && manageable) act = () => (confirmDelete = true);
+		else if (key(SHORTCUTS.documentDelete) && manageable && !busy) act = remove;
 		if (!act) return;
 		event.preventDefault();
 		act();
@@ -297,9 +300,23 @@
 		onchanged();
 	}
 
+	// Into the trash without asking: the toast takes it back ("Rückgängig").
 	async function remove() {
-		await unwrap(api.DELETE('/api/v1/documents/{id}', { params: { path: { id: document.id } } }));
-		toast.success(m.delete_done());
+		const { id, title } = document;
+		busy = true;
+		try {
+			await unwrap(api.DELETE('/api/v1/documents/{id}', { params: { path: { id } } }));
+		} catch (error) {
+			reportError(error);
+			return;
+		} finally {
+			busy = false;
+		}
+		trashedToast({ title, undo: () => undoTrash(id, title) });
+		await leave();
+	}
+
+	async function leave() {
 		onleave?.();
 		await leaveDocument(Boolean(inbox));
 	}
@@ -317,7 +334,14 @@
 		<div class="flex min-w-0 flex-col gap-1.5">
 			<div class="flex flex-wrap items-center gap-3">
 				<PageTitle>{document.title}</PageTitle>
-				<LaneBadge lane={document.lane} />
+				{#if document.trash}
+					<Badge variant="muted" size="lg">
+						<Trash2 aria-hidden="true" strokeWidth={2.2} />
+						{m.trash_badge()}
+					</Badge>
+				{:else}
+					<LaneBadge lane={document.lane} />
+				{/if}
 			</div>
 			<p class="text-sm text-muted-foreground">
 				{document.original_filename} · {m.doc_received({ date: formatDate(document.created_at) })}
@@ -414,7 +438,7 @@
 						{/snippet}
 					</DropdownMenu.Trigger>
 					<DropdownMenu.Content align="end" class="w-60">
-						{#if status === 'failed'}
+						{#if status === 'failed' && !heldForTrash(document.processing)}
 							<DropdownMenu.Item disabled={busy} onSelect={retry}>
 								<RotateCcw aria-hidden="true" />
 								{m.retry_node()}
@@ -464,11 +488,12 @@
 						{/if}
 						<DropdownMenu.Item
 							variant="destructive"
-							onSelect={() => (confirmDelete = true)}
+							disabled={busy}
+							onSelect={remove}
 							aria-keyshortcuts={keyshortcuts(SHORTCUTS.documentDelete)}
 						>
 							<Trash2 aria-hidden="true" />
-							{m.delete_title()}
+							{m.trash_move()}
 							<ShortcutKeys shortcut={SHORTCUTS.documentDelete} class="ml-auto" />
 						</DropdownMenu.Item>
 					</DropdownMenu.Content>
@@ -476,6 +501,15 @@
 			{/if}
 		</div>
 	</header>
+	{#if document.trash}
+		<TrashBanner
+			{document}
+			trash={document.trash}
+			{users}
+			onrestored={onchanged}
+			onpurged={leave}
+		/>
+	{/if}
 </div>
 
 {#if manageable}
@@ -502,14 +536,6 @@
 		</Tooltip.Content>
 	</Tooltip.Root>
 {/snippet}
-
-<ConfirmDialog
-	bind:open={confirmDelete}
-	title={m.doc_delete_named({ title: document.title })}
-	description={m.delete_confirm({ title: document.title })}
-	confirmLabel={m.delete_title()}
-	onconfirm={remove}
-/>
 
 <FormDialog
 	bind:open={moveOpen}

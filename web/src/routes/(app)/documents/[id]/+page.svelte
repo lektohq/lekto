@@ -68,7 +68,7 @@
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import { isShortcut, shortcutWay } from '#lib/key-shortcut.ts';
 	import { oneWay, SHORTCUTS } from '#lib/shortcuts.ts';
-	import { canEdit } from '#lib/permissions.ts';
+	import { canChange, canEdit } from '#lib/permissions.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { scope } from '#lib/scope.svelte.ts';
 	import { returnTo } from '#lib/return-to.svelte.ts';
@@ -148,7 +148,9 @@
 	let header = $state<DocumentHeader | null>(null);
 
 	const user = $derived(session.user);
-	const editable = $derived(document !== null && canEdit(document, user));
+	// In the trash read only; its editors still read its log.
+	const editable = $derived(document !== null && canChange(document, user));
+	const logReader = $derived(document !== null && canEdit(document, user));
 	const archive = $derived(document ? hasArchive(document) : false);
 	const inbox = $derived(
 		fromInbox && inboxPlaces
@@ -403,8 +405,9 @@
 				return;
 			}
 			if (event.type === 'document.deleted') {
-				// Deleted elsewhere: back the way the person came, as after their own deletion;
-				// that one leaves by itself (`leaving`).
+				// Deleted for good elsewhere: back the way the person came, as after their own
+				// deletion; that one leaves by itself (`leaving`). Put in the trash, it stays,
+				// read only (read anew below).
 				if (leaving) return;
 				leaving = true;
 				toast.info(m.beam_gone());
@@ -416,10 +419,11 @@
 			// Saved here, it may have left the list's filter: it keeps its place there.
 			if (fromList && !NODE_EVENTS.has(event.type)) reloadList();
 		});
-		/** Another document of the inbox or the list: a deleted one leaves both at once; one of
-		 * the inbox that changed may have left it, which the inbox read anew says. */
+		/** Another document of the inbox or the list: a deleted one leaves both at once, also one
+		 * put in the trash; one of the inbox that changed may have left it, which the inbox read
+		 * anew says. */
 		function otherDocument(event: DocumentEvent) {
-			if (event.type === 'document.deleted') {
+			if (event.type === 'document.deleted' || event.type === 'document.trashed') {
 				inboxPlaces = dropPlace(inboxPlaces, event.document_id);
 				listPlaces = dropPlace(listPlaces, event.document_id);
 			} else if (
@@ -518,6 +522,13 @@
 		if (scroll && spans.length > 0) revealLeft(spans.flatMap((span) => span.locations)[0]);
 	}
 
+	/** Another document took this one's place (merged into it, or the old one of its file
+	 * restored for it): on to that one. */
+	function replaced(target: string) {
+		leaving = true;
+		void goto(documentHref(target), { replace: true });
+	}
+
 	async function confirmed(next: string | null) {
 		// It leaves the inbox's places at once, whatever the next list says.
 		const left = id;
@@ -602,10 +613,7 @@
 			{reading}
 			onchanged={load}
 			onleave={() => (leaving = true)}
-			onmerged={(target) => {
-				leaving = true;
-				void goto(documentHref(target), { replace: true });
-			}}
+			onmerged={replaced}
 		/>
 
 		{#if advice}
@@ -761,6 +769,7 @@
 											leaving = true;
 											void leaveDocument(fromInbox);
 										}}
+										onreplaced={replaced}
 										onreveal={reveal}
 										end={paneSwitch(rightSwitch)}
 									/>
@@ -786,7 +795,7 @@
 				<DocumentProcessing
 					{document}
 					{graph}
-					manageable={editable}
+					manageable={logReader}
 					{lookup}
 					{reading}
 					onreprocess={() => header?.startReprocess()}
