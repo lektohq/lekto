@@ -144,7 +144,7 @@ const backing = () =>
 describe('FactsPanel', () => {
 	it('shows what supports the contact, what has no contact, and the codes', () => {
 		render(FactsPanel, props());
-		expect(screen.getByRole('heading', { name: m.facts_numbers() })).toBeTruthy();
+		expect(screen.getByRole('heading', { name: m.facts_title() })).toBeTruthy();
 		expect(backing()[0].textContent).toContain('Stadtwerke Musterstadt GmbH');
 		// The IBAN as a fact, and as the GiroCode's.
 		expect(screen.getAllByText('DE89 3704 0044 0532 0130 00')).toHaveLength(2);
@@ -166,11 +166,11 @@ describe('FactsPanel', () => {
 			{ kind: 'invoice_number', value: '4711', origins: ['pattern'], state: 'found', spans: [] }
 		];
 		render(FactsPanel, props({ facts: { ...FACTS, identifiers: [theirs], numbers } }));
-		const card = screen.getByRole('region', { name: m.facts_numbers() });
+		const card = screen.getByRole('region', { name: m.facts_title() });
 		const line = within(card).getByText(m.facts_belongs(), { exact: false }).closest('div')!;
 		expect(within(line).getByRole('button', { name: 'Bank Musterstadt' })).toBeTruthy();
 		expect(within(card).getByText('4711')).toBeTruthy();
-		expect(screen.getAllByRole('heading', { name: m.facts_numbers() })).toHaveLength(1);
+		expect(screen.getAllByRole('heading', { name: m.facts_title() })).toHaveLength(1);
 	});
 
 	it('marks a fact while hovered, and keeps it on a click', async () => {
@@ -203,7 +203,7 @@ describe('FactsPanel', () => {
 			}
 		];
 		render(FactsPanel, props({ onmark, facts: { ...FACTS, numbers } }));
-		expect(screen.getByRole('heading', { name: m.facts_numbers() })).toBeTruthy();
+		expect(screen.getByRole('heading', { name: m.facts_title() })).toBeTruthy();
 		const row = screen.getByRole('button', {
 			name: new RegExp(`^${m.identifier_kind_invoice_number()}`)
 		});

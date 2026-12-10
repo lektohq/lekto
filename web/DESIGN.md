@@ -2098,10 +2098,9 @@ document says where from before how it came: "Aus „…“ (dort Fassung 1) · 
   whose it is (IBAN, customer or contract number, e-mail address, domain). It is the
   same word in the master data (a contact's, a person's own in the profile) and among a
   document's facts.
-- **Nummer** (number) stands in the name of a kind ("Kundennummer", "Rechnungsnummer") and for
-  the numbers of a document as a whole: their card ("Nummern"), the filter and a rule's
-  condition ("Nummer"); never as the word for one that tells who ("Eigene Kennungen", not
-  "Eigene Nummern").
+- **Nummer** (number) stands only in the name of a kind ("Kundennummer", "Rechnungsnummer"),
+  never alone: the card, the filter and a rule's condition say "Fakten", "Fakt"; one that tells
+  who is a "Kennung" ("Eigene Kennungen", not "Eigene Nummern").
 
 ### Formats
 
@@ -2208,7 +2207,7 @@ LayerChart stand here without one.
     confirmation or an actor of the log) and names a person names the token through `viaToken`
     ("Names of people");
   - `tests/messages-tone.test.ts`: German texts without "Sie" and without a lowercase "du", and
-    "Nummer" alone only for the numbers of the document ("Fakt, Kennung, Nummer");
+    "Nummer" never alone ("Fakt, Kennung, Nummer");
   - `tests/app.test.ts`: the service worker keeps no answer of the API, only the app's own files;
     the manifest starts below the base and names icons that exist in their sizes, one maskable;
     the bars' colours are the tokens; every full-screen or bottom-edge surface keeps the safe
