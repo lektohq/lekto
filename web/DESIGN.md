@@ -960,7 +960,11 @@ picker (the dialog a field opens for a name not there yet) stands in it.
 ### Help and tooltips
 
 - **Help of a field or section:** `InfoTip` or `HintLabel`, an info button beside the label that
-  opens the text; the title of a section or card with help is `SectionTitle` with `tip`. The visible text stays what one needs to read the view. Help text holds
+  opens the text; the title of a section or card with help is `SectionTitle` with `tip`. The visible text stays what one needs to read the view.
+  What a section, card, group or part of a form is or how it works stands behind its info
+  button, never as a muted line beside or under its title (`design-system.test.ts` checks the
+  title); visible stay what tells a state, what an action is about to do, what a value must look
+  like, and the legend of a chart. Help text holds
   about 200 characters; `messages.test.ts` refuses one above 220 (a key ending in `_info` or
   `_hint`). Longer explanations belong in the documentation.
 - **Tooltip** (`ui/tooltip`): the name of an icon button (through `IconButton`), the names of the
