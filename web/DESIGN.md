@@ -1028,7 +1028,8 @@ vorgeschlagen", like "0 offen"). The page asks for its counts.
 
 The filters of the documents:
 beside the list, under the lenses, one card (`FilterPanel`); below the desktop the same in the
-filters' sheet.
+filters' sheet. Where lenses and card are higher than the window, the sidebar scrolls as a whole;
+the card keeps its height and is never cut to fit (`tests/e2e/layout.spec.ts`).
 
 - **A search over every value** first (`FilterSearch`, a `SearchField`, `sm` beside the list, the
   key F as `ShortcutKeys` at its end): years, contact groups, contacts, type groups, types, topics, tags,

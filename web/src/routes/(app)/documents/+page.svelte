@@ -1186,8 +1186,10 @@ is its own. -->
 	<div class="flex gap-8">
 		{#if !collapsed}
 			<aside id={asideId} class="hidden w-72 shrink-0 lg:block" aria-label={m.filters_title()}>
+				<!-- Higher than the window, it scrolls as a whole; its parts keep their height, so
+				the filters' card is never cut. -->
 				<div
-					class="sticky top-20 flex max-h-[calc(100dvh-6rem)] flex-col gap-4 overflow-y-auto pr-1 pb-4"
+					class="sticky top-20 flex max-h-[calc(100dvh-6rem)] flex-col gap-4 overflow-y-auto pr-1 pb-4 *:shrink-0"
 				>
 					{@render lensLinks('list')}
 					{@render filterPanel(true)}
