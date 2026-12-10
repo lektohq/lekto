@@ -585,11 +585,17 @@
 	     document's contact, another's, none (to pin); the document's numbers and those a person
 	     added; adding one; the numbers of third parties folded away at the end. -->
 	<Card.Root as="section" size="sm" aria-labelledby="numbers-title">
-		<div class="flex items-baseline gap-2 px-1 pb-1">
-			<SectionTitle size="card" id="numbers-title">{m.facts_numbers()}</SectionTitle>
-			<span class="text-xs text-muted-foreground">
-				{phone.current ? m.facts_hint_phone() : m.facts_hint()}
-			</span>
+		<div class="px-1 pb-1">
+			<SectionTitle
+				size="card"
+				id="numbers-title"
+				tip={{
+					name: m.facts_numbers(),
+					text: phone.current ? m.facts_hint_phone() : m.facts_hint()
+				}}
+			>
+				{m.facts_numbers()}
+			</SectionTitle>
 		</div>
 		{#if groups.own.length + groups.others.length + groups.unknown.length + groups.third.length + (facts.numbers?.length ?? 0) + (facts.decided?.length ?? 0) === 0}
 			<EmptyNote size="line" class="px-1">{m.facts_none()}</EmptyNote>
@@ -650,14 +656,17 @@
 
 	{#if facts.persons && facts.persons.length > 0}
 		<Card.Root as="section" size="sm" aria-labelledby="persons-title">
-			<div class="flex items-baseline gap-2 px-1 pb-1">
-				<SectionTitle size="card" id="persons-title">
+			<div class="px-1 pb-1">
+				<SectionTitle
+					size="card"
+					id="persons-title"
+					tip={{ name: m.facts_persons(), text: m.facts_persons_hint() }}
+				>
 					<UsersIcon
 						class="mr-1 inline-block size-4 align-[-0.15em]"
 						aria-hidden="true"
 					/>{m.facts_persons()}
 				</SectionTitle>
-				<span class="text-xs text-muted-foreground">{m.facts_persons_hint()}</span>
 			</div>
 			{#each facts.persons as person (person.user_id)}
 				{@const id = personId(person)}
@@ -689,15 +698,17 @@
 	{/if}
 
 	<Card.Root as="section" size="sm" aria-labelledby="codes-title">
-		<div class="flex items-baseline gap-2 px-1 pb-1">
-			<!-- The icon in the line of text: the heading keeps the baseline of the hint beside it. -->
-			<SectionTitle size="card" id="codes-title">
+		<div class="px-1 pb-1">
+			<SectionTitle
+				size="card"
+				id="codes-title"
+				tip={{ name: m.codes_title(), text: m.codes_hint() }}
+			>
 				<ScanQrCode
 					class="mr-1 inline-block size-4 align-[-0.15em]"
 					aria-hidden="true"
 				/>{m.codes_title()}
 			</SectionTitle>
-			<span class="text-xs text-muted-foreground">{m.codes_hint()}</span>
 		</div>
 		{#if facts.codes === null}
 			<p class="px-1 py-2 text-sm text-muted-foreground">{m.codes_unread()}</p>

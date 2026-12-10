@@ -341,7 +341,6 @@
 				>
 					{m.automation_duration_title()}
 				</SectionTitle>
-				<span class="text-meta text-muted-foreground">{m.automation_duration_hint()}</span>
 				<div class="mt-4 flex items-baseline gap-2">
 					<span class="text-figure tabular-nums">
 						{duration(report.duration.median_ms)}
@@ -371,7 +370,6 @@
 					>
 						{m.automation_flow_title()}
 					</SectionTitle>
-					<span class="text-meta text-muted-foreground">{m.automation_flow_hint()}</span>
 				</div>
 				<div class="mt-4 flex flex-col gap-4">
 					{#each flows as flow (flow.lane)}
@@ -459,7 +457,6 @@
 				>
 					{m.automation_hits_title()}
 				</SectionTitle>
-				<span class="text-meta text-muted-foreground">{m.automation_hits_hint()}</span>
 			</div>
 			<p class="mt-2 max-w-3xl text-meta text-muted-foreground">
 				{m.automation_hits_text({
@@ -602,7 +599,6 @@
 					>
 						{m.automation_steps_title()}
 					</SectionTitle>
-					<span class="text-meta text-muted-foreground">{m.automation_steps_hint()}</span>
 				</div>
 				<div class="mt-3 flex flex-wrap gap-x-[18px] gap-y-2 text-meta text-muted-foreground">
 					<span class="inline-flex items-center gap-1.5">

@@ -110,7 +110,10 @@ describe('steps that ask and check', () => {
 			onremove: vi.fn()
 		});
 		expect(screen.getByLabelText(m.rule_step_path())).toBeTruthy();
-		expect(screen.getByText(m.rule_condition_step_hint())).toBeTruthy();
+		// What the step does stands behind the info button of its label.
+		expect(
+			screen.getByRole('button', { name: m.hint_about({ name: m.rule_action_condition() }) })
+		).toBeTruthy();
 	});
 });
 

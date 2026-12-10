@@ -118,6 +118,7 @@
 <RuleRow
 	key={action.key}
 	{label}
+	info={action.type === 'condition' ? m.rule_condition_step_hint() : undefined}
 	name={number ? m.rule_row_action({ number, kind: label }) : undefined}
 	{error}
 	moves
@@ -311,7 +312,6 @@
 				canAddCondition={canAddCondition(rule)}
 				canAddGroup={(group) => canAddGroup(rule, group)}
 			/>
-			<p class="text-sm text-muted-foreground">{m.rule_condition_step_hint()}</p>
 		{:else if action.type === 'send_webhook'}
 			<Select
 				aria-label={label}

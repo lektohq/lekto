@@ -824,6 +824,19 @@ describe('the design system (web/DESIGN.md)', () => {
 		expect(hint).toMatch(/<span class="-my-1 flex">\s*<InfoTip\b[^>]*size="sm"/);
 	});
 
+	it('puts the help of a title into its info button, never into a line beside or under it', () => {
+		// A muted hint (a message `…_hint`, `…_info`, `…_note`) right after a SectionTitle or the
+		// div holding it alone; a state ("no archive yet") may stand there.
+		const found = offenders((source) => {
+			const match =
+				/<\/SectionTitle\s*>\s*(?:<\/div>\s*)?<(?:span|p)\b[^>]*text-muted-foreground[^>]*>\s*\{[^}]*\bm\.\w+_(?:hint|info|note)(?:_\w+)?\(\)/.exec(
+					source
+				);
+			return match ? match[0].split('\n').at(-1)!.trim() : null;
+		});
+		expect(found).toEqual([]);
+	});
+
 	it('keeps the line under a field short; what explains goes into the HintLabel', () => {
 		const own = (text: string) => text.replace(/\{[^}]*\}/g, '').trim().length;
 		const found = offenders((source) => {

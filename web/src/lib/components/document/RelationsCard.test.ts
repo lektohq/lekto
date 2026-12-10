@@ -183,10 +183,13 @@ describe('RelationsCard', () => {
 		serve(() => ({ ...accepted, refers_to: [read], editable: false }));
 		render(RelationsCard, { props: { documentId: 'reminder', lookup: null } });
 		expect(await screen.findByText('Rechnung 4711')).toBeTruthy();
-		// Only "Ansehen" (the title), nothing to change.
+		// Only the help of the title and "Ansehen" (the title), nothing to change.
 		expect(
 			screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'))
-		).toEqual([m.beam_open_named({ title: 'Rechnung 4711' })]);
+		).toEqual([
+			m.hint_about({ name: m.relations_title() }),
+			m.beam_open_named({ title: 'Rechnung 4711' })
+		]);
 	});
 
 	it('opens both documents in the Beam, the newer first, the shared number marked', async () => {

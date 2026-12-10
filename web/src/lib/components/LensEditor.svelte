@@ -39,6 +39,7 @@
 	import { QUICK_PICKS } from '#lib/period-label.ts';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import OrderList from '#lib/components/OrderList.svelte';
+	import InfoHint from '#lib/components/InfoHint.svelte';
 
 	type Listed = components['schemas']['ListedDocument'];
 
@@ -265,7 +266,10 @@
 			</div>
 
 			<div class="flex flex-col gap-2">
-				<span id="lens-fields" class="text-sm font-medium">{m.lens_fields()}</span>
+				<span class="flex items-center gap-1">
+					<span id="lens-fields" class="text-sm font-medium">{m.lens_fields()}</span>
+					<InfoHint text={m.lens_fields_hint()} about={m.lens_fields()} />
+				</span>
 				<!-- One card, a row per field (web/DESIGN.md, "Cards"). -->
 				<OrderList
 					bind:items={cardIds}
@@ -301,19 +305,20 @@
 						class="h-9 w-full"
 					/>
 				{/if}
-				<p class="text-sm text-muted-foreground">{m.lens_fields_hint()}</p>
 			</div>
 		</div>
 
 		{#if sample}
 			<div class="hidden flex-col gap-2 sm:flex">
-				<span class="text-sm font-medium">{m.lens_preview()}</span>
+				<span class="flex items-center gap-1">
+					<span class="text-sm font-medium">{m.lens_preview()}</span>
+					<InfoHint text={m.lens_preview_hint()} about={m.lens_preview()} />
+				</span>
 				<!-- A picture of a card: the card is a link, which neither the pointer nor the
 				     keyboard reaches. -->
 				<div inert>
 					<DocumentCard document={sample} {lookup} fields={preview} />
 				</div>
-				<p class="text-xs text-muted-foreground">{m.lens_preview_hint()}</p>
 			</div>
 		{/if}
 	</div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import InfoHint from '#lib/components/InfoHint.svelte';
 	import Segmented from '#lib/components/Segmented.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import TemplateInput from '#lib/components/templates/TemplateInput.svelte';
@@ -86,17 +87,21 @@
 	/>
 {:else if template && field}
 	<div class="flex flex-col gap-2">
-		<Segmented
-			size="sm"
-			class="self-start"
-			label={m.rule_value_kind()}
-			value={templated ? 'template' : 'value'}
-			options={[
-				{ value: 'value', label: m.rule_value_fixed() },
-				{ value: 'template', label: m.rule_value_template() }
-			]}
-			onchange={(next) => ontemplated?.(next === 'template')}
-		/>
+		<div class="flex items-center gap-1 self-start">
+			<Segmented
+				size="sm"
+				label={m.rule_value_kind()}
+				value={templated ? 'template' : 'value'}
+				options={[
+					{ value: 'value', label: m.rule_value_fixed() },
+					{ value: 'template', label: m.rule_value_template() }
+				]}
+				onchange={(next) => ontemplated?.(next === 'template')}
+			/>
+			{#if templated}
+				<InfoHint text={m.rule_value_template_hint()} about={m.rule_value_template()} />
+			{/if}
+		</div>
 		{#if templated}
 			<TemplateInput
 				id={id ?? uid}
@@ -108,7 +113,6 @@
 				maxlength={LIMITS.text}
 				bind:value={() => text, (next) => onchange(next)}
 			/>
-			<p class="text-sm text-muted-foreground">{m.rule_value_template_hint()}</p>
 		{:else}
 			{@render fixed()}
 		{/if}

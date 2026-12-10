@@ -25,6 +25,7 @@
 	import BeamTitle from '#lib/components/BeamTitle.svelte';
 	import CutText from '#lib/components/CutText.svelte';
 	import Tip from '#lib/components/Tip.svelte';
+	import InfoHint from '#lib/components/InfoHint.svelte';
 	import SeparationDetails from '#lib/components/document/SeparationDetails.svelte';
 	import { separationOf } from '#lib/separation.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
@@ -172,9 +173,9 @@
 		{#if bars.length > 0}
 			{@const poor = latest ? context.poor : []}
 			<figure class="m-0 flex flex-col gap-2">
-				<figcaption class="flex flex-wrap items-baseline gap-x-2 text-sm">
+				<figcaption class="flex items-center gap-1 text-sm">
 					<span class="font-medium">{m.details_reading()}</span>
-					<span class="text-xs text-muted-foreground">{m.details_reading_hint()}</span>
+					<InfoHint text={m.details_reading_hint()} about={m.details_reading()} />
 				</figcaption>
 				<ol class="flex items-end gap-2 overflow-x-auto pb-1">
 					{#each bars as page (page.page)}

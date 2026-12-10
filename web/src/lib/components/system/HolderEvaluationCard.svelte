@@ -120,12 +120,9 @@
 {/snippet}
 
 <Card.Root as="section" size="lg" class="flex flex-col gap-3">
-	<div class="flex flex-col gap-1">
-		<SectionTitle size="card" tip={{ name: m.holders_title(), text: m.holders_info() }}>
-			{m.holders_title()}
-		</SectionTitle>
-		<p class="text-meta text-muted-foreground">{m.holders_hint()}</p>
-	</div>
+	<SectionTitle size="card" tip={{ name: m.holders_title(), text: m.holders_info() }}>
+		{m.holders_title()}
+	</SectionTitle>
 	{#if problem}
 		<LoadProblem problem={describeError(problem)} onretry={load} />
 	{:else if !holders}

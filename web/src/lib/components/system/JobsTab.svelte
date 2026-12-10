@@ -290,9 +290,7 @@
 		<Card.Root as="section" size="lg">
 			<div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
 				<SectionTitle size="card" tip={{ name: title, text: info }}>{title}</SectionTitle>
-				{#if view === 'open'}
-					<span class="text-meta text-muted-foreground">{m.jobs_order_note()}</span>
-				{:else}
+				{#if view !== 'open'}
 					<span class="text-meta text-muted-foreground">
 						{m.jobs_kept_since({ date: keptSince })}
 					</span>

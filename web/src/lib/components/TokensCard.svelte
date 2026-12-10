@@ -9,6 +9,7 @@
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
+	import InfoHint from '#lib/components/InfoHint.svelte';
 	import EditorShell from '#lib/components/EditorShell.svelte';
 	import FormDialog from '#lib/components/FormDialog.svelte';
 	import Select from '#lib/components/Select.svelte';
@@ -152,8 +153,11 @@
 
 <Card.Root>
 	<Card.Header>
-		<Card.Title>{m.token_title()}</Card.Title>
-		<Card.Description>{m.token_hint()}</Card.Description>
+		<!-- The hint beside the heading, not in it. -->
+		<div class="flex items-center gap-1">
+			<Card.Title>{m.token_title()}</Card.Title>
+			<InfoHint text={m.token_hint()} about={m.token_title()} />
+		</div>
 		<Card.Action>
 			<Button bind:ref={newToken} onclick={openCreate}>{m.token_new()}</Button>
 		</Card.Action>
