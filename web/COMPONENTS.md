@@ -202,7 +202,6 @@ the building blocks.
 | `documents/GroupTitle` | The title of a group of documents, with count and sum (list, inbox)   | [Sums](DESIGN.md#sums)                   |
 | `documents/StreamView` | The documents in lanes by series                                      | [Lists](DESIGN.md#lists)                 |
 | `DocumentsBulkBar`     | The selection bar of the documents list                               | [Lists](DESIGN.md#lists)                 |
-| `documents/TrashLink`  | The way to the trash from the documents list, with how many lie there | [Trash](DESIGN.md#trash)                 |
 | `BulkFieldDialog`      | "Feld setzen" on many documents                                       | [Lists](DESIGN.md#lists)                 |
 | `ReprocessFields`      | The fields of "Neu verarbeiten", for one document and for many        | [Lists](DESIGN.md#lists)                 |
 | `FilterPanel`          | The filters beside the list, or in a sheet on a phone                 | [Filter bar](DESIGN.md#filter-bar)       |
@@ -214,7 +213,7 @@ the building blocks.
 | `ActiveFilters`        | What narrows the list, as chips, and a reset                          | [Filter bar](DESIGN.md#filter-bar)       |
 | `PeriodFacet`          | The period of the document date: quick picks and a period             | [Filter bar](DESIGN.md#filter-bar)       |
 | `FactFilter`           | The facts the documents have, chosen and to choose                    | [Filter bar](DESIGN.md#filter-bar)       |
-| `Lenses`               | The user's lenses as links with their counts                          | [Lenses](DESIGN.md#lenses)               |
+| `Lenses`               | The user's lenses as links with their counts, and the trash           | [Lenses](DESIGN.md#lenses)               |
 | `LensEditor`           | Add or change a lens                                                  | [Lenses](DESIGN.md#lenses)               |
 | `LensChanges`          | Keep the page's other filters in the lens, make a new one, or go back | [Lenses](DESIGN.md#lenses)               |
 

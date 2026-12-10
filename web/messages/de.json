@@ -3669,7 +3669,6 @@
 	"folder_rule_preview_nothing_one": "Die Regel nähme diese Datei nicht.",
 	"folder_path_placeholder": "/inbox",
 	"trash_title": "Papierkorb",
-	"trash_title_count": "Papierkorb: {documents}",
 	"trash_undo": "Rückgängig",
 	"trash_restore": "Wiederherstellen",
 	"trash_purge": "Endgültig löschen",

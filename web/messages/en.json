@@ -3669,7 +3669,6 @@
 	"folder_rule_preview_nothing_one": "The rule would not take this file.",
 	"folder_path_placeholder": "/inbox",
 	"trash_title": "Trash",
-	"trash_title_count": "Trash: {documents}",
 	"trash_undo": "Undo",
 	"trash_restore": "Restore",
 	"trash_purge": "Delete for good",

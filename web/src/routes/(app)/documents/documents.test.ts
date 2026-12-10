@@ -716,7 +716,7 @@ describe('the archive page', () => {
 		expect(all[0].getAttribute('href')).toBe('/ui/documents');
 	});
 
-	it('shows how many documents each lens and all documents show', async () => {
+	it('shows how many documents each lens, all documents and the trash show', async () => {
 		testPage.url = new URL('http://lekto/ui/documents');
 		const lens = (id: string, name: string, query: string | null = null) =>
 			lensOf({ id, name, query, filter: id === 'l1' ? { tag_ids: ['t1'] } : {} });
@@ -726,6 +726,7 @@ describe('the archive page', () => {
 			'GET /api/v1/documents/count': (_request, url) => ({
 				total: url.searchParams.has('tag_id') ? 7 : 1234
 			}),
+			'GET /api/v1/documents/trash/count': () => ({ total: 3 }),
 			'POST /api/v1/documents/search': () => ({
 				items: [],
 				estimated_total: 12,
@@ -744,6 +745,13 @@ describe('the archive page', () => {
 		expect(texts(/Strom/).some((text) => text.includes('12'))).toBe(true);
 		const all = new RegExp(m.lens_all());
 		expect(texts(all).some((text) => text.includes(formatNumber(1234)))).toBe(true);
+		// The trash right after all documents, with its number in the chips too.
+		const trash = screen.getAllByRole('link', { name: new RegExp(m.trash_title()) });
+		expect(trash.map((link) => link.getAttribute('href'))).toEqual([
+			'/ui/documents/trash',
+			'/ui/documents/trash'
+		]);
+		expect(trash.every((link) => link.textContent?.includes('3'))).toBe(true);
 		// A lens with words counts by the words alone, without the embedding.
 		const searched = calls(api).find((call) => call.startsWith('POST /api/v1/documents/search?'));
 		expect(searched).toContain('semantic_ratio=0');

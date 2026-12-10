@@ -1108,11 +1108,13 @@ filters' sheet.
 
 ### Lenses
 
-`Lenses` lists the user's lenses as links, "Alle Dokumente" first: above the documents' filters
-a navigation without a card under the eyebrow "LENSES" (`list`), on the phone
-and with the filters collapsed a row of chips (`chips`). On a desktop a count in `text-xs text-muted-foreground tabular-nums` stands
-beside each name, "Alle Dokumente" counted too: counted with the list, again on events and on a
-switch of the scope. The chips show none.
+`Lenses` lists the user's lenses as links: "Alle Dokumente" first, then "Papierkorb" (`Trash2`,
+[Trash](#trash)), then after a line (a `border` line, a divider in the chips) the user's own. The
+first two stand in their place however many lenses follow. Above the documents' filters a
+navigation without a card under the eyebrow "LENSES" (`list`), on the phone and with the filters
+collapsed a row of chips (`chips`). On a desktop a count in `text-xs text-muted-foreground
+tabular-nums` stands beside each name, "Alle Dokumente" counted too: counted with the list, again
+on events and on a switch of the scope. The chips show none, but for the trash's.
 
 ### Sums
 
@@ -1206,9 +1208,9 @@ A deleted document lies in the trash (`lib/trash.ts`) until Lekto deletes it for
   "3 Dokumente liegen im Papierkorb.") with "Papierkorb" (`cancel`, on the left: the way there)
   and "Rückgängig" (`action`, on the right: restore). Every hit of a search and filters goes
   after a `ConfirmDialog` with the count, without "Rückgängig".
-- **The way there**: an outline icon button with `Trash2` at the end of the documents list's
-  title row (`documents/TrashLink`), with the count as the collapsed filters show theirs; none at
-  nought.
+- **The way there**: "Papierkorb" in the documents list's lenses, right after "Alle Dokumente"
+  ([Lenses](#lenses)), with how many lie there as the lenses show theirs, in the chips too; none at
+  nought. No button in the head: it is full enough.
 - **The page** (`/documents/trash`): the way back to the documents, the title, a subtitle with the
   count and how long the trash keeps a document. A `ui/table` on a desktop (Dokument with contact
   · type below, Space, Grund, Gelöscht, Endgültig weg with "in 30 Tagen" below, and

@@ -23,7 +23,8 @@ filters go after asking with their number, without **Undo**.
 
 ## Opening the trash
 
-**Trash** in the head of the document list opens it, with the number of documents there.
+**Trash** among the lenses of the document list, right after **All documents**, opens it, with
+the number of documents there.
 
 The trash lists each document with its space, why it lies there (deleted by someone, merged into
 another document, split into others), when it was put there and when it goes for good. Its title
