@@ -535,12 +535,15 @@ class DocumentRepository(Repository[DocumentId, Document], Protocol):
         user: UserId | None,
         *,
         space: SpaceId | None = None,
+        ids: frozenset[str] | None = None,
         after: TrashPosition | None = None,
+        offset: int = 0,
         limit: int,
     ) -> list[Document]:
         """The documents in the trash within the user's reach (as `query_visible`; None: every
-        one), of `space` if given, the latest put there first, only those after `after`, at
-        most `limit`."""
+        one), of `space` if given, with an id ending with one of `ids` if given
+        (`DocumentFilter.ids`), the latest put there first, only those after `after`, from the
+        `offset`-th on, at most `limit`."""
         ...
 
     async def count_trash(self, user: UserId | None, *, space: SpaceId | None = None) -> int:

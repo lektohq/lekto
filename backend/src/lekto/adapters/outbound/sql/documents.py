@@ -117,13 +117,17 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
         user: UserId | None,
         *,
         space: SpaceId | None = None,
+        ids: frozenset[str] | None = None,
         after: TrashPosition | None = None,
+        offset: int = 0,
         limit: int,
     ) -> list[Document]:
         documents = t.documents
         criteria: list[ColumnElement[bool]] = [] if user is None else [visible_to(user)]
         if space is not None:
             criteria.append(documents.c.space_id == space)
+        if ids is not None:
+            criteria.extend(_matching(DocumentFilter(ids=ids)))
         if after is not None:
             criteria.append(
                 or_(
@@ -135,6 +139,7 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
             select(documents)
             .where(_IN_TRASH, *criteria)
             .order_by(documents.c.trashed_at.desc(), documents.c.id.desc())
+            .offset(offset)
             .limit(limit)
         )
         return await self._entities((await self._tx.read(statement)).all())

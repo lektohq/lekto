@@ -131,6 +131,7 @@ from lekto.core.domain.ids import (
     SpaceId,
     TagId,
     UserId,
+    ends_with,
     new_id,
 )
 from lekto.core.domain.inbox import Confirmation
@@ -705,14 +706,20 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
         user: UserId | None,
         *,
         space: SpaceId | None = None,
+        ids: frozenset[str] | None = None,
         after: TrashPosition | None = None,
+        offset: int = 0,
         limit: int,
     ) -> list[Document]:
-        rows = [row for row in await self._trash_of(user) if space in (None, row.space_id)]
+        rows = [
+            row
+            for row in await self._trash_of(user)
+            if space in (None, row.space_id) and (ids is None or ends_with(row.id, ids))
+        ]
         ordered = sorted(rows, key=lambda row: (_trashed_at(row), row.id), reverse=True)
         if after is not None:
             ordered = [row for row in ordered if (_trashed_at(row), row.id) < (after.at, after.id)]
-        return ordered[:limit]
+        return ordered[offset : offset + limit]
 
     async def count_trash(self, user: UserId | None, *, space: SpaceId | None = None) -> int:
         rows = await self._trash_of(user)

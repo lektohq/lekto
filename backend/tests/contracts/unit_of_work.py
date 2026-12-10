@@ -1374,6 +1374,12 @@ class UnitOfWorkContract:
             assert [item.id for item in of_space] == [second.id, first.id]
             elsewhere = SpaceId(new_id())
             assert await uow.documents.query_trash(None, space=elsewhere, limit=9) == []
+            second_page = await uow.documents.query_trash(None, offset=1, limit=9)
+            assert [item.id for item in second_page] == [first.id]
+            # By the end of the id, as `DocumentFilter.ids`, or by the whole id.
+            ends = frozenset({short_id(first.id), kept.id.hex})
+            by_end = await uow.documents.query_trash(alice.id, ids=ends, limit=9)
+            assert [item.id for item in by_end] == [first.id]
             due = await uow.documents.trash_due(NOW, limit=9)
             assert [item.id for item in due] == [first.id]
             assert await uow.documents.trash_due(NOW - timedelta(seconds=1), limit=9) == []

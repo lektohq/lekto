@@ -78,16 +78,18 @@ class TrashService:
         actor: Actor,
         *,
         after: TrashPosition | None = None,
+        offset: int = 0,
         limit: int = PAGE_SIZE,
         all_users: bool = False,
     ) -> TrashPage:
         """The documents in the trash the caller may read, the latest put there first, after
-        the page ending at `after`; with `all_users` (admins only), every one."""
+        the page ending at `after` or from the `offset`-th on; with `all_users` (admins only),
+        every one."""
         limit = max(1, min(limit, PAGE_LIMIT))
         async with self._uow() as uow:
             user = await load_lister(uow, actor, all_users, Action.LIST_ALL_DOCUMENTS)
             found = await uow.documents.query_trash(
-                None if all_users else user.id, after=after, limit=limit + 1
+                None if all_users else user.id, after=after, offset=offset, limit=limit + 1
             )
             spaces: dict[SpaceId, Space] = {}
             items = []

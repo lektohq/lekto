@@ -905,26 +905,30 @@ class DocumentService:
 
     async def resolve(self, actor: Actor, reference: str) -> DocumentId:
         """The document `reference` names: its whole id, or its end (`ids.short_id`, up to the
-        last group), among the documents within the caller's reach. ValidationError for text
-        that is neither, and for an end several of them share (naming each by a longer end and
-        its title); NotFoundError if it names none of them. A whole id is taken as it is: the
-        call it goes to checks the access."""
+        last group), among the documents within the caller's reach, else among those in the
+        trash. ValidationError for text that is neither, and for an end several of them share
+        (naming each by a longer end and its title); NotFoundError if it names none of them. A
+        whole id is taken as it is: the call it goes to checks the access."""
         hex = id_reference(reference)
         if hex is None:
             raise ValidationError(f"'{reference}' is no document id")
         if len(hex) == 32:
             return DocumentId(UUID(hex=hex))
-        found = await self.query(actor, DocumentFilter(ids=frozenset({hex})), limit=_SHOWN_ALIKE)
+        ends = frozenset({hex})
+        listed = await self.query(actor, DocumentFilter(ids=ends), limit=_SHOWN_ALIKE)
+        found = [item.document for item in listed]
+        if not found:
+            async with self._uow() as uow:
+                user = await load_actor(uow, actor)
+                found = await uow.documents.query_trash(user.id, ids=ends, limit=_SHOWN_ALIKE)
         if not found:
             raise NotFoundError("document", reference)
         if len(found) > 1:
-            alike = ", ".join(
-                f"{item.document.id.hex[-12:]} ({item.document.title})" for item in found
-            )
+            alike = ", ".join(f"{document.id.hex[-12:]} ({document.title})" for document in found)
             raise ValidationError(
                 f"the id '{reference}' fits several documents: {alike}; give more of its end"
             )
-        return found[0].document.id
+        return found[0].id
 
     async def download(
         self, actor: Actor, id: DocumentId, file: DocumentFile, target: Path, *, page: int = 1
