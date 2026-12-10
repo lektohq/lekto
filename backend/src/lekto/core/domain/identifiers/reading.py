@@ -27,8 +27,8 @@ number it stands in."""
 def candidates_in(text: str) -> Iterator[Candidate]:
     """What the patterns of every kind find in `text`, each value up to the end of its column
     and of its line: a statement's line "Kd-Nr. 40012345" is no customer number "4001234586"
-    with the amount "-86,00" of the next column, and its "Mandatsref. 40012345-01" no mandate
-    reference with the date "17.03.25" that begins the next line."""
+    with the amount "-86,00" of the next column, and its "Vertragsnr. 40012345-01" no contract
+    number with the date "17.03.25" that begins the next line."""
     columned = normalise(text, columns=True)
     normalised = columned.replace(COLUMN_GAP, " ").replace(LINE_BREAK, " ")
     for item in TYPES.values():
@@ -67,9 +67,9 @@ def _in_its_line(candidate: Candidate, columned: str) -> Candidate:
 
 
 def identifiers_in(text: str) -> set[Key]:
-    """The identifiers `text` shows, normalised: IBANs and German VAT numbers anywhere, other
-    VAT numbers, customer and personnel numbers after their label ("USt-IdNr.", "Kundennummer",
-    "Vertragsnummer", "Personalnummer", ...), the domains of e-mail and web addresses (free
+    """The identifiers `text` shows, normalised: IBANs anywhere, customer, contract and
+    personnel numbers after their label ("Kundennummer", "Vertragsnummer", "Personalnummer",
+    ...), the domains of e-mail and web addresses (free
     mail aside) and the addresses themselves; a person's numbers with a valid check digit: the
     tax ID after its label ("Steuer-ID", "IdNr.") or in its groups (`12 345 678 901`), the social
     security number anywhere, the health insurance number after its label

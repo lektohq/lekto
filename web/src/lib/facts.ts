@@ -57,7 +57,6 @@ export const FACT_ROLES: readonly FactRole[] = [
  * unless the person chooses another. */
 export const KIND_ROLES: Record<IdentifierKind, FactRole> = {
 	iban: 'contact',
-	vat_id: 'contact',
 	customer_number: 'contact',
 	personnel_number: 'contact',
 	email_domain: 'contact',
@@ -65,21 +64,12 @@ export const KIND_ROLES: Record<IdentifierKind, FactRole> = {
 	social_security_number: 'person',
 	health_insurance_number: 'person',
 	email_address: 'person',
-	creditor_id: 'contact',
-	commercial_register: 'contact',
-	tax_number: 'contact',
 	contract_number: 'target',
 	meter_number: 'target',
-	mandate_reference: 'target',
 	license_plate: 'target',
 	invoice_number: 'own',
-	credit_note_number: 'own',
 	order_number: 'own',
 	file_reference: 'thread',
-	our_reference: 'thread',
-	claim_number: 'thread',
-	ticket_number: 'thread',
-	your_reference: 'refers',
 	letter_date: 'refers',
 	child_benefit_number: 'person'
 };

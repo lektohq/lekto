@@ -11,7 +11,7 @@ signal proposed. A person who confirms teaches Lekto for the next documents.
 | **Language model** | reads the document and proposes the sender and the recipient, the document type, topic, tags, date, title, space, the fields and the facts, each value with the passage it quotes |
 | **Classifier** | the model Lekto trained on the confirmed documents: contact, type, topic, tags and space, each with a probability |
 | **Similar documents** | the confirmed documents most like this one that the uploader may read, and what they carry |
-| **Facts in the text** | the names and aliases of contacts standing in the text, their identifiers (IBAN, VAT ID, customer and personnel numbers, mail domains), the codes on the pages, and the persons the document names |
+| **Facts in the text** | the names and aliases of contacts standing in the text, their identifiers (IBAN, customer and personnel numbers, mail domains), the codes on the pages, and the persons the document names |
 
 A signal *names* a value when it is sure of it: the classifier from its threshold on, the similar
 documents when at least two of them, and more than half, carry it. A signal that has nothing to

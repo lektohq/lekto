@@ -24,7 +24,7 @@ from lekto.core.domain.validation import one_line
 
 EXTRACT_PROMPT = "extract-6"
 PROPOSE_PROMPT = "propose-7"
-FACTS_PROMPT = "facts-3"
+FACTS_PROMPT = "facts-4"
 IMAGES_PROMPT = "images-1"
 """The version of the rule on page images (`IMAGES_RULE`), apart from the prompts it goes
 with."""
@@ -351,33 +351,25 @@ def document_message(text: Shortened) -> str:
 FACT_KINDS: dict[IdentifierKind, str] = {
     IdentifierKind.CUSTOMER_NUMBER: "a customer number or customer account at the sender",
     IdentifierKind.PERSONNEL_NUMBER: "an employee's number at the employer",
-    IdentifierKind.CREDITOR_ID: "a SEPA creditor identifier (Gläubiger-ID)",
-    IdentifierKind.COMMERCIAL_REGISTER: "a commercial register number (HRB 12345)",
-    IdentifierKind.TAX_NUMBER: (
-        "a tax number (Steuernummer): a company's, or the one the tax office gave the addressee"
-    ),
     IdentifierKind.CONTRACT_NUMBER: (
         "the number of a running contract: a contract, an insurance policy "
         "(Versicherungsscheinnummer), a membership or a loan"
     ),
     IdentifierKind.METER_NUMBER: "a meter number or metering point (Zählernummer, Zählpunkt)",
-    IdentifierKind.MANDATE_REFERENCE: "a SEPA mandate reference",
     IdentifierKind.LICENSE_PLATE: "a car's licence plate",
-    IdentifierKind.INVOICE_NUMBER: "the number of an invoice",
-    IdentifierKind.CREDIT_NOTE_NUMBER: "the number of a credit note",
+    IdentifierKind.INVOICE_NUMBER: "the number of an invoice or a credit note",
     IdentifierKind.ORDER_NUMBER: "the number of an order or a job",
-    IdentifierKind.FILE_REFERENCE: "a file reference of a case (Aktenzeichen, Geschäftszeichen)",
-    IdentifierKind.OUR_REFERENCE: 'the sender\'s reference ("Unser Zeichen")',
-    IdentifierKind.CLAIM_NUMBER: "a claim number of an insurance case",
-    IdentifierKind.TICKET_NUMBER: "a ticket or case number of a request",
-    IdentifierKind.YOUR_REFERENCE: 'the addressee\'s reference ("Ihr Zeichen")',
+    IdentifierKind.FILE_REFERENCE: (
+        "the reference of a matter: a file reference (Aktenzeichen, Geschäftszeichen), the "
+        'sender\'s reference ("Unser Zeichen"), a claim number, a ticket or case number'
+    ),
     IdentifierKind.LETTER_DATE: (
         'the day of a letter of the addressee this one answers ("Ihr Schreiben vom …"), '
         "as YYYY-MM-DD"
     ),
 }
 """The kinds the language model reads (`facts-1`), each with what it is; a person's numbers and
-what the patterns read surely (IBAN, VAT ID, e-mail) are not asked for."""
+what the patterns read surely (IBAN, e-mail) are not asked for."""
 
 FACT_ROLES: dict[FactRole, str] = {
     FactRole.CONTACT: "it marks the sender: a number the sender gave the addressee",
@@ -419,7 +411,7 @@ HOLDERS: dict[HolderKind, str] = {
     ),
     HolderKind.UNCLEAR: "the document does not tell",
 }
-"""Whose an IBAN can be (`facts-3`), each with what it means."""
+"""Whose an IBAN can be (`facts-4`), each with what it means."""
 
 HOLDERS_RULE = """\
 one entry per listed number, in the listed order: its kind and value as listed, its holder, \

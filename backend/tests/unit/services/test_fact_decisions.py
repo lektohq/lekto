@@ -179,7 +179,7 @@ async def test_what_a_decision_needs(world: World) -> None:
     cases: list[tuple[FactDecision, type[Exception]]] = [
         (decide(FactAction.ADD, K.INVOICE_NUMBER, "M-77", role=FactRole.OWN), ConflictError),
         (decide(FactAction.ADD, K.INVOICE_NUMBER, "M-99"), ValidationError),  # no role
-        (decide(FactAction.ADD, K.CREDITOR_ID, "DE00ZZZ1", role=FactRole.CONTACT), ValidationError),
+        (decide(FactAction.ADD, K.IBAN, "DE00ZZZ1", role=FactRole.CONTACT), ValidationError),
         (decide(FactAction.REJECT, K.INVOICE_NUMBER, "9999"), NotFoundError),
         (
             decide(FactAction.CORRECT, K.INVOICE_NUMBER, "M77", at_contact=True),

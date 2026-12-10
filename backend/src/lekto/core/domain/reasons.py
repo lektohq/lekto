@@ -350,6 +350,7 @@ class ReasonCode(StrEnum):
     RULE_DISABLED_PERSONAL_SPACE = "rule_disabled_personal_space"
     RULE_DISABLED_CHOICE = "rule_disabled_choice"
     RULE_WEBHOOK_GONE = "rule_webhook_gone"
+    RULE_FACT_KIND_GONE = "rule_fact_kind_gone"
     RULE_WEBHOOK_UNREADABLE = "rule_webhook_unreadable"
     TASK_NO_ANSWER = "task_no_answer"
     TASK_ERROR = "task_error"
@@ -370,7 +371,6 @@ class ReasonCode(StrEnum):
     BULK_IDS_AND_FILTER = "bulk_ids_and_filter"
     # value checks a person meets in the UI
     NOT_IBAN = "not_iban"
-    NOT_VAT_ID = "not_vat_id"
     NOT_CUSTOMER_NUMBER = "not_customer_number"
     NOT_OF_KIND = "not_of_kind"
     FACT_KIND_UNKNOWN = "fact_kind_unknown"
@@ -969,6 +969,9 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.RULE_DISABLED_DELETED: "{kind:thing} '{name}' was deleted",
     ReasonCode.RULE_DISABLED_PERSONAL_SPACE: "the personal space of '{user}' was deleted",
     ReasonCode.RULE_DISABLED_CHOICE: "field '{field}' no longer allows a value the rule uses",
+    ReasonCode.RULE_FACT_KIND_GONE: (
+        "a condition on '{kind}', a kind of number Lekto no longer knows, was removed"
+    ),
     ReasonCode.RULE_WEBHOOK_GONE: (
         "rule '{rule}': its webhook is gone or no longer belongs to whoever saved the rule; "
         "nothing sent"
@@ -1007,7 +1010,6 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.BULK_TOO_MANY: "at most {max:number} documents at once",
     ReasonCode.BULK_IDS_AND_FILTER: "name the documents or give a filter, not both",
     ReasonCode.NOT_IBAN: "'{value}' is not a valid IBAN",
-    ReasonCode.NOT_VAT_ID: "'{value}' is not a VAT number",
     ReasonCode.FACT_KIND_UNKNOWN: "'{kind}' is no kind of fact Lekto knows",
     ReasonCode.FACT_ROLE_UNKNOWN: "'{role}' is no role of a fact Lekto knows",
     ReasonCode.FACT_NOT_IN_TEXT: "'{value}' does not appear in the text",

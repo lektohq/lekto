@@ -25,7 +25,6 @@ class IdentifierKind(StrEnum):
     """The kinds of identifiers, which are the kinds of facts too (`domain.document_facts`)."""
 
     IBAN = "iban"
-    VAT_ID = "vat_id"
     CUSTOMER_NUMBER = "customer_number"
     PERSONNEL_NUMBER = "personnel_number"  # an employee's number at the employer
     EMAIL_DOMAIN = "email_domain"  # of e-mail addresses and web addresses
@@ -33,28 +32,14 @@ class IdentifierKind(StrEnum):
     SOCIAL_SECURITY_NUMBER = "social_security_number"  # Renten-/Sozialversicherungsnummer
     HEALTH_INSURANCE_NUMBER = "health_insurance_number"  # Krankenversichertennummer
     EMAIL_ADDRESS = "email_address"  # a whole address, a person's
-    # Point to the contact (`.knowledge/architecture/fact-roles.md`).
-    CREDITOR_ID = "creditor_id"  # SEPA Gläubiger-Identifikationsnummer
-    COMMERCIAL_REGISTER = "commercial_register"  # Handelsregisternummer (HRB 12345)
-    TAX_NUMBER = "tax_number"  # a company's Steuernummer
-    # Point to what a series refers to: a contract, a policy, a meter.
     CONTRACT_NUMBER = "contract_number"  # also policy, membership, loan numbers
     METER_NUMBER = "meter_number"  # Zählernummer
-    MANDATE_REFERENCE = "mandate_reference"  # SEPA Mandatsreferenz
     LICENSE_PLATE = "license_plate"  # Kfz-Kennzeichen
-    # Mark the document itself.
-    INVOICE_NUMBER = "invoice_number"
-    CREDIT_NOTE_NUMBER = "credit_note_number"
+    INVOICE_NUMBER = "invoice_number"  # also a credit note's
     ORDER_NUMBER = "order_number"  # Bestell-, Auftragsnummer
-    # Join a strand.
-    FILE_REFERENCE = "file_reference"  # Aktenzeichen, Geschäftszeichen
-    OUR_REFERENCE = "our_reference"  # "Unser Zeichen"
-    CLAIM_NUMBER = "claim_number"  # Schadennummer
-    TICKET_NUMBER = "ticket_number"  # Ticket-, Vorgangsnummer
-    # Refer to a document.
-    YOUR_REFERENCE = "your_reference"  # "Ihr Zeichen"
+    # Aktenzeichen, Geschäftszeichen, "Unser Zeichen", claim, ticket and case numbers
+    FILE_REFERENCE = "file_reference"
     LETTER_DATE = "letter_date"  # "Ihr Schreiben vom 18.06.2026": the day of that letter
-    # Point to a person.
     CHILD_BENEFIT_NUMBER = "child_benefit_number"  # Kindergeldnummer
 
 
@@ -222,12 +207,18 @@ class LabelledNumber(IdentifierType):
     labels: ClassVar[str]
     compounds: ClassVar[str] = ""  # words a label may end (`labelled`)
     value: ClassVar[str] = NUMBER_VALUE
+    # Further labels with a value and compounds of their own (`labels`, `value`, `compounds`):
+    # one kind for numbers that are written alike as several (a file reference, a claim number).
+    more: ClassVar[tuple[tuple[str, str, str], ...]] = ()
     shortest: ClassVar[int] = 3
     longest: ClassVar[int] = 30
     fewest_digits: ClassVar[int] = 1
 
     def __init__(self) -> None:
-        self._label = labelled(self.labels, self.value, compounds=self.compounds)
+        self._labels = tuple(
+            labelled(labels, value, compounds=compounds)
+            for labels, value, compounds in ((self.labels, self.value, self.compounds), *self.more)
+        )
         self._form = re.compile(rf"(?=[A-Z0-9]*\d)[A-Z0-9]{{{self.shortest},{self.longest}}}")
 
     def normalise(self, raw: str) -> str:
@@ -243,4 +234,5 @@ class LabelledNumber(IdentifierType):
         return value
 
     def find(self, text: str) -> Iterator[Candidate]:
-        return after_labels(self.kind, self._label, text)
+        for label in self._labels:
+            yield from after_labels(self.kind, label, text)

@@ -53,8 +53,8 @@ const FACTS: Facts = {
 			other_contacts: null
 		},
 		{
-			kind: 'vat_id',
-			value: 'DE987654321',
+			kind: 'customer_number',
+			value: '55667788',
 			contact_id: 'contact-2',
 			in_text: true,
 			in_code: false,
@@ -137,9 +137,7 @@ describe('facts', () => {
 			'Muster GmbH',
 			'DE89370400440532013000'
 		]);
-		expect(groups.others.map((item) => ('value' in item ? item.value : ''))).toEqual([
-			'DE987654321'
-		]);
+		expect(groups.others.map((item) => ('value' in item ? item.value : ''))).toEqual(['55667788']);
 		expect(groups.unknown.map((item) => item.value)).toEqual(['12345678']);
 		expect(factCounts(FACTS)).toEqual({ evidence: 2, unknown: 1, codes: 1 });
 	});

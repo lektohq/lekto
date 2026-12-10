@@ -266,10 +266,10 @@ classifier_models = Table(
     Column("version", Integer, nullable=False),
 )
 
-# Values a contact's documents carry (IBAN, VAT number, ...); kind and value are unique across
-# contacts. `source`: entered by hand, learned by training, or learned and rejected. `topic_id`:
-# the contact's topic it points to (one the contact enables, checked by the domain); `user_id`:
-# the user it names.
+# Values a contact's documents carry (customer number, e-mail domain, ...); kind and value are
+# unique across contacts. `source`: entered by hand, learned by training, or learned and rejected.
+# `topic_id`: the contact's topic it points to (one the contact enables, checked by the domain);
+# `user_id`: the user it names.
 contact_identifiers = Table(
     "contact_identifiers",
     metadata,

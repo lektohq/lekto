@@ -35,8 +35,8 @@ from lekto.core.domain.identifiers import (
 from lekto.core.domain.reasons import Reason, ReasonCode
 
 IBAN = (IdentifierKind.IBAN, "DE02120300000000202051")
-VAT = (IdentifierKind.VAT_ID, "DE987654321")
-TEXT = "USt-IdNr. DE 987 654 321\nBitte überweisen Sie auf DE02 1203 0000 0000 2020 51."
+CUSTOMER = (IdentifierKind.CUSTOMER_NUMBER, "12345678")
+TEXT = "Kundennummer: 12345678\nBitte überweisen Sie auf DE02 1203 0000 0000 2020 51."
 
 
 def test_every_kind_has_a_role() -> None:
@@ -46,16 +46,16 @@ def test_every_kind_has_a_role() -> None:
 
 
 def test_facts_are_found_as_the_text_reads_with_where_they_come_from() -> None:
-    assert identifiers_in(TEXT) == {IBAN, VAT}
+    assert identifiers_in(TEXT) == {IBAN, CUSTOMER}
     coded = (IdentifierKind.IBAN, "DE89370400440532013000")
-    vat, iban, code = found_facts(TEXT, {IBAN, VAT}, {IBAN, coded})
+    customer, iban, code = found_facts(TEXT, {IBAN, CUSTOMER}, {IBAN, coded})
 
-    assert (vat.key, vat.role, vat.origins) == (
-        VAT,
+    assert (customer.key, customer.role, customer.origins) == (
+        CUSTOMER,
         FactRole.CONTACT,
         frozenset({FactOrigin.PATTERN}),
     )
-    assert (vat.written, vat.position) == ("DE 987 654 321", TEXT.index("DE 987"))
+    assert (customer.written, customer.position) == ("12345678", TEXT.index("12345678"))
     assert iban.origins == {FactOrigin.PATTERN, FactOrigin.CODE}
     assert iban.written == "DE02 1203 0000 0000 2020 51"
     # Only in a code: no place in the text, last.
@@ -65,7 +65,7 @@ def test_facts_are_found_as_the_text_reads_with_where_they_come_from() -> None:
         None,
         None,
     )
-    assert all(fact.state is FactState.FOUND for fact in (vat, iban, code))
+    assert all(fact.state is FactState.FOUND for fact in (customer, iban, code))
 
 
 @pytest.mark.parametrize(
@@ -92,16 +92,16 @@ def test_a_fact_stands_where_its_reader_took_it() -> None:
 
 
 def test_a_person_s_decision_outlasts_what_is_found_again() -> None:
-    vat, iban = found_facts(TEXT, {IBAN, VAT})
-    rejected = replace(vat, state=FactState.REJECTED)
+    customer, iban = found_facts(TEXT, {IBAN, CUSTOMER})
+    rejected = replace(customer, state=FactState.REJECTED)
     corrected = replace(iban, value="DE89370400440532013000", state=FactState.CORRECTED)
-    other = replace(vat, kind=IdentifierKind.CUSTOMER_NUMBER, value="4711", position=None)
+    other = replace(customer, kind=IdentifierKind.CONTRACT_NUMBER, value="4711", position=None)
 
-    after = merged([rejected, corrected, iban], [vat, iban, other])
+    after = merged([rejected, corrected, iban], [customer, iban, other])
 
     # The person's two stay, the IBAN found again (another value) comes in again.
     assert after == [rejected, iban, corrected, other]
-    assert merged([vat], [iban]) == [iban]  # what was found before goes
+    assert merged([customer], [iban]) == [iban]  # what was found before goes
 
 
 @pytest.mark.parametrize(
@@ -134,7 +134,7 @@ def test_what_is_written_is_kept_short() -> None:
 # --- facts the language model reads ------------------------------------------------------------
 
 REMINDER = "Mahnung\nIhre Rechnung Nr. 4711 vom 04.06.2026 ist noch offen.\nKundennummer 12345678"
-ASKED = frozenset(IdentifierKind) - {IdentifierKind.VAT_ID, IdentifierKind.TAX_ID}
+ASKED = frozenset(IdentifierKind) - {IdentifierKind.EMAIL_DOMAIN, IdentifierKind.TAX_ID}
 ROLES_ASKED = frozenset(FactRole) - {FactRole.PERSON}
 
 
@@ -167,8 +167,8 @@ def test_a_fact_the_model_read_is_checked_as_a_field_s_value() -> None:
         # What it was not asked for: a person's kind, its role, a kind the patterns read surely.
         (read("tax_id", "86095742001", "person", "86095742001"), ReasonCode.FACT_NOT_ASKED),
         (read("invoice_number", "4711", "person", "Nr. 4711"), ReasonCode.FACT_NOT_ASKED),
-        (read("vat_id", "DE987654321", "contact", "DE987654321"), ReasonCode.FACT_NOT_ASKED),
-        (read("creditor_id", "DE00ZZZ09999999999", "contact", "x"), ReasonCode.NOT_OF_KIND),
+        (read("email_domain", "example.org", "contact", "example.org"), ReasonCode.FACT_NOT_ASKED),
+        (read("contract_number", "ABC", "contact", "x"), ReasonCode.NOT_OF_KIND),
         (read("invoice_number", "4712", "refers", "Nr. 4712"), ReasonCode.FACT_NOT_IN_TEXT),
         (read("invoice_number", "4711", "refers"), ReasonCode.QUOTE_MISSING),
         (read("invoice_number", "4711", "refers", "Rechnung 4711"), ReasonCode.QUOTE_NOT_IN_TEXT),
@@ -285,7 +285,7 @@ def test_a_criterion_finds_a_fact_by_its_parts() -> None:
         with pytest.raises(ValidationError):
             FactCriterion(**wrong)  # type: ignore[arg-type]
     with pytest.raises(ValidationError):
-        FactCriterion.written(IdentifierKind.CREDITOR_ID, "DE00", None)
+        FactCriterion.written(IdentifierKind.IBAN, "DE00", None)
 
 
 @pytest.mark.parametrize(

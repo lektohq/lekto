@@ -354,7 +354,6 @@ def wage_tax_certificate(
         facts=[
             ("tax_id", person.tax_id),
             ("personnel_number", personnel),
-            ("tax_number", "21/150/04711"),
         ],
         layout="form",
         download=f"Lohnsteuerbescheinigung_{year}.pdf",
@@ -449,7 +448,7 @@ def salary_letter(day: date, new: Decimal, valid: date, seed: int = 0) -> Doc:
         f"Gehaltsanpassung {valid.year}",
         bill,
         fields={"Bruttolohn": money(new)},
-        facts=[("personnel_number", MAX_PERSONNEL), ("our_reference", "PA/ost-2503")],
+        facts=[("personnel_number", MAX_PERSONNEL), ("file_reference", "PA/ost-2503")],
         download=f"Gehaltsanpassung_{valid.year}.pdf",
     )
 

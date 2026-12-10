@@ -5,9 +5,10 @@ with `output.abstained` naming why (no model trained, no embeddings, ...). Only 
 model's signal fails, when its answers do not fit or it cannot be reached after every retry.
 
 - `signal_facts`: contacts whose name or alias stands whole in the text, and identifiers of
-  contacts (IBAN, VAT number, ...) found in it, with the topic each points to; evidence, not a
-  proposal of its own. The codes on the archive's pages count as well (`domain.codes`): their
-  identifiers like those of the text, the payee of a GiroCode like a name in the text.
+  contacts (customer number, e-mail domain, ...) found in it, with the topic each points to;
+  evidence, not a proposal of its own. The codes on the archive's pages count as well
+  (`domain.codes`): their identifiers like those of the text, the payee of a GiroCode like a
+  name in the text.
 - `signal_classifier`: the trained classifier's probabilities for contact, type, topic, tags
   and the space (among the spaces the uploader may file into, `SpaceCandidates`).
 - `signal_neighbours`: the most similar confirmed documents the uploader may read, by vector,
@@ -134,7 +135,7 @@ MODEL_FACTS = "facts"
 (`facts-1`; `document_facts.ReadFact` as JSON, unchecked)."""
 MODEL_HOLDERS = "holders"
 """Key of the holders of the listed IBANs the language model told, in the output
-of `signal_llm` (`facts-3`; `holders.ReadHolder` as JSON, unchecked)."""
+of `signal_llm` (`facts-4`; `holders.ReadHolder` as JSON, unchecked)."""
 FACTS_ERROR = "facts_error"
 """Why the language model read no facts, in the output of `signal_llm`."""
 FACTS_INPUT = "facts_prompt"
@@ -648,7 +649,7 @@ def model_facts(entries: Mapping[Node, NodeRun]) -> list[ReadFact] | None:
 
 
 def model_holders(entries: Mapping[Node, NodeRun]) -> list[ReadHolder] | None:
-    """The holders the language model told (`facts-3`), unchecked; None if it told none (no
+    """The holders the language model told (`facts-4`), unchecked; None if it told none (no
     model, an answer from before 0.8, or the call went wrong)."""
     entry = entries.get(Node.SIGNAL_LLM)
     if entry is None:

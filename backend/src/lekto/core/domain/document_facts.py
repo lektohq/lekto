@@ -45,9 +45,9 @@ from lekto.core.domain.reasons import Reason, ReasonCode, because
 class FactRole(StrEnum):
     """What a fact is to the document that shows it."""
 
-    CONTACT = "contact"  # points to the contact: customer number, personnel number, VAT ID
+    CONTACT = "contact"  # points to the contact: customer number, personnel number
     TARGET = "target"  # points to what a series refers to: contract, policy, meter number
-    OWN = "own"  # marks the document itself: invoice, credit note, order number
+    OWN = "own"  # marks the document itself: invoice or order number
     THREAD = "thread"  # joins a strand: file reference, "our reference", claim, ticket
     REFERS = "refers"  # refers to another document: "your invoice no. …", "your letter of …"
     PERSON = "person"  # points to a person: tax ID, social security number
@@ -117,19 +117,18 @@ HOLDER_KINDS = frozenset(
         IdentifierKind.CUSTOMER_NUMBER,
     }
 )
-"""The kinds of facts that have a holder. VAT IDs and creditor IDs have none."""
+"""The kinds of facts that have a holder; the others have none."""
 
 BOOKED_HOLDER_KINDS = frozenset({IdentifierKind.CUSTOMER_NUMBER})
 """The kinds with a holder only where they stand in bookings (`holders.booking_holder`):
 without one they are the document's contact's."""
 
 MODEL_HOLDER_KINDS = frozenset({IdentifierKind.IBAN})
-"""The kinds whose holder the language model is asked for (`facts-3`); the others' the rule
+"""The kinds whose holder the language model is asked for (`facts-4`); the others' the rule
 tells alone."""
 
 ROLES: Mapping[IdentifierKind, FactRole] = {
     IdentifierKind.IBAN: FactRole.CONTACT,
-    IdentifierKind.VAT_ID: FactRole.CONTACT,
     IdentifierKind.CUSTOMER_NUMBER: FactRole.CONTACT,
     IdentifierKind.PERSONNEL_NUMBER: FactRole.CONTACT,
     IdentifierKind.EMAIL_DOMAIN: FactRole.CONTACT,
@@ -137,21 +136,12 @@ ROLES: Mapping[IdentifierKind, FactRole] = {
     IdentifierKind.SOCIAL_SECURITY_NUMBER: FactRole.PERSON,
     IdentifierKind.HEALTH_INSURANCE_NUMBER: FactRole.PERSON,
     IdentifierKind.EMAIL_ADDRESS: FactRole.PERSON,
-    IdentifierKind.CREDITOR_ID: FactRole.CONTACT,
-    IdentifierKind.COMMERCIAL_REGISTER: FactRole.CONTACT,
-    IdentifierKind.TAX_NUMBER: FactRole.CONTACT,
     IdentifierKind.CONTRACT_NUMBER: FactRole.TARGET,
     IdentifierKind.METER_NUMBER: FactRole.TARGET,
-    IdentifierKind.MANDATE_REFERENCE: FactRole.TARGET,
     IdentifierKind.LICENSE_PLATE: FactRole.TARGET,
     IdentifierKind.INVOICE_NUMBER: FactRole.OWN,
-    IdentifierKind.CREDIT_NOTE_NUMBER: FactRole.OWN,
     IdentifierKind.ORDER_NUMBER: FactRole.OWN,
     IdentifierKind.FILE_REFERENCE: FactRole.THREAD,
-    IdentifierKind.OUR_REFERENCE: FactRole.THREAD,
-    IdentifierKind.CLAIM_NUMBER: FactRole.THREAD,
-    IdentifierKind.TICKET_NUMBER: FactRole.THREAD,
-    IdentifierKind.YOUR_REFERENCE: FactRole.REFERS,
     IdentifierKind.LETTER_DATE: FactRole.REFERS,
     IdentifierKind.CHILD_BENEFIT_NUMBER: FactRole.PERSON,
 }
@@ -163,8 +153,8 @@ NUMBER_KINDS = frozenset(
 )
 """The kinds of the numbers the facts report lists as the document's: no contact's identifiers
 and no person's alone. Its own, a strand's, another document's it refers to (invoice number,
-file reference), and the numbers that only tell its contact or a contract (VAT ID,
-IBAN, licence plate)."""
+file reference), and the numbers that only tell its contact or a contract (IBAN,
+licence plate)."""
 
 
 def role_of(kind: IdentifierKind) -> FactRole:

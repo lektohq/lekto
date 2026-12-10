@@ -311,7 +311,7 @@
 		row('customer_number', '12345', 'manual', null, null, 'c1'),
 		row('meter_number', '1ESY12345', 'learned', null, null, 'c1'),
 		row('contract_number', 'MV-12345', 'learned', null, null, 'c2'),
-		row('mandate_reference', 'MV12345', 'rejected', null, null, 'c2')
+		row('customer_number', 'MV12345', 'rejected', null, null, 'c2')
 	]);
 	let formOpen = $state(false);
 	// "Feld setzen" on three documents, two of them invoices (web/DESIGN.md, "Choosing many").

@@ -25,7 +25,7 @@ from tests.builders import NOW
 from tests.unit.domain.facts_support import fact, seen
 
 IBAN = (IdentifierKind.IBAN, "DE02120300000000202051")
-VAT = (IdentifierKind.VAT_ID, "DE987654321")
+METER = (IdentifierKind.METER_NUMBER, "7654321")
 CUSTOMER = (IdentifierKind.CUSTOMER_NUMBER, "12345678")
 CONTRACT = (IdentifierKind.CONTRACT_NUMBER, "12345678")
 OTHER = (IdentifierKind.CUSTOMER_NUMBER, "55667788")
@@ -57,7 +57,7 @@ def test_a_domain_that_fits_its_contact_s_name_is_suggested_for_it() -> None:
         seen(utility.id, portal, 5),  # nor does the utility's this one
         seen(utility.id, OTHER, 5),  # a customer number at no contact: not open
         seen(utility.id, INVOICE, 5),
-        seen(utility.id, VAT, 5),
+        seen(utility.id, METER, 5),
     ]
     (item,) = open_identifiers([utility, bank], sightings)
     assert (item.key, item.source, item.contacts) == (site, OpenSource.SUGGESTED, (utility.id,))
@@ -68,7 +68,7 @@ def test_a_domain_that_fits_its_contact_s_name_is_suggested_for_it() -> None:
     assert open_identifiers([utility, bank], sightings) == []
 
 
-def test_an_iban_or_a_vat_id_is_no_contact_s() -> None:
+def test_an_iban_or_a_meter_number_is_no_contact_s() -> None:
     """A contact carries neither: they are never open at one, nor suggested for one
     (an IBAN is suggested for a person's profile only)."""
     utility, bank = (Contact.create(name=name, now=NOW) for name in ("Stadtwerke", "Bank"))
@@ -79,8 +79,8 @@ def test_an_iban_or_a_vat_id_is_no_contact_s() -> None:
         seen(bank.id, IBAN, 4, holder=payee),
         seen(utility.id, IBAN, 5, holder=own),
         seen(utility.id, IBAN, 6, holder=own),
-        seen(utility.id, VAT, 5),
-        seen(utility.id, VAT, 6),
+        seen(utility.id, METER, 5),
+        seen(utility.id, METER, 6),
     ]
     assert open_identifiers([utility, bank], sightings) == []
 

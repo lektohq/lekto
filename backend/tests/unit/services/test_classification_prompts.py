@@ -456,7 +456,7 @@ def test_every_call_shares_the_system_prompt_and_no_list_is_in_it() -> None:
     assert "evidence:" in SYSTEM and "label:" in SYSTEM
 
 
-# --- the facts with their role and the holders (`facts-3`) ------------------------------------
+# --- the facts with their role and the holders (`facts-4`) ------------------------------------
 
 
 def test_the_facts_task_lists_the_kinds_and_roles_a_model_reads() -> None:
@@ -467,7 +467,7 @@ def test_the_facts_task_lists_the_kinds_and_roles_a_model_reads() -> None:
     assert "- letter_date: the day of a letter" in task
     assert "- refers: it is the number or day of another document" in task
     # A person's numbers and what the patterns read surely are not asked for.
-    for kind in ("tax_id", "iban", "vat_id", "email_domain", "child_benefit_number"):
+    for kind in ("tax_id", "iban", "email_domain", "child_benefit_number"):
         assert f"- {kind}:" not in task
     schema: Any = facts_schema(
         [kind.value for kind in FACT_KINDS], [role.value for role in FACT_ROLES]

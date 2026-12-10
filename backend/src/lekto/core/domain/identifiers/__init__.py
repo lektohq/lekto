@@ -2,7 +2,7 @@
 carries and no other contact's does: the customer number, the contract number (also
 a policy's, a membership's), the personnel number at an employer and the domain of its e-mail
 addresses (`CONTACT_KINDS`); found in the text, they are hard evidence for the contact. Every
-other kind (an IBAN, a VAT ID, a creditor ID, a meter number, ...) is a fact of the document
+other kind (an IBAN, a meter number, an invoice number, ...) is a fact of the document
 alone (`domain.document_facts`). A person's (a user's profile) are their own numbers: an IBAN,
 the tax ID, the social security and the health insurance number, e-mail addresses; found in
 the text, they are hard evidence for whose document it is. A value is never both a contact's

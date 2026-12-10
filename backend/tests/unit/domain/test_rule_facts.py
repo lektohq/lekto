@@ -89,7 +89,7 @@ def test_a_fact_condition_is_checked_and_kept() -> None:
             "field": ConditionField.FACT,
             "op": Operator.IS,
             "value": "DE00",
-            "fact_kind": K.CREDITOR_ID,
+            "fact_kind": K.IBAN,
         },
     ):
         with pytest.raises(ValidationError):

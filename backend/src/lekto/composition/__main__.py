@@ -41,9 +41,9 @@ meant.
 - `render-pages`: queue the page images of every document from before the pages node existed
   (its `pages` node is skipped); the worker renders them.
 - `read-facts`: queue reading the facts of every document with a text again: the worker reads
-  the codes on its pages and the identifiers its text shows, with whose an IBAN or a creditor
-  ID is (after an update that reads facts differently, and for telling on how many contacts'
-  documents an identifier stands).
+  the codes on its pages and the identifiers its text shows, with whose an IBAN is (after an
+  update that reads facts differently, and for telling on how many contacts' documents an
+  identifier stands).
 - `relate`: queue finding the relations of every document not being processed: the worker
   relates it with the documents it refers to and those that refer to it (for documents from
   before the node `relate`, and after a document type became a relation target).

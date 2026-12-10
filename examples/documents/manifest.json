@@ -39,21 +39,6 @@
      "value": "1ESY 1160 4471 23",
      "role": "target",
      "pattern": false
-    },
-    {
-     "kind": "creditor_id",
-     "value": "DE21ZZZ00000471108",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "SWM-12345678-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 123 456 788",
-     "role": "contact"
     }
    ],
    "codes": [],
@@ -110,11 +95,6 @@
      "kind": "iban",
      "value": "DE51 2505 0000 0047 1108 15",
      "role": "contact"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 123 456 788",
-     "role": "contact"
     }
    ],
    "codes": [
@@ -169,11 +149,6 @@
     {
      "kind": "iban",
      "value": "DE51 2505 0000 0047 1108 15",
-     "role": "contact"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 123 456 788",
      "role": "contact"
     }
    ],
@@ -233,11 +208,6 @@
      "kind": "iban",
      "value": "DE51 2505 0000 0047 1108 15",
      "role": "contact"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 123 456 788",
-     "role": "contact"
     }
    ],
    "codes": [],
@@ -281,16 +251,6 @@
     {
      "kind": "meter_number",
      "value": "1EMH 0081 2290 41",
-     "role": "target"
-    },
-    {
-     "kind": "creditor_id",
-     "value": "DE21ZZZ00000471108",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "SWM-12345678-02",
      "role": "target"
     }
    ],
@@ -422,11 +382,6 @@
      "kind": "iban",
      "value": "DE51 2505 0000 0047 1108 15",
      "role": "contact"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 123 456 788",
-     "role": "contact"
     }
    ],
    "codes": [
@@ -533,21 +488,6 @@
      "role": "target"
     },
     {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
-    },
-    {
      "kind": "iban",
      "value": "DE30 2505 0000 0123 4567 89",
      "role": "contact"
@@ -598,21 +538,6 @@
      "kind": "contract_number",
      "value": "FN-V-778812",
      "role": "target"
-    },
-    {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
     },
     {
      "kind": "iban",
@@ -667,21 +592,6 @@
      "role": "target"
     },
     {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
-    },
-    {
      "kind": "iban",
      "value": "DE30 2505 0000 0123 4567 89",
      "role": "contact"
@@ -734,21 +644,6 @@
      "role": "target"
     },
     {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
-    },
-    {
      "kind": "iban",
      "value": "DE30 2505 0000 0123 4567 89",
      "role": "contact"
@@ -799,21 +694,6 @@
      "kind": "contract_number",
      "value": "FN-V-778812",
      "role": "target"
-    },
-    {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
     },
     {
      "kind": "iban",
@@ -870,21 +750,6 @@
      "role": "target"
     },
     {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
-    },
-    {
      "kind": "iban",
      "value": "DE30 2505 0000 0123 4567 89",
      "role": "contact"
@@ -935,21 +800,6 @@
      "kind": "contract_number",
      "value": "FN-V-778812",
      "role": "target"
-    },
-    {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
     },
     {
      "kind": "iban",
@@ -1004,21 +854,6 @@
      "role": "target"
     },
     {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
-    },
-    {
      "kind": "iban",
      "value": "DE30 2505 0000 0123 4567 89",
      "role": "contact"
@@ -1069,21 +904,6 @@
      "kind": "contract_number",
      "value": "FN-V-778812",
      "role": "target"
-    },
-    {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
     },
     {
      "kind": "iban",
@@ -1138,21 +958,6 @@
      "role": "target"
     },
     {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
-    },
-    {
      "kind": "iban",
      "value": "DE30 2505 0000 0123 4567 89",
      "role": "contact"
@@ -1203,21 +1008,6 @@
      "kind": "contract_number",
      "value": "FN-V-778812",
      "role": "target"
-    },
-    {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
     },
     {
      "kind": "iban",
@@ -1272,21 +1062,6 @@
      "role": "target"
     },
     {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
-    },
-    {
      "kind": "iban",
      "value": "DE30 2505 0000 0123 4567 89",
      "role": "contact"
@@ -1337,21 +1112,6 @@
      "kind": "contract_number",
      "value": "FN-V-778812",
      "role": "target"
-    },
-    {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
     },
     {
      "kind": "iban",
@@ -1406,21 +1166,6 @@
      "role": "target"
     },
     {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
-    },
-    {
      "kind": "iban",
      "value": "DE30 2505 0000 0123 4567 89",
      "role": "contact"
@@ -1471,21 +1216,6 @@
      "kind": "contract_number",
      "value": "FN-V-778812",
      "role": "target"
-    },
-    {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
     },
     {
      "kind": "iban",
@@ -1540,21 +1270,6 @@
      "role": "target"
     },
     {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
-    },
-    {
      "kind": "iban",
      "value": "DE30 2505 0000 0123 4567 89",
      "role": "contact"
@@ -1605,21 +1320,6 @@
      "kind": "contract_number",
      "value": "FN-V-778812",
      "role": "target"
-    },
-    {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
     },
     {
      "kind": "iban",
@@ -1674,21 +1374,6 @@
      "role": "target"
     },
     {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
-    },
-    {
      "kind": "iban",
      "value": "DE30 2505 0000 0123 4567 89",
      "role": "contact"
@@ -1739,21 +1424,6 @@
      "kind": "contract_number",
      "value": "FN-V-778812",
      "role": "target"
-    },
-    {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
     },
     {
      "kind": "iban",
@@ -1808,21 +1478,6 @@
      "role": "target"
     },
     {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
-    },
-    {
      "kind": "iban",
      "value": "DE30 2505 0000 0123 4567 89",
      "role": "contact"
@@ -1873,21 +1528,6 @@
      "kind": "contract_number",
      "value": "FN-V-778812",
      "role": "target"
-    },
-    {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
     },
     {
      "kind": "iban",
@@ -1942,21 +1582,6 @@
      "role": "target"
     },
     {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
-    },
-    {
      "kind": "iban",
      "value": "DE30 2505 0000 0123 4567 89",
      "role": "contact"
@@ -2009,21 +1634,6 @@
      "role": "target"
     },
     {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
-    },
-    {
      "kind": "iban",
      "value": "DE30 2505 0000 0123 4567 89",
      "role": "contact"
@@ -2074,21 +1684,6 @@
      "kind": "contract_number",
      "value": "FN-V-778812",
      "role": "target"
-    },
-    {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
     },
     {
      "kind": "iban",
@@ -2145,21 +1740,6 @@
      "role": "target"
     },
     {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
-    },
-    {
      "kind": "iban",
      "value": "DE30 2505 0000 0123 4567 89",
      "role": "contact"
@@ -2210,21 +1790,6 @@
      "kind": "contract_number",
      "value": "FN-V-778812",
      "role": "target"
-    },
-    {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
     },
     {
      "kind": "iban",
@@ -2279,21 +1844,6 @@
      "role": "target"
     },
     {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
-    },
-    {
      "kind": "iban",
      "value": "DE30 2505 0000 0123 4567 89",
      "role": "contact"
@@ -2344,21 +1894,6 @@
      "kind": "contract_number",
      "value": "FN-V-778812",
      "role": "target"
-    },
-    {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
     },
     {
      "kind": "iban",
@@ -2413,21 +1948,6 @@
      "role": "target"
     },
     {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
-    },
-    {
      "kind": "iban",
      "value": "DE30 2505 0000 0123 4567 89",
      "role": "contact"
@@ -2478,21 +1998,6 @@
      "kind": "contract_number",
      "value": "FN-V-778812",
      "role": "target"
-    },
-    {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
     },
     {
      "kind": "iban",
@@ -2547,21 +2052,6 @@
      "role": "target"
     },
     {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
-    },
-    {
      "kind": "iban",
      "value": "DE30 2505 0000 0123 4567 89",
      "role": "contact"
@@ -2614,21 +2104,6 @@
      "role": "target"
     },
     {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
-    },
-    {
      "kind": "iban",
      "value": "DE30 2505 0000 0123 4567 89",
      "role": "contact"
@@ -2679,21 +2154,6 @@
      "kind": "contract_number",
      "value": "FN-V-778812",
      "role": "target"
-    },
-    {
-     "kind": "creditor_id",
-     "value": "DE42ZZZ00000881234",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 812 345 673",
-     "role": "contact"
     },
     {
      "kind": "iban",
@@ -2778,11 +2238,6 @@
     {
      "kind": "iban",
      "value": "DE24 4306 0000 4455 6677 88",
-     "role": "contact"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 293 847 560",
      "role": "contact"
     }
    ],
@@ -3002,11 +2457,6 @@
     {
      "kind": "iban",
      "value": "DE35 3004 0000 0112 2334 45",
-     "role": "contact"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 502 138 471",
      "role": "contact"
     },
     {
@@ -3283,11 +2733,6 @@
      "role": "target"
     },
     {
-     "kind": "vat_id",
-     "value": "DE 204 040 403",
-     "role": "contact"
-    },
-    {
      "kind": "iban",
      "value": "DE78 2505 0000 0040 4040 40",
      "role": "contact"
@@ -3340,11 +2785,6 @@
      "role": "target"
     },
     {
-     "kind": "vat_id",
-     "value": "DE 204 040 403",
-     "role": "contact"
-    },
-    {
      "kind": "iban",
      "value": "DE78 2505 0000 0040 4040 40",
      "role": "contact"
@@ -3384,11 +2824,6 @@
      "kind": "license_plate",
      "value": "MU-MM 1984",
      "role": "target"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 770 011 224",
-     "role": "contact"
     }
    ],
    "codes": [],
@@ -3519,11 +2954,6 @@
      "kind": "iban",
      "value": "DE07 3004 0000 0777 1234 56",
      "role": "contact"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 771 234 989",
-     "role": "contact"
     }
    ],
    "codes": [
@@ -3560,7 +2990,7 @@
    },
    "facts": [
     {
-     "kind": "credit_note_number",
+     "kind": "invoice_number",
      "value": "GS-2026-004417",
      "role": "own"
     },
@@ -3768,11 +3198,6 @@
      "kind": "iban",
      "value": "DE63 3004 0000 0555 0001 11",
      "role": "contact"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 230 411 889",
-     "role": "contact"
     }
    ],
    "codes": [
@@ -3848,11 +3273,6 @@
     {
      "kind": "customer_number",
      "value": "WF-30455",
-     "role": "contact"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 178 912 341",
      "role": "contact"
     }
    ],
@@ -3976,11 +3396,6 @@
     {
      "kind": "iban",
      "value": "DE18 2505 0000 0812 3456 70",
-     "role": "contact"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 178 912 341",
      "role": "contact"
     }
    ],
@@ -5979,11 +5394,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -6029,11 +5439,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -6079,11 +5484,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -6129,11 +5529,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -6179,11 +5574,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -6229,11 +5619,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -6279,11 +5664,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -6329,11 +5709,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -6379,11 +5754,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -6429,11 +5799,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -6479,11 +5844,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -6529,11 +5889,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -6579,11 +5934,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -6629,11 +5979,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -6679,11 +6024,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -6729,11 +6069,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -6779,11 +6114,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -6829,11 +6159,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -6879,11 +6204,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -6929,11 +6249,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -6979,11 +6294,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -7029,11 +6339,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -7079,11 +6384,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -7129,11 +6429,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -7179,11 +6474,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -7229,11 +6519,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -7279,11 +6564,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -7329,11 +6609,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -7379,11 +6654,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -7429,11 +6699,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -7479,11 +6744,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -7529,11 +6789,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -7579,11 +6834,6 @@
      "kind": "iban",
      "value": "DE85 3004 0000 0123 1231 23",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "40012345-01",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -8898,16 +8148,6 @@
    "fields": {},
    "facts": [
     {
-     "kind": "creditor_id",
-     "value": "DE76ZZZ00000189012",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "TSV-3317",
-     "role": "target"
-    },
-    {
      "kind": "iban",
      "value": "DE30 2505 0000 0123 4567 89",
      "role": "contact"
@@ -8936,16 +8176,6 @@
    "recipient": "max",
    "fields": {},
    "facts": [
-    {
-     "kind": "creditor_id",
-     "value": "DE35ZZZ00000912012",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "MSK-0912",
-     "role": "target"
-    },
     {
      "kind": "iban",
      "value": "DE30 2505 0000 0123 4567 89",
@@ -11505,11 +10735,6 @@
      "kind": "personnel_number",
      "value": "004711",
      "role": "contact"
-    },
-    {
-     "kind": "tax_number",
-     "value": "21/150/04711",
-     "role": "contact"
     }
    ],
    "codes": [],
@@ -11553,11 +10778,6 @@
      "kind": "personnel_number",
      "value": "004711",
      "role": "contact"
-    },
-    {
-     "kind": "tax_number",
-     "value": "21/150/04711",
-     "role": "contact"
     }
    ],
    "codes": [],
@@ -11597,11 +10817,6 @@
     {
      "kind": "personnel_number",
      "value": "7712345",
-     "role": "contact"
-    },
-    {
-     "kind": "tax_number",
-     "value": "21/150/04711",
      "role": "contact"
     }
    ],
@@ -11718,7 +10933,7 @@
      "role": "contact"
     },
     {
-     "kind": "our_reference",
+     "kind": "file_reference",
      "value": "PA/ost-2503",
      "role": "thread"
     }
@@ -11759,7 +10974,7 @@
      "role": "contact"
     },
     {
-     "kind": "our_reference",
+     "kind": "file_reference",
      "value": "PA/ost-2503",
      "role": "thread"
     }
@@ -12490,11 +11705,6 @@
      "kind": "customer_number",
      "value": "HV 300 4471",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "HV-2025-4471182",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -12536,11 +11746,6 @@
      "kind": "customer_number",
      "value": "HV 300 4471",
      "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "PH-2019-0083317",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -12752,7 +11957,7 @@
    },
    "facts": [
     {
-     "kind": "claim_number",
+     "kind": "file_reference",
      "value": "S-26-0047711",
      "role": "thread"
     },
@@ -12762,7 +11967,7 @@
      "role": "target"
     },
     {
-     "kind": "our_reference",
+     "kind": "file_reference",
      "value": "SD-H/kr 2611",
      "role": "thread"
     },
@@ -12804,7 +12009,7 @@
    },
    "facts": [
     {
-     "kind": "claim_number",
+     "kind": "file_reference",
      "value": "S-26-0047711",
      "role": "thread"
     },
@@ -12814,7 +12019,7 @@
      "role": "target"
     },
     {
-     "kind": "our_reference",
+     "kind": "file_reference",
      "value": "SD-H/kr 2611",
      "role": "thread"
     },
@@ -13125,11 +12330,6 @@
    },
    "facts": [
     {
-     "kind": "tax_number",
-     "value": "21/815/08150",
-     "role": "contact"
-    },
-    {
      "kind": "tax_id",
      "value": "47 192 835 611",
      "role": "person"
@@ -13175,13 +12375,7 @@
    "fields": {
     "Fällig am": "2026-07-01"
    },
-   "facts": [
-    {
-     "kind": "tax_number",
-     "value": "21/815/08150",
-     "role": "contact"
-    }
-   ],
+   "facts": [],
    "codes": [],
    "relations": [],
    "series": null,
@@ -13214,11 +12408,6 @@
     "Bezugszeitraum": "2025"
    },
    "facts": [
-    {
-     "kind": "tax_number",
-     "value": "21/815/08150",
-     "role": "contact"
-    },
     {
      "kind": "tax_id",
      "value": "47 192 835 611",
@@ -13813,16 +13002,6 @@
      "kind": "contract_number",
      "value": "1890-3317",
      "role": "target"
-    },
-    {
-     "kind": "creditor_id",
-     "value": "DE76ZZZ00000189012",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "TSV-3317",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -13868,16 +13047,6 @@
      "kind": "invoice_number",
      "value": "B-2026-3317",
      "role": "own"
-    },
-    {
-     "kind": "creditor_id",
-     "value": "DE76ZZZ00000189012",
-     "role": "contact"
-    },
-    {
-     "kind": "mandate_reference",
-     "value": "TSV-3317",
-     "role": "target"
     }
    ],
    "codes": [],
@@ -13910,13 +13079,7 @@
     },
     "Bezugszeitraum": "2024"
    },
-   "facts": [
-    {
-     "kind": "tax_number",
-     "value": "21/250/51200",
-     "role": "contact"
-    }
-   ],
+   "facts": [],
    "codes": [],
    "relations": [],
    "series": null,
@@ -13947,13 +13110,7 @@
     },
     "Bezugszeitraum": "2025"
    },
-   "facts": [
-    {
-     "kind": "tax_number",
-     "value": "21/250/51200",
-     "role": "contact"
-    }
-   ],
+   "facts": [],
    "codes": [],
    "relations": [],
    "series": null,
@@ -13983,14 +13140,9 @@
    },
    "facts": [
     {
-     "kind": "ticket_number",
+     "kind": "file_reference",
      "value": "RB-7G4K2Q",
      "role": "thread"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 100 110 012",
-     "role": "contact"
     }
    ],
    "codes": [
@@ -14024,14 +13176,9 @@
    },
    "facts": [
     {
-     "kind": "ticket_number",
+     "kind": "file_reference",
      "value": "RB-9X1M7P",
      "role": "thread"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 100 110 012",
-     "role": "contact"
     }
    ],
    "codes": [
@@ -14065,14 +13212,9 @@
    },
    "facts": [
     {
-     "kind": "ticket_number",
+     "kind": "file_reference",
      "value": "RB-3T8W5L",
      "role": "thread"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 100 110 012",
-     "role": "contact"
     }
    ],
    "codes": [
@@ -14142,7 +13284,7 @@
    },
    "facts": [
     {
-     "kind": "ticket_number",
+     "kind": "file_reference",
      "value": "176-2400118834",
      "role": "thread"
     }
@@ -14171,7 +13313,7 @@
    "fields": {},
    "facts": [
     {
-     "kind": "ticket_number",
+     "kind": "file_reference",
      "value": "176-2400118834",
      "role": "thread",
      "pattern": false
@@ -14205,7 +13347,7 @@
    "fields": {},
    "facts": [
     {
-     "kind": "our_reference",
+     "kind": "file_reference",
      "value": "112/25 KL03",
      "role": "thread"
     }
@@ -14236,14 +13378,9 @@
    "fields": {},
    "facts": [
     {
-     "kind": "our_reference",
+     "kind": "file_reference",
      "value": "112/25 KL03",
      "role": "thread"
-    },
-    {
-     "kind": "your_reference",
-     "value": "MM/K-2025",
-     "role": "refers"
     },
     {
      "kind": "letter_date",
@@ -14291,11 +13428,6 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "MSK-0912",
-     "role": "target"
-    },
-    {
-     "kind": "mandate_reference",
      "value": "MSK-0912",
      "role": "target"
     }
@@ -14532,11 +13664,6 @@
      "kind": "invoice_number",
      "value": "2025-0412",
      "role": "own"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 314 159 262",
-     "role": "contact"
     }
    ],
    "codes": [],
@@ -14575,11 +13702,6 @@
      "kind": "invoice_number",
      "value": "W-8812",
      "role": "own"
-    },
-    {
-     "kind": "vat_id",
-     "value": "DE 271 828 180",
-     "role": "contact"
     }
    ],
    "codes": [],

@@ -19273,7 +19273,7 @@
           "documents"
         ],
         "summary": "What a document shows of its contact",
-        "description": "Needs read access. The names of contacts and the identifiers (IBAN, VAT and customer numbers, mail domains) its text shows, each with where it stands (`spans`, characters of `GET /documents/{id}/text`), and the codes on its pages (QR, Data Matrix, Code 128, ...) with what they hold: a GiroCode read as its credit transfer. Found as the facts signal finds them now, so an identifier attached since counts at once. 409 while the document has no text yet.",
+        "description": "Needs read access. The names of contacts and the identifiers (IBAN, customer numbers, mail domains) its text shows, each with where it stands (`spans`, characters of `GET /documents/{id}/text`), and the codes on its pages (QR, Data Matrix, Code 128, ...) with what they hold: a GiroCode read as its credit transfer. Found as the facts signal finds them now, so an identifier attached since counts at once. 409 while the document has no text yet.",
         "operationId": "document_facts_api_v1_documents__id__facts_get",
         "parameters": [
           {
@@ -34494,7 +34494,7 @@
           "spans"
         ],
         "title": "DocumentNumberOut",
-        "description": "A fact kept for the document: a number that is no contact's identifier nor a person's\nalone, its own (invoice, credit note, order number), a strand's (file reference, \"Unser\nZeichen\", claim, ticket), another document's it refers to (\"Ihre Rechnung Nr.\", \"Ihr\nZeichen\") or, one that only tells the contact or a contract (VAT ID, IBAN,\nlicence plate); or one of another kind a person decided."
+        "description": "A fact kept for the document: a number that is no contact's identifier nor a person's\nalone, its own (invoice or order number), a strand's (file reference), another document's\nit refers to (\"Ihre Rechnung Nr.\") or one that only tells the contact or a contract (IBAN,\nlicence plate); or one of another kind a person decided."
       },
       "DocumentOutOfReach": {
         "properties": {
@@ -38842,7 +38842,6 @@
         "type": "string",
         "enum": [
           "iban",
-          "vat_id",
           "customer_number",
           "personnel_number",
           "email_domain",
@@ -38850,21 +38849,12 @@
           "social_security_number",
           "health_insurance_number",
           "email_address",
-          "creditor_id",
-          "commercial_register",
-          "tax_number",
           "contract_number",
           "meter_number",
-          "mandate_reference",
           "license_plate",
           "invoice_number",
-          "credit_note_number",
           "order_number",
           "file_reference",
-          "our_reference",
-          "claim_number",
-          "ticket_number",
-          "your_reference",
           "letter_date",
           "child_benefit_number"
         ],
@@ -46294,6 +46284,7 @@
           "rule_disabled_personal_space",
           "rule_disabled_choice",
           "rule_webhook_gone",
+          "rule_fact_kind_gone",
           "rule_webhook_unreadable",
           "task_no_answer",
           "task_error",
@@ -46313,7 +46304,6 @@
           "bulk_too_many",
           "bulk_ids_and_filter",
           "not_iban",
-          "not_vat_id",
           "not_customer_number",
           "not_of_kind",
           "fact_kind_unknown",
@@ -53179,6 +53169,9 @@
     "rule_webhook_gone": {
       "rule": "text"
     },
+    "rule_fact_kind_gone": {
+      "kind": "text"
+    },
     "rule_webhook_unreadable": {
       "rule": "text"
     },
@@ -53222,9 +53215,6 @@
     },
     "bulk_ids_and_filter": {},
     "not_iban": {
-      "value": "text"
-    },
-    "not_vat_id": {
       "value": "text"
     },
     "not_customer_number": {
@@ -53717,12 +53707,6 @@
       "at_contact": false,
       "names_user": false
     },
-    "vat_id": {
-      "contact": true,
-      "person": false,
-      "at_contact": false,
-      "names_user": false
-    },
     "customer_number": {
       "contact": true,
       "person": false,
@@ -53765,24 +53749,6 @@
       "at_contact": false,
       "names_user": false
     },
-    "creditor_id": {
-      "contact": true,
-      "person": false,
-      "at_contact": false,
-      "names_user": false
-    },
-    "commercial_register": {
-      "contact": true,
-      "person": false,
-      "at_contact": false,
-      "names_user": false
-    },
-    "tax_number": {
-      "contact": true,
-      "person": false,
-      "at_contact": false,
-      "names_user": false
-    },
     "contract_number": {
       "contact": true,
       "person": false,
@@ -53790,12 +53756,6 @@
       "names_user": true
     },
     "meter_number": {
-      "contact": true,
-      "person": false,
-      "at_contact": false,
-      "names_user": true
-    },
-    "mandate_reference": {
       "contact": true,
       "person": false,
       "at_contact": false,
@@ -53813,12 +53773,6 @@
       "at_contact": false,
       "names_user": false
     },
-    "credit_note_number": {
-      "contact": false,
-      "person": false,
-      "at_contact": false,
-      "names_user": false
-    },
     "order_number": {
       "contact": false,
       "person": false,
@@ -53826,30 +53780,6 @@
       "names_user": false
     },
     "file_reference": {
-      "contact": false,
-      "person": false,
-      "at_contact": false,
-      "names_user": false
-    },
-    "our_reference": {
-      "contact": false,
-      "person": false,
-      "at_contact": false,
-      "names_user": false
-    },
-    "claim_number": {
-      "contact": false,
-      "person": false,
-      "at_contact": false,
-      "names_user": false
-    },
-    "ticket_number": {
-      "contact": false,
-      "person": false,
-      "at_contact": false,
-      "names_user": false
-    },
-    "your_reference": {
       "contact": false,
       "person": false,
       "at_contact": false,
@@ -53870,7 +53800,6 @@
   },
   "x-fact-roles": {
     "iban": "contact",
-    "vat_id": "contact",
     "customer_number": "contact",
     "personnel_number": "contact",
     "email_domain": "contact",
@@ -53878,21 +53807,12 @@
     "social_security_number": "person",
     "health_insurance_number": "person",
     "email_address": "person",
-    "creditor_id": "contact",
-    "commercial_register": "contact",
-    "tax_number": "contact",
     "contract_number": "target",
     "meter_number": "target",
-    "mandate_reference": "target",
     "license_plate": "target",
     "invoice_number": "own",
-    "credit_note_number": "own",
     "order_number": "own",
     "file_reference": "thread",
-    "our_reference": "thread",
-    "claim_number": "thread",
-    "ticket_number": "thread",
-    "your_reference": "refers",
     "letter_date": "refers",
     "child_benefit_number": "person"
   },

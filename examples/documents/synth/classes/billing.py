@@ -195,7 +195,6 @@ def utility_bill(
             ("customer_number", STADTWERKE_CUSTOMER),
             ("meter_number", meter),
             ("iban", s.iban),
-            ("vat_id", s.vat_id),
         ],
         codes=["QR Code"] if rest > 0 else [],
         download=f"Rechnung_{number}.pdf",
@@ -249,9 +248,6 @@ def utility_bill_printout(
             ("invoice_number", number),
             ("customer_number", STADTWERKE_CUSTOMER),
             ("meter_number", meter, None, False),  # "ZAEHLERNR.": no umlaut on the printer
-            ("creditor_id", STADTWERKE_CREDITOR),
-            ("mandate_reference", f"SWM-{STADTWERKE_CUSTOMER.replace(' ', '')}-01"),
-            ("vat_id", c.STADTWERKE.vat_id),
         ],
         layout="printout",
         download=f"EVA_{number}.pdf",
@@ -371,8 +367,6 @@ def utility_contract(
             ("contract_number", contract),
             ("customer_number", STADTWERKE_CUSTOMER),
             ("meter_number", meter),
-            ("creditor_id", STADTWERKE_CREDITOR),
-            ("mandate_reference", f"SWM-{STADTWERKE_CUSTOMER.replace(' ', '')}-02"),
         ],
         download="Auftragsbestaetigung.pdf",
     )
@@ -567,9 +561,6 @@ def phone_bill(month: date, seed: int) -> Doc:
             ("invoice_number", number),
             ("customer_number", FERNNETZ_CUSTOMER),
             ("contract_number", FERNNETZ_CONTRACT),
-            ("creditor_id", FERNNETZ_CREDITOR),
-            ("mandate_reference", f"{FERNNETZ_CUSTOMER}-01"),
-            ("vat_id", s.vat_id),
             ("iban", MAX_IBAN),
         ],
         download=f"Rechnung_{month:%Y_%m}.pdf",
@@ -695,8 +686,6 @@ def craft_invoice(
     facts = [("invoice_number", number), ("customer_number", f"K{seed % 9000 + 1000}")]
     if sender.iban:
         facts.append(("iban", sender.iban))
-    if sender.vat_id:
-        facts.append(("vat_id", sender.vat_id))
     if order:
         facts.append(("order_number", order, "refers"))
     return doc(
@@ -954,7 +943,6 @@ def garage_invoice(number: str, day: date, km: int, items, order: str, seed: int
             ("invoice_number", number),
             ("order_number", order),
             ("license_plate", LICENSE_PLATE),
-            ("vat_id", s.vat_id),
             ("iban", s.iban),
         ],
         download=f"Rechnung_{number}.pdf",
@@ -998,7 +986,7 @@ def inspection_report(day: date, number: str, km: int, seed: int = 0) -> Doc:
         f"HU-Bericht {day.year}",
         bill,
         fields={"Betrag": money("142.50")},
-        facts=[("license_plate", LICENSE_PLATE), ("vat_id", s.vat_id)],
+        facts=[("license_plate", LICENSE_PLATE)],
         download=f"HU_{number}.pdf",
     )
 
@@ -1207,7 +1195,6 @@ def shop_invoice(
             ("order_number", order, "refers"),
             ("customer_number", customer),
             ("iban", sender.iban),
-            ("vat_id", sender.vat_id),
         ],
         codes=["QR Code"],
         download=f"Rechnung_{number}.pdf",
@@ -1254,7 +1241,7 @@ def credit_note(
         bill,
         fields={"Betrag": money(gross), "Kundennummer": customer},
         facts=[
-            ("credit_note_number", number),
+            ("invoice_number", number),
             ("invoice_number", invoice, "refers"),
             ("customer_number", customer),
         ],
@@ -1338,7 +1325,7 @@ def furniture_order(day: date, number: str, items, deposit: Decimal, seed: int =
         f"Kaufvertrag Sofa {number}",
         bill,
         fields={"Betrag": money(gross)},
-        facts=[("order_number", number), ("customer_number", "WF-30455"), ("vat_id", s.vat_id)],
+        facts=[("order_number", number), ("customer_number", "WF-30455")],
         download=f"Auftrag_{number}.pdf",
     )
 

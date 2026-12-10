@@ -92,7 +92,7 @@ const GIROCODE_PARTS = ['amount', 'iban', 'name', 'purpose', 'bic'] as const;
  * refers by), the GiroCode on its pages, and all facts (`fact_list`). A person's kinds alone are
  * not among them. */
 export function factNames(): { name: string; label: string }[] {
-	// A kind that refers to another document by default (`your_reference`, `letter_date`):
+	// A kind that refers to another document by default (`letter_date`):
 	// only below `facts.refers`.
 	const kinds = [...new Set([...NUMBER_KINDS, ...IDENTIFIER_KINDS])].filter(
 		(kind) => KIND_ROLES[kind] !== 'refers'

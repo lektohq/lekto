@@ -121,7 +121,7 @@ def logo_invoice(
         title,
         [page],
         fields={"Betrag": money(gross), "Rechnungsnummer": number},
-        facts=[("invoice_number", number, "own"), ("vat_id", sender.vat_id)],
+        facts=[("invoice_number", number, "own")],
         download=f"Rechnung_{number}.pdf",
         pictured={"contact": sender.name},
     )

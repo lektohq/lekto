@@ -2086,7 +2086,7 @@ export interface paths {
 		};
 		/**
 		 * What a document shows of its contact
-		 * @description Needs read access. The names of contacts and the identifiers (IBAN, VAT and customer numbers, mail domains) its text shows, each with where it stands (`spans`, characters of `GET /documents/{id}/text`), and the codes on its pages (QR, Data Matrix, Code 128, ...) with what they hold: a GiroCode read as its credit transfer. Found as the facts signal finds them now, so an identifier attached since counts at once. 409 while the document has no text yet.
+		 * @description Needs read access. The names of contacts and the identifiers (IBAN, customer numbers, mail domains) its text shows, each with where it stands (`spans`, characters of `GET /documents/{id}/text`), and the codes on its pages (QR, Data Matrix, Code 128, ...) with what they hold: a GiroCode read as its credit transfer. Found as the facts signal finds them now, so an identifier attached since counts at once. 409 while the document has no text yet.
 		 */
 		get: operations['document_facts_api_v1_documents__id__facts_get'];
 		put?: never;
@@ -5591,9 +5591,8 @@ export interface components {
 		/**
 		 * DocumentNumberOut
 		 * @description A fact kept for the document: a number that is no contact's identifier nor a person's
-		 *     alone, its own (invoice, credit note, order number), a strand's (file reference, "Unser
-		 *     Zeichen", claim, ticket), another document's it refers to ("Ihre Rechnung Nr.", "Ihr
-		 *     Zeichen") or, one that only tells the contact or a contract (VAT ID, IBAN,
+		 *     alone, its own (invoice or order number), a strand's (file reference), another document's
+		 *     it refers to ("Ihre Rechnung Nr.") or one that only tells the contact or a contract (IBAN,
 		 *     licence plate); or one of another kind a person decided.
 		 */
 		DocumentNumberOut: {
@@ -7707,7 +7706,6 @@ export interface components {
 		 */
 		IdentifierKind:
 			| 'iban'
-			| 'vat_id'
 			| 'customer_number'
 			| 'personnel_number'
 			| 'email_domain'
@@ -7715,21 +7713,12 @@ export interface components {
 			| 'social_security_number'
 			| 'health_insurance_number'
 			| 'email_address'
-			| 'creditor_id'
-			| 'commercial_register'
-			| 'tax_number'
 			| 'contract_number'
 			| 'meter_number'
-			| 'mandate_reference'
 			| 'license_plate'
 			| 'invoice_number'
-			| 'credit_note_number'
 			| 'order_number'
 			| 'file_reference'
-			| 'our_reference'
-			| 'claim_number'
-			| 'ticket_number'
-			| 'your_reference'
 			| 'letter_date'
 			| 'child_benefit_number';
 		/** IdentifierOut */
@@ -11430,6 +11419,7 @@ export interface components {
 			| 'rule_disabled_personal_space'
 			| 'rule_disabled_choice'
 			| 'rule_webhook_gone'
+			| 'rule_fact_kind_gone'
 			| 'rule_webhook_unreadable'
 			| 'task_no_answer'
 			| 'task_error'
@@ -11449,7 +11439,6 @@ export interface components {
 			| 'bulk_too_many'
 			| 'bulk_ids_and_filter'
 			| 'not_iban'
-			| 'not_vat_id'
 			| 'not_customer_number'
 			| 'not_of_kind'
 			| 'fact_kind_unknown'

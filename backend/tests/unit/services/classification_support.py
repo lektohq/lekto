@@ -152,7 +152,7 @@ def extraction(**values: Any) -> JsonObject:
 
 
 def model(*answers: JsonObject | str, facts: JsonObject | str | None = None) -> FakeLanguageModel:
-    """Answers in turn; the last one again and again. The request for the facts (`facts-3`)
+    """Answers in turn; the last one again and again. The request for the facts (`facts-4`)
     it answers with `facts`, by default with none."""
     remaining = list(answers)
 

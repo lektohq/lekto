@@ -169,9 +169,8 @@ class FoundIdentifierOut(BaseModel):
 
 class DocumentNumberOut(BaseModel):
     """A fact kept for the document: a number that is no contact's identifier nor a person's
-    alone, its own (invoice, credit note, order number), a strand's (file reference, "Unser
-    Zeichen", claim, ticket), another document's it refers to ("Ihre Rechnung Nr.", "Ihr
-    Zeichen") or, one that only tells the contact or a contract (VAT ID, IBAN,
+    alone, its own (invoice or order number), a strand's (file reference), another document's
+    it refers to ("Ihre Rechnung Nr.") or one that only tells the contact or a contract (IBAN,
     licence plate); or one of another kind a person decided."""
 
     kind: IdentifierKind

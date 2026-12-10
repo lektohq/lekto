@@ -168,7 +168,7 @@ async def test_refs_name_a_value_without_showing_it(api: Api) -> None:
     assert read.json() == made.json()
     bad = await api.client.post(refs, json={"kind": "iban", "value": "DE00"}, headers=auth(user))
     assert bad.status_code == 422
-    other = await api.client.get(f"{refs}/vat_id/{ref}", headers=auth(user))
+    other = await api.client.get(f"{refs}/customer_number/{ref}", headers=auth(user))
     assert (other.status_code, other.json()["reason"]["code"]) == (422, "ref_unknown")
     assert (await api.client.get(f"{refs}/iban/{ref}")).status_code == 401
 
@@ -267,7 +267,7 @@ async def test_decisions_come_back_one_by_one(api: Api) -> None:
         json={
             "decisions": [
                 {"kind": "customer_number", "value": "12345678", "action": "confirm"},
-                {"kind": "vat_id", "value": "DE999", "action": "reject"},
+                {"kind": "meter_number", "value": "999", "action": "reject"},
             ]
         },
         headers=auth(admin),
@@ -345,7 +345,7 @@ async def test_where_an_identifier_stands_in_the_documents_the_caller_reads(api:
     assert nothing.json() == {"places": []}
     tax = api.container.refs.seal("12345678911", context="tax_id")
     assert (await api.client.get(f"{places}/tax_id/{tax}", headers=auth(other))).status_code == 403
-    broken = await api.client.get(f"{places}/vat_id/{customer}", headers=auth(other))
+    broken = await api.client.get(f"{places}/iban/{customer}", headers=auth(other))
     assert (broken.status_code, broken.json()["reason"]["code"]) == (422, "ref_unknown")
 
 

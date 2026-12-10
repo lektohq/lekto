@@ -20,8 +20,7 @@ const ERSTELLEN_ALLOWED = new Set(['reason_archive_not_pdfa']);
 
 // Keys whose "Sie"/"Ihr" is not an address of the user. This list may only shrink.
 const FORMAL_ALLOWED = new Set([
-	// The headings „Ihr Zeichen“ and „Ihr Schreiben vom“ as they stand in a letter.
-	'identifier_kind_your_reference',
+	// The heading „Ihr Schreiben vom“ as it stands in a letter.
 	'identifier_kind_letter_date'
 ]);
 

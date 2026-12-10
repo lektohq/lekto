@@ -153,8 +153,8 @@ async def test_a_user_keeps_their_numbers_in_their_profile(api: Api) -> None:
 
     unknown = {"contact_id": str(UUID(int=1)), "kind": "customer_number", "value": "K5005"}
     assert (await change_profile(api, erika, {"numbers": [unknown]})).status_code == 404
-    vat = {"contact_id": str(insurer.id), "kind": "vat_id", "value": "DE123456789"}
-    assert (await change_profile(api, erika, {"numbers": [vat]})).status_code == 422
+    meter = {"contact_id": str(insurer.id), "kind": "meter_number", "value": "12345678"}
+    assert (await change_profile(api, erika, {"numbers": [meter]})).status_code == 422
 
 
 async def test_a_number_moves_between_contacts_in_one_change(api: Api) -> None:

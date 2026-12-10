@@ -47,7 +47,7 @@ does not learn it again until **Allow again**. It shows only to the members of t
 documents lie in, and a number found only in documents that surely belong to one user becomes
 theirs.
 
-Other numbers a document shows, an IBAN or a VAT number among them, are facts of the document,
+Other numbers a document shows, an IBAN or a meter number among them, are facts of the document,
 not identifiers of a contact ([Facts and persons](deciding.md#facts-and-persons)). An admin can
 attach an identifier a document shows to a contact from the document's facts.
 

@@ -178,7 +178,7 @@ def check(documents: list[tuple[Entry, Doc]]) -> int:
     "12347" of the line below) is reported, not counted."""
     from lekto.core.domain.identifiers import IdentifierKind, identifiers_in, normalise_identifier
 
-    model_only = {"credit_note_number", "letter_date"}
+    model_only = {"letter_date"}
     findings = 0
     for entry, document in documents:
         found = identifiers_in(text_of(document))

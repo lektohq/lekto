@@ -218,12 +218,12 @@ describe('RelationsCard', () => {
 		const letter = {
 			...accepted.refers_to[0],
 			document: other('first', 'Schadenmeldung'),
-			evidence: { kind: 'thread', fact_kind: 'claim_number', value: 'SCH-2026-12345' },
+			evidence: { kind: 'thread', fact_kind: 'file_reference', value: 'SCH-2026-12345' },
 			changeable: false
 		};
 		serve(() => ({ ...accepted, refers_to: [letter], editable: false }), {
 			'POST /api/v1/identifiers/refs': () => ({
-				kind: 'claim_number',
+				kind: 'file_reference',
 				value: 'SCH-2026-12345',
 				ref: 'U0NI'
 			})
@@ -234,7 +234,7 @@ describe('RelationsCard', () => {
 		});
 		expect(
 			await screen.findByText(
-				m.relations_evidence_fact({ kind: kindLabel('claim_number'), value: 'SCH-2026-12345' })
+				m.relations_evidence_fact({ kind: kindLabel('file_reference'), value: 'SCH-2026-12345' })
 			)
 		).toBeTruthy();
 		await user.click(
@@ -245,7 +245,7 @@ describe('RelationsCard', () => {
 				ids: ['reminder', 'first'],
 				index: 1,
 				from: 'Schreiben',
-				source: { kind: 'fact', identifier: 'claim_number', ref: 'U0NI' }
+				source: { kind: 'fact', identifier: 'file_reference', ref: 'U0NI' }
 			})
 		);
 	});

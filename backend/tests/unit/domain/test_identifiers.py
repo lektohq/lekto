@@ -34,10 +34,10 @@ from tests.person_numbers import social_security_number
 
 NOW = datetime(2026, 10, 13, tzinfo=UTC)
 IBAN = IdentifierKind.IBAN
-VAT = IdentifierKind.VAT_ID
 CUSTOMER = IdentifierKind.CUSTOMER_NUMBER
 PERSONNEL = IdentifierKind.PERSONNEL_NUMBER
 DOMAIN = IdentifierKind.EMAIL_DOMAIN
+METER = IdentifierKind.METER_NUMBER
 TAX = IdentifierKind.TAX_ID
 SOCIAL = IdentifierKind.SOCIAL_SECURITY_NUMBER
 HEALTH = IdentifierKind.HEALTH_INSURANCE_NUMBER
@@ -63,8 +63,6 @@ Ihre Adresse: max.nord@gmail.com
         (IBAN, "de89 3704 0044 0532 0130 00", THEIR_IBAN),
         (IBAN, "NO93 8601 1117 947", "NO9386011117947"),  # the shortest
         (IBAN, "MT84 MALT 0110 0001 2345 MTLC AST0 01S", "MT84MALT011000012345MTLCAST001S"),
-        (VAT, "DE 123 456 789", "DE123456789"),
-        (VAT, "ATU12345678", "ATU12345678"),
         (CUSTOMER, "K-778.81/2", "K778812"),
         (PERSONNEL, "00012345", "12345"),  # one number with or without leading zeros
         (PERSONNEL, "12-345", "12345"),
@@ -86,7 +84,6 @@ def test_identifiers_are_normalised(kind: IdentifierKind, raw: str, value: str) 
         (IBAN, "DE54 3704 0044 0532 0130 001"),
         (IBAN, "RF18 5390 0754 7034"),  # a creditor reference (ISO 11649)
         (IBAN, "NR03 1234 5678 9012"),
-        (VAT, "DE12345"),
         (CUSTOMER, "Musterkunde"),  # no digit
         (CUSTOMER, "12"),
         (PERSONNEL, "12"),
@@ -104,11 +101,9 @@ def test_what_is_no_identifier(kind: IdentifierKind, raw: str) -> None:
 def test_identifiers_in_a_letter() -> None:
     assert identifiers_in(LETTER) == {
         (IBAN, THEIR_IBAN),
-        (VAT, "DE123456789"),
         (CUSTOMER, "47110815"),
-        # Kinds of their own: the contract number, the company's tax number.
+        # A kind of its own: the contract number. VAT ID and tax number are no facts.
         (IdentifierKind.CONTRACT_NUMBER, "123456789"),
-        (IdentifierKind.TAX_NUMBER, "1234567890"),
         (CUSTOMER, "K77881"),
         (DOMAIN, "stadtwerke-musterstadt.de"),
         (IdentifierKind.EMAIL_ADDRESS, "service@stadtwerke-musterstadt.de"),
@@ -202,10 +197,10 @@ def test_a_number_ends_with_its_column() -> None:
 
 def test_a_number_ends_with_its_line() -> None:
     # The next line begins with digits: a statement's next booking, a form's next numbered line.
-    statement = "Lastschrift FernNetz\nMandatsref. 40012345-01\n17.03.25 17.03.25 Kartenzahlung"
-    assert identifiers_in(statement) == {(IdentifierKind.MANDATE_REFERENCE, "4001234501")}
-    certificate = "Steuernummer 21/150/04711\n3. Bruttoarbeitslohn 62.180,00"
-    assert identifiers_in(certificate) == {(IdentifierKind.TAX_NUMBER, "2115004711")}
+    statement = "Lastschrift FernNetz\nVertragsnr. 40012345-01\n17.03.25 17.03.25 Kartenzahlung"
+    assert identifiers_in(statement) == {(IdentifierKind.CONTRACT_NUMBER, "4001234501")}
+    certificate = "Kundennummer 21/150/04711\n3. Bruttoarbeitslohn 62.180,00"
+    assert identifiers_in(certificate) == {(CUSTOMER, "2115004711")}
     printout = "RECHNUNGSNR.  : R-2024-0277\n12347 MUSTERSTADT"
     assert identifiers_in(printout) == {(IdentifierKind.INVOICE_NUMBER, "R20240277")}
     # The label at the end of one line, its value on the next.
@@ -234,8 +229,8 @@ def test_a_number_ends_with_its_table_cell() -> None:
 
 
 def test_digits_before_a_colon_still_belong_to_the_number() -> None:
-    text = "Steuernummer: 012 345 6789 0: USt-IdNr."
-    assert identifiers_in(text) == {(IdentifierKind.TAX_NUMBER, "01234567890")}
+    text = "Kundennummer: 012 345 6789 0: USt-IdNr."
+    assert identifiers_in(text) == {(CUSTOMER, "01234567890")}
 
 
 @pytest.mark.parametrize(
@@ -257,10 +252,10 @@ def test_a_word_of_the_text_is_no_value(text: str) -> None:
     [
         (
             "Vorgangs-Nr.: ABCD 00123456789 Übertrag:",
-            IdentifierKind.TICKET_NUMBER,
+            IdentifierKind.FILE_REFERENCE,
             "ABCD00123456789",
         ),
-        ("Unser Zeichen: SD-H/kr 2611", IdentifierKind.OUR_REFERENCE, "SDHKR2611"),
+        ("Unser Zeichen: SD-H/kr 2611", IdentifierKind.FILE_REFERENCE, "SDHKR2611"),
         ("Kundennummer: K 4711", CUSTOMER, "K4711"),
     ],
 )
@@ -275,7 +270,7 @@ def test_a_value_may_begin_with_a_short_group_of_letters(
     [
         (
             "Ihre Schaden-Nummer lautet 12-34-567/890123-X.",
-            IdentifierKind.CLAIM_NUMBER,
+            IdentifierKind.FILE_REFERENCE,
             "1234567890123X",
         ),
         ("Ihre Personalnummer lautet: 4711. Bitte", PERSONNEL, "4711"),
@@ -311,8 +306,8 @@ def test_what_only_looks_like_a_date_is_a_number() -> None:
     # A word that begins like a month is none, nor a number after it a year.
     assert normalise_identifier(CUSTOMER, "MAR1234") == "MAR1234"
     assert normalise_identifier(CUSTOMER, "Mark 2024") == "MARK2024"
-    assert identifiers_in("Mandatsreferenz: SEPA 1234\nKundennummer: MAIN 4711") == {
-        (IdentifierKind.MANDATE_REFERENCE, "SEPA1234"),
+    assert identifiers_in("Vertragsnummer: SEPA 1234\nKundennummer: MAIN 4711") == {
+        (IdentifierKind.CONTRACT_NUMBER, "SEPA1234"),
         (CUSTOMER, "MAIN4711"),
     }
     assert normalise_identifier(IdentifierKind.LETTER_DATE, "18.06.2026") == "2026-06-18"
@@ -389,7 +384,7 @@ def test_a_key_index_tells_what_a_found_key_is_without_comparing_each() -> None:
         (IdentifierKind.CONTRACT_NUMBER, "4711"),
         (CUSTOMER, "47110"),
         (IdentifierKind.IBAN, "DE02120300000000202051"),
-        (IdentifierKind.CREDITOR_ID, "DE02120300000000202051"),
+        (IdentifierKind.INVOICE_NUMBER, "DE02120300000000202051"),
     ]
     for key in found:
         expected = [item.value for item in (domain, customer, iban) if matches(item, key)]
@@ -416,12 +411,12 @@ def test_training_learns_what_only_one_contacts_documents_carry() -> None:
         [
             Confirmed(utility, None, frozenset({theirs, shared, (IBAN, THEIR_IBAN)})),
             Confirmed(utility, None, frozenset({theirs, shared, (IBAN, THEIR_IBAN), contract})),
-            Confirmed(bank, None, frozenset({shared, (VAT, "DE123456789")})),
-            Confirmed(bank, None, frozenset({shared, (VAT, "DE123456789")})),
+            Confirmed(bank, None, frozenset({shared, (METER, "1ESY1234567")})),
+            Confirmed(bank, None, frozenset({shared, (METER, "1ESY1234567")})),
         ]
     )
-    # The shared number stands at both, the contract number only once; IBANs and VAT IDs are
-    # no contact's identifiers.
+    # The shared number stands at both, the contract number only once; IBANs and meter numbers
+    # are no contact's identifiers.
     assert learned == {utility: [Identifier(*theirs, IdentifierSource.LEARNED)]}
 
 
@@ -514,13 +509,13 @@ def test_a_learned_number_belongs_to_whom_all_its_documents_surely_belong() -> N
         assert [item.user_id for item in learn(*whose)] == [None]
 
 
-def test_a_tax_number_is_not_learned() -> None:
-    """A company's tax number is no contact's identifier, and training learns none."""
+def test_a_meter_number_is_not_learned() -> None:
+    """A meter number is no contact's identifier, and training learns none."""
     insurer = ContactId(new_id())
     erika = UserId(new_id())
     own = SpaceId(new_id())
-    tax = (IdentifierKind.TAX_NUMBER, "6420000010")
-    documents = [Confirmed(insurer, None, frozenset({tax}), own, frozenset({erika}))] * 2
+    meter = (METER, "1ESY1234567")
+    documents = [Confirmed(insurer, None, frozenset({meter}), own, frozenset({erika}))] * 2
     assert mine_identifiers(documents) == {}
 
 
@@ -557,25 +552,14 @@ def test_who_sees_a_contacts_identifier() -> None:
 def test_every_kind_has_its_type_and_says_whose_it_is() -> None:
     assert set(TYPES) == set(IdentifierKind)
     assert all(TYPES[kind].kind is kind for kind in IdentifierKind)
-    contracts = {
-        IdentifierKind.CONTRACT_NUMBER,
-        IdentifierKind.METER_NUMBER,
-        IdentifierKind.MANDATE_REFERENCE,
-        IdentifierKind.LICENSE_PLATE,
-    }
-    companies = {
-        IdentifierKind.CREDITOR_ID,
-        IdentifierKind.COMMERCIAL_REGISTER,
-        IdentifierKind.TAX_NUMBER,
-    }
-    contacts_values = {IBAN, VAT, CUSTOMER, PERSONNEL, DOMAIN} | contracts | companies
+    contracts = {IdentifierKind.CONTRACT_NUMBER, METER, IdentifierKind.LICENSE_PLATE}
+    contacts_values = {IBAN, CUSTOMER, PERSONNEL, DOMAIN} | contracts
     assert {kind for kind in IdentifierKind if TYPES[kind].for_contacts} == contacts_values
     # A contact carries only these as its identifiers; training learns all but the domain.
     contract = IdentifierKind.CONTRACT_NUMBER
     assert {CUSTOMER, contract, PERSONNEL, DOMAIN} == CONTACT_KINDS
     assert {CUSTOMER, contract, PERSONNEL} == LEARNED_KINDS
     assert {IBAN, TAX, SOCIAL, HEALTH, ADDRESS, IdentifierKind.CHILD_BENEFIT_NUMBER} == PERSON_KINDS
-    # A company's tax number names nobody.
     assert {CUSTOMER, PERSONNEL} | contracts == NAMING_KINDS
     assert catalog()["customer_number"] == {
         "contact": True,
@@ -583,11 +567,11 @@ def test_every_kind_has_its_type_and_says_whose_it_is() -> None:
         "at_contact": True,
         "names_user": True,
     }
-    assert catalog()["tax_number"] == {
+    assert catalog()["meter_number"] == {
         "contact": True,
         "person": False,
         "at_contact": False,
-        "names_user": False,
+        "names_user": True,
     }
 
 

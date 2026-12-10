@@ -1027,7 +1027,8 @@ class UnitOfWorkContract:
         async with uow_factory() as uow:
             for item in (number, learned, rejected):
                 assert await uow.contacts.find_by_identifier(*item.key) == contact
-            assert await uow.contacts.find_by_identifier(IdentifierKind.VAT_ID, "12345") is None
+            meter = await uow.contacts.find_by_identifier(IdentifierKind.METER_NUMBER, "12345")
+            assert meter is None
             assert await uow.contacts.find_by_identifier(number.kind, "54321") is None
             stored = await uow.contacts.get(contact.id)
             stored.set_identifiers([])
@@ -1507,7 +1508,7 @@ class UnitOfWorkContract:
         utility, bank = (Contact.create(name=name, now=NOW) for name in ("Stadtwerke", "Bank"))
         own = (IdentifierKind.IBAN, "DE02120300000000202051")
         customer = (IdentifierKind.CUSTOMER_NUMBER, "12345678")
-        other = (IdentifierKind.VAT_ID, "DE987654321")
+        other = (IdentifierKind.METER_NUMBER, "7654321")
         documents = [builders.processed(owner, space) for _ in range(4)]
         shows = [{own, customer}, {own}, {other}, {own}]
         for document, contact in zip(documents, [utility, bank, utility, None], strict=True):
@@ -1546,7 +1547,7 @@ class UnitOfWorkContract:
         utility = Contact.create(name="Stadtwerke", now=NOW)
         iban = (IdentifierKind.IBAN, "DE02120300000000202051")
         invoice = (IdentifierKind.INVOICE_NUMBER, "R-4711")
-        vat = (IdentifierKind.VAT_ID, "DE987654321")
+        meter = (IdentifierKind.METER_NUMBER, "7654321")
         documents = [builders.processed(owner, space) for _ in range(4)]
         for document in documents:
             document.contact_id = utility.id
@@ -1559,24 +1560,26 @@ class UnitOfWorkContract:
             for document in documents:
                 await uow.documents.add(document)
                 await uow.document_facts.replace_found(
-                    document.id, [found(*iban), found(*invoice), found(*vat, position=40)]
+                    document.id, [found(*iban), found(*invoice), found(*meter, position=40)]
                 )
             await uow.document_facts.decide(
-                documents[1].id, replace(found(*vat, position=40), state=FactState.REJECTED)
+                documents[1].id, replace(found(*meter, position=40), state=FactState.REJECTED)
             )
             await uow.commit()
         async with uow_factory() as uow:
-            seen = await uow.document_facts.sightings([IdentifierKind.IBAN, IdentifierKind.VAT_ID])
+            seen = await uow.document_facts.sightings(
+                [IdentifierKind.IBAN, IdentifierKind.METER_NUMBER]
+            )
             assert await uow.document_facts.sightings([]) == []
         assert sorted((item.document, item.fact.key) for item in seen) == sorted(
-            [(documents[0].id, iban), (documents[0].id, vat), (documents[1].id, iban)]
+            [(documents[0].id, iban), (documents[0].id, meter), (documents[1].id, iban)]
         )
         assert {item.contact for item in seen} == {utility.id}
         assert {item.owner for item in seen} == {owner.id}  # their personal space
         dated = {item.document: item.dated for item in seen}
         assert dated[documents[0].id] == date(2026, 9, 30)
         assert dated[documents[1].id] == documents[1].created_at.date()
-        assert next(item.fact for item in seen if item.fact.key == vat).position == 40
+        assert next(item.fact for item in seen if item.fact.key == meter).position == 40
 
     async def test_document_facts_keep_what_they_are_and_a_person_s_decision(
         self, uow_factory: UnitOfWorkFactory
@@ -1594,32 +1597,32 @@ class UnitOfWorkContract:
             position=120,
             holder=Holder(HolderKind.THIRD_PARTY, HolderSource.RULE, "Stadtwerke Musterstadt"),
         )
-        vat = found(IdentifierKind.VAT_ID, "DE987654321", position=40)
+        meter = found(IdentifierKind.METER_NUMBER, "7654321", position=40)
         coded = found(IdentifierKind.CUSTOMER_NUMBER, "777", position=None)
         async with uow_factory() as uow:
             await uow.documents.add(document)
             assert await uow.document_facts.of_document(document.id) == []
-            await uow.document_facts.replace_found(document.id, [iban, coded, vat])
+            await uow.document_facts.replace_found(document.id, [iban, coded, meter])
             await uow.commit()
         async with uow_factory() as uow:
             # As the text reads: by position, those only in a code last.
-            assert await uow.document_facts.of_document(document.id) == [vat, iban, coded]
+            assert await uow.document_facts.of_document(document.id) == [meter, iban, coded]
             # Several documents at once; one without facts is left out.
             other = DocumentId(new_id())
             assert await uow.document_facts.of_documents([document.id, other]) == {
-                document.id: [vat, iban, coded]
+                document.id: [meter, iban, coded]
             }
-        rejected = replace(vat, state=FactState.REJECTED)
+        rejected = replace(meter, state=FactState.REJECTED)
         async with uow_factory() as uow:
             await uow.document_facts.decide(document.id, rejected)
             with pytest.raises(ValidationError):
-                await uow.document_facts.decide(document.id, vat)  # a decision is a person's
+                await uow.document_facts.decide(document.id, meter)  # a decision is a person's
             with pytest.raises(ValidationError):
                 await uow.document_facts.replace_found(document.id, [rejected])
             with pytest.raises(ValidationError):
-                await uow.document_facts.replace_found(document.id, [vat, vat])
+                await uow.document_facts.replace_found(document.id, [meter, meter])
             await uow.commit()
-        again = replace(vat, written="DE 987 654 321")
+        again = replace(meter, written="765 4321")
         async with uow_factory() as uow:
             await uow.document_facts.replace_found(document.id, [again, coded])
             await uow.commit()
@@ -1637,7 +1640,7 @@ class UnitOfWorkContract:
         found stays as it is."""
         owner, space = await owner_with_space(uow_factory)
         document = builders.processed(owner, space)
-        vat = found(IdentifierKind.VAT_ID, "DE987654321", position=40)
+        meter = found(IdentifierKind.METER_NUMBER, "7654321", position=40)
         iban = found(IdentifierKind.IBAN, "DE02120300000000202051", position=10)
         given = DocumentFact(
             kind=IdentifierKind.INVOICE_NUMBER,
@@ -1648,16 +1651,16 @@ class UnitOfWorkContract:
         )
         async with uow_factory() as uow:
             await uow.documents.add(document)
-            await uow.document_facts.replace_found(document.id, [vat, iban])
-            await uow.document_facts.decide(document.id, replace(vat, state=FactState.REJECTED))
+            await uow.document_facts.replace_found(document.id, [meter, iban])
+            await uow.document_facts.decide(document.id, replace(meter, state=FactState.REJECTED))
             await uow.document_facts.decide(document.id, given)
             await uow.commit()
         async with uow_factory() as uow:
-            for key in (vat.key, given.key, iban.key, (IdentifierKind.IBAN, "DE00")):
+            for key in (meter.key, given.key, iban.key, (IdentifierKind.IBAN, "DE00")):
                 await uow.document_facts.withdraw(document.id, key)
             await uow.commit()
         async with uow_factory() as uow:
-            assert await uow.document_facts.of_document(document.id) == [iban, vat]
+            assert await uow.document_facts.of_document(document.id) == [iban, meter]
 
     async def test_versions_of_a_document(self, uow_factory: UnitOfWorkFactory) -> None:
         """A document's versions in their order; a file once per installation across all

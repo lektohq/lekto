@@ -221,14 +221,14 @@ async def test_the_letters_of_one_matter_relate_to_its_first(world: World) -> No
     another contact's letter with the same number is none."""
     s = await Scene.of(world)
     insurer = await s.contact("Muster Versicherung")
-    claim = ((K.CLAIM_NUMBER, "SCH-2026-12345", FactRole.THREAD),)
+    claim = ((K.FILE_REFERENCE, "SCH-2026-12345", FactRole.THREAD),)
     first = await s.document(contact=insurer, dated=date(2026, 3, 2), facts=claim)
     second = await s.document(contact=insurer, dated=date(2026, 4, 1), facts=claim)
     made = await s.relate(second)
     assert pairs(made) == {(second.id, first.id, RelationState.SET)}
     assert made[0].evidence == {
         "kind": "thread",
-        "fact_kind": "claim_number",
+        "fact_kind": "file_reference",
         "value": "SCH-2026-12345",
     }
     third = await s.document(contact=insurer, dated=date(2026, 5, 4), facts=claim)
@@ -246,7 +246,7 @@ async def test_an_older_letter_starts_the_matter_anew(world: World) -> None:
     relations to the one that had been first go; what a person decided stays."""
     s = await Scene.of(world)
     insurer = await s.contact("Muster Versicherung")
-    claim = ((K.CLAIM_NUMBER, "SCH-2026-12345", FactRole.THREAD),)
+    claim = ((K.FILE_REFERENCE, "SCH-2026-12345", FactRole.THREAD),)
     second = await s.document(contact=insurer, dated=date(2026, 4, 1), facts=claim)
     third = await s.document(contact=insurer, dated=date(2026, 5, 4), facts=claim)
     fourth = await s.document(contact=insurer, dated=date(2026, 6, 8), facts=claim)
@@ -278,7 +278,7 @@ async def test_a_first_letter_dated_later_hands_the_matter_on(world: World) -> N
     related again (a job each), to the one that starts it now."""
     s = await Scene.of(world)
     insurer = await s.contact("Muster Versicherung")
-    claim = ((K.CLAIM_NUMBER, "SCH-2026-12345", FactRole.THREAD),)
+    claim = ((K.FILE_REFERENCE, "SCH-2026-12345", FactRole.THREAD),)
     first = await s.document(contact=insurer, dated=date(2026, 3, 2), facts=claim)
     second = await s.document(contact=insurer, dated=date(2026, 4, 1), facts=claim)
     third = await s.document(contact=insurer, dated=date(2026, 5, 4), facts=claim)
@@ -303,12 +303,12 @@ async def test_a_clerk_s_initials_or_a_value_too_common_join_no_matter(
     no evidence of one matter."""
     s = await Scene.of(world)
     bank = await s.contact("Muster Bank")
-    initials = ((K.OUR_REFERENCE, "SDHKR", FactRole.THREAD),)
+    initials = ((K.FILE_REFERENCE, "SDHKR", FactRole.THREAD),)
     await s.document(contact=bank, dated=date(2026, 3, 2), facts=initials)
     letter = await s.document(contact=bank, dated=date(2026, 4, 1), facts=initials)
     assert await s.relate(letter) == []
     monkeypatch.setattr(relating, "LIMIT", 2)
-    ticket = ((K.TICKET_NUMBER, "TK-2026-4711", FactRole.THREAD),)
+    ticket = ((K.FILE_REFERENCE, "TK-2026-4711", FactRole.THREAD),)
     await s.document(contact=bank, dated=date(2026, 3, 2), facts=ticket)
     letter = await s.document(contact=bank, dated=date(2026, 4, 1), facts=ticket)
     assert await s.relate(letter) == []
@@ -319,7 +319,7 @@ async def test_a_letter_without_a_contact_only_suggests_the_first_of_a_matter(
 ) -> None:
     s = await Scene.of(world)
     insurer = await s.contact("Muster Versicherung")
-    claim = ((K.CLAIM_NUMBER, "SCH-2026-12345", FactRole.THREAD),)
+    claim = ((K.FILE_REFERENCE, "SCH-2026-12345", FactRole.THREAD),)
     first = await s.document(contact=insurer, dated=date(2026, 3, 2), facts=claim)
     letter = await s.document(dated=date(2026, 4, 1), facts=claim)
     assert pairs(await s.relate(letter)) == {(letter.id, first.id, RelationState.SUGGESTED)}
@@ -330,7 +330,7 @@ async def test_starting_a_matter_anew_keeps_what_another_source_finds(world: Wor
     the document's own relations, not the ones between others that went."""
     s = await Scene.of(world)
     insurer = await s.contact("Muster Versicherung")
-    claim = ((K.CLAIM_NUMBER, "SCH-2026-12345", FactRole.THREAD),)
+    claim = ((K.FILE_REFERENCE, "SCH-2026-12345", FactRole.THREAD),)
     second = await s.document(
         contact=insurer,
         dated=date(2026, 4, 1),

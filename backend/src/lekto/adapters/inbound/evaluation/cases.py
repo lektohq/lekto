@@ -27,10 +27,10 @@ Layout of a set directory:
   answer of the language model's signal is built; `fields`: proposals by field name
   (`value`, `evidence`, `label`), in that answer as text; `lane`: the lane this answer leads
   to, if not the expected one; `facts`: the entries of the answer to the facts request,
-  `kind`, `value`, `role`, `evidence`, `label`; `holders`: its holders of the listed IBANs and
-  creditor IDs, `kind`, `value`, `holder`, `name`, `evidence`). `expected.facts` (`kind`,
+  `kind`, `value`, `role`, `evidence`, `label`; `holders`: its holders of the listed IBANs,
+  `kind`, `value`, `holder`, `name`, `evidence`). `expected.facts` (`kind`,
   `value` as written, `role`) are the facts the document must have, scored where given;
-  `expected.holders` (`kind`, `value`, `holder`) whose its IBANs, creditor IDs, VAT IDs,
+  `expected.holders` (`kind`, `value`, `holder`) whose its IBANs,
   e-mail domains and customer numbers in bookings are, scored where given;
   `expected.relations` the cases of the run it is related with (either way), by name, a
   document of the training corpus as `corpus:<its name>`; a case without them expects none.
@@ -129,7 +129,7 @@ type ExpectedFact = tuple[IdentifierKind, str, FactRole]
 """A fact a case's document must have: its kind, its value (normalised) and its role."""
 
 type ExpectedHolder = tuple[IdentifierKind, str, HolderKind]
-"""Whose an IBAN or a creditor ID of a case's document is: its kind, value and holder."""
+"""Whose an IBAN of a case's document is: its kind, value and holder."""
 
 
 @dataclass(frozen=True)

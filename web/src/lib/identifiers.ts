@@ -44,21 +44,11 @@ export const NAMING_KINDS: readonly IdentifierKind[] = [
  * own, a strand's, another document's, and those that only tell the contact or a contract. */
 export const NUMBER_KINDS: readonly IdentifierKind[] = [
 	'invoice_number',
-	'credit_note_number',
 	'order_number',
 	'file_reference',
-	'our_reference',
-	'claim_number',
-	'ticket_number',
-	'your_reference',
 	'letter_date',
 	'iban',
-	'vat_id',
-	'commercial_register',
-	'tax_number',
-	'creditor_id',
 	'meter_number',
-	'mandate_reference',
 	'license_plate'
 ];
 
@@ -71,7 +61,6 @@ export function labelOfKind(kind: string): string {
 
 const KIND_LABELS: Record<IdentifierKind, () => string> = {
 	iban: m.identifier_kind_iban,
-	vat_id: m.identifier_kind_vat_id,
 	customer_number: m.identifier_kind_customer_number,
 	personnel_number: m.identifier_kind_personnel_number,
 	email_domain: m.identifier_kind_email_domain,
@@ -79,22 +68,13 @@ const KIND_LABELS: Record<IdentifierKind, () => string> = {
 	social_security_number: m.identifier_kind_social_security_number,
 	health_insurance_number: m.identifier_kind_health_insurance_number,
 	email_address: m.identifier_kind_email_address,
-	creditor_id: m.identifier_kind_creditor_id,
-	commercial_register: m.identifier_kind_commercial_register,
-	tax_number: m.identifier_kind_tax_number,
 	contract_number: m.identifier_kind_contract_number,
 	meter_number: m.identifier_kind_meter_number,
-	mandate_reference: m.identifier_kind_mandate_reference,
 	license_plate: m.identifier_kind_license_plate,
 	invoice_number: m.identifier_kind_invoice_number,
-	credit_note_number: m.identifier_kind_credit_note_number,
 	order_number: m.identifier_kind_order_number,
 	file_reference: m.identifier_kind_file_reference,
-	our_reference: m.identifier_kind_our_reference,
-	your_reference: m.identifier_kind_your_reference,
 	letter_date: m.identifier_kind_letter_date,
-	claim_number: m.identifier_kind_claim_number,
-	ticket_number: m.identifier_kind_ticket_number,
 	child_benefit_number: m.identifier_kind_child_benefit_number
 };
 

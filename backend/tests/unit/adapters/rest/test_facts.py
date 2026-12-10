@@ -208,7 +208,7 @@ async def test_a_person_decides_about_a_fact(facts_api: Api) -> None:
     assert unknown.status_code == 404
     assert unknown.json()["reason"]["code"] == "fact_not_found"
     wrong = await api.client.post(
-        decide, json={**given, "kind": "creditor_id", "value": "DE00"}, headers=auth(owner)
+        decide, json={**given, "kind": "iban", "value": "DE00"}, headers=auth(owner)
     )
     assert wrong.status_code == 422
     report = await api.client.get(f"{url}/facts", headers=auth(owner))

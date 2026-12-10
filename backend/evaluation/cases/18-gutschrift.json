@@ -17,7 +17,7 @@
     },
     "facts": [
       {
-        "kind": "credit_note_number",
+        "kind": "invoice_number",
         "value": "G-2026-1203",
         "role": "own"
       },
@@ -62,7 +62,7 @@
     },
     "facts": [
       {
-        "kind": "credit_note_number",
+        "kind": "invoice_number",
         "value": "G-2026-1203",
         "role": "own",
         "evidence": "Gutschrift G-2026-1203",

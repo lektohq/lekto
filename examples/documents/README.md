@@ -7,7 +7,8 @@ and for screenshots, without private data. `manifest.json` says what is in each 
 
 Everything is made up: the people, companies, authorities, addresses and amounts. Domains end in
 `.example`; IBANs, tax IDs, social security, health insurance and VAT numbers are invented with
-valid check digits, which Lekto recognises. Any likeness to a real account is chance.
+valid check digits; Lekto recognises all but the VAT numbers. Any likeness to a real account is
+chance.
 
 ## The household
 

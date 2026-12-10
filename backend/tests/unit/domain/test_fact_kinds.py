@@ -11,7 +11,6 @@ from lekto.core.domain.document_facts import (
     FactRole,
     found_facts,
 )
-from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identifiers import (
     LEARN_FROM,
     Confirmed,
@@ -21,12 +20,10 @@ from lekto.core.domain.identifiers import (
     identifiers_in,
     matches,
     mine_identifiers,
-    normalise_identifier,
     places_in,
     referred_in,
     related_keys,
 )
-from lekto.core.domain.identifiers.creditor_id import creditor_id_valid
 from lekto.core.domain.ids import ContactId, new_id
 
 K = IdentifierKind
@@ -47,25 +44,19 @@ K = IdentifierKind
             "DE0001234567890000000000000000001",
         ),
         ("Darlehensnummer 6001234567", K.CONTRACT_NUMBER, "6001234567"),
-        ("Mandatsreferenz: M-000123", K.MANDATE_REFERENCE, "M000123"),
         ("Kfz-Kennzeichen: M-AB 1234", K.LICENSE_PLATE, "MAB1234"),
         ("Kfz-Kennzeichen M AB 1234", K.LICENSE_PLATE, "MAB1234"),
         ("Fahrzeugkennzeichen HH-X 12E", K.LICENSE_PLATE, "HHX12E"),
         ("Rechnungsnummer: R-2026-0815", K.INVOICE_NUMBER, "R20260815"),
         ("Invoice No. 2026/104", K.INVOICE_NUMBER, "2026104"),
-        ("Gutschriftsnummer G-1001", K.CREDIT_NOTE_NUMBER, "G1001"),
+        ("Gutschriftsnummer G-1001", K.INVOICE_NUMBER, "G1001"),
         ("Bestellnummer 4500012345", K.ORDER_NUMBER, "4500012345"),
         ("Auftragsnummer: A 77881", K.ORDER_NUMBER, "A77881"),
         ("Aktenzeichen: 4 C 123/26 bitte angeben", K.FILE_REFERENCE, "4C12326"),
-        ("Unser Zeichen AB-12/3", K.OUR_REFERENCE, "AB123"),
-        ("Ihr Zeichen: XY 99", K.YOUR_REFERENCE, "XY99"),
-        ("Schadennummer 2026-55-1", K.CLAIM_NUMBER, "2026551"),
-        ("Ticket-Nr. #T-7781", K.TICKET_NUMBER, "T7781"),
-        ("Vorgangsnummer 12345", K.TICKET_NUMBER, "12345"),
-        ("Steuernummer 123/456/78901", K.TAX_NUMBER, "12345678901"),
-        ("Amtsgericht München HRB 12345", K.COMMERCIAL_REGISTER, "HRB12345"),
-        ("Gläubiger-ID: DE98 ZZZ 09999999999", K.CREDITOR_ID, "DE98ZZZ09999999999"),
-        ("Einzug durch DE98ZZZ09999999999", K.CREDITOR_ID, "DE98ZZZ09999999999"),
+        ("Unser Zeichen AB-12/3", K.FILE_REFERENCE, "AB123"),
+        ("Schadennummer 2026-55-1", K.FILE_REFERENCE, "2026551"),
+        ("Ticket-Nr. #T-7781", K.FILE_REFERENCE, "T7781"),
+        ("Vorgangsnummer 12345", K.FILE_REFERENCE, "12345"),
         ("Kindergeldnummer 123FK456789", K.CHILD_BENEFIT_NUMBER, "123FK456789"),
         ("Kindergeldnummer: 123 FK 456789", K.CHILD_BENEFIT_NUMBER, "123FK456789"),
         ("Bezug: Ihr Schreiben vom 18.06.2026", K.LETTER_DATE, "2026-06-18"),
@@ -80,9 +71,6 @@ K = IdentifierKind
         # A reference ends before a joining word or a date; parts joined by a dash between spaces.
         ("Az. 4 C 123/26 vom 12.10.2026", K.FILE_REFERENCE, "4C12326"),
         ("Gz.: II 3 - 1234/26", K.FILE_REFERENCE, "II3123426"),
-        ("HRB 12345 B", K.COMMERCIAL_REGISTER, "HRB12345B"),
-        ("HRB 4711 AG Mannheim", K.COMMERCIAL_REGISTER, "HRB4711"),
-        ("HRB 12345 DE 123456789", K.COMMERCIAL_REGISTER, "HRB12345"),
     ],
 )
 def test_each_kind_is_found_and_normalised(text: str, kind: IdentifierKind, value: str) -> None:
@@ -95,8 +83,6 @@ def test_each_kind_is_found_and_normalised(text: str, kind: IdentifierKind, valu
         ("Rentenversicherungsnummer: 12 010145 M 122", K.CONTRACT_NUMBER),
         ("Krankenversicherungsnummer A123456789", K.CONTRACT_NUMBER),
         ("Kundennummer 4711", K.CONTRACT_NUMBER),  # the customer number keeps its kind
-        ("IBAN DE89 3704 0044 0532 0130 00", K.CREDITOR_ID),  # no letter in the business code
-        ("Gläubiger-ID DE98ZZZ09999999998", K.CREDITOR_ID),  # the check digits do not fit
         ("Aktenzeichen: bitte angeben", K.FILE_REFERENCE),
         # No century to read a two-digit year in; no letter of the addressee's.
         ("Ihr Schreiben vom 18.06.26", K.LETTER_DATE),
@@ -104,8 +90,7 @@ def test_each_kind_is_found_and_normalised(text: str, kind: IdentifierKind, valu
         # A label is a whole word.
         ("Invoice November 2026", K.INVOICE_NUMBER),
         ("Membership November 2026", K.CONTRACT_NUMBER),
-        ("Your refund 302-1234567-1234567", K.YOUR_REFERENCE),
-        ("Case notes 12", K.TICKET_NUMBER),
+        ("Case notes 12", K.FILE_REFERENCE),
         ("Azubi 2026", K.FILE_REFERENCE),
         # A person's insurance number, also hyphenated or with its check digit misread.
         ("Sozial-Versicherungsnummer 12 345678 A 124", K.CONTRACT_NUMBER),
@@ -113,50 +98,29 @@ def test_each_kind_is_found_and_normalised(text: str, kind: IdentifierKind, valu
         # No plate: no letters, an authority's reference.
         ("Polizeiliches Kennzeichen 12345", K.LICENSE_PLATE),
         ("Unser Kennzeichen 123/45", K.LICENSE_PLATE),
-        # A person's tax ID after "Steuernummer" is no tax number.
-        ("Steuernummer: 86 095 742 001", K.TAX_NUMBER),
-        ("Steuernummer 86095742001", K.TAX_NUMBER),
         # A DIN 5008 line of references runs labels and values together: none is taken.
-        ("unser zeichen datum ab-123 xy-45 01.10.2026", K.OUR_REFERENCE),
+        ("unser zeichen datum ab-123 xy-45 01.10.2026", K.FILE_REFERENCE),
     ],
 )
 def test_what_is_no_fact_of_a_kind(text: str, kind: IdentifierKind) -> None:
     assert kind not in {found for found, _ in identifiers_in(text)}
 
 
-def test_the_creditor_id_check() -> None:
-    assert creditor_id_valid("DE98ZZZ09999999999")
-    assert not creditor_id_valid("DE98ZZZ0999999999X")
-    with pytest.raises(ValidationError, match="no valid creditor id"):
-        normalise_identifier(K.CREDITOR_ID, "DE00ZZZ09999999999")
-
-
 def test_every_kind_has_a_role_and_the_numbers_of_documents_are_no_identifiers() -> None:
     assert ROLES[K.INVOICE_NUMBER] is FactRole.OWN
     assert ROLES[K.FILE_REFERENCE] is FactRole.THREAD
-    assert ROLES[K.YOUR_REFERENCE] is FactRole.REFERS
     assert ROLES[K.LETTER_DATE] is FactRole.REFERS
     assert ROLES[K.CONTRACT_NUMBER] is FactRole.TARGET
-    assert ROLES[K.CREDITOR_ID] is FactRole.CONTACT
+    assert ROLES[K.CUSTOMER_NUMBER] is FactRole.CONTACT
     assert ROLES[K.CHILD_BENEFIT_NUMBER] is FactRole.PERSON
     assert {
         K.INVOICE_NUMBER,
-        K.CREDIT_NOTE_NUMBER,
         K.ORDER_NUMBER,
         K.FILE_REFERENCE,
-        K.OUR_REFERENCE,
-        K.CLAIM_NUMBER,
-        K.TICKET_NUMBER,
-        K.YOUR_REFERENCE,
         K.LETTER_DATE,
         # No contact's identifiers: listed among the document's numbers.
         K.IBAN,
-        K.VAT_ID,
-        K.COMMERCIAL_REGISTER,
-        K.TAX_NUMBER,
-        K.CREDITOR_ID,
         K.METER_NUMBER,
-        K.MANDATE_REFERENCE,
         K.LICENSE_PLATE,
     } == NUMBER_KINDS
 

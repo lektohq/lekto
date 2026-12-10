@@ -516,7 +516,7 @@ class RefCipherContract:
     def test_other_context_tampering_or_garbage_fails(self, refs: RefCipher) -> None:
         ref = refs.seal(self.IBAN, context="iban")
         with pytest.raises(DecryptionError):
-            refs.open(ref, context="vat_id")
+            refs.open(ref, context="tax_id")
         tampered = ref[:-2] + ("A" if ref[-2] != "A" else "B") + ref[-1]
         for broken in (tampered, "", "x", "not base64!", ref + "A"):
             with pytest.raises(DecryptionError):

@@ -3868,7 +3868,7 @@ class MigrationSuite:
                 ),
             ],
         )
-        await migrate(empty_database)
+        await migrate(empty_database, "0072")  # 0095 drops VAT IDs
         async with empty_database.reading() as connection:
             kept = await _read_all(
                 connection,
@@ -3884,6 +3884,133 @@ class MigrationSuite:
             ("personnel_number", "12345"),
         ]
         assert sorted(holders) == [("iban", "sender"), ("vat_id", None)]
+
+    async def test_fewer_fact_kinds_after_revision_0095(self, empty_database: Database) -> None:
+        """Revision 0095: the facts of the gone kinds leave the documents, the merged kinds take
+        the new one (a person's decision stays); rules lose conditions on gone kinds and are
+        disabled, or deleted when none is left; lenses lose such criteria; Lekto's undecided
+        relations by a gone kind go; the documents touched get a new version."""
+        await migrate(empty_database, "0094")
+        names = ("erika", "space", "a", "b", "c", "kept", "emptied", "lens")
+        ids = {name: new_id() for name in names}
+        fact = {"document_id": ids["a"], "role": "contact", "origins": "pattern", "state": "found"}
+
+        def condition(kind: str) -> dict[str, Any]:
+            return {"field": "fact", "op": "exists", "fact_kind": kind}
+
+        def version(rule: str, *kinds: str) -> dict[str, Any]:
+            conditions = {"all": [condition(kind) for kind in kinds]}
+            return {"rule_id": ids[rule], "number": 1, "conditions": conditions, "actions": []}
+
+        def relation(newer: str, older: str, kind: str) -> dict[str, Any]:
+            return {
+                "newer_id": ids[newer],
+                "older_id": ids[older],
+                "origin": "lekto",
+                "state": "set",
+                "evidence": {"kind": "fact", "fact_kind": kind, "value": "X1"},
+            }
+
+        await _insert(
+            empty_database,
+            [
+                (t.users, _user(ids["erika"])),
+                (
+                    t.spaces,
+                    {"id": ids["space"], "name": "A", "name_key": "a", "personal_of": ids["erika"]},
+                ),
+                *(
+                    (t.documents, {"id": ids[name], "space_id": ids["space"], "sha256": c * 64})
+                    for name, c in (("a", "a"), ("b", "b"), ("c", "c"))
+                ),
+                (t.document_facts, fact | {"kind": "mandate_reference", "value": "M1"}),
+                (t.document_facts, fact | {"kind": "vat_id", "value": "DE123456789"}),
+                (
+                    t.document_facts,
+                    fact | {"kind": "our_reference", "value": "AZ12", "state": "corrected"},
+                ),
+                (t.document_facts, fact | {"kind": "file_reference", "value": "AZ12"}),
+                (t.document_facts, fact | {"kind": "claim_number", "value": "S99"}),
+                (t.document_facts, fact | {"kind": "credit_note_number", "value": "G1"}),
+                (t.document_facts, fact | {"kind": "invoice_number", "value": "R1"}),
+                (t.rules, {"id": ids["kept"], "scope": "global", "current_version": 1}),
+                (t.rules, {"id": ids["emptied"], "scope": "global", "current_version": 1}),
+                (t.rule_versions, version("kept", "vat_id", "ticket_number")),
+                (t.rule_versions, version("emptied", "mandate_reference")),
+                (
+                    t.lenses,
+                    {
+                        "id": ids["lens"],
+                        "owner_id": ids["erika"],
+                        "name": "L",
+                        "name_key": "l",
+                        "position": 0,
+                        "filter": {
+                            "facts": [
+                                {"kind": "tax_number", "value": "123"},
+                                {"kind": "ticket_number", "value": "T1"},
+                            ]
+                        },
+                        "grouping": "none",
+                        "layout": "list",
+                        "card_field_ids": [],
+                    },
+                ),
+                (t.document_relations, relation("a", "b", "mandate_reference")),
+                (t.document_relations, relation("c", "b", "claim_number")),
+            ],
+        )
+        await migrate(empty_database, "0095")
+        async with empty_database.reading() as connection:
+            facts = await _read_all(
+                connection,
+                select(t.document_facts.c.kind, t.document_facts.c.value, t.document_facts.c.state),
+            )
+            rules = await _read_all(
+                connection,
+                select(
+                    t.rules.c.id,
+                    t.rules.c.enabled,
+                    t.rules.c.disabled_reasons,
+                    t.rules.c.deleted_at,
+                ),
+            )
+            (kept,) = (
+                await connection.execute(
+                    select(t.rule_versions.c.conditions).where(
+                        t.rule_versions.c.rule_id == ids["kept"]
+                    )
+                )
+            ).one()
+            (lens,) = (await connection.execute(select(t.lenses.c.filter))).one()
+            relations = [
+                (newer, evidence["fact_kind"])
+                for newer, evidence in await _read_all(
+                    connection,
+                    select(t.document_relations.c.newer_id, t.document_relations.c.evidence),
+                )
+            ]
+            versions = dict(
+                await _read_all(connection, select(t.documents.c.id, t.documents.c.version))
+            )
+        assert sorted(facts) == [
+            ("file_reference", "AZ12", "corrected"),
+            ("file_reference", "S99", "found"),
+            ("invoice_number", "G1", "found"),
+            ("invoice_number", "R1", "found"),
+        ]
+        reason = [{"code": "rule_fact_kind_gone", "params": {"kind": "vat_id"}}]
+        by_rule = {rule: rest for rule, *rest in rules}
+        assert by_rule[ids["kept"]] == [False, reason, None]
+        assert by_rule[ids["emptied"]][:2] == [
+            False,
+            [{"code": "rule_fact_kind_gone", "params": {"kind": "mandate_reference"}}],
+        ]
+        assert by_rule[ids["emptied"]][2] is not None
+        assert kept == {"all": [condition("file_reference")]}
+        assert lens["facts"] == [{"kind": "file_reference", "value": "T1"}]
+        assert relations == [(ids["c"], "file_reference")]
+        assert versions == {ids["a"]: 2, ids["b"]: 1, ids["c"]: 1}
 
     async def test_mail_rules_get_the_tree_with_revision_0062_and_back(
         self, empty_database: Database

@@ -13,7 +13,7 @@ links (`tasks.files`), the master data the prompt would list, and the answer's J
 with the rules of the system prompt as descriptions. Lekto's guard against instructions in the
 text and the budget for the text are the consumer's.
 
-`propose` also asks for the facts the facts call of the language model reads (`facts-3`): the
+`propose` also asks for the facts the facts call of the language model reads (`facts-4`): the
 kinds, roles and holders with what they mean, and the IBANs the patterns read in the text
 (`numbers`). The schema asks for `facts` and `holders` like every other part; an answer
 without them is taken too and keeps no facts of the model. The contract stays

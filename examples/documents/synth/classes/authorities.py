@@ -113,7 +113,6 @@ def income_tax(
         recipient="max+erika",
         fields={"Betrag": money(total), "Bezugszeitraum": str(year)},
         facts=[
-            ("tax_number", TAX_NUMBER),
             ("tax_id", MAX.tax_id),
             ("tax_id", ERIKA.tax_id),
             ("iban", MAX_IBAN),
@@ -150,7 +149,6 @@ def tax_request(day: date, letter_day: date, seed: int = 0) -> Doc:
         title="Finanzamt Unterlagen 2025",
         both=True,
         pairs_width=10,
-        facts=[("tax_number", TAX_NUMBER)],
         fields={"Fällig am": date(day.year, day.month + 1, 1).isoformat()},
         sign=("Lorenz", "Sachbearbeiterin"),
         seed=seed,

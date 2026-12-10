@@ -12,11 +12,7 @@ from lekto.core.domain.identifiers.base import (
     is_date,
 )
 from lekto.core.domain.identifiers.child_benefit_number import ChildBenefitNumber
-from lekto.core.domain.identifiers.claim_number import ClaimNumber
-from lekto.core.domain.identifiers.commercial_register import CommercialRegister
 from lekto.core.domain.identifiers.contract_number import ContractNumber
-from lekto.core.domain.identifiers.credit_note_number import CreditNoteNumber
-from lekto.core.domain.identifiers.creditor_id import CreditorId
 from lekto.core.domain.identifiers.customer_number import CustomerNumber
 from lekto.core.domain.identifiers.email_address import EmailAddress
 from lekto.core.domain.identifiers.email_domain import EmailDomain
@@ -26,24 +22,17 @@ from lekto.core.domain.identifiers.iban import Iban
 from lekto.core.domain.identifiers.invoice_number import InvoiceNumber
 from lekto.core.domain.identifiers.letter_date import LetterDate
 from lekto.core.domain.identifiers.license_plate import LicensePlate
-from lekto.core.domain.identifiers.mandate_reference import MandateReference
 from lekto.core.domain.identifiers.meter_number import MeterNumber
 from lekto.core.domain.identifiers.order_number import OrderNumber
-from lekto.core.domain.identifiers.our_reference import OurReference
 from lekto.core.domain.identifiers.personnel_number import PersonnelNumber
 from lekto.core.domain.identifiers.social_security_number import SocialSecurityNumber
 from lekto.core.domain.identifiers.tax_id import TaxId
-from lekto.core.domain.identifiers.tax_number import TaxNumber
-from lekto.core.domain.identifiers.ticket_number import TicketNumber
-from lekto.core.domain.identifiers.vat_id import VatId
-from lekto.core.domain.identifiers.your_reference import YourReference
 from lekto.core.domain.reasons import ReasonCode, because
 
 TYPES: Mapping[IdentifierKind, IdentifierType] = {
     item.kind: item
     for item in (
         Iban(),
-        VatId(),
         CustomerNumber(),
         PersonnelNumber(),
         EmailDomain(),
@@ -51,21 +40,12 @@ TYPES: Mapping[IdentifierKind, IdentifierType] = {
         SocialSecurityNumber(),
         HealthInsuranceNumber(),
         EmailAddress(),
-        CreditorId(),
-        CommercialRegister(),
-        TaxNumber(),
         ContractNumber(),
         MeterNumber(),
-        MandateReference(),
         LicensePlate(),
         InvoiceNumber(),
-        CreditNoteNumber(),
         OrderNumber(),
         FileReference(),
-        OurReference(),
-        ClaimNumber(),
-        TicketNumber(),
-        YourReference(),
         LetterDate(),
         ChildBenefitNumber(),
     )
@@ -81,8 +61,8 @@ PERSON_KINDS = frozenset(kind for kind, item in TYPES.items() if item.for_person
 """The kinds a person's identifiers have."""
 NAMING_KINDS = frozenset(kind for kind, item in TYPES.items() if item.names_user)
 """The kinds of numbers that may name the user they belong to: a contact's customer, contract
-or personnel number; read alike, a meter number, a mandate reference or a licence plate, which
-no contact carries (`reading.identifiers_from`)."""
+or personnel number; read alike, a meter number or a licence plate, which no contact
+carries (`reading.identifiers_from`)."""
 PERSON_ONLY_KINDS = PERSON_KINDS - {kind for kind, item in TYPES.items() if item.for_contacts}
 """The kinds only a person has (not the IBAN: a contact has one too, though no longer as its
 identifier): only admins and that person see such a fact (`document_facts.person_only`)."""
