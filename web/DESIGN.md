@@ -875,12 +875,12 @@ modal, over a dialog too.
   documents a bulk action skipped, the document a version was split off and the documents a
   stack was separated into or a part came from; in "PDF bearbeiten" a page's place below its tile
   and a part's name. The Beam pages through what stands beside it.
-- **Lists of documents carry no eye:** a card or row (the documents, the inbox, search hits)
-  and a chip of the stream is the button itself (`DocumentLink`, `viewOrOpen`): a click, a tap
-  or Enter shows the document in the Beam, a double click or a long press (a phone) opens it; a
-  click with Ctrl/⌘ or the middle button opens a new tab, as on any link. A mouse's click waits
-  250 ms for a second one; a double click never shows the Beam first. From a list, the
-  Beam pages through the list's page; from the stream, through the track.
+- **Lists of documents carry no eye:** a card or row (the documents, the inbox, search hits, the
+  trash's titles) and a chip of the stream is the button itself (`DocumentLink`, `viewOrOpen`): a
+  click, a tap or Enter shows the document in the Beam, a double click or a long press (a phone)
+  opens it; a click with Ctrl/⌘ or the middle button opens a new tab, as on any link. A mouse's
+  click waits 250 ms for a second one; a double click never shows the Beam first. From a list,
+  the Beam pages through the list's page; from the stream, through the track.
 - **Without a title:** the similar documents behind a signal (the check of a field) stand as
   their numbers, without the eye in the small chip; a number shows its
   document in the Beam, paging through them all, and the document checked stays where it is. An
@@ -1216,7 +1216,8 @@ A deleted document lies in the trash (`lib/trash.ts`) until Lekto deletes it for
   · type below, "Kein Kontakt" as on the cards, Space, Gelöscht with the reason and the time below,
   Endgültig weg with "in 30 Tagen" below, and "Wiederherstellen" `outline` `sm` at the end; the
   other columns narrow, so the document has room), rows on a phone; "Mehr laden" below. The title
-  shows the document in the Beam. "Auswählen" (`ListChecks`, `aria-pressed`) turns on the
+  is the link of a list (`DocumentLink`, no eye): a click shows the document in the Beam, a double
+  click or a long press opens it. "Auswählen" (`ListChecks`, `aria-pressed`) turns on the
   selection mode: a `ChoiceBox` before each row and the `SelectionBar` with an X, the count, the
   hint while none is chosen, then "Endgültig löschen" (`outline`, destructive text, admins only)
   and "Wiederherstellen" (`default`, last). "Endgültig löschen" asks.

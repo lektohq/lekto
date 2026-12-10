@@ -13,7 +13,7 @@
 	import { bulkDocuments } from '#lib/bulk.ts';
 	import { BulkRun } from '#lib/bulk.svelte.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
-	import BeamTitle from '#lib/components/BeamTitle.svelte';
+	import DocumentLink from '#lib/components/DocumentLink.svelte';
 	import { coalesced } from '#lib/coalesce.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyNote from '#lib/components/EmptyNote.svelte';
@@ -239,17 +239,21 @@
 	</SelectionBar>
 {/snippet}
 
+<!-- A list of documents (web/DESIGN.md, "Beam"): the title is the link, without the eye; a click
+shows the document in the Beam, a double click or a long press opens it. -->
 {#snippet title(document: Document)}
-	<BeamTitle
-		title={document.title}
-		class="max-w-full text-sm"
+	<DocumentLink
+		href="{BASE}/documents/{document.id}"
 		onview={() =>
 			openBeam(
 				list.items.map((item) => item.id),
 				document.id,
 				m.trash_title()
 			)}
-	/>
+		class="block max-w-full truncate text-sm font-medium underline-offset-2 hover:underline"
+	>
+		{document.title}
+	</DocumentLink>
 {/snippet}
 
 {#snippet restoreButton(document: Document)}

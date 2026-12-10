@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { goto } from '$app/navigation';
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
@@ -71,6 +72,28 @@ describe('the trash', () => {
 				{ exact: false }
 			)
 		).toBeTruthy();
+	});
+
+	it('shows a document in the Beam from its title, a link to it for a double click', async () => {
+		signIn('user', { id: OWNER });
+		start([trashed('d1', 'Werbung'), trashed('d2', 'Strom')]);
+		const table = await screen.findByRole('table', { name: m.trash_title() });
+		// As in the lists: no eye, the title itself; Enter or a click shows it, a double click
+		// or a long press follows the link.
+		const link = within(table).getByRole('link', { name: 'Strom' });
+		expect(link.getAttribute('href')).toBe('/ui/documents/d2');
+		expect(link.getAttribute('aria-haspopup')).toBe('dialog');
+		link.focus();
+		await userEvent.keyboard('{Enter}');
+		expect(goto).toHaveBeenLastCalledWith(
+			expect.any(String),
+			expect.objectContaining({
+				shallow: true,
+				state: expect.objectContaining({
+					beam: expect.objectContaining({ ids: ['d1', 'd2'], index: 1 })
+				})
+			})
+		);
 	});
 
 	it('says when it is empty, without the selection', async () => {
