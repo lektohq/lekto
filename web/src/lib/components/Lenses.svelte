@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Bookmark from '@lucide/svelte/icons/bookmark';
 	import Files from '@lucide/svelte/icons/files';
+	import ListOrdered from '@lucide/svelte/icons/list-ordered';
 	import Plus from '@lucide/svelte/icons/plus';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import type { Lens } from '#lib/lenses.ts';
@@ -14,7 +15,8 @@
 
 	// The user's lenses as links: all documents first, then the trash (`trashHref`, how many lie
 	// there as `counts.trash`, none at nought), then each lens after a line, each with how many
-	// documents it shows (`counts`); `onadd` offers a new one from the filters. The first two
+	// documents it shows (`counts`); `onadd` offers a new one from the filters, `onorder` from two
+	// lenses on puts them in order (`LensOrder`). The first two
 	// stand where they stand, however many lenses follow: in the list, more than five lenses scroll
 	// in a column of their own, with a fade at the cut edge and the open one in view.
 	// Above the filters beside the list a navigation without a card (`list`; web/DESIGN.md,
@@ -26,6 +28,7 @@
 		allHref,
 		changed = false,
 		onadd,
+		onorder,
 		counts = {},
 		trashHref,
 		variant = 'list'
@@ -38,6 +41,7 @@
 		/** The open lens differs from what the page shows. */
 		changed?: boolean;
 		onadd?: () => void;
+		onorder?: () => void;
 		/** How many documents each shows, by lens id (`all` for all documents, `trash` for the
 		 * trash); none: unknown. */
 		counts?: Readonly<Record<string, number>>;
@@ -51,6 +55,8 @@
 		lenses.map((lens) => ({ id: lens.id, name: lens.name, href: href(lens) }))
 	);
 	const trashed = $derived(counts.trash ?? 0);
+	// Order is something to set from two lenses on.
+	const orderable = $derived(onorder !== undefined && lenses.length > 1);
 
 	let column = $state<HTMLElement | null>(null);
 	$effect(() => {
@@ -99,6 +105,11 @@
 			<Eyebrow as="h2" id="{id}-title" class="m-0 flex-1 tracking-wider">
 				{m.lens_title()}
 			</Eyebrow>
+			{#if orderable}
+				<IconButton label={m.lens_order()} variant="ghost" size="sm" onclick={onorder}>
+					<ListOrdered aria-hidden="true" />
+				</IconButton>
+			{/if}
 			{#if onadd}
 				<IconButton
 					label={m.lens_new()}
@@ -170,6 +181,12 @@
 			<Chip variant="add" class="shrink-0" onclick={onadd}>
 				{#snippet icon()}<Plus class="size-4 shrink-0" aria-hidden="true" />{/snippet}
 				{m.lens_new()}
+			</Chip>
+		{/if}
+		{#if orderable}
+			<Chip variant="add" class="shrink-0" onclick={onorder}>
+				{#snippet icon()}<ListOrdered class="size-4 shrink-0" aria-hidden="true" />{/snippet}
+				{m.lens_order_chip()}
 			</Chip>
 		{/if}
 	</nav>

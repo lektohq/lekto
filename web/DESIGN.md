@@ -597,6 +597,11 @@ cards in a column. Each row has:
 **Delete, test, rotate secret, log and other actions live on the detail page or in the editor,**
 not in the row.
 
+**Putting in order** (`OrderList`: the lenses, a lens's card fields): rows in one card
+(`inset`, 40 px, 44 px on a phone), each with `GripVertical`, the name, what the place adds,
+and "nach oben" and "nach unten" (`ArrowUp`, `ArrowDown`, `sm`; disabled at the ends). A mouse
+moves a row by dragging it; the keyboard and a finger take the arrows.
+
 **Choosing many** (the open identifiers): a list whose items are decided many at once puts a
 `ChoiceBox` at the start of each row and one in its head that chooses the page. **The chosen look**,
 in one place: a chosen row of a table is `bg-panel`; a chosen card or list row is `bg-panel` with
@@ -1117,9 +1122,12 @@ collapsed a row of chips (`chips`). In the list, more than five lenses scroll in
 their own, five high, without a scroll bar and with a fade at the cut edge as a sideways row has
 (`downwards`, `DOWNWARD_FADE` in `lib/sideways.ts`); the open one is brought into view where it
 is hidden or under a fade. The eyebrow, "Alle Dokumente" and "Papierkorb" stand above it, so the
-filters stay close below. The chips scroll sideways as they did. On a desktop a count in `text-xs text-muted-foreground
-tabular-nums` stands beside each name, "Alle Dokumente" counted too: counted with the list, again
-on events and on a switch of the scope. The chips show none, but for the trash's.
+filters stay close below. From two lenses on, "Lenses ordnen" (`ListOrdered`, `ghost`, beside the
+"+"; among the chips "Ordnen" after "Neue Lens", `add`) opens `LensOrder`, a `FormDialog` `sm` with
+the lenses as an `OrderList`. A new lens comes last. The chips scroll sideways as they did. On a
+desktop a count in `text-xs text-muted-foreground tabular-nums` stands beside each name, "Alle
+Dokumente" counted too: counted with the list, again on events and on a switch of the scope. The
+chips show none, but for the trash's.
 
 ### Sums
 

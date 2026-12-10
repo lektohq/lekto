@@ -15,11 +15,7 @@
 
 <script lang="ts">
 	import Chip from '#lib/components/Chip.svelte';
-	import * as Card from '#lib/components/ui/card/index.ts';
 	import { cn } from '#lib/utils.ts';
-	import ArrowDown from '@lucide/svelte/icons/arrow-down';
-	import ArrowUp from '@lucide/svelte/icons/arrow-up';
-	import GripVertical from '@lucide/svelte/icons/grip-vertical';
 	import X from '@lucide/svelte/icons/x';
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
@@ -42,6 +38,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { QUICK_PICKS } from '#lib/period-label.ts';
 	import IconButton from '#lib/components/IconButton.svelte';
+	import OrderList from '#lib/components/OrderList.svelte';
 
 	type Listed = components['schemas']['ListedDocument'];
 
@@ -84,7 +81,6 @@
 	let grouping = $state<Grouping>('none');
 	let layout = $state<Layout>('grid');
 	let cardIds = $state<string[]>([]);
-	let dragged = $state<number | null>(null);
 
 	$effect(() => {
 		if (!open) return;
@@ -151,14 +147,6 @@
 	function chooseDue(next: string) {
 		dueId = next;
 		if (!next && grouping === 'due') grouping = 'none';
-	}
-
-	function move(from: number, to: number) {
-		if (to < 0 || to >= cardIds.length || from === to) return;
-		const next = [...cardIds];
-		const [id] = next.splice(from, 1);
-		next.splice(to, 0, id);
-		cardIds = next;
 	}
 
 	async function save() {
@@ -279,59 +267,31 @@
 			<div class="flex flex-col gap-2">
 				<span id="lens-fields" class="text-sm font-medium">{m.lens_fields()}</span>
 				<!-- One card, a row per field (web/DESIGN.md, "Cards"). -->
-				<Card.Root
-					as="ol"
-					size="flush"
-					tone="inset"
-					class={cn('flex flex-col divide-y overflow-hidden', cardIds.length === 0 && 'hidden')}
-					aria-labelledby="lens-fields"
+				<OrderList
+					bind:items={cardIds}
+					key={(id) => id}
+					name={(id) => named(id)?.name ?? id}
+					labelledby="lens-fields"
+					class={cn(cardIds.length === 0 && 'hidden')}
 				>
-					{#each cardIds as id, index (id)}
+					{#snippet aside(id)}
 						{@const field = named(id)}
-						<li
-							draggable="true"
-							ondragstart={() => (dragged = index)}
-							ondragover={(event) => event.preventDefault()}
-							ondrop={(event) => {
-								event.preventDefault();
-								if (dragged !== null) move(dragged, index);
-								dragged = null;
-							}}
-							class="flex h-10 items-center gap-2 pr-1 pl-2 text-sm"
+						{#if field}
+							<span class="shrink-0 text-xs text-muted-foreground">
+								{fieldTypeLabel(field.data_type)}
+							</span>
+						{/if}
+					{/snippet}
+					{#snippet end(id)}
+						<IconButton
+							size="sm"
+							label={m.lens_field_remove({ name: named(id)?.name ?? id })}
+							onclick={() => (cardIds = cardIds.filter((entry) => entry !== id))}
 						>
-							<GripVertical class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-							<span class="min-w-0 flex-1 truncate">{field?.name ?? id}</span>
-							{#if field}
-								<span class="shrink-0 text-xs text-muted-foreground">
-									{fieldTypeLabel(field.data_type)}
-								</span>
-							{/if}
-							<IconButton
-								size="sm"
-								label={m.lens_field_up({ name: field?.name ?? id })}
-								disabled={index === 0}
-								onclick={() => move(index, index - 1)}
-							>
-								<ArrowUp aria-hidden="true" />
-							</IconButton>
-							<IconButton
-								size="sm"
-								label={m.lens_field_down({ name: field?.name ?? id })}
-								disabled={index === cardIds.length - 1}
-								onclick={() => move(index, index + 1)}
-							>
-								<ArrowDown aria-hidden="true" />
-							</IconButton>
-							<IconButton
-								size="sm"
-								label={m.lens_field_remove({ name: field?.name ?? id })}
-								onclick={() => (cardIds = cardIds.filter((entry) => entry !== id))}
-							>
-								<X aria-hidden="true" />
-							</IconButton>
-						</li>
-					{/each}
-				</Card.Root>
+							<X aria-hidden="true" />
+						</IconButton>
+					{/snippet}
+				</OrderList>
 				{#if cardIds.length < LENS_LIMITS.cardFields}
 					<Select
 						aria-label={m.lens_field_add()}

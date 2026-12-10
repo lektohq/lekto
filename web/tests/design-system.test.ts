@@ -225,6 +225,7 @@ const NOT_IN_STYLE_GUIDE = [
 	'InboxRow',
 	'LanguageChoices',
 	'LensEditor',
+	'LensOrder',
 	'Mascot',
 	'MasterPages',
 	'ModeSelect',
