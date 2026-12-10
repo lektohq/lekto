@@ -353,7 +353,21 @@
 	let cut = $state(true);
 	let pageChosen = $state(false);
 	let groupOpen = $state(true);
-	const LENSES = ['Haushalt', 'Steuer'].map((name, position) => ({
+	// More than ten, so that the list scrolls its lenses (`Lenses`).
+	const LENSES = [
+		'Haushalt',
+		'Steuer',
+		'Versicherungen',
+		'Auto',
+		'Gesundheit',
+		'Wohnung',
+		'Arbeit',
+		'Bank',
+		'Verträge',
+		'Kinder',
+		'Urlaub',
+		'Garten'
+	].map((name, position) => ({
 		id: `lens-${position}`,
 		name,
 		position
@@ -1156,15 +1170,18 @@
 				active="lens-0"
 				href={() => '#dev-data'}
 				allHref="#dev-data"
-				counts={{ all: 48, 'lens-0': 12, 'lens-1': 3 }}
+				trashHref="#dev-data"
+				counts={{ all: 48, trash: 2, 'lens-0': 12, 'lens-1': 3 }}
 			/>
 		</div>
 		<Lenses
 			variant="chips"
-			lenses={LENSES}
+			lenses={LENSES.slice(0, 2)}
 			active={null}
 			href={() => '#dev-data'}
 			allHref="#dev-data"
+			trashHref="#dev-data"
+			counts={{ trash: 2 }}
 		/>
 		<!-- A page of a stack with the gap after it (the page editor). -->
 		<div class="flex items-stretch">

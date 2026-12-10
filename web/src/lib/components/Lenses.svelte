@@ -10,11 +10,13 @@
 	import AlertDot from '#lib/components/AlertDot.svelte';
 	import Chip from '#lib/components/Chip.svelte';
 	import { formatNumber } from '#lib/i18n.ts';
+	import { DOWNWARD_FADE, downwards, reveal } from '#lib/sideways.ts';
 
 	// The user's lenses as links: all documents first, then the trash (`trashHref`, how many lie
 	// there as `counts.trash`, none at nought), then each lens after a line, each with how many
 	// documents it shows (`counts`); `onadd` offers a new one from the filters. The first two
-	// stand where they stand, however many lenses follow.
+	// stand where they stand, however many lenses follow: in the list, more than ten lenses scroll
+	// in a column of their own, with a fade at the cut edge and the open one in view.
 	// Above the filters beside the list a navigation without a card (`list`; web/DESIGN.md,
 	// "Lenses"), on a phone a row of chips (`chips`).
 	let {
@@ -49,6 +51,13 @@
 		lenses.map((lens) => ({ id: lens.id, name: lens.name, href: href(lens) }))
 	);
 	const trashed = $derived(counts.trash ?? 0);
+
+	let column = $state<HTMLElement | null>(null);
+	$effect(() => {
+		void active;
+		void entries;
+		reveal(column, '[aria-current="page"]');
+	});
 </script>
 
 {#snippet item(
@@ -65,7 +74,7 @@
 			href={link}
 			aria-current={current ? 'page' : undefined}
 			class={[
-				'flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm hover:bg-secondary',
+				'flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm hover:bg-secondary focus-visible:-outline-offset-2',
 				current && 'bg-secondary font-medium'
 			]}
 		>
@@ -117,7 +126,15 @@
 		</ul>
 		{#if entries.length > 0}
 			<hr class="mx-2.5 my-1.5 border-border" />
-			<ul class="flex flex-col gap-0.5">
+			<!-- Ten lenses: 10 × 36 px and 9 gaps of 2 px. -->
+			<ul
+				bind:this={column}
+				{@attach downwards}
+				class={[
+					'flex max-h-[23.625rem] [scrollbar-width:none] flex-col gap-0.5 overflow-y-auto',
+					DOWNWARD_FADE
+				]}
+			>
 				{#each entries as entry (entry.id)}
 					{@render item(
 						entry.href,

@@ -1,6 +1,6 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests.md`.
 import { afterEach, describe, expect, it } from 'vitest';
-import { centre, sideways, SIDEWAYS_FADE } from './sideways.ts';
+import { centre, DOWNWARD_FADE, downwards, reveal, sideways, SIDEWAYS_FADE } from './sideways.ts';
 
 /** A row of `scrollWidth` in a room of `clientWidth`. */
 function row(scrollWidth: number, clientWidth: number) {
@@ -63,5 +63,54 @@ describe('a row that scrolls sideways', () => {
 	it('fades each marked edge', () => {
 		expect(SIDEWAYS_FADE).toContain('data-more-end:[mask-image:');
 		expect(SIDEWAYS_FADE).toContain('data-more-start:[mask-image:');
+	});
+});
+
+/** A column of `scrollHeight` in a room of `clientHeight`, its chosen one at `top` from the
+ * room's top edge as it shows now. */
+function column(scrollHeight: number, clientHeight: number, top: number) {
+	const room = document.createElement('ul');
+	Object.defineProperties(room, {
+		scrollHeight: { value: scrollHeight, configurable: true },
+		clientHeight: { value: clientHeight, configurable: true }
+	});
+	room.innerHTML = '<li><a>one</a></li><li><a aria-current="page">two</a></li>';
+	document.body.append(room);
+	const chosen = room.querySelector<HTMLElement>('[aria-current="page"]')!;
+	chosen.getBoundingClientRect = () => new DOMRect(0, top, 200, 36);
+	return room;
+}
+
+describe('a column that scrolls downwards', () => {
+	it('marks the edges that have more behind them, as it scrolls', () => {
+		const room = column(600, 200, 0);
+		downwards(room);
+		expect(marks(room)).toEqual([false, true]);
+		room.scrollTop = 400;
+		room.dispatchEvent(new Event('scroll'));
+		expect(marks(room)).toEqual([true, false]);
+		expect(DOWNWARD_FADE).toContain('data-more-end:[mask-image:linear-gradient(to_bottom');
+	});
+
+	it('brings the chosen one to the middle where it is hidden or under a fade', () => {
+		const hidden = column(600, 200, 300);
+		downwards(hidden);
+		reveal(hidden, '[aria-current="page"]');
+		// 300 − (200 − 36) / 2
+		expect(hidden.scrollTop).toBe(218);
+		expect(marks(hidden)).toEqual([true, true]);
+		// Within the lowest 15 %, which fade while more follows.
+		const faded = column(600, 200, 150);
+		reveal(faded, '[aria-current="page"]');
+		expect(faded.scrollTop).toBe(68);
+	});
+
+	it('leaves the column where the chosen one shows clear of the fades', () => {
+		const room = column(600, 200, 60);
+		reveal(room, '[aria-current="page"]');
+		expect(room.scrollTop).toBe(0);
+		reveal(room, '[aria-pressed="true"]');
+		reveal(null, '[aria-current="page"]');
+		expect(room.scrollTop).toBe(0);
 	});
 });

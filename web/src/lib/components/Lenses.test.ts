@@ -37,6 +37,31 @@ describe('Lenses', () => {
 		expect(container.querySelectorAll('hr')).toHaveLength(1);
 	});
 
+	it('scrolls the lenses alone in a column of their own, all documents and the trash standing', () => {
+		const many = Array.from({ length: 14 }, (_, index) =>
+			lensOf({ id: `l${index}`, name: `Lens ${index}` })
+		);
+		const { container } = render(Lenses, {
+			lenses: many,
+			active: 'l12',
+			href: (lens) => `?lens=${lens.id}`,
+			allHref: '/ui/documents',
+			trashHref: '/ui/documents/trash'
+		});
+		const columns = container.querySelectorAll('ul');
+		expect(columns).toHaveLength(2);
+		const [standing, scrolling] = [...columns];
+		expect(within(standing).getAllByRole('link')).toHaveLength(2);
+		expect(within(scrolling).getAllByRole('link')).toHaveLength(14);
+		expect(scrolling.className).toContain('overflow-y-auto');
+		expect(scrolling.className).toContain('max-h-');
+		expect(scrolling.className).toContain('data-more-end:[mask-image:');
+		expect(standing.className).not.toContain('overflow-y-auto');
+		expect(within(scrolling).getByRole('link', { current: 'page' }).textContent).toContain(
+			'Lens 12'
+		);
+	});
+
 	it('shows no number for an empty trash, and no line without lenses', () => {
 		const { container } = render(Lenses, {
 			lenses: [],
