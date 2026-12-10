@@ -216,6 +216,7 @@ the building blocks.
 | `FactFilter`           | The facts the documents have, chosen and to choose                    | [Filter bar](DESIGN.md#filter-bar)       |
 | `Lenses`               | The user's lenses as links with their counts, and the trash           | [Lenses](DESIGN.md#lenses)               |
 | `LensEditor`           | Add or change a lens                                                  | [Lenses](DESIGN.md#lenses)               |
+| `LensOrder`            | Put the lenses in order                                               | [Lenses](DESIGN.md#lenses)               |
 | `LensChanges`          | Keep the page's other filters in the lens, make a new one, or go back | [Lenses](DESIGN.md#lenses)               |
 
 ### Inbox and overview

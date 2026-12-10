@@ -1174,6 +1174,8 @@
 				allHref="#dev-data"
 				trashHref="#dev-data"
 				counts={{ all: 48, trash: 2, 'lens-0': 12, 'lens-1': 3 }}
+				onadd={() => {}}
+				onorder={() => {}}
 			/>
 		</div>
 		<Lenses
@@ -1184,6 +1186,8 @@
 			allHref="#dev-data"
 			trashHref="#dev-data"
 			counts={{ trash: 2 }}
+			onadd={() => {}}
+			onorder={() => {}}
 		/>
 		<!-- A list to put in order (the lenses, a lens's card fields). -->
 		<span id="dev-order" class="sr-only">{m.lens_title()}</span>

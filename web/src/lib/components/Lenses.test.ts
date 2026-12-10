@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
 import { formatNumber } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { lensOf } from '#lib/testing/documents.ts';
@@ -96,5 +97,28 @@ describe('Lenses', () => {
 			counts: { all: 1234, l1: 7, trash: 3 }
 		});
 		expect(links()).toEqual([m.lens_all(), `${m.trash_title()} 3`, 'Zu zahlen', 'Steuer']);
+	});
+
+	it('offers to order the lenses from two on, in the list and among the chips', async () => {
+		const user = userEvent.setup();
+		for (const variant of ['list', 'chips'] as const) {
+			const onorder = vi.fn();
+			const props = {
+				active: null,
+				href: (lens: (typeof LENSES)[number]) => `?lens=${lens.id}`,
+				allHref: '/ui/documents',
+				variant,
+				onorder
+			};
+			const label = variant === 'list' ? m.lens_order() : m.lens_order_chip();
+			const one = render(Lenses, { ...props, lenses: LENSES.slice(0, 1) });
+			expect(screen.queryByRole('button', { name: label })).toBeNull();
+			one.unmount();
+
+			const two = render(Lenses, { ...props, lenses: LENSES });
+			await user.click(screen.getByRole('button', { name: label }));
+			expect(onorder).toHaveBeenCalledOnce();
+			two.unmount();
+		}
 	});
 });

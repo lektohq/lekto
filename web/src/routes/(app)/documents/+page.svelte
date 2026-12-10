@@ -47,6 +47,7 @@
 	import InboxMark from '#lib/components/InboxMark.svelte';
 	import LensChanges from '#lib/components/LensChanges.svelte';
 	import LensEditor, { type LensDraft } from '#lib/components/LensEditor.svelte';
+	import LensOrder from '#lib/components/LensOrder.svelte';
 	import Lenses from '#lib/components/Lenses.svelte';
 	import Segmented from '#lib/components/Segmented.svelte';
 	import SortMenu from '#lib/components/SortMenu.svelte';
@@ -208,6 +209,7 @@
 	// The editor of a lens: a new one (null) from the page as it stands, or the open one.
 	let editorOpen = $state(false);
 	let editing = $state<Lens | null>(null);
+	let ordering = $state(false);
 	const draft = $derived<LensDraft>({
 		filter: lensFilter(filters),
 		query: query || null,
@@ -996,6 +998,7 @@ row of filters, on a desktop narrow by the title. -->
 		counts={lensCounts}
 		trashHref={TRASH_PATH}
 		onadd={lookup ? () => edit(null) : undefined}
+		onorder={() => (ordering = true)}
 	/>
 {/snippet}
 
@@ -1486,6 +1489,8 @@ is its own. -->
 		ondeleted={deleted}
 	/>
 {/if}
+
+<LensOrder bind:open={ordering} {lenses} onchanged={() => void loadLenses()} />
 
 {#if merging}
 	<PageEditor
