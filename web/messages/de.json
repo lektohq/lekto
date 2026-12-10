@@ -2586,6 +2586,7 @@
 	"relations_evidence_fact": "Lekto: {kind} {value}",
 	"relations_evidence_period": "Lekto: gleicher Zeitraum {period}",
 	"relations_evidence_target": "Lekto: {kind} {value} wie beim Bezugsziel",
+	"relations_evidence_target_since": "Lekto: Bezugsziel, gilt seit {date}",
 	"relations_evidence_letter": "Lekto: antwortet auf das Schreiben vom {date}",
 	"origin_title": "Herkunft",
 	"origin_channel": "Kanal",

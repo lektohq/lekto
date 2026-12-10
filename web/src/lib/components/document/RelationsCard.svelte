@@ -188,6 +188,10 @@
 				value: String(found.value ?? '')
 			});
 		}
+		// The target in force on the document's date, without a number both carry.
+		if (found.kind === 'target' && typeof found.date === 'string') {
+			return m.relations_evidence_target_since({ date: formatDate(found.date) });
+		}
 		if (found.kind === 'period' && typeof found.period === 'string') {
 			return m.relations_evidence_period({ period: found.period });
 		}

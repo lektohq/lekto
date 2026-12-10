@@ -5,6 +5,7 @@ import { events } from '#lib/events.svelte.ts';
 import { type Route, type Routes, fakeApi, problem } from '#lib/testing/api.ts';
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { formatDate } from '#lib/i18n.ts';
 import { kindLabel } from '#lib/identifiers.ts';
 import { goTo, testPage } from '#lib/testing/page-state.svelte.ts';
 import { documentOf } from '#lib/testing/documents.ts';
@@ -213,6 +214,23 @@ describe('RelationsCard', () => {
 			})
 		);
 	});
+	it('words the relation target in force since its date', async () => {
+		goTo('/ui/documents/reminder');
+		const slip = {
+			...accepted.refers_to[0],
+			document: other('contract', 'Arbeitsvertrag'),
+			evidence: { kind: 'target', date: '2027-02-01' },
+			changeable: false
+		};
+		serve(() => ({ ...accepted, refers_to: [slip], editable: false }));
+		render(RelationsCard, {
+			props: { documentId: 'reminder', documentTitle: 'Lohnabrechnung', lookup: null }
+		});
+		expect(
+			await screen.findByText(m.relations_evidence_target_since({ date: formatDate('2027-02-01') }))
+		).toBeTruthy();
+	});
+
 	it('words the number of one matter as its evidence and marks it in the Beam', async () => {
 		goTo('/ui/documents/reminder');
 		const letter = {
