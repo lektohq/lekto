@@ -137,14 +137,18 @@ const pinAny = (name: string) => {
 	return name.startsWith(before) && name.endsWith(after);
 };
 
+/** The lines of the rows that back the document's contact. */
+const backing = () =>
+	screen.getAllByText(m.facts_backs(), { exact: false }).map((line) => line.closest('div')!);
+
 describe('FactsPanel', () => {
 	it('shows what supports the contact, what has no contact, and the codes', () => {
 		render(FactsPanel, props());
-		const own = screen.getByRole('heading', { name: /Stadtwerke Musterstadt GmbH/ });
-		expect(own.textContent).toContain(m.facts_own());
+		expect(screen.getByRole('heading', { name: m.facts_numbers() })).toBeTruthy();
+		expect(backing()[0].textContent).toContain('Stadtwerke Musterstadt GmbH');
 		// The IBAN as a fact, and as the GiroCode's.
 		expect(screen.getAllByText('DE89 3704 0044 0532 0130 00')).toHaveLength(2);
-		expect(screen.getByText(m.facts_unknown())).toBeTruthy();
+		expect(screen.getAllByText(m.facts_unknown()).length).toBeGreaterThan(0);
 		expect(screen.getByText('12345678')).toBeTruthy();
 		// The owner's own IBAN stands on many contacts' documents.
 		expect(screen.getByText(m.facts_other_contacts({ count: 6 }))).toBeTruthy();
@@ -154,6 +158,19 @@ describe('FactsPanel', () => {
 		expect(screen.getByText(m.code_giro())).toBeTruthy();
 		expect(screen.getByText(m.code_same_as({ field: 'Rechnungsbetrag' }))).toBeTruthy();
 		expect(screen.getByText('DEA5E12C0001')).toBeTruthy();
+	});
+
+	it('lists every number in one card, each saying what it belongs to', () => {
+		const theirs = { ...FACTS.identifiers[2], value: 'DE17100500000123456789', contact_id: BANK };
+		const numbers = [
+			{ kind: 'invoice_number', value: '4711', origins: ['pattern'], state: 'found', spans: [] }
+		];
+		render(FactsPanel, props({ facts: { ...FACTS, identifiers: [theirs], numbers } }));
+		const card = screen.getByRole('region', { name: m.facts_numbers() });
+		const line = within(card).getByText(m.facts_belongs(), { exact: false }).closest('div')!;
+		expect(within(line).getByRole('button', { name: 'Bank Musterstadt' })).toBeTruthy();
+		expect(within(card).getByText('4711')).toBeTruthy();
+		expect(screen.getAllByRole('heading', { name: m.facts_numbers() })).toHaveLength(1);
 	});
 
 	it('marks a fact while hovered, and keeps it on a click', async () => {
@@ -397,8 +414,9 @@ describe('FactsPanel', () => {
 	it("opens the contact's dialog from its name, for admins", async () => {
 		const open = vi.spyOn(masterDataDialogs, 'open').mockImplementation(() => {});
 		render(FactsPanel, props());
-		const own = screen.getByRole('heading', { name: /Stadtwerke Musterstadt GmbH/ });
-		await fireEvent.click(within(own).getByRole('button', { name: 'Stadtwerke Musterstadt GmbH' }));
+		await fireEvent.click(
+			within(backing()[0]).getByRole('button', { name: 'Stadtwerke Musterstadt GmbH' })
+		);
 		expect(open).toHaveBeenCalledWith('contacts', UTILITY);
 		open.mockRestore();
 	});
@@ -423,8 +441,7 @@ describe('FactsPanel', () => {
 
 	it('offers nothing to attach to those who are no admins', () => {
 		render(FactsPanel, props({ admin: false }));
-		const own = screen.getByRole('heading', { name: /Stadtwerke Musterstadt GmbH/ });
-		expect(within(own).queryByRole('button')).toBeNull();
+		expect(within(backing()[0]).queryByRole('button')).toBeNull();
 		expect(screen.queryAllByRole('button', { name: pinAny })).toHaveLength(0);
 		expect(screen.getByText(m.facts_attach_admins())).toBeTruthy();
 	});

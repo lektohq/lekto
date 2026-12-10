@@ -2093,9 +2093,10 @@ document says where from before how it came: "Aus „…“ (dort Fassung 1) · 
   whose it is (IBAN, customer or contract number, e-mail address, domain, VAT ID). It is the
   same word in the master data (a contact's, a person's own in the profile) and among a
   document's facts.
-- **Nummer** (number) stands only in the name of a kind ("Kundennummer", "Rechnungsnummer") and
-  for the numbers that mark the document itself ("Nummern des Dokuments"); never as the word
-  for identifiers ("Eigene Kennungen", not "Eigene Nummern").
+- **Nummer** (number) stands in the name of a kind ("Kundennummer", "Rechnungsnummer") and for
+  the numbers of a document as a whole: their card ("Nummern"), the filter and a rule's
+  condition ("Nummer"); never as the word for one that tells who ("Eigene Kennungen", not
+  "Eigene Nummern").
 
 ### Formats
 

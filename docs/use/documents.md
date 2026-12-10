@@ -21,7 +21,7 @@ filters and searches.
 ## Filters
 
 The filters stand in a sidebar, on a phone in a sheet: **Period**, **Contacts**,
-**Document types**, **Topics**, **Tags**, **Facts** and, under **More**, the **Spaces** and a
+**Document types**, **Topics**, **Tags**, **Numbers** and, under **More**, the **Spaces** and a
 **Field with a value**. Each value shows how many documents of the current choice carry it; a
 value without any stays folded away. **Search filters** finds a value in all of them.
 
@@ -117,8 +117,11 @@ who will see the document. Below the fields, **Filing** shows where the document
 sees it, who uploaded it, and whether a person decided the space; it is yellow at the top when
 Lekto asks where the document belongs ([Spaces and rights](spaces.md#moving-and-handing-over)).
 
-The facts show what backs the contact, what belongs to other contacts, the identifiers without a
-contact and the codes on the pages ([How Lekto decides](deciding.md#facts-and-persons)).
+The facts show the document's **Numbers** in one card, each saying what it belongs to: it backs
+the contact, belongs to another contact, or to no contact yet (an admin pins it to one). The
+document's own numbers and those a person added follow, the IBANs of third parties (in the
+bookings of a statement) folded away at the end. Below stand the persons the document names and
+the codes on the pages ([How Lekto decides](deciding.md#facts-and-persons)).
 
 ### Properties
 

@@ -277,10 +277,9 @@ export function describeCondition(condition: ConditionNode, lookup: Lookup | nul
 	return `${subject} ${op} ${shown}${caseNote}`;
 }
 
-/** A fact condition's subject: "Fact Invoice number". */
+/** A number condition's subject: its kind ("Invoice number"), "Number" while it has none. */
 function factSubject(condition: ConditionNode): string {
-	const kind = condition.factKind ? kindLabel(condition.factKind as IdentifierKind) : '';
-	return m.rule_fact_kind({ kind });
+	return condition.factKind ? kindLabel(condition.factKind as IdentifierKind) : m.rule_field_fact();
 }
 
 function describeConditionValue(
