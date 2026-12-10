@@ -566,13 +566,18 @@ def test_every_kind_has_its_type_and_says_whose_it_is() -> None:
         "person": False,
         "at_contact": True,
         "names_user": True,
+        "person_only": False,
+        "capabilities": ["identifies_contact", "names_target"],
     }
     assert catalog()["meter_number"] == {
         "contact": True,
         "person": False,
         "at_contact": False,
         "names_user": True,
+        "person_only": False,
+        "capabilities": ["names_target"],
     }
+    assert catalog()["tax_id"]["person_only"] is True
 
 
 def test_candidates_of_any_reader_are_checked_and_weighed() -> None:

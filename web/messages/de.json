@@ -2278,6 +2278,7 @@
 	"identifier_topic": "Thema der Kennung",
 	"topic_no_contact": "Erst einen Kontakt wählen",
 	"topic_enables_hint": "Der Kontakt führt dieses Thema noch nicht: Speichern schaltet es am Kontakt frei.",
+	"identifier_kinds_of_person": "Kennungen einer Person",
 	"identifier_kind_iban": "IBAN",
 	"identifier_kind_customer_number": "Kundennummer",
 	"identifier_kind_personnel_number": "Personalnummer",

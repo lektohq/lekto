@@ -5,13 +5,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { factFilter, factFilterLabel } from '#lib/facts.ts';
-	import {
-		IDENTIFIER_KINDS,
-		NUMBER_KINDS,
-		PERSON_KINDS,
-		kindLabel,
-		type IdentifierKind
-	} from '#lib/identifiers.ts';
+	import { kindOptions, type IdentifierKind } from '#lib/identifiers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Chip from '#lib/components/Chip.svelte';
 	import * as Field from '#lib/components/ui/field/index.ts';
@@ -33,14 +27,8 @@
 		onchange: (facts: string[]) => void;
 	} = $props();
 
-	const kinds = $derived([
-		...new Set<IdentifierKind>([
-			...NUMBER_KINDS,
-			...IDENTIFIER_KINDS,
-			...(admin ? PERSON_KINDS : [])
-		])
-	]);
-	let kind = $state<string>(NUMBER_KINDS[0]);
+	const kinds = $derived(kindOptions(admin));
+	let kind = $state<string>(kindOptions(false)[0]?.value ?? '');
 	let value = $state('');
 	let busy = $state(false);
 	let problem = $state<string | null>(null);
@@ -94,7 +82,7 @@
 				kind = next;
 				problem = null;
 			}}
-			options={kinds.map((item) => ({ value: item, label: kindLabel(item) }))}
+			options={kinds}
 			class="h-9 w-full"
 		/>
 		<Input

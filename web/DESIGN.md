@@ -315,7 +315,9 @@ divider.
   switch only in it, and keeps its line short.
 - **Errors:** `Field.Error` under the field, tied to it with `aria-describedby`.
 - **`Select`**: a short, fixed list. On desktop a list in the style of the other pickers, on the
-  phone the system's native picker.
+  phone the system's native picker. Options of one `group` follow each other under its heading
+  (`optgroup` on the phone): the kinds of facts by their labels, a person's alone below
+  (`kindOptions`, the kinds from `GET /fact-kinds` in `fact-kinds.svelte.ts`).
 - **`SearchSelect`** (one of many by searching: contact, document type), looking like a `Select`,
   wherever one is chosen: a document, many documents, a mailbox's and a mail rule's type of the mail
   text, a rule's action and the value of its condition; the contact of a user's identifier and the

@@ -53735,97 +53735,162 @@
       "contact": true,
       "person": true,
       "at_contact": false,
-      "names_user": false
+      "names_user": false,
+      "person_only": false,
+      "capabilities": []
     },
     "customer_number": {
       "contact": true,
       "person": false,
       "at_contact": true,
-      "names_user": true
+      "names_user": true,
+      "person_only": false,
+      "capabilities": [
+        "identifies_contact",
+        "names_target"
+      ]
     },
     "personnel_number": {
       "contact": true,
       "person": false,
       "at_contact": true,
-      "names_user": true
+      "names_user": true,
+      "person_only": false,
+      "capabilities": [
+        "identifies_contact",
+        "names_target"
+      ]
     },
     "email_domain": {
       "contact": true,
       "person": false,
       "at_contact": true,
-      "names_user": false
+      "names_user": false,
+      "person_only": false,
+      "capabilities": [
+        "identifies_contact"
+      ]
     },
     "tax_id": {
       "contact": false,
       "person": true,
       "at_contact": false,
-      "names_user": false
+      "names_user": false,
+      "person_only": true,
+      "capabilities": [
+        "of_person"
+      ]
     },
     "social_security_number": {
       "contact": false,
       "person": true,
       "at_contact": false,
-      "names_user": false
+      "names_user": false,
+      "person_only": true,
+      "capabilities": [
+        "of_person"
+      ]
     },
     "health_insurance_number": {
       "contact": false,
       "person": true,
       "at_contact": false,
-      "names_user": false
+      "names_user": false,
+      "person_only": true,
+      "capabilities": [
+        "of_person"
+      ]
     },
     "email_address": {
       "contact": false,
       "person": true,
       "at_contact": false,
-      "names_user": false
+      "names_user": false,
+      "person_only": true,
+      "capabilities": [
+        "of_person"
+      ]
     },
     "contract_number": {
       "contact": true,
       "person": false,
       "at_contact": true,
-      "names_user": true
+      "names_user": true,
+      "person_only": false,
+      "capabilities": [
+        "identifies_contact",
+        "names_target"
+      ]
     },
     "meter_number": {
       "contact": true,
       "person": false,
       "at_contact": false,
-      "names_user": true
+      "names_user": true,
+      "person_only": false,
+      "capabilities": [
+        "names_target"
+      ]
     },
     "license_plate": {
       "contact": true,
       "person": false,
       "at_contact": false,
-      "names_user": true
+      "names_user": true,
+      "person_only": false,
+      "capabilities": [
+        "names_target"
+      ]
     },
     "invoice_number": {
       "contact": false,
       "person": false,
       "at_contact": false,
-      "names_user": false
+      "names_user": false,
+      "person_only": false,
+      "capabilities": [
+        "links_documents"
+      ]
     },
     "order_number": {
       "contact": false,
       "person": false,
       "at_contact": false,
-      "names_user": false
+      "names_user": false,
+      "person_only": false,
+      "capabilities": [
+        "links_documents"
+      ]
     },
     "file_reference": {
       "contact": false,
       "person": false,
       "at_contact": false,
-      "names_user": false
+      "names_user": false,
+      "person_only": false,
+      "capabilities": [
+        "links_documents"
+      ]
     },
     "letter_date": {
       "contact": false,
       "person": false,
       "at_contact": false,
-      "names_user": false
+      "names_user": false,
+      "person_only": false,
+      "capabilities": [
+        "dates_document"
+      ]
     },
     "child_benefit_number": {
       "contact": false,
       "person": true,
       "at_contact": false,
-      "names_user": false
+      "names_user": false,
+      "person_only": true,
+      "capabilities": [
+        "of_person"
+      ]
     }
   },
   "x-mail-operators": {

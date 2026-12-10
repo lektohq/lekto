@@ -47,7 +47,7 @@
 		type Span
 	} from '#lib/facts.ts';
 	import { formatMoney, formatNumber } from '#lib/i18n.ts';
-	import { IDENTIFIER_KINDS, kindLabel } from '#lib/identifiers.ts';
+	import { identifierKinds, kindLabel } from '#lib/identifiers.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -267,7 +267,7 @@
 
 	// The contact an admin corrects a contact's kind of fact at too: the document's.
 	const correctAt = (kind: KeptFact['kind']) =>
-		admin && facts.contact_id && IDENTIFIER_KINDS.includes(kind)
+		admin && facts.contact_id && identifierKinds().includes(kind)
 			? contactName(facts.contact_id)
 			: null;
 	const decidedId = (fact: KeptFact) => `decided:${fact.kind}:${fact.value}`;

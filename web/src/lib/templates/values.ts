@@ -1,5 +1,5 @@
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
-import { IDENTIFIER_KINDS, NUMBER_KINDS, kindLabel } from '#lib/identifiers.ts';
+import { byLabel, kindLabel, numberKinds, identifierKinds } from '#lib/identifiers.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 /** The values a template sees, as the server names them (`field.<key>` aside). */
@@ -90,7 +90,7 @@ const GIROCODE_PARTS = ['amount', 'iban', 'name', 'purpose', 'bic'] as const;
  * (`facts.<kind>`), the GiroCode on its pages, and all facts (`fact_list`). A person's kinds
  * alone are not among them. */
 export function factNames(): { name: string; label: string }[] {
-	const kinds = [...new Set([...NUMBER_KINDS, ...IDENTIFIER_KINDS])];
+	const kinds = byLabel([...numberKinds(), ...identifierKinds()]);
 	return [
 		...kinds.map((kind) => ({
 			name: `facts.${kind}`,

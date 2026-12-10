@@ -14,9 +14,9 @@
 	import { describeError } from '#lib/errors.ts';
 	import {
 		type IdentifierRow,
-		NAMING_KINDS,
+		namingKinds,
 		numbersOf,
-		PERSON_KINDS,
+		personKinds,
 		rowsOf
 	} from '#lib/identifiers.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -179,7 +179,7 @@
 				labelledby="{uid}-identifiers-label"
 				bind:rows={identifiers}
 				bind:opened
-				kinds={PERSON_KINDS}
+				kinds={personKinds()}
 				hint={m.profile_identifiers_hint()}
 			/>
 		</Field.Field>
@@ -194,7 +194,7 @@
 				labelledby={part === 'all' ? `${uid}-numbers-label` : undefined}
 				bind:rows={numbers}
 				bind:opened={openedNumber}
-				kinds={NAMING_KINDS}
+				kinds={namingKinds()}
 				topics={data.topics}
 				contacts={data.contacts}
 				hint={m.profile_numbers_hint()}

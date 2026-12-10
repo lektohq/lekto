@@ -122,7 +122,7 @@
 	import * as Table from '#lib/components/ui/table/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import { formatDate, formatMoney, formatNumber } from '#lib/i18n.ts';
-	import { type IdentifierRow, NAMING_KINDS, row } from '#lib/identifiers.ts';
+	import { type IdentifierRow, namingKinds, row } from '#lib/identifiers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Tone } from '#lib/tones.ts';
 
@@ -900,7 +900,7 @@
 		<div class="max-w-3xl">
 			<IdentifiersEditor
 				bind:rows={sampleNumbers}
-				kinds={NAMING_KINDS}
+				kinds={namingKinds()}
 				contacts={SAMPLE_CONTACTS}
 			/>
 		</div>

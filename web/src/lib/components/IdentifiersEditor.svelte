@@ -26,13 +26,14 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import {
-		IDENTIFIER_KINDS,
+		byLabel,
+		identifierKinds,
 		type IdentifierKind,
 		type IdentifierRow,
 		type IdentifierSource,
 		kindLabel,
 		IDENTIFIER_VALUE_MAX,
-		NAMING_KINDS,
+		namingKinds,
 		printed,
 		row
 	} from '#lib/identifiers.ts';
@@ -67,7 +68,7 @@
 		opened = $bindable(null),
 		errors = {},
 		hint,
-		kinds: offered = IDENTIFIER_KINDS,
+		kinds: offered = identifierKinds(),
 		users = null,
 		contacts,
 		labelledby
@@ -92,7 +93,7 @@
 	let query = $state('');
 	let source = $state<IdentifierSource | ''>('');
 	let openGroups = $state<string[]>([]);
-	const kinds = $derived(offered.map((kind) => ({ value: kind, label: kindLabel(kind) })));
+	const kinds = $derived(byLabel(offered).map((kind) => ({ value: kind, label: kindLabel(kind) })));
 	const withUsers = $derived(users !== null);
 	const userOptions = $derived([
 		{ value: '', label: m.identifier_user_none() },
@@ -396,7 +397,7 @@
 							/>
 						{/if}
 					</div>
-					{#if withUsers && NAMING_KINDS.includes(item.kind)}
+					{#if withUsers && namingKinds().includes(item.kind)}
 						<div class="mt-2 grid items-center gap-2 sm:grid-cols-[12.5rem_minmax(0,1fr)]">
 							<span class="text-sm text-muted-foreground">{m.identifier_user()}</span>
 							<Select

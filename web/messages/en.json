@@ -2278,6 +2278,7 @@
 	"identifier_topic": "Topic of the identifier",
 	"topic_no_contact": "Choose a contact first",
 	"topic_enables_hint": "The contact does not have this topic yet: saving enables it at the contact.",
+	"identifier_kinds_of_person": "A person's identifiers",
 	"identifier_kind_iban": "IBAN",
 	"identifier_kind_customer_number": "Customer number",
 	"identifier_kind_personnel_number": "Personnel number",

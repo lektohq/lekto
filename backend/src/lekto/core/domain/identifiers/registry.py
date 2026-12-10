@@ -110,16 +110,19 @@ def normalise_identifier(kind: IdentifierKind, raw: str) -> str:
     return TYPES[kind].normalise(raw)
 
 
-def catalog() -> dict[str, dict[str, bool]]:
-    """The kinds and whose they are, for the OpenAPI document (`x-identifier-kinds`): `contact`
-    (a contact's value may stand as it), `person`, `at_contact` (a contact carries it as an
-    identifier), `names_user`."""
+def catalog() -> dict[str, dict[str, bool | list[str]]]:
+    """The kinds and whose they are, for the OpenAPI document (`x-identifier-kinds`), as
+    `GET /fact-kinds` names them: `contact` (a contact's value may stand as it), `person`,
+    `at_contact` (a contact carries it as an identifier), `names_user`, `person_only` and the
+    `capabilities` in their order."""
     return {
         kind.value: {
             "contact": item.for_contacts,
             "person": item.for_persons,
             "at_contact": item.has(Capability.IDENTIFIES_CONTACT),
             "names_user": item.names_user,
+            "person_only": item.has(Capability.OF_PERSON),
+            "capabilities": [value.value for value in Capability if item.has(value)],
         }
         for kind, item in TYPES.items()
     }

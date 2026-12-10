@@ -72,4 +72,29 @@ describe('Select', () => {
 		await choose(userEvent.setup(), field, 'a');
 		expect(onchange).toHaveBeenCalledWith('a');
 	});
+
+	const GROUPED = [...OPTIONS, { value: 'c', label: 'Gamma', group: 'Greek' }];
+
+	it('heads a group of options with its name', async () => {
+		const user = userEvent.setup();
+		render(Select, { options: GROUPED, value: 'a', 'aria-label': 'Pick' });
+		await user.click(screen.getByRole('combobox', { name: 'Pick' }));
+		// The list stands in a popover: read from the document.
+		const group = await vi.waitFor(() => {
+			const found = document.querySelector('[role="listbox"] [role="group"]');
+			expect(found).not.toBeNull();
+			return found as HTMLElement;
+		});
+		expect(group.textContent).toContain('Greek');
+		expect(group.textContent).toContain('Gamma');
+		expect(group.textContent).not.toContain('Beta');
+	});
+
+	it('groups the system’s own options on a phone', () => {
+		phone.override(true);
+		render(Select, { options: GROUPED, value: 'a', 'aria-label': 'Pick' });
+		const groups = screen.getByRole('combobox', { name: 'Pick' }).querySelectorAll('optgroup');
+		expect([...groups].map((group) => group.label)).toEqual(['Greek']);
+		expect(groups[0].textContent).toBe('Gamma');
+	});
 });

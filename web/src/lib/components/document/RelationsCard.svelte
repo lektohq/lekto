@@ -16,12 +16,7 @@
 		type Reference
 	} from '#lib/components/templates/ReferencePicker.svelte';
 	import { formatDate } from '#lib/i18n.ts';
-	import {
-		IDENTIFIER_KINDS,
-		NUMBER_KINDS,
-		labelOfKind,
-		type IdentifierKind
-	} from '#lib/identifiers.ts';
+	import { isKind, labelOfKind, type IdentifierKind } from '#lib/identifiers.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { describeError, reportError } from '#lib/errors.ts';
@@ -36,7 +31,6 @@
 
 	type Relations = components['schemas']['RelationsOut'];
 	type Related = components['schemas']['RelatedOut'];
-	const IDENTIFIER_OR_NUMBER: readonly string[] = [...IDENTIFIER_KINDS, ...NUMBER_KINDS];
 	/** The sources of Lekto's relations that rest on a number both documents show. */
 	const NUMBERED: readonly string[] = ['fact', 'target'];
 
@@ -163,7 +157,7 @@
 		const kind = found.fact_kind;
 		const shared = NUMBERED.includes(String(found.kind)) && typeof kind === 'string';
 		let source: BeamSource | undefined;
-		if (shared && IDENTIFIER_OR_NUMBER.includes(kind) && found.value) {
+		if (shared && isKind(kind) && found.value) {
 			try {
 				source = {
 					kind: 'fact',

@@ -4,13 +4,7 @@
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import type { FactDecision } from '#lib/facts.ts';
-	import {
-		IDENTIFIER_KINDS,
-		NUMBER_KINDS,
-		PERSON_KINDS,
-		kindLabel,
-		type IdentifierKind
-	} from '#lib/identifiers.ts';
+	import { kindOptions, type IdentifierKind } from '#lib/identifiers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 
 	// A fact the sources did not find, added by a person: its kind (a person's kinds only for
@@ -27,13 +21,7 @@
 		oncancel: () => void;
 	} = $props();
 
-	const kinds = $derived([
-		...new Set<IdentifierKind>([
-			...NUMBER_KINDS,
-			...IDENTIFIER_KINDS,
-			...(admin ? PERSON_KINDS : [])
-		])
-	]);
+	const kinds = $derived(kindOptions(admin));
 	let kind = $state<IdentifierKind>('invoice_number');
 	let value = $state('');
 </script>
@@ -54,7 +42,7 @@
 			value={kind}
 			onchange={(next) => (kind = next as IdentifierKind)}
 			aria-label={m.facts_add_kind()}
-			options={kinds.map((item) => ({ value: item, label: kindLabel(item) }))}
+			options={kinds}
 		/>
 	</label>
 	<FactFields bind:value />

@@ -609,7 +609,7 @@ and the space, the fields node reads the fields of the decided type and the titl
   without leading zeros. Each kind of identifier is a module of `core/domain/identifiers`
   (`IdentifierType`: whose it is, whether it may name a user, its comparable form, its
   patterns in a text, how a value of it is written); the registry lists them (`TYPES`, in the
-  OpenAPI document as `x-identifier-kinds`). Readers deliver candidates (`Candidate`: the
+  OpenAPI document as `x-identifier-kinds`, at `GET /fact-kinds` with what each does). Readers deliver candidates (`Candidate`: the
   patterns in the text, a GiroCode's IBAN), checked against their kind and weighed together
   (`identifiers_from`). It also reads the bar and QR codes on the archive's pages, once
   (`documents/<id>/codes.json`; the OCR node deletes it with a new archive, a reprocessing from the
