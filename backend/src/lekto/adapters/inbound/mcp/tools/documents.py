@@ -69,7 +69,6 @@ class RelationOut(BaseModel):
 class FactOut(BaseModel):
     kind: str
     value: str
-    role: str | None = None
     contact: str | None = None  # whose identifier it is
     state: str | None = None  # a person's decision: added, corrected, rejected
 
@@ -311,8 +310,8 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
 
     @tools.read(
         "documents_get",
-        "A document's metadata and processing state. include: facts (numbers it shows, with "
-        "role and whose), relations (with documents you may read), review (what is open and "
+        "A document's metadata and processing state. include: facts (numbers it shows, and "
+        "whose), relations (with documents you may read), review (what is open and "
         "why), reading (poorly read pages: look at them with documents_page).",
         needs=TokenRight.DOCUMENTS_READ,
     )
@@ -554,13 +553,12 @@ def _fields(given: dict[str, Any] | Unset, names: Names) -> dict[FieldId, object
 
 def facts_out(report: DocumentFacts, names: Names) -> list[FactOut]:
     """The facts the document shows as the web UI shows them to the caller: the identifiers of
-    contacts (a person's only to who may see them), then its own numbers and those it refers
-    to, each with its role and a person's decision."""
+    contacts (a person's only to who may see them), then its other numbers, each with a
+    person's decision."""
     found = [
         FactOut(
             kind=item.found.kind.value,
             value=item.found.value,
-            role=item.role.value,
             contact=names.contact(item.found.contact_id),
             state=_decided(item.state),
         )
@@ -570,7 +568,6 @@ def facts_out(report: DocumentFacts, names: Names) -> list[FactOut]:
         FactOut(
             kind=item.fact.kind.value,
             value=item.fact.written or item.fact.value,
-            role=item.fact.role.value,
             state=_decided(item.fact.state),
         )
         for item in (*report.numbers, *report.decided)

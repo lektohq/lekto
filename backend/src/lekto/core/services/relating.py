@@ -2,22 +2,22 @@
 `.knowledge/decisions/2026-10-25-relations.md`, decisions 7 to 9): the older documents it refers to,
 and the newer ones already there that refer to it, from what both show.
 
-- A number it refers to (`Ihre Rechnung Nr. 4711`, role `refers`) that another document carries
-  as its own (an invoice, credit note or order number), and the other way round.
-- A contract or customer number it shares with a document of a type that is a relation target
-  (a contract, a policy; `DocumentType.relation_target`), and, for such a document, the documents
-  that share its number.
+- A number of a kind that links documents (`LINKS_DOCUMENTS`: an invoice, order or file
+  number) the same contact's documents share: each relates to the oldest of them, which starts
+  the matter (`_same_value`); the reminder to its invoice, the letters of a claim to the first.
+- A number of a kind that names a target (`NAMES_TARGET`: a contract, customer, meter or
+  personnel number) it shares with a document of a type that is a relation target (a contract,
+  a policy; `DocumentType.relation_target`), and, for such a document, the documents that
+  share its number.
 - The same contact, type and period (a field of type period) at another document date: the
   correction of the original.
-- The day of a letter it answers (`Ihr Schreiben vom 18.06.2026`, `letter_date`) as the document
-  date of a document of the same contact, and the other way round.
-- A file reference, claim or ticket number (role `thread`) the same contact's documents share:
-  each relates to the oldest of them, which starts the matter (`_threads`).
+- The day of a letter it answers (`Ihr Schreiben vom 18.06.2026`, `DATES_DOCUMENT`) as the
+  document date of a document of the same contact, and the other way round.
 
 A source that finds exactly one document of the same contact sets the relation; several, or a
 document without a contact, give suggestions; a document of another contact is none, but for
-a number it refers to that only one document anywhere carries as its own (a debt collector's
-reminder of another contact's invoice): a suggestion. A relation never makes a document
+a long number only one other contact's documents carry (a debt collector's reminder of another
+contact's invoice): the first of each relate as a suggestion. A relation never makes a document
 yellow. A pair a person decided, or Lekto related before, stays as it is:
 only a suggestion of Lekto's becomes set when a source is sure now. Relations go from the newer
 to the older document, whichever of the two came in first.
@@ -33,19 +33,15 @@ from lekto.core.domain.classification import (
     RELATED_DOCUMENT,
     RELATED_DROPPED,
 )
-from lekto.core.domain.document_facts import (
-    DocumentFact,
-    FactCriterion,
-    FactRole,
-    FactState,
-    role_of,
-)
+from lekto.core.domain.document_facts import DocumentFact, FactCriterion, FactState
 from lekto.core.domain.documents import Document
 from lekto.core.domain.identifiers import (
     DATING_KINDS,
     PERSON_ONLY_KINDS,
     TARGET_KINDS,
+    Capability,
     IdentifierKind,
+    kinds_with,
     type_of,
 )
 from lekto.core.domain.ids import DocumentId, DocumentTypeId
@@ -82,17 +78,14 @@ looked for (`_periods`)."""
 LIMIT = 200
 """The most documents a source looks at for one value."""
 
-OWN_KINDS: frozenset[IdentifierKind] = frozenset(
-    kind for kind in IdentifierKind if role_of(kind) is FactRole.OWN
-)
-"""The numbers that mark a document itself: invoice, credit note, order number."""
+LINKING_KINDS = frozenset(kinds_with(Capability.LINKS_DOCUMENTS))
+"""The numbers the same on several documents make one matter: invoice, order, file number."""
 
-THREAD_DIGITS = 4
-"""The fewest digits a file reference, claim or ticket number needs to join a matter."""
+LINK_DIGITS = 4
+"""The fewest digits a number needs to join a matter (a clerk's initials join none)."""
 
 ACROSS_LENGTH = 6
-"""The fewest characters a number another contact's document carries as its own needs to be
-suggested across contacts."""
+"""The fewest characters a number needs to relate documents of two contacts."""
 
 
 @dataclass(frozen=True)
@@ -112,11 +105,10 @@ async def recognise(uow: UnitOfWork, document: Document) -> list[Found]:
     )
     found: dict[DocumentId, Found] = {}
     for item in [
-        *await _numbers(uow, document, kept),
+        *await _same_value(uow, document, kept),
         *await _targets(uow, document, kept, targets),
         *await _periods(uow, document, kept),
         *await _letters(uow, document, kept),
-        *await _threads(uow, document, kept),
         *await _mail(uow, document),
     ]:
         known = found.get(item.other.id)
@@ -194,7 +186,7 @@ async def relate(uow: UnitOfWork, document: Document, now: datetime) -> Relating
         ):
             await uow.document_relations.remove(relation.newer, relation.older)
             dropped.append(relation)
-            if relation.evidence.get("kind") == EvidenceKind.THREAD:
+            if relation.evidence.get("kind") == EvidenceKind.FACT:
                 # The document no longer starts the matter (its date, contact or number
                 # corrected): the other relates to the one that does now.
                 await queue_relate(uow, other, now)
@@ -234,7 +226,7 @@ async def _restarted(uow: UnitOfWork, document: Document) -> list[Relation]:
     relations of the matter's other documents to the one that was the oldest before, unless a
     source of either end still finds them."""
     dropped: list[Relation] = []
-    for item in await _threads(uow, document, await _kept(uow, document)):
+    for item in await _same_value(uow, document, await _kept(uow, document)):
         if _older(item.other, document):
             continue
         for relation in await uow.document_relations.of_document(item.other.id):
@@ -244,7 +236,7 @@ async def _restarted(uow: UnitOfWork, document: Document) -> list[Relation]:
                 and relation.origin is RelationOrigin.LEKTO
                 and relation.decided_at is None
                 and relation.state is not RelationState.REJECTED
-                and relation.evidence.get("kind") == EvidenceKind.THREAD
+                and relation.evidence.get("kind") == EvidenceKind.FACT
                 and not await _finds(uow, item.other.id, other)
                 and not await _finds(uow, other, item.other.id)
             ):
@@ -343,7 +335,6 @@ async def _with_fact(
     document: Document,
     kind: IdentifierKind,
     value: str,
-    role: FactRole | None = None,
     *,
     document_types: frozenset[DocumentTypeId] | None = None,
 ) -> list[Document]:
@@ -351,7 +342,7 @@ async def _with_fact(
     the oldest of a long series count too), of `document_types` if given."""
     return await uow.documents.query(
         DocumentFilter(
-            facts=(FactCriterion(kind=kind, value=value, role=role),),
+            facts=(FactCriterion(kind=kind, value=value),),
             contacts=None if document.contact_id is None else frozenset({document.contact_id}),
             document_types=document_types or None,
         ),
@@ -368,69 +359,6 @@ def _of_contact(documents: Iterable[Document], document: Document) -> list[Docum
     ]
 
 
-async def _numbers(
-    uow: UnitOfWork, document: Document, kept: Sequence[DocumentFact]
-) -> list[Found]:
-    """A number it refers to that another document carries as its own, and the documents that
-    refer to its own number."""
-    found: list[Found] = []
-    for fact in kept:
-        if fact.kind not in OWN_KINDS:
-            continue
-        evidence: JsonObject = {
-            "kind": EvidenceKind.FACT.value,
-            "fact_kind": fact.kind.value,
-            "value": fact.shown,
-        }
-        if fact.role is FactRole.REFERS:
-            owners = [
-                item
-                for item in await _with_fact(uow, document, fact.kind, fact.value, FactRole.OWN)
-                if item.id != document.id and _fits(document, item) is not False
-            ]
-            alone = len(_of_contact(owners, document)) == 1
-            found += [Found(item, _sure(_fits(document, item), alone), evidence) for item in owners]
-            found += [
-                Found(item, RelationState.SUGGESTED, evidence)
-                for item in await _only_owner(uow, document, fact)
-                if _fits(document, item) is False
-            ]
-        elif fact.role is FactRole.OWN:
-            owners = await _with_fact(uow, document, fact.kind, fact.value, FactRole.OWN)
-            alone = len(_of_contact(owners, document)) == 1
-            for item in await _with_fact(uow, document, fact.kind, fact.value, FactRole.REFERS):
-                fit = _fits(document, item)
-                if item.id != document.id and fit is not False:
-                    found.append(Found(item, _sure(fit, alone), evidence))
-            if [item.id for item in await _only_owner(uow, document, fact)] == [document.id]:
-                found += [
-                    Found(item, RelationState.SUGGESTED, evidence)
-                    for item in await _anywhere(uow, fact.kind, fact.value, FactRole.REFERS, LIMIT)
-                    if _fits(document, item) is False
-                ]
-    return found
-
-
-async def _anywhere(
-    uow: UnitOfWork, kind: IdentifierKind, value: str, role: FactRole, limit: int
-) -> list[Document]:
-    """The documents of any contact with the fact in `role`."""
-    return await uow.documents.query(
-        DocumentFilter(facts=(FactCriterion(kind=kind, value=value, role=role),)), limit=limit
-    )
-
-
-async def _only_owner(uow: UnitOfWork, document: Document, fact: DocumentFact) -> list[Document]:
-    """The one document anywhere that carries the number of `fact` as its own, if only one
-    does and the number is long enough to tell (`ACROSS_LENGTH`), and only for a document with a
-    contact: a debt collector's reminder and the invoice of another contact it is about, the
-    one way and the other. Without a contact, `document` looks at every contact anyway."""
-    if document.contact_id is None or len(fact.value) < ACROSS_LENGTH:
-        return []
-    owners = await _anywhere(uow, fact.kind, fact.value, FactRole.OWN, 2)
-    return owners if len(owners) == 1 else []
-
-
 async def _targets(
     uow: UnitOfWork,
     document: Document,
@@ -444,7 +372,7 @@ async def _targets(
     found: list[Found] = []
     seen: set[tuple[IdentifierKind, str]] = set()
     for fact in kept:
-        if fact.kind not in TARGET_KINDS or fact.key in seen or fact.role is FactRole.PERSON:
+        if fact.kind not in TARGET_KINDS or fact.key in seen:
             continue
         seen.add(fact.key)
         evidence: JsonObject = {
@@ -541,35 +469,59 @@ async def _periods(
     return found
 
 
-async def _threads(
+async def _same_value(
     uow: UnitOfWork, document: Document, kept: Sequence[DocumentFact]
 ) -> list[Found]:
-    """A file reference, claim or ticket number (role `thread`) the same contact's documents
+    """A number of a kind that links documents (`LINKING_KINDS`) the same contact's documents
     share: each relates to the oldest of them, which starts the matter (a star, not each with
-    each: ten letters of one claim are nine relations). The oldest finds the others; one older
-    still starts it anew (`_restarted`)."""
+    each: ten letters of one claim are nine relations; the reminder relates to its invoice).
+    The oldest finds the others; one older still starts it anew (`_restarted`). A long number
+    only one other contact's documents carry relates the first of each as a suggestion: a debt
+    collector's letter and the invoice it is about."""
     found: list[Found] = []
     for fact in kept:
-        if fact.role is not FactRole.THREAD or sum(c.isdigit() for c in fact.value) < THREAD_DIGITS:
+        if fact.kind not in LINKING_KINDS or sum(c.isdigit() for c in fact.value) < LINK_DIGITS:
             continue
         evidence: JsonObject = {
-            "kind": EvidenceKind.THREAD.value,
+            "kind": EvidenceKind.FACT.value,
             "fact_kind": fact.kind.value,
             "value": fact.shown,
         }
-        shared = await _with_fact(uow, document, fact.kind, fact.value, FactRole.THREAD)
+        shared = await _with_fact(uow, document, fact.kind, fact.value)
+        # As many as the limit: no matter.
+        if len(shared) >= LIMIT:
+            continue
         others = [
             item for item in shared if item.id != document.id and _fits(document, item) is not False
         ]
-        # As many as the limit: no matter.
-        if not others or len(shared) >= LIMIT:
-            continue
-        first = min(others, key=_age)
-        if _older(document, first):
-            found += [Found(item, _sure(_fits(document, item), True), evidence) for item in others]
-        else:
+        first = min(others, key=_age) if others else None
+        if first is not None and not _older(document, first):
             found.append(Found(first, _sure(_fits(document, first), True), evidence))
+            continue
+        found += [Found(item, _sure(_fits(document, item), True), evidence) for item in others]
+        found += [
+            Found(item, RelationState.SUGGESTED, evidence)
+            for item in await _across(uow, document, fact)
+        ]
     return found
+
+
+async def _across(uow: UnitOfWork, document: Document, fact: DocumentFact) -> list[Document]:
+    """For the first document of its contact with `fact`: the first of the one other contact
+    whose documents carry it too, if the number is long enough to tell (`ACROSS_LENGTH`)."""
+    if document.contact_id is None or len(fact.value) < ACROSS_LENGTH:
+        return []
+    anywhere = await uow.documents.query(
+        DocumentFilter(facts=(FactCriterion(kind=fact.kind, value=fact.value),)), limit=LIMIT
+    )
+    elsewhere = [
+        item
+        for item in anywhere
+        if item.contact_id is not None and item.contact_id != document.contact_id
+    ]
+    if len(anywhere) >= LIMIT or len({item.contact_id for item in elsewhere}) != 1:
+        return []
+    return [min(elsewhere, key=_age)]
 
 
 def _age(document: Document) -> tuple[date, datetime, str]:
@@ -591,7 +543,7 @@ async def _letters(
     contact = frozenset({document.contact_id})
     found: list[Found] = []
     for fact in kept:
-        if fact.kind not in DATING_KINDS or fact.role is not FactRole.REFERS:
+        if fact.kind not in DATING_KINDS:
             continue
         day = date.fromisoformat(fact.value)
         dated = [
@@ -616,7 +568,7 @@ async def _letters(
             referring = await uow.documents.query(
                 DocumentFilter(
                     contacts=contact,
-                    facts=(FactCriterion(kind=kind, value=day_value, role=FactRole.REFERS),),
+                    facts=(FactCriterion(kind=kind, value=day_value),),
                 ),
                 limit=LIMIT,
             )

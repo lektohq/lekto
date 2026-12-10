@@ -247,7 +247,7 @@ def utility_bill_printout(
         facts=[
             ("invoice_number", number),
             ("customer_number", STADTWERKE_CUSTOMER),
-            ("meter_number", meter, None, False),  # "ZAEHLERNR.": no umlaut on the printer
+            ("meter_number", meter, False),  # "ZAEHLERNR.": no umlaut on the printer
         ],
         layout="printout",
         download=f"EVA_{number}.pdf",
@@ -309,7 +309,7 @@ def utility_correction(
         },
         facts=[
             ("invoice_number", number),
-            ("invoice_number", original, "refers"),
+            ("invoice_number", original),
             ("customer_number", STADTWERKE_CUSTOMER),
             ("meter_number", meter),
         ],
@@ -687,7 +687,7 @@ def craft_invoice(
     if sender.iban:
         facts.append(("iban", sender.iban))
     if order:
-        facts.append(("order_number", order, "refers"))
+        facts.append(("order_number", order))
     return doc(
         "craftsman-invoice",
         "Rechnung",
@@ -756,7 +756,7 @@ def reminder(
         "Sollten Sie die Zahlung inzwischen geleistet haben, betrachten Sie dieses Schreiben bitte als gegenstandslos."
     )
     bill.paragraph("Mit freundlichen Grüßen")
-    facts = [("invoice_number", invoice, "refers")]
+    facts = [("invoice_number", invoice)]
     if customer:
         facts.append(("customer_number", customer))
     if sender.iban:
@@ -1106,9 +1106,9 @@ def delivery_note(
             day,
             f"Lieferschein {number}",
             pages,
-            facts=[("order_number", order, "refers"), ("customer_number", customer)]
+            facts=[("order_number", order), ("customer_number", customer)]
             if customer
-            else [("order_number", order, "refers")],
+            else [("order_number", order)],
             layout="printout",
             download=f"Lieferschein_{number}.pdf",
         )
@@ -1126,7 +1126,7 @@ def delivery_note(
     bill.paragraph("Ware vollständig und unbeschädigt erhalten:")
     bill.space(10)
     bill.paragraph("_______________________________   Datum, Unterschrift")
-    facts = [("order_number", order, "refers")]
+    facts = [("order_number", order)]
     if customer:
         facts.append(("customer_number", customer))
     return doc(
@@ -1192,7 +1192,7 @@ def shop_invoice(
         },
         facts=[
             ("invoice_number", number),
-            ("order_number", order, "refers"),
+            ("order_number", order),
             ("customer_number", customer),
             ("iban", sender.iban),
         ],
@@ -1242,7 +1242,7 @@ def credit_note(
         fields={"Betrag": money(gross), "Kundennummer": customer},
         facts=[
             ("invoice_number", number),
-            ("invoice_number", invoice, "refers"),
+            ("invoice_number", invoice),
             ("customer_number", customer),
         ],
         download=f"Gutschrift_{number}.pdf",
@@ -1285,7 +1285,7 @@ def warranty(day: date, serial: str, invoice: str, seed: int = 0) -> Doc:
         day,
         "Garantiezertifikat Notebook",
         bill,
-        facts=[("invoice_number", invoice, "refers")],
+        facts=[("invoice_number", invoice)],
         codes=["Data Matrix"],
         download="Garantiezertifikat.pdf",
     )

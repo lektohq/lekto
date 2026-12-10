@@ -793,13 +793,12 @@ def _matching(filter: DocumentFilter) -> list[ColumnElement[bool]]:
         )
     for criterion in filter.facts:
         facts = t.document_facts
-        wanted = [facts.c.state != FactState.REJECTED.value]
-        if criterion.kind is not None:
-            wanted.append(facts.c.kind == criterion.kind.value)
+        wanted = [
+            facts.c.state != FactState.REJECTED.value,
+            facts.c.kind == criterion.kind.value,
+        ]
         if criterion.value is not None:
             wanted.append(facts.c.value == criterion.value)
-        if criterion.role is not None:
-            wanted.append(facts.c.role == criterion.role.value)
         criteria.append(documents.c.id.in_(select(facts.c.document_id).where(*wanted)))
     for column, groups, owner in (
         (documents.c.contact_id, filter.contact_groups, t.contact_groups.c.contact_id),

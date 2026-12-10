@@ -32,7 +32,6 @@
 		grouped,
 		holderLabel,
 		identifierKey,
-		roleLabel,
 		shown,
 		stateLabel,
 		strengthLabel,
@@ -338,7 +337,6 @@
 			>
 				<span class="text-xs font-medium text-muted-foreground">
 					{kindLabel(fact.kind)}
-					<span class="font-normal">· {roleLabel(fact.role)}</span>
 				</span>
 				<span
 					class={cn(
@@ -409,9 +407,6 @@
 						: named?.alias
 							? m.facts_alias()
 							: m.facts_name()}
-					{#if identifier}
-						<span class="font-normal">· {roleLabel(identifier.role)}</span>
-					{/if}
 				</span>
 				<span
 					class={cn(
@@ -626,7 +621,7 @@
 	</Card.Root>
 
 	{#if (facts.numbers && facts.numbers.length > 0) || (facts.decided && facts.decided.length > 0) || facts.editable}
-		<!-- The document's own numbers, a strand's, another document's it refers to; the
+		<!-- The numbers of the document that are no contact's identifier nor a person's; the
 		     facts of other kinds a person decided that the text does not show; adding one. -->
 		<Card.Root as="section" size="sm" aria-labelledby="numbers-title">
 			<div class="flex items-baseline gap-2 px-1 pb-1">

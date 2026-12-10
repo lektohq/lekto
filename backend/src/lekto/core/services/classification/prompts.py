@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final
 
-from lekto.core.domain.document_facts import FactRole, HolderKind
+from lekto.core.domain.document_facts import HolderKind
 from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.identifiers import (
     TYPES,
@@ -199,7 +199,7 @@ PROPOSE_TASK = "Task: propose the metadata of the document {where} above."
 EXTRACT_TASK = "Task: extract the values of the listed fields from the document {where} above."
 FACTS_TASK = (
     "Task: list the facts of the document {where} above: the numbers and references of the "
-    "listed kinds it shows, each with its role; and for each listed IBAN, whose it is."
+    "listed kinds it shows; and for each listed IBAN, whose it is."
 )
 """The first line of a task; `{where}` names the document's markers (`document_marker`)."""
 
@@ -358,26 +358,12 @@ FACT_KINDS: dict[IdentifierKind, str] = {
 """The kinds the language model reads, each with what it is, from the catalog (`described`); a
 person's numbers and what the patterns read surely (IBAN, e-mail) are not asked for."""
 
-FACT_ROLES: dict[FactRole, str] = {
-    FactRole.CONTACT: "it marks the sender: a number the sender gave the addressee",
-    FactRole.TARGET: (
-        "it points to the contract, policy, meter, loan or car the document is about"
-    ),
-    FactRole.OWN: "it is this document's own number (the number of this invoice)",
-    FactRole.THREAD: "it joins the letters of one matter: a file reference, a claim, a ticket",
-    FactRole.REFERS: (
-        "it is the number or day of another document this one refers to "
-        '("Ihre Rechnung Nr. 4711", "Ihr Schreiben vom 18.06.2026")'
-    ),
-}
-"""What each role the language model gives means (`facts-1`; no person's role)."""
-
 FACTS_RULE = """\
 one entry per number or reference of a listed kind the document shows, with its kind, the \
-value as written in the document (a day of a letter as YYYY-MM-DD), its role, the evidence and \
-the label; the same value once. A number the document names as another's ("Ihre Rechnung Nr. \
-4711" in a reminder) has the role refers; the document's own invoice number the role own. \
-Leave out what is of no listed kind, and amounts, dates and periods that are no reference."""
+value as written in the document (a day of a letter as YYYY-MM-DD), the evidence and the \
+label; the same value once, whether it is the document's own or another's it names ("Ihre \
+Rechnung Nr. 4711" in a reminder). Leave out what is of no listed kind, and amounts, dates and \
+periods that are no reference."""
 
 
 HOLDERS: dict[HolderKind, str] = {
@@ -407,18 +393,16 @@ the evidence: a short passage that shows the number or who holds it."""
 
 
 def facts_task(*, marker: str | None = None, numbers: Sequence[Key] = ()) -> str:
-    """The task of the facts call: the kinds and roles, the IBANs the patterns read in the text
+    """The task of the facts call: the kinds, the IBANs the patterns read in the text
     sent (`numbers`) with the holders they can have, then what the answer's
     facts and holders are."""
     kinds = "\n".join(f"- {kind.value}: {text}" for kind, text in FACT_KINDS.items())
-    roles = "\n".join(f"- {role.value}: {text}" for role, text in FACT_ROLES.items())
     listed = "\n".join(f"- {kind.value}: {value}" for kind, value in numbers)
     holders = "\n".join(f"- {holder.value}: {text}" for holder, text in HOLDERS.items())
     return "\n\n".join(
         [
             _task_line(FACTS_TASK, marker),
             "Kinds:\n" + kinds,
-            "Roles:\n" + roles,
             "Numbers (as Lekto read them, without spaces):\n" + (listed or "(none)"),
             "Holders:\n" + holders,
             _parts({"facts": FACTS_RULE, "holders": HOLDERS_RULE}),

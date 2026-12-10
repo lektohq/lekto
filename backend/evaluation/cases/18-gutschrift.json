@@ -18,13 +18,11 @@
     "facts": [
       {
         "kind": "invoice_number",
-        "value": "G-2026-1203",
-        "role": "own"
+        "value": "G-2026-1203"
       },
       {
         "kind": "customer_number",
-        "value": "88 77 66",
-        "role": "contact"
+        "value": "88 77 66"
       }
     ]
   },
@@ -64,14 +62,12 @@
       {
         "kind": "invoice_number",
         "value": "G-2026-1203",
-        "role": "own",
         "evidence": "Gutschrift G-2026-1203",
         "label": "Gutschrift"
       },
       {
         "kind": "customer_number",
         "value": "88 77 66",
-        "role": "contact",
         "evidence": "Kundennummer: 88 77 66",
         "label": "Kundennummer"
       }

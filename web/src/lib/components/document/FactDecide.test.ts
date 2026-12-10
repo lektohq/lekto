@@ -9,7 +9,6 @@ const fact: KeptFact = {
 	kind: 'invoice_number',
 	value: '4711',
 	written: '4711',
-	role: 'own',
 	origins: ['pattern'],
 	state: 'found'
 };

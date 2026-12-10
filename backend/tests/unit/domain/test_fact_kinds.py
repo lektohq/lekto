@@ -1,5 +1,5 @@
 """The kinds of facts: found after their labels (or anywhere, where their form tells),
-normalised, with their roles; a reference "Ihre Rechnung Nr." refers to another's document.
+normalised; the catalog answers by what a kind does.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
@@ -10,8 +10,6 @@ import pytest
 
 from lekto.core.domain.document_facts import (
     NUMBER_KINDS,
-    ROLES,
-    FactRole,
     found_facts,
 )
 from lekto.core.domain.identifiers import (
@@ -28,7 +26,6 @@ from lekto.core.domain.identifiers import (
     matches,
     mine_identifiers,
     places_in,
-    referred_in,
     related_keys,
     type_of,
 )
@@ -115,13 +112,7 @@ def test_what_is_no_fact_of_a_kind(text: str, kind: IdentifierKind) -> None:
     assert kind not in {found for found, _ in identifiers_in(text)}
 
 
-def test_every_kind_has_a_role_and_the_numbers_of_documents_are_no_identifiers() -> None:
-    assert ROLES[K.INVOICE_NUMBER] is FactRole.OWN
-    assert ROLES[K.FILE_REFERENCE] is FactRole.THREAD
-    assert ROLES[K.LETTER_DATE] is FactRole.REFERS
-    assert ROLES[K.CONTRACT_NUMBER] is FactRole.TARGET
-    assert ROLES[K.CUSTOMER_NUMBER] is FactRole.CONTACT
-    assert ROLES[K.CHILD_BENEFIT_NUMBER] is FactRole.PERSON
+def test_the_numbers_of_documents_are_no_identifiers() -> None:
     assert {
         K.INVOICE_NUMBER,
         K.ORDER_NUMBER,
@@ -134,36 +125,12 @@ def test_every_kind_has_a_role_and_the_numbers_of_documents_are_no_identifiers()
     } == NUMBER_KINDS
 
 
-def test_a_number_after_ihre_refers_to_another_s_document() -> None:
-    """A reminder: "Ihre Rechnung Nr. 4711" is the invoice's number, this one refers to it;
-    the reminder's own number is its own."""
+def test_a_number_after_ihre_is_a_fact_of_its_kind() -> None:
+    """A reminder: "Ihre Rechnung Nr. 4711" is the invoice's number, the reminder's own number
+    its own; both are invoice numbers, the relation tells which document is whose."""
     text = "Mahnung Nr. M-77\nRechnungsnummer: M-77\nIhre Rechnung Nr. 4711 vom 04.06. ist offen."
-    assert referred_in(text) == {(K.INVOICE_NUMBER, "4711")}
-    facts = {
-        fact.value: fact.role
-        for fact in found_facts(text, identifiers_in(text), (), places_in(text), referred_in(text))
-    }
-    assert facts == {"M77": FactRole.OWN, "4711": FactRole.REFERS}
-    # Written alone as well, it is the document's own.
-    both = "Rechnungsnummer 4711\nIhre Rechnung Nr. 4711"
-    assert referred_in(both) == set()
-
-
-def test_only_a_document_s_own_number_refers_after_ihre() -> None:
-    """The addressee's contract, file reference or child benefit number keeps its role."""
-    text = (
-        "Ihre Vertragsnummer: 1234567\nIhr Aktenzeichen 4 C 123/26\n"
-        "Ihre Kindergeldnummer 123FK456789"
-    )
-    roles = {
-        fact.kind: fact.role
-        for fact in found_facts(text, identifiers_in(text), (), places_in(text), referred_in(text))
-    }
-    assert roles == {
-        K.CONTRACT_NUMBER: FactRole.TARGET,
-        K.FILE_REFERENCE: FactRole.THREAD,
-        K.CHILD_BENEFIT_NUMBER: FactRole.PERSON,
-    }
+    facts = found_facts(text, identifiers_in(text), (), places_in(text))
+    assert {fact.key for fact in facts} == {(K.INVOICE_NUMBER, "M77"), (K.INVOICE_NUMBER, "4711")}
 
 
 @pytest.mark.parametrize("kind", [K.CONTRACT_NUMBER])
@@ -203,8 +170,6 @@ NAMING_ALLOWED = {
     "core/domain/codes.py",
     # The e-mail of a user's profile is their e-mail address.
     "core/domain/profiles.py",
-    # The roles of the facts, until they go.
-    "core/domain/document_facts.py",
 }
 
 

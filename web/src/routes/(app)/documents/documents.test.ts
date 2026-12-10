@@ -1041,12 +1041,12 @@ describe('the archive page', () => {
 		);
 	});
 
-	it('opens with a fact of a link whose kind and role are what every object has', async () => {
-		testPage.url = new URL('http://lekto/ui/documents?fact=__proto__%3A%3AvalueOf');
+	it('opens with a fact of a link whose kind is what every object has', async () => {
+		testPage.url = new URL('http://lekto/ui/documents?fact=__proto__%3AvalueOf');
 		vi.stubGlobal('fetch', archiveApi());
 		render(Page);
 		await screen.findByRole('heading', { level: 1 });
-		expect((await screen.findAllByText(/__proto__ · valueOf/)).length).toBeGreaterThan(0);
+		expect((await screen.findAllByText(/__proto__/)).length).toBeGreaterThan(0);
 	});
 
 	it('applies none of the filters another user set in this browser', async () => {

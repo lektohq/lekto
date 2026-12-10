@@ -130,7 +130,6 @@ def propose_message(context: dict[str, Any]) -> str:
     numbers = [f"- {number['kind']}: {number['value']}" for number in context["numbers"]]
     parts += [
         "Fact kinds:\n" + meanings(context["fact_kinds"]),
-        "Fact roles:\n" + meanings(context["fact_roles"]),
         "Numbers (for the holders):\n" + ("\n".join(numbers) or "(none)"),
         "Holders:\n" + meanings(context["holder_kinds"]),
     ]

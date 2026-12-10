@@ -38,7 +38,7 @@ const OTHER_WORDS: Record<string, RegExp> = {
 // "Nummer" alone, not in a compound ("Kundennummer"): only for the numbers that mark the
 // document itself. This list may only shrink.
 const NUMBER = /\bNummer(n)?\b/;
-const NUMBER_ALLOWED = new Set(['facts_numbers', 'fact_role_own']);
+const NUMBER_ALLOWED = new Set(['facts_numbers']);
 
 function keys(): string[] {
 	return Object.keys(catalogue).filter((key) => key !== '$schema');

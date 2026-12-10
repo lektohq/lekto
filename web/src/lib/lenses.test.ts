@@ -122,20 +122,23 @@ describe('the facts of a lens', () => {
 		const kept = lensOf({
 			filter: {
 				facts: [
-					{ kind: 'invoice_number', value: 'R1001', ref: 'Zm9v', role: null },
-					{ kind: null, value: null, ref: null, role: 'refers' }
+					{ kind: 'invoice_number', value: 'R1001', ref: 'Zm9v' },
+					{ kind: 'order_number', value: null, ref: null }
 				]
 			}
 		});
 		const opened = lensParams(kept, TODAY);
 		// The value by its reference, never as written.
-		expect(opened.getAll('fact')).toEqual(['invoice_number:Zm9v:', '::refers']);
+		expect(opened.getAll('fact')).toEqual(['invoice_number:Zm9v', 'order_number']);
 		expect(lensFilter(lensFilters(kept, TODAY)).facts).toEqual([
-			{ kind: 'invoice_number', ref: 'Zm9v', role: null },
-			{ kind: null, ref: null, role: 'refers' }
+			{ kind: 'invoice_number', ref: 'Zm9v' },
+			{ kind: 'order_number', ref: null }
 		]);
 		rememberLensFacts([kept]);
-		expect(factFilterLabel('invoice_number:Zm9v:')).toContain('R1001');
+		expect(factFilterLabel('invoice_number:Zm9v')).toContain('R1001');
+		// A kind this UI does not know (an old link) the lens does not keep.
+		const old = lensFilters(kept, TODAY);
+		expect(lensFilter({ ...old, facts: ['::refers', 'bogus'] }).facts).toEqual([]);
 	});
 });
 

@@ -26,18 +26,15 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "R-2024-0277",
-     "role": "own"
+     "value": "R-2024-0277"
     },
     {
      "kind": "customer_number",
-     "value": "1234 5678",
-     "role": "contact"
+     "value": "1234 5678"
     },
     {
      "kind": "meter_number",
      "value": "1ESY 1160 4471 23",
-     "role": "target",
      "pattern": false
     }
    ],
@@ -78,23 +75,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "R-2025-0311",
-     "role": "own"
+     "value": "R-2025-0311"
     },
     {
      "kind": "customer_number",
-     "value": "1234 5678",
-     "role": "contact"
+     "value": "1234 5678"
     },
     {
      "kind": "meter_number",
-     "value": "1ESY 1160 4471 23",
-     "role": "target"
+     "value": "1ESY 1160 4471 23"
     },
     {
      "kind": "iban",
-     "value": "DE51 2505 0000 0047 1108 15",
-     "role": "contact"
+     "value": "DE51 2505 0000 0047 1108 15"
     }
    ],
    "codes": [
@@ -133,23 +126,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "R-2025-0311",
-     "role": "own"
+     "value": "R-2025-0311"
     },
     {
      "kind": "customer_number",
-     "value": "1234 5678",
-     "role": "contact"
+     "value": "1234 5678"
     },
     {
      "kind": "meter_number",
-     "value": "1ESY 1160 4471 23",
-     "role": "target"
+     "value": "1ESY 1160 4471 23"
     },
     {
      "kind": "iban",
-     "value": "DE51 2505 0000 0047 1108 15",
-     "role": "contact"
+     "value": "DE51 2505 0000 0047 1108 15"
     }
    ],
    "codes": [
@@ -191,23 +180,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "R-2025-0884",
-     "role": "own"
+     "value": "R-2025-0884"
     },
     {
      "kind": "customer_number",
-     "value": "1234 5678",
-     "role": "contact"
+     "value": "1234 5678"
     },
     {
      "kind": "meter_number",
-     "value": "1ESY 1160 4471 23",
-     "role": "target"
+     "value": "1ESY 1160 4471 23"
     },
     {
      "kind": "iban",
-     "value": "DE51 2505 0000 0047 1108 15",
-     "role": "contact"
+     "value": "DE51 2505 0000 0047 1108 15"
     }
    ],
    "codes": [],
@@ -240,18 +225,15 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "SV-2025-207718",
-     "role": "target"
+     "value": "SV-2025-207718"
     },
     {
      "kind": "customer_number",
-     "value": "1234 5678",
-     "role": "contact"
+     "value": "1234 5678"
     },
     {
      "kind": "meter_number",
-     "value": "1EMH 0081 2290 41",
-     "role": "target"
+     "value": "1EMH 0081 2290 41"
     }
    ],
    "codes": [],
@@ -279,13 +261,11 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "SV-2025-207718",
-     "role": "target"
+     "value": "SV-2025-207718"
     },
     {
      "kind": "customer_number",
-     "value": "1234 5678",
-     "role": "contact"
+     "value": "1234 5678"
     }
    ],
    "codes": [],
@@ -318,13 +298,11 @@
    "facts": [
     {
      "kind": "customer_number",
-     "value": "1234 5678",
-     "role": "contact"
+     "value": "1234 5678"
     },
     {
      "kind": "meter_number",
-     "value": "1EMH 0081 2290 41",
-     "role": "target"
+     "value": "1EMH 0081 2290 41"
     }
    ],
    "codes": [
@@ -365,23 +343,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "R-2026-0815",
-     "role": "own"
+     "value": "R-2026-0815"
     },
     {
      "kind": "customer_number",
-     "value": "1234 5678",
-     "role": "contact"
+     "value": "1234 5678"
     },
     {
      "kind": "meter_number",
-     "value": "1EMH 0081 2290 41",
-     "role": "target"
+     "value": "1EMH 0081 2290 41"
     },
     {
      "kind": "iban",
-     "value": "DE51 2505 0000 0047 1108 15",
-     "role": "contact"
+     "value": "DE51 2505 0000 0047 1108 15"
     }
    ],
    "codes": [
@@ -420,23 +394,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "R-2026-0902",
-     "role": "own"
+     "value": "R-2026-0902"
     },
     {
      "kind": "invoice_number",
-     "value": "R-2026-0815",
-     "role": "refers"
+     "value": "R-2026-0815"
     },
     {
      "kind": "customer_number",
-     "value": "1234 5678",
-     "role": "contact"
+     "value": "1234 5678"
     },
     {
      "kind": "meter_number",
-     "value": "1EMH 0081 2290 41",
-     "role": "target"
+     "value": "1EMH 0081 2290 41"
     }
    ],
    "codes": [],
@@ -474,23 +444,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2401252745",
-     "role": "own"
+     "value": "FN2401252745"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -526,23 +492,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2402709382",
-     "role": "own"
+     "value": "FN2402709382"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -578,23 +540,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2403255368",
-     "role": "own"
+     "value": "FN2403255368"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -630,23 +588,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2404848992",
-     "role": "own"
+     "value": "FN2404848992"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -682,23 +636,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2405120482",
-     "role": "own"
+     "value": "FN2405120482"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -736,23 +686,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2406720049",
-     "role": "own"
+     "value": "FN2406720049"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -788,23 +734,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2407845205",
-     "role": "own"
+     "value": "FN2407845205"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -840,23 +782,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2408358455",
-     "role": "own"
+     "value": "FN2408358455"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -892,23 +830,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2409236860",
-     "role": "own"
+     "value": "FN2409236860"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -944,23 +878,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2410393164",
-     "role": "own"
+     "value": "FN2410393164"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -996,23 +926,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2411506883",
-     "role": "own"
+     "value": "FN2411506883"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -1048,23 +974,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2412967351",
-     "role": "own"
+     "value": "FN2412967351"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -1100,23 +1022,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2501604623",
-     "role": "own"
+     "value": "FN2501604623"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -1152,23 +1070,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2502132039",
-     "role": "own"
+     "value": "FN2502132039"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -1204,23 +1118,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2503352639",
-     "role": "own"
+     "value": "FN2503352639"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -1256,23 +1166,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2504397004",
-     "role": "own"
+     "value": "FN2504397004"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -1308,23 +1214,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2505961255",
-     "role": "own"
+     "value": "FN2505961255"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -1360,23 +1262,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2506351766",
-     "role": "own"
+     "value": "FN2506351766"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -1412,23 +1310,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2507845518",
-     "role": "own"
+     "value": "FN2507845518"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -1464,23 +1358,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2508399889",
-     "role": "own"
+     "value": "FN2508399889"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -1516,23 +1406,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2509639951",
-     "role": "own"
+     "value": "FN2509639951"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -1568,23 +1454,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2510191542",
-     "role": "own"
+     "value": "FN2510191542"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -1620,23 +1502,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2511634793",
-     "role": "own"
+     "value": "FN2511634793"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -1672,23 +1550,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2512154907",
-     "role": "own"
+     "value": "FN2512154907"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -1726,23 +1600,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2601391302",
-     "role": "own"
+     "value": "FN2601391302"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -1778,23 +1648,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2602354592",
-     "role": "own"
+     "value": "FN2602354592"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -1830,23 +1696,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2603700390",
-     "role": "own"
+     "value": "FN2603700390"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -1882,23 +1744,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2604146741",
-     "role": "own"
+     "value": "FN2604146741"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -1934,23 +1792,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2605990699",
-     "role": "own"
+     "value": "FN2605990699"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -1986,23 +1840,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2606714568",
-     "role": "own"
+     "value": "FN2606714568"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -2038,23 +1888,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2607645026",
-     "role": "own"
+     "value": "FN2607645026"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -2090,23 +1936,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2608430757",
-     "role": "own"
+     "value": "FN2608430757"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -2142,23 +1984,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "FN2609532462",
-     "role": "own"
+     "value": "FN2609532462"
     },
     {
      "kind": "customer_number",
-     "value": "40012345",
-     "role": "contact"
+     "value": "40012345"
     },
     {
      "kind": "contract_number",
-     "value": "FN-V-778812",
-     "role": "target"
+     "value": "FN-V-778812"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -2191,8 +2029,7 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE24 4306 0000 4455 6677 88",
-     "role": "contact"
+     "value": "DE24 4306 0000 4455 6677 88"
     }
    ],
    "codes": [],
@@ -2227,18 +2064,15 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "RE-2025-0412",
-     "role": "own"
+     "value": "RE-2025-0412"
     },
     {
      "kind": "customer_number",
-     "value": "K1012",
-     "role": "contact"
+     "value": "K1012"
     },
     {
      "kind": "iban",
-     "value": "DE24 4306 0000 4455 6677 88",
-     "role": "contact"
+     "value": "DE24 4306 0000 4455 6677 88"
     }
    ],
    "codes": [
@@ -2280,18 +2114,15 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "RE-2025-0412",
-     "role": "refers"
+     "value": "RE-2025-0412"
     },
     {
      "kind": "customer_number",
-     "value": "K1012",
-     "role": "contact"
+     "value": "K1012"
     },
     {
      "kind": "iban",
-     "value": "DE24 4306 0000 4455 6677 88",
-     "role": "contact"
+     "value": "DE24 4306 0000 4455 6677 88"
     }
    ],
    "codes": [
@@ -2362,18 +2193,15 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "2025-147",
-     "role": "own"
+     "value": "2025-147"
     },
     {
      "kind": "customer_number",
-     "value": "K1014",
-     "role": "contact"
+     "value": "K1014"
     },
     {
      "kind": "iban",
-     "value": "DE88 2505 0000 0055 4433 22",
-     "role": "contact"
+     "value": "DE88 2505 0000 0055 4433 22"
     }
    ],
    "codes": [],
@@ -2410,8 +2238,7 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE35 3004 0000 0112 2334 45",
-     "role": "contact"
+     "value": "DE35 3004 0000 0112 2334 45"
     }
    ],
    "codes": [],
@@ -2446,23 +2273,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "UE-R-25-1102",
-     "role": "own"
+     "value": "UE-R-25-1102"
     },
     {
      "kind": "customer_number",
-     "value": "K1016",
-     "role": "contact"
+     "value": "K1016"
     },
     {
      "kind": "iban",
-     "value": "DE35 3004 0000 0112 2334 45",
-     "role": "contact"
+     "value": "DE35 3004 0000 0112 2334 45"
     },
     {
      "kind": "order_number",
-     "value": "UE-25-0630",
-     "role": "refers"
+     "value": "UE-25-0630"
     }
    ],
    "codes": [
@@ -2501,13 +2324,11 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "2025-0419",
-     "role": "own"
+     "value": "2025-0419"
     },
     {
      "kind": "iban",
-     "value": "DE61 3006 0601 0004 5454 50",
-     "role": "contact"
+     "value": "DE61 3006 0601 0004 5454 50"
     }
    ],
    "codes": [
@@ -2547,13 +2368,11 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "2026-0212",
-     "role": "own"
+     "value": "2026-0212"
     },
     {
      "kind": "iban",
-     "value": "DE61 3006 0601 0004 5454 50",
-     "role": "contact"
+     "value": "DE61 3006 0601 0004 5454 50"
     }
    ],
    "codes": [
@@ -2590,8 +2409,7 @@
    "facts": [
     {
      "kind": "health_insurance_number",
-     "value": "M283719461",
-     "role": "person"
+     "value": "M283719461"
     }
    ],
    "codes": [],
@@ -2626,13 +2444,11 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "Z-2026-0318",
-     "role": "own"
+     "value": "Z-2026-0318"
     },
     {
      "kind": "iban",
-     "value": "DE18 2505 0000 0067 6767 67",
-     "role": "contact"
+     "value": "DE18 2505 0000 0067 6767 67"
     }
    ],
    "codes": [
@@ -2674,18 +2490,15 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "P-25-0917",
-     "role": "own"
+     "value": "P-25-0917"
     },
     {
      "kind": "customer_number",
-     "value": "K1024",
-     "role": "contact"
+     "value": "K1024"
     },
     {
      "kind": "iban",
-     "value": "DE68 4306 0000 7878 7878 78",
-     "role": "contact"
+     "value": "DE68 4306 0000 7878 7878 78"
     }
    ],
    "codes": [],
@@ -2719,23 +2532,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "WE-25-04412",
-     "role": "own"
+     "value": "WE-25-04412"
     },
     {
      "kind": "order_number",
-     "value": "A-25-1187",
-     "role": "own"
+     "value": "A-25-1187"
     },
     {
      "kind": "license_plate",
-     "value": "MU-MM 1984",
-     "role": "target"
+     "value": "MU-MM 1984"
     },
     {
      "kind": "iban",
-     "value": "DE78 2505 0000 0040 4040 40",
-     "role": "contact"
+     "value": "DE78 2505 0000 0040 4040 40"
     }
    ],
    "codes": [],
@@ -2771,23 +2580,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "WE-26-03980",
-     "role": "own"
+     "value": "WE-26-03980"
     },
     {
      "kind": "order_number",
-     "value": "A-26-0991",
-     "role": "own"
+     "value": "A-26-0991"
     },
     {
      "kind": "license_plate",
-     "value": "MU-MM 1984",
-     "role": "target"
+     "value": "MU-MM 1984"
     },
     {
      "kind": "iban",
-     "value": "DE78 2505 0000 0040 4040 40",
-     "role": "contact"
+     "value": "DE78 2505 0000 0040 4040 40"
     }
    ],
    "codes": [],
@@ -2822,8 +2627,7 @@
    "facts": [
     {
      "kind": "license_plate",
-     "value": "MU-MM 1984",
-     "role": "target"
+     "value": "MU-MM 1984"
     }
    ],
    "codes": [],
@@ -2859,13 +2663,11 @@
    "facts": [
     {
      "kind": "order_number",
-     "value": "BG-7781234",
-     "role": "own"
+     "value": "BG-7781234"
     },
     {
      "kind": "customer_number",
-     "value": "7700 4521",
-     "role": "contact"
+     "value": "7700 4521"
     }
    ],
    "codes": [],
@@ -2893,13 +2695,11 @@
    "facts": [
     {
      "kind": "order_number",
-     "value": "BG-7781234",
-     "role": "refers"
+     "value": "BG-7781234"
     },
     {
      "kind": "customer_number",
-     "value": "7700 4521",
-     "role": "contact"
+     "value": "7700 4521"
     }
    ],
    "codes": [],
@@ -2937,23 +2737,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "RG-2026-118842",
-     "role": "own"
+     "value": "RG-2026-118842"
     },
     {
      "kind": "order_number",
-     "value": "BG-7781234",
-     "role": "refers"
+     "value": "BG-7781234"
     },
     {
      "kind": "customer_number",
-     "value": "7700 4521",
-     "role": "contact"
+     "value": "7700 4521"
     },
     {
      "kind": "iban",
-     "value": "DE07 3004 0000 0777 1234 56",
-     "role": "contact"
+     "value": "DE07 3004 0000 0777 1234 56"
     }
    ],
    "codes": [
@@ -2991,18 +2787,15 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "GS-2026-004417",
-     "role": "own"
+     "value": "GS-2026-004417"
     },
     {
      "kind": "invoice_number",
-     "value": "RG-2026-118842",
-     "role": "refers"
+     "value": "RG-2026-118842"
     },
     {
      "kind": "customer_number",
-     "value": "7700 4521",
-     "role": "contact"
+     "value": "7700 4521"
     }
    ],
    "codes": [],
@@ -3039,18 +2832,15 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "RG-2026-118842",
-     "role": "refers"
+     "value": "RG-2026-118842"
     },
     {
      "kind": "customer_number",
-     "value": "7700 4521",
-     "role": "contact"
+     "value": "7700 4521"
     },
     {
      "kind": "iban",
-     "value": "DE07 3004 0000 0777 1234 56",
-     "role": "contact"
+     "value": "DE07 3004 0000 0777 1234 56"
     }
    ],
    "codes": [
@@ -3092,18 +2882,15 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "RG-2026-118842",
-     "role": "refers"
+     "value": "RG-2026-118842"
     },
     {
      "kind": "customer_number",
-     "value": "7700 4521",
-     "role": "contact"
+     "value": "7700 4521"
     },
     {
      "kind": "iban",
-     "value": "DE07 3004 0000 0777 1234 56",
-     "role": "contact"
+     "value": "DE07 3004 0000 0777 1234 56"
     }
    ],
    "codes": [
@@ -3144,8 +2931,7 @@
    "facts": [
     {
      "kind": "order_number",
-     "value": "TW-2025-5531190",
-     "role": "own"
+     "value": "TW-2025-5531190"
     }
    ],
    "codes": [],
@@ -3181,23 +2967,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "TWR-25-8812047",
-     "role": "own"
+     "value": "TWR-25-8812047"
     },
     {
      "kind": "order_number",
-     "value": "TW-2025-5531190",
-     "role": "refers"
+     "value": "TW-2025-5531190"
     },
     {
      "kind": "customer_number",
-     "value": "TW-K-210334",
-     "role": "contact"
+     "value": "TW-K-210334"
     },
     {
      "kind": "iban",
-     "value": "DE63 3004 0000 0555 0001 11",
-     "role": "contact"
+     "value": "DE63 3004 0000 0555 0001 11"
     }
    ],
    "codes": [
@@ -3229,8 +3011,7 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "TWR-25-8812047",
-     "role": "refers"
+     "value": "TWR-25-8812047"
     }
    ],
    "codes": [
@@ -3267,13 +3048,11 @@
    "facts": [
     {
      "kind": "order_number",
-     "value": "WF-25-07-0419",
-     "role": "own"
+     "value": "WF-25-07-0419"
     },
     {
      "kind": "customer_number",
-     "value": "WF-30455",
-     "role": "contact"
+     "value": "WF-30455"
     }
    ],
    "codes": [],
@@ -3334,13 +3113,11 @@
    "facts": [
     {
      "kind": "order_number",
-     "value": "WF-25-07-0419",
-     "role": "refers"
+     "value": "WF-25-07-0419"
     },
     {
      "kind": "customer_number",
-     "value": "WF-30455",
-     "role": "contact"
+     "value": "WF-30455"
     }
    ],
    "codes": [],
@@ -3380,23 +3157,19 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "WF-R-25-2290",
-     "role": "own"
+     "value": "WF-R-25-2290"
     },
     {
      "kind": "order_number",
-     "value": "WF-25-07-0419",
-     "role": "refers"
+     "value": "WF-25-07-0419"
     },
     {
      "kind": "customer_number",
-     "value": "WF-30455",
-     "role": "contact"
+     "value": "WF-30455"
     },
     {
      "kind": "iban",
-     "value": "DE18 2505 0000 0812 3456 70",
-     "role": "contact"
+     "value": "DE18 2505 0000 0812 3456 70"
     }
    ],
    "codes": [
@@ -3437,18 +3210,15 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "CB-202508-6839",
-     "role": "own"
+     "value": "CB-202508-6839"
     },
     {
      "kind": "customer_number",
-     "value": "CBH-88412",
-     "role": "contact"
+     "value": "CBH-88412"
     },
     {
      "kind": "email_domain",
-     "value": "cloudberry-hosting.example",
-     "role": "contact"
+     "value": "cloudberry-hosting.example"
     }
    ],
    "codes": [],
@@ -3483,18 +3253,15 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "CB-202509-7532",
-     "role": "own"
+     "value": "CB-202509-7532"
     },
     {
      "kind": "customer_number",
-     "value": "CBH-88412",
-     "role": "contact"
+     "value": "CBH-88412"
     },
     {
      "kind": "email_domain",
-     "value": "cloudberry-hosting.example",
-     "role": "contact"
+     "value": "cloudberry-hosting.example"
     }
    ],
    "codes": [],
@@ -3529,18 +3296,15 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "CB-202510-9831",
-     "role": "own"
+     "value": "CB-202510-9831"
     },
     {
      "kind": "customer_number",
-     "value": "CBH-88412",
-     "role": "contact"
+     "value": "CBH-88412"
     },
     {
      "kind": "email_domain",
-     "value": "cloudberry-hosting.example",
-     "role": "contact"
+     "value": "cloudberry-hosting.example"
     }
    ],
    "codes": [],
@@ -3575,18 +3339,15 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "CB-202511-1518",
-     "role": "own"
+     "value": "CB-202511-1518"
     },
     {
      "kind": "customer_number",
-     "value": "CBH-88412",
-     "role": "contact"
+     "value": "CBH-88412"
     },
     {
      "kind": "email_domain",
-     "value": "cloudberry-hosting.example",
-     "role": "contact"
+     "value": "cloudberry-hosting.example"
     }
    ],
    "codes": [],
@@ -3621,18 +3382,15 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "CB-202512-3193",
-     "role": "own"
+     "value": "CB-202512-3193"
     },
     {
      "kind": "customer_number",
-     "value": "CBH-88412",
-     "role": "contact"
+     "value": "CBH-88412"
     },
     {
      "kind": "email_domain",
-     "value": "cloudberry-hosting.example",
-     "role": "contact"
+     "value": "cloudberry-hosting.example"
     }
    ],
    "codes": [],
@@ -3667,18 +3425,15 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "CB-202601-3991",
-     "role": "own"
+     "value": "CB-202601-3991"
     },
     {
      "kind": "customer_number",
-     "value": "CBH-88412",
-     "role": "contact"
+     "value": "CBH-88412"
     },
     {
      "kind": "email_domain",
-     "value": "cloudberry-hosting.example",
-     "role": "contact"
+     "value": "cloudberry-hosting.example"
     }
    ],
    "codes": [],
@@ -3713,18 +3468,15 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "CB-202602-8042",
-     "role": "own"
+     "value": "CB-202602-8042"
     },
     {
      "kind": "customer_number",
-     "value": "CBH-88412",
-     "role": "contact"
+     "value": "CBH-88412"
     },
     {
      "kind": "email_domain",
-     "value": "cloudberry-hosting.example",
-     "role": "contact"
+     "value": "cloudberry-hosting.example"
     }
    ],
    "codes": [],
@@ -3759,18 +3511,15 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "CB-202603-9367",
-     "role": "own"
+     "value": "CB-202603-9367"
     },
     {
      "kind": "customer_number",
-     "value": "CBH-88412",
-     "role": "contact"
+     "value": "CBH-88412"
     },
     {
      "kind": "email_domain",
-     "value": "cloudberry-hosting.example",
-     "role": "contact"
+     "value": "cloudberry-hosting.example"
     }
    ],
    "codes": [],
@@ -3805,18 +3554,15 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "CB-202604-4070",
-     "role": "own"
+     "value": "CB-202604-4070"
     },
     {
      "kind": "customer_number",
-     "value": "CBH-88412",
-     "role": "contact"
+     "value": "CBH-88412"
     },
     {
      "kind": "email_domain",
-     "value": "cloudberry-hosting.example",
-     "role": "contact"
+     "value": "cloudberry-hosting.example"
     }
    ],
    "codes": [],
@@ -3851,18 +3597,15 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "CB-202605-2039",
-     "role": "own"
+     "value": "CB-202605-2039"
     },
     {
      "kind": "customer_number",
-     "value": "CBH-88412",
-     "role": "contact"
+     "value": "CBH-88412"
     },
     {
      "kind": "email_domain",
-     "value": "cloudberry-hosting.example",
-     "role": "contact"
+     "value": "cloudberry-hosting.example"
     }
    ],
    "codes": [],
@@ -3897,18 +3640,15 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "CB-202606-2104",
-     "role": "own"
+     "value": "CB-202606-2104"
     },
     {
      "kind": "customer_number",
-     "value": "CBH-88412",
-     "role": "contact"
+     "value": "CBH-88412"
     },
     {
      "kind": "email_domain",
-     "value": "cloudberry-hosting.example",
-     "role": "contact"
+     "value": "cloudberry-hosting.example"
     }
    ],
    "codes": [],
@@ -3943,18 +3683,15 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "CB-202607-5333",
-     "role": "own"
+     "value": "CB-202607-5333"
     },
     {
      "kind": "customer_number",
-     "value": "CBH-88412",
-     "role": "contact"
+     "value": "CBH-88412"
     },
     {
      "kind": "email_domain",
-     "value": "cloudberry-hosting.example",
-     "role": "contact"
+     "value": "cloudberry-hosting.example"
     }
    ],
    "codes": [],
@@ -3989,18 +3726,15 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "CB-202608-3380",
-     "role": "own"
+     "value": "CB-202608-3380"
     },
     {
      "kind": "customer_number",
-     "value": "CBH-88412",
-     "role": "contact"
+     "value": "CBH-88412"
     },
     {
      "kind": "email_domain",
-     "value": "cloudberry-hosting.example",
-     "role": "contact"
+     "value": "cloudberry-hosting.example"
     }
    ],
    "codes": [],
@@ -4035,18 +3769,15 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "CB-202609-3675",
-     "role": "own"
+     "value": "CB-202609-3675"
     },
     {
      "kind": "customer_number",
-     "value": "CBH-88412",
-     "role": "contact"
+     "value": "CBH-88412"
     },
     {
      "kind": "email_domain",
-     "value": "cloudberry-hosting.example",
-     "role": "contact"
+     "value": "cloudberry-hosting.example"
     }
    ],
    "codes": [],
@@ -4080,18 +3811,15 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "NW-25-1188",
-     "role": "own"
+     "value": "NW-25-1188"
     },
     {
      "kind": "order_number",
-     "value": "PO-77120",
-     "role": "own"
+     "value": "PO-77120"
     },
     {
      "kind": "customer_number",
-     "value": "C-55102",
-     "role": "contact"
+     "value": "C-55102"
     }
    ],
    "codes": [],
@@ -4119,8 +3847,7 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "NW-25-1188",
-     "role": "refers"
+     "value": "NW-25-1188"
     }
    ],
    "codes": [],
@@ -4156,8 +3883,7 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "HV-26-08812",
-     "role": "own"
+     "value": "HV-26-08812"
     }
    ],
    "codes": [],
@@ -5382,18 +5108,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE98 2505 0000 0099 8877 66",
-     "role": "contact"
+     "value": "DE98 2505 0000 0099 8877 66"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -5427,18 +5150,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE98 2505 0000 0099 8877 66",
-     "role": "contact"
+     "value": "DE98 2505 0000 0099 8877 66"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -5472,18 +5192,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE98 2505 0000 0099 8877 66",
-     "role": "contact"
+     "value": "DE98 2505 0000 0099 8877 66"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -5517,18 +5234,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE98 2505 0000 0099 8877 66",
-     "role": "contact"
+     "value": "DE98 2505 0000 0099 8877 66"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -5562,18 +5276,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE98 2505 0000 0099 8877 66",
-     "role": "contact"
+     "value": "DE98 2505 0000 0099 8877 66"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -5607,18 +5318,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE98 2505 0000 0099 8877 66",
-     "role": "contact"
+     "value": "DE98 2505 0000 0099 8877 66"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -5652,18 +5360,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE98 2505 0000 0099 8877 66",
-     "role": "contact"
+     "value": "DE98 2505 0000 0099 8877 66"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -5697,18 +5402,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE98 2505 0000 0099 8877 66",
-     "role": "contact"
+     "value": "DE98 2505 0000 0099 8877 66"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -5742,18 +5444,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE98 2505 0000 0099 8877 66",
-     "role": "contact"
+     "value": "DE98 2505 0000 0099 8877 66"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -5787,18 +5486,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE98 2505 0000 0099 8877 66",
-     "role": "contact"
+     "value": "DE98 2505 0000 0099 8877 66"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -5832,18 +5528,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE98 2505 0000 0099 8877 66",
-     "role": "contact"
+     "value": "DE98 2505 0000 0099 8877 66"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -5877,18 +5570,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE98 2505 0000 0099 8877 66",
-     "role": "contact"
+     "value": "DE98 2505 0000 0099 8877 66"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -5922,18 +5612,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE98 2505 0000 0099 8877 66",
-     "role": "contact"
+     "value": "DE98 2505 0000 0099 8877 66"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -5967,18 +5654,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE98 2505 0000 0099 8877 66",
-     "role": "contact"
+     "value": "DE98 2505 0000 0099 8877 66"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -6012,18 +5696,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE98 2505 0000 0099 8877 66",
-     "role": "contact"
+     "value": "DE98 2505 0000 0099 8877 66"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -6057,18 +5738,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE98 2505 0000 0099 8877 66",
-     "role": "contact"
+     "value": "DE98 2505 0000 0099 8877 66"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -6102,18 +5780,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE98 2505 0000 0099 8877 66",
-     "role": "contact"
+     "value": "DE98 2505 0000 0099 8877 66"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -6147,18 +5822,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE98 2505 0000 0099 8877 66",
-     "role": "contact"
+     "value": "DE98 2505 0000 0099 8877 66"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -6192,18 +5864,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE98 2505 0000 0099 8877 66",
-     "role": "contact"
+     "value": "DE98 2505 0000 0099 8877 66"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -6237,18 +5906,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE68 4306 0000 1122 3344 55",
-     "role": "contact"
+     "value": "DE68 4306 0000 1122 3344 55"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -6282,18 +5948,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE68 4306 0000 1122 3344 55",
-     "role": "contact"
+     "value": "DE68 4306 0000 1122 3344 55"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -6327,18 +5990,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE68 4306 0000 1122 3344 55",
-     "role": "contact"
+     "value": "DE68 4306 0000 1122 3344 55"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -6372,18 +6032,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE68 4306 0000 1122 3344 55",
-     "role": "contact"
+     "value": "DE68 4306 0000 1122 3344 55"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -6417,18 +6074,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE68 4306 0000 1122 3344 55",
-     "role": "contact"
+     "value": "DE68 4306 0000 1122 3344 55"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -6462,18 +6116,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE68 4306 0000 1122 3344 55",
-     "role": "contact"
+     "value": "DE68 4306 0000 1122 3344 55"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -6507,18 +6158,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE68 4306 0000 1122 3344 55",
-     "role": "contact"
+     "value": "DE68 4306 0000 1122 3344 55"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -6552,18 +6200,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE68 4306 0000 1122 3344 55",
-     "role": "contact"
+     "value": "DE68 4306 0000 1122 3344 55"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -6597,18 +6242,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE68 4306 0000 1122 3344 55",
-     "role": "contact"
+     "value": "DE68 4306 0000 1122 3344 55"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -6642,18 +6284,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE68 4306 0000 1122 3344 55",
-     "role": "contact"
+     "value": "DE68 4306 0000 1122 3344 55"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -6687,18 +6326,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE68 4306 0000 1122 3344 55",
-     "role": "contact"
+     "value": "DE68 4306 0000 1122 3344 55"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -6732,18 +6368,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE68 4306 0000 1122 3344 55",
-     "role": "contact"
+     "value": "DE68 4306 0000 1122 3344 55"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -6777,18 +6410,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE68 4306 0000 1122 3344 55",
-     "role": "contact"
+     "value": "DE68 4306 0000 1122 3344 55"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -6822,18 +6452,15 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     },
     {
      "kind": "iban",
-     "value": "DE68 4306 0000 1122 3344 55",
-     "role": "contact"
+     "value": "DE68 4306 0000 1122 3344 55"
     },
     {
      "kind": "iban",
-     "value": "DE85 3004 0000 0123 1231 23",
-     "role": "contact"
+     "value": "DE85 3004 0000 0123 1231 23"
     }
    ],
    "codes": [],
@@ -6867,13 +6494,11 @@
    "facts": [
     {
      "kind": "customer_number",
-     "value": "8812 4471 00",
-     "role": "contact"
+     "value": "8812 4471 00"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -6907,13 +6532,11 @@
    "facts": [
     {
      "kind": "customer_number",
-     "value": "8812 4471 00",
-     "role": "contact"
+     "value": "8812 4471 00"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -6947,13 +6570,11 @@
    "facts": [
     {
      "kind": "customer_number",
-     "value": "8812 4471 00",
-     "role": "contact"
+     "value": "8812 4471 00"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -6987,13 +6608,11 @@
    "facts": [
     {
      "kind": "customer_number",
-     "value": "8812 4471 00",
-     "role": "contact"
+     "value": "8812 4471 00"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -7027,13 +6646,11 @@
    "facts": [
     {
      "kind": "customer_number",
-     "value": "8812 4471 00",
-     "role": "contact"
+     "value": "8812 4471 00"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -7067,13 +6684,11 @@
    "facts": [
     {
      "kind": "customer_number",
-     "value": "8812 4471 00",
-     "role": "contact"
+     "value": "8812 4471 00"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -7107,13 +6722,11 @@
    "facts": [
     {
      "kind": "customer_number",
-     "value": "8812 4471 00",
-     "role": "contact"
+     "value": "8812 4471 00"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -7147,13 +6760,11 @@
    "facts": [
     {
      "kind": "customer_number",
-     "value": "8812 4471 00",
-     "role": "contact"
+     "value": "8812 4471 00"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -7187,13 +6798,11 @@
    "facts": [
     {
      "kind": "customer_number",
-     "value": "8812 4471 00",
-     "role": "contact"
+     "value": "8812 4471 00"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -7227,13 +6836,11 @@
    "facts": [
     {
      "kind": "customer_number",
-     "value": "8812 4471 00",
-     "role": "contact"
+     "value": "8812 4471 00"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -7267,13 +6874,11 @@
    "facts": [
     {
      "kind": "customer_number",
-     "value": "8812 4471 00",
-     "role": "contact"
+     "value": "8812 4471 00"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -7307,13 +6912,11 @@
    "facts": [
     {
      "kind": "customer_number",
-     "value": "8812 4471 00",
-     "role": "contact"
+     "value": "8812 4471 00"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -7347,13 +6950,11 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE21 4306 0000 2233 4455 66",
-     "role": "contact"
+     "value": "DE21 4306 0000 2233 4455 66"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -7387,13 +6988,11 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE21 4306 0000 2233 4455 66",
-     "role": "contact"
+     "value": "DE21 4306 0000 2233 4455 66"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -7427,13 +7026,11 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE21 4306 0000 2233 4455 66",
-     "role": "contact"
+     "value": "DE21 4306 0000 2233 4455 66"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -7467,13 +7064,11 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE21 4306 0000 2233 4455 66",
-     "role": "contact"
+     "value": "DE21 4306 0000 2233 4455 66"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -7507,13 +7102,11 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE21 4306 0000 2233 4455 66",
-     "role": "contact"
+     "value": "DE21 4306 0000 2233 4455 66"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -7547,13 +7140,11 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE21 4306 0000 2233 4455 66",
-     "role": "contact"
+     "value": "DE21 4306 0000 2233 4455 66"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -7587,13 +7178,11 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE21 4306 0000 2233 4455 66",
-     "role": "contact"
+     "value": "DE21 4306 0000 2233 4455 66"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -7627,13 +7216,11 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE21 4306 0000 2233 4455 66",
-     "role": "contact"
+     "value": "DE21 4306 0000 2233 4455 66"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -7667,13 +7254,11 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE21 4306 0000 2233 4455 66",
-     "role": "contact"
+     "value": "DE21 4306 0000 2233 4455 66"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -7707,13 +7292,11 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE21 4306 0000 2233 4455 66",
-     "role": "contact"
+     "value": "DE21 4306 0000 2233 4455 66"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -7747,13 +7330,11 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE21 4306 0000 2233 4455 66",
-     "role": "contact"
+     "value": "DE21 4306 0000 2233 4455 66"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -7787,13 +7368,11 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "AF-24-0203318",
-     "role": "target"
+     "value": "AF-24-0203318"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -7830,8 +7409,7 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "AF-24-0203318",
-     "role": "target"
+     "value": "AF-24-0203318"
     }
    ],
    "codes": [],
@@ -7869,8 +7447,7 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "AF-24-0203318",
-     "role": "target"
+     "value": "AF-24-0203318"
     }
    ],
    "codes": [],
@@ -7902,8 +7479,7 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "BS 4471 1984 00",
-     "role": "target"
+     "value": "BS 4471 1984 00"
     }
    ],
    "codes": [],
@@ -7940,8 +7516,7 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "BS 4471 1984 00",
-     "role": "target"
+     "value": "BS 4471 1984 00"
     }
    ],
    "codes": [],
@@ -7977,8 +7552,7 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "BS 4471 1984 00",
-     "role": "target"
+     "value": "BS 4471 1984 00"
     }
    ],
    "codes": [],
@@ -8013,13 +7587,11 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE37 2505 0000 0044 3322 11",
-     "role": "contact"
+     "value": "DE37 2505 0000 0044 3322 11"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -8049,8 +7621,7 @@
    "facts": [
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     }
    ],
    "codes": [],
@@ -8084,8 +7655,7 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -8113,13 +7683,11 @@
    "facts": [
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "tax_id",
-     "value": "83 261 549 730",
-     "role": "person"
+     "value": "83 261 549 730"
     }
    ],
    "codes": [],
@@ -8149,8 +7717,7 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -8178,8 +7745,7 @@
    "facts": [
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -8217,23 +7783,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -8273,23 +7835,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -8329,23 +7887,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -8385,23 +7939,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -8442,23 +7992,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -8498,23 +8044,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -8554,23 +8096,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -8610,23 +8148,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -8671,23 +8205,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -8727,23 +8257,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -8783,23 +8309,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -8839,23 +8361,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -8896,23 +8414,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -8950,23 +8464,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -9004,23 +8514,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -9058,23 +8564,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -9112,23 +8614,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -9166,23 +8664,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -9220,23 +8714,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -9274,23 +8764,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -9328,23 +8814,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -9382,23 +8864,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -9436,23 +8914,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -9490,23 +8964,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -9544,23 +9014,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -9598,23 +9064,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -9652,23 +9114,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -9706,23 +9164,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -9760,23 +9214,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -9814,23 +9264,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -9868,23 +9314,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -9922,23 +9364,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -9976,23 +9414,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -10030,23 +9464,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "7712345",
-     "role": "contact"
+     "value": "7712345"
     },
     {
      "kind": "tax_id",
-     "value": "83 261 549 730",
-     "role": "person"
+     "value": "83 261 549 730"
     },
     {
      "kind": "social_security_number",
-     "value": "65 021186 S 524",
-     "role": "person"
+     "value": "65 021186 S 524"
     },
     {
      "kind": "iban",
-     "value": "DE21 4306 0000 2233 4455 66",
-     "role": "contact"
+     "value": "DE21 4306 0000 2233 4455 66"
     }
    ],
    "codes": [],
@@ -10084,23 +9514,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "7712345",
-     "role": "contact"
+     "value": "7712345"
     },
     {
      "kind": "tax_id",
-     "value": "83 261 549 730",
-     "role": "person"
+     "value": "83 261 549 730"
     },
     {
      "kind": "social_security_number",
-     "value": "65 021186 S 524",
-     "role": "person"
+     "value": "65 021186 S 524"
     },
     {
      "kind": "iban",
-     "value": "DE21 4306 0000 2233 4455 66",
-     "role": "contact"
+     "value": "DE21 4306 0000 2233 4455 66"
     }
    ],
    "codes": [],
@@ -10138,23 +9564,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "7712345",
-     "role": "contact"
+     "value": "7712345"
     },
     {
      "kind": "tax_id",
-     "value": "83 261 549 730",
-     "role": "person"
+     "value": "83 261 549 730"
     },
     {
      "kind": "social_security_number",
-     "value": "65 021186 S 524",
-     "role": "person"
+     "value": "65 021186 S 524"
     },
     {
      "kind": "iban",
-     "value": "DE21 4306 0000 2233 4455 66",
-     "role": "contact"
+     "value": "DE21 4306 0000 2233 4455 66"
     }
    ],
    "codes": [],
@@ -10192,23 +9614,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "7712345",
-     "role": "contact"
+     "value": "7712345"
     },
     {
      "kind": "tax_id",
-     "value": "83 261 549 730",
-     "role": "person"
+     "value": "83 261 549 730"
     },
     {
      "kind": "social_security_number",
-     "value": "65 021186 S 524",
-     "role": "person"
+     "value": "65 021186 S 524"
     },
     {
      "kind": "iban",
-     "value": "DE21 4306 0000 2233 4455 66",
-     "role": "contact"
+     "value": "DE21 4306 0000 2233 4455 66"
     }
    ],
    "codes": [],
@@ -10246,23 +9664,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "7712345",
-     "role": "contact"
+     "value": "7712345"
     },
     {
      "kind": "tax_id",
-     "value": "83 261 549 730",
-     "role": "person"
+     "value": "83 261 549 730"
     },
     {
      "kind": "social_security_number",
-     "value": "65 021186 S 524",
-     "role": "person"
+     "value": "65 021186 S 524"
     },
     {
      "kind": "iban",
-     "value": "DE21 4306 0000 2233 4455 66",
-     "role": "contact"
+     "value": "DE21 4306 0000 2233 4455 66"
     }
    ],
    "codes": [],
@@ -10300,23 +9714,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "7712345",
-     "role": "contact"
+     "value": "7712345"
     },
     {
      "kind": "tax_id",
-     "value": "83 261 549 730",
-     "role": "person"
+     "value": "83 261 549 730"
     },
     {
      "kind": "social_security_number",
-     "value": "65 021186 S 524",
-     "role": "person"
+     "value": "65 021186 S 524"
     },
     {
      "kind": "iban",
-     "value": "DE21 4306 0000 2233 4455 66",
-     "role": "contact"
+     "value": "DE21 4306 0000 2233 4455 66"
     }
    ],
    "codes": [],
@@ -10354,23 +9764,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "7712345",
-     "role": "contact"
+     "value": "7712345"
     },
     {
      "kind": "tax_id",
-     "value": "83 261 549 730",
-     "role": "person"
+     "value": "83 261 549 730"
     },
     {
      "kind": "social_security_number",
-     "value": "65 021186 S 524",
-     "role": "person"
+     "value": "65 021186 S 524"
     },
     {
      "kind": "iban",
-     "value": "DE21 4306 0000 2233 4455 66",
-     "role": "contact"
+     "value": "DE21 4306 0000 2233 4455 66"
     }
    ],
    "codes": [],
@@ -10408,23 +9814,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "7712345",
-     "role": "contact"
+     "value": "7712345"
     },
     {
      "kind": "tax_id",
-     "value": "83 261 549 730",
-     "role": "person"
+     "value": "83 261 549 730"
     },
     {
      "kind": "social_security_number",
-     "value": "65 021186 S 524",
-     "role": "person"
+     "value": "65 021186 S 524"
     },
     {
      "kind": "iban",
-     "value": "DE21 4306 0000 2233 4455 66",
-     "role": "contact"
+     "value": "DE21 4306 0000 2233 4455 66"
     }
    ],
    "codes": [],
@@ -10462,23 +9864,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "7712345",
-     "role": "contact"
+     "value": "7712345"
     },
     {
      "kind": "tax_id",
-     "value": "83 261 549 730",
-     "role": "person"
+     "value": "83 261 549 730"
     },
     {
      "kind": "social_security_number",
-     "value": "65 021186 S 524",
-     "role": "person"
+     "value": "65 021186 S 524"
     },
     {
      "kind": "iban",
-     "value": "DE21 4306 0000 2233 4455 66",
-     "role": "contact"
+     "value": "DE21 4306 0000 2233 4455 66"
     }
    ],
    "codes": [],
@@ -10516,23 +9914,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "7712345",
-     "role": "contact"
+     "value": "7712345"
     },
     {
      "kind": "tax_id",
-     "value": "83 261 549 730",
-     "role": "person"
+     "value": "83 261 549 730"
     },
     {
      "kind": "social_security_number",
-     "value": "65 021186 S 524",
-     "role": "person"
+     "value": "65 021186 S 524"
     },
     {
      "kind": "iban",
-     "value": "DE21 4306 0000 2233 4455 66",
-     "role": "contact"
+     "value": "DE21 4306 0000 2233 4455 66"
     }
    ],
    "codes": [],
@@ -10570,23 +9964,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "7712345",
-     "role": "contact"
+     "value": "7712345"
     },
     {
      "kind": "tax_id",
-     "value": "83 261 549 730",
-     "role": "person"
+     "value": "83 261 549 730"
     },
     {
      "kind": "social_security_number",
-     "value": "65 021186 S 524",
-     "role": "person"
+     "value": "65 021186 S 524"
     },
     {
      "kind": "iban",
-     "value": "DE21 4306 0000 2233 4455 66",
-     "role": "contact"
+     "value": "DE21 4306 0000 2233 4455 66"
     }
    ],
    "codes": [],
@@ -10624,23 +10014,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "7712345",
-     "role": "contact"
+     "value": "7712345"
     },
     {
      "kind": "tax_id",
-     "value": "83 261 549 730",
-     "role": "person"
+     "value": "83 261 549 730"
     },
     {
      "kind": "social_security_number",
-     "value": "65 021186 S 524",
-     "role": "person"
+     "value": "65 021186 S 524"
     },
     {
      "kind": "iban",
-     "value": "DE21 4306 0000 2233 4455 66",
-     "role": "contact"
+     "value": "DE21 4306 0000 2233 4455 66"
     }
    ],
    "codes": [],
@@ -10678,23 +10064,19 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "7712345",
-     "role": "contact"
+     "value": "7712345"
     },
     {
      "kind": "tax_id",
-     "value": "83 261 549 730",
-     "role": "person"
+     "value": "83 261 549 730"
     },
     {
      "kind": "social_security_number",
-     "value": "65 021186 S 524",
-     "role": "person"
+     "value": "65 021186 S 524"
     },
     {
      "kind": "iban",
-     "value": "DE21 4306 0000 2233 4455 66",
-     "role": "contact"
+     "value": "DE21 4306 0000 2233 4455 66"
     }
    ],
    "codes": [],
@@ -10728,13 +10110,11 @@
    "facts": [
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     }
    ],
    "codes": [],
@@ -10771,13 +10151,11 @@
    "facts": [
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     }
    ],
    "codes": [],
@@ -10811,13 +10189,11 @@
    "facts": [
     {
      "kind": "tax_id",
-     "value": "83 261 549 730",
-     "role": "person"
+     "value": "83 261 549 730"
     },
     {
      "kind": "personnel_number",
-     "value": "7712345",
-     "role": "contact"
+     "value": "7712345"
     }
    ],
    "codes": [],
@@ -10850,13 +10226,11 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "7712345",
-     "role": "contact"
+     "value": "7712345"
     },
     {
      "kind": "file_reference",
-     "value": "10.2-2025/117",
-     "role": "thread"
+     "value": "10.2-2025/117"
     }
    ],
    "codes": [],
@@ -10890,13 +10264,11 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "7712345",
-     "role": "contact"
+     "value": "7712345"
     },
     {
      "kind": "file_reference",
-     "value": "10.2-2025/117",
-     "role": "thread"
+     "value": "10.2-2025/117"
     }
    ],
    "codes": [],
@@ -10929,13 +10301,11 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "file_reference",
-     "value": "PA/ost-2503",
-     "role": "thread"
+     "value": "PA/ost-2503"
     }
    ],
    "codes": [],
@@ -10970,13 +10340,11 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     },
     {
      "kind": "file_reference",
-     "value": "PA/ost-2503",
-     "role": "thread"
+     "value": "PA/ost-2503"
     }
    ],
    "codes": [],
@@ -11054,13 +10422,11 @@
    "facts": [
     {
      "kind": "letter_date",
-     "value": "16.12.2024",
-     "role": "refers"
+     "value": "16.12.2024"
     },
     {
      "kind": "personnel_number",
-     "value": "112",
-     "role": "contact"
+     "value": "112"
     }
    ],
    "codes": [],
@@ -11092,8 +10458,7 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     }
    ],
    "codes": [],
@@ -11123,8 +10488,7 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     }
    ],
    "codes": [],
@@ -11154,8 +10518,7 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     }
    ],
    "codes": [],
@@ -11187,8 +10550,7 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     }
    ],
    "codes": [],
@@ -11218,8 +10580,7 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     }
    ],
    "codes": [],
@@ -11249,8 +10610,7 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     }
    ],
    "codes": [],
@@ -11280,8 +10640,7 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     }
    ],
    "codes": [],
@@ -11313,8 +10672,7 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     }
    ],
    "codes": [],
@@ -11344,8 +10702,7 @@
    "facts": [
     {
      "kind": "personnel_number",
-     "value": "004711",
-     "role": "contact"
+     "value": "004711"
     }
    ],
    "codes": [],
@@ -11379,18 +10736,15 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "MV-2025-08-1204",
-     "role": "target"
+     "value": "MV-2025-08-1204"
     },
     {
      "kind": "contract_number",
-     "value": "40871",
-     "role": "target"
+     "value": "40871"
     },
     {
      "kind": "iban",
-     "value": "DE68 4306 0000 1122 3344 55",
-     "role": "contact"
+     "value": "DE68 4306 0000 1122 3344 55"
     }
    ],
    "codes": [],
@@ -11427,13 +10781,11 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "40871",
-     "role": "target"
+     "value": "40871"
     },
     {
      "kind": "iban",
-     "value": "DE68 4306 0000 1122 3344 55",
-     "role": "contact"
+     "value": "DE68 4306 0000 1122 3344 55"
     }
    ],
    "codes": [],
@@ -11493,13 +10845,11 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "MV-2025-08-1204",
-     "role": "target"
+     "value": "MV-2025-08-1204"
     },
     {
      "kind": "iban",
-     "value": "DE68 4306 0000 1122 3344 55",
-     "role": "contact"
+     "value": "DE68 4306 0000 1122 3344 55"
     }
    ],
    "codes": [],
@@ -11537,13 +10887,11 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "MV-2025-08-1204",
-     "role": "target"
+     "value": "MV-2025-08-1204"
     },
     {
      "kind": "contract_number",
-     "value": "40871",
-     "role": "target"
+     "value": "40871"
     }
    ],
    "codes": [],
@@ -11575,13 +10923,11 @@
    "facts": [
     {
      "kind": "letter_date",
-     "value": "28.04.2025",
-     "role": "refers"
+     "value": "28.04.2025"
     },
     {
      "kind": "customer_number",
      "value": "BW5-EG-0104",
-     "role": "contact",
      "pattern": false
     }
    ],
@@ -11616,7 +10962,6 @@
     {
      "kind": "customer_number",
      "value": "BW5-EG-0104",
-     "role": "contact",
      "pattern": false
     }
    ],
@@ -11655,13 +11000,11 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "BW5-EG-0104",
-     "role": "target"
+     "value": "BW5-EG-0104"
     },
     {
      "kind": "iban",
-     "value": "DE98 2505 0000 0099 8877 66",
-     "role": "contact"
+     "value": "DE98 2505 0000 0099 8877 66"
     }
    ],
    "codes": [],
@@ -11698,13 +11041,11 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "HV-2025-4471182",
-     "role": "target"
+     "value": "HV-2025-4471182"
     },
     {
      "kind": "customer_number",
-     "value": "HV 300 4471",
-     "role": "contact"
+     "value": "HV 300 4471"
     }
    ],
    "codes": [],
@@ -11739,13 +11080,11 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "PH-2019-0083317",
-     "role": "target"
+     "value": "PH-2019-0083317"
     },
     {
      "kind": "customer_number",
-     "value": "HV 300 4471",
-     "role": "contact"
+     "value": "HV 300 4471"
     }
    ],
    "codes": [],
@@ -11782,18 +11121,15 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "PH-2019-0083317",
-     "role": "target"
+     "value": "PH-2019-0083317"
     },
     {
      "kind": "customer_number",
-     "value": "HV 300 4471",
-     "role": "contact"
+     "value": "HV 300 4471"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -11830,18 +11166,15 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "HV-2025-4471182",
-     "role": "target"
+     "value": "HV-2025-4471182"
     },
     {
      "kind": "customer_number",
-     "value": "HV 300 4471",
-     "role": "contact"
+     "value": "HV 300 4471"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -11879,13 +11212,11 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "PH-2019-0083317",
-     "role": "target"
+     "value": "PH-2019-0083317"
     },
     {
      "kind": "customer_number",
-     "value": "HV 300 4471",
-     "role": "contact"
+     "value": "HV 300 4471"
     }
    ],
    "codes": [],
@@ -11920,13 +11251,11 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "HV-2025-4471182",
-     "role": "target"
+     "value": "HV-2025-4471182"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -11958,23 +11287,19 @@
    "facts": [
     {
      "kind": "file_reference",
-     "value": "S-26-0047711",
-     "role": "thread"
+     "value": "S-26-0047711"
     },
     {
      "kind": "contract_number",
-     "value": "HV-2025-4471182",
-     "role": "target"
+     "value": "HV-2025-4471182"
     },
     {
      "kind": "file_reference",
-     "value": "SD-H/kr 2611",
-     "role": "thread"
+     "value": "SD-H/kr 2611"
     },
     {
      "kind": "letter_date",
-     "value": "03.06.2026",
-     "role": "refers"
+     "value": "03.06.2026"
     }
    ],
    "codes": [],
@@ -12010,23 +11335,19 @@
    "facts": [
     {
      "kind": "file_reference",
-     "value": "S-26-0047711",
-     "role": "thread"
+     "value": "S-26-0047711"
     },
     {
      "kind": "contract_number",
-     "value": "HV-2025-4471182",
-     "role": "target"
+     "value": "HV-2025-4471182"
     },
     {
      "kind": "file_reference",
-     "value": "SD-H/kr 2611",
-     "role": "thread"
+     "value": "SD-H/kr 2611"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -12064,18 +11385,15 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "KS-61-2207431",
-     "role": "target"
+     "value": "KS-61-2207431"
     },
     {
      "kind": "license_plate",
-     "value": "MU-MM 1984",
-     "role": "target"
+     "value": "MU-MM 1984"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -12113,18 +11431,15 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "KS-61-2207431",
-     "role": "target"
+     "value": "KS-61-2207431"
     },
     {
      "kind": "customer_number",
-     "value": "KS-K-118204",
-     "role": "contact"
+     "value": "KS-K-118204"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -12160,13 +11475,11 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "KS-61-2207431",
-     "role": "target"
+     "value": "KS-61-2207431"
     },
     {
      "kind": "license_plate",
-     "value": "MU-MM 1984",
-     "role": "target"
+     "value": "MU-MM 1984"
     }
    ],
    "codes": [],
@@ -12198,8 +11511,7 @@
    "facts": [
     {
      "kind": "health_insurance_number",
-     "value": "M283719461",
-     "role": "person"
+     "value": "M283719461"
     }
    ],
    "codes": [],
@@ -12227,8 +11539,7 @@
    "facts": [
     {
      "kind": "health_insurance_number",
-     "value": "M283719461",
-     "role": "person"
+     "value": "M283719461"
     }
    ],
    "codes": [],
@@ -12258,13 +11569,11 @@
    "facts": [
     {
      "kind": "health_insurance_number",
-     "value": "M283719461",
-     "role": "person"
+     "value": "M283719461"
     },
     {
      "kind": "health_insurance_number",
-     "value": "M739204811",
-     "role": "person"
+     "value": "M739204811"
     }
    ],
    "codes": [],
@@ -12296,8 +11605,7 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "VL-2019-338812",
-     "role": "target"
+     "value": "VL-2019-338812"
     }
    ],
    "codes": [],
@@ -12331,18 +11639,15 @@
    "facts": [
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "tax_id",
-     "value": "83 261 549 730",
-     "role": "person"
+     "value": "83 261 549 730"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -12410,18 +11715,15 @@
    "facts": [
     {
      "kind": "tax_id",
-     "value": "47 192 835 611",
-     "role": "person"
+     "value": "47 192 835 611"
     },
     {
      "kind": "tax_id",
-     "value": "83 261 549 730",
-     "role": "person"
+     "value": "83 261 549 730"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -12459,18 +11761,15 @@
    "facts": [
     {
      "kind": "file_reference",
-     "value": "KR 2150 4471 1984",
-     "role": "thread"
+     "value": "KR 2150 4471 1984"
     },
     {
      "kind": "license_plate",
-     "value": "MU-MM 1984",
-     "role": "target"
+     "value": "MU-MM 1984"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -12506,18 +11805,15 @@
    "facts": [
     {
      "kind": "file_reference",
-     "value": "KR 2150 4471 1984",
-     "role": "thread"
+     "value": "KR 2150 4471 1984"
     },
     {
      "kind": "license_plate",
-     "value": "MU-MM 1984",
-     "role": "target"
+     "value": "MU-MM 1984"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -12551,8 +11847,7 @@
    "facts": [
     {
      "kind": "file_reference",
-     "value": "33.1-MB-2025-08812",
-     "role": "thread"
+     "value": "33.1-MB-2025-08812"
     }
    ],
    "codes": [],
@@ -12587,8 +11882,7 @@
    "facts": [
     {
      "kind": "file_reference",
-     "value": "4.31-HSt-11982",
-     "role": "thread"
+     "value": "4.31-HSt-11982"
     }
    ],
    "codes": [],
@@ -12625,8 +11919,7 @@
    "facts": [
     {
      "kind": "file_reference",
-     "value": "4.31-HSt-11982",
-     "role": "thread"
+     "value": "4.31-HSt-11982"
     }
    ],
    "codes": [],
@@ -12663,13 +11956,11 @@
    "facts": [
     {
      "kind": "child_benefit_number",
-     "value": "245FK112233",
-     "role": "person"
+     "value": "245FK112233"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -12704,13 +11995,11 @@
    "facts": [
     {
      "kind": "child_benefit_number",
-     "value": "245FK112233",
-     "role": "person"
+     "value": "245FK112233"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -12740,8 +12029,7 @@
    "facts": [
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     }
    ],
    "codes": [],
@@ -12771,8 +12059,7 @@
    "facts": [
     {
      "kind": "social_security_number",
-     "value": "65 140684 M 516",
-     "role": "person"
+     "value": "65 140684 M 516"
     }
    ],
    "codes": [],
@@ -12802,8 +12089,7 @@
    "facts": [
     {
      "kind": "social_security_number",
-     "value": "65 021186 S 524",
-     "role": "person"
+     "value": "65 021186 S 524"
     }
    ],
    "codes": [],
@@ -12835,13 +12121,11 @@
    "facts": [
     {
      "kind": "file_reference",
-     "value": "754.26.018833.4",
-     "role": "thread"
+     "value": "754.26.018833.4"
     },
     {
      "kind": "license_plate",
-     "value": "MU-MM 1984",
-     "role": "target"
+     "value": "MU-MM 1984"
     }
    ],
    "codes": [],
@@ -12877,18 +12161,15 @@
    "facts": [
     {
      "kind": "file_reference",
-     "value": "754.26.018833.4",
-     "role": "thread"
+     "value": "754.26.018833.4"
     },
     {
      "kind": "license_plate",
-     "value": "MU-MM 1984",
-     "role": "target"
+     "value": "MU-MM 1984"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0100 0060 0006 00",
-     "role": "contact"
+     "value": "DE30 2505 0100 0060 0006 00"
     }
    ],
    "codes": [],
@@ -12971,8 +12252,7 @@
    "facts": [
     {
      "kind": "health_insurance_number",
-     "value": "M283719461",
-     "role": "person"
+     "value": "M283719461"
     }
    ],
    "codes": [],
@@ -13000,8 +12280,7 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "1890-3317",
-     "role": "target"
+     "value": "1890-3317"
     }
    ],
    "codes": [],
@@ -13040,13 +12319,11 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "1890-3317",
-     "role": "target"
+     "value": "1890-3317"
     },
     {
      "kind": "invoice_number",
-     "value": "B-2026-3317",
-     "role": "own"
+     "value": "B-2026-3317"
     }
    ],
    "codes": [],
@@ -13141,8 +12418,7 @@
    "facts": [
     {
      "kind": "file_reference",
-     "value": "RB-7G4K2Q",
-     "role": "thread"
+     "value": "RB-7G4K2Q"
     }
    ],
    "codes": [
@@ -13177,8 +12453,7 @@
    "facts": [
     {
      "kind": "file_reference",
-     "value": "RB-9X1M7P",
-     "role": "thread"
+     "value": "RB-9X1M7P"
     }
    ],
    "codes": [
@@ -13213,8 +12488,7 @@
    "facts": [
     {
      "kind": "file_reference",
-     "value": "RB-3T8W5L",
-     "role": "thread"
+     "value": "RB-3T8W5L"
     }
    ],
    "codes": [
@@ -13251,8 +12525,7 @@
    "facts": [
     {
      "kind": "order_number",
-     "value": "RB-5Q2N8R",
-     "role": "own"
+     "value": "RB-5Q2N8R"
     }
    ],
    "codes": [],
@@ -13285,8 +12558,7 @@
    "facts": [
     {
      "kind": "file_reference",
-     "value": "176-2400118834",
-     "role": "thread"
+     "value": "176-2400118834"
     }
    ],
    "codes": [],
@@ -13315,7 +12587,6 @@
     {
      "kind": "file_reference",
      "value": "176-2400118834",
-     "role": "thread",
      "pattern": false
     }
    ],
@@ -13348,8 +12619,7 @@
    "facts": [
     {
      "kind": "file_reference",
-     "value": "112/25 KL03",
-     "role": "thread"
+     "value": "112/25 KL03"
     }
    ],
    "codes": [],
@@ -13379,18 +12649,15 @@
    "facts": [
     {
      "kind": "file_reference",
-     "value": "112/25 KL03",
-     "role": "thread"
+     "value": "112/25 KL03"
     },
     {
      "kind": "letter_date",
-     "value": "18.11.2025",
-     "role": "refers"
+     "value": "18.11.2025"
     },
     {
      "kind": "iban",
-     "value": "DE30 2505 0000 0123 4567 89",
-     "role": "contact"
+     "value": "DE30 2505 0000 0123 4567 89"
     }
    ],
    "codes": [],
@@ -13428,8 +12695,7 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "MSK-0912",
-     "role": "target"
+     "value": "MSK-0912"
     }
    ],
    "codes": [],
@@ -13466,8 +12732,7 @@
    "facts": [
     {
      "kind": "contract_number",
-     "value": "MSK-0912",
-     "role": "target"
+     "value": "MSK-0912"
     }
    ],
    "codes": [],
@@ -13549,13 +12814,11 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "VHS-2026-01877",
-     "role": "own"
+     "value": "VHS-2026-01877"
     },
     {
      "kind": "customer_number",
-     "value": "T-208811",
-     "role": "contact"
+     "value": "T-208811"
     }
    ],
    "codes": [],
@@ -13662,8 +12925,7 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "2025-0412",
-     "role": "own"
+     "value": "2025-0412"
     }
    ],
    "codes": [],
@@ -13700,8 +12962,7 @@
    "facts": [
     {
      "kind": "invoice_number",
-     "value": "W-8812",
-     "role": "own"
+     "value": "W-8812"
     }
    ],
    "codes": [],

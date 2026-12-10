@@ -20,7 +20,6 @@ from enum import StrEnum
 
 from lekto.core.domain.document_facts import (
     DocumentFact,
-    FactRole,
     HolderKind,
 )
 from lekto.core.domain.holders import Parties, Party, domain_owner, foreign, held_by
@@ -64,8 +63,6 @@ class Recommendation(StrEnum):
 
 RECOMMEND_FROM = 2
 """Confirmed documents of its contact an identifier must stand in to be recommended."""
-
-_OF_CONTACTS = frozenset({FactRole.CONTACT, FactRole.TARGET})
 
 
 @dataclass(frozen=True)
@@ -314,8 +311,6 @@ def _recommended(
         return Recommended(Recommendation.REJECT, reason)
     mine = {seen.document for seen in own}
     if len(mine) < RECOMMEND_FROM:  # one other contacts hold was rejected above
-        return None
-    if any(seen.fact.role not in _OF_CONTACTS for seen in own):
         return None
     if any(foreign(seen.fact.holder, names[contact]) for seen in own):
         return None

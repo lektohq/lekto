@@ -540,8 +540,8 @@ and the space, the fields node reads the fields of the decided type and the titl
   support); an answer that does not fit is asked for once more, then the signal fails (red).
   Without a configured model (`LEKTO_LLM_BASE_URL` and `LEKTO_LLM_MODEL`) it abstains with "no language
   model is configured", and a person classifies. After the proposal it asks a second time on the
-  same beginning (system prompt and document; prompt `facts-1`): the facts of
-  the document with their role, each of a listed kind (no person's number, nothing the patterns
+  same beginning (system prompt and document; prompt `facts-4`): the facts of
+  the document, each of a listed kind (no person's number, nothing the patterns
   read surely such as IBAN or VAT ID), the value as written, the quoted passage and its label. What
   goes wrong with this request (an unfit answer twice, an error, also one that would pass with time
   such as a rate limit) is in the output (`facts_error`) and never fails the signal: the document
@@ -616,33 +616,32 @@ and the space, the fields node reads the fields of the decided type and the titl
   judge takes it): an identifier in a code counts as one in the text, the payee of a GiroCode as a
   name in the text, which proposes nothing alone. Reading the codes may fail; the signal warns and
   goes on without them. The identifiers the document shows are its facts (`document_facts`,
-  `domain.document_facts`): kind and normalised value, the role (`contact`, `target`, `own`,
-  `thread`, `refers`, `person`; the role of the kind unless the language model read the fact), where
-  it comes from (`pattern`, `code`, `model`, `person`), as written and where it stands first in the
+  `domain.document_facts`): kind and normalised value (no role: the kind says what a fact does,
+  `identifiers.Capability`), where it comes from (`pattern`, `code`, `model`, `person`), as written and where it stands first in the
   text (reading order), and whether a person decided it. A run of the signal replaces the facts
   found before; a person's decision stays. The facts the language model read are checked as a
-  field's value is: of a kind and in a role it was asked for, a value of the kind standing in the
+  field's value is: of a kind it was asked for, a value of the kind standing in the
   text, a quoted passage of the text that shows it (for the day of a letter, one that names the
   letter), and none of a person's numbers under whatever kind (the person's kinds in the text, the
-  users' profiles); a fact of the same kind and value as a pattern's is one fact with both origins,
-  in the model's role (a reminder's "Rechnungsnummer" of the invoice it reminds of is `refers`). The
+  users' profiles); a fact of the same kind and value as a pattern's is one fact with both
+  origins. The
   two signals run side by side: whichever stores its result last keeps both readers' facts
   (`kept_facts`: the facts signal takes the model's from the log, the model's signal the codes
   already kept; one lock per document), and names how many of the model's it took and those it
   refused with why (`read_facts`). The facts tell on the
   confirmed documents of how many contacts an identifier stands; `GET /documents/{id}/facts`
-  names each identifier's `role` and `origins`. Revision 0047 takes over the rows of
-  `document_identifiers` (role of their kind, origin `pattern`).
+  names each identifier's `origins`. Revision 0047 takes over the rows of
+  `document_identifiers` (origin `pattern`); revision 0096 drops the roles.
 - **A person's decisions about facts** (`services/fact_decisions.py`,
   `POST /documents/{id}/facts/decisions`): editors of the document's space and admins add a
-  fact the sources did not find, correct its value or role, reject it (it is no fact of the
+  fact the sources did not find, correct its value, reject it (it is no fact of the
   document) or withdraw a decision; the kinds that are a person's alone (tax ID, social
   security and health insurance number, e-mail address, child benefit number) only admins. A
   corrected value is two decisions: the old value rejected, the new one corrected, so a run
   that finds the old one again does not bring it back. Decisions outlast new runs of the facts
   signal; a rejected fact is no evidence of a contact for it either, and training learns no
   identifier from it (one a person added or corrected it does learn). Withdrawn, a fact is as
-  the sources find it now (its role too), one only a person gave goes. An admin who corrects a
+  the sources find it now, one only a person gave goes. An admin who corrects a
   contact's kind may correct it at the document's contact too (`at_contact`): the old value is
   rejected there, the new one takes its place, entered by hand, or learned with the same spaces
   and user where the old one was learned (who saw the old one sees the new one). The first
@@ -651,8 +650,7 @@ and the space, the fields node reads the fields of the decided type and the titl
   the inbox takes them. The facts report says whether the caller decides (`editable`) and
   whether the document keeps an identifier as a fact (`kept`), lists the rejected numbers too,
   and the kept facts the identifiers do not show (`decided`: for admins all, a found tax ID as
-  well; for others those a person decided, none of a person's); each fact names its `state`. The API document names each kind's role
-  until a source tells (`x-fact-roles`).
+  well; for others those a person decided, none of a person's); each fact names its `state`.
 - **Relations between documents** (what users see of them:
   [docs/use/relations.md](../docs/use/relations.md); `domain/relations.py`,
   `services/relations.py`, `GET`/`POST /documents/{id}/relations`,
@@ -677,9 +675,11 @@ and the space, the fields node reads the fields of the decided type and the titl
   it only with documents of such a type (a contract, a policy); without it, such a number connects
   no documents.
 - **Recognising relations** (`services/relating.py`, node `relate` between
-  `fields` and `apply_rules`, revision 0050): in both directions, a number the document refers
-  to ("Ihre Rechnung Nr. 4711", role `refers`) as another document's own (invoice, credit note,
-  order number); a contract, policy or customer number shared with a document of a relation
+  `fields` and `apply_rules`, revision 0050): in both directions, a number of a kind that links
+  documents (invoice, order number, file reference; at least four digits) the same contact's
+  documents share, each relating to the oldest of them (a star; one older still starts it
+  anew), and a long one only one other contact's documents carry, as a suggestion to the first
+  of them (a debt collector's letter and the invoice); a contract, policy or customer number shared with a document of a relation
   target's type (and, for such a document, the documents that share its number); the same
   contact, type and period (a field of type period) at another document date, unless their
   personnel, customer, contract or a person's numbers differ (two people's payslips); the day of a letter it

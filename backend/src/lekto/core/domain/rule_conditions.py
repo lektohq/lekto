@@ -185,14 +185,11 @@ class Facts:
 
 
 def fact_values(condition: Condition, kept: Sequence[DocumentFact]) -> list[DocumentFact]:
-    """The facts a `fact` condition looks at: of its kind, in its role if it names one, none a
-    person rejected."""
+    """The facts a `fact` condition looks at: of its kind, none a person rejected."""
     return [
         fact
         for fact in kept
-        if fact.state is not FactState.REJECTED
-        and fact.kind is condition.fact_kind
-        and (condition.fact_role is None or fact.role is condition.fact_role)
+        if fact.state is not FactState.REJECTED and fact.kind is condition.fact_kind
     ]
 
 

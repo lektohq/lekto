@@ -16,7 +16,7 @@ import pytest
 
 from lekto.adapters.inbound.rest.schemas.outgoing import ExtractContext, ProposeContext
 from lekto.core.domain import media_types
-from lekto.core.domain.document_facts import FactOrigin, FactRole, HolderKind
+from lekto.core.domain.document_facts import FactOrigin, HolderKind
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import AuthenticationError, ConflictError, NotFoundError
 from lekto.core.domain.exchanges import exchanges_from_json
@@ -287,7 +287,7 @@ async def test_a_webhook_reads_the_facts_as_the_model_does(world: World) -> None
     ProposeContext.model_validate(context)
     assert context["numbers"] == [{"kind": "iban", "value": IBAN.replace(" ", "")}]
     assert {"invoice_number", "customer_number"} <= set(context["fact_kinds"])
-    assert {"own", "refers"} <= set(context["fact_roles"])
+    assert "fact_roles" not in context
     assert {"sender", "recipient"} <= set(context["holder_kinds"])
     schema = context["answer_schema"]
     assert {"facts", "holders"} <= set(schema["required"])  # strict, as structured output
@@ -319,7 +319,7 @@ async def test_a_webhook_reads_the_facts_as_the_model_does(world: World) -> None
     async with world.uow() as uow:
         facts = {fact.key: fact for fact in await uow.document_facts.of_document(document.id)}
     own = facts[(IdentifierKind.INVOICE_NUMBER, "R20260815")]  # normalised
-    assert FactOrigin.MODEL in own.origins and own.role is FactRole.OWN
+    assert FactOrigin.MODEL in own.origins
     iban = facts[(IdentifierKind.IBAN, IBAN.replace(" ", ""))]
     assert iban.holder is not None and iban.holder.kind is HolderKind.SENDER
 

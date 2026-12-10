@@ -16,7 +16,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { describeError } from '#lib/errors.ts';
-	import { roleLabel, shown } from '#lib/facts.ts';
+	import { shown } from '#lib/facts.ts';
 	import { formatDate, formatNumber } from '#lib/i18n.ts';
 	import { kindLabel } from '#lib/identifiers.ts';
 	import {
@@ -183,7 +183,6 @@
 								<span class="shrink-0 text-meta text-muted-foreground tabular-nums">
 									{formatDate(place.date)}
 								</span>
-								<Badge variant="note" class="shrink-0">{roleLabel(place.role)}</Badge>
 							</div>
 							{#if place.excerpt}
 								<p class="rounded-xl bg-surface px-3 py-2 text-meta break-words">

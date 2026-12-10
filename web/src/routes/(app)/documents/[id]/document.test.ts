@@ -505,7 +505,6 @@ describe('the document tab', () => {
 				contact_id: null,
 				in_text: true,
 				in_code: false,
-				role: 'contact',
 				origins: ['pattern'],
 				state: 'found',
 				kept: true,

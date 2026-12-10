@@ -3,7 +3,6 @@ import { formatNumber } from '#lib/i18n.ts';
 import { fieldText } from '#lib/card-fields.ts';
 import { describeValue } from '#lib/describe.ts';
 import { FOLDER_FIELD_LABELS } from '#lib/folder-fields.ts';
-import { roleLabel, type FactRole } from '#lib/facts.ts';
 import { kindLabel, type IdentifierKind } from '#lib/identifiers.ts';
 import { byId, holderOf, spaceLabel, userLabel, type Lookup } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -278,12 +277,10 @@ export function describeCondition(condition: ConditionNode, lookup: Lookup | nul
 	return `${subject} ${op} ${shown}${caseNote}`;
 }
 
-/** A fact condition's subject: "Fact Invoice number (refers to a document)". */
+/** A fact condition's subject: "Fact Invoice number". */
 function factSubject(condition: ConditionNode): string {
 	const kind = condition.factKind ? kindLabel(condition.factKind as IdentifierKind) : '';
-	return condition.factRole
-		? m.rule_fact_kind_role({ kind, role: roleLabel(condition.factRole as FactRole) })
-		: m.rule_fact_kind({ kind });
+	return m.rule_fact_kind({ kind });
 }
 
 function describeConditionValue(

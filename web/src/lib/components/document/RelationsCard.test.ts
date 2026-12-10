@@ -218,7 +218,7 @@ describe('RelationsCard', () => {
 		const letter = {
 			...accepted.refers_to[0],
 			document: other('first', 'Schadenmeldung'),
-			evidence: { kind: 'thread', fact_kind: 'file_reference', value: 'SCH-2026-12345' },
+			evidence: { kind: 'fact', fact_kind: 'file_reference', value: 'SCH-2026-12345' },
 			changeable: false
 		};
 		serve(() => ({ ...accepted, refers_to: [letter], editable: false }), {

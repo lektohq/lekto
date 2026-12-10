@@ -45,7 +45,6 @@ const FACTS: Facts = {
 			contact_id: UTILITY,
 			in_text: true,
 			in_code: true,
-			role: 'contact',
 			origins: ['pattern', 'code'],
 			state: 'found',
 			kept: true,
@@ -58,7 +57,6 @@ const FACTS: Facts = {
 			contact_id: null,
 			in_text: true,
 			in_code: false,
-			role: 'contact',
 			origins: ['pattern'],
 			state: 'found',
 			kept: true,
@@ -71,7 +69,6 @@ const FACTS: Facts = {
 			contact_id: null,
 			in_text: true,
 			in_code: false,
-			role: 'contact',
 			origins: ['pattern'],
 			state: 'found',
 			kept: true,
@@ -149,8 +146,6 @@ describe('FactsPanel', () => {
 		expect(screen.getAllByText('DE89 3704 0044 0532 0130 00')).toHaveLength(2);
 		expect(screen.getByText(m.facts_unknown())).toBeTruthy();
 		expect(screen.getByText('12345678')).toBeTruthy();
-		// Each with what it is to the document.
-		expect(screen.getAllByText(`· ${m.fact_role_contact()}`)).toHaveLength(3);
 		// The owner's own IBAN stands on many contacts' documents.
 		expect(screen.getByText(m.facts_other_contacts({ count: 6 }))).toBeTruthy();
 		// Only a pin to attach, its label on hover.
@@ -177,7 +172,7 @@ describe('FactsPanel', () => {
 		expect(customer.getAttribute('aria-pressed')).toBe('true');
 	});
 
-	it('lists the document’s numbers with their roles and marks them', async () => {
+	it('lists the document’s numbers and marks them', async () => {
 		const onmark = vi.fn();
 		const spans = [{ start: 30, end: 34, locations: [] }];
 		const numbers = [
@@ -185,7 +180,6 @@ describe('FactsPanel', () => {
 				kind: 'invoice_number',
 				value: '4711',
 				written: '4711',
-				role: 'refers',
 				origins: ['pattern'],
 				state: 'found',
 				spans
@@ -196,7 +190,7 @@ describe('FactsPanel', () => {
 		const row = screen.getByRole('button', {
 			name: new RegExp(`^${m.identifier_kind_invoice_number()}`)
 		});
-		expect(row.textContent).toContain(m.fact_role_refers());
+		expect(row.textContent).toContain('4711');
 		await fireEvent.mouseEnter(row.closest('[role="presentation"]')!);
 		expect(onmark).toHaveBeenLastCalledWith(spans, false, m.identifier_kind_invoice_number());
 	});
@@ -214,7 +208,6 @@ describe('FactsPanel', () => {
 				contact_id: null,
 				in_text: true,
 				in_code: false,
-				role: 'contact',
 				origins: ['pattern'],
 				state: 'found',
 				kept: true,
@@ -225,7 +218,6 @@ describe('FactsPanel', () => {
 				kind: 'customer_number',
 				value: `12345-${pad(n)}`,
 				written: `12345-${pad(n)}`,
-				role: 'own',
 				origins: ['pattern'],
 				state: 'found',
 				spans: []
@@ -350,7 +342,6 @@ describe('FactsPanel', () => {
 			kind: 'invoice_number' as const,
 			value: '4711',
 			written: '4711',
-			role: 'own' as const,
 			origins: ['pattern' as const],
 			state: 'found' as const,
 			spans: []
@@ -363,11 +354,13 @@ describe('FactsPanel', () => {
 		const user = userEvent.setup();
 		const body = async (index: number) => fetchMock.mock.calls[index][0].json();
 
-		// The role of the invoice it refers to.
+		// Its value corrected.
 		await user.click(
 			screen.getByRole('button', { name: m.facts_decide_value_label({ value: '4711' }) })
 		);
-		await choose(user, screen.getByRole('combobox', { name: m.facts_decide_role() }), 'refers');
+		const value = screen.getByRole('textbox', { name: m.facts_decide_value() });
+		await user.clear(value);
+		await user.type(value, '4712');
 		await user.click(screen.getByRole('button', { name: m.facts_decide_save() }));
 		await waitFor(() => expect(onchanged).toHaveBeenCalledTimes(1));
 		expect(await body(0)).toEqual({
@@ -375,7 +368,7 @@ describe('FactsPanel', () => {
 			action: 'correct',
 			kind: 'invoice_number',
 			value: '4711',
-			role: 'refers'
+			new_value: '4712'
 		});
 
 		// A rejected one is only restored.
@@ -388,7 +381,7 @@ describe('FactsPanel', () => {
 		await waitFor(() => expect(onchanged).toHaveBeenCalledTimes(2));
 		expect((await body(1)).action).toBe('withdraw');
 
-		// Added, with the role of its kind.
+		// Added.
 		await user.click(screen.getByRole('button', { name: m.facts_add() }));
 		await user.type(screen.getByRole('textbox', { name: m.facts_decide_value() }), 'R-1001');
 		await user.click(screen.getByRole('button', { name: m.facts_add_save() }));
@@ -397,8 +390,7 @@ describe('FactsPanel', () => {
 			at_contact: false,
 			action: 'add',
 			kind: 'invoice_number',
-			value: 'R-1001',
-			role: 'own'
+			value: 'R-1001'
 		});
 	});
 

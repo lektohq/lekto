@@ -14,12 +14,11 @@ type Json = str | int | float | bool | dict[str, "Json"] | list["Json"] | None
 
 @dataclass(frozen=True)
 class Fact:
-    """An identifier the document shows: its kind (Lekto's `IdentifierKind`), its value as
-    written, and its role (`FactRole`: contact, target, own, thread, refers, person)."""
+    """An identifier the document shows: its kind (Lekto's `IdentifierKind`) and its value as
+    written."""
 
     kind: str
     value: str
-    role: str | None = None  # None: the kind's usual role (`role_of`)
     pattern: bool = True  # False: Lekto's patterns don't read it as written, only a model can
 
 
@@ -60,7 +59,7 @@ def doc(
     facts: Sequence[tuple[str, ...]] = (),
     **rest: object,
 ) -> Doc:
-    """A `Doc`; a letter is set on its pages, facts are (kind, value) or (kind, value, role)."""
+    """A `Doc`; a letter is set on its pages, facts are (kind, value)."""
     name = sender.name if isinstance(sender, Sender) else sender
     laid_out = pages.pages() if isinstance(pages, Letter) else pages
     return Doc(

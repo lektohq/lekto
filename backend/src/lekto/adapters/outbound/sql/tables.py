@@ -423,8 +423,8 @@ document_fields = Table(
     Column("value_boolean", Boolean, nullable=True),
 )
 
-# The facts of a document (`domain.document_facts`): kind and normalised value, its role, where
-# it comes from (`origins`, comma-separated), as written and where it stands first in the text,
+# The facts of a document (`domain.document_facts`): kind and normalised value, where it comes
+# from (`origins`, comma-separated), as written and where it stands first in the text,
 # and whether a person decided it (`state`).
 document_facts = Table(
     "document_facts",
@@ -437,7 +437,6 @@ document_facts = Table(
     ),
     Column("kind", Text, primary_key=True),
     Column("value", Text, primary_key=True),
-    Column("role", Text, nullable=False),
     Column("origins", Text, nullable=False),
     Column("written", Text, nullable=True),
     Column("position", Integer, nullable=True),

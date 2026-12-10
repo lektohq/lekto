@@ -72,16 +72,15 @@ deleted.
 
 ## Facts
 
-The numbers and references a document shows (its facts: invoice number, customer number, the
-invoice a reminder refers to, ...) are no fields, but a template sees them, so a rule can put
+The numbers and references a document shows (its facts: invoice number, customer number, file
+reference, ...) are no fields, but a template sees them, so a rule can put
 one into a field:
 
 | Value | Writes |
 | --- | --- |
-| `facts.<kind>` | the document's own value of the kind, the first as the text reads, as the text writes it: `{{ facts.invoice_number }}` |
-| `facts.refers.<kind>` | the first value of the kind that refers to another document: `Mahnung zu Rechnung {{ facts.refers.invoice_number }}` |
+| `facts.<kind>` | the first value of the kind as the text reads, as the text writes it: `{{ facts.invoice_number }}` |
 | `facts.girocode.<part>` | the first GiroCode on the pages: `amount` (an amount), `iban`, `name`, `bic`, `purpose` |
-| `fact_list` | every fact, each with `kind`, `value` (normalised, as Lekto compares it), `written` (as the text writes it), `role` and `origin` (`person`, `model`, `pattern` or `code`): <code>{{ fact_list &#124; where: "kind", "iban" &#124; map: "value" &#124; join: ", " }}</code> |
+| `fact_list` | every fact, each with `kind`, `value` (normalised, as Lekto compares it), `written` (as the text writes it) and `origin` (`person`, `model`, `pattern` or `code`): <code>{{ fact_list &#124; where: "kind", "iban" &#124; map: "value" &#124; join: ", " }}</code> |
 
 The kinds are fixed in the code and English (`invoice_number`, `customer_number`,
 `contract_number`, `letter_date`, ...); the template editor offers them with their names. A

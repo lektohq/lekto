@@ -82,6 +82,12 @@ export function kindLabel(kind: IdentifierKind): string {
 	return KIND_LABELS[kind]();
 }
 
+/** Whether `kind` is a kind of fact this UI knows: what the table itself holds, so `valueOf` or
+ * `__proto__` from a link is none. */
+export function isKind(kind: string): kind is IdentifierKind {
+	return Object.hasOwn(KIND_LABELS, kind);
+}
+
 /** An identifier's value as it is printed: an IBAN in groups of four, other values as they are
  * kept. Wherever one is shown; an input holds it as kept. */
 export function printed(kind: string, value: string): string {

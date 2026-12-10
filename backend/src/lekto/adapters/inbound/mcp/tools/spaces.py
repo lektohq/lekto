@@ -35,11 +35,10 @@ class SpacesOut(BaseModel):
 
 
 class LensFactOut(BaseModel):
-    """A fact the documents have; what is missing is any."""
+    """A fact the documents have; with no value any of the kind."""
 
-    kind: str | None = None
+    kind: str
     value: str | None = None
-    role: str | None = None
 
 
 class LensOut(BaseModel):
@@ -136,9 +135,8 @@ def _lens(lens: Lens, names: Names) -> LensOut:
         field_to=None if chosen.field_to is None else chosen.field_to.isoformat(),
         facts=[
             LensFactOut(
-                kind=None if fact.kind is None else fact.kind.value,
+                kind=fact.kind.value,
                 value=fact.value,
-                role=None if fact.role is None else fact.role.value,
             )
             for fact in chosen.facts
         ],

@@ -65,7 +65,6 @@ from lekto.core.domain.identifiers.reading import (
     identifiers_in,
     of_person,
     places_in,
-    referred_in,
 )
 from lekto.core.domain.identifiers.registry import (
     BOOKED_HOLDER_KINDS,
@@ -129,7 +128,6 @@ __all__ = [
     "normalise_identifier",
     "of_person",
     "places_in",
-    "referred_in",
     "related_keys",
     "seen_by",
     "social_security_number_valid",

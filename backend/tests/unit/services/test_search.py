@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from lekto.adapters.outbound.memory import FakeEmbeddings, ManualClock
-from lekto.core.domain.document_facts import FactCriterion, FactRole
+from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import (
     AuthenticationError,
@@ -513,18 +513,18 @@ async def test_the_search_finds_documents_by_their_facts(scene: Scene) -> None:
     world = scene.setup.world
     document = scene.private_document
     admin = await world.user("admin", role=Role.ADMIN)
-    for kind, value, role in (
-        (IdentifierKind.CONTRACT_NUMBER, "V-1001", FactRole.TARGET),
-        (IdentifierKind.TAX_ID, "86095742001", FactRole.PERSON),
+    for kind, value in (
+        (IdentifierKind.CONTRACT_NUMBER, "V-1001"),
+        (IdentifierKind.TAX_ID, "86095742001"),
     ):
         await world.documents.decide_fact(
             Actor(admin.id),
             document.id,
-            FactDecision(action=FactAction.ADD, kind=kind, value=value, role=role),
+            FactDecision(action=FactAction.ADD, kind=kind, value=value),
         )
     await scene.setup.settle()
     contract = DocumentFilter(
-        facts=(FactCriterion.written(IdentifierKind.CONTRACT_NUMBER, "V-1001", None),)
+        facts=(FactCriterion.written(IdentifierKind.CONTRACT_NUMBER, "V-1001"),)
     )
     assert await scene.ids(scene.owner, "Mietvertrag", contract) == {document.id}
     assert await scene.ids(scene.owner, "V1001") == {document.id}
@@ -533,7 +533,7 @@ async def test_the_search_finds_documents_by_their_facts(scene: Scene) -> None:
         await scene.ids(
             scene.reader,
             "Mietvertrag",
-            DocumentFilter(facts=(FactCriterion(role=FactRole.PERSON),)),
+            DocumentFilter(facts=(FactCriterion(IdentifierKind.TAX_ID),)),
         )
 
 

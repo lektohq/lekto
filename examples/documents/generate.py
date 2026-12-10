@@ -228,9 +228,6 @@ def check(documents: list[tuple[Entry, Doc]]) -> int:
 def manifest_entry(
     entry: Entry, document: Doc, name: str, file: File, names: dict[str, str]
 ) -> dict[str, object]:
-    from lekto.core.domain.document_facts import role_of
-    from lekto.core.domain.identifiers import IdentifierKind
-
     capture_details: dict[str, object] = {}
     if entry.duplex:
         capture_details["duplex"] = True
@@ -254,11 +251,7 @@ def manifest_entry(
         "recipient": document.recipient,
         "fields": document.fields,
         "facts": [
-            {
-                "kind": fact.kind,
-                "value": fact.value,
-                "role": fact.role or role_of(IdentifierKind(fact.kind)).value,
-            }
+            {"kind": fact.kind, "value": fact.value}
             | ({} if fact.pattern else {"pattern": False})
             for fact in document.facts
         ],

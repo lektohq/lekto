@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from lekto.adapters.inbound.rest.schemas.refs import MAX_REF, fact_criterion, seal
 from lekto.adapters.inbound.schemas import RequestBody
-from lekto.core.domain.document_facts import FactCriterion, FactRole
+from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import (
     ContactId,
@@ -40,33 +40,31 @@ def _ids() -> Any:
 
 
 class FactFilterBody(BaseModel):
-    """A fact the documents have: of `kind`, with the value of `ref` (it needs its kind; from
-    `POST /identifiers/refs`), in `role`; what is null is any."""
+    """A fact the documents have: of `kind`, with the value of `ref` (from
+    `POST /identifiers/refs`); with no `ref` any value."""
 
     model_config = ConfigDict(extra="forbid")
 
-    kind: IdentifierKind | None = None
+    kind: IdentifierKind
     ref: str | None = Field(default=None, max_length=MAX_REF, description="The value's reference.")
-    role: FactRole | None = None
 
     def domain(self, refs: RefCipher) -> FactCriterion:
-        return fact_criterion(refs, self.kind, self.ref, self.role)
+        return fact_criterion(refs, self.kind, self.ref)
 
 
 class FactFilterOut(BaseModel):
     """A fact the documents have, with its value and the value's reference."""
 
-    kind: IdentifierKind | None
+    kind: IdentifierKind
     value: str | None = Field(description="Normalised, as Lekto compares it.")
     ref: str | None = Field(description="The value's reference, for the `fact` filter.")
-    role: FactRole | None
 
     @classmethod
     def of(cls, criterion: FactCriterion, refs: RefCipher) -> FactFilterOut:
         ref = None
-        if criterion.kind is not None and criterion.value is not None:
+        if criterion.value is not None:
             ref = seal(refs, criterion.kind, criterion.value)
-        return cls(kind=criterion.kind, value=criterion.value, ref=ref, role=criterion.role)
+        return cls(kind=criterion.kind, value=criterion.value, ref=ref)
 
 
 class LensFilterBody(BaseModel):

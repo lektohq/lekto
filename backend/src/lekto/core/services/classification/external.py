@@ -14,7 +14,7 @@ with the rules of the system prompt as descriptions. Lekto's guard against instr
 text and the budget for the text are the consumer's.
 
 `propose` also asks for the facts the facts call of the language model reads (`facts-4`): the
-kinds, roles and holders with what they mean, and the IBANs the patterns read in the text
+kinds and holders with what they mean, and the IBANs the patterns read in the text
 (`numbers`). The schema asks for `facts` and `holders` like every other part; an answer
 without them is taken too and keeps no facts of the model. The contract stays
 `propose-ext-1` (`.knowledge/closed/facts-task-kind.md`).
@@ -65,7 +65,6 @@ from lekto.core.services.classification.prompts import (
     EVIDENCE_RULE,
     EXTRACT_RULE,
     FACT_KINDS,
-    FACT_ROLES,
     FACTS_RULE,
     HOLDERS,
     HOLDERS_RULE,
@@ -183,7 +182,7 @@ def _propose_descriptions(language: str) -> Mapping[str, str]:
         "fields.value": "the value as written in the document (an amount with its currency)",
         "fields.evidence": EVIDENCE_RULE,
         "fields.label": LABEL_RULE,
-        _FACTS: f"{FACTS_RULE} The kinds and roles are `fact_kinds` and `fact_roles`.",
+        _FACTS: f"{FACTS_RULE} The kinds are `fact_kinds`.",
         "facts.evidence": EVIDENCE_RULE,
         "facts.label": LABEL_RULE,
         _HOLDERS: (f"{HOLDERS_RULE} The listed numbers are `numbers`, the holders `holder_kinds`."),
@@ -193,7 +192,7 @@ def _propose_descriptions(language: str) -> Mapping[str, str]:
 def with_facts(schema: JsonObject) -> JsonObject:
     """The schema of `propose` with the parts of the facts call (`facts`, `holders`), required
     like every other part."""
-    parts = facts_schema([kind.value for kind in FACT_KINDS], [r.value for r in FACT_ROLES])
+    parts = facts_schema([kind.value for kind in FACT_KINDS])
     properties = {
         **(as_object(schema.get("properties")) or {}),
         **(as_object(parts["properties"]) or {}),
@@ -243,7 +242,6 @@ def propose_context(
             for key, space in spaces.items()
         ],
         "fact_kinds": {kind.value: text for kind, text in FACT_KINDS.items()},
-        "fact_roles": {role.value: text for role, text in FACT_ROLES.items()},
         "numbers": [{"kind": kind.value, "value": value} for kind, value in numbers],
         "holder_kinds": {holder.value: text for holder, text in HOLDERS.items()},
         "answer_schema": described(with_facts(schema), _propose_descriptions(language)),

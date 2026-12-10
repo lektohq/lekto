@@ -199,7 +199,7 @@ export function completionSource(lists: () => Completions) {
 					});
 				break;
 			case 'path': {
-				// The next part of the path: a value, or a part with more below it (`refers.`).
+				// The next part of the path: a value, or a part with more below it (`girocode.`).
 				const prefix = spot.path ?? '';
 				const next = new Map<string, Completion>();
 				for (const name of names) {

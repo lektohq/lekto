@@ -12,7 +12,6 @@ from lekto.adapters.outbound.sql.transaction import Transaction
 from lekto.core.domain.document_facts import (
     DocumentFact,
     FactOrigin,
-    FactRole,
     FactState,
     Holder,
     HolderKind,
@@ -162,7 +161,6 @@ def _row(document: DocumentId, fact: DocumentFact) -> dict[str, object]:
         "document_id": document,
         "kind": fact.kind.value,
         "value": fact.value,
-        "role": fact.role.value,
         "origins": ",".join(sorted(origin.value for origin in fact.origins)),
         "written": fact.written,
         "position": fact.position,
@@ -177,7 +175,6 @@ def _fact(row: Row[Any]) -> DocumentFact:
     return DocumentFact(
         kind=IdentifierKind(row.kind),
         value=row.value,
-        role=FactRole(row.role),
         origins=frozenset(FactOrigin(item) for item in row.origins.split(",")),
         written=row.written,
         position=row.position,

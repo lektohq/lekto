@@ -4,7 +4,7 @@
 	import Select from '#lib/components/Select.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
-	import { FACT_ROLES, factFilter, factFilterLabel, roleLabel, type FactRole } from '#lib/facts.ts';
+	import { factFilter, factFilterLabel } from '#lib/facts.ts';
 	import {
 		IDENTIFIER_KINDS,
 		NUMBER_KINDS,
@@ -18,9 +18,9 @@
 	import { describeError } from '#lib/errors.ts';
 	import { refOf } from '#lib/fact-refs.svelte.ts';
 
-	// The facts the documents have: those chosen, each to let go, and one more by its kind,
-	// value and role, any of them open (a value needs its kind). A person's kinds only for
-	// admins. A typed value enters the filter as its
+	// The facts the documents have: those chosen, each to let go, and one more by its kind and
+	// value, the value open for any. A person's kinds only for admins. A typed value enters the
+	// filter as its
 	// reference, never as written (web/DESIGN.md, "No plain data in addresses"); one that is
 	// none of its kind says why below the field.
 	let {
@@ -40,13 +40,12 @@
 			...(admin ? PERSON_KINDS : [])
 		])
 	]);
-	let kind = $state('');
+	let kind = $state<string>(NUMBER_KINDS[0]);
 	let value = $state('');
-	let role = $state('');
 	let busy = $state(false);
 	let problem = $state<string | null>(null);
 	const errorId = $props.id();
-	const ready = $derived(Boolean(kind || role) && !(value.trim() && !kind) && !busy);
+	const ready = $derived(Boolean(kind) && !busy);
 
 	async function add() {
 		if (!ready) return;
@@ -63,11 +62,7 @@
 				busy = false;
 			}
 		}
-		const fact = factFilter(
-			(kind || null) as IdentifierKind | null,
-			ref,
-			(role || null) as FactRole | null
-		);
+		const fact = factFilter(kind as IdentifierKind, ref);
 		if (!facts.includes(fact)) onchange([...facts, fact]);
 		value = '';
 	}
@@ -98,12 +93,8 @@
 			onchange={(next) => {
 				kind = next;
 				problem = null;
-				if (!next) value = ''; // a value needs its kind
 			}}
-			options={[
-				{ value: '', label: m.filter_fact_any_kind() },
-				...kinds.map((item) => ({ value: item, label: kindLabel(item) }))
-			]}
+			options={kinds.map((item) => ({ value: item, label: kindLabel(item) }))}
 			class="h-9 w-full"
 		/>
 		<Input
@@ -114,20 +105,10 @@
 			aria-invalid={problem ? true : undefined}
 			aria-describedby={problem ? errorId : undefined}
 			placeholder={m.filter_fact_value()}
-			disabled={!kind}
 			autocomplete="off"
 			spellcheck="false"
 		/>
 		{#if problem}<Field.Error id={errorId}>{problem}</Field.Error>{/if}
-		<Select
-			aria-label={m.facts_decide_role()}
-			bind:value={role}
-			options={[
-				{ value: '', label: m.filter_fact_any_role() },
-				...FACT_ROLES.map((item) => ({ value: item, label: roleLabel(item) }))
-			]}
-			class="h-9 w-full"
-		/>
 		<Button type="submit" variant="outline" size="sm" class="self-start" disabled={!ready}>
 			<Plus aria-hidden="true" />
 			{m.filter_fact_add()}

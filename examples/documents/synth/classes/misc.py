@@ -346,7 +346,7 @@ def boarding_pass(day: date, ticket: str, booking: str) -> Doc:
         "Boarding pass SN 1452",
         [page],
         language="en",
-        facts=[("file_reference", ticket, None, False)],
+        facts=[("file_reference", ticket, False)],
         codes=["PDF417"],
         layout="ticket",
         download="BoardingPass_SN1452.pdf",
@@ -724,7 +724,7 @@ def licence_certificate(day: date) -> Doc:
         "Lizenzzertifikat Northwind",
         [page],
         language="en",
-        facts=[("invoice_number", "NW-25-1188", "refers")],
+        facts=[("invoice_number", "NW-25-1188")],
         layout="certificate",
         download="Licence_Certificate.pdf",
     )

@@ -174,9 +174,7 @@ async def test_a_lens_takes_only_a_value_its_owner_finds_elsewhere(api: Api) -> 
         await uow.contacts.add(contact)
         await uow.commit()
     saved = await post(api, "/lenses", body, auth(john))
-    assert saved["filter"]["facts"] == [
-        {"kind": "customer_number", "value": value, "ref": ref, "role": None}
-    ]
+    assert saved["filter"]["facts"] == [{"kind": "customer_number", "value": value, "ref": ref}]
     async with api.container.unit_of_work() as uow:
         await uow.contacts.remove(contact.id)
         await uow.commit()

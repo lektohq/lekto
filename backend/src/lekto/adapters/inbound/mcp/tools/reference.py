@@ -39,7 +39,6 @@ class PlaceOut(BaseModel):
     id: str
     title: str
     date: date
-    role: str
     text: str | None  # around it
 
 
@@ -147,7 +146,6 @@ def add_reference_tools(tools: Tools, context: ApiContext) -> None:
                         id=short_id(place.document),
                         title=place.title,
                         date=place.dated,
-                        role=place.role.value,
                         text=(
                             None
                             if place.excerpt is None

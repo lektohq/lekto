@@ -15,9 +15,9 @@ from lekto.core.domain.codes import Code, giro_code
 from lekto.core.domain.document_facts import (
     DocumentFact,
     FactOrigin,
-    FactRole,
     FactState,
     person_only,
+    private,
     reading_order,
 )
 from lekto.core.domain.documents import Document
@@ -138,36 +138,23 @@ def facts_values(
     kept_facts: Iterable[DocumentFact], codes: Iterable[Code] = ()
 ) -> dict[str, TemplateValue | None]:
     """What templates see of the document's facts (`.knowledge/decisions/2026-10-25-facts.md`,
-    decision 13), none a person rejected and none of a person's, by kind or role:
+    decision 13), none a person rejected and none of a person's (`private`):
 
-    - `facts.<kind>`: the document's own value of the kind (no reference), the first as the
-      text reads, as the text writes it on one line (`DocumentFact.shown`,
-      `{{ facts.invoice_number }}`);
-    - `facts.refers.<kind>`: the first value of the kind that refers to another document;
+    - `facts.<kind>`: the first value of the kind as the text reads, as the text writes it on
+      one line (`DocumentFact.shown`, `{{ facts.invoice_number }}`);
     - `facts.girocode`: the first GiroCode on the pages, `name`, `iban`, `bic`, `amount`,
       `purpose` (`{{ facts.girocode.amount }}`);
-    - `fact_list`: every fact with `kind`, `value` (normalised), `written`, `role` and
-      `origin` (a person, the model, the patterns or a code, the first of these it has).
+    - `fact_list`: every fact with `kind`, `value` (normalised), `written` and `origin` (a
+      person, the model, the patterns or a code, the first of these it has).
 
     None where there is nothing."""
     shown = sorted(
-        (
-            fact
-            for fact in kept_facts
-            if fact.state is not FactState.REJECTED
-            and fact.role is not FactRole.PERSON
-            and not person_only(fact.kind)
-        ),
+        (fact for fact in kept_facts if fact.state is not FactState.REJECTED and not private(fact)),
         key=reading_order,
     )
-    own: dict[str, TemplateValue] = {}
-    refers: dict[str, TemplateValue] = {}
+    facts: dict[str, TemplateValue] = {}
     for fact in shown:
-        target = refers if fact.role is FactRole.REFERS else own
-        target.setdefault(fact.kind.value, fact.shown)
-    facts: dict[str, TemplateValue] = dict(own)
-    if refers:
-        facts["refers"] = refers
+        facts.setdefault(fact.kind.value, fact.shown)
     giro = next((found for code in codes if (found := giro_code(code.text)) is not None), None)
     if giro is not None:
         payment: dict[str, TemplateValue] = {"name": giro.name, "iban": giro.iban}
@@ -180,7 +167,6 @@ def facts_values(
             "kind": fact.kind.value,
             "value": fact.value,
             "written": fact.shown,
-            "role": fact.role.value,
             "origin": next(origin for origin in _ORIGINS if origin in fact.origins).value,
         }
         for fact in shown
@@ -216,7 +202,7 @@ def writing_templates(values: Mapping[str, TemplateValue]) -> dict[str, str]:
 
 
 def _flat(prefix: str, values: Mapping[str, TemplateValue]) -> list[tuple[str, TemplateValue]]:
-    """The paths to the values of nested mappings (`facts.refers.invoice_number`)."""
+    """The paths to the values of nested mappings (`facts.girocode.amount`)."""
     paths: list[tuple[str, TemplateValue]] = []
     for key, value in values.items():
         if isinstance(value, Mapping):
@@ -250,8 +236,8 @@ GIROCODE_NAMES = ("name", "iban", "bic", "amount", "purpose")
 
 
 def known_fact_path(path: str) -> bool:
-    """Whether `facts.<path>` can hold a value: a kind (not a person's), `refers.<kind>`,
-    `girocode` or one of its parts (the amount's `amount` and `currency` too)."""
+    """Whether `facts.<path>` can hold a value: a kind (not a person's), `girocode` or one of
+    its parts (the amount's `amount` and `currency` too)."""
     head, _, rest = path.partition(".")
     if head == "girocode":
         part, _, deeper = rest.partition(".")
@@ -260,10 +246,6 @@ def known_fact_path(path: str) -> bool:
         if part == "amount":
             return deeper in ("", "amount", "currency")
         return part in GIROCODE_NAMES and not deeper
-    if head == "refers":
-        if not rest:
-            return True
-        head, _, rest = rest.partition(".")
     kind = next((kind for kind in IdentifierKind if kind.value == head), None)
     return kind is not None and not person_only(kind) and not rest
 

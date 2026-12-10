@@ -11,7 +11,6 @@ from lekto.adapters.inbound.mcp.names import Names, identifier_kind
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
 from lekto.adapters.inbound.mcp.tools.documents import FactsOut, facts_out
-from lekto.core.domain.document_facts import FactRole
 from lekto.core.domain.identifiers import MAX_IDENTIFIER_VALUE
 from lekto.core.domain.ids import short_id
 from lekto.core.domain.rights import TokenRight
@@ -23,9 +22,9 @@ type Action = Literal["add", "correct", "reject", "withdraw"]
 def add_fact_tools(tools: Tools, context: ApiContext) -> None:
     @tools.write(
         "facts_decide",
-        "Decide about a fact of a document (the kinds and roles as documents_get include facts "
-        "shows them): add one (with role), correct its value (new_value) or role, reject it, "
-        "or withdraw your decision. Answers the facts after it.",
+        "Decide about a fact of a document (the kinds as documents_get include facts shows "
+        "them): add one, correct its value (new_value), reject it, or withdraw your decision. "
+        "Answers the facts after it.",
         idempotent=True,
         needs=TokenRight.DOCUMENTS_WRITE,
     )
@@ -35,7 +34,6 @@ def add_fact_tools(tools: Tools, context: ApiContext) -> None:
         action: Action,
         kind: str,
         value: Annotated[str, Field(min_length=1, max_length=MAX_IDENTIFIER_VALUE)],
-        role: FactRole | None = None,
         new_value: Annotated[
             str | None, Field(min_length=1, max_length=MAX_IDENTIFIER_VALUE)
         ] = None,
@@ -47,7 +45,6 @@ def add_fact_tools(tools: Tools, context: ApiContext) -> None:
             action=FactAction(action),
             kind=identifier_kind(kind, "fact"),
             value=value,
-            role=role,
             new_value=new_value,
         )
         await context.documents.decide_fact(user, document, decision, via=principal.via)

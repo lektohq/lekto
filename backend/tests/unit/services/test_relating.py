@@ -10,7 +10,7 @@ from typing import Any
 import pytest
 
 from lekto.core.domain.classification import RELATED_DROPPED
-from lekto.core.domain.document_facts import DocumentFact, FactOrigin, FactRole
+from lekto.core.domain.document_facts import DocumentFact, FactOrigin
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import ConcurrencyError
 from lekto.core.domain.events import DocumentUpdated
@@ -47,7 +47,7 @@ class Scene(StoredScene):
         contact: ContactId | None = None,
         kind: DocumentTypeId | None = None,
         dated: date | None = None,
-        facts: tuple[tuple[K, str, FactRole], ...] = (),
+        facts: tuple[tuple[K, str], ...] = (),
         fields: tuple[tuple[FieldDefinition, object], ...] = (),
     ) -> Document:
         document = builders.processed(self.owner, self.space)
@@ -68,7 +68,7 @@ class Scene(StoredScene):
             await uow.commit()
         return document
 
-    async def facts(self, document: Document, facts: tuple[tuple[K, str, FactRole], ...]) -> None:
+    async def facts(self, document: Document, facts: tuple[tuple[K, str], ...]) -> None:
         """Replace the document's facts, as reading it again would."""
         async with self.world.uow() as uow:
             await uow.document_facts.replace_found(document.id, [_fact(*item) for item in facts])
@@ -86,11 +86,10 @@ class Scene(StoredScene):
             return await uow.document_relations.of_document(document.id)
 
 
-def _fact(kind: K, value: str, role: FactRole) -> DocumentFact:
+def _fact(kind: K, value: str) -> DocumentFact:
     return DocumentFact(
         kind=kind,
         value=value,
-        role=role,
         origins=frozenset({FactOrigin.PATTERN}),
         written=value,
         position=0,
@@ -105,12 +104,12 @@ async def test_a_reminder_refers_to_the_invoice_whose_number_it_names(world: Wor
     s = await Scene.of(world)
     shop = await s.contact("Versandhaus")
     invoice = await s.document(
-        contact=shop, dated=date(2026, 5, 12), facts=((K.INVOICE_NUMBER, "VB889911", FactRole.OWN),)
+        contact=shop, dated=date(2026, 5, 12), facts=((K.INVOICE_NUMBER, "VB889911"),)
     )
     reminder = await s.document(
         contact=shop,
         dated=date(2026, 6, 10),
-        facts=((K.INVOICE_NUMBER, "VB889911", FactRole.REFERS),),
+        facts=((K.INVOICE_NUMBER, "VB889911"),),
     )
     made = await s.relate(reminder)
     assert pairs(made) == {(reminder.id, invoice.id, RelationState.SET)}
@@ -130,113 +129,105 @@ async def test_the_invoice_coming_later_finds_the_reminder(world: World) -> None
     reminder = await s.document(
         contact=shop,
         dated=date(2026, 6, 10),
-        facts=((K.INVOICE_NUMBER, "VB889911", FactRole.REFERS),),
+        facts=((K.INVOICE_NUMBER, "VB889911"),),
     )
     invoice = await s.document(
-        contact=shop, dated=date(2026, 5, 12), facts=((K.INVOICE_NUMBER, "VB889911", FactRole.OWN),)
+        contact=shop, dated=date(2026, 5, 12), facts=((K.INVOICE_NUMBER, "VB889911"),)
     )
     assert pairs(await s.relate(invoice)) == {(reminder.id, invoice.id, RelationState.SET)}
 
 
-async def test_another_contact_is_no_relation_and_two_owners_only_suggestions(
+async def test_another_contact_s_short_number_is_no_relation_and_its_own_relate_to_the_first(
     world: World,
 ) -> None:
+    """`4711` is another contact's invoice too: no relation; the documents of the contact with
+    the number relate to the first of them, the one that starts the matter."""
     s = await Scene.of(world)
     shop, other = await s.contact("Versandhaus"), await s.contact("Stadtwerke")
-    await s.document(
-        contact=other, dated=date(2026, 5, 1), facts=((K.INVOICE_NUMBER, "4711", FactRole.OWN),)
-    )
+    await s.document(contact=other, dated=date(2026, 5, 1), facts=((K.INVOICE_NUMBER, "4711"),))
     first = await s.document(
-        contact=shop, dated=date(2026, 5, 2), facts=((K.INVOICE_NUMBER, "4711", FactRole.OWN),)
+        contact=shop, dated=date(2026, 5, 2), facts=((K.INVOICE_NUMBER, "4711"),)
     )
-    second = await s.document(
-        contact=shop, dated=date(2026, 5, 3), facts=((K.INVOICE_NUMBER, "4711", FactRole.OWN),)
-    )
+    await s.document(contact=shop, dated=date(2026, 5, 3), facts=((K.INVOICE_NUMBER, "4711"),))
     reminder = await s.document(
-        contact=shop, dated=date(2026, 6, 1), facts=((K.INVOICE_NUMBER, "4711", FactRole.REFERS),)
+        contact=shop, dated=date(2026, 6, 1), facts=((K.INVOICE_NUMBER, "4711"),)
     )
-    assert pairs(await s.relate(reminder)) == {
-        (reminder.id, first.id, RelationState.SUGGESTED),
-        (reminder.id, second.id, RelationState.SUGGESTED),
-    }
+    assert pairs(await s.relate(reminder)) == {(reminder.id, first.id, RelationState.SET)}
 
 
 async def test_a_debt_collector_s_reminder_suggests_the_invoice_of_another_contact(
     world: World,
 ) -> None:
-    """The number it refers to is another contact's invoice, the only one anywhere: a
-    suggestion, never set; the invoice coming later finds the reminder the same way."""
+    """The number is another contact's invoice, the only contact anywhere with it: a
+    suggestion, never set; the invoice coming later finds the first of the collector's letters
+    the same way, the collector's later letters relate to its first."""
     s = await Scene.of(world)
     shop, collector = await s.contact("Muster Versand"), await s.contact("Muster Inkasso")
-    invoice = await s.document(
-        contact=shop, dated=date(2026, 5, 12), facts=((K.INVOICE_NUMBER, "VB889911", FactRole.OWN),)
-    )
-    number = ((K.INVOICE_NUMBER, "VB889911", FactRole.REFERS),)
+    number = ((K.INVOICE_NUMBER, "VB889911"),)
+    invoice = await s.document(contact=shop, dated=date(2026, 5, 12), facts=number)
     reminder = await s.document(contact=collector, dated=date(2026, 8, 3), facts=number)
     made = await s.relate(reminder)
     assert pairs(made) == {(reminder.id, invoice.id, RelationState.SUGGESTED)}
     assert made[0].evidence == {"kind": "fact", "fact_kind": "invoice_number", "value": "VB889911"}
-    # The other way round: the reminder came first.
     later = await s.document(contact=collector, dated=date(2026, 9, 1), facts=number)
+    assert pairs(await s.relate(later)) == {(later.id, reminder.id, RelationState.SET)}
     other = await s.document(
-        contact=shop, dated=date(2026, 7, 1), facts=((K.INVOICE_NUMBER, "VB889922", FactRole.OWN),)
+        contact=shop, dated=date(2026, 7, 1), facts=((K.INVOICE_NUMBER, "VB889922"),)
     )
     assert await s.relate(other) == []
-    assert pairs(await s.relate(invoice)) == {(later.id, invoice.id, RelationState.SUGGESTED)}
+    # The other way round: the reminder had come first.
+    async with world.uow() as uow:
+        await uow.document_relations.remove(reminder.id, invoice.id)
+        await uow.commit()
+    assert pairs(await s.relate(invoice)) == {(reminder.id, invoice.id, RelationState.SUGGESTED)}
     # Both ends looked: it stays a suggestion.
     assert await s.relate(reminder) == []
-    assert pairs(await s.relations(invoice)) == {
-        (reminder.id, invoice.id, RelationState.SUGGESTED),
-        (later.id, invoice.id, RelationState.SUGGESTED),
-    }
+    assert pairs(await s.relations(invoice)) == {(reminder.id, invoice.id, RelationState.SUGGESTED)}
 
 
 @pytest.mark.parametrize("short", [True, False], ids=["short number", "two owners"])
-async def test_across_contacts_only_a_long_number_one_document_carries(
+async def test_across_contacts_only_a_long_number_one_contact_carries(
     world: World, short: bool
 ) -> None:
-    """`1001` is many senders' invoice; a number two documents carry tells nothing either."""
+    """`10011` is many senders' invoice; a number two other contacts carry tells nothing
+    either."""
     s = await Scene.of(world)
     shop, collector = await s.contact("Muster Versand"), await s.contact("Muster Inkasso")
     value = "10011" if short else "VB889911"
-    own = ((K.INVOICE_NUMBER, value, FactRole.OWN),)
-    await s.document(contact=shop, dated=date(2026, 5, 12), facts=own)
+    own = ((K.INVOICE_NUMBER, value),)
+    first = await s.document(contact=shop, dated=date(2026, 5, 12), facts=own)
     if not short:
         await s.document(
             contact=await s.contact("Muster Energie"), dated=date(2026, 5, 1), facts=own
         )
-    reminder = await s.document(
-        contact=collector,
-        dated=date(2026, 8, 3),
-        facts=((K.INVOICE_NUMBER, value, FactRole.REFERS),),
-    )
+    reminder = await s.document(contact=collector, dated=date(2026, 8, 3), facts=own)
     assert await s.relate(reminder) == []
-    # Nor from the invoice's side, coming later.
+    # Nor from the invoice's side, coming later: only the shop's first.
     invoice = await s.document(contact=shop, dated=date(2026, 5, 20), facts=own)
-    assert await s.relate(invoice) == []
+    assert pairs(await s.relate(invoice)) == {(invoice.id, first.id, RelationState.SET)}
 
 
 async def test_the_letters_of_one_matter_relate_to_its_first(world: World) -> None:
     """A claim number on every letter of a claim: each refers to the first, not to each other;
-    another contact's letter with the same number is none."""
+    another contact's letter with the same long number only suggests the first."""
     s = await Scene.of(world)
     insurer = await s.contact("Muster Versicherung")
-    claim = ((K.FILE_REFERENCE, "SCH-2026-12345", FactRole.THREAD),)
+    claim = ((K.FILE_REFERENCE, "SCH-2026-12345"),)
     first = await s.document(contact=insurer, dated=date(2026, 3, 2), facts=claim)
     second = await s.document(contact=insurer, dated=date(2026, 4, 1), facts=claim)
     made = await s.relate(second)
     assert pairs(made) == {(second.id, first.id, RelationState.SET)}
     assert made[0].evidence == {
-        "kind": "thread",
+        "kind": "fact",
         "fact_kind": "file_reference",
         "value": "SCH-2026-12345",
     }
     third = await s.document(contact=insurer, dated=date(2026, 5, 4), facts=claim)
     assert pairs(await s.relate(third)) == {(third.id, first.id, RelationState.SET)}
     stranger = await s.document(
-        contact=await s.contact("Muster Bank"), dated=date(2026, 6, 1), facts=claim
+        contact=await s.contact("Muster Anwalt"), dated=date(2026, 6, 1), facts=claim
     )
-    assert await s.relate(stranger) == []
+    assert pairs(await s.relate(stranger)) == {(stranger.id, first.id, RelationState.SUGGESTED)}
     # The first finds every other of its contact, and nothing new.
     assert await s.relate(first) == []
 
@@ -246,7 +237,7 @@ async def test_an_older_letter_starts_the_matter_anew(world: World) -> None:
     relations to the one that had been first go; what a person decided stays."""
     s = await Scene.of(world)
     insurer = await s.contact("Muster Versicherung")
-    claim = ((K.FILE_REFERENCE, "SCH-2026-12345", FactRole.THREAD),)
+    claim = ((K.FILE_REFERENCE, "SCH-2026-12345"),)
     second = await s.document(contact=insurer, dated=date(2026, 4, 1), facts=claim)
     third = await s.document(contact=insurer, dated=date(2026, 5, 4), facts=claim)
     fourth = await s.document(contact=insurer, dated=date(2026, 6, 8), facts=claim)
@@ -278,7 +269,7 @@ async def test_a_first_letter_dated_later_hands_the_matter_on(world: World) -> N
     related again (a job each), to the one that starts it now."""
     s = await Scene.of(world)
     insurer = await s.contact("Muster Versicherung")
-    claim = ((K.FILE_REFERENCE, "SCH-2026-12345", FactRole.THREAD),)
+    claim = ((K.FILE_REFERENCE, "SCH-2026-12345"),)
     first = await s.document(contact=insurer, dated=date(2026, 3, 2), facts=claim)
     second = await s.document(contact=insurer, dated=date(2026, 4, 1), facts=claim)
     third = await s.document(contact=insurer, dated=date(2026, 5, 4), facts=claim)
@@ -303,12 +294,12 @@ async def test_a_clerk_s_initials_or_a_value_too_common_join_no_matter(
     no evidence of one matter."""
     s = await Scene.of(world)
     bank = await s.contact("Muster Bank")
-    initials = ((K.FILE_REFERENCE, "SDHKR", FactRole.THREAD),)
+    initials = ((K.FILE_REFERENCE, "SDHKR"),)
     await s.document(contact=bank, dated=date(2026, 3, 2), facts=initials)
     letter = await s.document(contact=bank, dated=date(2026, 4, 1), facts=initials)
     assert await s.relate(letter) == []
     monkeypatch.setattr(relating, "LIMIT", 2)
-    ticket = ((K.FILE_REFERENCE, "TK-2026-4711", FactRole.THREAD),)
+    ticket = ((K.FILE_REFERENCE, "TK-2026-4711"),)
     await s.document(contact=bank, dated=date(2026, 3, 2), facts=ticket)
     letter = await s.document(contact=bank, dated=date(2026, 4, 1), facts=ticket)
     assert await s.relate(letter) == []
@@ -319,7 +310,7 @@ async def test_a_letter_without_a_contact_only_suggests_the_first_of_a_matter(
 ) -> None:
     s = await Scene.of(world)
     insurer = await s.contact("Muster Versicherung")
-    claim = ((K.FILE_REFERENCE, "SCH-2026-12345", FactRole.THREAD),)
+    claim = ((K.FILE_REFERENCE, "SCH-2026-12345"),)
     first = await s.document(contact=insurer, dated=date(2026, 3, 2), facts=claim)
     letter = await s.document(dated=date(2026, 4, 1), facts=claim)
     assert pairs(await s.relate(letter)) == {(letter.id, first.id, RelationState.SUGGESTED)}
@@ -330,18 +321,18 @@ async def test_starting_a_matter_anew_keeps_what_another_source_finds(world: Wor
     the document's own relations, not the ones between others that went."""
     s = await Scene.of(world)
     insurer = await s.contact("Muster Versicherung")
-    claim = ((K.FILE_REFERENCE, "SCH-2026-12345", FactRole.THREAD),)
+    claim = ((K.FILE_REFERENCE, "SCH-2026-12345"),)
     second = await s.document(
         contact=insurer,
         dated=date(2026, 4, 1),
-        facts=(*claim, (K.INVOICE_NUMBER, "VB889911", FactRole.OWN)),
+        facts=(*claim, (K.INVOICE_NUMBER, "VB889911")),
     )
     third = await s.document(contact=insurer, dated=date(2026, 5, 4), facts=claim)
     fourth = await s.document(contact=insurer, dated=date(2026, 6, 8), facts=claim)
     await s.relate(third)
     await s.relate(fourth)
     # Read again since, the fourth also names the second's invoice.
-    await s.facts(fourth, (*claim, (K.INVOICE_NUMBER, "VB889911", FactRole.REFERS)))
+    await s.facts(fourth, (*claim, (K.INVOICE_NUMBER, "VB889911")))
     first = await s.document(contact=insurer, dated=date(2026, 3, 2), facts=claim)
     async with world.uow() as uow:
         result = await relating.RelateResult().apply(uow, first, NOW)
@@ -356,7 +347,7 @@ async def test_a_contract_number_connects_only_with_a_relation_target(world: Wor
     insurer = await s.contact("Nord Versicherung")
     policy = await s.document_type("Police", target=True)
     bill = await s.document_type("Beitragsrechnung")
-    number = ((K.CONTRACT_NUMBER, "KV123456", FactRole.TARGET),)
+    number = ((K.CONTRACT_NUMBER, "KV123456"),)
     first = await s.document(contact=insurer, kind=bill, dated=date(2026, 1, 5), facts=number)
     second = await s.document(contact=insurer, kind=bill, dated=date(2026, 2, 5), facts=number)
     # Two bills with the policy number: no relation between them.
@@ -379,8 +370,8 @@ async def test_a_pay_slip_refers_to_the_employment_contract_by_its_personnel_num
     employer = await s.contact("Muster Maschinenbau")
     contract_type = await s.document_type("Arbeitsvertrag", target=True)
     payslip = await s.document_type("Lohnabrechnung")
-    mine = ((K.PERSONNEL_NUMBER, "1234", FactRole.CONTACT),)
-    theirs = ((K.PERSONNEL_NUMBER, "5678", FactRole.CONTACT),)
+    mine = ((K.PERSONNEL_NUMBER, "1234"),)
+    theirs = ((K.PERSONNEL_NUMBER, "5678"),)
     contract = await s.document(
         contact=employer, kind=contract_type, dated=date(2025, 12, 1), facts=mine
     )
@@ -416,8 +407,8 @@ async def test_a_correction_refers_to_the_original_of_the_same_period(world: Wor
     assert pairs(made) == {(correction.id, original.id, RelationState.SET)}
     assert made[0].evidence == {"kind": "period", "field_id": str(period.id), "period": "2026-09"}
     # Another person's payslip of the month (another personnel number) is none.
-    mine = ((K.PERSONNEL_NUMBER, "4711", FactRole.CONTACT),)
-    theirs = ((K.PERSONNEL_NUMBER, "4712", FactRole.CONTACT),)
+    mine = ((K.PERSONNEL_NUMBER, "4711"),)
+    theirs = ((K.PERSONNEL_NUMBER, "4712"),)
     october = Period(date(2026, 10, 1), date(2026, 10, 31))
     await s.document(
         contact=employer,
@@ -443,7 +434,7 @@ async def test_a_letter_answering_a_letter_of_a_day(world: World) -> None:
     answer = await s.document(
         contact=insurer,
         dated=date(2026, 6, 10),
-        facts=((K.LETTER_DATE, "2026-05-18", FactRole.REFERS),),
+        facts=((K.LETTER_DATE, "2026-05-18"),),
     )
     assert pairs(await s.relate(answer)) == {(answer.id, letter.id, RelationState.SET)}
 
@@ -453,10 +444,10 @@ async def test_what_a_person_decided_stays(world: World) -> None:
     s = await Scene.of(world)
     shop = await s.contact("Versandhaus")
     invoice = await s.document(
-        contact=shop, dated=date(2026, 5, 12), facts=((K.INVOICE_NUMBER, "VB1", FactRole.OWN),)
+        contact=shop, dated=date(2026, 5, 12), facts=((K.INVOICE_NUMBER, "R1001"),)
     )
     reminder = await s.document(
-        contact=shop, dated=date(2026, 6, 10), facts=((K.INVOICE_NUMBER, "VB1", FactRole.REFERS),)
+        contact=shop, dated=date(2026, 6, 10), facts=((K.INVOICE_NUMBER, "R1001"),)
     )
     await s.relate(reminder)
     await RelationService(world.uow, world.clock).unrelate(
@@ -472,11 +463,9 @@ async def test_what_a_person_decided_stays_when_they_are_gone(world: World) -> N
     relation they set stays when no source finds it any more."""
     s = await Scene.of(world)
     shop, other = await s.contact("Versandhaus"), await s.contact("Stadtwerke")
-    await s.document(
-        contact=shop, dated=date(2026, 5, 12), facts=((K.INVOICE_NUMBER, "VB1", FactRole.OWN),)
-    )
+    await s.document(contact=shop, dated=date(2026, 5, 12), facts=((K.INVOICE_NUMBER, "R1001"),))
     reminder = await s.document(
-        contact=shop, dated=date(2026, 6, 10), facts=((K.INVOICE_NUMBER, "VB1", FactRole.REFERS),)
+        contact=shop, dated=date(2026, 6, 10), facts=((K.INVOICE_NUMBER, "R1001"),)
     )
     (made,) = await s.relate(reminder)
     leaving = builders.user()
@@ -602,11 +591,9 @@ async def test_a_relation_lekto_made_goes_when_no_source_finds_it_any_more(world
     the invoice of another contact is no relation of it any more."""
     s = await Scene.of(world)
     shop, other = await s.contact("Versandhaus"), await s.contact("Stadtwerke")
-    await s.document(
-        contact=shop, dated=date(2026, 5, 12), facts=((K.INVOICE_NUMBER, "VB1", FactRole.OWN),)
-    )
+    await s.document(contact=shop, dated=date(2026, 5, 12), facts=((K.INVOICE_NUMBER, "R1001"),))
     reminder = await s.document(
-        contact=shop, dated=date(2026, 6, 10), facts=((K.INVOICE_NUMBER, "VB1", FactRole.REFERS),)
+        contact=shop, dated=date(2026, 6, 10), facts=((K.INVOICE_NUMBER, "R1001"),)
     )
     assert len(await s.relate(reminder)) == 1
     reminder.apply_changes(DocumentChanges(contact_id=other), {}, NOW)
@@ -627,11 +614,9 @@ async def test_a_suggestion_without_a_contact_stays_when_the_other_end_looks_aga
     s = await Scene.of(world)
     shop = await s.contact("Versandhaus")
     invoice = await s.document(
-        contact=shop, dated=date(2026, 5, 12), facts=((K.INVOICE_NUMBER, "VB1", FactRole.OWN),)
+        contact=shop, dated=date(2026, 5, 12), facts=((K.INVOICE_NUMBER, "R1001"),)
     )
-    reminder = await s.document(
-        dated=date(2026, 6, 10), facts=((K.INVOICE_NUMBER, "VB1", FactRole.REFERS),)
-    )
+    reminder = await s.document(dated=date(2026, 6, 10), facts=((K.INVOICE_NUMBER, "R1001"),))
     suggested = {(reminder.id, invoice.id, RelationState.SUGGESTED)}
     assert pairs(await s.relate(reminder)) == suggested
     async with world.uow() as uow:
@@ -646,18 +631,18 @@ async def test_two_relation_targets_are_not_related_by_a_customer_number(world: 
     s = await Scene.of(world)
     insurer = await s.contact("Nord Versicherung")
     policy = await s.document_type("Police", target=True)
-    customer = (K.CUSTOMER_NUMBER, "KD7", FactRole.CONTACT)
+    customer = (K.CUSTOMER_NUMBER, "KD7")
     await s.document(
         contact=insurer,
         kind=policy,
         dated=date(2025, 1, 1),
-        facts=(customer, (K.CONTRACT_NUMBER, "KFZ1", FactRole.TARGET)),
+        facts=(customer, (K.CONTRACT_NUMBER, "KFZ1")),
     )
     house = await s.document(
         contact=insurer,
         kind=policy,
         dated=date(2025, 6, 1),
-        facts=(customer, (K.CONTRACT_NUMBER, "HAUS1", FactRole.TARGET)),
+        facts=(customer, (K.CONTRACT_NUMBER, "HAUS1")),
     )
     assert await s.relate(house) == []
 
@@ -670,7 +655,7 @@ async def test_a_number_of_the_contact_is_found_beyond_the_limit(
     s = await Scene.of(world)
     insurer, other = await s.contact("Nord Versicherung"), await s.contact("Andere")
     contract_type = await s.document_type("Vertrag", target=True)
-    number = ((K.CUSTOMER_NUMBER, "K1", FactRole.CONTACT),)
+    number = ((K.CUSTOMER_NUMBER, "K1"),)
     contract = await s.document(
         contact=insurer, kind=contract_type, dated=date(2025, 1, 1), facts=number
     )
@@ -694,14 +679,14 @@ async def test_two_people_s_payslips_by_their_tax_ids(world: World) -> None:
         kind=payslip,
         dated=date(2026, 5, 29),
         fields=((period, may),),
-        facts=((K.TAX_ID, "86095742001", FactRole.PERSON),),
+        facts=((K.TAX_ID, "86095742001"),),
     )
     partner = await s.document(
         contact=employer,
         kind=payslip,
         dated=date(2026, 5, 31),
         fields=((period, may),),
-        facts=((K.TAX_ID, "47036892816", FactRole.PERSON),),
+        facts=((K.TAX_ID, "47036892816"),),
     )
     assert await s.relate(partner) == []
 

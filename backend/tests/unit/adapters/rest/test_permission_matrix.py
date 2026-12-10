@@ -108,7 +108,7 @@ async def with_fact(scene: Scene, which: str) -> str:
     return scene.api.container.refs.seal(FACT["value"], context=FACT["kind"])
 
 
-FACT = {"action": "add", "kind": "customer_number", "value": "12345", "role": "contact"}
+FACT = {"action": "add", "kind": "customer_number", "value": "12345"}
 PARTS = json.dumps([{"pages": [{"page": 1, "rotate": 90}], "replaces": True}])
 
 

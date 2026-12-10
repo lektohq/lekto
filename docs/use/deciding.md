@@ -70,10 +70,10 @@ from the document's values, such as `{{ contact }} {{ document_type }} {{ docume
 
 ## Facts and persons
 
-What a document shows of its contacts are its facts: identifiers with their role (the contact's
-own, the recipient's, a reference to another document …), and the codes on its pages. The
-document view shows them, and where each stands. Editors can add a fact Lekto missed, correct
-its value or role, or reject it.
+What a document shows of its contacts are its facts: identifiers and numbers of a kind (a
+customer number, an invoice number, an IBAN …), and the codes on its pages. The document view
+shows them, and where each stands. Editors can add a fact Lekto missed, correct its value, or
+reject it.
 
 The persons a document names are users whose display name, aliases, birth date or identifiers in
 **Settings › Profile** stand in it ([Users and sign-in](../start/sign-in.md#profile)). They back

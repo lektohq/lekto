@@ -8,7 +8,6 @@ import pytest
 from lekto.core.domain.document_facts import (
     DocumentFact,
     FactOrigin,
-    FactRole,
     Holder,
     HolderKind,
     HolderSource,
@@ -64,7 +63,6 @@ async def bill(
                     DocumentFact(
                         kind=IdentifierKind.CONTRACT_NUMBER,
                         value=number,
-                        role=FactRole.TARGET,
                         origins=frozenset({FactOrigin.PATTERN}),
                     )
                 ],
@@ -123,7 +121,6 @@ async def test_a_number_written_two_ways_and_a_missing_one_stay_one_series(world
                 DocumentFact(
                     kind=IdentifierKind.CUSTOMER_NUMBER,
                     value="123456",
-                    role=FactRole.CONTACT,
                     origins=frozenset({FactOrigin.PATTERN}),
                 )
             ],
@@ -136,21 +133,10 @@ async def test_a_number_written_two_ways_and_a_missing_one_stay_one_series(world
     assert len(found.series.documents) == 4
 
 
-def test_a_person_s_number_names_no_series() -> None:
-    private = DocumentFact(
-        kind=IdentifierKind.CUSTOMER_NUMBER,
-        value="4711",
-        role=FactRole.PERSON,
-        origins=frozenset({FactOrigin.PERSON}),
-    )
-    assert number([private]) is None
-
-
 def fact(kind: IdentifierKind, value: str, holder: Holder | None = None) -> DocumentFact:
     return DocumentFact(
         kind=kind,
         value=value,
-        role=FactRole.CONTACT,
         origins=frozenset({FactOrigin.PATTERN}),
         holder=holder,
     )

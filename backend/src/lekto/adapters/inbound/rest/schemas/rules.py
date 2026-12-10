@@ -24,7 +24,6 @@ from lekto.adapters.inbound.schemas import (
     RuleNoteOut,
     RuleReportOut,
 )
-from lekto.core.domain.document_facts import FactRole
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.progress import ProgressStatus
@@ -77,7 +76,7 @@ class ConditionSchema(BaseModel):
     before the date), `present`, `missing`; step (in a condition step only: what a step that
     asks brought, at `path`): `is`, `in` (texts without case, numbers as numbers, true or
     false), `contains` (a text in a text, an item of a list), `gt`, `lt` (a number or a date),
-    `present`, `missing`; fact (`fact_kind`, `fact_role` if given; facts a person rejected do
+    `present`, `missing`; fact (`fact_kind`; facts a person rejected do
     not count): `is`, `in` (the values as written, compared as Lekto compares them), `matches`
     (against each value as the text writes it; `^` and `$` mark its ends), `present`,
     `missing`; relation (the documents it refers to by a set relation; suggestions do not
@@ -109,7 +108,6 @@ class ConditionSchema(BaseModel):
                     "field": "fact",
                     "op": "present",
                     "fact_kind": "invoice_number",
-                    "fact_role": "refers",
                 },
                 {
                     "field": "relation",
@@ -160,10 +158,6 @@ class ConditionSchema(BaseModel):
     )
     fact_kind: IdentifierKind | None = Field(
         default=None, description="Only when `field` is `fact`: the kind of the facts."
-    )
-    fact_role: FactRole | None = Field(
-        default=None,
-        description="Only when `field` is `fact`: their role; none for any.",
     )
 
 
@@ -218,9 +212,9 @@ TEMPLATE_DESCRIPTION = (
     "`channel`, `pages`, `field.<key>` (`FieldOut.key`; an amount has `.amount` and "
     "`.currency`, a period `.start` and `.end` and writes itself in ISO 8601 as `2026-09`, "
     "`2026-W38`, `2026-Q3` and the like), and the facts: `facts.<kind>` (the document's own "
-    "value of the kind, as written), `facts.refers.<kind>` (one it refers to), `facts.girocode` "
+    "value of the kind, as written), `facts.girocode` "
     "(`name`, `iban`, `bic`, `amount`, `purpose`) and `fact_list` (each with `kind`, `value`, "
-    "`written`, `role`, `origin`); none a person rejected, none of a person's. Besides "
+    "`written`, `origin`); none a person rejected, none of a person's. Besides "
     "Liquid's filters: `datetime` (`format: 'MMMM yyyy'`), `currency`, `decimal`, in "
     "`LEKTO_LOCALE_CODE`. Writing a missing value sets "
     "nothing (`| default: ''` or `{% if %}` make it optional). All of it, with examples: "

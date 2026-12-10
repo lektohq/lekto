@@ -47,7 +47,6 @@ from lekto.core.domain.condition_tree import MAX_DEPTH as MAX_DEPTH
 from lekto.core.domain.condition_tree import Group as Group
 from lekto.core.domain.condition_tree import GroupMode as GroupMode
 from lekto.core.domain.condition_tree import check_limits
-from lekto.core.domain.document_facts import FactRole
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import (
@@ -130,7 +129,7 @@ class ConditionField(StrEnum):
     TEXT = "text"
     FIELD = "field"
     DOCUMENT_DATE = "document_date"
-    FACT = "fact"  # a fact of the document: of `fact_kind`, in `fact_role` if given
+    FACT = "fact"  # a fact of the document, of `fact_kind`
     RELATION = "relation"  # a document it refers to: any, or of one of the types
     # The mail the document came with (`mail_origins`): its mailbox, sender, recipients, subject.
     MAIL_MAILBOX = "mail_mailbox"
@@ -287,9 +286,9 @@ class Condition:
     `in`, otherwise one value. `field_id` names the field of a `field` condition, `path` what
     a `step` condition looks at (`accounting.paid`: the answer of the step `accounting`, its
     key `paid`); `case_sensitive` applies to `matches` only. A `fact` condition looks at the
-    document's facts of `fact_kind` (none a person rejected), in `fact_role` if given; `is`
-    and `in` compare their values as Lekto compares them (written as they stand in a text,
-    kept normalised), `matches` runs against each value as the text writes it. A `relation`
+    document's facts of `fact_kind` (none a person rejected); `is` and `in` compare their
+    values as Lekto compares them (written as they stand in a text, kept normalised), `matches`
+    runs against each value as the text writes it. A `relation`
     condition looks at the documents it refers to (set relations, not suggestions): `present`
     and `missing` at any, `is` and `in` at their document types."""
 
@@ -300,13 +299,10 @@ class Condition:
     case_sensitive: bool = False
     path: str | None = None
     fact_kind: IdentifierKind | None = None
-    fact_role: FactRole | None = None
 
     def __post_init__(self) -> None:
         if (self.field is ConditionField.FACT) != (self.fact_kind is not None):
             raise ValidationError("fact_kind is given exactly for fact conditions")
-        if self.fact_role is not None and self.field is not ConditionField.FACT:
-            raise ValidationError("fact_role is given for fact conditions only")
         if (self.field is ConditionField.FIELD) != (self.field_id is not None):
             raise ValidationError("field_id is given exactly for field conditions")
         if (self.field is ConditionField.STEP) != (self.path is not None):
@@ -383,11 +379,10 @@ class Condition:
     @property
     def target(self) -> str:
         """What a `matches` condition runs against: `text`, a field's id, or the facts
-        (`fact:<kind>:<role>`)."""
+        (`fact:<kind>`)."""
         if self.field is ConditionField.FACT:
             assert self.fact_kind is not None
-            role = "" if self.fact_role is None else self.fact_role.value
-            return f"fact:{self.fact_kind.value}:{role}"
+            return f"fact:{self.fact_kind.value}"
         return TEXT_TARGET if self.field_id is None else str(self.field_id)
 
     @property

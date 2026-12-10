@@ -20,12 +20,10 @@ from lekto.core.domain.document_facts import (
     DocumentFact,
     FactCriterion,
     FactOrigin,
-    FactRole,
     FactState,
     Holder,
     HolderKind,
     HolderSource,
-    role_of,
 )
 from lekto.core.domain.documents import Channel, Document, DocumentChanges, Sha256
 from lekto.core.domain.errors import (
@@ -1591,7 +1589,6 @@ class UnitOfWorkContract:
         iban = DocumentFact(
             kind=IdentifierKind.IBAN,
             value="DE02120300000000202051",
-            role=FactRole.CONTACT,
             origins=frozenset({FactOrigin.PATTERN, FactOrigin.CODE}),
             written="DE02 1203 0000 0000 2020 51",
             position=120,
@@ -1645,7 +1642,6 @@ class UnitOfWorkContract:
         given = DocumentFact(
             kind=IdentifierKind.INVOICE_NUMBER,
             value="4711",
-            role=FactRole.OWN,
             origins=frozenset({FactOrigin.PERSON}),
             state=FactState.ADDED,
         )
@@ -2495,9 +2491,7 @@ class UnitOfWorkContract:
         async with uow_factory() as uow:
             for document in (reminder, invoice, other):
                 await uow.documents.add(document)
-            await uow.document_facts.replace_found(
-                reminder.id, [replace(number, role=FactRole.REFERS)]
-            )
+            await uow.document_facts.replace_found(reminder.id, [replace(number)])
             await uow.document_facts.replace_found(invoice.id, [number])
             await uow.document_facts.replace_found(other.id, [number])
             await uow.document_facts.decide(other.id, replace(number, state=FactState.REJECTED))
@@ -2514,8 +2508,7 @@ class UnitOfWorkContract:
 
         kind = IdentifierKind.INVOICE_NUMBER
         assert await having(FactCriterion(kind, "4711")) == {reminder.id, invoice.id}
-        assert await having(FactCriterion(kind, "4711", FactRole.REFERS)) == {reminder.id}
-        assert await having(FactCriterion(role=FactRole.OWN)) == {invoice.id}
+        assert await having(FactCriterion(kind)) == {reminder.id, invoice.id}
         assert await having(FactCriterion(kind, "4712")) == set()
 
     async def test_query_sorts_by_when_documents_came_in_and_by_arrival(
@@ -3293,7 +3286,6 @@ def found(kind: IdentifierKind, value: str, *, position: int | None = 0) -> Docu
     return DocumentFact(
         kind=kind,
         value=value,
-        role=role_of(kind),
         origins=frozenset({FactOrigin.PATTERN if position is not None else FactOrigin.CODE}),
         position=position,
     )

@@ -20,13 +20,11 @@
     "facts": [
       {
         "kind": "invoice_number",
-        "value": "VB-889911",
-        "role": "refers"
+        "value": "VB-889911"
       },
       {
         "kind": "customer_number",
-        "value": "88 77 66",
-        "role": "contact"
+        "value": "88 77 66"
       }
     ]
   },
@@ -76,14 +74,12 @@
       {
         "kind": "customer_number",
         "value": "88 77 66",
-        "role": "contact",
         "evidence": "Kundennummer: 88 77 66",
         "label": "Kundennummer"
       },
       {
         "kind": "invoice_number",
         "value": "VB-889911",
-        "role": "refers",
         "evidence": "Rechnungsnummer: VB-889911 vom 12.05.2026",
         "label": "Rechnungsnummer"
       }

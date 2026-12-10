@@ -1,5 +1,4 @@
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
-import { KIND_ROLES } from '#lib/facts.ts';
 import { IDENTIFIER_KINDS, NUMBER_KINDS, kindLabel } from '#lib/identifiers.ts';
 import { m } from '#lib/paraglide/messages.js';
 
@@ -87,24 +86,15 @@ export function stepNames(steps: readonly string[]): { name: string; label: stri
 /** The parts of a GiroCode a template sees (`facts.girocode.<part>`). */
 const GIROCODE_PARTS = ['amount', 'iban', 'name', 'purpose', 'bic'] as const;
 
-/** What a template sees of the document's facts: its own value of each kind (`facts.<kind>`),
- * the one of another document it refers to (`facts.refers.<kind>`, for the kinds a document
- * refers by), the GiroCode on its pages, and all facts (`fact_list`). A person's kinds alone are
- * not among them. */
+/** What a template sees of the document's facts: the first value of each kind
+ * (`facts.<kind>`), the GiroCode on its pages, and all facts (`fact_list`). A person's kinds
+ * alone are not among them. */
 export function factNames(): { name: string; label: string }[] {
-	// A kind that refers to another document by default (`letter_date`):
-	// only below `facts.refers`.
-	const kinds = [...new Set([...NUMBER_KINDS, ...IDENTIFIER_KINDS])].filter(
-		(kind) => KIND_ROLES[kind] !== 'refers'
-	);
+	const kinds = [...new Set([...NUMBER_KINDS, ...IDENTIFIER_KINDS])];
 	return [
 		...kinds.map((kind) => ({
 			name: `facts.${kind}`,
 			label: m.template_value_fact({ kind: kindLabel(kind) })
-		})),
-		...NUMBER_KINDS.map((kind) => ({
-			name: `facts.refers.${kind}`,
-			label: m.template_value_fact_refers({ kind: kindLabel(kind) })
 		})),
 		...GIROCODE_PARTS.map((part) => ({
 			name: `facts.girocode.${part}`,

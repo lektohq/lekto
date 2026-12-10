@@ -7,11 +7,9 @@ import pytest
 from lekto.core.domain.document_facts import (
     DocumentFact,
     FactOrigin,
-    FactRole,
     Holder,
     HolderKind,
     HolderSource,
-    role_of,
 )
 from lekto.core.domain.errors import ConflictError, NotFoundError, PermissionDeniedError
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
@@ -55,7 +53,6 @@ async def confirmed(
             DocumentFact(
                 kind=kind,
                 value=value,
-                role=role_of(kind),
                 origins=frozenset({FactOrigin.PATTERN}),
                 written=written,
                 position=None if position < 0 else position,
@@ -126,7 +123,6 @@ async def test_a_detail_shows_where_it_stands(world: World) -> None:
     assert detail.names == {utility.id: "Stadtwerke"}
     assert len(detail.places) == 2
     place = detail.places[0]
-    assert place.role is FactRole.CONTACT
     assert place.excerpt is not None
     assert (place.excerpt.before, place.excerpt.match) == (
         "Stadtwerke Nord Kundennummer ",

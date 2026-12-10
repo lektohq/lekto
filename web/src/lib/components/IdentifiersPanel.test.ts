@@ -104,7 +104,6 @@ function serve(more: Routes = {}) {
 					document_id: '0199a6c4-0000-7000-8000-0000000000d1',
 					title: 'Rechnung Oktober',
 					date: '2026-10-12',
-					role: 'contact',
 					excerpt: { before: 'Kundennummer ', match: '1234 5678', after: ' bitte angeben' }
 				}
 			]
@@ -172,7 +171,7 @@ describe('IdentifiersPanel', () => {
 			name: usageLabel(4)
 		});
 		// The value by its reference, never as written.
-		expect(documents.getAttribute('href')).toContain('fact=customer_number%3AMjAwNDc3MTg%3A');
+		expect(documents.getAttribute('href')).toContain('fact=customer_number%3AMjAwNDc3MTg');
 		// The logo comes from the contacts, which the list does not carry.
 		await vi.waitFor(() => expect(found[1].querySelector('img')?.getAttribute('src')).toBe(LOGO));
 		expect(found[0].querySelector('img')?.getAttribute('src')).toBe(LOGO);

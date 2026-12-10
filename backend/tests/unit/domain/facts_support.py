@@ -3,7 +3,7 @@ a fact a pattern found, and where a document showed it."""
 
 from datetime import date
 
-from lekto.core.domain.document_facts import DocumentFact, FactOrigin, Holder, role_of
+from lekto.core.domain.document_facts import DocumentFact, FactOrigin, Holder
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import ContactId, DocumentId, UserId, new_id
 from lekto.core.domain.open_identifiers import Sighting
@@ -16,7 +16,6 @@ def fact(
     return DocumentFact(
         kind=kind,
         value=value,
-        role=role_of(kind),
         origins=frozenset({FactOrigin.PATTERN}),
         written=written,
         position=0,

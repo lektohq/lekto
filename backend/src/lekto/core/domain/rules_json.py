@@ -9,7 +9,6 @@ from enum import StrEnum
 
 from lekto.core.domain.condition_tree import group_from_json as tree_from_json
 from lekto.core.domain.condition_tree import group_to_json as tree_to_json
-from lekto.core.domain.document_facts import FactRole
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId, TagId, WebhookId
@@ -65,8 +64,6 @@ def condition_to_json(condition: Condition) -> JsonObject:
         data["case_sensitive"] = True
     if condition.fact_kind is not None:
         data["fact_kind"] = condition.fact_kind.value
-    if condition.fact_role is not None:
-        data["fact_role"] = condition.fact_role.value
     return data
 
 
@@ -137,10 +134,10 @@ def condition_from_json(data: JsonValue, where: str = "condition") -> Condition:
     object_ = require_object(data, where)
     _only(
         object_,
-        {"field", "op", "value", "field_id", "case_sensitive", "path", "fact_kind", "fact_role"},
+        {"field", "op", "value", "field_id", "case_sensitive", "path", "fact_kind"},
         where,
     )
-    fact_kind, fact_role = object_.get("fact_kind"), object_.get("fact_role")
+    fact_kind = object_.get("fact_kind")
     field_id = object_.get("field_id")
     path = object_.get("path")
     if path is not None and not isinstance(path, str):
@@ -159,9 +156,6 @@ def condition_from_json(data: JsonValue, where: str = "condition") -> Condition:
             fact_kind=None
             if fact_kind is None
             else _enum(IdentifierKind, fact_kind, f"{where}.fact_kind"),
-            fact_role=None
-            if fact_role is None
-            else _enum(FactRole, fact_role, f"{where}.fact_role"),
         )
     except ValidationError as error:
         raise ValidationError(f"{where}: {error}") from None

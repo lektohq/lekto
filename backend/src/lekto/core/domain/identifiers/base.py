@@ -78,7 +78,6 @@ class Candidate:
     kind: IdentifierKind
     raw: str
     span: tuple[int, int] | None = None
-    refers: bool = False  # after "Ihr", "Ihre", "your": the number of another's document
 
 
 SEPARATORS = re.compile(r"[\s./-]+")
@@ -197,8 +196,6 @@ def after_label(kind: IdentifierKind, label: re.Pattern[str], text: str) -> Iter
         yield Candidate(kind, match.group(1), match.span(1))
 
 
-YOUR = r"(?P<your>(?:ihr(?:e[mnrs]?)?|your)\s+)?"
-"""Before a label: the number belongs to the addressee's document ("Ihre Rechnung Nr.")."""
 _JOINING = r"(?:vom|von|und|bis|am|an|zum|zur|datum|date|dated|from|of|and|to|per)"
 """Words that end a reference: what follows them is another value (a date, a second one)."""
 _DATE_PART = r"\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})(?![a-z0-9])"
@@ -217,22 +214,20 @@ COMPOUND = r"[a-zäöüß]+"
 
 
 def labelled(labels: str, value: str = NUMBER_VALUE, *, compounds: str = "") -> re.Pattern[str]:
-    """A pattern of a value after one of `labels` (alternatives, in lower case), with "Ihr"
-    or "your" before them or not; a label is a whole word ("Invoice November" is none), or
-    the end of a compound word where `compounds` (a pattern of the words before it the kind
-    allows: "Bauspar" before "vertragsnummer") says so."""
+    """A pattern of a value after one of `labels` (alternatives, in lower case); a label is a
+    whole word ("Invoice November" is none), or the end of a compound word where `compounds` (a
+    pattern of the words before it the kind allows: "Bauspar" before "vertragsnummer") says
+    so. "Ihre Rechnung Nr." and "Rechnung Nr." read alike."""
     before = (
-        rf"(?:(?<![a-zäöüß]){YOUR}|(?<![a-zäöüß])(?:{compounds})-?)"
-        if compounds
-        else (rf"(?<![a-zäöüß]){YOUR}")
+        rf"(?:(?<![a-zäöüß])|(?<![a-zäöüß])(?:{compounds})-?)" if compounds else r"(?<![a-zäöüß])"
     )
     return re.compile(rf"{before}(?:{labels})(?![a-zäöüß]){value}")
 
 
 def after_labels(kind: IdentifierKind, label: re.Pattern[str], text: str) -> Iterator[Candidate]:
-    """The values a `labelled` pattern finds in `text`; `refers` after "Ihr"."""
+    """The values a `labelled` pattern finds in `text`."""
     for match in label.finditer(text):
-        yield Candidate(kind, match.group("value"), match.span("value"), match["your"] is not None)
+        yield Candidate(kind, match.group("value"), match.span("value"))
 
 
 class LabelledNumber(IdentifierType):

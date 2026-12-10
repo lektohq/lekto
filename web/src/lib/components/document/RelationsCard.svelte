@@ -38,7 +38,7 @@
 	type Related = components['schemas']['RelatedOut'];
 	const IDENTIFIER_OR_NUMBER: readonly string[] = [...IDENTIFIER_KINDS, ...NUMBER_KINDS];
 	/** The sources of Lekto's relations that rest on a number both documents show. */
-	const NUMBERED: readonly string[] = ['fact', 'target', 'thread'];
+	const NUMBERED: readonly string[] = ['fact', 'target'];
 
 	// The relations of the document: the older documents it refers to, the newer ones
 	// that refer to it, and Lekto's suggestions, each with what Lekto had as evidence. Who edits
@@ -181,8 +181,8 @@
 	function evidence(item: Related): string {
 		if (item.origin === 'person') return m.relations_by_person();
 		const found = item.evidence as Record<string, unknown>;
-		// A number one refers to, or that both carry as one matter's (`thread`).
-		if ((found.kind === 'fact' || found.kind === 'thread') && typeof found.fact_kind === 'string') {
+		// A number both carry as one matter's.
+		if (found.kind === 'fact' && typeof found.fact_kind === 'string') {
 			return m.relations_evidence_fact({
 				kind: labelOfKind(found.fact_kind),
 				value: String(found.value ?? '')

@@ -77,7 +77,7 @@ class Summary:
     tags_set: int = 0  # documents tags were set on without a person
     tags_corrected: int = 0  # of those, the person changed the tags afterwards
     facts_expected: int = 0  # facts the cases that score them expect
-    facts_right: int = 0  # of those, the document has with their role
+    facts_right: int = 0  # of those, the document has
     facts_missed: list[str] = field(default_factory=list)  # the others, with what it has
     # Facts the documents have beyond those expected, of the kinds a case expects (one the model
     # made up, or found where nothing is expected).
@@ -163,18 +163,15 @@ def summarise(results: Sequence[CaseResult], *, fake: bool) -> Summary:
         if expected.facts is not None:
             summary.facts_expected += len(expected.facts)
             summary.facts_right += len(expected.facts & result.facts)
-            roles = {(kind, value): role for kind, value, role in result.facts}
             summary.facts_missed += [
-                f"{case.name}: {kind.value} {value} {role.value} "
-                f"({'missing' if (kind, value) not in roles else roles[(kind, value)].value})"
-                for kind, value, role in sorted(expected.facts - result.facts)
+                f"{case.name}: {kind.value} {value}"
+                for kind, value in sorted(expected.facts - result.facts)
             ]
-            expected_keys = {(kind, value) for kind, value, _ in expected.facts}
-            kinds = {kind for kind, _, _ in expected.facts}
+            kinds = {kind for kind, _ in expected.facts}
             summary.facts_beyond += [
-                f"{case.name}: {kind.value} {value} {role.value}"
-                for kind, value, role in sorted(result.facts)
-                if kind in kinds and (kind, value) not in expected_keys
+                f"{case.name}: {kind.value} {value}"
+                for kind, value in sorted(result.facts - expected.facts)
+                if kind in kinds
             ]
         if expected.holders is not None:
             summary.holders_expected += len(expected.holders)
@@ -319,7 +316,7 @@ def render(runs: Mapping[Run, Sequence[CaseResult]], info: RunInfo) -> str:
             )
             lines.append(
                 f"Facts ({_RUN_TITLES[run]}): {item.facts_right} of {item.facts_expected} "
-                f"expected with their role{missed}{beyond}."
+                f"expected{missed}{beyond}."
             )
     for run, item in summaries.items():
         if item.holders_expected:

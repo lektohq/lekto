@@ -1,28 +1,25 @@
 """The open identifiers: learned at a contact, or standing in confirmed documents at no contact."""
 
-from dataclasses import replace
 from datetime import date
 
 from lekto.core.domain.document_facts import (
-    FactRole,
     Holder,
     HolderKind,
     HolderSource,
 )
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
-from lekto.core.domain.ids import DocumentId, UserId, new_id
+from lekto.core.domain.ids import UserId, new_id
 from lekto.core.domain.master_data import Contact
 from lekto.core.domain.open_identifiers import (
     OpenSource,
     Recommendation,
-    Sighting,
     excerpt,
     open_identifiers,
 )
 from lekto.core.domain.profiles import Person
 from lekto.core.domain.reasons import ReasonCode
 from tests.builders import NOW
-from tests.unit.domain.facts_support import fact, seen
+from tests.unit.domain.facts_support import seen
 
 IBAN = (IdentifierKind.IBAN, "DE02120300000000202051")
 METER = (IdentifierKind.METER_NUMBER, "7654321")
@@ -270,19 +267,9 @@ def test_a_payee_on_another_s_statement_does_not_count_against_it() -> None:
     assert advice(item) == (Recommendation.CONFIRM, ReasonCode.RECOMMEND_CONFIRM)
 
 
-def test_no_recommendation_for_a_reference_or_one_of_several_contacts() -> None:
+def test_one_that_several_contacts_documents_show_is_not_open() -> None:
     utility, bank = (Contact.create(name=name, now=NOW) for name in ("Stadtwerke", "Bank"))
     utility.set_learned([Identifier(*CUSTOMER, IdentifierSource.LEARNED)])
-    referred = [
-        seen(utility.id, CUSTOMER, 1),
-        Sighting(
-            DocumentId(new_id()),
-            utility.id,
-            date(2026, 10, 2),
-            replace(fact(CUSTOMER), role=FactRole.REFERS),
-        ),
-    ]
-    assert advice(open_identifiers([utility], referred)[0]) is None
     # One at no contact that two contacts' documents show is not open at all.
     shared = [seen(utility.id, OTHER, 1), seen(utility.id, OTHER, 2), seen(bank.id, OTHER, 3)]
     assert [item.key for item in open_identifiers([utility, bank], shared)] == [CUSTOMER]

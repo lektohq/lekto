@@ -18,7 +18,6 @@ from lekto.adapters.outbound.memory import (
     MemorySearchIndex,
 )
 from lekto.adapters.outbound.memory.processing import FAKE_PDF
-from lekto.core.domain.document_facts import FactRole
 from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.errors import (
     ConcurrencyError,
@@ -932,12 +931,11 @@ async def test_a_person_s_decision_about_a_fact_reaches_the_index(setup: Setup) 
             action=FactAction.ADD,
             kind=IdentifierKind.INVOICE_NUMBER,
             value="R-2026-0815",
-            role=FactRole.REFERS,
         ),
     )
     await setup.settle()
     entry = setup.entry(document.id)
-    assert "invoice_number|R20260815|refers" in entry.facts
+    assert "invoice_number|R20260815|*" in entry.facts
     assert entry.fact_values == ("R20260815",)
 
 

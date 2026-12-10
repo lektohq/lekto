@@ -49,10 +49,9 @@ from uuid import UUID
 
 from lekto.core.domain.document_facts import (
     DocumentFact,
-    FactRole,
     FactState,
     fact_tokens,
-    person_only,
+    private,
 )
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import (
@@ -541,9 +540,7 @@ class IndexingService:
                     {
                         fact.value
                         for fact in snapshot.facts
-                        if fact.state is not FactState.REJECTED
-                        and not person_only(fact.kind)
-                        and fact.role is not FactRole.PERSON
+                        if fact.state is not FactState.REJECTED and not private(fact)
                     }
                 )
             ),

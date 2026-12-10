@@ -29,11 +29,10 @@ class EvidenceKind(StrEnum):
     each, revision 0071 reads them)."""
 
     MAIL = "mail"  # one mail brought both: it holds once made
-    FACT = "fact"  # one refers to a number the other carries as its own
-    TARGET = "target"  # both are about the same contract, policy, meter or account
+    FACT = "fact"  # both carry the same number of one matter: an invoice, order or file number
+    TARGET = "target"  # both are about the same contract, policy, meter, account or employment
     PERIOD = "period"  # both cover the same period of a field
     LETTER_DATE = "letter_date"  # one answers the other's letter of that day
-    THREAD = "thread"  # both carry the file reference, claim or ticket number of one matter
 
 
 class RelationOrigin(StrEnum):

@@ -414,9 +414,7 @@ async def _run(
     log = await environment.documents.processing_log(Actor(owner.id), received.id)
     stored = (await environment.documents.facts(Actor(owner.id), received.id)).stored
     facts = frozenset(
-        (fact.kind, fact.value, fact.role)
-        for fact in stored.values()
-        if fact.state is not FactState.REJECTED
+        (fact.kind, fact.value) for fact in stored.values() if fact.state is not FactState.REJECTED
     )
     holders = frozenset(
         (fact.kind, fact.value, fact.holder.kind)

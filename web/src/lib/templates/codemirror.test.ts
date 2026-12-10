@@ -15,7 +15,7 @@ const lists = () => ({
 		{ name: 'contact', label: 'Contact' },
 		{ name: 'steps.flow', label: 'Answer of flow' },
 		{ name: 'facts.invoice_number', label: 'Invoice number' },
-		{ name: 'facts.refers.invoice_number', label: 'Invoice number referred to' }
+		{ name: 'facts.girocode.iban', label: 'IBAN of the GiroCode' }
 	],
 	fields: [{ key: 'la_brutto', name: 'LA_Brutto' }]
 });
@@ -34,7 +34,7 @@ describe('completion', () => {
 			['contact', 'contact }}'],
 			['steps.flow', 'steps.flow }}'],
 			['facts.invoice_number', 'facts.invoice_number }}'],
-			['facts.refers.invoice_number', 'facts.refers.invoice_number }}'],
+			['facts.girocode.iban', 'facts.girocode.iban }}'],
 			['field.la_brutto', 'field.la_brutto }}']
 		]);
 		// Listed as given, not by the alphabet.
@@ -64,9 +64,9 @@ describe('completion', () => {
 			complete(text)?.options.map((option) => [option.label, option.apply]);
 		expect(parts('{{ facts.')).toEqual([
 			['invoice_number', 'invoice_number }}'],
-			['refers', 'refers.']
+			['girocode', 'girocode.']
 		]);
-		expect(parts('{{ facts.refers.inv')).toEqual([['invoice_number', 'invoice_number }}']]);
+		expect(parts('{{ facts.girocode.ib')).toEqual([['iban', 'iban }}']]);
 	});
 
 	it('offers the steps before that ask after steps.', () => {

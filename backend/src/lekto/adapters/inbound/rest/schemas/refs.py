@@ -4,7 +4,7 @@ identifiers): an address names a value by its reference, never as written."""
 from pydantic import BaseModel, ConfigDict, Field
 
 from lekto.adapters.inbound.schemas import RequestBody
-from lekto.core.domain.document_facts import FactCriterion, FactRole
+from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identifiers import MAX_IDENTIFIER_VALUE, IdentifierKind
 from lekto.core.domain.reasons import ReasonCode, because
@@ -28,15 +28,11 @@ def opened(refs: RefCipher, kind: IdentifierKind, ref: str) -> str:
         raise ValidationError(because(ReasonCode.REF_UNKNOWN)) from None
 
 
-def fact_criterion(
-    refs: RefCipher, kind: IdentifierKind | None, ref: str | None, role: FactRole | None
-) -> FactCriterion:
-    """A fact the documents have: of `kind`, with the value `ref` names (it needs its kind), in
-    `role`; what is None is any. ValidationError (422) with the reason otherwise; the lens
-    body and the `fact` parameter both read it so."""
-    if ref and kind is None:
-        raise ValidationError(because(ReasonCode.FACT_CRITERION_EMPTY))
-    return FactCriterion.written(kind, opened(refs, kind, ref) if ref and kind else None, role)
+def fact_criterion(refs: RefCipher, kind: IdentifierKind, ref: str | None) -> FactCriterion:
+    """A fact the documents have: of `kind`, with the value `ref` names; with no `ref` any
+    value. ValidationError (422) with the reason for a reference that names no value of the
+    kind; the lens body and the `fact` parameter both read it so."""
+    return FactCriterion.written(kind, opened(refs, kind, ref) if ref else None)
 
 
 class RefIn(RequestBody):

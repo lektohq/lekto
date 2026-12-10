@@ -5,9 +5,10 @@ user with the same spaces; a user gains nothing from carrying one."""
 
 import pytest
 
-from lekto.core.domain.document_facts import FactCriterion, FactRole
+from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.errors import NotFoundError, PermissionDeniedError
+from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.mail import Mailbox
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode
@@ -146,7 +147,7 @@ async def test_managing_opens_master_data_users_profiles_and_the_migration(world
             plain, incoming(b"%PDF-1.7 o"), filename="o.pdf", uploaded_by=owner.id
         )
 
-    persons = DocumentFilter(facts=(FactCriterion(role=FactRole.PERSON),))
+    persons = DocumentFilter(facts=(FactCriterion(IdentifierKind.TAX_ID),))
     assert await world.documents.count(manager, persons) == 0
     with pytest.raises(PermissionDeniedError):
         await world.documents.count(plain, persons)

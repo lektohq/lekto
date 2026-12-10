@@ -31,7 +31,6 @@ from lekto.core.services.classification.answers import (
 )
 from lekto.core.services.classification.prompts import (
     FACT_KINDS,
-    FACT_ROLES,
     SYSTEM,
     Listed,
     document_marker,
@@ -456,24 +455,22 @@ def test_every_call_shares_the_system_prompt_and_no_list_is_in_it() -> None:
     assert "evidence:" in SYSTEM and "label:" in SYSTEM
 
 
-# --- the facts with their role and the holders (`facts-4`) ------------------------------------
+# --- the facts and the holders (`facts-4`) ----------------------------------------------------
 
 
-def test_the_facts_task_lists_the_kinds_and_roles_a_model_reads() -> None:
+def test_the_facts_task_lists_the_kinds_a_model_reads() -> None:
     task = facts_task(marker="document-ab12")
     assert task.startswith(
         "Task: list the facts of the document between <document-ab12> and </document-ab12> above"
     )
     assert "- letter_date: the day of a letter" in task
-    assert "- refers: it is the number or day of another document" in task
+    assert "role" not in task
     # A person's numbers and what the patterns read surely are not asked for.
     for kind in ("tax_id", "iban", "email_domain", "child_benefit_number"):
         assert f"- {kind}:" not in task
-    schema: Any = facts_schema(
-        [kind.value for kind in FACT_KINDS], [role.value for role in FACT_ROLES]
-    )
+    schema: Any = facts_schema([kind.value for kind in FACT_KINDS])
     entry = schema["properties"]["facts"]["items"]
-    assert entry["required"] == ["kind", "value", "role", "evidence", "label"]
+    assert entry["required"] == ["kind", "value", "evidence", "label"]
     holder = schema["properties"]["holders"]["items"]
     assert holder["required"] == ["kind", "value", "holder", "name", "evidence"]
     assert holder["properties"]["holder"]["enum"] == [
@@ -530,25 +527,21 @@ def test_the_facts_answer_is_strict_about_its_structure() -> None:
                 {
                     "kind": "invoice_number",
                     "value": " 4711 ",
+                    # An answer to an older prompt still names a role: it is ignored.
                     "role": "refers",
                     "evidence": "Rechnung Nr. 4711",
                     "label": "Rechnung Nr.",
                 },
                 # Without a value it counts as none; an unknown kind is the check's to refuse.
-                {"kind": "order_number", "value": " ", "role": "own", "evidence": None},
-                {"kind": "shoe_size", "value": "42", "role": "own", "evidence": "42"},
+                {"kind": "order_number", "value": " ", "evidence": None},
+                {"kind": "shoe_size", "value": "42", "evidence": "42"},
             ]
         }
     )
     first, unknown = parse_facts(content)
-    assert (first.kind, first.value, first.role, first.label) == (
-        "invoice_number",
-        "4711",
-        "refers",
-        "Rechnung Nr.",
-    )
+    assert (first.kind, first.value, first.label) == ("invoice_number", "4711", "Rechnung Nr.")
     assert unknown.kind == "shoe_size"
     wrong: Any
-    for wrong in ({}, {"facts": {}}, {"facts": [{"kind": "x", "value": "1", "role": "own"}]}):
+    for wrong in ({}, {"facts": {}}, {"facts": [{"kind": "x", "value": "1"}]}):
         with pytest.raises(AnswerError):
             parse_facts(json.dumps(wrong))

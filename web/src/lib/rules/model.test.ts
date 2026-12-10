@@ -220,18 +220,18 @@ describe('the rule model', () => {
 });
 
 describe('a condition on facts', () => {
-	it('goes to the API with its kind and role and comes back', () => {
+	it('goes to the API with its kind and comes back', () => {
 		const model = newModel();
 		const condition = model.conditions.items[0] as ConditionNode;
 		changeConditionField(condition, 'fact', []);
 		expect([condition.factKind, condition.op]).toEqual(['invoice_number', 'present']);
-		condition.factRole = 'refers';
+		condition.factKind = 'file_reference';
 		const api = toApi(model);
 		expect(api.conditions).toMatchObject({
-			all: [{ field: 'fact', op: 'present', fact_kind: 'invoice_number', fact_role: 'refers' }]
+			all: [{ field: 'fact', op: 'present', fact_kind: 'file_reference' }]
 		});
 		const again = fromApi(api).conditions.items[0] as ConditionNode;
-		expect([again.factKind, again.factRole]).toEqual(['invoice_number', 'refers']);
+		expect(again.factKind).toBe('file_reference');
 	});
 });
 

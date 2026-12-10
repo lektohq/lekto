@@ -14,7 +14,7 @@ from lekto.core.domain.classification import (
     FieldCheck,
     checks_to_json,
 )
-from lekto.core.domain.document_facts import DocumentFact, FactOrigin, FactRole
+from lekto.core.domain.document_facts import DocumentFact, FactOrigin
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.first_runs import FACTS, RELATIONS, Decision, FieldVerdict, Verdict
 from lekto.core.domain.identifiers import IdentifierKind
@@ -179,7 +179,6 @@ async def test_confirming_a_document_with_facts_takes_them(world: World) -> None
     fact = DocumentFact(
         kind=IdentifierKind.INVOICE_NUMBER,
         value="4711",
-        role=FactRole.OWN,
         origins=frozenset({FactOrigin.PATTERN}),
     )
     async with world.uow() as uow:

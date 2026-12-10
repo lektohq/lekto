@@ -8,7 +8,7 @@ import pytest
 
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.adapters.outbound.memory.unit_of_work import MemoryContactRepository
-from lekto.core.domain.document_facts import DocumentFact, FactOrigin, role_of
+from lekto.core.domain.document_facts import DocumentFact, FactOrigin
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
 from lekto.core.domain.labels import grid_layout
 from lekto.core.domain.master_data import Contact
@@ -45,7 +45,6 @@ async def seeded(api: Api, owner: User | None = None) -> Contact:
                     DocumentFact(
                         kind=kind,
                         value=value,
-                        role=role_of(kind),
                         origins=frozenset({FactOrigin.PATTERN}),
                         written=value,
                         position=TEXT.index(value),
@@ -111,7 +110,7 @@ async def test_admins_see_the_open_identifiers(api: Api) -> None:
     assert detail.status_code == 200
     assert detail.json()["identifier"]["ref"] == site
     (place, _) = detail.json()["places"]
-    assert place["role"] == "contact"
+    assert "role" not in place
     assert place["excerpt"] == {
         "before": "Kundennummer 12345678, service@",
         "match": "stadtwerke-nord.example",

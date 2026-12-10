@@ -27,9 +27,9 @@ Layout of a set directory:
   answer of the language model's signal is built; `fields`: proposals by field name
   (`value`, `evidence`, `label`), in that answer as text; `lane`: the lane this answer leads
   to, if not the expected one; `facts`: the entries of the answer to the facts request,
-  `kind`, `value`, `role`, `evidence`, `label`; `holders`: its holders of the listed IBANs,
+  `kind`, `value`, `evidence`, `label`; `holders`: its holders of the listed IBANs,
   `kind`, `value`, `holder`, `name`, `evidence`). `expected.facts` (`kind`,
-  `value` as written, `role`) are the facts the document must have, scored where given;
+  `value` as written) are the facts the document must have, scored where given;
   `expected.holders` (`kind`, `value`, `holder`) whose its IBANs,
   e-mail domains and customer numbers in bookings are, scored where given;
   `expected.relations` the cases of the run it is related with (either way), by name, a
@@ -47,7 +47,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
-from lekto.core.domain.document_facts import FactRole, HolderKind
+from lekto.core.domain.document_facts import HolderKind
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.identifiers import IdentifierKind, normalise_identifier
 from lekto.core.domain.json_value import JsonObject, JsonValue
@@ -125,8 +125,8 @@ class MasterDataSpec:
     users: tuple[UserSpec, ...] = ()
 
 
-type ExpectedFact = tuple[IdentifierKind, str, FactRole]
-"""A fact a case's document must have: its kind, its value (normalised) and its role."""
+type ExpectedFact = tuple[IdentifierKind, str]
+"""A fact a case's document must have: its kind and its value (normalised)."""
 
 type ExpectedHolder = tuple[IdentifierKind, str, HolderKind]
 """Whose an IBAN of a case's document is: its kind, value and holder."""
@@ -496,11 +496,11 @@ def _case(markdown: Path, master: MasterDataSpec) -> Case:
 
 
 def _facts(items: Any) -> frozenset[ExpectedFact]:
-    """The facts expected, each with its kind, its value as written and its role."""
+    """The facts expected, each with its kind and its value as written."""
     facts: set[ExpectedFact] = set()
     for item in items:
         kind = IdentifierKind(item["kind"])
-        facts.add((kind, normalise_identifier(kind, str(item["value"])), FactRole(item["role"])))
+        facts.add((kind, normalise_identifier(kind, str(item["value"]))))
     return frozenset(facts)
 
 

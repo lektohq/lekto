@@ -9,7 +9,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, tzinfo
 
-from lekto.core.domain.document_facts import DocumentFact, FactRole, FactState, HolderKind
+from lekto.core.domain.document_facts import DocumentFact, FactState, HolderKind
 from lekto.core.domain.documents import Document
 from lekto.core.domain.identifiers import TARGET_KINDS, IdentifierKind, type_of
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, UserId
@@ -127,13 +127,11 @@ def number(facts: Sequence[DocumentFact]) -> tuple[IdentifierKind, str] | None:
     target (`TARGET_KINDS`: a contract, a meter, an employment), one for all of the contact's
     targets (a customer number) only where it shows none other; none a person rejected, none of
     a third party (in bookings) and no person's."""
-    # A person's number (by kind or role) is no series' name others may read.
     kept = [
         fact
         for fact in facts
         if fact.kind in TARGET_KINDS
         and fact.state is not FactState.REJECTED
-        and fact.role is not FactRole.PERSON
         and (fact.holder is None or fact.holder.kind is not HolderKind.THIRD_PARTY)
     ]
     found = next((fact for fact in kept if not type_of(fact.kind).spans_targets), None)
