@@ -89,10 +89,9 @@
 </script>
 
 <section class="flex flex-col gap-3" aria-labelledby="expected-title">
-	<div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-		<SectionTitle id="expected-title">{m.nav_expected()}</SectionTitle>
-		<span class="text-meta text-muted-foreground">{m.expected_hint()}</span>
-	</div>
+	<SectionTitle id="expected-title" tip={{ name: m.nav_expected(), text: m.expected_hint() }}>
+		{m.nav_expected()}
+	</SectionTitle>
 	{#if problem}
 		<LoadProblem {problem} onretry={() => attempt++} />
 	{:else if !found}

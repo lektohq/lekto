@@ -373,7 +373,6 @@
 				>
 					{m.classifier_history_title()}
 				</SectionTitle>
-				<span class="text-meta text-muted-foreground">{m.classifier_history_hint()}</span>
 			</div>
 			{#if measured.length < 2}
 				<EmptyNote size="line">{m.classifier_history_none()}</EmptyNote>
@@ -455,7 +454,6 @@
 				>
 					{m.classifier_signals_title()}
 				</SectionTitle>
-				<span class="text-meta text-muted-foreground">{m.classifier_signals_hint()}</span>
 			</div>
 			<DecidedViaChoice class="mt-3" bind:value={() => via, (next) => void choose(next)} />
 			{#if !anySignal}

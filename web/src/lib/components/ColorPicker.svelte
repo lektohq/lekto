@@ -3,6 +3,7 @@
 	import { mergeProps } from 'bits-ui';
 	import { untrack } from 'svelte';
 	import TipGroup from '#lib/components/TipGroup.svelte';
+	import InfoHint from '#lib/components/InfoHint.svelte';
 	import TipOption from '#lib/components/TipOption.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
@@ -159,7 +160,7 @@
 				aria-invalid={text !== '' && !isHex(text.startsWith('#') ? text : `#${text}`)}
 				class="w-28 font-mono"
 			/>
-			<p class="basis-full text-xs text-muted-foreground">{m.color_own_hint()}</p>
+			<InfoHint text={m.color_own_hint()} about={m.color_own_hex()} />
 		</div>
 	{:else}
 		<div>

@@ -6,7 +6,8 @@
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
 
 	// A group of fields on a card of its own: basics, global fields, fields of the type; the
-	// filing box uses the same card. `action` stands at the end of the head (a button).
+	// filing box uses the same card. `hint` is the help behind the title's info button; `action`
+	// stands at the end of the head (a button).
 	let {
 		id,
 		icon: Icon,
@@ -39,9 +40,10 @@
 		>
 			<Icon class="size-4" />
 		</span>
-		<div class="flex min-w-0 flex-col">
-			<SectionTitle size="card" level={2} {id}>{title}</SectionTitle>
-			<span class="text-xs text-muted-foreground">{hint}</span>
+		<div class="min-w-0">
+			<SectionTitle size="card" level={2} {id} tip={{ name: title, text: hint }}>
+				{title}
+			</SectionTitle>
 		</div>
 		{#if action}{@render action()}{/if}
 	</div>

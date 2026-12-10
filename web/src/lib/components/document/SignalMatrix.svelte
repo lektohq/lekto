@@ -63,10 +63,13 @@
 </script>
 
 <Card.Root as="section" aria-labelledby="matrix-heading" class="flex min-w-0 flex-col gap-3">
-	<div>
-		<SectionTitle size="card" id="matrix-heading">{m.matrix_title()}</SectionTitle>
-		<p class="mt-0.5 text-sm text-muted-foreground">{m.matrix_hint()}</p>
-	</div>
+	<SectionTitle
+		size="card"
+		id="matrix-heading"
+		tip={{ name: m.matrix_title(), text: m.matrix_hint() }}
+	>
+		{m.matrix_title()}
+	</SectionTitle>
 	<Table.Root label={m.matrix_title()} class="w-full table-fixed border-collapse text-sm">
 		<colgroup>
 			<col />

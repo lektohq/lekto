@@ -221,9 +221,14 @@
 </script>
 
 <Card.Root as="section" size="sm" aria-labelledby="relations-title">
-	<div class="flex items-baseline gap-2 px-1 pb-1">
-		<SectionTitle size="card" id="relations-title">{m.relations_title()}</SectionTitle>
-		<span class="text-xs text-muted-foreground">{m.relations_hint()}</span>
+	<div class="px-1 pb-1">
+		<SectionTitle
+			size="card"
+			id="relations-title"
+			tip={{ name: m.relations_title(), text: m.relations_hint() }}
+		>
+			{m.relations_title()}
+		</SectionTitle>
 	</div>
 	{#if problem}
 		<div class="px-1 py-2"><LoadProblem {problem} onretry={() => void load()} /></div>

@@ -197,7 +197,12 @@
 	</section>
 
 	<section class="flex flex-col gap-3" aria-labelledby="mail-rule-actions">
-		<SectionTitle id="mail-rule-actions">{m.rule_actions()}</SectionTitle>
+		<SectionTitle
+			id="mail-rule-actions"
+			tip={{ name: m.rule_actions(), text: m.mail_rule_steps_hint() }}
+		>
+			{m.rule_actions()}
+		</SectionTitle>
 
 		<RuleRow label={m.mail_rule_action_parts()}>
 			<div class="flex min-w-0 flex-1 basis-64 flex-col gap-2">
@@ -276,9 +281,6 @@
 				</div>
 			</RuleRow>
 		{/each}
-		{#if form.steps.length > 0}
-			<p class="text-sm text-muted-foreground">{m.mail_rule_steps_hint()}</p>
-		{/if}
 
 		{#if addable.length > 0 || steps.length > 0}
 			<AddActionMenu

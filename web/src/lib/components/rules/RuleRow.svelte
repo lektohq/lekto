@@ -4,6 +4,7 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import type { Snippet } from 'svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
+	import InfoHint from '#lib/components/InfoHint.svelte';
 	import { cardVariants } from '#lib/components/ui/card/index.ts';
 	import * as Field from '#lib/components/ui/field/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -11,7 +12,7 @@
 	import { cn } from '#lib/utils.ts';
 
 	// A row of a rule's conditions or actions, the same for document and mail rules: its label
-	// (an action names its kind), its fields, then moving it up and down where the order counts
+	// (an action names its kind) with its help behind an info button (`info`), its fields, then moving it up and down where the order counts
 	// (`moves`) and removing it where it may go (`onremove`), and its error below (`errorId`: the
 	// id its fields name in `aria-describedby`). `name` says
 	// which row it is ("Bedingung 2"): the buttons bear it in their names, as every icon button
@@ -20,6 +21,7 @@
 	let {
 		key,
 		label,
+		info,
 		name,
 		error = null,
 		errorId,
@@ -31,6 +33,7 @@
 	}: {
 		key?: string | number;
 		label?: string;
+		info?: string;
 		name?: string;
 		error?: string | null;
 		errorId?: string;
@@ -49,7 +52,11 @@
 	data-rule-row
 >
 	<div class="flex flex-wrap items-start gap-2">
-		{#if label}<span class="w-full pt-2 text-sm font-medium sm:w-44">{label}</span>{/if}
+		{#if label}
+			<span class="flex w-full items-center gap-1 pt-2 text-sm font-medium sm:w-44">
+				{label}{#if info}<InfoHint text={info} about={label} />{/if}
+			</span>
+		{/if}
 		{@render children()}
 		{#if moves || onremove}
 			<div class="ml-auto flex gap-0.5">
