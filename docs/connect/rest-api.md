@@ -28,6 +28,9 @@ Bearer header wins over a cookie.
 
 `GET /api/v1/auth/me` tells who calls and how: the user, the token's rights, Lekto's version and
 the version of the API (`api_version`). `GET /api/v1/health` answers without signing in.
+`GET /api/v1/fact-kinds` lists the kinds of facts Lekto reads, with what each does (it tells the
+contact, names a contract or meter, links documents, …) and whose it is; a client offers the
+kinds by it, with every token.
 
 ## Answers and errors
 

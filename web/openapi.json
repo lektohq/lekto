@@ -8517,6 +8517,73 @@
         ]
       }
     },
+    "/api/v1/fact-kinds": {
+      "get": {
+        "tags": [
+          "identifiers"
+        ],
+        "summary": "The kinds of facts",
+        "description": "Every kind of fact Lekto reads, in the catalog's order, with what it does and whose it is. Clients offer the kinds by these, never by a list of their own.",
+        "operationId": "fact_kinds_api_v1_fact_kinds_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FactKindOut"
+                  },
+                  "type": "array",
+                  "title": "Response Fact Kinds Api V1 Fact Kinds Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "any",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
     "/api/v1/identifiers/places/{kind}/{ref}": {
       "get": {
         "tags": [
@@ -32154,6 +32221,18 @@
         "title": "CandidateSourceOut",
         "description": "What one signal says about a candidate."
       },
+      "Capability": {
+        "type": "string",
+        "enum": [
+          "identifies_contact",
+          "names_target",
+          "links_documents",
+          "dates_document",
+          "of_person"
+        ],
+        "title": "Capability",
+        "description": "What a kind does; the services ask the catalog for the kinds with one\n(`registry.kinds_with`), never for a kind by its name."
+      },
       "Channel": {
         "type": "string",
         "enum": [
@@ -35854,6 +35933,52 @@
         ],
         "title": "FactFilterOut",
         "description": "A fact the documents have, with its value and the value's reference."
+      },
+      "FactKindOut": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/IdentifierKind"
+          },
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/Capability"
+            },
+            "type": "array",
+            "title": "Capabilities",
+            "description": "What it does: `identifies_contact` (tells the document's contact; a contact carries it), `names_target` (names what a series is about: a contract, meter, vehicle or employment), `links_documents` (the same value on several documents is one matter), `dates_document` (the day of another document), `of_person` (a person's alone)."
+          },
+          "contact": {
+            "type": "boolean",
+            "title": "Contact",
+            "description": "A contact's value may stand as it."
+          },
+          "person": {
+            "type": "boolean",
+            "title": "Person",
+            "description": "A person enters it in their profile."
+          },
+          "person_only": {
+            "type": "boolean",
+            "title": "Person Only",
+            "description": "A person's alone: only admins and that person see it, filter by it and write rules on it."
+          },
+          "names_user": {
+            "type": "boolean",
+            "title": "Names User",
+            "description": "A contact's value may name the user it belongs to (a customer number)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "capabilities",
+          "contact",
+          "person",
+          "person_only",
+          "names_user"
+        ],
+        "title": "FactKindOut",
+        "description": "A kind of fact: what it does and whose it is."
       },
       "FactOrigin": {
         "type": "string",

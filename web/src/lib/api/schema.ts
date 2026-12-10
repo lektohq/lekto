@@ -996,6 +996,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/fact-kinds': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * The kinds of facts
+		 * @description Every kind of fact Lekto reads, in the catalog's order, with what it does and whose it is. Clients offer the kinds by these, never by a list of their own.
+		 */
+		get: operations['fact_kinds_api_v1_fact_kinds_get'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/identifiers/places/{kind}/{ref}': {
 		parameters: {
 			query?: never;
@@ -4410,6 +4430,14 @@ export interface components {
 			recipient: boolean;
 		};
 		/**
+		 * Capability
+		 * @description What a kind does; the services ask the catalog for the kinds with one
+		 *     (`registry.kinds_with`), never for a kind by its name.
+		 * @enum {string}
+		 */
+		Capability:
+			'identifies_contact' | 'names_target' | 'links_documents' | 'dates_document' | 'of_person';
+		/**
 		 * Channel
 		 * @description How a document came in (its intake channel).
 		 * @enum {string}
@@ -6260,6 +6288,38 @@ export interface components {
 			 * @description The value's reference, for the `fact` filter.
 			 */
 			ref: string | null;
+		};
+		/**
+		 * FactKindOut
+		 * @description A kind of fact: what it does and whose it is.
+		 */
+		FactKindOut: {
+			kind: components['schemas']['IdentifierKind'];
+			/**
+			 * Capabilities
+			 * @description What it does: `identifies_contact` (tells the document's contact; a contact carries it), `names_target` (names what a series is about: a contract, meter, vehicle or employment), `links_documents` (the same value on several documents is one matter), `dates_document` (the day of another document), `of_person` (a person's alone).
+			 */
+			capabilities: components['schemas']['Capability'][];
+			/**
+			 * Contact
+			 * @description A contact's value may stand as it.
+			 */
+			contact: boolean;
+			/**
+			 * Person
+			 * @description A person enters it in their profile.
+			 */
+			person: boolean;
+			/**
+			 * Person Only
+			 * @description A person's alone: only admins and that person see it, filter by it and write rules on it.
+			 */
+			person_only: boolean;
+			/**
+			 * Names User
+			 * @description A contact's value may name the user it belongs to (a customer number).
+			 */
+			names_user: boolean;
 		};
 		/**
 		 * FactOrigin
@@ -21953,6 +22013,60 @@ export interface operations {
 					 *       "title": "Unprocessable Content",
 					 *       "status": 422,
 					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	fact_kinds_api_v1_fact_kinds_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['FactKindOut'][];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];

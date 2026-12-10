@@ -316,3 +316,22 @@ async def test_documents_are_found_by_their_facts(facts_api: Api) -> None:
         headers=auth(owner),
     )
     assert personal.status_code == 403
+
+
+async def test_the_kinds_of_facts_say_what_each_does(facts_api: Api) -> None:
+    """`GET /fact-kinds`: every kind in the catalog's order, for any signed-in caller."""
+    api = facts_api
+    user = await api.user()
+    response = await api.client.get(f"{PREFIX}/fact-kinds", headers=auth(user))
+    assert response.status_code == 200, response.text
+    kinds = {item["kind"]: item for item in response.json()}
+    assert kinds["invoice_number"]["capabilities"] == ["links_documents"]
+    assert kinds["customer_number"]["capabilities"] == ["identifies_contact", "names_target"]
+    assert (kinds["iban"]["contact"], kinds["iban"]["person"], kinds["iban"]["person_only"]) == (
+        True,
+        True,
+        False,
+    )
+    assert kinds["tax_id"]["person_only"] is True
+    assert "vat_id" not in kinds
+    assert (await api.client.get(f"{PREFIX}/fact-kinds")).status_code == 401
