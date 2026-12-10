@@ -250,7 +250,9 @@ binary in `/usr/local/lib/uv`) picks it by the project, the backend's `/home/vsc
 of every other uv project below `/workspaces` in `/home/vscode/.venvs/<its path, - for />`
 (`lekto-migration`, `pylekto`, `lekto-homeassistant`).
 `post-create.sh` sets them all up when the container is created; the siblings use their own
-Python (`.python-version`), which uv fetches.
+Python (`.python-version`), which uv fetches. It installs Chromium for the web UI's end-to-end tests
+too, with the system libraries it needs (`playwright install --with-deps chromium`, as CI does), so
+that Playwright runs in the container.
 
 ## Without VS Code
 
