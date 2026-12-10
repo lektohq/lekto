@@ -6,8 +6,9 @@
 // what the pages show (a contact, a type with a title pattern, a tag, a rule, a webhook, a
 // paused mailbox, a document) and deletes it again. And every frame a page opens, one of each:
 // the navigation sheet and the filter sheet of the phone, a dialog, a form dialog, an editor, a
-// question, a menu. Signs in as the admin of the environment, as `areas.spec.ts` does. CI runs it
-// (`.github/workflows/ci.yml`, job `e2e`).
+// question, a menu. In a window lower than the sidebar beside the documents, the sidebar scrolls
+// and none of its parts is cut. Signs in as the admin of the environment, as `areas.spec.ts`
+// does. CI runs it (`.github/workflows/ci.yml`, job `e2e`).
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { watch } from './watch.ts';
@@ -231,6 +232,14 @@ const FRAMES: Frame[] = [
 const frameOf = (page: Page) =>
 	page.locator('[role="dialog"], [role="alertdialog"], [role="menu"]').last();
 
+async function signIn(page: Page) {
+	await page.goto('/ui/login');
+	await page.getByLabel('Username').fill(ADMIN);
+	await page.getByLabel('Password').fill(ADMIN_PASSWORD);
+	await page.getByRole('button', { name: 'Sign in' }).click();
+	await page.waitForURL('**/ui/');
+}
+
 test.beforeAll(async ({ playwright, baseURL }) => {
 	test.setTimeout(240_000);
 	api = await playwright.request.newContext({ baseURL });
@@ -316,12 +325,7 @@ for (const size of WIDTHS) {
 		});
 		const page = await context.newPage();
 		const problems = watch(page);
-
-		await page.goto('/ui/login');
-		await page.getByLabel('Username').fill(ADMIN);
-		await page.getByLabel('Password').fill(ADMIN_PASSWORD);
-		await page.getByRole('button', { name: 'Sign in' }).click();
-		await page.waitForURL('**/ui/');
+		await signIn(page);
 
 		const findings: string[] = [];
 		for (const path of [...PATHS, ...madePaths()]) {
@@ -354,3 +358,28 @@ for (const size of WIDTHS) {
 		await context.close();
 	});
 }
+
+// Beside the documents, lenses and filters higher than the window: the sidebar scrolls as a whole,
+// and none of its parts is cut to fit (web/DESIGN.md, "Filter bar").
+test('the sidebar beside the documents scrolls as a whole in a low window', async ({ browser }) => {
+	const context = await browser.newContext({ viewport: { width: 1280, height: 600 } });
+	const page = await context.newPage();
+	const problems = watch(page);
+	await signIn(page);
+	await page.goto('/ui/documents');
+	await page.waitForLoadState('networkidle');
+
+	const sidebar = await page
+		.getByRole('complementary', { name: 'Filters' })
+		.locator(':scope > div')
+		.evaluate((box) => ({
+			scrolls: box.scrollHeight > box.clientHeight + 1,
+			cut: [...box.children]
+				.filter((part) => part.scrollHeight > part.clientHeight + 1)
+				.map((part) => `${part.tagName}: ${part.clientHeight} of ${part.scrollHeight} px`)
+		}));
+	expect(sidebar.scrolls).toBe(true);
+	expect(sidebar.cut).toEqual([]);
+	expect(problems).toEqual([]);
+	await context.close();
+});

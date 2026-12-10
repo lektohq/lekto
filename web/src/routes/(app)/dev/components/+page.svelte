@@ -353,7 +353,7 @@
 	let cut = $state(true);
 	let pageChosen = $state(false);
 	let groupOpen = $state(true);
-	// More than ten, so that the list scrolls its lenses (`Lenses`).
+	// More than five, so that the list scrolls its lenses (`Lenses`).
 	const LENSES = [
 		'Haushalt',
 		'Steuer',
