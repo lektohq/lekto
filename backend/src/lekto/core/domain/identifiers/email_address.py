@@ -8,7 +8,13 @@ import re
 from collections.abc import Iterator
 
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.identifiers.base import Candidate, IdentifierKind, IdentifierType
+from lekto.core.domain.identifiers.base import (
+    Candidate,
+    Capability,
+    IdentifierKind,
+    IdentifierType,
+    Key,
+)
 from lekto.core.domain.reasons import ReasonCode, because
 
 _FORM = re.compile(r"[a-z0-9._%+-]+@(?:[a-z0-9-]+\.)+[a-z]{2,63}")
@@ -18,6 +24,7 @@ EMAIL = re.compile(r"[a-z0-9._%+-]+@((?:[a-z0-9-]+\.)+[a-z]{2,63})")
 
 class EmailAddress(IdentifierType):
     kind = IdentifierKind.EMAIL_ADDRESS
+    capabilities = frozenset({Capability.OF_PERSON})
     for_persons = True
 
     def normalise(self, raw: str) -> str:
@@ -35,3 +42,7 @@ class EmailAddress(IdentifierType):
     def written(self, value: str) -> str:
         """As it is, not within a longer address."""
         return rf"(?<![\w.%+-]){re.escape(value)}(?![\w-])"
+
+    def implied(self, value: str) -> Iterator[Key]:
+        """Its domain: a person's address makes the domain theirs, no contact's."""
+        yield (IdentifierKind.EMAIL_DOMAIN, value.rpartition("@")[2])

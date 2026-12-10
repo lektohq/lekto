@@ -9,6 +9,7 @@ from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identifiers.base import (
     SEPARATORS,
     Candidate,
+    Capability,
     IdentifierKind,
     IdentifierType,
     after_label,
@@ -40,6 +41,7 @@ def health_insurance_number_valid(value: str) -> bool:
 
 class HealthInsuranceNumber(IdentifierType):
     kind = IdentifierKind.HEALTH_INSURANCE_NUMBER
+    capabilities = frozenset({Capability.OF_PERSON})
     for_persons = True
 
     def normalise(self, raw: str) -> str:

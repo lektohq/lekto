@@ -3,6 +3,9 @@ normalised, with their roles; a reference "Ihre Rechnung Nr." refers to another'
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
+import re
+from pathlib import Path
+
 import pytest
 
 from lekto.core.domain.document_facts import (
@@ -13,18 +16,24 @@ from lekto.core.domain.document_facts import (
 )
 from lekto.core.domain.identifiers import (
     LEARN_FROM,
+    PERSON_ONLY_KINDS,
+    TYPES,
+    Capability,
     Confirmed,
     Identifier,
     IdentifierKind,
     IdentifierSource,
     identifiers_in,
+    kinds_with,
     matches,
     mine_identifiers,
     places_in,
     referred_in,
     related_keys,
+    type_of,
 )
 from lekto.core.domain.ids import ContactId, new_id
+from lekto.core.services.classification.prompts import FACT_KINDS
 
 K = IdentifierKind
 
@@ -183,3 +192,52 @@ def test_a_customer_number_rejected_still_keeps_the_numbers_it_was_from_being_le
         (K.CUSTOMER_NUMBER, "1"),
     }
     assert related_keys((K.IBAN, "1")) == {(K.IBAN, "1")}
+
+
+# --- the catalog ---------------------------------------------------------------------------------
+
+SRC = Path(__file__).parents[3] / "src" / "lekto"
+NAMED = re.compile(r"\bIdentifierKind\.[A-Z][A-Z_]+\b")
+NAMING_ALLOWED = {
+    # The format of a code: a GiroCode holds an IBAN.
+    "core/domain/codes.py",
+    # The e-mail of a user's profile is their e-mail address.
+    "core/domain/profiles.py",
+    # The roles of the facts, until they go.
+    "core/domain/document_facts.py",
+}
+
+
+def test_no_code_outside_the_catalog_names_a_kind() -> None:
+    """The services ask the catalog for the kinds with a capability (`kinds_with`); only the
+    kinds' own modules, the migrations and a few named places spell a kind out."""
+    naming = sorted(
+        str(path.relative_to(SRC))
+        for path in SRC.rglob("*.py")
+        if not path.is_relative_to(SRC / "core/domain/identifiers")
+        and "migrations" not in path.parts
+        and NAMED.search(path.read_text())
+    )
+    assert naming == sorted(NAMING_ALLOWED)
+
+
+def test_the_catalog_answers_by_capability() -> None:
+    assert kinds_with(Capability.NAMES_TARGET) == (
+        K.CUSTOMER_NUMBER,
+        K.PERSONNEL_NUMBER,
+        K.CONTRACT_NUMBER,
+        K.METER_NUMBER,
+        K.LICENSE_PLATE,
+    )
+    assert set(kinds_with(Capability.LINKS_DOCUMENTS)) == {
+        K.INVOICE_NUMBER,
+        K.ORDER_NUMBER,
+        K.FILE_REFERENCE,
+    }
+    assert kinds_with(Capability.DATES_DOCUMENT) == (K.LETTER_DATE,)
+    assert set(kinds_with(Capability.OF_PERSON)) == PERSON_ONLY_KINDS
+    # Every kind the model reads has a description, and only those.
+    assert {kind for kind, item in TYPES.items() if item.described} == set(FACT_KINDS)
+    assert list(type_of(K.EMAIL_ADDRESS).implied("erika@example.org")) == [
+        (K.EMAIL_DOMAIN, "example.org")
+    ]

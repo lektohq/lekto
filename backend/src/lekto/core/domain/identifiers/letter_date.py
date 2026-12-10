@@ -13,6 +13,7 @@ from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.evidence import read_date
 from lekto.core.domain.identifiers.base import (
     Candidate,
+    Capability,
     IdentifierKind,
     IdentifierType,
     after_labels,
@@ -35,6 +36,11 @@ _LABEL = labelled(
 
 class LetterDate(IdentifierType):
     kind = IdentifierKind.LETTER_DATE
+    capabilities = frozenset({Capability.DATES_DOCUMENT})
+    described = (
+        'the day of a letter of the addressee this one answers ("Ihr Schreiben vom …"), '
+        "as YYYY-MM-DD"
+    )
 
     def normalise(self, raw: str) -> str:
         """The day as `YYYY-MM-DD`, from how it is written."""

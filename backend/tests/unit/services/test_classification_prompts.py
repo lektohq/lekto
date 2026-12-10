@@ -8,12 +8,12 @@ from typing import Any
 import pytest
 
 from lekto.adapters.outbound.memory.language_model import minimal_instance
-from lekto.core.domain.document_facts import MODEL_HOLDER_KINDS
 from lekto.core.domain.documents import MAX_TITLE
 from lekto.core.domain.fields import FieldDefinition, FieldType
-from lekto.core.domain.identifiers import IdentifierKind
+from lekto.core.domain.identifiers import (
+    IdentifierKind,
+)
 from lekto.core.domain.text import shorten, weight
-from lekto.core.services.classification import prompts
 from lekto.core.services.classification.answers import (
     AnswerError,
     Proposal,
@@ -491,7 +491,7 @@ def test_the_facts_task_lists_the_numbers_whose_holder_it_asks_for() -> None:
         marker="document-ab12",
         numbers=[(IdentifierKind.IBAN, "DE89370400440532013000")],
     )
-    assert "- iban (IBAN): DE89370400440532013000" in task
+    assert "- iban: DE89370400440532013000" in task
     assert "- third_party: anyone else" in task
     assert "- holders: one entry per listed number" in task
 
@@ -552,8 +552,3 @@ def test_the_facts_answer_is_strict_about_its_structure() -> None:
     for wrong in ({}, {"facts": {}}, {"facts": [{"kind": "x", "value": "1", "role": "own"}]}):
         with pytest.raises(AnswerError):
             parse_facts(json.dumps(wrong))
-
-
-def test_every_kind_the_model_names_holders_of_is_named_in_the_task() -> None:
-    """`facts_task` names each number by its kind, each of `MODEL_HOLDER_KINDS` too."""
-    assert set(prompts._NUMBER_KINDS) >= MODEL_HOLDER_KINDS

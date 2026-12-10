@@ -41,7 +41,13 @@ from lekto.core.domain.document_facts import (
     role_of,
 )
 from lekto.core.domain.documents import Document
-from lekto.core.domain.identifiers import IdentifierKind
+from lekto.core.domain.identifiers import (
+    DATING_KINDS,
+    PERSON_ONLY_KINDS,
+    TARGET_KINDS,
+    IdentifierKind,
+    type_of,
+)
 from lekto.core.domain.ids import DocumentId, DocumentTypeId
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.mail_intake import OriginRole
@@ -75,13 +81,6 @@ looked for (`_periods`)."""
 
 LIMIT = 200
 """The most documents a source looks at for one value."""
-
-TARGET_KINDS: frozenset[IdentifierKind] = frozenset(
-    {kind for kind in IdentifierKind if role_of(kind) is FactRole.TARGET}
-    | {IdentifierKind.CUSTOMER_NUMBER}
-)
-"""The numbers that connect a document with a relation target: contract, policy and the like,
-and the customer number (decision 8)."""
 
 OWN_KINDS: frozenset[IdentifierKind] = frozenset(
     kind for kind in IdentifierKind if role_of(kind) is FactRole.OWN
@@ -464,9 +463,9 @@ async def _targets(
         if document.document_type_id not in targets:
             found += [Found(item, _sure(_fits(document, item), alone), evidence) for item in aimed]
             continue
-        # Two relation targets: a customer number relates none, a contract number of both only
-        # suggests a relation.
-        if fact.kind is not IdentifierKind.CUSTOMER_NUMBER:
+        # Two relation targets: a number for all of a contact's targets (a customer number)
+        # relates none, a contract number of both only suggests a relation.
+        if not type_of(fact.kind).spans_targets:
             found += [Found(item, RelationState.SUGGESTED, evidence) for item in aimed]
         # The target came: those that share its number refer to it, sure while it is the only
         # target that has it.
@@ -481,11 +480,7 @@ async def _targets(
     return found
 
 
-IDENTITY_KINDS: frozenset[IdentifierKind] = (
-    TARGET_KINDS
-    | {IdentifierKind.PERSONNEL_NUMBER}
-    | {kind for kind in IdentifierKind if role_of(kind) is FactRole.PERSON}
-)
+IDENTITY_KINDS: frozenset[IdentifierKind] = TARGET_KINDS | PERSON_ONLY_KINDS
 """Numbers that tell whose a document is: two payslips of one month with different personnel
 numbers, or tax IDs, are two people's, not a correction of the other."""
 
@@ -596,7 +591,7 @@ async def _letters(
     contact = frozenset({document.contact_id})
     found: list[Found] = []
     for fact in kept:
-        if fact.kind is not IdentifierKind.LETTER_DATE or fact.role is not FactRole.REFERS:
+        if fact.kind not in DATING_KINDS or fact.role is not FactRole.REFERS:
             continue
         day = date.fromisoformat(fact.value)
         dated = [
@@ -617,16 +612,13 @@ async def _letters(
         )
         evidence = {"kind": EvidenceKind.LETTER_DATE.value, "date": day_value}
         state = RelationState.SET if len(same_day) <= 1 else RelationState.SUGGESTED
-        referring = await uow.documents.query(
-            DocumentFilter(
-                contacts=contact,
-                facts=(
-                    FactCriterion(
-                        kind=IdentifierKind.LETTER_DATE, value=day_value, role=FactRole.REFERS
-                    ),
+        for kind in DATING_KINDS:
+            referring = await uow.documents.query(
+                DocumentFilter(
+                    contacts=contact,
+                    facts=(FactCriterion(kind=kind, value=day_value, role=FactRole.REFERS),),
                 ),
-            ),
-            limit=LIMIT,
-        )
-        found += [Found(item, state, evidence) for item in referring if item.id != document.id]
+                limit=LIMIT,
+            )
+            found += [Found(item, state, evidence) for item in referring if item.id != document.id]
     return found

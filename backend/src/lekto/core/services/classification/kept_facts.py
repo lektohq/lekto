@@ -12,7 +12,6 @@ from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 
 from lekto.core.domain.document_facts import (
-    MODEL_HOLDER_KINDS,
     DocumentFact,
     FactOrigin,
     FactRole,
@@ -26,6 +25,7 @@ from lekto.core.domain.document_facts import (
 from lekto.core.domain.evidence import normalise
 from lekto.core.domain.holders import ReadHolder, checked_holder, merged_holder
 from lekto.core.domain.identifiers import (
+    MODEL_HOLDER_KINDS,
     TYPES,
     IdentifierKind,
     Key,

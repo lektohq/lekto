@@ -30,6 +30,8 @@ from lekto.core.domain.evidence import contains, normalise
 from lekto.core.domain.facts import identifier_spans
 from lekto.core.domain.identifiers import (
     CONTACT_KINDS,
+    DATING_KINDS,
+    HOLDER_KINDS,
     PERSON_ONLY_KINDS,
     TYPES,
     IdentifierKind,
@@ -110,23 +112,6 @@ class Holder:
             object.__setattr__(self, "name", " ".join(self.name.split())[:MAX_WRITTEN] or None)
 
 
-HOLDER_KINDS = frozenset(
-    {
-        IdentifierKind.IBAN,
-        IdentifierKind.EMAIL_DOMAIN,
-        IdentifierKind.CUSTOMER_NUMBER,
-    }
-)
-"""The kinds of facts that have a holder; the others have none."""
-
-BOOKED_HOLDER_KINDS = frozenset({IdentifierKind.CUSTOMER_NUMBER})
-"""The kinds with a holder only where they stand in bookings (`holders.booking_holder`):
-without one they are the document's contact's."""
-
-MODEL_HOLDER_KINDS = frozenset({IdentifierKind.IBAN})
-"""The kinds whose holder the language model is asked for (`facts-4`); the others' the rule
-tells alone."""
-
 ROLES: Mapping[IdentifierKind, FactRole] = {
     IdentifierKind.IBAN: FactRole.CONTACT,
     IdentifierKind.CUSTOMER_NUMBER: FactRole.CONTACT,
@@ -149,7 +134,7 @@ ROLES: Mapping[IdentifierKind, FactRole] = {
 missing)."""
 
 NUMBER_KINDS = frozenset(
-    kind for kind in IdentifierKind if not TYPES[kind].at_contacts and kind not in PERSON_ONLY_KINDS
+    kind for kind in IdentifierKind if kind not in CONTACT_KINDS and kind not in PERSON_ONLY_KINDS
 )
 """The kinds of the numbers the facts report lists as the document's: no contact's identifiers
 and no person's alone. Its own, a strand's, another document's it refers to (invoice number,
@@ -373,7 +358,8 @@ def checked_read(
     if quoted is not None:
         return quoted
     evidence = (read.evidence or "").strip()
-    if kind is IdentifierKind.LETTER_DATE and not any(type_of(kind).find(normalise(evidence))):
+    # A day is any date: only its label makes it one (`DATES_DOCUMENT`).
+    if kind in DATING_KINDS and not any(type_of(kind).find(normalise(evidence))):
         return because(ReasonCode.QUOTE_WITHOUT_VALUE)
     return DocumentFact(
         kind=kind,

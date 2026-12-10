@@ -76,8 +76,8 @@ A document type says what a document is: an invoice, a pay slip, a policy.
 - **Title pattern**: the title of the type's documents, a template of their values and fields
   ([The title](deciding.md#the-title), [Templates](../reference/templates.md)). Lekto keeps it
   as a rule; **See the rule of the title pattern** opens it.
-- **Relation target**: for contracts, policies and the like. Documents with the same contract
-  or customer number refer to documents of this type
+- **Relation target**: for contracts, policies and the like. Documents with the same contract,
+  customer, meter or personnel number or licence plate refer to documents of this type
   ([Relations](relations.md#how-lekto-finds-relations)).
 - **Fields**: the fields of the type, each **Required** or optional. Fields for all types stand
   below.

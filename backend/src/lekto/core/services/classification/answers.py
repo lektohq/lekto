@@ -17,11 +17,15 @@ from dataclasses import dataclass
 from typing import Self
 from uuid import UUID
 
-from lekto.core.domain.document_facts import MODEL_HOLDER_KINDS, HolderKind, ReadFact
+from lekto.core.domain.document_facts import (
+    HolderKind,
+    ReadFact,
+)
 from lekto.core.domain.documents import MAX_TITLE
 from lekto.core.domain.exchanges import answer_json
 from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.holders import ReadHolder
+from lekto.core.domain.identifiers import MODEL_HOLDER_KINDS
 from lekto.core.domain.ids import FieldId
 from lekto.core.domain.json_value import (
     JsonObject,

@@ -27,6 +27,7 @@ from lekto.core.domain.identifiers import (
     CONTACT_KINDS,
     MAX_IDENTIFIERS,
     NAMING_KINDS,
+    WEBSITE_KINDS,
     Identifier,
     IdentifierKind,
     IdentifierSource,
@@ -330,7 +331,7 @@ class Contact(MasterData):
         return [
             item.value
             for item in self.identifiers
-            if item.source is IdentifierSource.MANUAL and item.kind is IdentifierKind.EMAIL_DOMAIN
+            if item.source is IdentifierSource.MANUAL and item.kind in WEBSITE_KINDS
         ]
 
     def set_logo(self, logo: ContactLogo) -> None:

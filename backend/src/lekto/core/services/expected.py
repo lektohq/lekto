@@ -9,9 +9,9 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, tzinfo
 
-from lekto.core.domain.document_facts import DocumentFact, FactRole, FactState, role_of
+from lekto.core.domain.document_facts import DocumentFact, FactRole, FactState, HolderKind
 from lekto.core.domain.documents import Document
-from lekto.core.domain.identifiers import IdentifierKind
+from lekto.core.domain.identifiers import TARGET_KINDS, IdentifierKind, type_of
 from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, UserId
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Lane
@@ -103,7 +103,7 @@ def series_groups(
         if found is not None:
             kinds = numbers.setdefault((document.contact_id, document.document_type_id), {})
             # A contract number names the series before a customer number of the same value.
-            if found[1] not in kinds or role_of(found[0]) is FactRole.TARGET:
+            if found[1] not in kinds or not type_of(found[0]).spans_targets:
                 kinds[found[1]] = found[0]
     groups: dict[SeriesKey, list[Dated]] = {}
     for document, found in keyed:
@@ -123,22 +123,21 @@ def series_groups(
 
 
 def number(facts: Sequence[DocumentFact]) -> tuple[IdentifierKind, str] | None:
-    """The number a document's series follows: the first contract, policy or like number it
-    shows (role `target`), else its customer number; none a person rejected."""
+    """The number a document's series follows: the first it shows of a kind that names a
+    target (`TARGET_KINDS`: a contract, a meter, an employment), one for all of the contact's
+    targets (a customer number) only where it shows none other; none a person rejected, none of
+    a third party (in bookings) and no person's."""
     # A person's number (by kind or role) is no series' name others may read.
     kept = [
         fact
         for fact in facts
-        if fact.state is not FactState.REJECTED and fact.role is not FactRole.PERSON
+        if fact.kind in TARGET_KINDS
+        and fact.state is not FactState.REJECTED
+        and fact.role is not FactRole.PERSON
+        and (fact.holder is None or fact.holder.kind is not HolderKind.THIRD_PARTY)
     ]
-    found = next(
-        (
-            fact
-            for fact in kept
-            if fact.role is FactRole.TARGET and role_of(fact.kind) is FactRole.TARGET
-        ),
-        None,
-    ) or next((fact for fact in kept if fact.kind is IdentifierKind.CUSTOMER_NUMBER), None)
+    found = next((fact for fact in kept if not type_of(fact.kind).spans_targets), None)
+    found = found or next(iter(kept), None)
     return None if found is None else (found.kind, found.value)
 
 

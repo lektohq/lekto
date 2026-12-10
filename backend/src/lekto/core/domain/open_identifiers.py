@@ -19,17 +19,18 @@ from datetime import date
 from enum import StrEnum
 
 from lekto.core.domain.document_facts import (
-    BOOKED_HOLDER_KINDS,
-    HOLDER_KINDS,
     DocumentFact,
     FactRole,
     HolderKind,
 )
 from lekto.core.domain.holders import Parties, Party, domain_owner, foreign, held_by
 from lekto.core.domain.identifiers import (
+    BOOKED_HOLDER_KINDS,
     CONTACT_KINDS,
     FREE_MAIL,
+    HOLDER_KINDS,
     PERSON_KINDS,
+    WEBSITE_KINDS,
     Identifier,
     IdentifierKind,
     IdentifierSource,
@@ -192,7 +193,7 @@ def _domains(
         contact.id: Party(contact.name, tuple(contact.names()))
         for contact in contacts
         if not any(
-            item.kind is IdentifierKind.EMAIL_DOMAIN and item.source is IdentifierSource.MANUAL
+            item.kind in WEBSITE_KINDS and item.source is IdentifierSource.MANUAL
             for item in contact.identifiers
         )
     }
@@ -200,7 +201,7 @@ def _domains(
     for key, items in by_key.items():
         kind, value = key
         if (
-            kind is not IdentifierKind.EMAIL_DOMAIN
+            kind not in WEBSITE_KINDS
             or value in FREE_MAIL
             or stated.matching(key)
             or of_person(key, personal)

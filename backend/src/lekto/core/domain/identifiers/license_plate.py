@@ -6,7 +6,12 @@ three letters, one or two letters, one to four digits, `E` or `H` after them or 
 import re
 
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.identifiers.base import SEPARATORS, IdentifierKind, LabelledNumber
+from lekto.core.domain.identifiers.base import (
+    SEPARATORS,
+    Capability,
+    IdentifierKind,
+    LabelledNumber,
+)
 from lekto.core.domain.reasons import ReasonCode, because
 
 _FORM = re.compile(r"[A-ZÄÖÜ]{1,3}[A-Z]{1,2}[1-9]\d{0,3}[EH]?")
@@ -18,6 +23,8 @@ _VALUE = (
 
 class LicensePlate(LabelledNumber):
     kind = IdentifierKind.LICENSE_PLATE
+    capabilities = frozenset({Capability.NAMES_TARGET})
+    described = "a car's licence plate"
     for_contacts = True
     names_user = True
     value = _VALUE

@@ -5,7 +5,14 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from lekto.core.domain.document_facts import DocumentFact, FactOrigin, FactRole
+from lekto.core.domain.document_facts import (
+    DocumentFact,
+    FactOrigin,
+    FactRole,
+    Holder,
+    HolderKind,
+    HolderSource,
+)
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import PermissionDeniedError
 from lekto.core.domain.identifiers import IdentifierKind
@@ -137,6 +144,35 @@ def test_a_person_s_number_names_no_series() -> None:
         origins=frozenset({FactOrigin.PERSON}),
     )
     assert number([private]) is None
+
+
+def fact(kind: IdentifierKind, value: str, holder: Holder | None = None) -> DocumentFact:
+    return DocumentFact(
+        kind=kind,
+        value=value,
+        role=FactRole.CONTACT,
+        origins=frozenset({FactOrigin.PATTERN}),
+        holder=holder,
+    )
+
+
+def test_the_number_of_a_target_names_the_series_before_a_customer_number() -> None:
+    """A personnel number keeps two employees' pay slips apart, a contract number goes before
+    the customer number however the text orders them, a number in bookings is a third party's,
+    and a number that names no target names no series."""
+    customer = fact(IdentifierKind.CUSTOMER_NUMBER, "K4711")
+    personnel = fact(IdentifierKind.PERSONNEL_NUMBER, "1234")
+    contract = fact(IdentifierKind.CONTRACT_NUMBER, "V-1")
+    booked = fact(
+        IdentifierKind.CUSTOMER_NUMBER,
+        "K0815",
+        Holder(HolderKind.THIRD_PARTY, HolderSource.RULE),
+    )
+    assert number([customer, personnel]) == personnel.key
+    assert number([customer, contract]) == contract.key
+    assert number([booked]) is None
+    assert number([booked, customer]) == customer.key
+    assert number([fact(IdentifierKind.INVOICE_NUMBER, "R-1")]) is None
 
 
 async def test_today_is_the_day_in_the_caller_s_time_zone(world: World) -> None:

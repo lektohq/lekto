@@ -9,7 +9,13 @@ import re
 from collections.abc import Iterator
 
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.identifiers.base import Candidate, IdentifierKind, IdentifierType
+from lekto.core.domain.identifiers.base import (
+    Candidate,
+    Capability,
+    HolderRule,
+    IdentifierKind,
+    IdentifierType,
+)
 from lekto.core.domain.identifiers.email_address import EMAIL
 from lekto.core.domain.reasons import ReasonCode, because
 
@@ -30,8 +36,10 @@ _WEB = re.compile(r"(?<![a-z0-9@.-])(?:https?://(?:www\.)?|www\.)((?:[a-z0-9-]+\
 
 class EmailDomain(IdentifierType):
     kind = IdentifierKind.EMAIL_DOMAIN
+    capabilities = frozenset({Capability.IDENTIFIES_CONTACT})
+    website = True
+    holder = HolderRule.NAME
     for_contacts = True
-    at_contacts = True  # entered by hand only
 
     def normalise(self, raw: str) -> str:
         """In lower case, from an e-mail or web address too (without `mailto:`, the part before

@@ -60,7 +60,12 @@ from lekto.core.domain.holders import (
     holders,
     only_in_bookings,
 )
-from lekto.core.domain.identifiers import IdentifierKind, IdentifierSource, Key
+from lekto.core.domain.identifiers import (
+    WEBSITE_KINDS,
+    IdentifierKind,
+    IdentifierSource,
+    Key,
+)
 from lekto.core.domain.ids import ContactId, DocumentTypeId, SpaceId, TagId, UserId
 from lekto.core.domain.json_value import (
     JsonObject,
@@ -327,8 +332,7 @@ def facts_holders(
                 frozenset(
                     item.value
                     for item in contact.identifiers
-                    if item.kind is IdentifierKind.EMAIL_DOMAIN
-                    and item.source is IdentifierSource.MANUAL
+                    if item.kind in WEBSITE_KINDS and item.source is IdentifierSource.MANUAL
                 ),
             )
             for contact in contacts
@@ -341,7 +345,7 @@ def facts_holders(
         return found[0].boxes[0].y if found and found[0].boxes else None
 
     giro = {
-        (IdentifierKind.IBAN, transfer.iban): transfer.name
+        transfer.key: transfer.name
         for transfer in (giro_code(code.text) for code in codes)
         if transfer is not None
     }

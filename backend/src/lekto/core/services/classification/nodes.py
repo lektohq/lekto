@@ -36,7 +36,9 @@ from lekto.core.domain.classification import (
     field_key,
     node_reasons,
 )
-from lekto.core.domain.document_facts import MODEL_HOLDER_KINDS, ReadFact
+from lekto.core.domain.document_facts import (
+    ReadFact,
+)
 from lekto.core.domain.documents import UNSET, Document, DocumentChanges, Unset
 from lekto.core.domain.errors import (
     ImagesRefusedError,
@@ -65,7 +67,11 @@ from lekto.core.domain.fields import (
     field_to_json,
 )
 from lekto.core.domain.holders import ReadHolder
-from lekto.core.domain.identifiers import Key, identifiers_in
+from lekto.core.domain.identifiers import (
+    MODEL_HOLDER_KINDS,
+    Key,
+    identifiers_in,
+)
 from lekto.core.domain.ids import ContactId, DocumentId, FieldId, SpaceId, UserId
 from lekto.core.domain.json_value import JsonObject, JsonValue, as_list
 from lekto.core.domain.labels import LabelCheck, LabelOutcome, check_label

@@ -5,6 +5,7 @@ from lekto.core.domain.identifiers.base import (
     COMPOUND,
     NUMBER_VALUE,
     REFERENCE_VALUE,
+    Capability,
     IdentifierKind,
     LabelledNumber,
 )
@@ -12,6 +13,11 @@ from lekto.core.domain.identifiers.base import (
 
 class FileReference(LabelledNumber):
     kind = IdentifierKind.FILE_REFERENCE
+    capabilities = frozenset({Capability.LINKS_DOCUMENTS})
+    described = (
+        "the reference of a matter: a file reference (Aktenzeichen, Geschäftszeichen), the "
+        'sender\'s reference ("Unser Zeichen"), a claim number, a ticket or case number'
+    )
     value = REFERENCE_VALUE
     labels = (
         r"akten[-\s]*zeichen|az|geschäfts[-\s]*zeichen|gz|file[-\s]*reference|case[-\s]*reference"

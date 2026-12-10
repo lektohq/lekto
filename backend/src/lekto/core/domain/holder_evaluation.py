@@ -21,9 +21,18 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
-from lekto.core.domain.document_facts import BOOKED_HOLDER_KINDS, HOLDER_KINDS, HolderKind
+from lekto.core.domain.document_facts import (
+    HolderKind,
+)
 from lekto.core.domain.holders import foreign, held_by
-from lekto.core.domain.identifiers import CONTACT_KINDS, IdentifierKind, IdentifierSource, Key
+from lekto.core.domain.identifiers import (
+    BOOKED_HOLDER_KINDS,
+    CONTACT_KINDS,
+    HOLDER_KINDS,
+    IdentifierKind,
+    IdentifierSource,
+    Key,
+)
 from lekto.core.domain.ids import ContactId, DocumentId
 from lekto.core.domain.master_data import Contact
 from lekto.core.domain.open_identifiers import Recommendation, Sighting, recommendation_for

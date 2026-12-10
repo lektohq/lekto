@@ -370,6 +370,27 @@ async def test_a_contract_number_connects_only_with_a_relation_target(world: Wor
     assert made[0].evidence["kind"] == "target"
 
 
+async def test_a_pay_slip_refers_to_the_employment_contract_by_its_personnel_number(
+    world: World,
+) -> None:
+    """A personnel number names a target: the pay slips of an employee refer to their contract,
+    not to a colleague's of the same employer."""
+    s = await Scene.of(world)
+    employer = await s.contact("Muster Maschinenbau")
+    contract_type = await s.document_type("Arbeitsvertrag", target=True)
+    payslip = await s.document_type("Lohnabrechnung")
+    mine = ((K.PERSONNEL_NUMBER, "1234", FactRole.CONTACT),)
+    theirs = ((K.PERSONNEL_NUMBER, "5678", FactRole.CONTACT),)
+    contract = await s.document(
+        contact=employer, kind=contract_type, dated=date(2025, 12, 1), facts=mine
+    )
+    await s.document(contact=employer, kind=contract_type, dated=date(2025, 12, 2), facts=theirs)
+    slip = await s.document(contact=employer, kind=payslip, dated=date(2026, 1, 31), facts=mine)
+    made = await s.relate(slip)
+    assert pairs(made) == {(slip.id, contract.id, RelationState.SET)}
+    assert made[0].evidence == {"kind": "target", "fact_kind": "personnel_number", "value": "1234"}
+
+
 async def test_a_correction_refers_to_the_original_of_the_same_period(world: World) -> None:
     s = await Scene.of(world)
     employer = await s.contact("Arbeitgeber")

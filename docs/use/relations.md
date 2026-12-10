@@ -32,7 +32,7 @@ The step **Find relations** looks both ways, from the new document to the others
 | What both show | For example |
 | --- | --- |
 | a number the document refers to, as another document's own number | a reminder names "your invoice 12345", the invoice has the invoice number 12345 |
-| a contract or customer number, with a document of a type marked **Relation target** | the premium notice and the policy |
+| a contract, customer, meter or personnel number or a licence plate, with a document of a type marked **Relation target** | the premium notice and the policy, the pay slip and the employment contract |
 | the same contact, type and period, at another document date | the correction of a pay slip for the same month |
 | the day of the letter it answers, as the date of a document of the same contact | "your letter of 01.06.2026" and the letter of that day |
 | a file, claim or ticket number, or the sender's reference | every document of one claim refers to the oldest |
@@ -43,9 +43,9 @@ The step **Find relations** looks both ways, from the new document to the others
   number of exactly one document: then it is a suggestion, as for a debt collector's letter.
 - Numbers that differ keep documents apart: two pay slips of the same month but with other
   personnel numbers belong to two people.
-- Without a type marked **Relation target**, a contract or customer number relates no
-  documents: it would relate every invoice of a contact to every other. Mark contracts,
-  policies and the like ([Document types](master-data.md#document-types)).
+- Without a type marked **Relation target**, such a number relates no documents: it would
+  relate every invoice of a contact to every other. Mark contracts, policies, employment
+  contracts and the like ([Document types](master-data.md#document-types)).
 - What a person decided stays. A suggestion becomes a relation once Lekto is sure of it, and a
   relation of Lekto's that nobody decided goes when Lekto no longer finds it, after the contact
   was corrected for example.

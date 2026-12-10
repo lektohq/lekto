@@ -18,7 +18,11 @@ from typing import Final
 
 from lekto.core.domain.document_facts import FactRole, HolderKind
 from lekto.core.domain.fields import FieldDefinition, FieldType
-from lekto.core.domain.identifiers import IdentifierKind, Key
+from lekto.core.domain.identifiers import (
+    TYPES,
+    IdentifierKind,
+    Key,
+)
 from lekto.core.domain.text import Shortened
 from lekto.core.domain.validation import one_line
 
@@ -349,27 +353,10 @@ def document_message(text: Shortened) -> str:
 
 
 FACT_KINDS: dict[IdentifierKind, str] = {
-    IdentifierKind.CUSTOMER_NUMBER: "a customer number or customer account at the sender",
-    IdentifierKind.PERSONNEL_NUMBER: "an employee's number at the employer",
-    IdentifierKind.CONTRACT_NUMBER: (
-        "the number of a running contract: a contract, an insurance policy "
-        "(Versicherungsscheinnummer), a membership or a loan"
-    ),
-    IdentifierKind.METER_NUMBER: "a meter number or metering point (Zählernummer, Zählpunkt)",
-    IdentifierKind.LICENSE_PLATE: "a car's licence plate",
-    IdentifierKind.INVOICE_NUMBER: "the number of an invoice or a credit note",
-    IdentifierKind.ORDER_NUMBER: "the number of an order or a job",
-    IdentifierKind.FILE_REFERENCE: (
-        "the reference of a matter: a file reference (Aktenzeichen, Geschäftszeichen), the "
-        'sender\'s reference ("Unser Zeichen"), a claim number, a ticket or case number'
-    ),
-    IdentifierKind.LETTER_DATE: (
-        'the day of a letter of the addressee this one answers ("Ihr Schreiben vom …"), '
-        "as YYYY-MM-DD"
-    ),
+    kind: item.described for kind, item in TYPES.items() if item.described is not None
 }
-"""The kinds the language model reads (`facts-1`), each with what it is; a person's numbers and
-what the patterns read surely (IBAN, e-mail) are not asked for."""
+"""The kinds the language model reads, each with what it is, from the catalog (`described`); a
+person's numbers and what the patterns read surely (IBAN, e-mail) are not asked for."""
 
 FACT_ROLES: dict[FactRole, str] = {
     FactRole.CONTACT: "it marks the sender: a number the sender gave the addressee",
@@ -418,8 +405,6 @@ one entry per listed number, in the listed order: its kind and value as listed, 
 the holder's name as the document writes it next to the number (null if it names none), and \
 the evidence: a short passage that shows the number or who holds it."""
 
-_NUMBER_KINDS = {IdentifierKind.IBAN: "IBAN"}
-
 
 def facts_task(*, marker: str | None = None, numbers: Sequence[Key] = ()) -> str:
     """The task of the facts call: the kinds and roles, the IBANs the patterns read in the text
@@ -427,9 +412,7 @@ def facts_task(*, marker: str | None = None, numbers: Sequence[Key] = ()) -> str
     facts and holders are."""
     kinds = "\n".join(f"- {kind.value}: {text}" for kind, text in FACT_KINDS.items())
     roles = "\n".join(f"- {role.value}: {text}" for role, text in FACT_ROLES.items())
-    listed = "\n".join(
-        f"- {kind.value} ({_NUMBER_KINDS[kind]}): {value}" for kind, value in numbers
-    )
+    listed = "\n".join(f"- {kind.value}: {value}" for kind, value in numbers)
     holders = "\n".join(f"- {holder.value}: {text}" for holder, text in HOLDERS.items())
     return "\n\n".join(
         [

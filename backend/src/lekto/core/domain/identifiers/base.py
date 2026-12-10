@@ -47,6 +47,26 @@ type Key = tuple[IdentifierKind, str]
 """An identifier's kind and normalised value: what compares."""
 
 
+# `.knowledge/architecture/fact-kinds-and-relation-sources.md`
+class Capability(StrEnum):
+    """What a kind does; the services ask the catalog for the kinds with one
+    (`registry.kinds_with`), never for a kind by its name."""
+
+    IDENTIFIES_CONTACT = "identifies_contact"  # tells the contact; a contact carries it
+    NAMES_TARGET = "names_target"  # names what it is about: contract, meter, vehicle, employment
+    LINKS_DOCUMENTS = "links_documents"  # the same value on several documents is one matter
+    DATES_DOCUMENT = "dates_document"  # the day of another document
+    OF_PERSON = "of_person"  # a person's alone: only admins and that person see it
+
+
+class HolderRule(StrEnum):
+    """How Lekto tells whose a number of a kind is (`holders.holders`)."""
+
+    PLACE = "place"  # where it stands: the sender's line, a booking, a payee
+    NAME = "name"  # its name: a domain that fits a contact's name
+    BOOKINGS = "bookings"  # only where it stands in bookings; else the document's contact's
+
+
 @dataclass(frozen=True)
 class Candidate:
     """A value a reader takes for an identifier of `kind`, as it read it (`raw`), and where it
@@ -120,19 +140,30 @@ VALUE = rf"(?![a-zäöüß]){_BEFORE}({_WORDS})"
 
 class IdentifierType:
     """One kind of identifier, all it knows in one place (each kind's module defines one, the
-    registry lists them): whose it is (`for_contacts`, `for_persons`), whether a contact carries
-    it as an identifier (`at_contacts`) and training learns it there (`learned`), whether a
-    contact's may name the user it belongs to (`names_user`), its comparable form (`normalise`),
-    how it is found in a text (`find`), how a value of it may stand in one (`written`) and when
-    a found value is it (`matches`)."""
+    registry lists them): what it does (`capabilities`), what the language model is told of it
+    (`described`; None: the model does not read it), whose it is (`for_contacts`,
+    `for_persons`), whether training learns it at a contact (`learned`), whether a contact's may
+    name the user it belongs to (`names_user`), how its holder is told (`holder`), its
+    comparable form (`normalise`), how it is found in a text (`find`), how a value of it may
+    stand in one (`written`), when a found value is it (`matches`) and what a value of it
+    implies (`implied`)."""
 
     kind: ClassVar[IdentifierKind]
+    capabilities: ClassVar[frozenset[Capability]] = frozenset()
+    described: ClassVar[str | None] = None
     for_contacts: ClassVar[bool] = False  # a contact's value may stand as it (seen by all)
-    for_persons: ClassVar[bool] = False
-    # A contact carries it as an identifier, entered or learned.
-    at_contacts: ClassVar[bool] = False
-    learned: ClassVar[bool] = False  # training learns it at a contact (an `at_contacts` kind)
+    for_persons: ClassVar[bool] = False  # a person enters it in their profile
+    learned: ClassVar[bool] = False  # training learns it at a contact (`IDENTIFIES_CONTACT`)
     names_user: ClassVar[bool] = False
+    # One value for all of a contact's targets (a customer number): it relates no two targets
+    # and names a series only where no other number of a target does.
+    spans_targets: ClassVar[bool] = False
+    website: ClassVar[bool] = False  # a value is where a contact's website is (a domain)
+    holder: ClassVar[HolderRule | None] = None  # none: a number of no one in particular
+    holder_from_model: ClassVar[bool] = False  # the language model is asked whose it is
+
+    def has(self, capability: Capability) -> bool:
+        return capability in self.capabilities
 
     def normalise(self, raw: str) -> str:
         """The comparable form of `raw`; ValidationError, with the kind's reason, if it is none
@@ -154,6 +185,10 @@ class IdentifierType:
     def matches(self, value: str, found: str) -> bool:
         """Whether a value found (normalised) is the identifier `value`."""
         return found == value
+
+    def implied(self, value: str) -> Iterator[Key]:
+        """The identifiers a value of the kind implies (an e-mail address its domain)."""
+        return iter(())
 
 
 def after_label(kind: IdentifierKind, label: re.Pattern[str], text: str) -> Iterator[Candidate]:
