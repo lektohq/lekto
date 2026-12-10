@@ -109,7 +109,7 @@ describe('the lens editor', () => {
 		await choose(user, within(dialog).getByLabelText(m.lens_sort()), 'field:due');
 		await choose(user, within(dialog).getByLabelText(m.lens_field_add()), 'due');
 		await user.click(
-			within(dialog).getByRole('button', { name: m.lens_field_up({ name: 'Fällig am' }) })
+			within(dialog).getByRole('button', { name: m.order_up({ name: 'Fällig am' }) })
 		);
 		await user.click(within(dialog).getByRole('button', { name: m.save() }));
 		await waitFor(() => expect(onsaved).toHaveBeenCalled());

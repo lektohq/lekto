@@ -101,6 +101,7 @@ the building blocks.
 | `Segmented`  | One of a few ways to show something                                    | [Tabs and switches](DESIGN.md#tabs-and-switches)                     |
 | `Stepper`    | Previous and next through a row of things, with where one stands       | [Stepper](DESIGN.md#stepper)                                         |
 | `Pagination` | The pages of a list or table                                           | [Lists](DESIGN.md#lists)                                             |
+| `OrderList`  | A list to put in order: dragged, or moved with the arrows              | [Lists](DESIGN.md#lists)                                             |
 
 ### Chips and badges
 

@@ -597,6 +597,11 @@ cards in a column. Each row has:
 **Delete, test, rotate secret, log and other actions live on the detail page or in the editor,**
 not in the row.
 
+**Putting in order** (`OrderList`: the lenses, a lens's card fields): rows in one card
+(`inset`, 40 px, 44 px on a phone), each with `GripVertical`, the name, what the place adds,
+and "nach oben" and "nach unten" (`ArrowUp`, `ArrowDown`, `sm`; disabled at the ends). A mouse
+moves a row by dragging it; the keyboard and a finger take the arrows.
+
 **Choosing many** (the open identifiers): a list whose items are decided many at once puts a
 `ChoiceBox` at the start of each row and one in its head that chooses the page. **The chosen look**,
 in one place: a chosen row of a table is `bg-panel`; a chosen card or list row is `bg-panel` with

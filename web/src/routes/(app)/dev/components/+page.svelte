@@ -15,6 +15,7 @@
 	import EditButton from '#lib/components/EditButton.svelte';
 	import InfoHint from '#lib/components/InfoHint.svelte';
 	import Lenses from '#lib/components/Lenses.svelte';
+	import OrderList from '#lib/components/OrderList.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 	import SidewaysRow from '#lib/components/SidewaysRow.svelte';
 	import StatusBadge from '#lib/components/StatusBadge.svelte';
@@ -353,6 +354,7 @@
 	let cut = $state(true);
 	let pageChosen = $state(false);
 	let groupOpen = $state(true);
+	let ordered = $state(['Haushalt', 'Steuer', 'Auto']);
 	// More than five, so that the list scrolls its lenses (`Lenses`).
 	const LENSES = [
 		'Haushalt',
@@ -1182,6 +1184,15 @@
 			allHref="#dev-data"
 			trashHref="#dev-data"
 			counts={{ trash: 2 }}
+		/>
+		<!-- A list to put in order (the lenses, a lens's card fields). -->
+		<span id="dev-order" class="sr-only">{m.lens_title()}</span>
+		<OrderList
+			bind:items={ordered}
+			key={(name) => name}
+			name={(name) => name}
+			labelledby="dev-order"
+			class="max-w-sm"
 		/>
 		<!-- A page of a stack with the gap after it (the page editor). -->
 		<div class="flex items-stretch">
