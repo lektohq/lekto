@@ -21,6 +21,9 @@ documents puts them there at once, without asking. The message "… lies in the 
 **Trash**, which opens it, and **Undo**, which brings them back. All hits of a search or the
 filters go after asking with their number, without **Undo**.
 
+An AI assistant puts a document in the trash and restores it with the person's token as well
+([MCP](../connect/mcp.md)); deleting for good stays in the web UI.
+
 ## Opening the trash
 
 **Trash** among the lenses of the document list, right after **All documents**, opens it, with

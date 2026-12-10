@@ -1610,8 +1610,11 @@ Protocol (Streamable HTTP, stateless, JSON answers) at `/api/v1/mcp`, outside th
 document; `LEKTO_MCP_ENABLED=false` removes it.
 
 - Authentication is an API token alone; cookies do not count. Every tool calls the same services
-  as REST, so rights and rules are the same. `registry.py` names each tool's class (`read` or
-  `write`) and offers a token the tools its rights open; a call of another is refused.
+  as REST, so rights and rules are the same. `registry.py` names each tool's class (`read`,
+  `write`, or `delete`: into the trash, annotated as destructive) and offers a token the tools
+  its rights open; a call of another is refused.
+- A document goes by its short id among those in use, else among those in the trash
+  (`DocumentService.resolve`): the trash's tools and the reading tools reach it there.
 - A tool's name is a domain and a verb (`documents_search`), at most `MAX_NAME` characters.
 - The definitions of all tools keep to a budget (`BUDGET` in the guards, about 5,000
   tokens): descriptions short, without output schemas; what

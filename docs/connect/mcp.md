@@ -11,9 +11,12 @@ An assistant signs in with a personal API token as `Authorization: Bearer lekto_
 and every tool goes through the same checks as the REST API, so rights and rules are the same.
 
 Every tool is of a class. A `read` tool only reads; a `write` tool changes, but nothing a person
-could not undo. A token offers the assistant the tools its rights open: a **Read** token only the
-read tools, an **Upload only** token none. Deleting, moving, processing again, reading with the
-vision language model, uploading, rules, master data and managing Lekto are no tools: the
+could not undo; a `delete` tool lays a document in the [trash](../use/trash.md), from which it can
+be restored until its time is up (`LEKTO_TRASH_DAYS`). Clients see a `delete` tool marked as
+destructive, so they may ask before each call, or the person switches the tool off in the
+client. A token offers the assistant the tools its rights open: a **Read** token only the read
+tools, an **Upload only** token none. Deleting for good, moving, processing again, reading with
+the vision language model, uploading, rules, master data and managing Lekto are no tools: the
 assistant points the person to the web UI.
 
 ## Tools
@@ -28,6 +31,9 @@ assistant points the person to the web UI.
 | `documents_log` | read | `id`, `every_run`: the entries of the latest run (or of every run) in order, each with `node`, `run`, `outcome`, `at`, `reason`, `model`, and for a person's decision `by` (their name) and `via_token` |
 | `documents_update` | write | `id` and any of `title`, `contact`, `document_type`, `topic` (names; `null` removes; a topic the contact enables), `tags` (the complete list, replaces), `document_date`, `fields` (name to value; `null` removes), `created_at`. Needs edit rights; the change rules of its space run as for `PATCH /documents/{id}`. The answer is what changed, not the document: `set` (field to new value, by name), `removed` (the fields cleared), `access` and what the rules did (`rules`); if the rules filed the document where the caller can no longer read it, `id` and `filed_away`. With `dry_run` what it would do, nothing stored (`dry_run: true`) |
 | `documents_retry` | write | `id`: repeats the failed steps of a red document and goes on from there (`POST /documents/{id}/retry`); `id` and the processing `status` |
+| `documents_delete` | delete | `id`: lays the document in the trash (`DELETE /documents/{id}`; edit rights); `id`, `trashed_at` and `purge_at`, when Lekto deletes it for good. The description names how long the trash keeps it |
+| `trash_list` | read | `limit` (up to 50), `offset`: the documents in the trash the caller reads, the latest put there first, with contact, type, date, `reason` (`deleted`, `merged`, `split`), `into` (the documents it went into: `id`, `title`), `trashed_at` and `purge_at`. They read with the other tools by their short id; changing one answers that it lies in the trash |
+| `documents_restore` | write | `id`: takes the document out of the trash as `POST /documents/{id}/restore` (edit rights); `id`, `title` and `lane` (none while processing runs again). A document held because its file lies in the trash is decided in the web UI |
 | `inbox_list` | read | `tab` (`review`, `intervene`, `new`, `processing`, `done`; none: every open one), `limit` up to 50, `after` (`next_after` of the page before): `counts` per tab and the documents newest first with `tab`, contact, type, date, what is `open` (node, reason, fields with reason, `proposed`, `suggestion` by name) and under done how, when, `by` whom and `via_token` |
 | `inbox_confirm` | write | `id`, `changes` (the keys of `documents_update`), `accept_suggestions`: confirms a yellow or red document as `POST /documents/{id}/confirm`; refused while where it belongs is open (an assistant moves nothing, the person decides the space in the web UI). Answers like `documents_update` |
 | `inbox_mark_seen` | write | `id`, `seen` (false: new again): `PUT`/`DELETE /documents/{id}/seen` |
