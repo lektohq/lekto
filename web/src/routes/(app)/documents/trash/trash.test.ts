@@ -7,7 +7,7 @@ import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, json, masterData } from '#lib/testing/api.ts';
 import { documentOf, OWNER } from '#lib/testing/documents.ts';
 import { signIn } from '#lib/testing/session.ts';
-import { quoted } from '#lib/i18n.ts';
+import { formatMoment, quoted } from '#lib/i18n.ts';
 import { usageLabel } from '#lib/components/UsageCount.svelte';
 import Page from './+page.svelte';
 
@@ -58,6 +58,13 @@ describe('the trash', () => {
 		await waitFor(() =>
 			expect(row.textContent).toContain(m.trash_reason_deleted({ name: 'Erika Mustermann' }))
 		);
+		// The document with "no contact" below; why it lies there with the time below, in one
+		// column: Dokument, Space, Gelöscht, Endgültig weg and the button.
+		const cells = within(row).getAllByRole('cell');
+		expect(cells).toHaveLength(5);
+		expect(cells[0].textContent).toContain(m.doc_no_contact());
+		expect(cells[2].textContent).toContain(m.trash_reason_deleted({ name: 'Erika Mustermann' }));
+		expect(cells[2].textContent).toContain(formatMoment('2026-12-09T10:00:00Z', 'short'));
 		expect(
 			screen.getByText(
 				m.trash_subline({ documents: usageLabel(1), kept: m.trash_kept_days({ count: '30' }) }),

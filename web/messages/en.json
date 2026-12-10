@@ -3697,7 +3697,6 @@
 	"trash_left_soon": "shortly",
 	"trash_subline": "{documents} · Lekto deletes them for good {kept} after they were deleted.",
 	"trash_col_document": "Document",
-	"trash_col_reason": "Reason",
 	"trash_col_trashed": "Deleted",
 	"trash_col_purge": "Gone for good",
 	"trash_empty": "The trash is empty.",

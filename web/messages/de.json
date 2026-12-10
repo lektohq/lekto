@@ -3697,7 +3697,6 @@
 	"trash_left_soon": "in Kürze",
 	"trash_subline": "{documents} · Lekto löscht sie {kept} nach dem Löschen endgültig.",
 	"trash_col_document": "Dokument",
-	"trash_col_reason": "Grund",
 	"trash_col_trashed": "Gelöscht",
 	"trash_col_purge": "Endgültig weg",
 	"trash_empty": "Der Papierkorb ist leer.",

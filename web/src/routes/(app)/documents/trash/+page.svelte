@@ -192,9 +192,12 @@
 		const space = lookup.value?.spaces.find((each) => each.id === document.space_id);
 		return space ? spaceLabel(space, users, session.user?.id) : '';
 	};
+	// Contact and type below the title, "Kein Kontakt" as on the cards of the list.
 	const metaOf = (document: Document) =>
 		[
-			lookup.value?.contacts.find((contact) => contact.id === document.contact_id)?.name,
+			document.contact_id
+				? lookup.value?.contacts.find((contact) => contact.id === document.contact_id)?.name
+				: m.doc_no_contact(),
 			lookup.value?.documentTypes.find((type) => type.id === document.document_type_id)?.name
 		]
 			.filter(Boolean)
@@ -338,11 +341,10 @@
 						<Table.Row>
 							{#if selecting}<Table.Head class="w-12 pl-4"></Table.Head>{/if}
 							<Table.Head class={cn(!selecting && 'pl-4')}>{m.trash_col_document()}</Table.Head>
-							<Table.Head class="w-40">{m.field_space()}</Table.Head>
-							<Table.Head class="w-64">{m.trash_col_reason()}</Table.Head>
-							<Table.Head class="w-36">{m.trash_col_trashed()}</Table.Head>
-							<Table.Head class="w-36">{m.trash_col_purge()}</Table.Head>
-							{#if !selecting}<Table.Head class="w-44 pr-4"></Table.Head>{/if}
+							<Table.Head class="w-36">{m.field_space()}</Table.Head>
+							<Table.Head class="w-56">{m.trash_col_trashed()}</Table.Head>
+							<Table.Head class="w-32">{m.trash_col_purge()}</Table.Head>
+							{#if !selecting}<Table.Head class="w-40 pr-4"></Table.Head>{/if}
 						</Table.Row>
 					</Table.Header>
 					<Table.Body>
@@ -367,11 +369,17 @@
 									</span>
 								</Table.Cell>
 								<Table.Cell class="truncate text-sm">{spaceOf(document)}</Table.Cell>
-								<Table.Cell class="text-sm whitespace-normal">
-									{trash ? trashReason(trash, users) : ''}
-								</Table.Cell>
-								<Table.Cell class="text-sm tabular-nums">
-									{trash ? formatMoment(trash.trashed_at, 'short') : ''}
+								<!-- Why it lies there, and when it was put there below, as the purge's date
+								has how long is left. -->
+								<Table.Cell class="whitespace-normal">
+									{#if trash}
+										<span class="flex flex-col">
+											<span class="text-sm">{trashReason(trash, users)}</span>
+											<span class="text-xs text-muted-foreground tabular-nums">
+												{formatMoment(trash.trashed_at, 'short')}
+											</span>
+										</span>
+									{/if}
 								</Table.Cell>
 								<Table.Cell>
 									{#if trash}

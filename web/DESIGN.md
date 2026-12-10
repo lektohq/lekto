@@ -1213,8 +1213,9 @@ A deleted document lies in the trash (`lib/trash.ts`) until Lekto deletes it for
   nought. No button in the head: it is full enough.
 - **The page** (`/documents/trash`): the way back to the documents, the title, a subtitle with the
   count and how long the trash keeps a document. A `ui/table` on a desktop (Dokument with contact
-  · type below, Space, Grund, Gelöscht, Endgültig weg with "in 30 Tagen" below, and
-  "Wiederherstellen" `outline` `sm` at the end), rows on a phone; "Mehr laden" below. The title
+  · type below, "Kein Kontakt" as on the cards, Space, Gelöscht with the reason and the time below,
+  Endgültig weg with "in 30 Tagen" below, and "Wiederherstellen" `outline` `sm` at the end; the
+  other columns narrow, so the document has room), rows on a phone; "Mehr laden" below. The title
   shows the document in the Beam. "Auswählen" (`ListChecks`, `aria-pressed`) turns on the
   selection mode: a `ChoiceBox` before each row and the `SelectionBar` with an X, the count, the
   hint while none is chosen, then "Endgültig löschen" (`outline`, destructive text, admins only)
