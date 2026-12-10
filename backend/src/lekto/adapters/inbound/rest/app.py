@@ -256,6 +256,7 @@ def create_app(context: ApiContext, mounts: Sequence[Mount] = ()) -> FastAPI:
         origins.router,
         relations.router,
         expected.router,
+        expected.series_router,
         jobs.router,
         releases.router,
         configuration.router,

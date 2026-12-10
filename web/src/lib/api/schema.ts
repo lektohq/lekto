@@ -3311,6 +3311,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/documents/{id}/series': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * Where a document stands in its series
+		 * @description Needs read access. The series of the document among the documents the caller reads (as at `GET /expected`): the document before and after it, and for the newest when the next is expected; `null` for a document in no series. Derived on each call; today as it is in `tz`.
+		 */
+		get: operations['series_api_v1_documents__id__series_get'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/jobs/summary': {
 		parameters: {
 			query?: never;
@@ -12674,6 +12694,48 @@ export interface components {
 			 * Format: date-time
 			 */
 			deadline: string;
+		};
+		/** SeriesDocumentOut */
+		SeriesDocumentOut: {
+			/**
+			 * Id
+			 * Format: uuid
+			 */
+			id: string;
+			/** Title */
+			title: string;
+			/** Document Date */
+			document_date: string | null;
+		};
+		/**
+		 * SeriesPlaceOut
+		 * @description Where a document stands in its series.
+		 */
+		SeriesPlaceOut: {
+			/** @description The contract or customer number the series follows, if its documents show one. */
+			number: components['schemas']['IdentifierKeyOut'] | null;
+			cadence: components['schemas']['Cadence'];
+			/**
+			 * Documents
+			 * @description How many documents the series has (one per period).
+			 */
+			documents: number;
+			/** @description The document before it, if any. */
+			previous: components['schemas']['SeriesDocumentOut'] | null;
+			/** @description The document after it; none for the newest. */
+			next: components['schemas']['SeriesDocumentOut'] | null;
+			/**
+			 * Next Date
+			 * @description For the newest: when the next is expected.
+			 */
+			next_date: string | null;
+			/**
+			 * Next Period
+			 * @description For the newest: the period the next is for (`2026-11`), where the series carries one.
+			 */
+			next_period: string | null;
+			/** @description For the newest: where the next stands today (as at `GET /expected`). */
+			state: components['schemas']['SeriesState'] | null;
 		};
 		/**
 		 * SeriesState
@@ -37786,6 +37848,99 @@ export interface operations {
 					 *       "title": "Forbidden",
 					 *       "status": 403,
 					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	series_api_v1_documents__id__series_get: {
+		parameters: {
+			query?: {
+				/** @description The IANA time zone the months begin in. */
+				tz?: string;
+			};
+			header?: never;
+			path: {
+				id: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['SeriesPlaceOut'] | null;
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];

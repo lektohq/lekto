@@ -1,6 +1,7 @@
 {
   "description": "Erika's income tax assessment, uploaded by the household's other user: her tax ID stands in it (hard evidence of a person), so Lekto suggests handing it over to her; it never hands over by itself. Everything else is green.",
   "expected": {
+    "facts": [{"kind": "tax_id", "value": "86413725987"}],
     "lane": "yellow",
     "contact": "Finanzamt Musterstadt",
     "document_type": "Bescheid",

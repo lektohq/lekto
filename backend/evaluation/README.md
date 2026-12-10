@@ -12,7 +12,8 @@ to check that the checks catch wrong answers. Why it is built so:
   contact enables), `contact_aliases` (other names by contact), `contact_identifiers`
   (entered by hand: `kind`, `value` and the `topic` it points to, by contact),
   `type_descriptions` and `title_patterns` (by document type; templates as the rules'
-  titles, `{{ contact }}`), `users` (the household's users and their profiles: display name,
+  titles, `{{ contact }}`), `relation_targets` (the types that are relation targets: the
+  contract), `users` (the household's users and their profiles: display name,
   aliases, birth date, identifiers, synthetic only; one named `evaluation` is the uploader).
 - `training/<name>.md` and `.json`: the training corpus, 57 earlier letters of eleven contacts
   of the set with their metadata, in the style of their cases, with IBANs, VAT IDs, customer
@@ -49,7 +50,16 @@ to check that the checks catch wrong answers. Why it is built so:
   and give the model's facts as the fixed answer to its facts request (`fake.facts`): the
   power bill its invoice and customer number, the reminder (17) the number of the invoice it
   reminds of, the credit note (18) its own number, which no pattern reads, and the corrected
-  power bill (48) its own number, the invoice it replaces, the customer and the meter number.
+  power bill (48) its own number, the invoice it replaces, the customer and the meter number;
+  further cases one number of each kind the patterns or the model read (personnel, contract,
+  customer, invoice, order number, file reference, licence plate, tax ID, the day of a letter
+  answered). Cases 49 to 52 are about relations, each to a case read before it in the same run
+  (`expected.relations`): the September pay slip to the employment contract by the personnel
+  number both show and to the time sheet of the month (another type, the same period); the
+  invoice to its reminder (17) by the invoice number; a colleague's March pay slip with another
+  personnel number to neither the contract nor the March pay slip; a notice to the cancellation
+  confirmation of the day of the letter it answers. The pay slips and time sheets of the
+  employer refer to the employment contract (07), the relation target in force.
 
 Every case runs twice, each time on a fresh installation in memory:
 
@@ -80,7 +90,8 @@ precision and recall; and per run the lanes expected against lanes got, what the
 in the text achieved, each case, and the outcomes of the label check per case and in total
 (recorded, not enforced: `beside`, `apart`, label missing, no label, unknown); and the facts
 the cases expect that the documents have, the others, and the facts beyond
-those expected of the kinds a case expects. The command
+those expected of the kinds a case expects, and the facts by kind; the relations the cases
+expect that were found (set or suggested) and the others found. The command
 exits with status 1 if any document came out green that should not have or with a wrong value,
 or a field changed without a passed check.
 

@@ -59,3 +59,50 @@ async def test_a_series_as_the_api_gives_it(api: Api) -> None:
     }
     unknown = await api.client.get(f"{PREFIX}/expected?tz=Mars/Base", headers=auth(owner))
     assert unknown.status_code == 422
+
+
+async def test_where_a_document_stands_in_its_series(api: Api) -> None:
+    owner = await api.user()
+    uow = api.container.unit_of_work
+    contact = Contact.create(name="Stadtwerke", now=builders.NOW)
+    kind = DocumentType.create(name="Abschlag", now=builders.NOW)
+    documents = []
+    async with uow() as unit:
+        await unit.contacts.add(contact)
+        await unit.document_types.add(kind)
+        space = await unit.spaces.get_personal(owner.id)
+        for month in (7, 8, 9):
+            document = builders.processed(owner, space)
+            document.apply_changes(
+                DocumentChanges(
+                    contact_id=contact.id,
+                    document_type_id=kind.id,
+                    document_date=date(2026, month, 15),
+                ),
+                {},
+                builders.NOW,
+            )
+            await unit.documents.add(document)
+            documents.append(document)
+        alone = builders.processed(owner, space)
+        await unit.documents.add(alone)
+        await unit.commit()
+    api.clock.set(datetime(2026, 10, 1, 12, tzinfo=builders.NOW.tzinfo))
+    first, middle, last = documents
+    found = await api.client.get(f"{PREFIX}/documents/{middle.id}/series", headers=auth(owner))
+    place = found.json()
+    assert (place["cadence"], place["documents"], place["next_date"]) == ("monthly", 3, None)
+    assert (place["previous"]["id"], place["next"]["id"]) == (str(first.id), str(last.id))
+    newest = await api.client.get(
+        f"{PREFIX}/documents/{last.id}/series?tz=Europe/Berlin", headers=auth(owner)
+    )
+    assert {key: newest.json()[key] for key in ("next", "next_date", "state")} == {
+        "next": None,
+        "next_date": "2026-10-15",
+        "state": "soon",
+    }
+    none = await api.client.get(f"{PREFIX}/documents/{alone.id}/series", headers=auth(owner))
+    assert (none.status_code, none.json()) == (200, None)
+    stranger = await api.user("stranger")
+    hidden = await api.client.get(f"{PREFIX}/documents/{middle.id}/series", headers=auth(stranger))
+    assert hidden.status_code == 404

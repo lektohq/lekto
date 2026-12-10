@@ -1,0 +1,58 @@
+{
+  "description": "A notice that answers a letter of 22 May: the day of that letter is the date of the cancellation confirmation (16) of the same contact, which it relates to.",
+  "expected": {
+    "lane": "green",
+    "contact": "FernNetz Telekommunikation GmbH",
+    "document_type": "Mitteilung",
+    "tags": [
+      "Telefon",
+      "Internet"
+    ],
+    "document_date": "2026-06-03",
+    "fields": {
+      "Kundennummer": "KD-55 12 34"
+    },
+    "facts": [
+      {
+        "kind": "customer_number",
+        "value": "KD-55 12 34"
+      },
+      {
+        "kind": "letter_date",
+        "value": "22.05.2026"
+      }
+    ],
+    "relations": [
+      "16-kuendigungsbestaetigung"
+    ],
+    "lanes": {
+      "trained": "yellow"
+    }
+  },
+  "fake": {
+    "classification": {
+      "contact": {
+        "value": "FernNetz Telekommunikation GmbH",
+        "evidence": "FernNetz Telekommunikation GmbH"
+      },
+      "document_type": "Mitteilung",
+      "new_document_type": null,
+      "tags": [
+        "Telefon",
+        "Internet"
+      ],
+      "new_tags": [],
+      "document_date": {
+        "value": "2026-06-03",
+        "evidence": "Hamburg, 03.06.2026"
+      }
+    },
+    "fields": {
+      "Kundennummer": {
+        "value": "KD-55 12 34",
+        "evidence": "Kundennummer: KD-55 12 34",
+        "label": "Kundennummer"
+      }
+    }
+  }
+}

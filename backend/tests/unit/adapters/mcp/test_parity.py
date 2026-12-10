@@ -134,6 +134,7 @@ ENDPOINTS: dict[str, str | Excluded] = {
     "PUT /documents/{id}/seen": "inbox_mark_seen",
     "DELETE /documents/{id}/seen": "inbox_mark_seen",
     "GET /documents/{id}/relations": "documents_get",
+    "GET /documents/{id}/series": "documents_get",
     "GET /documents/{id}/origin": "documents_get",
     "POST /documents/{id}/relations": Excluded.RELATIONS,
     "DELETE /documents/{id}/relations/{other_id}": Excluded.RELATIONS,

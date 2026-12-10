@@ -276,6 +276,7 @@ async def _seed(environment: Environment, spec: MasterDataSpec, admin: User) -> 
             name,
             spec.type_descriptions.get(name),
             spec.title_patterns.get(name),
+            relation_target=name in spec.relation_targets,
         )
         for name in spec.document_types
     ]

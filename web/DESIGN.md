@@ -422,7 +422,8 @@ that holds no documents in the choice stays where it stands, greyed and not to c
 
 `Stepper` steps back and forth through a row of things and says where one stands: "Dokument 2
 von 31" through the documents of the Beam, of the inbox and of the document list, "Fundstelle 2
-von 5" through the places of the Beam. The two arrows (`IconButton`,
+von 5" through the places of the Beam, "Serie" through a document's series below its relations
+(the series bar: the one before and after it in the Beam; the newest says when the next is due). The two arrows (`IconButton`,
 `outline`, `sm`) stand together at the edge the stepper stands at, the text (`text-sm`, muted,
 tabular figures) on the other side: `side="start"` "‹ › Text" where it starts a row (the Beam),
 `side="end"` "Text ‹ ›" where it ends one (the head of a document). At the first and the last the

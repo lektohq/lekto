@@ -430,6 +430,12 @@ async def test_documents_get_names_its_relations_one_may_read(api: Api, scene: S
     assert changed["set"] == {"title": "Neu"}  # what changed, not the whole document
 
 
+async def test_documents_get_names_no_series_where_there_is_none(api: Api, scene: Scene) -> None:
+    wanted = {"id": scene.green, "include": ["series"]}
+    document = data(await call(api, scene.headers["owner"], "documents_get", **wanted))
+    assert "series" not in document
+
+
 async def test_documents_get_tells_what_is_open_and_how_it_was_read(api: Api, scene: Scene) -> None:
     owner = scene.headers["owner"]
     wanted = ["review", "reading", "facts"]

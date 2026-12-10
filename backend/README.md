@@ -675,22 +675,29 @@ and the space, the fields node reads the fields of the decided type and the titl
   it only with documents of such a type (a contract, a policy); without it, such a number connects
   no documents.
 - **Recognising relations** (`services/relating.py`, node `relate` between
-  `fields` and `apply_rules`, revision 0050): in both directions, a number of a kind that links
-  documents (invoice, order number, file reference; at least four digits) the same contact's
-  documents share, each relating to the oldest of them (a star; one older still starts it
-  anew), and a long one only one other contact's documents carry, as a suggestion to the first
-  of them (a debt collector's letter and the invoice); a contract, policy or customer number shared with a document of a relation
-  target's type (and, for such a document, the documents that share its number); the same
-  contact, type and period (a field of type period) at another document date, unless their
-  personnel, customer, contract or a person's numbers differ (two people's payslips); the day of a letter it
-  answers (`letter_date`) as the date of a document of the same contact. One document of the
-  same contact sets the relation, several (or one without a contact) are suggestions, another
-  contact's none (a document with a contact looks only among its contact's documents). Two
+  `fields` and `apply_rules`, revision 0050), in both directions, from sources that are modules
+  of their own (`services/relation_sources/`: a class with `evidence`, `takes_over` and `find`,
+  entered in `SOURCES`; each sees only the contact, the type and whether it is a relation
+  target, the dates, period fields and the facts by the capabilities of their kinds): the same
+  value (a number of a kind that links documents, at least four digits, the same contact's
+  documents share, each relating to the oldest of them, a star; one older still starts it anew;
+  a long one only one other contact's documents carry, as a suggestion to the first of them);
+  the relation target in force (of the contact's targets whose numbers naming a target do not
+  differ, those sharing one if any, the youngest up to the document's date; a younger one takes
+  the documents from its date over); the same contact and period (a field of type period): of
+  the same type at another document date the correction, of another type a companion, unless
+  their personnel, contract or a person's numbers differ (two people's payslips; a third
+  party's number, a payee's in the bookings of a statement, neither keeps documents apart nor
+  tells a target); the day of a
+  letter it answers (`letter_date`) as the date of a document of the same contact; the same
+  mail. One document of the same contact sets the relation, several (or one without a contact)
+  are suggestions, another contact's none (a document with a contact looks only among its
+  contact's documents). Two
   relation targets are never related by a customer number, by a contract number only as a
   suggestion. A pair a person decided stays; a suggestion of Lekto's becomes set when a source
   is sure now, and a relation of Lekto's no person decided goes when no source finds it any
   more (a contact corrected since). The node never makes a document yellow; its log names
-  the relations it made (`relate-1`). Outside processing a job (`pipeline.relate`) finds them
+  the relations it made (`relate-2`). Outside processing a job (`pipeline.relate`) finds them
   again after a person decided the contact, type, date, fields or facts or confirmed the
   document, and `lekto relate` queues it for every document not being processed (after the
   update to this version, and after marking a relation target). The rules see the set

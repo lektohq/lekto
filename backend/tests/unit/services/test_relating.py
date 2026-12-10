@@ -10,7 +10,13 @@ from typing import Any
 import pytest
 
 from lekto.core.domain.classification import RELATED_DROPPED
-from lekto.core.domain.document_facts import DocumentFact, FactOrigin
+from lekto.core.domain.document_facts import (
+    DocumentFact,
+    FactOrigin,
+    Holder,
+    HolderKind,
+    HolderSource,
+)
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import ConcurrencyError
 from lekto.core.domain.events import DocumentUpdated
@@ -26,9 +32,11 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import AddTags, Condition, ConditionField, Operator
 from lekto.core.services import pipeline as pipeline_module
 from lekto.core.services import relating
+from lekto.core.services import relation_sources as relating_sources
 from lekto.core.services._jobs import document_payload
 from lekto.core.services.classification.signals import FactsSignal
 from lekto.core.services.relating import RELATE, RELATE_JOB, queue_relate, relate
+from lekto.core.services.relation_sources import base as relation_base
 from lekto.core.services.relations import RELATIONS_LOCK, RelationService, find_pair
 from tests import builders
 from tests.unit.services.rules_support import Classifies, definition, rule_world
@@ -48,8 +56,10 @@ class Scene(StoredScene):
         kind: DocumentTypeId | None = None,
         dated: date | None = None,
         facts: tuple[tuple[K, str], ...] = (),
+        third: tuple[tuple[K, str], ...] = (),
         fields: tuple[tuple[FieldDefinition, object], ...] = (),
     ) -> Document:
+        """`third`: facts of a third party (in the bookings of a statement)."""
         document = builders.processed(self.owner, self.space)
         definitions = {item.id: item for item, _ in fields}
         document.apply_changes(
@@ -64,7 +74,13 @@ class Scene(StoredScene):
         )
         async with self.world.uow() as uow:
             await uow.documents.add(document)
-            await uow.document_facts.replace_found(document.id, [_fact(*item) for item in facts])
+            await uow.document_facts.replace_found(
+                document.id,
+                [
+                    *(_fact(*item) for item in facts),
+                    *(replace(_fact(*item), holder=THIRD) for item in third),
+                ],
+            )
             await uow.commit()
         return document
 
@@ -84,6 +100,9 @@ class Scene(StoredScene):
     async def relations(self, document: Document) -> list[Relation]:
         async with self.world.uow() as uow:
             return await uow.document_relations.of_document(document.id)
+
+
+THIRD = Holder(HolderKind.THIRD_PARTY, HolderSource.RULE)
 
 
 def _fact(kind: K, value: str) -> DocumentFact:
@@ -258,7 +277,7 @@ async def test_an_older_letter_starts_the_matter_anew(world: World) -> None:
         (third.id, first.id, RelationState.SET),
         (fourth.id, first.id, RelationState.SET),
     }
-    assert pairs(list(related.restarted)) == {(third.id, second.id, RelationState.SET)}
+    assert pairs(list(related.taken_over)) == {(third.id, second.id, RelationState.SET)}
     assert related.dropped == ()
     assert pairs(await s.relations(third)) == {(third.id, first.id, RelationState.SET)}
     assert (fourth.id, second.id, RelationState.SET) in pairs(await s.relations(fourth))
@@ -298,7 +317,7 @@ async def test_a_clerk_s_initials_or_a_value_too_common_join_no_matter(
     await s.document(contact=bank, dated=date(2026, 3, 2), facts=initials)
     letter = await s.document(contact=bank, dated=date(2026, 4, 1), facts=initials)
     assert await s.relate(letter) == []
-    monkeypatch.setattr(relating, "LIMIT", 2)
+    monkeypatch.setattr(relation_base, "LIMIT", 2)
     ticket = ((K.FILE_REFERENCE, "TK-2026-4711"),)
     await s.document(contact=bank, dated=date(2026, 3, 2), facts=ticket)
     letter = await s.document(contact=bank, dated=date(2026, 4, 1), facts=ticket)
@@ -382,6 +401,121 @@ async def test_a_pay_slip_refers_to_the_employment_contract_by_its_personnel_num
     assert made[0].evidence == {"kind": "target", "fact_kind": "personnel_number", "value": "1234"}
 
 
+async def test_a_pay_slip_refers_to_the_contract_in_force_on_its_date(world: World) -> None:
+    """Of an employee's contracts, the youngest up to the slip's date; an amendment coming later
+    takes the slips from its date over, the earlier stay with the contract."""
+    s = await Scene.of(world)
+    employer = await s.contact("Muster Maschinenbau")
+    contract_type = await s.document_type("Arbeitsvertrag", target=True)
+    payslip = await s.document_type("Lohnabrechnung")
+    mine = ((K.PERSONNEL_NUMBER, "004711"),)
+    contract = await s.document(
+        contact=employer, kind=contract_type, dated=date(2026, 12, 1), facts=mine
+    )
+    slips = [
+        await s.document(contact=employer, kind=payslip, dated=date(year, month, 28), facts=mine)
+        for year, month in ((2026, 12), (2027, 2), (2027, 3))
+    ]
+    for slip in slips:
+        assert pairs(await s.relate(slip)) == {(slip.id, contract.id, RelationState.SET)}
+    amendment = await s.document(
+        contact=employer, kind=contract_type, dated=date(2027, 2, 1), facts=mine
+    )
+    async with world.uow() as uow:
+        await uow.lock(RELATIONS_LOCK)
+        related = await relate(uow, amendment, NOW)
+        await uow.commit()
+    assert pairs(list(related.made)) == {
+        (slips[1].id, amendment.id, RelationState.SET),
+        (slips[2].id, amendment.id, RelationState.SET),
+        (amendment.id, contract.id, RelationState.SUGGESTED),
+    }
+    assert pairs(list(related.taken_over)) == {
+        (slips[1].id, contract.id, RelationState.SET),
+        (slips[2].id, contract.id, RelationState.SET),
+    }
+    assert pairs(await s.relations(slips[0])) == {(slips[0].id, contract.id, RelationState.SET)}
+    assert pairs(await s.relations(slips[2])) == {(slips[2].id, amendment.id, RelationState.SET)}
+
+
+async def test_without_a_shared_number_the_only_target_is_set_and_one_of_several_suggested(
+    world: World,
+) -> None:
+    s = await Scene.of(world)
+    utility = await s.contact("Stadtwerke")
+    contract_type = await s.document_type("Vertrag", target=True)
+    first = await s.document(contact=utility, kind=contract_type, dated=date(2026, 1, 1))
+    bill = await s.document(contact=utility, dated=date(2026, 3, 1))
+    made = await s.relate(bill)
+    assert pairs(made) == {(bill.id, first.id, RelationState.SET)}
+    assert made[0].evidence == {"kind": "target", "date": "2026-01-01"}
+    second = await s.document(contact=utility, kind=contract_type, dated=date(2026, 2, 1))
+    later = await s.document(contact=utility, dated=date(2026, 4, 1))
+    assert pairs(await s.relate(later)) == {(later.id, second.id, RelationState.SUGGESTED)}
+
+
+async def test_a_target_with_another_number_of_its_kind_is_not_the_one(world: World) -> None:
+    """The electricity contract is in force for the electricity bill, though the gas contract is
+    younger."""
+    s = await Scene.of(world)
+    utility = await s.contact("Stadtwerke")
+    contract_type = await s.document_type("Vertrag", target=True)
+    power = await s.document(
+        contact=utility,
+        kind=contract_type,
+        dated=date(2026, 1, 1),
+        facts=((K.CONTRACT_NUMBER, "STROM-1"),),
+    )
+    await s.document(
+        contact=utility,
+        kind=contract_type,
+        dated=date(2026, 2, 1),
+        facts=((K.CONTRACT_NUMBER, "GAS-1"),),
+    )
+    bill = await s.document(
+        contact=utility, dated=date(2026, 3, 1), facts=((K.CONTRACT_NUMBER, "STROM-1"),)
+    )
+    assert pairs(await s.relate(bill)) == {(bill.id, power.id, RelationState.SET)}
+
+
+async def test_a_document_of_another_type_and_the_same_period_is_a_companion(
+    world: World,
+) -> None:
+    """The time sheet of the payslip's month; of two time sheets of the month, both are
+    suggested."""
+    s = await Scene.of(world)
+    employer = await s.contact("Arbeitgeber")
+    payslip = await s.document_type("Lohnabrechnung")
+    sheet = await s.document_type("Zeitnachweis")
+    period = FieldDefinition.create(name="Zeitraum", data_type=FieldType.PERIOD, now=NOW)
+    async with world.uow() as uow:
+        await uow.fields.add(period)
+        await uow.commit()
+    march = Period(date(2027, 3, 1), date(2027, 3, 31))
+    times = await s.document(
+        contact=employer, kind=sheet, dated=date(2027, 4, 2), fields=((period, march),)
+    )
+    slip = await s.document(
+        contact=employer, kind=payslip, dated=date(2027, 3, 31), fields=((period, march),)
+    )
+    made = await s.relate(slip)
+    assert pairs(made) == {(times.id, slip.id, RelationState.SET)}
+    assert made[0].evidence == {"kind": "period", "field_id": str(period.id), "period": "2027-03"}
+    again = await s.document(
+        contact=employer, kind=sheet, dated=date(2027, 4, 3), fields=((period, march),)
+    )
+    found = {(item.other.id, item.state) for item in await _recognise(world, slip)}
+    assert found == {
+        (times.id, RelationState.SUGGESTED),
+        (again.id, RelationState.SUGGESTED),
+    }
+
+
+async def _recognise(world: World, document: Document) -> list[relating_sources.Found]:
+    async with world.uow() as uow:
+        return await relating.recognise(uow, document)
+
+
 async def test_a_correction_refers_to_the_original_of_the_same_period(world: World) -> None:
     s = await Scene.of(world)
     employer = await s.contact("Arbeitgeber")
@@ -425,6 +559,34 @@ async def test_a_correction_refers_to_the_original_of_the_same_period(world: Wor
         facts=theirs,
     )
     assert await s.relate(partner) == []
+
+
+async def test_a_third_party_s_numbers_keep_no_documents_apart(world: World) -> None:
+    """The payees' customer numbers in the bookings of two statements of a month are not the
+    statements' own: the later is still the correction."""
+    s = await Scene.of(world)
+    bank = await s.contact("Musterbank")
+    statement = await s.document_type("Kontoauszug")
+    period = FieldDefinition.create(name="Zeitraum", data_type=FieldType.PERIOD, now=NOW)
+    async with world.uow() as uow:
+        await uow.fields.add(period)
+        await uow.commit()
+    march = Period(date(2027, 3, 1), date(2027, 3, 31))
+    original = await s.document(
+        contact=bank,
+        kind=statement,
+        dated=date(2027, 3, 31),
+        fields=((period, march),),
+        third=((K.CUSTOMER_NUMBER, "100200300"),),
+    )
+    correction = await s.document(
+        contact=bank,
+        kind=statement,
+        dated=date(2027, 4, 5),
+        fields=((period, march),),
+        third=((K.CUSTOMER_NUMBER, "555666777"),),
+    )
+    assert pairs(await s.relate(correction)) == {(correction.id, original.id, RelationState.SET)}
 
 
 async def test_a_letter_answering_a_letter_of_a_day(world: World) -> None:
@@ -651,7 +813,7 @@ async def test_a_number_of_the_contact_is_found_beyond_the_limit(
     world: World, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The documents of other contacts do not push the contract out of the limit."""
-    monkeypatch.setattr(relating, "LIMIT", 2)
+    monkeypatch.setattr(relation_base, "LIMIT", 2)
     s = await Scene.of(world)
     insurer, other = await s.contact("Nord Versicherung"), await s.contact("Andere")
     contract_type = await s.document_type("Vertrag", target=True)

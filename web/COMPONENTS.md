@@ -263,6 +263,7 @@ the building blocks.
 | `document/FactDecide`         | A person's decision about one fact                                   | [Fields](DESIGN.md#fields)                                                         |
 | `document/FactFields`         | The value and role fields of `FactAdd` and `FactDecide`              | [Fields](DESIGN.md#fields)                                                         |
 | `document/RelationsCard`      | The relations of the document, older and newer                       | [Lists](DESIGN.md#lists)                                                           |
+| `document/SeriesBar`          | The document before and after it in its series, or the next due      | [Stepper](DESIGN.md#stepper)                                                       |
 | `document/OriginCard`         | Where the document came from (mail, rule, sender)                    | [Lists](DESIGN.md#lists)                                                           |
 | `document/TrashBanner`        | A document in the trash: why, until when; restore, delete for good   | [Trash](DESIGN.md#trash)                                                           |
 | `document/TrashTwin`          | Its file lies in the trash: take it in, restore the old one, discard | [Trash](DESIGN.md#trash)                                                           |

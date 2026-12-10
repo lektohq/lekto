@@ -16,13 +16,25 @@ from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, UserId
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.reasons import Action
+from lekto.core.domain.relations import age
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.series import Dated, Series, SeriesKey, SeriesState, series_of
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._access import load_lister
+from lekto.core.services._access import load_actor, load_lister, readable_document
 from lekto.core.services._pages import documents_in
+
+
+@dataclass(frozen=True)
+class Place:
+    """Where a document stands in its series: the series, the documents before and after it
+    (of those the caller reads), and for its newest document where the next stands today."""
+
+    series: Series
+    previous: Document | None
+    next: Document | None
+    state: SeriesState | None
 
 
 @dataclass(frozen=True)
@@ -81,6 +93,44 @@ class ExpectedService:
                 else item.series.next_date.toordinal(),
             ),
         )
+
+    async def place(self, actor: Actor, id: DocumentId, *, zone: tzinfo = UTC) -> Place | None:
+        """Where the document stands in its series among the documents the caller reads; None
+        for one in no series. NotFoundError if they do not read it."""
+        async with self._uow() as uow:
+            user = await load_actor(uow, actor)
+            document, _ = await readable_document(uow, user, id)
+            if document.contact_id is None or document.document_type_id is None:
+                return None
+            wanted = DocumentFilter(
+                lanes=frozenset(Lane),
+                dated=True,
+                contacts=frozenset({document.contact_id}),
+                document_types=frozenset({document.document_type_id}),
+            )
+            documents = await documents_in(uow, wanted, visible_to=actor.id)
+            facts = await uow.document_facts.of_documents([item.id for item in documents])
+        by_id = {item.id: item for item in documents}
+        for key, items in series_groups(documents, facts).items():
+            if all(item.id != id for item in items):
+                continue
+            series = series_of(key, items)
+            if series is None:
+                return None
+            ordered = sorted(
+                (by_id[item.id] for item in items),
+                key=lambda item: age((item.id, item.document_date, item.created_at)),
+            )
+            at = next(index for index, item in enumerate(ordered) if item.id == id)
+            newest = at == len(ordered) - 1
+            today = self._clock.now().astimezone(zone).date()
+            return Place(
+                series=series,
+                previous=ordered[at - 1] if at > 0 else None,
+                next=None if newest else ordered[at + 1],
+                state=series.state(today) if newest else None,
+            )
+        return None
 
 
 def series_groups(

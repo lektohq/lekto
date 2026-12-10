@@ -52,7 +52,7 @@ SEARCH_HITS = 10
 UI."""
 SEARCH_MAX_LIMIT = 25
 
-type Include = Literal["facts", "relations", "review", "reading"]
+type Include = Literal["facts", "relations", "series", "review", "reading"]
 MAX_INCLUDE = len(get_args(Include.__value__))
 """Each part once at most."""
 
@@ -108,6 +108,21 @@ class FolderOut(BaseModel):
     path: str  # relative to the folder
 
 
+class SeriesNeighbourOut(BaseModel):
+    id: str
+    title: str
+    document_date: date | None
+
+
+class SeriesOut(BaseModel):
+    """Where the document stands in its series (one contact and type, a steady interval)."""
+
+    cadence: str
+    previous: SeriesNeighbourOut | None
+    next: SeriesNeighbourOut | None
+    next_expected: date | None = None  # for the newest: when the next is due
+
+
 class DocumentOut(BaseModel):
     id: str
     title: str
@@ -128,6 +143,7 @@ class DocumentOut(BaseModel):
     updated_at: datetime
     trashed_at: datetime | None = None  # deleted: in the trash since, read only
     relations: list[RelationOut] = []
+    series: SeriesOut | None = None
     facts: list[FactOut] = []
     open: list[OpenOut] = []  # why it is yellow or red
     poorly_read: list[int] = []  # pages; their text may be wrong
@@ -311,7 +327,8 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
     @tools.read(
         "documents_get",
         "A document's metadata and processing state. include: facts (numbers it shows, and "
-        "whose), relations (with documents you may read), review (what is open and "
+        "whose), relations (with documents you may read), series (the documents before and after "
+        "it in its series, or when the next is due), review (what is open and "
         "why), reading (poorly read pages: look at them with documents_page).",
         needs=TokenRight.DOCUMENTS_READ,
     )
@@ -342,6 +359,8 @@ def add_document_tools(tools: Tools, context: ApiContext) -> None:
                 out.folder = FolderOut(folder=found.folder, path=found.path)
         if "relations" in wanted:
             out.relations = await relations(context, user, document.id, names)
+        if "series" in wanted:
+            out.series = await series(context, user, document.id)
         if "facts" in wanted:
             out.facts = facts_out(await context.documents.facts(user, document.id), names)
         if "review" in wanted and document.lane is not None:
@@ -532,6 +551,27 @@ async def relations(
         )
         for item in (*related.refers_to, *related.referred_by, *related.suggested)
     ]
+
+
+async def series(context: ApiContext, user: Actor, id: DocumentId) -> SeriesOut | None:
+    """Where the document stands in its series among the documents `user` reads."""
+    place = await context.expected.place(user, id)
+    if place is None:
+        return None
+
+    def neighbour(document: Document | None) -> SeriesNeighbourOut | None:
+        if document is None:
+            return None
+        return SeriesNeighbourOut(
+            id=short_id(document.id), title=document.title, document_date=document.document_date
+        )
+
+    return SeriesOut(
+        cadence=place.series.cadence.value,
+        previous=neighbour(place.previous),
+        next=neighbour(place.next),
+        next_expected=place.series.next_date if place.next is None else None,
+    )
 
 
 def _reference[T](name: str | Unset | None, find: Callable[[str], T]) -> T | Unset | None:

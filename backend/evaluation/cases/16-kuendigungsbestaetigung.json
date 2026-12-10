@@ -1,6 +1,7 @@
 {
   "description": "Cancellation confirmation, a notice. Trained, the provider's earlier letters are bills: the signals name that type, a contradiction.",
   "expected": {
+    "facts": [{"kind": "customer_number", "value": "KD-55 12 34"}],
     "lane": "green",
     "contact": "FernNetz Telekommunikation GmbH",
     "document_type": "Mitteilung",

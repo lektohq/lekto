@@ -1,6 +1,7 @@
 {
   "description": "Vehicle tax assessment. Trained, the similar documents name a contact of the corpus for this new one: a contradiction.",
   "expected": {
+    "facts": [{"kind": "file_reference", "value": "KFZ-2026-778899"}, {"kind": "license_plate", "value": "MU-XY 123"}],
     "lane": "green",
     "contact": "Hauptzollamt Musterstadt",
     "document_type": "Bescheid",

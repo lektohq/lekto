@@ -11,6 +11,7 @@ describe('DocumentFacts', () => {
 	it('shows origin and relations of a document without text', async () => {
 		// Neither hangs on the text.
 		const api = fakeApi({
+			'GET /api/v1/documents/d1/series': () => null,
 			'GET /api/v1/documents/d1/relations': () => ({
 				refers_to: [],
 				referred_by: [

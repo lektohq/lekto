@@ -46,6 +46,7 @@ function documentRoutes(id: string, current: () => Document): Parameters<typeof 
 			pages: [],
 			advice: null
 		}),
+		[`GET /api/v1/documents/${id}/series`]: () => null,
 		[`GET /api/v1/documents/${id}/relations`]: () => ({
 			refers_to: [],
 			referred_by: [],

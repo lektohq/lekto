@@ -4,6 +4,7 @@
     "trained"
   ],
   "expected": {
+    "relations": ["07-arbeitsvertrag"],
     "lane": "green",
     "contact": "Nordlicht Software AG",
     "document_type": "Lohnabrechnung",
