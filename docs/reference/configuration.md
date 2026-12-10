@@ -257,7 +257,7 @@ Background jobs, the delivery of events and the cleanup.
 | `LEKTO_EVENT_MAX_ATTEMPTS` | both | `10` | 1–100 | Delivery attempts of an event per subscriber |
 | `LEKTO_CLEANUP_INTERVAL` | Worker | `3600` | duration | Time between cleanups |
 | `LEKTO_CLEANUP_RETENTION` | Worker | `P7D` | duration | Age from which finished jobs, delivered events and webhook log rows are removed |
-| `LEKTO_TRASH_DAYS` | both | `30` | 0–3,650 | Days a deleted document lies in the trash before the cleanup deletes it for good; `0`: two hours |
+| `LEKTO_TRASH_DAYS` | both | `30` | 0–3,650 | Days a deleted document lies in the [trash](../use/trash.md) before the cleanup deletes it for good; `0`: two hours |
 
 ## OCR and mail
 

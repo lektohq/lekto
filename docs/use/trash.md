@@ -1,0 +1,65 @@
+# Trash
+
+Deleting a document puts it in the trash. It stays there with its files for `LEKTO_TRASH_DAYS`
+days, 30 by default; then Lekto deletes it for good. Until then it can be restored as it was.
+
+## What the trash does
+
+- A document in the trash is out of the list, the search, the counts, the inbox and the
+  expected documents; rules and webhooks leave it alone.
+- Whoever may read it sees it in the trash, and whoever may edit it restores it
+  ([Spaces and rights](spaces.md)).
+- Only admins delete a document there for good before its time. There is no other way to delete
+  a document for good.
+- At `0` days the trash keeps a document for two hours
+  ([Configuration](../reference/configuration.md#worker)).
+
+## Putting a document in the trash
+
+**Move to trash** in a document's **More actions** (key `#`) or in the bar of the selected
+documents puts them there at once, without asking. The message "… lies in the trash." offers
+**Trash**, which opens it, and **Undo**, which brings them back. All hits of a search or the
+filters go after asking with their number, without **Undo**.
+
+## Opening the trash
+
+**Trash** in the head of the document list opens it, with the number of documents there.
+
+The trash lists each document with its space, why it lies there (deleted by someone, merged into
+another document, split into others), when it was put there and when it goes for good. Its title
+shows it. **Restore** brings one back. **Select** selects several, with **Restore** and, for
+admins, **Delete for good**, which asks first. With **Include all users** admins see the trash of
+every user.
+
+A document opened from the trash is read only. The banner above it says when it goes for good,
+with **Restore** and, for admins, **Delete for good**. Its relations show it dimmed in other
+documents, marked as in the trash.
+
+## Merging and splitting
+
+Merging puts the other documents in the trash ([Merging](documents.md#merging)), and so does
+splitting a document none of whose parts became its new version
+([Editing the PDF](documents.md#editing-the-pdf)).
+
+- Restoring a merged document takes its versions back from the target, with their old numbers;
+  the target keeps its pages and its current version.
+- While the target lies in the trash too, restore the target first. When the target goes for
+  good, the documents merged into it go with it.
+- A split document comes back beside its parts.
+
+## A file that lies in the trash
+
+A file that lies in the trash and comes in again, uploaded, by mail or from a folder, comes in
+red, before any model reads it. The inbox offers:
+
+- **Take in anyway**: Lekto processes the new document; the old one stays in the trash until its
+  time.
+- **Restore the old one**: the new one goes at once, and the old one comes back.
+- **Discard**: the new one goes at once.
+
+Restoring a document is refused while its file lies in Lekto again: every file exists once.
+
+## Spaces and users
+
+A space cannot be deleted while documents of it lie in the trash. Deleting a user moves their
+documents in the trash along with the others.

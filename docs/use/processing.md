@@ -82,5 +82,7 @@ and the **Metadata of the file**.
 
 ## Deleting
 
-Deleting a document removes its files too, unless another document has the same file. Every file
-exists once in Lekto: uploading a file that lies in Lekto already is refused.
+Deleting a document puts it in the [trash](trash.md). When it goes for good, its files go too,
+unless another document has the same file. Every file exists once in Lekto: uploading a file that
+lies in Lekto already is refused, and one that lies in the trash comes in red
+([A file that lies in the trash](trash.md#a-file-that-lies-in-the-trash)).

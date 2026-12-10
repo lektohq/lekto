@@ -42,6 +42,7 @@ nav = [
   { "Use Lekto" = [
     { "Spaces and rights" = "use/spaces.md" },
     { "Working with documents" = "use/documents.md" },
+    { "Trash" = "use/trash.md" },
     { "Adding documents" = "use/adding.md" },
     { "How a document is processed" = "use/processing.md" },
     { "How Lekto decides" = "use/deciding.md" },
