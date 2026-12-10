@@ -1218,9 +1218,11 @@ A deleted document lies in the trash (`lib/trash.ts`) until Lekto deletes it for
   other columns narrow, so the document has room), rows on a phone; "Mehr laden" below. The title
   is the link of a list (`DocumentLink`, no eye): a click shows the document in the Beam, a double
   click or a long press opens it. "Auswählen" (`ListChecks`, `aria-pressed`) turns on the
-  selection mode: a `ChoiceBox` before each row and the `SelectionBar` with an X, the count, the
-  hint while none is chosen, then "Endgültig löschen" (`outline`, destructive text, admins only)
-  and "Wiederherstellen" (`default`, last). "Endgültig löschen" asks.
+  selection mode: a `ChoiceBox` before each row and the `SelectionBar` with an X, the
+  `SelectionChooser` as in the documents list ("Diese Seite auswählen", "Keine auswählen",
+  "Auswahl beenden"), the count, the hint while none is chosen, then "Endgültig löschen"
+  (`outline`, destructive text, admins only) and "Wiederherstellen" (`default`, last).
+  "Endgültig löschen" asks.
 - **A document in the trash** is read only: no pen, no menu, no move, no form, the badge "Im
   Papierkorb" (`muted`, `Trash2`) in place of the lane. `document/TrashBanner` below the head
   says since when and why it lies there and when it goes, with "Endgültig löschen"

@@ -22,6 +22,8 @@
 	import Loading from '#lib/components/Loading.svelte';
 	import PageHeader from '#lib/components/page/PageHeader.svelte';
 	import SelectionBar from '#lib/components/SelectionBar.svelte';
+	import SelectionChooser from '#lib/components/SelectionChooser.svelte';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { ChoiceBox } from '#lib/components/ui/choice/index.ts';
@@ -154,6 +156,11 @@
 		chosen = {};
 	}
 
+	/** Every document shown chosen: the pages loaded so far. */
+	function choosePage() {
+		chosen = Object.fromEntries(list.items.map((item) => [item.id, true as const]));
+	}
+
 	async function restore(document: Document) {
 		restoring = document.id;
 		try {
@@ -207,12 +214,30 @@
 
 <svelte:head><title>{m.trash_title()} · {m.app_name()}</title></svelte:head>
 
+<!-- What to choose at once, as in the documents list: the page, none; and the end of the mode.
+Before the count on a desktop, after it on a phone. -->
+{#snippet chooser()}
+	<SelectionChooser disabled={busy}>
+		<DropdownMenu.Item onSelect={choosePage}>{m.bulk_select_page()}</DropdownMenu.Item>
+		<DropdownMenu.Item disabled={selection.length === 0} onSelect={() => (chosen = {})}>
+			{m.bulk_select_none()}
+		</DropdownMenu.Item>
+		<DropdownMenu.Separator />
+		<DropdownMenu.Item onSelect={endSelecting}>{m.bulk_mode_end()}</DropdownMenu.Item>
+	</SelectionChooser>
+{/snippet}
+
 {#snippet bar()}
-	<SelectionBar count={m.selection_selected({ count: formatNumber(selection.length) })} {busy}>
+	<SelectionBar
+		count={m.selection_selected({ count: formatNumber(selection.length) })}
+		{busy}
+		trail={phone.current ? chooser : undefined}
+	>
 		{#snippet lead()}
 			<IconButton size="sm" label={m.bulk_mode_end()} onclick={endSelecting}>
 				<X aria-hidden="true" />
 			</IconButton>
+			{#if !phone.current}{@render chooser()}{/if}
 		{/snippet}
 		{#snippet hint()}
 			{#if selection.length === 0}{m.bulk_tap_hint()}{/if}

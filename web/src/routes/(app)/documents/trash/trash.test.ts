@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
@@ -139,6 +139,31 @@ describe('the trash', () => {
 		await waitFor(() =>
 			expect(sent).toEqual([{ document_ids: ['d2'], action: { kind: 'purge' } }])
 		);
+	});
+
+	it('chooses the page or none from the menu of the bar, as the documents list does', async () => {
+		signIn('user', { id: OWNER });
+		start([trashed('d1', 'Werbung'), trashed('d2', 'Prospekt')]);
+		const user = userEvent.setup();
+		await user.click(await screen.findByRole('button', { name: m.bulk_mode() }));
+		const choose = async (item: string) => {
+			const bar = screen.getByRole('region', { name: /ausgewählt|selected/ });
+			const chooser = within(bar).getByRole('button', { name: m.bulk_mode() });
+			// The menu that just closed takes a moment before it opens again.
+			await waitFor(async () => {
+				if (screen.queryByRole('menu') === null) {
+					await fireEvent.pointerDown(chooser, { button: 0, pointerType: 'mouse' });
+				}
+				expect(screen.getByRole('menu')).toBeTruthy();
+			});
+			await user.click(screen.getByRole('menuitem', { name: item }));
+		};
+		await choose(m.bulk_select_page());
+		expect(screen.getByRole('region', { name: m.selection_selected({ count: '2' }) })).toBeTruthy();
+		await choose(m.bulk_select_none());
+		expect(screen.getByRole('region', { name: m.selection_selected({ count: '0' }) })).toBeTruthy();
+		await choose(m.bulk_mode_end());
+		expect(screen.queryByRole('region', { name: /ausgewählt|selected/ })).toBeNull();
 	});
 
 	it('offers a user no deleting for good', async () => {
