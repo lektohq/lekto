@@ -5,7 +5,8 @@ it is about (`NAMES_TARGET`: a contract, meter or personnel number) if any, the 
 the document's date. A shared number sets the relation, the only target of the contact does
 too; else it is suggested. A target finds the documents it is in force for, until a younger one
 takes over (`takes_over`). Two targets sharing a number that is not one for all of a contact's
-targets (a customer number) are suggested to each other."""
+targets (a customer number) are suggested to each other. A third party's number (in the
+bookings of a statement) tells no target and sets nothing."""
 
 from collections.abc import Sequence
 from typing import ClassVar
@@ -27,6 +28,7 @@ from lekto.core.services.relation_sources.base import (
     fits,
     kept_of,
     older,
+    own,
     sure,
 )
 
@@ -46,8 +48,9 @@ class Targets:
 
 
 def _narrowing(fact: DocumentFact) -> bool:
-    """A number that tells which target: one naming a target, not one for all of a contact's."""
-    return fact.kind in TARGET_KINDS and not type_of(fact.kind).spans_targets
+    """A number that tells which target: the document's own naming a target, not one for all
+    of a contact's."""
+    return fact.kind in TARGET_KINDS and not type_of(fact.kind).spans_targets and own(fact)
 
 
 def current(
@@ -75,7 +78,10 @@ def current(
     else:
         return None
     theirs = {fact.key for fact in dict((item.id, facts) for item, facts in chosen)[target.id]}
-    common = next((fact for fact in kept if fact.kind in TARGET_KINDS and fact.key in theirs), None)
+    common = next(
+        (fact for fact in kept if fact.kind in TARGET_KINDS and own(fact) and fact.key in theirs),
+        None,
+    )
     evidence: JsonObject = {"kind": EVIDENCE.value}
     if common is not None:
         evidence |= {"fact_kind": common.kind.value, "value": common.shown}

@@ -686,7 +686,9 @@ and the space, the fields node reads the fields of the decided type and the titl
   differ, those sharing one if any, the youngest up to the document's date; a younger one takes
   the documents from its date over); the same contact and period (a field of type period): of
   the same type at another document date the correction, of another type a companion, unless
-  their personnel, contract or a person's numbers differ (two people's payslips); the day of a
+  their personnel, contract or a person's numbers differ (two people's payslips; a third
+  party's number, a payee's in the bookings of a statement, neither keeps documents apart nor
+  tells a target); the day of a
   letter it answers (`letter_date`) as the date of a document of the same contact; the same
   mail. One document of the same contact sets the relation, several (or one without a contact)
   are suggestions, another contact's none (a document with a contact looks only among its

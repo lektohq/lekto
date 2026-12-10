@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import ClassVar, Protocol
 
-from lekto.core.domain.document_facts import DocumentFact, FactCriterion, FactState
+from lekto.core.domain.document_facts import DocumentFact, FactCriterion, FactState, HolderKind
 from lekto.core.domain.documents import Document
 from lekto.core.domain.identifiers import PERSON_ONLY_KINDS, TARGET_KINDS, IdentifierKind
 from lekto.core.domain.ids import DocumentId, DocumentTypeId
@@ -133,11 +133,19 @@ IDENTITY_KINDS: frozenset[IdentifierKind] = TARGET_KINDS | PERSON_ONLY_KINDS
 different personnel numbers, or tax IDs, are two people's, not a correction of the other."""
 
 
+def own(fact: DocumentFact) -> bool:
+    """Whether the number is the document's own, not a third party's (a payee's customer number
+    in the bookings of a statement): a third party's tells no target, sets no relation and
+    keeps no two documents apart."""
+    return fact.holder is None or fact.holder.kind is not HolderKind.THIRD_PARTY
+
+
 def apart(mine: Sequence[DocumentFact], theirs: Sequence[DocumentFact]) -> bool:
-    """Whether the two show different numbers of a kind that tells whose they are."""
+    """Whether the two show different numbers of their own of a kind that tells whose they
+    are."""
     for kind in IDENTITY_KINDS:
-        own = {fact.value for fact in mine if fact.kind is kind}
-        other = {fact.value for fact in theirs if fact.kind is kind}
-        if own and other and not own & other:
+        own_values = {fact.value for fact in mine if fact.kind is kind and own(fact)}
+        other = {fact.value for fact in theirs if fact.kind is kind and own(fact)}
+        if own_values and other and not own_values & other:
             return True
     return False

@@ -10,7 +10,13 @@ from typing import Any
 import pytest
 
 from lekto.core.domain.classification import RELATED_DROPPED
-from lekto.core.domain.document_facts import DocumentFact, FactOrigin
+from lekto.core.domain.document_facts import (
+    DocumentFact,
+    FactOrigin,
+    Holder,
+    HolderKind,
+    HolderSource,
+)
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import ConcurrencyError
 from lekto.core.domain.events import DocumentUpdated
@@ -50,8 +56,10 @@ class Scene(StoredScene):
         kind: DocumentTypeId | None = None,
         dated: date | None = None,
         facts: tuple[tuple[K, str], ...] = (),
+        third: tuple[tuple[K, str], ...] = (),
         fields: tuple[tuple[FieldDefinition, object], ...] = (),
     ) -> Document:
+        """`third`: facts of a third party (in the bookings of a statement)."""
         document = builders.processed(self.owner, self.space)
         definitions = {item.id: item for item, _ in fields}
         document.apply_changes(
@@ -66,7 +74,13 @@ class Scene(StoredScene):
         )
         async with self.world.uow() as uow:
             await uow.documents.add(document)
-            await uow.document_facts.replace_found(document.id, [_fact(*item) for item in facts])
+            await uow.document_facts.replace_found(
+                document.id,
+                [
+                    *(_fact(*item) for item in facts),
+                    *(replace(_fact(*item), holder=THIRD) for item in third),
+                ],
+            )
             await uow.commit()
         return document
 
@@ -86,6 +100,9 @@ class Scene(StoredScene):
     async def relations(self, document: Document) -> list[Relation]:
         async with self.world.uow() as uow:
             return await uow.document_relations.of_document(document.id)
+
+
+THIRD = Holder(HolderKind.THIRD_PARTY, HolderSource.RULE)
 
 
 def _fact(kind: K, value: str) -> DocumentFact:
@@ -542,6 +559,34 @@ async def test_a_correction_refers_to_the_original_of_the_same_period(world: Wor
         facts=theirs,
     )
     assert await s.relate(partner) == []
+
+
+async def test_a_third_party_s_numbers_keep_no_documents_apart(world: World) -> None:
+    """The payees' customer numbers in the bookings of two statements of a month are not the
+    statements' own: the later is still the correction."""
+    s = await Scene.of(world)
+    bank = await s.contact("Musterbank")
+    statement = await s.document_type("Kontoauszug")
+    period = FieldDefinition.create(name="Zeitraum", data_type=FieldType.PERIOD, now=NOW)
+    async with world.uow() as uow:
+        await uow.fields.add(period)
+        await uow.commit()
+    march = Period(date(2027, 3, 1), date(2027, 3, 31))
+    original = await s.document(
+        contact=bank,
+        kind=statement,
+        dated=date(2027, 3, 31),
+        fields=((period, march),),
+        third=((K.CUSTOMER_NUMBER, "100200300"),),
+    )
+    correction = await s.document(
+        contact=bank,
+        kind=statement,
+        dated=date(2027, 4, 5),
+        fields=((period, march),),
+        third=((K.CUSTOMER_NUMBER, "555666777"),),
+    )
+    assert pairs(await s.relate(correction)) == {(correction.id, original.id, RelationState.SET)}
 
 
 async def test_a_letter_answering_a_letter_of_a_day(world: World) -> None:

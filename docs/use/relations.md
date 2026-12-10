@@ -43,7 +43,8 @@ The step **Find relations** looks both ways, from the new document to the others
   them is a suggestion, as for a debt collector's letter and the invoice.
 - Numbers that differ keep documents apart: two pay slips of the same month but with other
   personnel numbers belong to two people, and a contract with another contract number is not
-  the one in force.
+  the one in force. A number of a third party, such as a payee's customer number in the
+  bookings of a statement, keeps nothing apart and relates nothing.
 - A relation target that comes later takes the documents from its date over: the pay slips
   from February refer to the amendment of February, those before to the contract. A shared
   number, or the only relation target of the contact, sets the relation; one of several without
