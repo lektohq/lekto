@@ -29216,6 +29216,137 @@
         ]
       }
     },
+    "/api/v1/documents/{id}/series": {
+      "get": {
+        "tags": [
+          "expected"
+        ],
+        "summary": "Where a document stands in its series",
+        "description": "Needs read access. The series of the document among the documents the caller reads (as at `GET /expected`): the document before and after it, and for the newest when the next is expected; `null` for a document in no series. Derived on each call; today as it is in `tz`.",
+        "operationId": "series_api_v1_documents__id__series_get",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          },
+          {
+            "name": "tz",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 64,
+              "description": "The IANA time zone the months begin in.",
+              "examples": [
+                "Europe/Berlin"
+              ],
+              "default": "UTC",
+              "title": "Tz"
+            },
+            "description": "The IANA time zone the months begin in."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SeriesPlaceOut"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Series Api V1 Documents  Id  Series Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "documents:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
     "/api/v1/jobs/summary": {
       "get": {
         "tags": [
@@ -48605,6 +48736,132 @@
         ],
         "title": "SentTask",
         "description": "A task: answer it at `callback` with `token` as `Authorization: Bearer` by `deadline`\n(`POST /api/v1/external/tasks/{id}/result`)."
+      },
+      "SeriesDocumentOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "document_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "document_date"
+        ],
+        "title": "SeriesDocumentOut"
+      },
+      "SeriesPlaceOut": {
+        "properties": {
+          "number": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IdentifierKeyOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The contract or customer number the series follows, if its documents show one."
+          },
+          "cadence": {
+            "$ref": "#/components/schemas/Cadence"
+          },
+          "documents": {
+            "type": "integer",
+            "title": "Documents",
+            "description": "How many documents the series has (one per period)."
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeriesDocumentOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The document before it, if any."
+          },
+          "next": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeriesDocumentOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The document after it; none for the newest."
+          },
+          "next_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Date",
+            "description": "For the newest: when the next is expected."
+          },
+          "next_period": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Period",
+            "description": "For the newest: the period the next is for (`2026-11`), where the series carries one."
+          },
+          "state": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeriesState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For the newest: where the next stands today (as at `GET /expected`)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "number",
+          "cadence",
+          "documents",
+          "previous",
+          "next",
+          "next_date",
+          "next_period",
+          "state"
+        ],
+        "title": "SeriesPlaceOut",
+        "description": "Where a document stands in its series."
       },
       "SeriesState": {
         "type": "string",

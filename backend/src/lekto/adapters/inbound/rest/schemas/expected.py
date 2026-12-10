@@ -6,8 +6,9 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 from lekto.adapters.inbound.rest.schemas.common import IdentifierKeyOut, NamedOut
+from lekto.core.domain.documents import Document
 from lekto.core.domain.series import SOON, Cadence, SeriesState
-from lekto.core.services.expected import Expected
+from lekto.core.services.expected import Expected, Place
 
 
 class LastDocumentOut(BaseModel):
@@ -64,4 +65,60 @@ class ExpectedOut(BaseModel):
             next_date=series.next_date,
             next_period=None if series.next_period is None else series.next_period.notation,
             state=item.state,
+        )
+
+
+class SeriesDocumentOut(BaseModel):
+    id: UUID
+    title: str
+    document_date: date | None
+
+
+def _document(document: Document | None) -> SeriesDocumentOut | None:
+    if document is None:
+        return None
+    return SeriesDocumentOut(
+        id=document.id, title=document.title, document_date=document.document_date
+    )
+
+
+class SeriesPlaceOut(BaseModel):
+    """Where a document stands in its series."""
+
+    number: IdentifierKeyOut | None = Field(
+        description="The contract or customer number the series follows, if its documents show one."
+    )
+    cadence: Cadence
+    documents: int = Field(description="How many documents the series has (one per period).")
+    previous: SeriesDocumentOut | None = Field(description="The document before it, if any.")
+    next: SeriesDocumentOut | None = Field(
+        description="The document after it; none for the newest."
+    )
+    next_date: date | None = Field(description="For the newest: when the next is expected.")
+    next_period: str | None = Field(
+        description="For the newest: the period the next is for (`2026-11`), where the series "
+        "carries one."
+    )
+    state: SeriesState | None = Field(
+        description="For the newest: where the next stands today (as at `GET /expected`)."
+    )
+
+    @classmethod
+    def of(cls, place: Place) -> SeriesPlaceOut:
+        series = place.series
+        key = series.key
+        newest = place.next is None
+        return cls(
+            number=None
+            if key.number is None
+            else IdentifierKeyOut(kind=key.number[0], value=key.number[1]),
+            cadence=series.cadence,
+            documents=len(series.documents),
+            previous=_document(place.previous),
+            next=_document(place.next),
+            next_date=series.next_date if newest else None,
+            next_period=None
+            if not newest or series.next_period is None
+            else series.next_period.notation,
+            state=place.state,
         )

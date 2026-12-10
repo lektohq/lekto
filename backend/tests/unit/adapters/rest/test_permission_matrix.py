@@ -327,6 +327,7 @@ GREEN: dict[str, tuple[Call, Mapping[str, int]]] = {
     "origin": (doc("GET", "/origin"), READ_ALL),
     "search_places": (doc("POST", "/search-places", {"q": "green"}), READ_ALL),
     "relations": (doc("GET", "/relations"), READ_ALL),
+    "series": (doc("GET", "/series"), READ_ALL),
     "relate": (
         doc(
             "POST",
