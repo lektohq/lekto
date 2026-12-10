@@ -2,7 +2,7 @@ import { render, screen, waitFor } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { events } from '#lib/events.svelte.ts';
-import { type Route, type Routes, fakeApi, problem } from '#lib/testing/api.ts';
+import { type Route, type Routes, calls, fakeApi, problem } from '#lib/testing/api.ts';
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { formatDate } from '#lib/i18n.ts';
@@ -57,6 +57,7 @@ describe('RelationsCard', () => {
 	function serve(relations: Route = () => suggested, more: Routes = {}) {
 		fetchMock = fakeApi({
 			'GET /api/v1/documents/reminder/relations': relations,
+			'GET /api/v1/documents/reminder/series': () => null,
 			'POST /api/v1/documents/reminder/relations': () => accepted,
 			...more
 		});
@@ -80,7 +81,7 @@ describe('RelationsCard', () => {
 		emit('document.updated', { document_id: 'other', fields: ['relations'] });
 		emit('document.updated', { document_id: 'reminder', fields: ['title'] });
 		await settled();
-		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(calls(fetchMock).filter((call) => call.endsWith('/relations'))).toHaveLength(1);
 		emit('document.updated', { document_id: 'reminder', fields: ['relations'] });
 		expect(await screen.findByText(m.relations_refers_to())).toBeTruthy();
 		expect(screen.queryByText(m.relations_suggested())).toBeNull();
@@ -107,7 +108,7 @@ describe('RelationsCard', () => {
 		// A document the card does not show: nothing to read.
 		emit('document.trashed', { document_id: 'other' });
 		await settled();
-		expect(fetchMock).toHaveBeenCalledTimes(1);
+		expect(calls(fetchMock).filter((call) => call.endsWith('/relations'))).toHaveLength(1);
 		emit('document.trashed', { document_id: 'invoice' });
 		expect(await screen.findByText(m.trash_related(), { exact: false })).toBeTruthy();
 		expect(

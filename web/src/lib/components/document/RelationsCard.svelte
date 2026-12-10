@@ -25,6 +25,7 @@
 	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
+	import SeriesBar from '#lib/components/document/SeriesBar.svelte';
 	import Eyebrow from '#lib/components/page/Eyebrow.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
@@ -312,6 +313,7 @@
 			/>
 		</div>
 	{/if}
+	<SeriesBar {documentId} documentTitle={documentTitle || m.relations_title()} />
 </Card.Root>
 
 <ConfirmDialog

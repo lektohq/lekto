@@ -76,6 +76,10 @@ number where they show one, whose document dates follow a steady interval: **wee
 A series runs on a track of its own in the stream, from the document it refers to, such as the
 contract, to the one expected next ([The stream](documents.md#the-stream)).
 
+The document view shows, below the relations, the **Series** a document belongs to: its arrows
+open the document before and after it in the Beam, and the newest says when the next is
+expected.
+
 ## Expected
 
 The **Overview** shows under **Expected** when the next document of each series is due:
