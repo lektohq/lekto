@@ -211,6 +211,28 @@ describe('the frame of the page', () => {
 		]);
 	});
 
+	it('stays on a document put in the trash elsewhere, and shows it so', async () => {
+		let trashed = false;
+		const trash = {
+			trashed_at: '2026-12-09T10:00:00Z',
+			trashed_by: null,
+			reason: 'deleted' as const,
+			merged_into: null,
+			split_into: [],
+			purge_at: '2027-01-08T10:00:00Z'
+		};
+		serve(() => documentOf({ lane: 'green' }), {
+			'GET /api/v1/documents/doc-1': () =>
+				documentOf({ lane: 'green', trash: trashed ? trash : null })
+		});
+		render(Page);
+		await screen.findByRole('heading', { level: 1, name: documentOf().title });
+		trashed = true;
+		emit?.('document.trashed', { document_id: 'doc-1' });
+		expect(await screen.findByText(m.trash_badge())).toBeTruthy();
+		expect(goto).not.toHaveBeenCalled();
+	});
+
 	it('leaves a document deleted elsewhere for the inbox it came from', async () => {
 		goTo('/ui/documents/doc-1?from=inbox', { id: 'doc-1' });
 		serve(() => documentOf({ lane: 'green' }), {

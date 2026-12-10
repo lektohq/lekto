@@ -77,6 +77,7 @@ from lekto.core.domain.rules import (
     RuleScope,
 )
 from lekto.core.domain.spaces import Space, SpaceRole
+from lekto.core.domain.trash import Trash, TrashReason
 from lekto.core.domain.users import User
 from lekto.core.domain.verdict import KnownLabels
 from lekto.core.domain.versions import DocumentVersion, VersionKind
@@ -89,6 +90,7 @@ from lekto.core.ports.repository import (
     FacetBy,
     SortKey,
     TagSets,
+    TrashPosition,
 )
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from tests import builders
@@ -104,6 +106,12 @@ async def seed(
         for space in spaces:
             await uow.spaces.add(space)
         await uow.commit()
+
+
+async def _with_trash(uow: UnitOfWork, id: DocumentId) -> Document:
+    found = await uow.documents.find_with_trash(id)
+    assert found is not None
+    return found
 
 
 async def users(uow_factory: UnitOfWorkFactory, count: int) -> list[User]:
@@ -1297,6 +1305,181 @@ class UnitOfWorkContract:
             async with uow_factory() as uow:
                 await uow.documents.add(builders.document(bob, bob_space, content="same"))
                 await uow.commit()
+
+    async def test_a_document_in_the_trash_is_out_of_sight(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """Every lookup, list and count sees the documents in use only, unless it asks for the
+        trash; the checks before deleting what documents refer to count it."""
+        alice, space = await owner_with_space(uow_factory)
+        kept = builders.document(alice, space, content="kept")
+        first = builders.document(alice, space, content="first gone")
+        second = builders.document(alice, space, content="second gone")
+        async with uow_factory() as uow:
+            for document in (kept, first, second):
+                await uow.documents.add(document)
+            await uow.commit()
+        reasons = {
+            first.id: Trash(at=NOW, by=alice.id, reason=TrashReason.DELETED),
+            second.id: Trash(
+                at=NOW + timedelta(minutes=1),
+                by=None,
+                reason=TrashReason.MERGED,
+                detail={"document": str(kept.id), "title": "Kept"},
+            ),
+        }
+        async with uow_factory() as uow:
+            for id, trash in reasons.items():
+                document = await uow.documents.get(id)
+                document.put_in_trash(trash, [alice.id])
+                await uow.documents.update(document)
+            await uow.commit()
+        everything = DocumentFilter()
+        async with uow_factory() as uow:
+            assert await uow.documents.find(first.id) is None
+            with pytest.raises(NotFoundError):
+                await uow.documents.get(first.id)
+            assert await uow.documents.find_by_sha256(first.sha256) is None
+            assert set(await uow.documents.find_many([kept.id, first.id])) == {kept.id}
+            both = await uow.documents.find_many([kept.id, first.id], with_trash=True)
+            assert set(both) == {kept.id, first.id}
+            assert [item.id for item in await uow.documents.query(everything, limit=9)] == [kept.id]
+            visible = await uow.documents.query_visible(alice.id, everything, limit=9)
+            assert [item.id for item in visible] == [kept.id]
+            assert await uow.documents.count(everything, None) == 1
+            assert await uow.documents.count(everything, alice.id) == 1
+            assert await uow.documents.count_all() == 1
+            assert [item.id for item in await uow.documents.list_all()] == [kept.id]
+            # It still refers to its space and file.
+            assert await uow.documents.exists(sha256=first.sha256)
+            assert await uow.documents.exists(space=space.id)
+
+            trashed = await uow.documents.find_in_trash(second.id)
+            assert trashed is not None
+            assert trashed.trash == reasons[second.id]
+            assert await uow.documents.find_in_trash(kept.id) is None
+            assert await uow.documents.find_with_trash(second.id) == trashed
+            assert await uow.documents.find_with_trash(kept.id) == kept
+            assert await uow.documents.find_in_trash_by_sha256(second.sha256) == trashed
+            assert await uow.documents.find_in_trash_by_sha256(kept.sha256) is None
+            latest = await uow.documents.query_trash(alice.id, limit=1)
+            assert [item.id for item in latest] == [second.id]
+            after = TrashPosition(at=reasons[second.id].at, id=second.id)
+            rest = await uow.documents.query_trash(None, after=after, limit=9)
+            assert [item.id for item in rest] == [first.id]
+            assert await uow.documents.count_trash(None) == 2
+            assert await uow.documents.count_trash(alice.id, space=space.id) == 2
+            assert await uow.documents.count_trash(builders.user().id) == 0
+            of_space = await uow.documents.query_trash(None, space=space.id, limit=9)
+            assert [item.id for item in of_space] == [second.id, first.id]
+            elsewhere = SpaceId(new_id())
+            assert await uow.documents.query_trash(None, space=elsewhere, limit=9) == []
+            second_page = await uow.documents.query_trash(None, offset=1, limit=9)
+            assert [item.id for item in second_page] == [first.id]
+            # By the end of the id, as `DocumentFilter.ids`, or by the whole id.
+            ends = frozenset({short_id(first.id), kept.id.hex})
+            by_end = await uow.documents.query_trash(alice.id, ids=ends, limit=9)
+            assert [item.id for item in by_end] == [first.id]
+            due = await uow.documents.trash_due(NOW, limit=9)
+            assert [item.id for item in due] == [first.id]
+            assert await uow.documents.trash_due(NOW - timedelta(seconds=1), limit=9) == []
+            assert [item.id for item in await uow.documents.merged_into(kept.id)] == [second.id]
+            assert await uow.documents.merged_into(first.id) == []
+
+            # Out of the trash, it is in sight again.
+            trashed.restore(NOW + timedelta(minutes=2))
+            await uow.documents.update(trashed)
+            await uow.commit()
+        async with uow_factory() as uow:
+            assert (await uow.documents.get(second.id)).trash is None
+            assert await uow.documents.count_trash(None) == 1
+            # Removing a document in the trash deletes it for good.
+            await uow.documents.remove(first.id)
+            await uow.commit()
+        async with uow_factory() as uow:
+            assert await uow.documents.find_with_trash(first.id) is None
+
+    async def test_removing_a_user_forgets_who_put_documents_in_the_trash(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        alice, space = await owner_with_space(uow_factory)
+        bob = await a_user(uow_factory)
+        document = builders.document(alice, space, content="bob deleted it")
+        async with uow_factory() as uow:
+            await uow.documents.add(document)
+            await uow.commit()
+        async with uow_factory() as uow:
+            stored = await uow.documents.get(document.id)
+            stored.put_in_trash(Trash(at=NOW, by=bob.id, reason=TrashReason.DELETED))
+            await uow.documents.update(stored)
+            await uow.commit()
+        async with uow_factory() as uow:
+            await uow.users.remove(bob.id)
+            await uow.commit()
+        async with uow_factory() as uow:
+            trashed = await _with_trash(uow, document.id)
+        assert trashed.trash is not None
+        assert (trashed.trash.by, trashed.trash.reason) == (None, TrashReason.DELETED)
+
+    async def test_a_file_in_the_trash_may_come_in_again(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """The originals are unique among the documents in use: a document in the trash may
+        share its file with one that came in again, until it is restored."""
+        alice, space = await owner_with_space(uow_factory)
+        old = builders.document(alice, space, content="again")
+        version = DocumentVersion(
+            document_id=old.id,
+            number=1,
+            sha256=old.sha256,
+            original_filename="scan.pdf",
+            media_type="application/pdf",
+            kind=VersionKind.RECEIVED,
+            created_at=NOW,
+            created_by=alice.id,
+        )
+        async with uow_factory() as uow:
+            await uow.documents.add(old)
+            await uow.document_versions.add(version)
+            await uow.commit()
+        async with uow_factory() as uow:
+            document = await uow.documents.get(old.id)
+            document.put_in_trash(Trash(at=NOW, by=alice.id, reason=TrashReason.DELETED))
+            await uow.documents.update(document)
+            await uow.document_versions.mark_trashed(old.id, True)
+            await uow.commit()
+        new = builders.document(alice, space, content="again")
+        again = replace(version, document_id=new.id)
+        async with uow_factory() as uow:
+            assert await uow.document_versions.find_by_sha256(old.sha256) is None
+            assert await uow.document_versions.find_in_trash_by_sha256(old.sha256) == version
+            await uow.documents.add(new)
+            await uow.document_versions.add(again)
+            await uow.commit()
+        async with uow_factory() as uow:
+            assert await uow.documents.find_by_sha256(old.sha256) == new
+            assert await uow.document_versions.find_by_sha256(old.sha256) == again
+            assert await uow.document_versions.find_in_trash_by_sha256(old.sha256) == version
+        # Restored while the file lives in the other: the uniqueness refuses it.
+        with pytest.raises(ConflictError):
+            async with uow_factory() as uow:
+                document = await _with_trash(uow, old.id)
+                document.restore(NOW)
+                await uow.documents.update(document)
+                await uow.commit()
+        async with uow_factory() as uow:
+            await uow.documents.remove(new.id)
+            await uow.commit()
+        async with uow_factory() as uow:
+            document = await _with_trash(uow, old.id)
+            document.restore(NOW)
+            await uow.documents.update(document)
+            await uow.document_versions.mark_trashed(old.id, False)
+            await uow.commit()
+        async with uow_factory() as uow:
+            assert await uow.documents.find_by_sha256(old.sha256) == document
+            assert await uow.document_versions.find_by_sha256(old.sha256) == version
+            assert await uow.document_versions.find_in_trash_by_sha256(old.sha256) is None
 
     async def test_a_deleted_uploader_leaves_the_document(
         self, uow_factory: UnitOfWorkFactory

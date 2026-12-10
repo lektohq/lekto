@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import { POLL } from '#lib/bulk.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
-import { usageLabel } from '#lib/components/UsageCount.svelte';
 import { events } from '#lib/events.svelte.ts';
 import { formatDate } from '#lib/i18n.ts';
 import { forgetMeaningSearch } from '#lib/meaning-search.ts';
@@ -52,6 +51,7 @@ function archiveApi(...[routes, otherwise]: Parameters<typeof fakeApi>) {
 		{
 			...masterData(),
 			'GET /api/v1/documents/count': () => ({ total: 0 }),
+			'GET /api/v1/documents/trash/count': () => ({ total: 0 }),
 			'GET /api/v1/documents/facets': () => NO_FACETS,
 			'GET /api/v1/documents': () => ({ items: [], next_cursor: null }),
 			'GET /api/v1/lenses': () => [],
@@ -494,7 +494,7 @@ describe('the archive page', () => {
 		).toBeNull();
 	});
 
-	it('chooses a document by a tap on it, and deletes after asking with the number', async () => {
+	it('chooses a document by a tap on it, and puts it in the trash without asking', async () => {
 		const sent: unknown[] = [];
 		const api = archiveApi({
 			'GET /api/v1/documents': () => ({
@@ -518,11 +518,8 @@ describe('the archive page', () => {
 			button: 0,
 			pointerType: 'mouse'
 		});
-		await userEvent.click(await screen.findByRole('menuitem', { name: m.bulk_delete() }));
-		const dialog = await screen.findByRole('alertdialog', {
-			name: m.bulk_delete_title({ documents: usageLabel(1) })
-		});
-		await userEvent.click(within(dialog).getByRole('button', { name: m.delete_title() }));
+		await userEvent.click(await screen.findByRole('menuitem', { name: m.trash_move() }));
+		expect(screen.queryByRole('alertdialog')).toBeNull();
 		await vi.waitFor(() =>
 			expect(sent).toEqual([{ document_ids: ['d2'], action: { kind: 'delete' } }])
 		);
@@ -719,7 +716,7 @@ describe('the archive page', () => {
 		expect(all[0].getAttribute('href')).toBe('/ui/documents');
 	});
 
-	it('shows how many documents each lens and all documents show', async () => {
+	it('shows how many documents each lens, all documents and the trash show', async () => {
 		testPage.url = new URL('http://lekto/ui/documents');
 		const lens = (id: string, name: string, query: string | null = null) =>
 			lensOf({ id, name, query, filter: id === 'l1' ? { tag_ids: ['t1'] } : {} });
@@ -729,6 +726,7 @@ describe('the archive page', () => {
 			'GET /api/v1/documents/count': (_request, url) => ({
 				total: url.searchParams.has('tag_id') ? 7 : 1234
 			}),
+			'GET /api/v1/documents/trash/count': () => ({ total: 3 }),
 			'POST /api/v1/documents/search': () => ({
 				items: [],
 				estimated_total: 12,
@@ -747,6 +745,13 @@ describe('the archive page', () => {
 		expect(texts(/Strom/).some((text) => text.includes('12'))).toBe(true);
 		const all = new RegExp(m.lens_all());
 		expect(texts(all).some((text) => text.includes(formatNumber(1234)))).toBe(true);
+		// The trash right after all documents, with its number in the chips too.
+		const trash = screen.getAllByRole('link', { name: new RegExp(m.trash_title()) });
+		expect(trash.map((link) => link.getAttribute('href'))).toEqual([
+			'/ui/documents/trash',
+			'/ui/documents/trash'
+		]);
+		expect(trash.every((link) => link.textContent?.includes('3'))).toBe(true);
 		// A lens with words counts by the words alone, without the embedding.
 		const searched = calls(api).find((call) => call.startsWith('POST /api/v1/documents/search?'));
 		expect(searched).toContain('semantic_ratio=0');

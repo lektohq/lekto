@@ -86,10 +86,15 @@ async def test_a_split_names_its_origin_by_its_title_now_if_readable(api: Api) -
     deleted = await api.client.delete(f"{DOCUMENTS}/{id}", headers=auth(owner))
     assert deleted.status_code == 204, deleted.text
     files = (await api.client.get(f"{DOCUMENTS}/{new}/files", headers=auth(owner))).json()
+    assert files["versions"][0]["origin"] == {"id": id, "title": "Zeugenladung"}  # in the trash
+    admin = await api.admin()
+    purged = await api.client.delete(f"{DOCUMENTS}/trash/{id}", headers=auth(admin))
+    assert purged.status_code == 204, purged.text
+    files = (await api.client.get(f"{DOCUMENTS}/{new}/files", headers=auth(owner))).json()
     assert files["versions"][0]["origin"] is None
 
 
-async def test_without_a_part_that_replaces_it_the_document_is_gone(api: Api) -> None:
+async def test_without_a_part_that_replaces_it_the_document_is_in_the_trash(api: Api) -> None:
     owner = await api.user()
     id = await upload(api, auth(owner))
     parts = [{"pages": [{"page": 1}]}, {"pages": [{"source": 1, "page": 1}]}]
@@ -100,9 +105,11 @@ async def test_without_a_part_that_replaces_it_the_document_is_gone(api: Api) ->
     )
     assert response.status_code == 202, response.text
     assert response.json()["deleted"] is True
-    assert len(response.json()["documents"]) == 2
-    gone = await api.client.get(f"{DOCUMENTS}/{id}", headers=auth(owner))
-    assert gone.status_code == 404
+    parts_made = [item["id"] for item in response.json()["documents"]]
+    assert len(parts_made) == 2
+    trashed = (await api.client.get(f"{DOCUMENTS}/{id}", headers=auth(owner))).json()["trash"]
+    assert trashed["reason"] == "split"
+    assert [part["id"] for part in trashed["split_into"]] == parts_made
 
 
 async def test_documents_are_merged_into_the_target(api: Api) -> None:
@@ -127,8 +134,8 @@ async def test_documents_are_merged_into_the_target(api: Api) -> None:
     assert (body["deleted"], body["merged"]) == (False, [stack])
     [target] = body["documents"]
     assert target["id"] == scan
-    gone = await api.client.get(f"{DOCUMENTS}/{stack}", headers=auth(owner))
-    assert gone.status_code == 404
+    trashed = (await api.client.get(f"{DOCUMENTS}/{stack}", headers=auth(owner))).json()["trash"]
+    assert (trashed["reason"], trashed["merged_into"]["id"]) == ("merged", scan)
     await api.drain()
     files = (await api.client.get(f"{DOCUMENTS}/{scan}/files", headers=auth(owner))).json()
     kinds = [(item["number"], item["kind"]) for item in files["versions"]]

@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { toast } from 'svelte-sonner';
 import { fakeApi, notFound, problem } from '#lib/testing/api.ts';
+import { m } from '#lib/paraglide/messages.js';
 import { BulkRun, POLL } from './bulk.svelte.ts';
 
 const operation = (status: string, done = 0) => ({
@@ -17,6 +18,12 @@ const operation = (status: string, done = 0) => ({
 	created_at: '2026-10-28T12:00:00Z',
 	finished_at: null
 });
+
+/** The buttons of a toast. */
+type Buttons = {
+	cancel?: { label: string; onClick: () => void };
+	action?: { label: string; onClick: () => void };
+};
 
 afterEach(() => {
 	vi.useRealTimers();
@@ -118,6 +125,60 @@ describe('an action on many documents, as the page follows it', () => {
 		expect(run.last).toBeNull();
 		await vi.advanceTimersByTimeAsync(POLL);
 		expect(run.last).toBeNull();
+		run.stop();
+		vi.restoreAllMocks();
+	});
+
+	it('says where deleted documents lie, and takes those chosen by id back', async () => {
+		vi.useFakeTimers();
+		const success = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		const sent: unknown[] = [];
+		const done = (kind: string) => ({ ...operation('done', 2), kind });
+		const answers = [done('delete'), done('restore')];
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'POST /api/v1/documents/bulk': async (request) => {
+					sent.push(await request.json());
+					return operation('queued');
+				},
+				'GET /api/v1/documents/bulk/op-1': () => answers.shift()
+			})
+		);
+		const run = new BulkRun(vi.fn());
+		await run.start({ ids: ['d1', 'd2'], query: {} }, { kind: 'delete' });
+		await vi.advanceTimersByTimeAsync(POLL);
+		const [text, options] = success.mock.calls[0];
+		expect(text).toBe(m.trash_toast_count({ count: '2' }));
+		const { cancel, action } = options as unknown as Buttons;
+		expect(cancel?.label).toBe(m.trash_title());
+		expect(action?.label).toBe(m.trash_undo());
+		action?.onClick();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(sent.at(-1)).toEqual({ document_ids: ['d1', 'd2'], action: { kind: 'restore' } });
+		await vi.advanceTimersByTimeAsync(POLL);
+		expect(success).toHaveBeenLastCalledWith(m.trash_restored_count({ count: '2' }));
+		run.stop();
+		vi.restoreAllMocks();
+	});
+
+	it('offers no way back for every hit of a search', async () => {
+		vi.useFakeTimers();
+		const success = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'POST /api/v1/documents/bulk': () => operation('queued'),
+				'GET /api/v1/documents/bulk/op-1': () => ({ ...operation('done', 2), kind: 'delete' })
+			})
+		);
+		const run = new BulkRun(vi.fn());
+		await run.start({ ids: null, query: {} }, { kind: 'delete' });
+		await vi.advanceTimersByTimeAsync(POLL);
+		const [, options] = success.mock.calls[0];
+		const { cancel, action } = options as unknown as Buttons;
+		expect(cancel?.label).toBe(m.trash_title());
+		expect(action).toBeUndefined();
 		run.stop();
 		vi.restoreAllMocks();
 	});

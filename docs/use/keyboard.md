@@ -72,7 +72,7 @@ document left the list, such as one confirmed in the inbox, it stands on the one
 | `R` | **Process again** |
 | `P` | **Edit PDF** |
 | `D` | **Download** |
-| `#` | **Delete** |
+| `#` | **Move to trash** |
 
 `Esc` goes back only when no field has the focus and nothing is open over the page.
 

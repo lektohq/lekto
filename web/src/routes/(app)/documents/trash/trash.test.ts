@@ -1,0 +1,177 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { goto } from '$app/navigation';
+import type { components } from '#lib/api/schema.ts';
+import { m } from '#lib/paraglide/messages.js';
+import { session } from '#lib/session.svelte.ts';
+import { calls, fakeApi, json, masterData } from '#lib/testing/api.ts';
+import { documentOf, OWNER } from '#lib/testing/documents.ts';
+import { signIn } from '#lib/testing/session.ts';
+import { formatMoment, quoted } from '#lib/i18n.ts';
+import { usageLabel } from '#lib/components/UsageCount.svelte';
+import Page from './+page.svelte';
+
+vi.mock('$app/navigation', () => import('#lib/testing/navigation.ts'));
+vi.mock('$app/state', () => import('#lib/testing/app-state.ts'));
+
+type Document = components['schemas']['DocumentDetails'];
+
+const trashed = (id: string, title: string, more: Partial<Document> = {}): Document =>
+	documentOf({
+		id,
+		title,
+		trash: {
+			trashed_at: '2026-12-09T10:00:00Z',
+			trashed_by: OWNER,
+			reason: 'deleted',
+			merged_into: null,
+			split_into: [],
+			purge_at: '2027-01-08T10:00:00Z'
+		},
+		...more
+	});
+
+const USERS = [{ id: OWNER, username: 'erika', display_name: 'Erika Mustermann', role: 'user' }];
+
+function start(items: Document[], routes: Parameters<typeof fakeApi>[0] = {}) {
+	const api = fakeApi({
+		...masterData({ users: USERS }),
+		'GET /api/v1/documents/trash': () => ({ items, next_cursor: null }),
+		'GET /api/v1/documents/trash/count': () => ({ total: items.length }),
+		...routes
+	});
+	vi.stubGlobal('fetch', api);
+	render(Page);
+	return api;
+}
+
+afterEach(() => {
+	session.clear();
+});
+
+describe('the trash', () => {
+	it('lists what lies there: why, since when, until when, and how long it keeps a document', async () => {
+		signIn('user', { id: OWNER });
+		start([trashed('d1', 'Werbung')]);
+		const table = await screen.findByRole('table', { name: m.trash_title() });
+		const row = within(table).getByText('Werbung').closest('tr') as HTMLElement;
+		await waitFor(() =>
+			expect(row.textContent).toContain(m.trash_reason_deleted({ name: 'Erika Mustermann' }))
+		);
+		// The document with "no contact" below; why it lies there with the time below, in one
+		// column: Dokument, Space, Gelöscht, Endgültig weg and the button.
+		const cells = within(row).getAllByRole('cell');
+		expect(cells).toHaveLength(5);
+		expect(cells[0].textContent).toContain(m.doc_no_contact());
+		expect(cells[2].textContent).toContain(m.trash_reason_deleted({ name: 'Erika Mustermann' }));
+		expect(cells[2].textContent).toContain(formatMoment('2026-12-09T10:00:00Z', 'short'));
+		expect(
+			screen.getByText(
+				m.trash_subline({ documents: usageLabel(1), kept: m.trash_kept_days({ count: '30' }) }),
+				{ exact: false }
+			)
+		).toBeTruthy();
+	});
+
+	it('shows a document in the Beam from its title, a link to it for a double click', async () => {
+		signIn('user', { id: OWNER });
+		start([trashed('d1', 'Werbung'), trashed('d2', 'Strom')]);
+		const table = await screen.findByRole('table', { name: m.trash_title() });
+		// As in the lists: no eye, the title itself; Enter or a click shows it, a double click
+		// or a long press follows the link.
+		const link = within(table).getByRole('link', { name: 'Strom' });
+		expect(link.getAttribute('href')).toBe('/ui/documents/d2');
+		expect(link.getAttribute('aria-haspopup')).toBe('dialog');
+		link.focus();
+		await userEvent.keyboard('{Enter}');
+		expect(goto).toHaveBeenLastCalledWith(
+			expect.any(String),
+			expect.objectContaining({
+				shallow: true,
+				state: expect.objectContaining({
+					beam: expect.objectContaining({ ids: ['d1', 'd2'], index: 1 })
+				})
+			})
+		);
+	});
+
+	it('says when it is empty, without the selection', async () => {
+		signIn('user', { id: OWNER });
+		start([]);
+		expect(await screen.findByText(m.trash_empty())).toBeTruthy();
+		expect(screen.queryByRole('button', { name: m.bulk_mode() })).toBeNull();
+	});
+
+	it('restores a document from its row', async () => {
+		signIn('user', { id: OWNER });
+		const api = start([trashed('d1', 'Werbung')], {
+			'POST /api/v1/documents/d1/restore': () => json(documentOf({ id: 'd1' }))
+		});
+		await userEvent.click(
+			await screen.findByRole('button', { name: m.trash_restore_named({ title: 'Werbung' }) })
+		);
+		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/documents/d1/restore'));
+	});
+
+	it('restores the chosen ones; only admins delete them for good, after asking', async () => {
+		signIn('admin', { id: 'admin-1' });
+		const sent: unknown[] = [];
+		start([trashed('d1', 'Werbung'), trashed('d2', 'Prospekt')], {
+			'POST /api/v1/documents/bulk': async (request) => {
+				sent.push(await request.json());
+				return { id: 'op-1', kind: 'purge', status: 'queued', total: 1, done: 0, skipped: [] };
+			}
+		});
+		const user = userEvent.setup();
+		await user.click(await screen.findByRole('button', { name: m.bulk_mode() }));
+		const bar = screen.getByRole('region', { name: m.selection_selected({ count: '0' }) });
+		expect(within(bar).getByText(m.bulk_tap_hint())).toBeTruthy();
+		await user.click(
+			screen.getByRole('checkbox', { name: m.bulk_select_document({ title: 'Prospekt' }) })
+		);
+		const chosen = screen.getByRole('region', { name: m.selection_selected({ count: '1' }) });
+		await user.click(within(chosen).getByRole('button', { name: m.trash_purge() }));
+		const dialog = await screen.findByRole('alertdialog', { name: m.trash_purge_title() });
+		expect(dialog.textContent).toContain(m.trash_purge_one({ title: quoted('Prospekt') }));
+		expect(sent).toEqual([]);
+		await user.click(within(dialog).getByRole('button', { name: m.trash_purge() }));
+		await waitFor(() =>
+			expect(sent).toEqual([{ document_ids: ['d2'], action: { kind: 'purge' } }])
+		);
+	});
+
+	it('chooses the page or none from the menu of the bar, as the documents list does', async () => {
+		signIn('user', { id: OWNER });
+		start([trashed('d1', 'Werbung'), trashed('d2', 'Prospekt')]);
+		const user = userEvent.setup();
+		await user.click(await screen.findByRole('button', { name: m.bulk_mode() }));
+		const choose = async (item: string) => {
+			const bar = screen.getByRole('region', { name: /ausgewählt|selected/ });
+			const chooser = within(bar).getByRole('button', { name: m.bulk_mode() });
+			// The menu that just closed takes a moment before it opens again.
+			await waitFor(async () => {
+				if (screen.queryByRole('menu') === null) {
+					await fireEvent.pointerDown(chooser, { button: 0, pointerType: 'mouse' });
+				}
+				expect(screen.getByRole('menu')).toBeTruthy();
+			});
+			await user.click(screen.getByRole('menuitem', { name: item }));
+		};
+		await choose(m.bulk_select_page());
+		expect(screen.getByRole('region', { name: m.selection_selected({ count: '2' }) })).toBeTruthy();
+		await choose(m.bulk_select_none());
+		expect(screen.getByRole('region', { name: m.selection_selected({ count: '0' }) })).toBeTruthy();
+		await choose(m.bulk_mode_end());
+		expect(screen.queryByRole('region', { name: /ausgewählt|selected/ })).toBeNull();
+	});
+
+	it('offers a user no deleting for good', async () => {
+		signIn('user', { id: OWNER });
+		start([trashed('d1', 'Werbung')]);
+		await userEvent.click(await screen.findByRole('button', { name: m.bulk_mode() }));
+		const bar = screen.getByRole('region', { name: m.selection_selected({ count: '0' }) });
+		expect(within(bar).queryByRole('button', { name: m.trash_purge() })).toBeNull();
+		expect(within(bar).getByRole('button', { name: m.trash_restore() })).toBeTruthy();
+	});
+});

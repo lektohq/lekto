@@ -41,6 +41,11 @@ def test_the_class_gives_the_annotations() -> None:
         False,
         True,
     )
+    delete = ToolSpec("documents_delete", ToolClass.DELETE, frozenset(), idempotent=True)
+    assert (delete.annotations.read_only_hint, delete.annotations.destructive_hint) == (
+        False,
+        True,
+    )
 
 
 def principal(
@@ -58,13 +63,16 @@ def principal(
 
 
 def test_a_read_token_may_use_the_read_tools_only() -> None:
-    read, write = (
+    read, write, delete = (
         ToolSpec("documents_get", ToolClass.READ, frozenset({TokenRight.DOCUMENTS_READ})),
         ToolSpec("documents_update", ToolClass.WRITE, frozenset({TokenRight.DOCUMENTS_WRITE})),
+        ToolSpec("documents_delete", ToolClass.DELETE, frozenset({TokenRight.DOCUMENTS_WRITE})),
     )
     reader = principal(scope=TokenScope.READ)
     assert read.refusal(reader) is None
     assert write.refusal(reader) == "this API token may only read"
+    assert delete.refusal(reader) == "this API token may only read"
+    assert delete.refusal(principal()) is None
     assert write.refusal(principal()) is None
     assert write.refusal(principal(scope=None)) is None  # a session may write
     assert read.refusal(None) == "authentication is required"

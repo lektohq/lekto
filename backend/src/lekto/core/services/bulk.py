@@ -9,7 +9,9 @@ start, and a background job that works through it.
 - Each document goes through the service a person uses on one (`DocumentService`,
   `PipelineService`), in a transaction of its own: rights, events, change rules and decisions
   hold as by hand. A document that is as the action wants it already counts as unchanged and
-  is left alone; one being processed is skipped, except to delete it. An error on one document
+  is left alone (one in the trash, to delete it); one being processed is skipped, except to
+  delete, restore or delete it for good. `restore` and `purge` act on documents in the trash
+  only (named by id: a filter finds those in use). An error on one document
   does not stop the others. After `BATCH` documents the job hands the worker back and continues
   in a new job.
 
@@ -49,12 +51,13 @@ from lekto.core.domain.users import User
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.repository import PAGE_LIMIT, DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
-from lekto.core.services._access import load_actor, load_lister
+from lekto.core.services._access import admin_only, load_actor, load_lister
 from lekto.core.services._jobs import CONFLICT_ATTEMPTS, LEASE, JobRunner, reason_of
 from lekto.core.services._moves import move_target
 from lekto.core.services.documents import DocumentService
 from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.search import SearchService
+from lekto.core.services.trash import TrashService
 
 log = logging.getLogger(__name__)
 
@@ -89,12 +92,15 @@ class BulkService:
         documents: DocumentService,
         pipeline: PipelineService,
         search: SearchService | None = None,
+        trash: TrashService | None = None,
     ) -> None:
+        """`trash`: restores and deletes for good from the trash (`restore`, `purge`)."""
         self._uow = uow
         self._clock = clock
         self._documents = documents
         self._pipeline = pipeline
         self._search = search
+        self._trash = trash
         self._jobs = JobRunner(uow, clock)
 
     job_kinds = (BULK_JOB,)
@@ -113,8 +119,15 @@ class BulkService:
         NotFoundError for a tag, contact, type, topic, space or field the action names that does
         not exist (told once here, not with every document); ValidationError for a field value
         that does not fit its field; PermissionDeniedError for
-        `all_users` without being an admin; SearchUnavailableError for words without a search
-        index."""
+        `all_users` without being an admin, or to delete for good (`purge`);
+        SearchUnavailableError for words without a search index."""
+        if action.kind is BulkKind.PURGE:
+            async with self._uow() as uow:
+                admin_only(
+                    await load_actor(uow, actor),
+                    Action.PURGE_DOCUMENT,
+                    TokenRight.ADMIN_DOCUMENTS_ALL,
+                )
         documents = await self._resolve(actor, selection)
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
@@ -271,7 +284,14 @@ class BulkService:
         document = view.document
         if not view.access.can_edit:
             return because(ReasonCode.NO_WRITE_ACCESS_TO_DOCUMENT, id=str(id))
-        if document.lane is None and action.kind is not BulkKind.DELETE:
+        if document.trash is not None:
+            if action.kind is BulkKind.DELETE:
+                return False
+            if action.kind not in _FROM_TRASH:
+                return because(ReasonCode.IN_TRASH, id=str(id))
+        elif action.kind in _FROM_TRASH:
+            return because(ReasonCode.NOT_IN_TRASH, id=str(id))
+        if document.lane is None and action.kind not in _EVEN_PROCESSED:
             return because(ReasonCode.BEING_PROCESSED, id=str(id))
         if action.kind is BulkKind.SET_FIELD:
             return await self._set_field(actor, document, action, via)
@@ -288,6 +308,12 @@ class BulkService:
                 await self._pipeline.reprocess_from(actor, id, action.node)
             case BulkKind.DELETE:
                 await self._documents.delete(actor, id)
+            case BulkKind.RESTORE:
+                assert self._trash is not None
+                await self._trash.restore(actor, id)
+            case BulkKind.PURGE:
+                assert self._trash is not None
+                await self._trash.purge(actor, id)
             case _:
                 changes = _changes(action, document)
                 await self._documents.change_metadata(actor, id, changes, via=via)
@@ -312,6 +338,13 @@ class BulkService:
         changes = DocumentChanges(fields={action.field: value})
         await self._documents.change_metadata(actor, document.id, changes, via=via)
         return True
+
+
+_FROM_TRASH = frozenset({BulkKind.RESTORE, BulkKind.PURGE})
+"""The actions on documents in the trash."""
+
+_EVEN_PROCESSED = _FROM_TRASH | {BulkKind.DELETE}
+"""The actions on a document also while it is processed."""
 
 
 def _already(action: BulkAction, document: Document) -> bool:

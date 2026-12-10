@@ -153,6 +153,24 @@ class DocumentDeleted(DocumentEvent):
 
 
 @dataclass(frozen=True, kw_only=True)
+class DocumentTrashed(DocumentEvent):
+    """The document lies in the trash (`domain.trash`, `reason` a `TrashReason`): lists,
+    searches and rules leave it out from now on. `readers`: who could read the document when
+    it went there. Internal: pushed events and webhook requests do not carry it."""
+
+    type: ClassVar[str] = "document.trashed"
+    reason: str
+    readers: tuple[UserId, ...] = ()
+
+
+@dataclass(frozen=True, kw_only=True)
+class DocumentRestored(DocumentEvent):
+    """The document came back out of the trash, as it was when it went there."""
+
+    type: ClassVar[str] = "document.restored"
+
+
+@dataclass(frozen=True, kw_only=True)
 class ClassifierTrained(DomainEvent):
     """A new model of the classifier was stored. For the admins (event stream), not for
     webhooks."""
@@ -211,6 +229,8 @@ DOCUMENT_EVENT_TYPES: dict[str, type[DocumentEvent]] = {
         DocumentMoved,
         DocumentUpdated,
         DocumentDeleted,
+        DocumentTrashed,
+        DocumentRestored,
     )
 }
 """The events about a document: those webhooks subscribe to."""

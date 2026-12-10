@@ -22,7 +22,8 @@ const other = (id: string, title: string) => ({
 	title,
 	document_type_id: null,
 	contact_id: null,
-	document_date: '2026-06-04'
+	document_date: '2026-06-04',
+	in_trash: false
 });
 
 const suggested: Relations = {
@@ -82,6 +83,35 @@ describe('RelationsCard', () => {
 		emit('document.updated', { document_id: 'reminder', fields: ['relations'] });
 		expect(await screen.findByText(m.relations_refers_to())).toBeTruthy();
 		expect(screen.queryByText(m.relations_suggested())).toBeNull();
+	});
+
+	it('marks a related document in the trash, and reads anew when one goes or comes back', async () => {
+		const emit = streamEvents();
+		const inTrash = {
+			...accepted,
+			refers_to: [
+				{
+					...accepted.refers_to[0],
+					document: { ...accepted.refers_to[0].document, in_trash: true },
+					changeable: false
+				}
+			]
+		};
+		let current = accepted;
+		serve(() => current);
+		render(RelationsCard, { props: { documentId: 'reminder', lookup: null } });
+		expect(await screen.findByText('Rechnung 4711')).toBeTruthy();
+		expect(screen.queryByText(m.trash_related(), { exact: false })).toBeNull();
+		current = inTrash;
+		// A document the card does not show: nothing to read.
+		emit('document.trashed', { document_id: 'other' });
+		await settled();
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+		emit('document.trashed', { document_id: 'invoice' });
+		expect(await screen.findByText(m.trash_related(), { exact: false })).toBeTruthy();
+		expect(
+			screen.queryByRole('button', { name: m.relations_remove({ title: 'Rechnung 4711' }) })
+		).toBeNull();
 	});
 
 	it('says on the card that it could not load, and tries again', async () => {

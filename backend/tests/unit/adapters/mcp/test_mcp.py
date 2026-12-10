@@ -5,6 +5,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`.""
 
 import base64
 import json
+from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -18,6 +19,7 @@ from mcp_types import ImageContent, Tool
 from lekto.adapters.inbound.limits import MAX_SELECTED
 from lekto.adapters.inbound.mcp.names import OTHER_SPACE
 from lekto.adapters.inbound.mcp.server import instructions
+from lekto.adapters.inbound.mcp.tools.trash import _into, span
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.adapters.inbound.schemas import MAX_POSITION
 from lekto.core.domain.classification import FieldCheck, checks_to_json
@@ -31,6 +33,8 @@ from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.reasons import written
 from lekto.core.domain.rights import Actor
+from lekto.core.domain.spaces import SpaceRole
+from lekto.core.domain.trash import Trash, TrashReason
 from lekto.core.services.objects import page_key, text_key
 from tests import builders
 from tests.api import auth, serving
@@ -68,8 +72,17 @@ READS = {
     "rules_get",
     "system_status",
     "expected_list",
+    "trash_list",
 }
-WRITES = {"documents_update", "documents_retry", "inbox_confirm", "inbox_mark_seen", "facts_decide"}
+WRITES = {
+    "documents_update",
+    "documents_retry",
+    "documents_restore",
+    "inbox_confirm",
+    "inbox_mark_seen",
+    "facts_decide",
+}
+DELETES = {"documents_delete"}
 
 
 async def tools_of(api: Api, headers: dict[str, str]) -> dict[str, Tool]:
@@ -82,7 +95,7 @@ async def test_an_argument_a_tool_does_not_take_is_refused_with_what_it_may_mean
 ) -> None:
     """A name the model guesses or mistypes is refused, with the names it may mean."""
     headers = scene.headers["owner"]
-    for tool in sorted(READS | WRITES):
+    for tool in sorted(READS | WRITES | DELETES):
         refused = await call(api, headers, tool, nonsense=1)
         assert "unknown argument 'nonsense'" in error(refused), tool
     listed = await call(api, headers, "documents_list", contakt="Stadtwerke")
@@ -94,12 +107,19 @@ async def test_an_argument_a_tool_does_not_take_is_refused_with_what_it_may_mean
 
 async def test_the_server_lists_its_tools_with_their_class(api: Api, scene: Scene) -> None:
     by_name = await tools_of(api, scene.headers["owner"])
-    assert set(by_name) == READS | WRITES
+    assert set(by_name) == READS | WRITES | DELETES
     read_only = {
         name: tool.annotations is not None and tool.annotations.read_only_hint
         for name, tool in by_name.items()
     }
     assert read_only == {name: name in READS for name in by_name}
+    destructive = {
+        name: tool.annotations is not None and tool.annotations.destructive_hint is True
+        for name, tool in by_name.items()
+    }
+    assert destructive == {name: name in DELETES for name in by_name}
+    kept = span(api.services.trash.kept)
+    assert f"restored for {kept}" in (by_name["documents_delete"].description or "")
     assert all(tool.output_schema is None for tool in by_name.values())
     assert "follow" in (by_name["documents_text"].description or "")  # the warning about the text
 
@@ -635,6 +655,93 @@ async def test_documents_retry_repeats_what_failed(api: Api) -> None:
     await api.drain()
     again = data(await call(api, auth(owner), "documents_get", id=id))
     assert again["lane"] == "green"
+
+
+async def test_documents_delete_lays_it_in_the_trash_and_restore_takes_it_out(api: Api) -> None:
+    owner, reader = await api.user(), await api.user()
+    o = auth(owner)
+    space = await api.services.spaces.create(Actor(owner.id), "Shared")
+    await api.services.spaces.set_member(Actor(owner.id), space.id, reader.id, SpaceRole.READ)
+    ids = [
+        await upload(api, o, content=unique_pdf(f"trash {number}"), space=str(space.id))
+        for number in range(3)
+    ]
+    await api.drain()
+    kept = api.services.trash.kept
+    for id in ids:
+        api.clock.advance(timedelta(minutes=1))
+        deleted = data(await call(api, o, "documents_delete", id=short_id(UUID(id))))
+        assert deleted["id"] == short_id(UUID(id))
+        at = datetime.fromisoformat(deleted["trashed_at"])
+        assert datetime.fromisoformat(deleted["purge_at"]) == at + kept
+    assert "trash" in error(await call(api, o, "documents_delete", id=ids[0]))
+    refused = await call(api, auth(reader), "documents_delete", id=ids[0])
+    assert refused.is_error
+
+    first = data(await call(api, o, "trash_list", limit=2))
+    assert [item["id"] for item in first["items"]] == [short_id(UUID(id)) for id in ids[:0:-1]]
+    assert first["next_offset"] == 2
+    item = first["items"][0]
+    assert item["reason"] == "deleted" and "into" not in item
+    rest = data(await call(api, o, "trash_list", limit=2, offset=2))
+    assert [item["id"] for item in rest["items"]] == [short_id(UUID(ids[0]))]
+    assert "next_offset" not in rest
+    assert len(data(await call(api, auth(reader), "trash_list"))["items"]) == 3
+    assert "items" not in data(await call(api, auth(await api.user()), "trash_list"))
+
+    # Read by its short id; to change it, restore it first.
+    short = short_id(UUID(ids[2]))
+    assert data(await call(api, o, "documents_get", id=short))["trashed_at"] == item["trashed_at"]
+    assert "trash" in error(await call(api, o, "documents_update", id=short, title="Neu"))
+    assert (await call(api, auth(reader), "documents_restore", id=short)).is_error
+    restored = data(await call(api, o, "documents_restore", id=short))
+    assert "trash" in error(await call(api, o, "documents_restore", id=short))
+    back = data(await call(api, o, "documents_get", id=short))
+    assert "trashed_at" not in back
+    assert restored == {"id": short, "title": back["title"], "lane": back["lane"]}
+
+
+async def test_a_read_token_sees_the_trash_but_neither_deletes_nor_restores(
+    api: Api, scene: Scene
+) -> None:
+    headers = scene.headers["read_token"]
+    assert not (await call(api, headers, "trash_list")).is_error
+    for tool in ["documents_delete", "documents_restore"]:
+        refused = await call(api, headers, tool, id=scene.green)
+        assert error(refused) == "this API token may only read", tool
+
+
+@pytest.mark.parametrize(
+    ("kept", "said"),
+    [
+        (timedelta(days=30), "30 days"),
+        (timedelta(days=1), "1 day"),
+        (timedelta(hours=2), "2 hours"),
+    ],
+)
+def test_the_trash_s_time_is_said_in_days_or_hours(kept: timedelta, said: str) -> None:
+    assert span(kept) == said
+
+
+def test_the_trash_names_what_a_document_went_into() -> None:
+    target, part = new_id(), new_id()
+    merged = Trash(
+        at=builders.NOW,
+        by=None,
+        reason=TrashReason.MERGED,
+        detail={"document": str(target), "title": "Vertrag"},
+    )
+    assert [out.model_dump() for out in _into(merged)] == [
+        {"id": short_id(target), "title": "Vertrag"}
+    ]
+    split = Trash(
+        at=builders.NOW,
+        by=None,
+        reason=TrashReason.SPLIT,
+        detail={"documents": [{"id": str(part), "title": "Teil 1"}, "nonsense"]},
+    )
+    assert [out.id for out in _into(split)] == [short_id(part)]
+    assert _into(Trash(at=builders.NOW, by=None, reason=TrashReason.DELETED)) == []
 
 
 async def test_facts_decide_adds_and_rejects_a_fact(api: Api, scene: Scene) -> None:

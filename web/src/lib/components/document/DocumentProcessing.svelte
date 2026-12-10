@@ -286,6 +286,7 @@
 	const tokens = $derived(runTokens(entries ?? [], shownRun));
 	const canReprocess = $derived(
 		manageable &&
+			!document.trash &&
 			document.processing.status !== 'processing' &&
 			reprocessable(graph, document.processing).length > 0
 	);

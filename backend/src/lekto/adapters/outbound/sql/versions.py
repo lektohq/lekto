@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from sqlalchemy import Row, delete, insert, select
+from sqlalchemy import Row, delete, insert, not_, select, update
 
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.transaction import Transaction
@@ -30,8 +30,32 @@ class SqlDocumentVersionRepository(DocumentVersionRepository):
 
     async def find_by_sha256(self, sha256: Sha256) -> DocumentVersion | None:
         table = t.document_versions
-        rows = list(await self._tx.read(select(table).where(table.c.sha256 == sha256.hex)))
+        rows = list(
+            await self._tx.read(
+                select(table).where(table.c.sha256 == sha256.hex, not_(table.c.trashed))
+            )
+        )
         return _version(rows[0]) if rows else None
+
+    async def find_in_trash_by_sha256(self, sha256: Sha256) -> DocumentVersion | None:
+        table = t.document_versions
+        rows = list(
+            await self._tx.read(
+                select(table)
+                .where(table.c.sha256 == sha256.hex, table.c.trashed)
+                .order_by(table.c.document_id, table.c.number)
+                .limit(1)
+            )
+        )
+        return _version(rows[0]) if rows else None
+
+    async def mark_trashed(self, document: DocumentId, trashed: bool) -> None:
+        table = t.document_versions
+        # Back in use, a version whose file came in again meanwhile: the transaction's
+        # ConflictError (the services check first, `duplicate_of`).
+        await self._tx.write(
+            update(table).where(table.c.document_id == document).values(trashed=trashed)
+        )
 
     async def move(self, version: DocumentVersion, to: DocumentVersion) -> None:
         table = t.document_versions

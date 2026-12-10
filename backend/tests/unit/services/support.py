@@ -30,7 +30,7 @@ from lekto.adapters.outbound.regex import RegexPatternMatcher
 from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.editing import EditPart, PagePick
 from lekto.core.domain.events import DomainEvent
-from lekto.core.domain.ids import ContactId, DocumentTypeId, UserId
+from lekto.core.domain.ids import ContactId, DocumentId, DocumentTypeId, UserId
 from lekto.core.domain.links import Links
 from lekto.core.domain.master_data import Contact, DocumentType
 from lekto.core.domain.pipeline import NODES, Node, NodeResult, NodeRun, Outcome, ProcessingHistory
@@ -63,6 +63,7 @@ from lekto.core.services.rules.nodes import ApplyRulesNode
 from lekto.core.services.spaces import SpaceService
 from lekto.core.services.tasks.desk import TaskDesk
 from lekto.core.services.tasks.service import TaskService
+from lekto.core.services.trash import TrashService
 from lekto.core.services.users import UserService
 from lekto.core.services.webhooks import WebhookDeliveryService, WebhookPolicy, WebhookService
 from tests import builders
@@ -72,6 +73,7 @@ LINK_BASE = builders.PUBLIC_URL
 """`LEKTO_PUBLIC_URL` of the services that need it."""
 MAINTENANCE_INTERVAL = timedelta(hours=1)
 RETENTION = timedelta(days=7)
+TRASH_DAYS = 30
 STACK = fake_pdf(3, "three payslips")
 """A document of three pages (`received`)."""
 
@@ -277,7 +279,8 @@ class World:
         )
 
     def maintenance(self, bus: MemoryEventBus | None = None) -> MaintenanceService:
-        """The cleanup, every `MAINTENANCE_INTERVAL`, keeping what ended `RETENTION` long."""
+        """The cleanup, every `MAINTENANCE_INTERVAL`, keeping what ended `RETENTION` long and
+        what lies in the trash `TRASH_DAYS` long."""
         return MaintenanceService(
             self.uow,
             self.clock,
@@ -286,7 +289,13 @@ class World:
             retention=RETENTION,
             session_idle=builders.DEFAULT_SETTINGS.session_idle_timeout,
             object_store=self.object_store,
+            trash=self.trash,
         )
+
+    @property
+    def trash(self) -> TrashService:
+        """Keeping a document `TRASH_DAYS` long."""
+        return TrashService(self.uow, self.clock, days=TRASH_DAYS)
 
     @property
     def tasks(self) -> TaskService:
@@ -319,6 +328,12 @@ class World:
     async def user(self, name: str | None = None, role: Role = Role.USER) -> User:
         """A user with their personal space, seeded directly."""
         return await builders.seed_user(self.uow, name, role=role)
+
+    async def delete_for_good(self, actor: Actor, id: DocumentId) -> None:
+        """`actor` deletes the document, and an admin deletes it from the trash for good."""
+        await self.documents.delete(actor, id)
+        admin = await self.user(role=Role.ADMIN)
+        await self.trash.purge(Actor(admin.id), id)
 
     async def account(
         self, name: str | None = None, role: Role = Role.USER, password: str = builders.PASSWORD

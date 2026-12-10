@@ -53,7 +53,9 @@ class BulkKind(StrEnum):
     MOVE = "move"
     CONFIRM = "confirm"
     REPROCESS = "reprocess"
-    DELETE = "delete"
+    DELETE = "delete"  # into the trash
+    RESTORE = "restore"  # out of the trash
+    PURGE = "purge"  # from the trash for good (admins)
 
 
 TAKES: Mapping[BulkKind, frozenset[str]] = {
@@ -66,6 +68,8 @@ TAKES: Mapping[BulkKind, frozenset[str]] = {
     BulkKind.REPROCESS: frozenset({"node"}),
     BulkKind.CONFIRM: frozenset(),
     BulkKind.DELETE: frozenset(),
+    BulkKind.RESTORE: frozenset(),
+    BulkKind.PURGE: frozenset(),
 }
 """The fields of `BulkAction` each kind of action takes; any other given is a mistake."""
 

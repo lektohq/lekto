@@ -61,6 +61,7 @@ _FIELDS: dict[str, tuple[Callable[[Any], JsonValue], Callable[[Any], object]]] =
     "later": (int, int),
     "folder_id": (str, lambda value: IntakeFolderId(UUID(value))),
     "files": (int, int),
+    "reason": (str, str),
 }
 """Per field of an event: how it is written to the payload and read back."""
 _COLUMNS = frozenset({"id", "occurred_at"})

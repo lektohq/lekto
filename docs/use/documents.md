@@ -40,8 +40,8 @@ While words search, the values show no counts.
 
 A lens is a view you keep: filters, words, sort and view under a name. **Lenses** stand at the
 top of the sidebar, on a phone as chips, each with the number of its documents; **All documents**
-is the list without one. **New lens** makes one from the current filters. Your lenses are yours
-alone.
+is the list without one, and the [**Trash**](trash.md) follows it. **New lens** makes one from the
+current filters. Your lenses are yours alone.
 
 **Edit lens** sets the **Name**, the **Sort**, a **Deadline**, **Group by**, the **Layout** and up
 to three **Fields on the card**, with a **Preview** of the card.
@@ -82,7 +82,7 @@ The bar above the list names how many are selected, with **Select this page**,
 | **More** › **Merge …** | merges the documents into one ([Merging](#merging)) |
 | **More** › **Confirm** | confirms what Lekto decided |
 | **More** › **Process again …** | processes them again from the step chosen; from a step that asks the language model on, with more than 15 documents, it names the number of calls |
-| **More** › **Delete …** | deletes them with their files, after asking with their number |
+| **More** › **Move to trash** | puts them in the [trash](trash.md); **Undo** in the message brings them back. All hits of a search or the filters go after asking with their number, without **Undo** |
 
 Each document is changed as by hand: with your rights, the rules that run on a change, and
 training. What you may not edit is skipped, and **Details** names it with the reason. A document
@@ -94,7 +94,8 @@ with words up to 1,000.
 
 The head shows the title, the lane and the file, with **Download** (**Download original**,
 **Download archive PDF**), **Move** and **More actions**: **Repeat failed step**,
-**Process again**, **Edit PDF**, **Upload a new version**, **Read with VLM** and **Delete**.
+**Process again**, **Edit PDF**, **Upload a new version**, **Read with VLM** and **Move to
+trash** ([Trash](trash.md)).
 **Show in stream** shows the stream of its contact. **Previous document** and **Next document**
 go through the list or the inbox it was opened from. `J` and `K` do the same, `Esc` goes back
 ([Keyboard shortcuts](keyboard.md#a-document)).
@@ -132,7 +133,7 @@ Lekto never overwrites an original: a document keeps every version of its file, 
 when and why. **Upload a new version** replaces the file; the document is processed again, what
 you confirmed stays, and it waits in the inbox for a review. **Properties** › **Versions** lists
 them all; the earlier ones can be downloaded. A file that is a version of a document counts as a
-duplicate too, and deleting the document deletes all its versions.
+duplicate too, and deleting the document for good deletes all its versions.
 
 ## Editing the PDF
 
@@ -143,7 +144,8 @@ more pages on the stack. Nothing is saved until **Apply**.
 
 **Next** shows the parts: each becomes a **New version** of the document or a **New document**,
 at most one of them a new version. **Apply** asks with **What this change does**. A document
-none of whose parts becomes its new version is deleted once the new ones exist.
+none of whose parts becomes its new version goes to the [trash](trash.md) once the new ones
+exist.
 
 Afterwards every part is processed again and waits in the inbox for a review, even when Lekto is
 sure. What a person decided stays: contact, type, title, tags, confirmed fields, space and
@@ -155,9 +157,9 @@ PDF.
 Select documents in the list and **More** › **Merge …**, or in **Edit PDF** **Add** ›
 **Document from Lekto …**. The stack holds the pages of all of them, each document with its
 letter. One of them is the target (**New version of**): it keeps its data, and exactly one part
-becomes its new version. The others are deleted, but no original is lost: their versions become
-versions of the target, and their relations point to it. Then the target is processed again and
-waits in the inbox, as after editing.
+becomes its new version. The others go to the [trash](trash.md#merging-and-splitting), and no
+original is lost: their versions become versions of the target, and their relations point to it.
+Then the target is processed again and waits in the inbox, as after editing.
 
 You edit every space involved, or you are an admin; no document may be being processed, and a
 mail cannot be merged.

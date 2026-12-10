@@ -79,14 +79,15 @@ async def test_events_reach_only_users_who_may_read_the_document(api: Api) -> No
         # Admins read every document, in processing too.
         await until(lambda: streams[admin.id].types() == own.types())
 
-        # A deleted document cannot be checked any more: those who could read it hear of it.
+        # A document in the trash cannot be checked as one in use: those who could read it
+        # hear of it.
         deleted = await client.delete(f"{PREFIX}/documents/{document}", headers=auth(owner))
         assert deleted.status_code == 204
-        await until(lambda: "document.deleted" in own.types())
-        await until(lambda: "document.deleted" in streams[reader.id].types())
-        await until(lambda: "document.deleted" in streams[admin.id].types())
+        await until(lambda: "document.trashed" in own.types())
+        await until(lambda: "document.trashed" in streams[reader.id].types())
+        await until(lambda: "document.trashed" in streams[admin.id].types())
         await asyncio.sleep(0.1)
-        assert own.events[-1] == {**own.events[-1], "type": "document.deleted"}
+        assert own.events[-1] == {**own.events[-1], "type": "document.trashed"}
         assert "readers" not in own.events[-1] and "readers" not in streams[reader.id].events[-1]
         assert streams[stranger.id].events == []
 

@@ -115,6 +115,7 @@
 	import { meaningSearch, warmSearch } from '#lib/meaning-search.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { scope } from '#lib/scope.svelte.ts';
+	import { TRASH_PATH } from '#lib/trash.ts';
 	import { session } from '#lib/session.svelte.ts';
 	import { cn } from '#lib/utils.ts';
 	import { onChange } from '#lib/watch.svelte.ts';
@@ -309,22 +310,35 @@
 		void loadLensCounts();
 	}
 
-	// How many documents each lens shows, beside its name; one that cannot be counted shows none.
+	// How many documents each lens shows, beside its name, and how many lie in the trash
+	// (`trash`); one that cannot be counted shows none.
 	let lensCounts = $state<Record<string, number>>({});
 	const beginLensCounts = latest();
 	async function loadLensCounts() {
 		const current = beginLensCounts();
-		const counted = await Promise.all(
-			[null, ...lenses].map(async (entry) => {
+		const counted = await Promise.all([
+			...[null, ...lenses].map(async (entry) => {
 				try {
 					return [entry?.id ?? 'all', await lensCount(entry, today, scope.allUsers)] as const;
 				} catch {
 					return null;
 				}
-			})
-		);
+			}),
+			trashCount()
+		]);
 		if (current()) {
 			lensCounts = Object.fromEntries(counted.filter((item) => item !== null));
+		}
+	}
+
+	async function trashCount() {
+		try {
+			const counted = await unwrap(
+				api.GET('/api/v1/documents/trash/count', { params: { query: { all_users: scope.query } } })
+			);
+			return ['trash', counted.total] as const;
+		} catch {
+			return null;
 		}
 	}
 
@@ -980,6 +994,7 @@ row of filters, on a desktop narrow by the title. -->
 		allHref={page.url.pathname}
 		{changed}
 		counts={lensCounts}
+		trashHref={TRASH_PATH}
 		onadd={lookup ? () => edit(null) : undefined}
 	/>
 {/snippet}

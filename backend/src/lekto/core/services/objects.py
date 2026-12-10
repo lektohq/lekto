@@ -7,15 +7,18 @@ import asyncio
 import json
 import logging
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 
 from lekto.core.domain.codes import Code, codes_from_json
 from lekto.core.domain.documents import Sha256
 from lekto.core.domain.errors import NotFoundError, ValidationError
 from lekto.core.domain.ids import ContactId, DocumentId
+from lekto.core.domain.json_value import JsonObject, as_int
 from lekto.core.domain.labels import LaidWord, layout_words
 from lekto.core.domain.pipeline import Node
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
+from lekto.core.services._jobs import document_payload, payload_document
 
 log = logging.getLogger(__name__)
 
@@ -29,18 +32,66 @@ def original_key(sha256: Sha256) -> str:
     return f"originals/{sha256.hex}"
 
 
+REMOVE_FILES_JOB = "documents.remove_files"
+"""Payload: `RemoveFiles`."""
+
+
+@dataclass(frozen=True)
+class RemoveFiles:
+    """The payload of a `REMOVE_FILES_JOB`: the files of a deleted document."""
+
+    document_id: DocumentId
+    sha256: Sha256
+    page_count: int | None
+    # The originals of its earlier versions (`domain.versions`); jobs queued before them have
+    # none.
+    earlier: tuple[Sha256, ...] = ()
+
+    def to_json(self) -> JsonObject:
+        return document_payload(self.document_id) | {
+            "sha256": self.sha256.hex,
+            "page_count": self.page_count,
+            "earlier": [sha256.hex for sha256 in self.earlier],
+        }
+
+    @classmethod
+    def from_json(cls, payload: JsonObject) -> RemoveFiles:
+        """KeyError, ValueError or ValidationError for a payload that is none."""
+        pages = payload.get("page_count")
+        if pages is not None and as_int(pages) is None:
+            raise ValueError(f"page_count {pages!r}")
+        earlier = payload.get("earlier", [])
+        if not isinstance(earlier, list):
+            raise ValueError(f"earlier {earlier!r}")
+        return cls(
+            payload_document(payload),
+            Sha256(str(payload["sha256"])),
+            as_int(pages),
+            tuple(Sha256(str(item)) for item in earlier),
+        )
+
+    @property
+    def originals(self) -> tuple[Sha256, ...]:
+        """The originals of all its versions, the current one first."""
+        return (self.sha256, *self.earlier)
+
+
 async def remove_unnamed(
     uow: UnitOfWorkFactory, store: ObjectStore, originals: Iterable[Sha256]
 ) -> list[Sha256]:
-    """Remove each of `originals` that no document and no version names, under the lock of its
-    key, which an upload of the same file takes too; the ones kept."""
+    """Remove each of `originals` that no document and no version names, also of a document in
+    the trash, under the lock of its key, which an upload of the same file takes too; the ones
+    kept."""
     kept: list[Sha256] = []
     for sha256 in originals:
         key = original_key(sha256)
         async with uow() as work:
             await work.lock(key)
-            if await work.documents.exists(sha256=sha256) or (
-                await work.document_versions.find_by_sha256(sha256) is not None
+            versions = work.document_versions
+            if (
+                await work.documents.exists(sha256=sha256)
+                or await versions.find_by_sha256(sha256) is not None
+                or await versions.find_in_trash_by_sha256(sha256) is not None
             ):
                 kept.append(sha256)
             else:

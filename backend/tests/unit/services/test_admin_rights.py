@@ -8,6 +8,7 @@ from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.errors import (
     AuthenticationError,
     ConflictError,
+    InvalidTransitionError,
     NotFoundError,
     PermissionDeniedError,
 )
@@ -136,8 +137,11 @@ async def test_admins_control_other_users_documents_in_every_lane(world: World) 
         await world.documents.delete(Actor(admin.id), yellow.id)
     await world.users.update(Actor(boss.id), admin.id, active=True)
     await world.documents.delete(Actor(admin.id), yellow.id)
-    with pytest.raises(NotFoundError):
+    with pytest.raises(InvalidTransitionError, match="lies in the trash"):
         await world.documents.get(Actor(owner.id), yellow.id)
+    await world.trash.purge(Actor(admin.id), yellow.id)
+    with pytest.raises(NotFoundError):
+        await world.documents.view(Actor(owner.id), yellow.id)
 
 
 def _all() -> DocumentFilter:

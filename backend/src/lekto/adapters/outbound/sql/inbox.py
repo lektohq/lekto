@@ -85,7 +85,11 @@ class SqlInboxRepository(InboxRepository):
         return await self._entries(rows)
 
     async def entry(self, viewer: UserId, document: DocumentId) -> InboxEntry | None:
-        rows = (await self._tx.read(_entry_rows(viewer).where(_documents.c.id == document))).all()
+        rows = (
+            await self._tx.read(
+                _entry_rows(viewer).where(_documents.c.id == document, *_whose(None))
+            )
+        ).all()
         found = await self._entries(rows)
         return found[0] if found else None
 
@@ -264,10 +268,12 @@ def _joined(viewer: UserId) -> FromClause:
 
 
 def _whose(editor: UserId | None) -> list[ColumnElement[bool]]:
-    """The documents in the spaces `editor` edits (None: every one)."""
+    """The documents in use (not in the trash) in the spaces `editor` edits (None: every
+    one)."""
+    in_use = _documents.c.trashed_at.is_(None)
     if editor is None:
-        return []
-    return [_documents.c.space_id.in_(member_space_ids(editor, SpaceRole.EDIT))]
+        return [in_use]
+    return [in_use, _documents.c.space_id.in_(member_space_ids(editor, SpaceRole.EDIT))]
 
 
 def _entry_rows(viewer: UserId) -> Select[Any]:

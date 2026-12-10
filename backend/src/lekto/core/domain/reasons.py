@@ -256,6 +256,7 @@ class ReasonCode(StrEnum):
     RULE_FOLLOWS_TYPE = "rule_follows_type"
     PERSONAL_SPACE_UNDELETABLE = "personal_space_undeletable"
     SPACE_NOT_EMPTY = "space_not_empty"
+    SPACE_HAS_TRASH = "space_has_trash"
     SPACE_NAME_TAKEN = "space_name_taken"
     NO_WRITE_ACCESS_TO_SPACE = "no_write_access_to_space"
     USERNAME_TAKEN = "username_taken"
@@ -275,6 +276,12 @@ class ReasonCode(StrEnum):
     NEW_VERSION_DIFFERS = "new_version_differs"
     DUPLICATE_OF_VERSION = "duplicate_of_version"
     DUPLICATE_UNSEEN = "duplicate_unseen"
+    FILE_IN_TRASH = "file_in_trash"
+    FILE_IN_TRASH_UNSEEN = "file_in_trash_unseen"
+    IN_TRASH = "in_trash"
+    NOT_IN_TRASH = "not_in_trash"
+    MERGED_INTO_TRASHED = "merged_into_trashed"
+    NO_TRASHED_TWIN = "no_trashed_twin"
     NO_TEXT_YET = "no_text_yet"
     NO_STRUCTURE_YET = "no_structure_yet"
     BEING_PROCESSED = "being_processed"
@@ -843,6 +850,10 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ),
     ReasonCode.PERSONAL_SPACE_UNDELETABLE: "a personal space cannot be deleted",
     ReasonCode.SPACE_NOT_EMPTY: "space '{space}' is not empty",
+    ReasonCode.SPACE_HAS_TRASH: (
+        "the trash holds documents of space '{space}': an admin deletes them for good there, "
+        "or they go when their time is up"
+    ),
     ReasonCode.SPACE_NAME_TAKEN: "space '{space}' already exists",
     ReasonCode.NO_WRITE_ACCESS_TO_SPACE: "no write access to space '{space}'",
     ReasonCode.USERNAME_TAKEN: "username '{username}' is taken",
@@ -866,6 +877,16 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.NEW_VERSION_DIFFERS: "the new version says something else here",
     ReasonCode.DUPLICATE_OF_VERSION: "duplicate of version {version:number} of document {id}",
     ReasonCode.DUPLICATE_UNSEEN: "the file lies in Lekto already, in a space you cannot see",
+    ReasonCode.FILE_IN_TRASH: "the file lies in the trash, as document {id}",
+    ReasonCode.FILE_IN_TRASH_UNSEEN: "the file lies in the trash, in a space you cannot see",
+    ReasonCode.IN_TRASH: "document {id} lies in the trash",
+    ReasonCode.NOT_IN_TRASH: "document {id} does not lie in the trash",
+    ReasonCode.MERGED_INTO_TRASHED: (
+        "it was merged into '{title}', which lies in the trash: restore that one first"
+    ),
+    ReasonCode.NO_TRASHED_TWIN: (
+        "document {id}: only a document whose file lies in the trash is taken in or discarded so"
+    ),
     ReasonCode.NO_TEXT_YET: "document has no text yet",
     ReasonCode.NO_STRUCTURE_YET: "document has no structure yet",
     ReasonCode.BEING_PROCESSED: "document {id} is being processed",
@@ -1360,6 +1381,8 @@ class Action(StrEnum):
     DECIDE_FACTS = "decide_facts"
     RELATE_DOCUMENTS = "relate_documents"
     DELETE_DOCUMENT = "delete_document"
+    RESTORE_DOCUMENT = "restore_document"
+    PURGE_DOCUMENT = "purge_document"
     EDIT_PAGES = "edit_pages"
     RESET_OWN_PASSWORD = "reset_own_password"
     TURN_OFF_OWN_TOTP = "turn_off_own_totp"
@@ -1402,6 +1425,8 @@ ACTIONS: Mapping[Action, str] = {
     Action.DECIDE_FACTS: "decide the facts of this document",
     Action.RELATE_DOCUMENTS: "relate this document to another",
     Action.DELETE_DOCUMENT: "delete this document",
+    Action.RESTORE_DOCUMENT: "restore this document",
+    Action.PURGE_DOCUMENT: "delete a document in the trash for good",
     Action.EDIT_PAGES: "edit the pages of this document",
     Action.RESET_OWN_PASSWORD: "reset their own password here",
     Action.TURN_OFF_OWN_TOTP: "turn off their own TOTP here",

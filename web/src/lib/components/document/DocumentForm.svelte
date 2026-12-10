@@ -47,6 +47,8 @@
 		type Review
 	} from '#lib/document-view.ts';
 	import { describeError, fieldErrors as fieldMessages } from '#lib/errors.ts';
+	import TrashTwin from '#lib/components/document/TrashTwin.svelte';
+	import { trashTwin } from '#lib/trash.ts';
 	import { factsSummary } from '#lib/facts.ts';
 	import {
 		confirmHint,
@@ -109,6 +111,7 @@
 		factsHref = '',
 		onmove,
 		onleave,
+		onreplaced,
 		end
 	}: {
 		document: Document;
@@ -137,6 +140,9 @@
 		/** Saved, and the rules filed it out of the caller's reach: the page leaves the way the
 		 * person came (web/DESIGN.md, "Navigation between list and detail"). */
 		onleave?: () => void;
+		/** Its file lay in the trash, and the old document there took its place (`TrashTwin`):
+		 * the page shows that one. */
+		onreplaced?: (id: string) => void;
 		/** At the end of the head: the pane's switch. */
 		end?: Snippet;
 	} = $props();
@@ -169,6 +175,8 @@
 	const evidence = $derived(fieldEvidence(review));
 	const openChecks = $derived(review ? review.open.flatMap((node) => node.fields) : []);
 	const failedNode = $derived(review?.open.find((node) => node.outcome === 'failed') ?? null);
+	// Held red because its file lies in the trash: the old one there (null: unseen).
+	const twin = $derived(failedNode ? trashTwin(failedNode.reasons) : undefined);
 	// Waiting in the inbox as the API sees it: yellow or red, not being processed, no node
 	// still at work after a failure.
 	const confirmable = $derived(
@@ -726,7 +734,16 @@
 			</p>
 		{/if}
 
-		{#if reviewing && failedNode}
+		{#if reviewing && failedNode && twin !== undefined}
+			<TrashTwin
+				documentId={document.id}
+				twinId={twin}
+				users={lookup.users}
+				{editable}
+				{onleave}
+				{onreplaced}
+			/>
+		{:else if reviewing && failedNode}
 			<Alert.Root variant="caution" role="status">
 				<Alert.Title>{m.review_failed()}</Alert.Title>
 				<Alert.Description class="flex flex-col items-start gap-3">

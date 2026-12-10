@@ -339,7 +339,7 @@ class FactsOut(BaseModel):
     editable: bool = Field(
         default=False,
         description="Whether the caller decides about the facts: an editor of the space or an "
-        "admin (`POST /documents/{id}/facts/decisions`).",
+        "admin (`POST /documents/{id}/facts/decisions`), while the document is not in the trash.",
     )
     persons: list[FoundPersonOut] | None = Field(
         default=None,

@@ -60,6 +60,7 @@ class VersionRow:
 
     id: UUID
     version: DocumentVersion
+    trashed: bool = False  # its document lies in the trash
 
 
 def version_row_id(document: DocumentId, number: int) -> UUID:
@@ -68,7 +69,8 @@ def version_row_id(document: DocumentId, number: int) -> UUID:
 
 
 def _version_keys(row: VersionRow) -> Iterable[Hashable]:
-    return [("sha256", row.version.sha256)]
+    # Unique among the documents in use, as the SQL schema's partial index.
+    return [] if row.trashed else [("sha256", row.version.sha256)]
 
 
 def relation_row_id(newer: DocumentId, older: DocumentId) -> UUID:
@@ -129,7 +131,8 @@ def _tag_keys(tag: Tag) -> Iterable[Hashable]:
 
 
 def _document_keys(document: Document) -> Iterable[Hashable]:
-    return [("sha256", document.sha256)]
+    # Unique among the documents in use, as the SQL schema's partial index.
+    return [] if document.trash is not None else [("sha256", document.sha256)]
 
 
 def _lens_keys(lens: Lens) -> Iterable[Hashable]:

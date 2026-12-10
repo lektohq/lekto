@@ -19,6 +19,9 @@ class RelatedDocumentOut(BaseModel):
     document_type_id: UUID | None
     contact_id: UUID | None
     document_date: date | None
+    in_trash: bool = Field(
+        default=False, description="It lies in the trash: read only, and the relation with it."
+    )
 
 
 class RelatedOut(BaseModel):
@@ -48,6 +51,7 @@ class RelatedOut(BaseModel):
                 document_type_id=other.document_type_id,
                 contact_id=other.contact_id,
                 document_date=other.document_date,
+                in_trash=other.trash is not None,
             ),
             origin=relation.origin,
             state=relation.state,

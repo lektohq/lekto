@@ -17,7 +17,7 @@ descriptions short and put what all tools share into the instructions before rai
 
 PAGE = Path(__file__).parents[5] / "docs" / "connect" / "mcp.md"
 _SECTION = re.compile(r"^## Tools\n(.*?)(?=^## )", re.MULTILINE | re.DOTALL)
-_ROW = re.compile(r"^\| `([a-z_]+)` \| ((?:read|write)(?:, admins)?) \| ", re.MULTILINE)
+_ROW = re.compile(r"^\| `([a-z_]+)` \| ((?:read|write|delete)(?:, admins)?) \| ", re.MULTILINE)
 
 
 async def test_the_definitions_stay_within_their_budget(api: Api, scene: Scene) -> None:
@@ -36,16 +36,21 @@ async def test_every_name_is_a_domain_and_a_verb(api: Api, scene: Scene) -> None
 
 
 async def test_every_tool_is_documented_with_its_class(api: Api, scene: Scene) -> None:
-    """docs/connect/mcp.md, section Tools: one row per tool with its class, read or write, and
-    ", admins" for one only admins see."""
+    """docs/connect/mcp.md, section Tools: one row per tool with its class, read, write or
+    delete, and ", admins" for one only admins see."""
     tools = await listed_tools(api, scene.headers["admin"])
     for_all = {tool["name"] for tool in await listed_tools(api, scene.headers["owner"])}
     expected = {
-        tool["name"]: ("read" if tool["annotations"].get("readOnlyHint") else "write")
-        + ("" if tool["name"] in for_all else ", admins")
+        tool["name"]: _class(tool["annotations"]) + ("" if tool["name"] in for_all else ", admins")
         for tool in tools
     }
     section = _SECTION.search(PAGE.read_text(encoding="utf-8"))
     assert section is not None, f"{PAGE} has no section Tools"
     documented = dict(_ROW.findall(section.group(1)))
     assert documented == expected
+
+
+def _class(annotations: dict[str, bool]) -> str:
+    if annotations.get("readOnlyHint"):
+        return "read"
+    return "delete" if annotations.get("destructiveHint") else "write"

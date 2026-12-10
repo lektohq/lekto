@@ -463,6 +463,14 @@ PAGE_LIMIT = 200
 
 
 @dataclass(frozen=True)
+class TrashPosition:
+    """Where a page of the trash ended: its last document and when it was put there."""
+
+    at: datetime
+    id: DocumentId
+
+
+@dataclass(frozen=True)
 class DocumentPosition:
     """Where a page of a sorted list ended: its last document, and that document's value of
     the sort key (none for `ARRIVAL`, which sorts by id)."""
@@ -493,13 +501,64 @@ class DocumentPosition:
 
 
 class DocumentRepository(Repository[DocumentId, Document], Protocol):
-    async def find_many(self, ids: Collection[DocumentId]) -> dict[DocumentId, Document]:
+    """Every lookup and query sees the documents in use only: one in the trash
+    (`domain.trash`) is as good as gone, unless the call asks for it (`with_trash`,
+    `find_in_trash`, `query_trash`). `update` and `remove` take either; `exists` and
+    `field_in_use` count the documents in the trash too (they still refer to what they name)."""
+
+    async def find_many(
+        self, ids: Collection[DocumentId], *, with_trash: bool = False
+    ) -> dict[DocumentId, Document]:
         """The documents of `ids` that exist, by id, read in few queries however many there
-        are (the other ends of a document's relations)."""
+        are (the other ends of a document's relations); those in the trash too if
+        `with_trash`."""
         ...
 
     async def find_by_sha256(self, sha256: Sha256) -> Document | None:
-        """The document with that original: every file exists once per installation."""
+        """The document in use with that original: every file exists once per installation."""
+        ...
+
+    async def find_with_trash(self, id: DocumentId) -> Document | None:
+        """The document, in use or in the trash."""
+        ...
+
+    async def find_in_trash(self, id: DocumentId) -> Document | None:
+        """The document if it lies in the trash."""
+        ...
+
+    async def find_in_trash_by_sha256(self, sha256: Sha256) -> Document | None:
+        """A document in the trash with that original."""
+        ...
+
+    async def query_trash(
+        self,
+        user: UserId | None,
+        *,
+        space: SpaceId | None = None,
+        ids: frozenset[str] | None = None,
+        after: TrashPosition | None = None,
+        offset: int = 0,
+        limit: int,
+    ) -> list[Document]:
+        """The documents in the trash within the user's reach (as `query_visible`; None: every
+        one), of `space` if given, with an id ending with one of `ids` if given
+        (`DocumentFilter.ids`), the latest put there first, only those after `after`, from the
+        `offset`-th on, at most `limit`."""
+        ...
+
+    async def count_trash(self, user: UserId | None, *, space: SpaceId | None = None) -> int:
+        """How many documents in the trash the user may read (None: every one), of `space`
+        if given."""
+        ...
+
+    async def trash_due(self, before: datetime, *, limit: int) -> list[Document]:
+        """Documents put in the trash at or before `before`, those longest there first, at
+        most `limit`."""
+        ...
+
+    async def merged_into(self, target: DocumentId) -> list[Document]:
+        """The documents in the trash that were merged into `target` (`TrashReason.MERGED`):
+        their versions are its."""
         ...
 
     async def field_in_use(
@@ -632,7 +691,17 @@ class DocumentVersionRepository(Protocol):
         ...
 
     async def find_by_sha256(self, sha256: Sha256) -> DocumentVersion | None:
-        """The version whose original is this file, of any document."""
+        """The version whose original is this file, of any document in use (not in the
+        trash)."""
+        ...
+
+    async def find_in_trash_by_sha256(self, sha256: Sha256) -> DocumentVersion | None:
+        """A version whose original is this file, of a document in the trash."""
+        ...
+
+    async def mark_trashed(self, document: DocumentId, trashed: bool) -> None:
+        """Mark the document's versions as in the trash, or in use again, as their document
+        is (`Document.trash`): a file in the trash may come in again."""
         ...
 
     async def move(self, version: DocumentVersion, to: DocumentVersion) -> None:

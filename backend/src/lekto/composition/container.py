@@ -167,6 +167,7 @@ from lekto.core.services.spaces import SpaceService
 from lekto.core.services.stream import StreamService
 from lekto.core.services.tasks.desk import TaskDesk
 from lekto.core.services.tasks.service import TaskService
+from lekto.core.services.trash import TrashService
 from lekto.core.services.updates import UpdateService
 from lekto.core.services.users import UserService
 from lekto.core.services.webhooks import (
@@ -626,6 +627,7 @@ class Services:
     pipeline: PipelineService
     editing: EditingService
     maintenance: MaintenanceService
+    trash: TrashService
     updates: UpdateService
     configuration: ConfigurationService
     jobs: JobsService
@@ -940,6 +942,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
         rules=change_rules,
         text_max=settings.api_max_text,
     )
+    trash = TrashService(uow, clock, days=settings.trash_days)
     pipeline = PipelineService(
         uow,
         clock,
@@ -1062,7 +1065,7 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             pipeline,
             max_file=int(settings.api_max_upload_size),
         ),
-        bulk=BulkService(uow, clock, documents, pipeline, search),
+        bulk=BulkService(uow, clock, documents, pipeline, search, trash),
         updates=UpdateService(uow, clock, container.release_feed, running=__version__),
         configuration=ConfigurationService(uow, clock, configuration_view(settings)),
         maintenance=MaintenanceService(
@@ -1073,7 +1076,9 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             retention=settings.cleanup_retention,
             session_idle=settings.session_idle_timeout,
             object_store=store,
+            trash=trash,
         ),
+        trash=trash,
         indexing=(
             None
             if index is None

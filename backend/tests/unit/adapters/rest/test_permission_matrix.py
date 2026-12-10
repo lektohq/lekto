@@ -226,6 +226,43 @@ GREEN: dict[str, tuple[Call, Mapping[str, int]]] = {
             **DENIED,
         },
     ),
+    # Only on a document in the trash, or held for one there: refused on the green one.
+    "restore": (
+        doc("POST", "/restore"),
+        {
+            "owner": 409,
+            "reader": 403,
+            "writer": 409,
+            "read_token": 403,
+            "admin": 409,
+            **HIDDEN,
+            **DENIED,
+        },
+    ),
+    "accept": (
+        doc("POST", "/accept"),
+        {
+            "owner": 409,
+            "reader": 403,
+            "writer": 409,
+            "read_token": 403,
+            "admin": 409,
+            **HIDDEN,
+            **DENIED,
+        },
+    ),
+    "discard": (
+        doc("POST", "/discard"),
+        {
+            "owner": 409,
+            "reader": 403,
+            "writer": 409,
+            "read_token": 403,
+            "admin": 409,
+            **HIDDEN,
+            **DENIED,
+        },
+    ),
     "retry": (
         doc("POST", "/retry"),
         {
@@ -449,6 +486,8 @@ ALL_USERS: Mapping[tuple[str, str], Mapping[str, Any]] = MappingProxyType(
         ("GET", "/documents/facets"): {},
         ("GET", "/documents/sums"): {"params": {"sum_field_id": str(UUID(int=1))}},
         ("GET", "/documents/stream"): {},
+        ("GET", "/documents/trash"): {},
+        ("GET", "/documents/trash/count"): {},
         ("POST", "/documents/search"): {"json": {"q": "invoice"}},
         ("POST", "/documents/bulk"): {
             "json": {"action": {"kind": "reprocess", "from_node": "ocr"}}

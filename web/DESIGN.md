@@ -628,7 +628,7 @@ auswählen", "Alle N Treffer auswählen" where there are more than the page, "Ke
 and after a separator "Auswahlmodus beenden"), how many are chosen, a hint while none is, and
 the actions, disabled while none is chosen: "Tags" (`Tag`), "Kontakt" (`Users`), "Typ"
 (`Shapes`) and "Mehr" (`Ellipsis`, a menu: Thema, Feld,
-Space, Bestätigen, Neu verarbeiten, and after a separator Löschen in `destructive`). "Feld
+Space, Bestätigen, Neu verarbeiten, and after a separator In den Papierkorb in `destructive`). "Feld
 setzen" (`BulkFieldDialog`) takes a field (`SearchSelect`, its data type as the chosen one's
 `FieldTypeTile`) and its value in the input the document's form has for its data type; left
 empty, the button says "Wert entfernen". Where the page knows the types of the chosen
@@ -875,12 +875,12 @@ modal, over a dialog too.
   documents a bulk action skipped, the document a version was split off and the documents a
   stack was separated into or a part came from; in "PDF bearbeiten" a page's place below its tile
   and a part's name. The Beam pages through what stands beside it.
-- **Lists of documents carry no eye:** a card or row (the documents, the inbox, search hits)
-  and a chip of the stream is the button itself (`DocumentLink`, `viewOrOpen`): a click, a tap
-  or Enter shows the document in the Beam, a double click or a long press (a phone) opens it; a
-  click with Ctrl/⌘ or the middle button opens a new tab, as on any link. A mouse's click waits
-  250 ms for a second one; a double click never shows the Beam first. From a list, the
-  Beam pages through the list's page; from the stream, through the track.
+- **Lists of documents carry no eye:** a card or row (the documents, the inbox, search hits, the
+  trash's titles) and a chip of the stream is the button itself (`DocumentLink`, `viewOrOpen`): a
+  click, a tap or Enter shows the document in the Beam, a double click or a long press (a phone)
+  opens it; a click with Ctrl/⌘ or the middle button opens a new tab, as on any link. A mouse's
+  click waits 250 ms for a second one; a double click never shows the Beam first. From a list,
+  the Beam pages through the list's page; from the stream, through the track.
 - **Without a title:** the similar documents behind a signal (the check of a field) stand as
   their numbers, without the eye in the small chip; a number shows its
   document in the Beam, paging through them all, and the document checked stays where it is. An
@@ -1108,11 +1108,13 @@ filters' sheet.
 
 ### Lenses
 
-`Lenses` lists the user's lenses as links, "Alle Dokumente" first: above the documents' filters
-a navigation without a card under the eyebrow "LENSES" (`list`), on the phone
-and with the filters collapsed a row of chips (`chips`). On a desktop a count in `text-xs text-muted-foreground tabular-nums` stands
-beside each name, "Alle Dokumente" counted too: counted with the list, again on events and on a
-switch of the scope. The chips show none.
+`Lenses` lists the user's lenses as links: "Alle Dokumente" first, then "Papierkorb" (`Trash2`,
+[Trash](#trash)), then after a line (a `border` line, a divider in the chips) the user's own. The
+first two stand in their place however many lenses follow. Above the documents' filters a
+navigation without a card under the eyebrow "LENSES" (`list`), on the phone and with the filters
+collapsed a row of chips (`chips`). On a desktop a count in `text-xs text-muted-foreground
+tabular-nums` stands beside each name, "Alle Dokumente" counted too: counted with the list, again
+on events and on a switch of the scope. The chips show none, but for the trash's.
 
 ### Sums
 
@@ -1194,7 +1196,43 @@ the phone a full-screen editor carries the same two actions in its top bar.
 
 Delete, remove, revoke, leave and hand over **always** ask with `ConfirmDialog`. This includes
 removing a space member and a relation. The dialog names the object and the consequence.
-Destructive actions are in editors and on detail pages, not in list rows.
+Destructive actions are in editors and on detail pages, not in list rows. Putting a document in
+the trash is no such action: it can be undone, so it does not ask ([Trash](#trash)).
+
+### Trash
+
+A deleted document lies in the trash (`lib/trash.ts`) until Lekto deletes it for good.
+
+- **Into the trash** without asking: "In den Papierkorb" in the document's menu (key `#`) and in
+  the bar of the documents list. The toast says where it lies ("„Strom“ liegt im Papierkorb.",
+  "3 Dokumente liegen im Papierkorb.") with "Papierkorb" (`cancel`, on the left: the way there)
+  and "Rückgängig" (`action`, on the right: restore). Every hit of a search and filters goes
+  after a `ConfirmDialog` with the count, without "Rückgängig".
+- **The way there**: "Papierkorb" in the documents list's lenses, right after "Alle Dokumente"
+  ([Lenses](#lenses)), with how many lie there as the lenses show theirs, in the chips too; none at
+  nought. No button in the head: it is full enough.
+- **The page** (`/documents/trash`): the way back to the documents, the title, a subtitle with the
+  count and how long the trash keeps a document. A `ui/table` on a desktop (Dokument with contact
+  · type below, "Kein Kontakt" as on the cards, Space, Gelöscht with the reason and the time below,
+  Endgültig weg with "in 30 Tagen" below, and "Wiederherstellen" `outline` `sm` at the end; the
+  other columns narrow, so the document has room), rows on a phone; "Mehr laden" below. The title
+  is the link of a list (`DocumentLink`, no eye): a click shows the document in the Beam, a double
+  click or a long press opens it. "Auswählen" (`ListChecks`, `aria-pressed`) turns on the
+  selection mode: a `ChoiceBox` before each row and the `SelectionBar` with an X, the
+  `SelectionChooser` as in the documents list ("Diese Seite auswählen", "Keine auswählen",
+  "Auswahl beenden"), the count, the hint while none is chosen, then "Endgültig löschen"
+  (`outline`, destructive text, admins only) and "Wiederherstellen" (`default`, last).
+  "Endgültig löschen" asks.
+- **A document in the trash** is read only: no pen, no menu, no move, no form, the badge "Im
+  Papierkorb" (`muted`, `Trash2`) in place of the lane. `document/TrashBanner` below the head
+  says since when and why it lies there and when it goes, with "Endgültig löschen"
+  (`destructive`, admins, asks) on the left and "Wiederherstellen" (`default`) on the right. A
+  relation with a document in the trash stands dimmed (`opacity-60`), "im Papierkorb" before
+  its type.
+- **A file that lies in the trash** and comes in again waits red: `document/TrashTwin` in the
+  form, a `caution` alert in place of the failed step's, names the old one (or says that it lies
+  in a space the person does not see) with "Trotzdem aufnehmen", "Altes wiederherstellen" (its
+  editors) and "Verwerfen" (`destructive`).
 
 ### Settings
 

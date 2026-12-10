@@ -621,8 +621,12 @@ async def test_moving_and_deleting(api: Api) -> None:
     assert details.json()["space_confirmed_at"] is not None
     deleted = await api.client.delete(f"{PREFIX}/documents/{document}", headers=auth(owner))
     assert deleted.status_code == 204
-    gone = await api.client.get(f"{PREFIX}/documents/{document}", headers=auth(owner))
-    assert gone.status_code == 404
+    # In the trash: read there, gone from the list.
+    trashed = await api.client.get(f"{PREFIX}/documents/{document}", headers=auth(owner))
+    assert trashed.status_code == 200
+    assert trashed.json()["trash"]["reason"] == "deleted"
+    listed = await api.client.get(f"{PREFIX}/documents", headers=auth(owner))
+    assert document not in [item["id"] for item in listed.json()["items"]]
 
 
 async def test_moving_into_a_space_one_only_reads_names_it(api: Api) -> None:

@@ -10,6 +10,7 @@ from lekto.adapters.inbound.mcp.tools.listing import add_listing_tools
 from lekto.adapters.inbound.mcp.tools.master_data import add_master_data_tools
 from lekto.adapters.inbound.mcp.tools.reference import add_reference_tools
 from lekto.adapters.inbound.mcp.tools.spaces import add_space_tools
+from lekto.adapters.inbound.mcp.tools.trash import add_trash_tools
 
 
 def add_tools(tools: Tools, context: ApiContext) -> None:
@@ -21,3 +22,4 @@ def add_tools(tools: Tools, context: ApiContext) -> None:
     add_space_tools(tools, context)
     add_reference_tools(tools, context)
     add_expected_tools(tools, context)
+    add_trash_tools(tools, context)

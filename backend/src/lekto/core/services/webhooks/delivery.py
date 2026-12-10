@@ -8,7 +8,8 @@ Two steps, both idempotent and safe to repeat:
    admin reaches as a user, not every document), and for a changed relation
    (`document.updated` with `relations`) its other document too. The job's dedup key is
    `<webhook>:<event>`: a repeated event adds no second job while the first is queued or
-   running. `document.deleted` uses the readers stored in the event; `document.filed` is
+   running. `document.deleted` and `document.trashed` use the readers stored in the event (the
+   document is out of sight then); `document.filed` is
    skipped while the document has no lane.
 2. **Delivery** (`run_next_job`): each attempt checks the rights again against the current
    state: a user who lost access in the meantime gets nothing (`dropped`); for a changed
@@ -61,6 +62,7 @@ from lekto.core.domain.events import (
     DocumentDeleted,
     DocumentEvent,
     DocumentFiled,
+    DocumentTrashed,
     DocumentUpdated,
     DomainEvent,
 )
@@ -805,7 +807,7 @@ async def _owners_who_may_read(
     uow: UnitOfWork, event: DocumentEvent, owners: set[UserId]
 ) -> set[UserId]:
     """Those of `owners` who are to hear of the event."""
-    if isinstance(event, DocumentDeleted):
+    if isinstance(event, DocumentDeleted | DocumentTrashed):
         return owners & set(event.readers)
     document = await uow.documents.find(event.document_id)
     if document is None:
@@ -830,6 +832,9 @@ async def _owners_who_may_read(
 
 
 MODEL_CALLS = frozenset({TaskKind.PROPOSE.value, TaskKind.EXTRACT.value})
+# Events about a document out of sight (deleted, in the trash): who hears of them is fixed in
+# the event.
+_READERS_FIXED = frozenset({DocumentDeleted.type, DocumentTrashed.type})
 
 
 async def _reason_to_drop(
@@ -841,7 +846,7 @@ async def _reason_to_drop(
     owner = await uow.users.find(webhook.owner_id)
     if owner is None or not owner.active:
         return because(ReasonCode.DELIVERY_OWNER_INACTIVE)
-    if event_type == DocumentDeleted.type or document_id is None:
+    if event_type in _READERS_FIXED or document_id is None:
         return None  # the readers were fixed with the event
     document = await uow.documents.find(document_id)
     unavailable = because(ReasonCode.DELIVERY_DOCUMENT_UNAVAILABLE)

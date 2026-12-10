@@ -2,6 +2,7 @@
 	import Bookmark from '@lucide/svelte/icons/bookmark';
 	import Files from '@lucide/svelte/icons/files';
 	import Plus from '@lucide/svelte/icons/plus';
+	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import type { Lens } from '#lib/lenses.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Eyebrow from '#lib/components/page/Eyebrow.svelte';
@@ -10,8 +11,10 @@
 	import Chip from '#lib/components/Chip.svelte';
 	import { formatNumber } from '#lib/i18n.ts';
 
-	// The user's lenses as links: all documents first, then each lens, each with how many
-	// documents it shows (`counts`); `onadd` offers a new one from the filters.
+	// The user's lenses as links: all documents first, then the trash (`trashHref`, how many lie
+	// there as `counts.trash`, none at nought), then each lens after a line, each with how many
+	// documents it shows (`counts`); `onadd` offers a new one from the filters. The first two
+	// stand where they stand, however many lenses follow.
 	// Above the filters beside the list a navigation without a card (`list`; web/DESIGN.md,
 	// "Lenses"), on a phone a row of chips (`chips`).
 	let {
@@ -22,6 +25,7 @@
 		changed = false,
 		onadd,
 		counts = {},
+		trashHref,
 		variant = 'list'
 	}: {
 		lenses: readonly Lens[];
@@ -32,17 +36,53 @@
 		/** The open lens differs from what the page shows. */
 		changed?: boolean;
 		onadd?: () => void;
-		/** How many documents each shows, by lens id (`all` for all documents); none: unknown. */
+		/** How many documents each shows, by lens id (`all` for all documents, `trash` for the
+		 * trash); none: unknown. */
 		counts?: Readonly<Record<string, number>>;
+		/** The way to the trash; none: no entry. */
+		trashHref?: string;
 		variant?: 'list' | 'chips';
 	} = $props();
 
 	const id = $props.id();
-	const entries = $derived([
-		{ id: null, name: m.lens_all(), href: allHref },
-		...lenses.map((lens) => ({ id: lens.id, name: lens.name, href: href(lens) }))
-	]);
+	const entries = $derived(
+		lenses.map((lens) => ({ id: lens.id, name: lens.name, href: href(lens) }))
+	);
+	const trashed = $derived(counts.trash ?? 0);
 </script>
+
+{#snippet item(
+	link: string,
+	name: string,
+	icon: typeof Files,
+	count: number | undefined,
+	current: boolean,
+	lens: boolean
+)}
+	{@const Icon = icon}
+	<li>
+		<a
+			href={link}
+			aria-current={current ? 'page' : undefined}
+			class={[
+				'flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm hover:bg-secondary',
+				current && 'bg-secondary font-medium'
+			]}
+		>
+			<Icon
+				class={['size-4 shrink-0', current ? 'text-brand' : 'text-muted-foreground']}
+				aria-hidden="true"
+			/>
+			<span class="min-w-0 flex-1 truncate">{name}</span>
+			{#if count !== undefined}
+				<span class="text-xs text-muted-foreground tabular-nums">{formatNumber(count)}</span>
+			{/if}
+			{#if current && changed && lens}
+				<AlertDot tone="yellow" label={m.lens_changed_mark()} />
+			{/if}
+		</a>
+	</li>
+{/snippet}
 
 {#if variant === 'list'}
 	<nav class="flex flex-col gap-0.5" aria-labelledby="{id}-title">
@@ -63,44 +103,49 @@
 			{/if}
 		</div>
 		<ul class="flex flex-col gap-0.5">
-			{#each entries as entry (entry.id)}
-				{@const current = entry.id === active}
-				<li>
-					<a
-						href={entry.href}
-						aria-current={current ? 'page' : undefined}
-						class={[
-							'flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm hover:bg-secondary',
-							current && 'bg-secondary font-medium'
-						]}
-					>
-						{#if entry.id === null}
-							<Files
-								class={['size-4 shrink-0', current ? 'text-brand' : 'text-muted-foreground']}
-								aria-hidden="true"
-							/>
-						{:else}
-							<Bookmark
-								class={['size-4 shrink-0', current ? 'text-brand' : 'text-muted-foreground']}
-								aria-hidden="true"
-							/>
-						{/if}
-						<span class="min-w-0 flex-1 truncate">{entry.name}</span>
-						{#if counts[entry.id ?? 'all'] !== undefined}
-							<span class="text-xs text-muted-foreground tabular-nums">
-								{formatNumber(counts[entry.id ?? 'all'])}
-							</span>
-						{/if}
-						{#if current && changed && entry.id !== null}
-							<AlertDot tone="yellow" label={m.lens_changed_mark()} />
-						{/if}
-					</a>
-				</li>
-			{/each}
+			{@render item(allHref, m.lens_all(), Files, counts.all, active === null, false)}
+			{#if trashHref}
+				{@render item(
+					trashHref,
+					m.trash_title(),
+					Trash2,
+					trashed > 0 ? trashed : undefined,
+					false,
+					false
+				)}
+			{/if}
 		</ul>
+		{#if entries.length > 0}
+			<hr class="mx-2.5 my-1.5 border-border" />
+			<ul class="flex flex-col gap-0.5">
+				{#each entries as entry (entry.id)}
+					{@render item(
+						entry.href,
+						entry.name,
+						Bookmark,
+						counts[entry.id],
+						entry.id === active,
+						true
+					)}
+				{/each}
+			</ul>
+		{/if}
 	</nav>
 {:else}
 	<nav class="-mx-4 -my-1.5 flex gap-1.5 overflow-x-auto px-4 py-1.5" aria-label={m.lens_title()}>
+		<Chip href={allHref} current={active === null} class="shrink-0">{m.lens_all()}</Chip>
+		{#if trashHref}
+			<Chip href={trashHref} class="shrink-0">
+				{#snippet icon()}<Trash2 class="size-4 shrink-0" aria-hidden="true" />{/snippet}
+				{m.trash_title()}
+				{#if trashed > 0}
+					<span class="text-xs text-muted-foreground tabular-nums">{formatNumber(trashed)}</span>
+				{/if}
+			</Chip>
+		{/if}
+		{#if entries.length > 0 || onadd}
+			<span class="mx-1 h-5 w-px shrink-0 self-center bg-border" aria-hidden="true"></span>
+		{/if}
 		{#each entries as entry (entry.id)}
 			<Chip href={entry.href} current={entry.id === active} class="shrink-0">{entry.name}</Chip>
 		{/each}

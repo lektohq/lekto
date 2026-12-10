@@ -12,7 +12,6 @@ import tempfile
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import Any
@@ -83,7 +82,6 @@ from lekto.core.domain.permissions import (
     can_edit_document,
     can_read_document,
     document_access,
-    in_reach,
 )
 from lekto.core.domain.pipeline import Node, NodeRun
 from lekto.core.domain.reasons import Action, ReasonCode, because
@@ -92,6 +90,7 @@ from lekto.core.domain.rule_planner import given_fields
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.tag_tree import TagTree
 from lekto.core.domain.text_places import TextPlaces
+from lekto.core.domain.trash import TrashReason
 from lekto.core.domain.users import User
 from lekto.core.domain.versions import DocumentVersion, VersionKind
 from lekto.core.ports.clock import Clock
@@ -128,10 +127,10 @@ from lekto.core.services._first_runs import keep_verdicts
 from lekto.core.services._identifiers import as_seen, knows, member_spaces
 from lekto.core.services._moves import move_by_person, move_target
 from lekto.core.services._tags import expand, expanded, tag_counts, tag_tree
+from lekto.core.services._trash import put_in_trash
 from lekto.core.services.fact_decisions import FactDecision, decide_fact
 from lekto.core.services.inbox import Review, inbox_filter, node_reviews, open_nodes
 from lekto.core.services.inbox import in_inbox as open_in_inbox
-from lekto.core.services.maintenance import REMOVE_FILES_JOB, RemoveFiles
 from lekto.core.services.objects import (
     EXCHANGE_NODES,
     archive_key,
@@ -149,7 +148,6 @@ from lekto.core.services.profiles import matching_persons
 from lekto.core.services.relating import queue_relate, relates_between
 from lekto.core.services.rules.changes import ChangeRules
 from lekto.core.services.rules.running import Prepared, RuleRun
-from lekto.core.services.tasks.settling import cancel_tasks
 
 log = logging.getLogger(__name__)
 
@@ -252,7 +250,8 @@ class DocumentFacts:
     # admins all of them (a person's numbers, those only the model read), for others those a
     # person decided, none of a person's (`_other_fact_shown`).
     decided: tuple[DocumentNumber, ...] = ()
-    # Whether the caller decides about the facts: an editor of the space or an admin.
+    # Whether the caller decides about the facts: an editor of the space or an admin, while
+    # the document is not in the trash.
     editable: bool = False
 
     @property
@@ -366,13 +365,14 @@ async def _check_sortable(uow: UnitOfWork, order: DocumentOrder) -> None:
 async def _origins(
     uow: UnitOfWork, user: User, versions: Iterable[DocumentVersion]
 ) -> dict[DocumentId, str]:
-    """The documents `versions` were split off by their title now, those `user` may read."""
+    """The documents `versions` were split off by their title now, those `user` may read (also
+    in the trash, where splitting leaves them)."""
     found: dict[DocumentId, str] = {}
     for version in versions:
         named = version.detail.get("document")
         if version.kind is not VersionKind.SPLIT or not isinstance(named, str):
             continue
-        origin = await uow.documents.find(DocumentId(UUID(named)))
+        origin = await uow.documents.find_with_trash(DocumentId(UUID(named)))
         space = None if origin is None else await uow.spaces.find(origin.space_id)
         if origin is not None and space is not None and can_read_document(user, origin, space):
             found[origin.id] = origin.title
@@ -523,7 +523,7 @@ class DocumentService:
     async def view(self, actor: Actor, id: DocumentId) -> DocumentView:
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            document, space = await readable_document(uow, user, id)
+            document, space = await readable_document(uow, user, id, with_trash=True)
             access = document_access(user, document, space)
         assert access is not None  # readable
         return DocumentView(document, access)
@@ -541,7 +541,7 @@ class DocumentService:
         limit = self._text_max if limit is None else min(limit, self._text_max)
         store = self._object_store
         async with self._uow() as uow:
-            await readable_document(uow, await load_actor(uow, actor), id)
+            await readable_document(uow, await load_actor(uow, actor), id, with_trash=True)
         try:
             text = await load_text(store, id)
         except NotFoundError:
@@ -565,7 +565,7 @@ class DocumentService:
         store = self._object_store
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            document, space = await readable_document(uow, user, id)
+            document, space = await readable_document(uow, user, id, with_trash=True)
             # The contacts' identifiers as the caller sees them (`as_seen`): another's number,
             # one learned in a space not theirs or rejected shows as unknown.
             spaces = await member_spaces(uow, user)
@@ -649,7 +649,7 @@ class DocumentService:
             stored=stored,
             numbers=numbers,
             decided=decided,
-            editable=can_edit_document(user, document, space),
+            editable=can_edit_document(user, document, space) and document.trash is None,
         )
 
     async def decide_fact(
@@ -714,7 +714,7 @@ class DocumentService:
         while it is not parsed."""
         store = self._object_store
         async with self._uow() as uow:
-            await readable_document(uow, await load_actor(uow, actor), id)
+            await readable_document(uow, await load_actor(uow, actor), id, with_trash=True)
         try:
             return await store.get(structure_key(id))
         except NotFoundError:
@@ -759,7 +759,7 @@ class DocumentService:
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             check_fact_filter(user, DocumentFilter(facts=(FactCriterion(kind, value),)))
-            document, _ = await readable_document(uow, user, id)
+            document, _ = await readable_document(uow, user, id, with_trash=True)
             fact = _kept_fact(await uow.document_facts.of_document(id), kind, value)
             if fact is None and not await knows(uow, user, kind, value):
                 raise ValidationError(because(ReasonCode.REF_UNKNOWN))
@@ -905,26 +905,30 @@ class DocumentService:
 
     async def resolve(self, actor: Actor, reference: str) -> DocumentId:
         """The document `reference` names: its whole id, or its end (`ids.short_id`, up to the
-        last group), among the documents within the caller's reach. ValidationError for text
-        that is neither, and for an end several of them share (naming each by a longer end and
-        its title); NotFoundError if it names none of them. A whole id is taken as it is: the
-        call it goes to checks the access."""
+        last group), among the documents within the caller's reach, else among those in the
+        trash. ValidationError for text that is neither, and for an end several of them share
+        (naming each by a longer end and its title); NotFoundError if it names none of them. A
+        whole id is taken as it is: the call it goes to checks the access."""
         hex = id_reference(reference)
         if hex is None:
             raise ValidationError(f"'{reference}' is no document id")
         if len(hex) == 32:
             return DocumentId(UUID(hex=hex))
-        found = await self.query(actor, DocumentFilter(ids=frozenset({hex})), limit=_SHOWN_ALIKE)
+        ends = frozenset({hex})
+        listed = await self.query(actor, DocumentFilter(ids=ends), limit=_SHOWN_ALIKE)
+        found = [item.document for item in listed]
+        if not found:
+            async with self._uow() as uow:
+                user = await load_actor(uow, actor)
+                found = await uow.documents.query_trash(user.id, ids=ends, limit=_SHOWN_ALIKE)
         if not found:
             raise NotFoundError("document", reference)
         if len(found) > 1:
-            alike = ", ".join(
-                f"{item.document.id.hex[-12:]} ({item.document.title})" for item in found
-            )
+            alike = ", ".join(f"{document.id.hex[-12:]} ({document.title})" for document in found)
             raise ValidationError(
                 f"the id '{reference}' fits several documents: {alike}; give more of its end"
             )
-        return found[0].document.id
+        return found[0].id
 
     async def download(
         self, actor: Actor, id: DocumentId, file: DocumentFile, target: Path, *, page: int = 1
@@ -934,7 +938,9 @@ class DocumentService:
         also if the document has fewer pages."""
         store = self._object_store
         async with self._uow() as uow:
-            document, _ = await readable_document(uow, await load_actor(uow, actor), id)
+            document, _ = await readable_document(
+                uow, await load_actor(uow, actor), id, with_trash=True
+            )
         stem = document.file_title
         match file:
             case DocumentFile.ORIGINAL:
@@ -964,7 +970,7 @@ class DocumentService:
         store = self._object_store
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            document, _ = await readable_document(uow, user, id)
+            document, _ = await readable_document(uow, user, id, with_trash=True)
             versions = tuple(await uow.document_versions.of_document(id))
             origins = await _origins(uow, user, versions)
         original = await self._stored(original_key(document.sha256))
@@ -985,7 +991,7 @@ class DocumentService:
         """Write the original of version `number` of a readable document to `target`.
         NotFoundError if the caller may not read the document or it has no such version."""
         async with self._uow() as uow:
-            await readable_document(uow, await load_actor(uow, actor), id)
+            await readable_document(uow, await load_actor(uow, actor), id, with_trash=True)
             versions = await uow.document_versions.of_document(id)
         version = next((item for item in versions if item.number == number), None)
         key = None if version is None else original_key(version.sha256)
@@ -1199,7 +1205,7 @@ class DocumentService:
         (`_access.readable_log`)."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            await controllable_document(uow, user, id, Action.READ_PROCESSING_LOG)
+            await controllable_document(uow, user, id, Action.READ_PROCESSING_LOG, with_trash=True)
             return await readable_log(uow, user, await uow.processing_log.list_for(id))
 
     async def exchanges(self, actor: Actor, id: DocumentId, node: Node) -> list[RunExchange]:
@@ -1211,7 +1217,7 @@ class DocumentService:
         store = self._object_store
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            await controllable_document(uow, user, id, Action.READ_EXCHANGES)
+            await controllable_document(uow, user, id, Action.READ_EXCHANGES, with_trash=True)
         try:
             data = await store.get(exchanges_key(id, node))
         except NotFoundError:
@@ -1223,7 +1229,9 @@ class DocumentService:
         checked."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            document, _ = await controllable_document(uow, user, id, Action.REVIEW_DOCUMENT)
+            document, _ = await controllable_document(
+                uow, user, id, Action.REVIEW_DOCUMENT, with_trash=True
+            )
             access = await access_to(uow, user, document)
             log = await readable_log(uow, user, await uow.processing_log.list_for(id))
         return Review(document, access, open_nodes(document, log), node_reviews(log))
@@ -1378,49 +1386,16 @@ class DocumentService:
             await uow.commit()
 
     async def delete(self, actor: Actor, id: DocumentId) -> None:
-        """Editors and admins. Removes the metadata and queues the removal of its files
-        (derivatives, and the originals of all its versions unless another document has the
-        same file). Its tasks end (a late answer is refused)."""
+        """Editors and admins: lay the document in the trash (`domain.trash`); it stays there
+        until its time is up or it is restored. InvalidTransitionError (`in_trash`) if it lies
+        there already."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             document, _ = await controllable_document(uow, user, id, Action.DELETE_DOCUMENT)
-            await delete_document(uow, document, self._clock.now())
+            await put_in_trash(
+                uow, document, self._clock.now(), by=user.id, reason=TrashReason.DELETED
+            )
             await uow.commit()
-
-
-async def delete_document(uow: UnitOfWork, document: Document, now: datetime) -> None:
-    """Remove `document` in the transaction of `uow`: its deletion is recorded for those who
-    may read it, its tasks end, and the removal of its files is queued (derivatives, and the
-    originals of all its versions unless another document has the same file)."""
-    document.delete(now, await _readers(uow, document))
-    await cancel_tasks(uow, document.id, now)
-    # The originals of its earlier versions go with it, as its current one.
-    earlier = tuple(
-        version.sha256
-        for version in await uow.document_versions.of_document(document.id)
-        if version.sha256 != document.sha256
-    )
-    await uow.documents.remove(document.id)
-    await uow.outbox.add(document.pull_events())
-    await uow.jobs.enqueue(
-        REMOVE_FILES_JOB,
-        RemoveFiles(document.id, document.sha256, document.page_count, earlier).to_json(),
-        run_at=now,
-    )
-
-
-async def _readers(uow: UnitOfWork, document: Document) -> list[UserId]:
-    """The users who have the document within their reach now (`in_reach`): the editors of its
-    space, and while it is green its readers (if their accounts are active). Admins hear of
-    the deletion through their rights, not this list."""
-    space = await uow.spaces.get(document.space_id)
-    candidates = set(space.members)
-    readers = []
-    for candidate in candidates:
-        user = await uow.users.find(candidate)
-        if user is not None and in_reach(user, document, space):
-            readers.append(candidate)
-    return sorted(readers)
 
 
 async def _manual(uow: UnitOfWork, before: Document, after: Document) -> frozenset[TagId]:

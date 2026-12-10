@@ -343,7 +343,7 @@ class SearchService:
         check_search(text, 0, 0, 1)
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            found, _ = await readable_document(uow, user, document)
+            found, _ = await readable_document(uow, user, document, with_trash=True)
         # Read access is checked against the database; the index is asked without a reach.
         try:
             matches = await self._index.matches(

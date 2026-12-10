@@ -12381,7 +12381,7 @@
           "documents"
         ],
         "summary": "Change many documents at once",
-        "description": "Does one action to the selected documents in the background; follow it at `GET /documents/bulk/{id}`. The selection: `document_ids` (at most 500), or every document the query parameters find, as `GET /documents` (without `in_inbox`; at most 10000, more: 422) or with `q` in the body as `POST /documents/search` (the hits it reaches, at most 1000); it is fixed now. Each document goes through the same change as one by hand, rights included: one the caller may not edit, one being processed (except to delete it) or one that changed meanwhile is skipped with the reason, one that is as the action wants it already stays as it is. A tag, contact, type, topic, space or field the action names that does not exist: 404; a value that does not fit its field: 422. Admins act on every user's documents with `all_users` (others: 403).",
+        "description": "Does one action to the selected documents in the background; follow it at `GET /documents/bulk/{id}`. The selection: `document_ids` (at most 500), or every document the query parameters find, as `GET /documents` (without `in_inbox`; at most 10000, more: 422) or with `q` in the body as `POST /documents/search` (the hits it reaches, at most 1000); it is fixed now. Each document goes through the same change as one by hand, rights included: one the caller may not edit, one being processed (except to delete, restore or purge it) or one that changed meanwhile is skipped with the reason, one that is as the action wants it already stays as it is. `delete` puts documents in the trash; `restore` takes them out, `purge` (admins, others: 403) deletes them for good: both act on documents in the trash, named by `document_ids`, and skip others with `not_in_trash`. A tag, contact, type, topic, space or field the action names that does not exist: 404; a value that does not fit its field: 422. Admins act on every user's documents with `all_users` (others: 403).",
         "operationId": "start_bulk_api_v1_documents_bulk_post",
         "parameters": [
           {
@@ -16322,13 +16322,394 @@
         ]
       }
     },
+    "/api/v1/documents/trash": {
+      "get": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "List the trash",
+        "description": "The deleted documents the caller may read, the latest put in the trash first, each with `trash`: since when and why it lies there, and when Lekto deletes it for good (`LEKTO_TRASH_DAYS` after). Lists, searches, counts, the inbox and rules leave them out. Admins list every user's with `all_users` (others: 403).",
+        "operationId": "list_trash_api_v1_documents_trash_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "`next_cursor`.",
+              "title": "Cursor"
+            },
+            "description": "`next_cursor`."
+          },
+          {
+            "name": "all_users",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Every user's documents instead of the caller's reach (admins).",
+              "default": false,
+              "title": "All Users"
+            },
+            "description": "Every user's documents instead of the caller's reach (admins)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "documents:read",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documents/trash/count": {
+      "get": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "How many documents lie in the trash",
+        "description": "The documents in the trash the caller may read; admins count every user's with `all_users` (others: 403).",
+        "operationId": "count_trash_api_v1_documents_trash_count_get",
+        "parameters": [
+          {
+            "name": "all_users",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Every user's documents instead of the caller's reach (admins).",
+              "default": false,
+              "title": "All Users"
+            },
+            "description": "Every user's documents instead of the caller's reach (admins)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentCountOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "documents:count",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documents/trash/{id}": {
+      "delete": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Delete a document in the trash for good",
+        "description": "Admins, through a token with `admin:documents_all`: deletes the document now, without waiting for its time, with its files; the documents merged into it that lie in the trash go with it (their versions are its). A document in use: 409 `not_in_trash`.",
+        "operationId": "purge_document_api_v1_documents_trash__id__delete",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "documents:write",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
     "/api/v1/documents/{id}": {
       "get": {
         "tags": [
           "documents"
         ],
         "summary": "A document",
-        "description": "Metadata, processing state and lane, and the caller's access.",
+        "description": "Metadata, processing state and lane, and the caller's access; for a document in the trash also `trash`.",
         "operationId": "get_document_api_v1_documents__id__get",
         "parameters": [
           {
@@ -16616,7 +16997,7 @@
           "documents"
         ],
         "summary": "Delete a document",
-        "description": "Editors of the document's space and admins.",
+        "description": "Editors of the document's space and admins. The document goes to the trash: read only there, out of lists, searches, counts, the inbox and rules, until it is restored (`POST /documents/{id}/restore`) or its time is up (`LEKTO_TRASH_DAYS`); then Lekto deletes it for good. One in the trash already: 409 `in_trash`.",
         "operationId": "delete_document_api_v1_documents__id__delete",
         "parameters": [
           {
@@ -16678,6 +17059,22 @@
                   "title": "Not Found",
                   "status": 404,
                   "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
                 }
               }
             }
@@ -17046,6 +17443,435 @@
                   "title": "Content Too Large",
                   "status": 413,
                   "detail": "the request body is larger than 1048576 bytes"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "documents:write",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documents/{id}/restore": {
+      "post": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Restore a document from the trash",
+        "description": "Editors of the document's space and admins. The document is back as it was when it went to the trash; processing that ran then starts again. One merged into another takes its versions back with their old numbers; the other keeps its pages and current version. 409: `not_in_trash`; `merged_into_trashed` while the other lies in the trash (restore that one first); `duplicate_of` if one of its files lies in Lekto again; `no_trashed_twin` if `replacing` is no document held for this one's file.",
+        "operationId": "restore_document_api_v1_documents__id__restore_post",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          },
+          {
+            "name": "replacing",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "A document that came in red because its file is this one's (receive failed with `file_in_trash`): it is deleted for good first, without the trash.",
+              "title": "Replacing"
+            },
+            "description": "A document that came in red because its file is this one's (receive failed with `file_in_trash`): it is deleted for good first, without the trash."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "documents:write",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documents/{id}/accept": {
+      "post": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Take in a document whose file lies in the trash",
+        "description": "Editors of the document's space and admins. A document that came in red because its file lies in the trash (receive failed with `file_in_trash`) is processed from the nodes after receiving; the one in the trash stays there. Any other document: 409 `no_trashed_twin`.",
+        "operationId": "accept_document_api_v1_documents__id__accept_post",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "documents:write",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
+    "/api/v1/documents/{id}/discard": {
+      "post": {
+        "tags": [
+          "documents"
+        ],
+        "summary": "Discard a document whose file lies in the trash",
+        "description": "Editors of the document's space and admins. A document that came in red because its file lies in the trash (receive failed with `file_in_trash`) is deleted for good, without the trash: the file lies there already. Any other document: 409 `no_trashed_twin`.",
+        "operationId": "discard_document_api_v1_documents__id__discard_post",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Forbidden",
+                  "status": 403,
+                  "detail": "only editors and admins control the processing of this document"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "duplicate of document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unprocessable Content",
+                  "status": 422,
+                  "detail": "from_node: Input should be 'ocr', 'parse', ..."
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
                 }
               }
             }
@@ -31009,7 +31835,9 @@
           "move",
           "confirm",
           "reprocess",
-          "delete"
+          "delete",
+          "restore",
+          "purge"
         ],
         "title": "BulkKind"
       },
@@ -32968,6 +33796,17 @@
           "processing": {
             "$ref": "#/components/schemas/Processing"
           },
+          "trash": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrashOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since when and why it lies in the trash; null while it is in use. A document in the trash is read only (`GET /documents/{id}`, its pages, text, files, versions, relations and origin); every change answers 409 `in_trash` until it is restored."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -33285,6 +34124,17 @@
           },
           "processing": {
             "$ref": "#/components/schemas/Processing"
+          },
+          "trash": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrashOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since when and why it lies in the trash; null while it is in use. A document in the trash is read only (`GET /documents/{id}`, its pages, text, files, versions, relations and origin); every change answers 409 `in_trash` until it is restored."
           },
           "created_at": {
             "type": "string",
@@ -34623,7 +35473,9 @@
               "document.node_delegated",
               "document.node_started",
               "document.received",
+              "document.restored",
               "document.review_required",
+              "document.trashed",
               "document.updated",
               "webhook.test"
             ],
@@ -35162,7 +36014,7 @@
           "editable": {
             "type": "boolean",
             "title": "Editable",
-            "description": "Whether the caller decides about the facts: an editor of the space or an admin (`POST /documents/{id}/facts/decisions`).",
+            "description": "Whether the caller decides about the facts: an editor of the space or an admin (`POST /documents/{id}/facts/decisions`), while the document is not in the trash.",
             "default": false
           },
           "persons": {
@@ -40337,6 +41189,17 @@
           "processing": {
             "$ref": "#/components/schemas/Processing"
           },
+          "trash": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrashOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Since when and why it lies in the trash; null while it is in use. A document in the trash is read only (`GET /documents/{id}`, its pages, text, files, versions, relations and origin); every change answers 409 `in_trash` until it is restored."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -45338,6 +46201,7 @@
           "rule_follows_type",
           "personal_space_undeletable",
           "space_not_empty",
+          "space_has_trash",
           "space_name_taken",
           "no_write_access_to_space",
           "username_taken",
@@ -45357,6 +46221,12 @@
           "new_version_differs",
           "duplicate_of_version",
           "duplicate_unseen",
+          "file_in_trash",
+          "file_in_trash_unseen",
+          "in_trash",
+          "not_in_trash",
+          "merged_into_trashed",
+          "no_trashed_twin",
           "no_text_yet",
           "no_structure_yet",
           "being_processed",
@@ -45829,6 +46699,12 @@
               }
             ],
             "title": "Document Date"
+          },
+          "in_trash": {
+            "type": "boolean",
+            "title": "In Trash",
+            "description": "It lies in the trash: read only, and the relation with it.",
+            "default": false
           }
         },
         "type": "object",
@@ -49926,6 +50802,128 @@
         "title": "TotpSetupOut",
         "description": "Shown once. Confirm with a code to turn TOTP on."
       },
+      "TrashOut": {
+        "properties": {
+          "trashed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Trashed At"
+          },
+          "trashed_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trashed By",
+            "description": "Who put it there; null if the account is deleted since."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/TrashReason",
+            "description": "`deleted`: a person deleted it; `merged`: it was merged into another document (`merged_into`), which took its versions; `split`: it was split into other documents (`split_into`)."
+          },
+          "merged_into": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrashedInto"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "With `merged` only."
+          },
+          "split_into": {
+            "items": {
+              "$ref": "#/components/schemas/TrashedInto"
+            },
+            "type": "array",
+            "title": "Split Into",
+            "description": "With `split` only."
+          },
+          "purge_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Purge At",
+            "description": "When Lekto deletes it for good (`LEKTO_TRASH_DAYS` after `trashed_at`), unless it is restored before."
+          }
+        },
+        "type": "object",
+        "required": [
+          "trashed_at",
+          "trashed_by",
+          "reason",
+          "merged_into",
+          "split_into",
+          "purge_at"
+        ],
+        "title": "TrashOut",
+        "description": "Since when and why a document lies in the trash."
+      },
+      "TrashPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DocumentDetails"
+            },
+            "type": "array",
+            "title": "Items",
+            "description": "The documents in the trash, the latest put there first, each with `trash`."
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor",
+            "description": "Pass as `cursor` for the next page; null on the last page."
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "TrashPage"
+      },
+      "TrashReason": {
+        "type": "string",
+        "enum": [
+          "deleted",
+          "merged",
+          "split"
+        ],
+        "title": "TrashReason"
+      },
+      "TrashedInto": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "description": "Its title then."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "TrashedInto",
+        "description": "A document a document in the trash went into."
+      },
       "Trigger": {
         "type": "string",
         "enum": [
@@ -50397,9 +51395,9 @@
               "type": "string"
             },
             "type": "array",
-            "maxItems": 13,
+            "maxItems": 15,
             "title": "Event Types",
-            "description": "Event types: `document.confirmed`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.review_required`, `document.updated`, or `*` for all, also future ones. None: the webhook serves rules only.",
+            "description": "Event types: `document.confirmed`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.updated`, or `*` for all, also future ones. None: the webhook serves rules only.",
             "default": []
           },
           "active": {
@@ -50864,14 +51862,14 @@
                   "type": "string"
                 },
                 "type": "array",
-                "maxItems": 13
+                "maxItems": 15
               },
               {
                 "type": "null"
               }
             ],
             "title": "Event Types",
-            "description": "Event types: `document.confirmed`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.review_required`, `document.updated`, or `*` for all, also future ones. Empty: the webhook serves rules only."
+            "description": "Event types: `document.confirmed`, `document.deleted`, `document.filed`, `document.lane_changed`, `document.moved`, `document.node_completed`, `document.node_deferred`, `document.node_delegated`, `document.node_started`, `document.received`, `document.restored`, `document.review_required`, `document.trashed`, `document.updated`, or `*` for all, also future ones. Empty: the webhook serves rules only."
           },
           "active": {
             "anyOf": [
@@ -51978,6 +52976,9 @@
     "space_not_empty": {
       "space": "text"
     },
+    "space_has_trash": {
+      "space": "text"
+    },
     "space_name_taken": {
       "space": "text"
     },
@@ -52025,6 +53026,22 @@
       "id": "text"
     },
     "duplicate_unseen": {},
+    "file_in_trash": {
+      "id": "text"
+    },
+    "file_in_trash_unseen": {},
+    "in_trash": {
+      "id": "text"
+    },
+    "not_in_trash": {
+      "id": "text"
+    },
+    "merged_into_trashed": {
+      "title": "text"
+    },
+    "no_trashed_twin": {
+      "id": "text"
+    },
     "no_text_yet": {},
     "no_structure_yet": {},
     "being_processed": {
@@ -52595,6 +53612,7 @@
     "manage_mailboxes",
     "manage_users",
     "move_document",
+    "purge_document",
     "read_configuration",
     "read_exchanges",
     "read_facts_all",
@@ -52605,6 +53623,7 @@
     "render_pages_all",
     "reparse_all",
     "reset_own_password",
+    "restore_document",
     "retry_jobs",
     "review_document",
     "search_all_documents",

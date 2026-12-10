@@ -15,6 +15,7 @@ from lekto.core.domain.sorting import sort_key
 from lekto.core.domain.spaces import Space, SpaceRole, space_label
 from lekto.core.domain.users import User
 from lekto.core.ports.clock import Clock
+from lekto.core.ports.repository import DocumentFilter
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import load_actor, load_lister, visible_space
 from lekto.core.services.rules.references import (
@@ -62,13 +63,21 @@ class SpaceService:
             return await visible_space(uow, await load_actor(uow, actor), id)
 
     async def delete(self, actor: Actor, id: SpaceId) -> None:
-        """Editors and admins; never a personal space, and only while it holds no documents.
-        Its rules go with it; other rules that file into it are disabled."""
+        """Editors and admins; never a personal space, and only while it holds no documents,
+        also none in the trash (`space_has_trash`). Its rules go with it; other rules that file
+        into it are disabled."""
         async with self._uow() as uow:
             space = await _managed_space(uow, await load_actor(uow, actor), id)
             if space.is_personal:
                 raise ConflictError(because(ReasonCode.PERSONAL_SPACE_UNDELETABLE))
             if await uow.documents.exists(space=id):
+                # Its documents in the trash go for good first (an admin there, or their time).
+                if await uow.documents.count_trash(
+                    None, space=id
+                ) and not await uow.documents.query(
+                    DocumentFilter(spaces=frozenset({id})), limit=1
+                ):
+                    raise ConflictError(because(ReasonCode.SPACE_HAS_TRASH, space=space.name))
                 raise ConflictError(because(ReasonCode.SPACE_NOT_EMPTY, space=space.name))
             await uow.spaces.remove(id)
             await disable_rules(

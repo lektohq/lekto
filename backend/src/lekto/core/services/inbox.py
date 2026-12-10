@@ -546,7 +546,9 @@ class InboxService:
         in the caller's inbox (a document in reach through reading its space only)."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            document, space = await readable_document(uow, user, id)
+            document, space = await readable_document(uow, user, id, with_trash=True)
+            if document.trash is not None:
+                return  # read there, out of every inbox
             if document.new_at is None or not can_edit_document(user, document, space):
                 return
             seen = await uow.inbox.seen(actor.id, [id])

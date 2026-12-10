@@ -197,7 +197,7 @@ class MemoryInboxRepository(InboxRepository):
     def _documents(self, editor: UserId | None) -> list[Document]:
         """The documents in the spaces `editor` edits (None: every one), as the unit sees them
         (not copied)."""
-        rows = self._uow._rows(DOCUMENTS)
+        rows = [row for row in self._uow._rows(DOCUMENTS) if row.trash is None]
         if editor is None:
             return rows
         edited = {

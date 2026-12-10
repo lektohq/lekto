@@ -1,0 +1,59 @@
+"""The trash: a deleted document stays, marked as deleted, until the trash's time for it is up
+(`LEKTO_TRASH_DAYS`), and can be restored until then. Lists, searches, counts, the inbox and
+rules leave it out; it is read in the trash only (`.knowledge/plans/trash.md`)."""
+
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta
+from enum import StrEnum
+
+from lekto.core.domain.errors import ValidationError
+from lekto.core.domain.ids import UserId
+from lekto.core.domain.json_value import JsonObject
+from lekto.core.domain.pipeline import NodeResult, Outcome
+from lekto.core.domain.reasons import ReasonCode
+from lekto.core.domain.validation import require_utc
+
+KEPT_AT_ZERO = timedelta(hours=2)
+"""How long the trash keeps a document where `LEKTO_TRASH_DAYS` is 0."""
+
+DEFAULT_DAYS = 30
+
+
+class TrashReason(StrEnum):
+    DELETED = "deleted"  # a person deleted it
+    # Merged into another document, which took its versions (`detail`: `document`, `title`).
+    MERGED = "merged"
+    # Split into other documents, none of which became it (`detail`: `documents`, each with
+    # `id` and `title`).
+    SPLIT = "split"
+
+
+@dataclass(frozen=True, kw_only=True)
+class Trash:
+    """Since when and why a document lies in the trash. `by`: who put it there (None once their
+    account is deleted); `detail`: what became of it (`TrashReason`)."""
+
+    at: datetime
+    by: UserId | None
+    reason: TrashReason
+    detail: JsonObject = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "at", require_utc(self.at, "trashed_at"))
+
+
+def kept_for(days: int) -> timedelta:
+    """How long the trash keeps a document: `days`, two hours at 0 (the trash is never off)."""
+    if days < 0:
+        raise ValidationError(f"the trash keeps documents 0 days or more, not {days}")
+    return timedelta(days=days) if days > 0 else KEPT_AT_ZERO
+
+
+HELD = frozenset({ReasonCode.FILE_IN_TRASH, ReasonCode.FILE_IN_TRASH_UNSEEN})
+"""The reasons of a receive node that holds a document whose file lies in the trash."""
+
+
+def holds(result: NodeResult) -> bool:
+    """Whether the receive node's `result` holds the new document because its file lies in the
+    trash: it is red until a person takes it in, restores the old one or discards it."""
+    return result.outcome is Outcome.FAILED and any(r.code in HELD for r in result.reasons)

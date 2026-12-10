@@ -189,7 +189,7 @@ class MailIntakeService:
         not read the document."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            await readable_document(uow, user, id)
+            await readable_document(uow, user, id, with_trash=True)
             return await uow.mail_origins.find(id)
 
     async def run_next_job(self) -> bool:

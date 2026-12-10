@@ -25,6 +25,7 @@ from lekto.core.domain.documents import Document, DocumentChanges, Sha256, Unset
 from lekto.core.domain.errors import (
     AuthenticationError,
     DuplicateDocumentError,
+    InvalidTransitionError,
     NotFoundError,
     PermissionDeniedError,
     ValidationError,
@@ -44,7 +45,7 @@ from lekto.core.domain.permissions import (
     space_role,
 )
 from lekto.core.domain.pipeline import Node, NodeRun
-from lekto.core.domain.reasons import Action, ReasonCode, because
+from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import ConditionField, RuleDefinition
 from lekto.core.domain.spaces import Space, SpaceRole
@@ -144,9 +145,19 @@ async def may_reach(uow: UnitOfWork, user: User, document: Document) -> bool:
     return space is not None and in_reach(user, document, space)
 
 
-async def readable_document(uow: UnitOfWork, user: User, id: DocumentId) -> tuple[Document, Space]:
-    document = await uow.documents.find(id)
+async def readable_document(
+    uow: UnitOfWork, user: User, id: DocumentId, *, with_trash: bool = False
+) -> tuple[Document, Space]:
+    """The document and its space if `user` may read it, NotFoundError otherwise. One in the
+    trash is read where `with_trash` (its read-only view); elsewhere it is
+    InvalidTransitionError (`in_trash`) for who may read it: it is read there, not changed."""
+    document = await (uow.documents.find_with_trash if with_trash else uow.documents.find)(id)
     if document is None:
+        trashed = None if with_trash else await uow.documents.find_in_trash(id)
+        if trashed is not None and can_read_document(
+            user, trashed, await uow.spaces.get(trashed.space_id)
+        ):
+            raise InvalidTransitionError(because(ReasonCode.IN_TRASH, id=str(id)))
         raise NotFoundError("document", id)
     space = await uow.spaces.get(document.space_id)
     if not can_read_document(user, document, space):
@@ -155,13 +166,14 @@ async def readable_document(uow: UnitOfWork, user: User, id: DocumentId) -> tupl
 
 
 async def controllable_document(
-    uow: UnitOfWork, user: User, id: DocumentId, action: Action
+    uow: UnitOfWork, user: User, id: DocumentId, action: Action, *, with_trash: bool = False
 ) -> tuple[Document, Space]:
     """The document and its space, if `user` edits it (`can_edit_document`: an editor of its
     space or an admin); NotFoundError if they cannot read it, PermissionDeniedError ("only
     editors and admins <action>") if they only read it: one code for every change of a
-    document, the action says which."""
-    document, space = await readable_document(uow, user, id)
+    document, the action says which. `with_trash`: also one in the trash, for what editors
+    read there (its log), as `readable_document`."""
+    document, space = await readable_document(uow, user, id, with_trash=with_trash)
     if not can_edit_document(user, document, space):
         raise PermissionDeniedError(because(ReasonCode.EDITORS_ONLY, action=action.value))
     return document, space
@@ -216,6 +228,23 @@ async def duplicate_of(
     if not can_read_document(user, existing, space):
         return DuplicateDocumentError(None)
     return DuplicateDocumentError(existing.id, version=number)
+
+
+async def trash_twin(uow: UnitOfWork, user: User, sha256: Sha256) -> Reason | None:
+    """Why a new file is held (`trash.holds`) if it lies in the trash, as a document's original
+    or one of its versions: it names that document if `user` may read it. None otherwise."""
+    twin = await uow.documents.find_in_trash_by_sha256(sha256)
+    if twin is None:
+        version = await uow.document_versions.find_in_trash_by_sha256(sha256)
+        if version is None:
+            return None
+        twin = await uow.documents.find_in_trash(version.document_id)
+        if twin is None:
+            return None
+    space = await uow.spaces.get(twin.space_id)
+    if not can_read_document(user, twin, space):
+        return because(ReasonCode.FILE_IN_TRASH_UNSEEN)
+    return because(ReasonCode.FILE_IN_TRASH, id=str(twin.id))
 
 
 def first_version(document: Document, now: datetime) -> DocumentVersion:

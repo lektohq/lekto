@@ -1,0 +1,448 @@
+<script lang="ts">
+	// Why it is built so: `.knowledge/plans/trash.md`.
+	import ListChecks from '@lucide/svelte/icons/list-checks';
+	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
+	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import X from '@lucide/svelte/icons/x';
+	import { onMount } from 'svelte';
+	import { toast } from 'svelte-sonner';
+	import { api } from '#lib/api/client.ts';
+	import { unwrap } from '#lib/api/call.ts';
+	import type { components } from '#lib/api/schema.ts';
+	import { BASE } from '#lib/base.ts';
+	import { bulkDocuments } from '#lib/bulk.ts';
+	import { BulkRun } from '#lib/bulk.svelte.ts';
+	import { openBeam } from '#lib/beam.svelte.ts';
+	import DocumentLink from '#lib/components/DocumentLink.svelte';
+	import { coalesced } from '#lib/coalesce.ts';
+	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
+	import EmptyNote from '#lib/components/EmptyNote.svelte';
+	import IconButton from '#lib/components/IconButton.svelte';
+	import LoadProblem from '#lib/components/LoadProblem.svelte';
+	import Loading from '#lib/components/Loading.svelte';
+	import PageHeader from '#lib/components/page/PageHeader.svelte';
+	import SelectionBar from '#lib/components/SelectionBar.svelte';
+	import SelectionChooser from '#lib/components/SelectionChooser.svelte';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Card from '#lib/components/ui/card/index.ts';
+	import { ChoiceBox } from '#lib/components/ui/choice/index.ts';
+	import * as Table from '#lib/components/ui/table/index.ts';
+	import { describeError, reportError } from '#lib/errors.ts';
+	import { events } from '#lib/events.svelte.ts';
+	import { formatDate, formatMoment, formatNumber, quoted } from '#lib/i18n.ts';
+	import { PageLookup } from '#lib/lookup.svelte.ts';
+	import { spaceLabel } from '#lib/masterdata.svelte.ts';
+	import { PagedList } from '#lib/paging.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { canEdit } from '#lib/permissions.ts';
+	import { phone } from '#lib/phone.svelte.ts';
+	import { scope } from '#lib/scope.svelte.ts';
+	import { session } from '#lib/session.svelte.ts';
+	import { keptFor, leftUntil, restoreDocument, trashReason } from '#lib/trash.ts';
+	import { cn } from '#lib/utils.ts';
+	import { onChange } from '#lib/watch.svelte.ts';
+
+	type Document = components['schemas']['DocumentDetails'];
+
+	// The trash (docs/use/trash.md): the documents the caller reads that lie there, the latest
+	// put there first, page by page ("Mehr laden"); for admins every user's with the switch of
+	// the reach. Each says where it lay, why it lies there, since when and when Lekto deletes it
+	// for good; its title shows it in the Beam, whose "Dokument öffnen" opens it, read only, with
+	// the way back here. Its editors restore it from its row ("Wiederherstellen"); "Auswählen"
+	// turns on the selection mode, whose bar restores the chosen ones (on the right, the primary
+	// action) and, for admins, deletes them for good after asking (on the left). On a desktop a
+	// table, on a phone rows.
+	const list = new PagedList<Document>(async (cursor) => {
+		const page = await unwrap(
+			api.GET('/api/v1/documents/trash', {
+				params: {
+					query: {
+						cursor: (cursor as string | null) ?? undefined,
+						all_users: scope.query
+					}
+				}
+			})
+		);
+		return { items: page.items, next: page.next_cursor };
+	});
+	const lookup = new PageLookup(reportError);
+	let total = $state<number | null>(null);
+	let selecting = $state(false);
+	let chosen = $state<Record<string, true>>({});
+	let restoring = $state<string | null>(null);
+	let asking = $state(false);
+	const run = new BulkRun(() => {
+		chosen = {};
+		void refresh();
+	});
+
+	const users = $derived(lookup.value?.users ?? []);
+	const admin = $derived(session.isAdmin);
+	const selection = $derived(Object.keys(chosen));
+	const busy = $derived(run.busy);
+	// How long the trash keeps a document, as one of them shows it (`LEKTO_TRASH_DAYS`).
+	const kept = $derived(list.items[0]?.trash ? keptFor(list.items[0].trash) : null);
+	const subtitle = $derived(
+		total !== null && total > 0 && kept
+			? m.trash_subline({ documents: bulkDocuments(total), kept })
+			: undefined
+	);
+
+	async function count() {
+		try {
+			const counted = await unwrap(
+				api.GET('/api/v1/documents/trash/count', {
+					params: { query: { all_users: scope.query } }
+				})
+			);
+			total = counted.total;
+		} catch (error) {
+			reportError(error);
+		}
+	}
+
+	async function refresh() {
+		await Promise.all([list.refresh(), count()]);
+		const shown = new Set(list.items.map((item) => item.id));
+		chosen = Object.fromEntries(
+			Object.keys(chosen)
+				.filter((id) => shown.has(id))
+				.map((id) => [id, true])
+		);
+	}
+
+	$effect(() => {
+		void scope.allUsers;
+		void events.generation;
+		chosen = {};
+		void list.reload();
+		void count();
+	});
+
+	onChange(
+		() => scope.allUsers,
+		() => void lookup.load()
+	);
+
+	onMount(() => {
+		void lookup.load();
+		// A document put there, back or gone for good, here or elsewhere.
+		const reload = coalesced(() => void refresh(), 400);
+		const stop = events.subscribe((event) => {
+			if (
+				event.type === 'document.trashed' ||
+				event.type === 'document.restored' ||
+				event.type === 'document.deleted'
+			)
+				reload();
+		});
+		return () => {
+			reload.cancel();
+			stop();
+			run.stop();
+		};
+	});
+
+	function toggle(id: string, on: boolean) {
+		const next = { ...chosen };
+		if (on) next[id] = true;
+		else delete next[id];
+		chosen = next;
+	}
+
+	function endSelecting() {
+		selecting = false;
+		chosen = {};
+	}
+
+	/** Every document shown chosen: the pages loaded so far. */
+	function choosePage() {
+		chosen = Object.fromEntries(list.items.map((item) => [item.id, true as const]));
+	}
+
+	async function restore(document: Document) {
+		restoring = document.id;
+		try {
+			await restoreDocument(document.id);
+			toast.success(m.trash_restored_one({ title: quoted(document.title) }));
+			await refresh();
+		} catch (error) {
+			reportError(error);
+		} finally {
+			restoring = null;
+		}
+	}
+
+	async function restoreChosen() {
+		try {
+			await run.start({ ids: selection, query: {} }, { kind: 'restore' });
+		} catch (error) {
+			reportError(error);
+		}
+	}
+
+	async function purgeChosen() {
+		await run.start({ ids: selection, query: {} }, { kind: 'purge' });
+	}
+
+	const purgeText = $derived.by(() => {
+		if (selection.length !== 1)
+			return m.trash_purge_many({ documents: bulkDocuments(selection.length) });
+		const one = list.items.find((item) => item.id === selection[0]);
+		return one
+			? m.trash_purge_one({ title: quoted(one.title) })
+			: m.trash_purge_many({ documents: bulkDocuments(1) });
+	});
+
+	const spaceOf = (document: Document) => {
+		const space = lookup.value?.spaces.find((each) => each.id === document.space_id);
+		return space ? spaceLabel(space, users, session.user?.id) : '';
+	};
+	// Contact and type below the title, "Kein Kontakt" as on the cards of the list.
+	const metaOf = (document: Document) =>
+		[
+			document.contact_id
+				? lookup.value?.contacts.find((contact) => contact.id === document.contact_id)?.name
+				: m.doc_no_contact(),
+			lookup.value?.documentTypes.find((type) => type.id === document.document_type_id)?.name
+		]
+			.filter(Boolean)
+			.join(' · ');
+	const restorable = (document: Document) => canEdit(document, session.user);
+</script>
+
+<svelte:head><title>{m.trash_title()} · {m.app_name()}</title></svelte:head>
+
+<!-- What to choose at once, as in the documents list: the page, none; and the end of the mode.
+Before the count on a desktop, after it on a phone. -->
+{#snippet chooser()}
+	<SelectionChooser disabled={busy}>
+		<DropdownMenu.Item onSelect={choosePage}>{m.bulk_select_page()}</DropdownMenu.Item>
+		<DropdownMenu.Item disabled={selection.length === 0} onSelect={() => (chosen = {})}>
+			{m.bulk_select_none()}
+		</DropdownMenu.Item>
+		<DropdownMenu.Separator />
+		<DropdownMenu.Item onSelect={endSelecting}>{m.bulk_mode_end()}</DropdownMenu.Item>
+	</SelectionChooser>
+{/snippet}
+
+{#snippet bar()}
+	<SelectionBar
+		count={m.selection_selected({ count: formatNumber(selection.length) })}
+		{busy}
+		trail={phone.current ? chooser : undefined}
+	>
+		{#snippet lead()}
+			<IconButton size="sm" label={m.bulk_mode_end()} onclick={endSelecting}>
+				<X aria-hidden="true" />
+			</IconButton>
+			{#if !phone.current}{@render chooser()}{/if}
+		{/snippet}
+		{#snippet hint()}
+			{#if selection.length === 0}{m.bulk_tap_hint()}{/if}
+		{/snippet}
+		{#snippet actions()}
+			{#if admin}
+				<Button
+					variant="outline"
+					size="sm"
+					class="text-destructive"
+					disabled={selection.length === 0}
+					{busy}
+					onclick={() => (asking = true)}
+				>
+					<Trash2 aria-hidden="true" />
+					{m.trash_purge()}
+				</Button>
+			{/if}
+			<Button size="sm" disabled={selection.length === 0} {busy} onclick={restoreChosen}>
+				<RotateCcw aria-hidden="true" />
+				{m.trash_restore()}
+			</Button>
+		{/snippet}
+	</SelectionBar>
+{/snippet}
+
+<!-- A list of documents (web/DESIGN.md, "Beam"): the title is the link, without the eye; a click
+shows the document in the Beam, a double click or a long press opens it. -->
+{#snippet title(document: Document)}
+	<DocumentLink
+		href="{BASE}/documents/{document.id}"
+		onview={() =>
+			openBeam(
+				list.items.map((item) => item.id),
+				document.id,
+				m.trash_title()
+			)}
+		class="block max-w-full truncate text-sm font-medium underline-offset-2 hover:underline"
+	>
+		{document.title}
+	</DocumentLink>
+{/snippet}
+
+{#snippet restoreButton(document: Document)}
+	{#if restorable(document)}
+		<Button
+			variant="outline"
+			size="sm"
+			class="shrink-0"
+			busy={restoring === document.id}
+			disabled={restoring !== null && restoring !== document.id}
+			aria-label={m.trash_restore_named({ title: document.title })}
+			onclick={() => restore(document)}
+		>
+			<RotateCcw aria-hidden="true" />
+			<span class="max-sm:sr-only">{m.trash_restore()}</span>
+		</Button>
+	{/if}
+{/snippet}
+
+<div class="flex flex-col gap-6">
+	<PageHeader
+		title={m.trash_title()}
+		back={{ href: `${BASE}/documents`, label: m.nav_documents() }}
+		{subtitle}
+	>
+		{#snippet actions()}
+			{#if list.items.length > 0}
+				<Button
+					variant="outline"
+					class={cn(selecting && 'border-primary bg-panel text-primary')}
+					aria-pressed={selecting}
+					onclick={() => (selecting ? endSelecting() : (selecting = true))}
+				>
+					<ListChecks aria-hidden="true" />
+					{m.bulk_mode()}
+				</Button>
+			{/if}
+		{/snippet}
+	</PageHeader>
+
+	{#if selecting && !phone.current}{@render bar()}{/if}
+
+	{#if list.error && !list.loaded}
+		<LoadProblem problem={describeError(list.error)} onretry={() => list.reload()} />
+	{:else if !list.loaded}
+		<Loading />
+	{:else if list.empty}
+		<EmptyNote>{m.trash_empty()}</EmptyNote>
+	{:else}
+		{#if phone.current}
+			<Card.Root size="flush" class="overflow-hidden">
+				<ul class="divide-y" aria-label={m.trash_title()}>
+					{#each list.items as document (document.id)}
+						{@const trash = document.trash}
+						<li class={cn('flex items-start gap-3 px-4 py-3', chosen[document.id] && 'bg-panel')}>
+							{#if selecting}
+								<ChoiceBox
+									class="mt-0.5 shrink-0"
+									checked={Boolean(chosen[document.id])}
+									aria-label={m.bulk_select_document({ title: document.title })}
+									onchange={(event) => toggle(document.id, event.currentTarget.checked)}
+								/>
+							{/if}
+							<div class="flex min-w-0 flex-1 flex-col gap-0.5">
+								{@render title(document)}
+								<span class="truncate text-meta text-muted-foreground">
+									{[metaOf(document), spaceOf(document)].filter(Boolean).join(' · ')}
+								</span>
+								{#if trash}
+									<span class="text-meta text-muted-foreground">
+										{trashReason(trash, users)} · {formatDate(trash.trashed_at)}
+									</span>
+									<span class="text-meta text-muted-foreground">
+										{m.trash_col_purge()}: {formatDate(trash.purge_at)} ({leftUntil(
+											trash.purge_at
+										)})
+									</span>
+								{/if}
+							</div>
+							{#if !selecting}{@render restoreButton(document)}{/if}
+						</li>
+					{/each}
+				</ul>
+			</Card.Root>
+		{:else}
+			<Card.Root size="flush" class="overflow-hidden">
+				<Table.Root class="table-fixed" label={m.trash_title()} aria-label={m.trash_title()}>
+					<Table.Header>
+						<Table.Row>
+							{#if selecting}<Table.Head class="w-12 pl-4"></Table.Head>{/if}
+							<Table.Head class={cn(!selecting && 'pl-4')}>{m.trash_col_document()}</Table.Head>
+							<Table.Head class="w-36">{m.field_space()}</Table.Head>
+							<Table.Head class="w-56">{m.trash_col_trashed()}</Table.Head>
+							<Table.Head class="w-32">{m.trash_col_purge()}</Table.Head>
+							{#if !selecting}<Table.Head class="w-40 pr-4"></Table.Head>{/if}
+						</Table.Row>
+					</Table.Header>
+					<Table.Body>
+						{#each list.items as document (document.id)}
+							{@const trash = document.trash}
+							<Table.Row class={cn('h-14', chosen[document.id] && 'bg-panel')}>
+								{#if selecting}
+									<Table.Cell class="pl-4">
+										<ChoiceBox
+											checked={Boolean(chosen[document.id])}
+											aria-label={m.bulk_select_document({ title: document.title })}
+											onchange={(event) => toggle(document.id, event.currentTarget.checked)}
+										/>
+									</Table.Cell>
+								{/if}
+								<Table.Cell class={cn(!selecting && 'pl-4')}>
+									<span class="flex min-w-0 flex-col">
+										{@render title(document)}
+										{#if metaOf(document)}
+											<span class="truncate text-xs text-muted-foreground">{metaOf(document)}</span>
+										{/if}
+									</span>
+								</Table.Cell>
+								<Table.Cell class="truncate text-sm">{spaceOf(document)}</Table.Cell>
+								<!-- Why it lies there, and when it was put there below, as the purge's date
+								has how long is left. -->
+								<Table.Cell class="whitespace-normal">
+									{#if trash}
+										<span class="flex flex-col">
+											<span class="text-sm">{trashReason(trash, users)}</span>
+											<span class="text-xs text-muted-foreground tabular-nums">
+												{formatMoment(trash.trashed_at, 'short')}
+											</span>
+										</span>
+									{/if}
+								</Table.Cell>
+								<Table.Cell>
+									{#if trash}
+										<span class="flex flex-col">
+											<span class="text-sm tabular-nums">{formatDate(trash.purge_at)}</span>
+											<span class="text-xs text-muted-foreground">{leftUntil(trash.purge_at)}</span>
+										</span>
+									{/if}
+								</Table.Cell>
+								{#if !selecting}
+									<Table.Cell class="pr-4 text-right">{@render restoreButton(document)}</Table.Cell>
+								{/if}
+							</Table.Row>
+						{/each}
+					</Table.Body>
+				</Table.Root>
+			</Card.Root>
+		{/if}
+		{#if list.hasMore}
+			<div class="flex justify-center">
+				<Button variant="outline" disabled={list.loading} onclick={() => list.more()}>
+					{m.load_more()}
+				</Button>
+			</div>
+		{/if}
+	{/if}
+
+	{#if selecting && phone.current}{@render bar()}{/if}
+</div>
+
+<ConfirmDialog
+	bind:open={asking}
+	title={m.trash_purge_title()}
+	description={purgeText}
+	confirmLabel={m.trash_purge()}
+	onconfirm={purgeChosen}
+/>

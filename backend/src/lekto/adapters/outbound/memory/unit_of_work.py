@@ -131,6 +131,7 @@ from lekto.core.domain.ids import (
     SpaceId,
     TagId,
     UserId,
+    ends_with,
     new_id,
 )
 from lekto.core.domain.inbox import Confirmation
@@ -144,6 +145,7 @@ from lekto.core.domain.profiles import Profile
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.relations import Relation
 from lekto.core.domain.spaces import Space
+from lekto.core.domain.trash import TrashReason
 from lekto.core.domain.users import User
 from lekto.core.domain.validation import name_key, require_utc
 from lekto.core.domain.verdict import KnownLabels, known_space
@@ -169,6 +171,7 @@ from lekto.core.ports.repository import (
     ProfileRepository,
     SpaceRepository,
     TagRepository,
+    TrashPosition,
     UserRepository,
 )
 from lekto.core.ports.unit_of_work import UnitOfWork
@@ -574,16 +577,22 @@ class MemoryUserRepository(MemoryRepository[UserId, User], UserRepository):
         return next((_copy(row) for row in self._all() if name_key(row.username) == key), None)
 
     async def remove(self, id: UserId) -> None:
-        """As the SQL schema's foreign keys: the user's documents keep no uploader, the
-        relations they decided no decider, the versions they made no maker (SET NULL); the
-        contacts' identifiers that named them, their profile and their bulk operations go with
-        them (CASCADE)."""
+        """As the SQL schema's foreign keys: the user's documents keep no uploader (and those
+        they put in the trash no one who did), the relations they decided no decider, the
+        versions they made no maker (SET NULL); the contacts' identifiers that named them, their
+        profile and their bulk operations go with them (CASCADE)."""
         await self.get(id)
         self._uow._check_unreferenced(self._table, id)
         for row in self._uow._rows(DOCUMENTS):
             if row.uploaded_by == id:
                 changed = _copy(row)
                 changed.uploaded_by = None
+                self._uow._write(DOCUMENTS, row.id, changed)
+        # `trashed_by` has no key in SQL; the user repository forgets it there as here.
+        for row in self._uow._rows(DOCUMENTS):
+            if row.trash is not None and row.trash.by == id:
+                changed = _copy(row)
+                changed.trash = dataclasses.replace(row.trash, by=None)
                 self._uow._write(DOCUMENTS, row.id, changed)
         for relation in self._uow._rows(DOCUMENT_RELATIONS):
             if relation.relation.decided_by == id:
@@ -646,18 +655,96 @@ class MemorySpaceRepository(MemoryRepository[SpaceId, Space], SpaceRepository):
 
 class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentRepository):
     async def remove(self, id: DocumentId) -> None:
-        """With its versions, as the SQL schema's ON DELETE CASCADE."""
-        await super().remove(id)
+        """With its versions, as the SQL schema's ON DELETE CASCADE; one in the trash too."""
+        if await self.find_with_trash(id) is None:
+            raise NotFoundError("document", id)
+        self._uow._check_unreferenced(self._table, id)
+        self._uow._write(self._table, id, _REMOVED)
         for row in self._uow._rows(DOCUMENT_VERSIONS):
             if row.version.document_id == id:
                 self._uow._write(DOCUMENT_VERSIONS, row.id, _REMOVED)
 
-    async def find_many(self, ids: Collection[DocumentId]) -> dict[DocumentId, Document]:
+    def _all(self) -> list[Document]:
+        """The documents in use: what every lookup sees unless it asks for the trash."""
+        return [row for row in super()._all() if row.trash is None]
+
+    def _trash(self) -> list[Document]:
+        return [row for row in super()._all() if row.trash is not None]
+
+    async def find(self, id: DocumentId) -> Document | None:
+        found = await super().find(id)
+        return found if found is not None and found.trash is None else None
+
+    async def find_with_trash(self, id: DocumentId) -> Document | None:
+        return await super().find(id)
+
+    async def find_in_trash(self, id: DocumentId) -> Document | None:
+        found = await super().find(id)
+        return found if found is not None and found.trash is not None else None
+
+    async def list_all(self) -> list[Document]:
+        return [_copy(row) for row in self._all()]
+
+    async def find_many(
+        self, ids: Collection[DocumentId], *, with_trash: bool = False
+    ) -> dict[DocumentId, Document]:
         wanted = set(ids)
-        return {row.id: _copy(row) for row in self._all() if row.id in wanted}
+        rows = super()._all() if with_trash else self._all()
+        return {row.id: _copy(row) for row in rows if row.id in wanted}
 
     async def find_by_sha256(self, sha256: Sha256) -> Document | None:
         return next((_copy(row) for row in self._all() if row.sha256 == sha256), None)
+
+    async def find_in_trash_by_sha256(self, sha256: Sha256) -> Document | None:
+        found = sorted(
+            (row for row in self._trash() if row.sha256 == sha256), key=lambda row: row.id
+        )
+        return _copy(found[0]) if found else None
+
+    async def query_trash(
+        self,
+        user: UserId | None,
+        *,
+        space: SpaceId | None = None,
+        ids: frozenset[str] | None = None,
+        after: TrashPosition | None = None,
+        offset: int = 0,
+        limit: int,
+    ) -> list[Document]:
+        rows = [
+            row
+            for row in await self._trash_of(user)
+            if space in (None, row.space_id) and (ids is None or ends_with(row.id, ids))
+        ]
+        ordered = sorted(rows, key=lambda row: (_trashed_at(row), row.id), reverse=True)
+        if after is not None:
+            ordered = [row for row in ordered if (_trashed_at(row), row.id) < (after.at, after.id)]
+        return ordered[offset : offset + limit]
+
+    async def count_trash(self, user: UserId | None, *, space: SpaceId | None = None) -> int:
+        rows = await self._trash_of(user)
+        return sum(space is None or row.space_id == space for row in rows)
+
+    async def trash_due(self, before: datetime, *, limit: int) -> list[Document]:
+        due = [row for row in self._trash() if _trashed_at(row) <= before]
+        return [_copy(row) for row in sorted(due, key=lambda row: (_trashed_at(row), row.id))][
+            :limit
+        ]
+
+    async def merged_into(self, target: DocumentId) -> list[Document]:
+        return [
+            _copy(row)
+            for row in self._trash()
+            if row.trash is not None
+            and row.trash.reason is TrashReason.MERGED
+            and row.trash.detail.get("document") == str(target)
+        ]
+
+    async def _trash_of(self, user: UserId | None) -> list[Document]:
+        if user is None:
+            return [_copy(row) for row in self._trash()]
+        reach = Reach.of(user, await self._uow.spaces.list_accessible(user))
+        return [_copy(row) for row in self._trash() if reach.allows(row)]
 
     async def _visible_to(self, user: UserId) -> list[Document]:
         """The documents within the user's reach, as `query_visible` reads them."""
@@ -675,7 +762,7 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
             field in row.fields
             and (values is None or row.fields[field] in set(values))
             and (outside_types is None or row.document_type_id not in set(outside_types))
-            for row in self._all()
+            for row in super()._all()
         )
 
     async def query_visible(
@@ -851,8 +938,13 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
             and (topic is None or row.topic_id == topic)
             and (field is None or field in row.fields)
             and (sha256 is None or row.sha256 == sha256)
-            for row in self._all()
+            for row in super()._all()
         )
+
+
+def _trashed_at(document: Document) -> datetime:
+    assert document.trash is not None
+    return document.trash.at
 
 
 class MemoryProcessingLog(ProcessingLog):
@@ -897,10 +989,30 @@ class MemoryDocumentVersionRepository(DocumentVersionRepository):
             (
                 copy.deepcopy(row.version)
                 for row in self._uow._rows(DOCUMENT_VERSIONS)
-                if row.version.sha256 == sha256
+                if row.version.sha256 == sha256 and not row.trashed
             ),
             None,
         )
+
+    async def find_in_trash_by_sha256(self, sha256: Sha256) -> DocumentVersion | None:
+        self._uow._check_open()
+        found = sorted(
+            (
+                row.version
+                for row in self._uow._rows(DOCUMENT_VERSIONS)
+                if row.version.sha256 == sha256 and row.trashed
+            ),
+            key=lambda version: (version.document_id, version.number),
+        )
+        return copy.deepcopy(found[0]) if found else None
+
+    async def mark_trashed(self, document: DocumentId, trashed: bool) -> None:
+        self._uow._check_open()
+        for row in self._uow._rows(DOCUMENT_VERSIONS):
+            if row.version.document_id == document:
+                self._uow._write(
+                    DOCUMENT_VERSIONS, row.id, dataclasses.replace(row, trashed=trashed)
+                )
 
     async def move(self, version: DocumentVersion, to: DocumentVersion) -> None:
         self._uow._check_open()
@@ -1017,7 +1129,7 @@ class MemoryDocumentFactRepository(DocumentFactRepository):
         wanted = set(identifiers)
         found: dict[tuple[IdentifierKind, str], set[ContactId]] = {}
         for document in self._uow._rows(DOCUMENTS):
-            if document.confirmed_at is None or document.contact_id is None:
+            if document.confirmed_at is None or document.contact_id is None or document.trash:
                 continue
             row = self._uow._row(DOCUMENT_FACTS, document.id)
             shown = {
@@ -1034,7 +1146,7 @@ class MemoryDocumentFactRepository(DocumentFactRepository):
         wanted = set(kinds)
         seen = []
         for document in self._uow._rows(DOCUMENTS):
-            if document.confirmed_at is None or document.contact_id is None:
+            if document.confirmed_at is None or document.contact_id is None or document.trash:
                 continue
             row = self._uow._row(DOCUMENT_FACTS, document.id)
             for fact in () if row is _REMOVED else row.facts:

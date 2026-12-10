@@ -1,8 +1,10 @@
 """Which tools there are, what each may do, and who sees it.
 
 Every tool has a class: a `read` tool only reads, a `write` tool changes, but nothing a person
-could not undo (no deleting, moving or reprocessing; the client links to the
-web UI for those); the class gives the annotations. Every tool names the rights it needs (the
+could not undo (no moving or reprocessing; the client links to the web UI for those), a `delete`
+tool lays a document in the trash, from which a person restores it until its time is up
+(deleting for good is left to the web UI); the class gives the annotations, `delete` is marked
+destructive, so the client may ask first or leave it out. Every tool names the rights it needs (the
 right of its area, and for a tool for admins an admin right; `.knowledge/plans/token-rights.md`):
 a token sees the tools its rights open, a session every tool its user may use. The list of tools
 is filtered per caller, and a call of a tool the caller does not see is refused with the reason
@@ -46,6 +48,7 @@ DOMAINS = (
     "lenses",
     "spaces",
     "system",
+    "trash",
 )
 VERBS = (
     "search",
@@ -64,6 +67,8 @@ VERBS = (
     "find",
     "open",
     "status",
+    "delete",
+    "restore",
 )
 MAX_NAME = 40
 """Characters of a name at most."""
@@ -72,6 +77,7 @@ MAX_NAME = 40
 class ToolClass(StrEnum):
     READ = "read"
     WRITE = "write"
+    DELETE = "delete"
 
 
 def split_name(name: str) -> tuple[str, str] | None:
@@ -101,7 +107,7 @@ class ToolSpec:
             return ToolAnnotations(read_only_hint=True, open_world_hint=False)
         return ToolAnnotations(
             read_only_hint=False,
-            destructive_hint=False,
+            destructive_hint=self.tool_class is ToolClass.DELETE,
             idempotent_hint=self.idempotent,
             open_world_hint=False,
         )
@@ -116,7 +122,7 @@ class ToolSpec:
             if right.for_admins and not principal.user.is_active_admin:
                 return "only admins may use this tool"
             rights = principal.rights or frozenset()
-            if self.tool_class is ToolClass.WRITE and rights <= READ_RIGHTS | ADMIN_RIGHTS:
+            if self.tool_class is not ToolClass.READ and rights <= READ_RIGHTS | ADMIN_RIGHTS:
                 return "this API token may only read"
             return f"this API token lacks the right {right.value}"
         return None
@@ -172,6 +178,12 @@ class Tools:
     ) -> Callable[[Tool], Tool]:
         """A tool that changes, for a caller with `needs` (and the admin right `admin`)."""
         spec = ToolSpec(name, ToolClass.WRITE, _needs(needs, admin), idempotent=idempotent)
+        return self._add(spec, description)
+
+    def delete(self, name: str, description: str, *, needs: TokenRight) -> Callable[[Tool], Tool]:
+        """A tool that lays a document in the trash, for a caller with `needs`. Once there, a
+        second call changes nothing more: idempotent."""
+        spec = ToolSpec(name, ToolClass.DELETE, frozenset({needs}), idempotent=True)
         return self._add(spec, description)
 
     def _add(self, spec: ToolSpec, description: str) -> Callable[[Tool], Tool]:

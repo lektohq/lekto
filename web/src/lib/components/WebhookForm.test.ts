@@ -276,7 +276,7 @@ describe('WebhookForm', () => {
 	it('tells how often the chosen events come for one document', async () => {
 		render(WebhookForm, { webhook: stored, cancelHref: '/ui/webhooks/hook', ondone: () => {} });
 		expect(
-			screen.getByText(new RegExp(m.webhook_volume_total_range({ least: 31, most: 75 })))
+			screen.getByText(new RegExp(m.webhook_volume_total_range({ least: 31, most: 77 })))
 		).toBeTruthy();
 		await userEvent.click(screen.getByLabelText(m.webhook_events_all()));
 		expect(screen.getAllByText(m.webhook_volume_run({ count: 13 }))).toHaveLength(2);

@@ -44,12 +44,13 @@
 	// The bar of the selection mode of the documents list (web/DESIGN.md, "Choosing many"): an
 	// X that ends the mode, "Auswählen" (a menu: this page, all N hits, none, end the mode), how
 	// many are chosen, and the actions, pale while none is (Tags, Kontakt, Typ, and under "Mehr"
-	// Thema, Feld, Space, Zusammenführen, Bestätigen, Neu verarbeiten, Löschen). "Zusammenführen" opens
-	// "PDF bearbeiten" with the pages of every chosen document (`merge`); where it cannot be, it
-	// stands pale with why. Each action but confirming opens its
-	// dialog; deleting and reprocessing name the exact count. The action runs in the background
-	// (`run`, owned by the page): the bar shows
-	// how far it has come in place of its actions.
+	// Thema, Feld, Space, Zusammenführen, Bestätigen, Neu verarbeiten, In den Papierkorb).
+	// "Zusammenführen" opens "PDF bearbeiten" with the pages of every chosen document (`merge`);
+	// where it cannot be, it stands pale with why. Each action but confirming opens its dialog;
+	// reprocessing names the exact count. Into the trash goes without one for documents chosen
+	// one by one (the toast takes them back), with one naming the count for every hit. The
+	// action runs in the background (`run`, owned by the page): the bar shows how far it has
+	// come in place of its actions.
 	let {
 		count,
 		all,
@@ -159,6 +160,20 @@
 	async function start(action: BulkAction) {
 		await run.start(selection(), action);
 		close();
+	}
+
+	// Into the trash: documents chosen one by one at once, the toast takes them back; every hit
+	// of the search and filters after asking.
+	async function trash() {
+		if (all) {
+			dialog = 'delete';
+			return;
+		}
+		try {
+			await start({ kind: 'delete' });
+		} catch (error) {
+			reportError(error);
+		}
 	}
 
 	async function confirmAll() {
@@ -285,8 +300,8 @@
 			<DropdownMenu.Item onSelect={confirmAll}>{m.bulk_confirm()}</DropdownMenu.Item>
 			<DropdownMenu.Item onSelect={startReprocess}>{m.bulk_reprocess()}</DropdownMenu.Item>
 			<DropdownMenu.Separator />
-			<DropdownMenu.Item variant="destructive" onSelect={open('delete')}>
-				{m.bulk_delete()}
+			<DropdownMenu.Item variant="destructive" onSelect={trash}>
+				{m.trash_move()}
 			</DropdownMenu.Item>
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
@@ -487,8 +502,8 @@
 
 <ConfirmDialog
 	bind:open={() => shown('delete'), showing('delete')}
-	title={m.bulk_delete_title({ documents })}
-	description={m.bulk_delete_hint()}
-	confirmLabel={m.delete_title()}
+	title={m.bulk_trash_title({ documents })}
+	description={m.bulk_trash_hint()}
+	confirmLabel={m.trash_move()}
 	onconfirm={() => start({ kind: 'delete' })}
 />
