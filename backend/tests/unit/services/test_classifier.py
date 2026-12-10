@@ -16,7 +16,6 @@ from lekto.core.domain.classifier import KEPT_MODELS
 from lekto.core.domain.document_facts import (
     DocumentFact,
     FactOrigin,
-    FactRole,
     FactState,
     Holder,
     HolderKind,
@@ -155,7 +154,6 @@ async def keep_fact(world: World, document: Document, key: Key, holder: Holder) 
                 DocumentFact(
                     kind=key[0],
                     value=key[1],
-                    role=FactRole.CONTACT,
                     origins=frozenset({FactOrigin.PATTERN}),
                     position=0,
                     holder=holder,
@@ -220,7 +218,6 @@ async def test_training_follows_a_person_s_decisions_about_facts(
                 DocumentFact(
                     kind=their[0],
                     value=their[1],
-                    role=FactRole.CONTACT,
                     origins=frozenset({FactOrigin.PATTERN, FactOrigin.PERSON}),
                     state=FactState.REJECTED,
                 ),
@@ -230,7 +227,6 @@ async def test_training_follows_a_person_s_decisions_about_facts(
                 DocumentFact(
                     kind=IdentifierKind.CUSTOMER_NUMBER,
                     value="4711",
-                    role=FactRole.CONTACT,
                     origins=frozenset({FactOrigin.PERSON}),
                     state=FactState.ADDED,
                 ),

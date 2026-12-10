@@ -81,7 +81,7 @@ def test_the_fixed_answers_give_the_expected_lanes(fake_run: tuple[Evaluation, s
     assert "the trained one took over 57 documents of the training corpus first" in text
     assert "## Lanes (trained)" in text
     assert "## Instructions in the document text (cold)" in text
-    # The rule's holders with the model's fixed ones: every one expected (`facts-3`), the
+    # The rule's holders with the model's fixed ones: every one expected (`facts-4`), the
     # e-mail domains and customer numbers of the rule alone (VAT IDs have none).
     assert "Holders (cold): 10 of 10 numbers with the holder expected." in text
     assert "Holders (trained): 11 of 11 numbers with the holder expected." in text

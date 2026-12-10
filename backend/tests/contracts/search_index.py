@@ -15,7 +15,6 @@ from lekto.core.domain.document_facts import (
     DocumentFact,
     FactCriterion,
     FactOrigin,
-    FactRole,
     fact_tokens,
 )
 from lekto.core.domain.errors import SearchIndexError
@@ -455,12 +454,11 @@ class SearchIndexContract:
         assert await overlapping(due, Period(date.min, date(2026, 12, 30))) == set()
 
     async def test_by_facts_and_their_values(self, search_index: SearchIndex) -> None:
-        """A fact by kind, value and role, or a part of it; its value as a word, normalised."""
+        """A fact by kind and value, or by kind alone; its value as a word, normalised."""
         owner = SpaceId(new_id())
         invoice = DocumentFact(
             kind=IdentifierKind.INVOICE_NUMBER,
             value="R20260815",
-            role=FactRole.REFERS,
             origins=frozenset({FactOrigin.MODEL}),
         )
         reminder = index_document(
@@ -478,11 +476,12 @@ class SearchIndexContract:
             return await found(search_index, "Mahnung", who, filter=filter)
 
         kind = IdentifierKind.INVOICE_NUMBER
-        assert await having(FactCriterion(kind, "R20260815", FactRole.REFERS)) == {reminder.id}
+        assert await having(FactCriterion(kind, "R20260815")) == {reminder.id}
         assert await having(FactCriterion(kind)) == {reminder.id}
-        assert await having(FactCriterion(role=FactRole.REFERS)) == {reminder.id}
-        assert await having(FactCriterion(kind, "R20260815", FactRole.OWN)) == set()
-        assert await having(FactCriterion(kind), FactCriterion(role=FactRole.OWN)) == set()
+        assert await having(FactCriterion(kind, "R20260816")) == set()
+        assert (
+            await having(FactCriterion(kind), FactCriterion(IdentifierKind.ORDER_NUMBER)) == set()
+        )
         assert await found(search_index, "R20260815", who) == {reminder.id}
 
     async def test_dated_within_a_period(self, search_index: SearchIndex) -> None:

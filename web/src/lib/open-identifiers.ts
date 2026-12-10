@@ -25,7 +25,7 @@ export function openKey(item: Pick<OpenIdentifier, 'kind' | 'value'>): string {
 /** The documents that show it, in the documents list (a fact of its kind and value, by the
  * value's reference). */
 export function documentsHref(item: Pick<OpenIdentifier, 'kind' | 'ref'>): string {
-	return `${BASE}/documents?fact=${encodeURIComponent(factFilter(item.kind, item.ref, null))}`;
+	return `${BASE}/documents?fact=${encodeURIComponent(factFilter(item.kind, item.ref))}`;
 }
 
 /** The values of `items` for the labels of the documents' filter they link to. */

@@ -12,7 +12,6 @@ from lekto.adapters.inbound.rest.schemas.common import NamedOut
 from lekto.adapters.inbound.rest.schemas.inbox import LocationOut
 from lekto.adapters.inbound.rest.schemas.refs import seal
 from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
-from lekto.core.domain.document_facts import FactRole
 from lekto.core.domain.identifiers import MAX_IDENTIFIER_VALUE, IdentifierKind
 from lekto.core.domain.ids import ContactId, UserId
 from lekto.core.domain.occurrences import Occurrence
@@ -171,7 +170,6 @@ class PlaceOut(BaseModel):
     document_id: UUID
     title: str
     date: date
-    role: FactRole
     excerpt: ExcerptOut | None = Field(
         description="The text around it, where the document has text and the fact a position."
     )
@@ -187,7 +185,6 @@ class PlaceOut(BaseModel):
             document_id=place.document,
             title=place.title,
             date=place.dated,
-            role=place.role,
             excerpt=None
             if excerpt is None
             else ExcerptOut(before=excerpt.before, match=excerpt.match, after=excerpt.after),

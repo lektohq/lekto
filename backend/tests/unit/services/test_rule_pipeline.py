@@ -9,7 +9,6 @@ from typing import Any
 import pytest
 
 from lekto.core.domain.codes import Code, codes_to_json
-from lekto.core.domain.document_facts import FactRole
 from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.errors import OpenFieldsError, PermissionDeniedError
 from lekto.core.domain.events import DocumentFiled
@@ -543,8 +542,8 @@ async def test_a_rule_run_loads_contacts_types_and_tags_once(
 
 
 async def test_a_rule_reads_the_facts_into_a_field(world: World) -> None:
-    """A reminder: the rule looks for an invoice it refers to and writes its number into a
-    field; a document without one the rule leaves alone."""
+    """A reminder: the rule looks for an invoice number and writes it into a field; a
+    document without one the rule leaves alone."""
     r = await rule_world(world)
     owner = await world.user()
     note = await world.master_data.create_field(Actor(r.admin.id), "Bezug", FieldType.TEXT)
@@ -552,22 +551,21 @@ async def test_a_rule_reads_the_facts_into_a_field(world: World) -> None:
         field=ConditionField.FACT,
         op=Operator.PRESENT,
         fact_kind=IdentifierKind.INVOICE_NUMBER,
-        fact_role=FactRole.REFERS,
     )
     await r.personal_rule(
         owner,
         definition(
             "Mahnung",
             refers,
-            SetField(note.id, "Rechnung {{ facts.refers.invoice_number }}"),
+            SetField(note.id, "Rechnung {{ facts.invoice_number }}"),
         ),
     )
     facts = FactsSignal(world.uow, world.object_store)
     text = "Ihre Rechnung Nr. R-4711 ist noch offen."
     reminder = await r.arrive(owner, text=text, facts=facts)
     assert reminder.fields[note.id] == "Rechnung R-4711"
-    invoice = await r.arrive(owner, text="Rechnungsnummer: R-4711", facts=facts)
-    assert note.id not in invoice.fields
+    statement = await r.arrive(owner, text="Kontoauszug Nr. 3 vom Mai", facts=facts)
+    assert note.id not in statement.fields
 
 
 async def test_a_persons_fact_decision_runs_the_change_rules(world: World) -> None:
@@ -581,14 +579,13 @@ async def test_a_persons_fact_decision_runs_the_change_rules(world: World) -> No
         op=Operator.MATCHES,
         value="^R",
         fact_kind=IdentifierKind.INVOICE_NUMBER,
-        fact_role=FactRole.REFERS,
     )
     await r.personal_rule(
         owner,
         definition(
             "Mahnung",
             refers,
-            SetField(note.id, "Rechnung {{ facts.refers.invoice_number }}"),
+            SetField(note.id, "Rechnung {{ facts.invoice_number }}"),
             triggers=(Trigger.CHANGE,),
         ),
     )
@@ -620,18 +617,11 @@ async def test_only_admins_write_and_apply_rules_on_a_persons_facts(world: World
         value="86095742001",
         fact_kind=IdentifierKind.TAX_ID,
     )
-    of_a_person = Condition(
-        field=ConditionField.FACT,
-        op=Operator.PRESENT,
-        fact_kind=IdentifierKind.IBAN,
-        fact_role=FactRole.PERSON,
-    )
     paid = await r.tag("bezahlt")
-    for condition in (tax_id, of_a_person):
-        with pytest.raises(PermissionDeniedError):
-            await r.space_rule(
-                editor, shared.id, definition("Steuer", condition, AddTags(frozenset({paid.id})))
-            )
+    with pytest.raises(PermissionDeniedError):
+        await r.space_rule(
+            editor, shared.id, definition("Steuer", tax_id, AddTags(frozenset({paid.id})))
+        )
     rule = await r.space_rule(
         r.admin, shared.id, definition("Steuer", tax_id, AddTags(frozenset({paid.id})))
     )

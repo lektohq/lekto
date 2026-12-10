@@ -1,10 +1,15 @@
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-guards.md`.
 import { configure } from '@testing-library/svelte';
 import { afterEach, beforeEach, vi } from 'vitest';
+import { factKinds } from '#lib/fact-kinds.svelte.ts';
 import { takeUnrouted } from '#lib/testing/api.ts';
+import { CATALOG } from '#lib/testing/fact-kinds.ts';
 
 // How long `waitFor` and `find*` wait for what a test expects, the same for every test.
 configure({ asyncUtilTimeout: 10_000 });
+
+// The kinds of facts, which the app loads with the user, are there from the start.
+factKinds.set(CATALOG);
 
 // Gives the pointer back after each test: a dialog or menu of bits-ui sets `pointer-events: none`
 // on the body while it is open. No test switches the check of the pointer off

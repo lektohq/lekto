@@ -1,13 +1,12 @@
 """Facts as values of a document (`.knowledge/decisions/2026-10-25-facts.md`): what a
 document shows that marks something or points to something, numbers and references, each with its
-kind, its value (normalised, as Lekto compares it), where it stands, where it comes from and its
-role.
+kind, its value (normalised, as Lekto compares it), where it stands and where it comes from.
 
 A fact stands in the document and is not configured: it holds for every type, and Lekto
 compares it across documents. The kinds are the identifiers' (`IdentifierKind`), fixed in the
-code. Its role says what it is to the document (`FactRole`): the same number is the invoice's
-own on the invoice and a reference on the reminder. The role follows the kind (`role_of`)
-unless the language model read the fact (`with_read`).
+code; what a fact does follows from its kind's capabilities (`identifiers.Capability`). A fact
+has no role: the invoice number on the invoice and on its reminder is one value both share
+(`.knowledge/decisions/2026-12-10-lekto-recognises.md`).
 
 An IBAN, an e-mail domain or a customer number in a booking also has its holder (`Holder`,
 `HOLDER_KINDS`): whose it is where it stands, the sender's, the recipient's or another party's.
@@ -30,6 +29,8 @@ from lekto.core.domain.evidence import contains, normalise
 from lekto.core.domain.facts import identifier_spans
 from lekto.core.domain.identifiers import (
     CONTACT_KINDS,
+    DATING_KINDS,
+    HOLDER_KINDS,
     PERSON_ONLY_KINDS,
     TYPES,
     IdentifierKind,
@@ -39,18 +40,6 @@ from lekto.core.domain.identifiers import (
     type_of,
 )
 from lekto.core.domain.reasons import Reason, ReasonCode, because
-
-
-# `.knowledge/architecture/fact-roles.md`
-class FactRole(StrEnum):
-    """What a fact is to the document that shows it."""
-
-    CONTACT = "contact"  # points to the contact: customer number, personnel number, VAT ID
-    TARGET = "target"  # points to what a series refers to: contract, policy, meter number
-    OWN = "own"  # marks the document itself: invoice, credit note, order number
-    THREAD = "thread"  # joins a strand: file reference, "our reference", claim, ticket
-    REFERS = "refers"  # refers to another document: "your invoice no. …", "your letter of …"
-    PERSON = "person"  # points to a person: tax ID, social security number
 
 
 class FactOrigin(StrEnum):
@@ -67,7 +56,7 @@ class FactState(StrEnum):
 
     FOUND = "found"  # as a source found it; replaced with each run of the facts signal
     ADDED = "added"  # a person added it
-    CORRECTED = "corrected"  # a person corrected its value or role
+    CORRECTED = "corrected"  # a person corrected its value
     REJECTED = "rejected"  # a person rejected it: it is no fact of the document
 
     @property
@@ -110,71 +99,28 @@ class Holder:
             object.__setattr__(self, "name", " ".join(self.name.split())[:MAX_WRITTEN] or None)
 
 
-HOLDER_KINDS = frozenset(
-    {
-        IdentifierKind.IBAN,
-        IdentifierKind.EMAIL_DOMAIN,
-        IdentifierKind.CUSTOMER_NUMBER,
-    }
-)
-"""The kinds of facts that have a holder. VAT IDs and creditor IDs have none."""
-
-BOOKED_HOLDER_KINDS = frozenset({IdentifierKind.CUSTOMER_NUMBER})
-"""The kinds with a holder only where they stand in bookings (`holders.booking_holder`):
-without one they are the document's contact's."""
-
-MODEL_HOLDER_KINDS = frozenset({IdentifierKind.IBAN})
-"""The kinds whose holder the language model is asked for (`facts-3`); the others' the rule
-tells alone."""
-
-ROLES: Mapping[IdentifierKind, FactRole] = {
-    IdentifierKind.IBAN: FactRole.CONTACT,
-    IdentifierKind.VAT_ID: FactRole.CONTACT,
-    IdentifierKind.CUSTOMER_NUMBER: FactRole.CONTACT,
-    IdentifierKind.PERSONNEL_NUMBER: FactRole.CONTACT,
-    IdentifierKind.EMAIL_DOMAIN: FactRole.CONTACT,
-    IdentifierKind.TAX_ID: FactRole.PERSON,
-    IdentifierKind.SOCIAL_SECURITY_NUMBER: FactRole.PERSON,
-    IdentifierKind.HEALTH_INSURANCE_NUMBER: FactRole.PERSON,
-    IdentifierKind.EMAIL_ADDRESS: FactRole.PERSON,
-    IdentifierKind.CREDITOR_ID: FactRole.CONTACT,
-    IdentifierKind.COMMERCIAL_REGISTER: FactRole.CONTACT,
-    IdentifierKind.TAX_NUMBER: FactRole.CONTACT,
-    IdentifierKind.CONTRACT_NUMBER: FactRole.TARGET,
-    IdentifierKind.METER_NUMBER: FactRole.TARGET,
-    IdentifierKind.MANDATE_REFERENCE: FactRole.TARGET,
-    IdentifierKind.LICENSE_PLATE: FactRole.TARGET,
-    IdentifierKind.INVOICE_NUMBER: FactRole.OWN,
-    IdentifierKind.CREDIT_NOTE_NUMBER: FactRole.OWN,
-    IdentifierKind.ORDER_NUMBER: FactRole.OWN,
-    IdentifierKind.FILE_REFERENCE: FactRole.THREAD,
-    IdentifierKind.OUR_REFERENCE: FactRole.THREAD,
-    IdentifierKind.CLAIM_NUMBER: FactRole.THREAD,
-    IdentifierKind.TICKET_NUMBER: FactRole.THREAD,
-    IdentifierKind.YOUR_REFERENCE: FactRole.REFERS,
-    IdentifierKind.LETTER_DATE: FactRole.REFERS,
-    IdentifierKind.CHILD_BENEFIT_NUMBER: FactRole.PERSON,
-}
-"""The role a fact of each kind has until a source tells (a test holds that no kind is
-missing)."""
-
 NUMBER_KINDS = frozenset(
-    kind for kind in IdentifierKind if not TYPES[kind].at_contacts and kind not in PERSON_ONLY_KINDS
+    kind for kind in IdentifierKind if kind not in CONTACT_KINDS and kind not in PERSON_ONLY_KINDS
 )
 """The kinds of the numbers the facts report lists as the document's: no contact's identifiers
-and no person's alone. Its own, a strand's, another document's it refers to (invoice number,
-file reference), and the numbers that only tell its contact or a contract (VAT ID,
-IBAN, licence plate)."""
-
-
-def role_of(kind: IdentifierKind) -> FactRole:
-    return ROLES[kind]
+and no person's alone (invoice number, file reference, IBAN, licence plate, ...)."""
 
 
 def person_only(kind: IdentifierKind) -> bool:
     """A kind of a person's and no contact's (the IBAN is both): only admins and that person
     see such a fact, only admins decide or find documents by it."""
     return kind in PERSON_ONLY_KINDS
+
+
+def private(fact: DocumentFact) -> bool:
+    """Whether a fact is a person's: of a person's kind alone (`person_only`), or of a kind
+    persons have too that is the recipient's (an IBAN in a user's profile: `holders` makes it
+    theirs). Only admins and that person see it; templates do not."""
+    return person_only(fact.kind) or (
+        TYPES[fact.kind].for_persons
+        and fact.holder is not None
+        and fact.holder.kind is HolderKind.RECIPIENT
+    )
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -187,7 +133,6 @@ class DocumentFact:
 
     kind: IdentifierKind
     value: str
-    role: FactRole
     origins: frozenset[FactOrigin]
     written: str | None = None
     position: int | None = None
@@ -222,14 +167,11 @@ def found_facts(
     in_text: Iterable[Key],
     in_codes: Iterable[Key] = (),
     places: Mapping[Key, int] | None = None,
-    referred: Collection[Key] = (),
 ) -> tuple[DocumentFact, ...]:
     """The facts a document shows: the identifiers in its text (`identifiers_in`) and in the
     codes on its pages (`code_identifiers`), each once, as the text reads (those only in a code
-    last), with the role of its kind; a document's own number the text shows only as another's
-    (`referred_in`: "Ihre Rechnung Nr. 4711") refers to that document ("Ihre Vertragsnummer" is
-    still the contract's). Where one stands is `standing`."""
-    return facts_at(text, standing(text, in_text, places), in_codes, referred)
+    last). Where one stands is `standing`."""
+    return facts_at(text, standing(text, in_text, places), in_codes)
 
 
 def standing(
@@ -250,7 +192,6 @@ def facts_at(
     text: str,
     standing: Mapping[Key, tuple[int, int] | None],
     in_codes: Iterable[Key] = (),
-    referred: Collection[Key] = (),
 ) -> tuple[DocumentFact, ...]:
     """`found_facts` with where the identifiers in the text stand (`standing`) known."""
     codes = set(in_codes)
@@ -264,18 +205,12 @@ def facts_at(
             DocumentFact(
                 kind=kind,
                 value=value,
-                role=_role(kind, (kind, value) in referred),
                 origins=frozenset(origins),
                 written=None if where is None else text[where[0] : where[1]],
                 position=None if where is None else where[0],
             )
         )
     return tuple(sorted(facts, key=reading_order))
-
-
-def _role(kind: IdentifierKind, referred: bool) -> FactRole:
-    role = role_of(kind)
-    return FactRole.REFERS if referred and role is FactRole.OWN else role
 
 
 def reading_order(fact: DocumentFact) -> tuple[int, int, str, str]:
@@ -335,11 +270,10 @@ def check_decided(fact: DocumentFact) -> None:
 @dataclass(frozen=True, kw_only=True)
 class ReadFact:
     """A fact as a reader that is no pattern gives it (the language model), unchecked: its kind
-    and role as named, the value as written, the passage that shows it and its label."""
+    as named, the value as written, the passage that shows it and its label."""
 
     kind: str
     value: str
-    role: str
     evidence: str | None = None
     label: str | None = None
 
@@ -349,23 +283,21 @@ def checked_read(
     read: ReadFact,
     *,
     kinds: Collection[IdentifierKind],
-    roles: Collection[FactRole],
     personal: Collection[Key] = (),
     normalised: str | None = None,
 ) -> DocumentFact | Reason:
-    """The fact `read` gives, checked as a field's value is: one of the `kinds` in one of the
-    `roles` the reader was asked for, a value of the kind, standing in the text, and a passage
-    of the text that shows it (`QUOTE_*`); for the day of a letter, the passage names the letter
-    ("Ihr Schreiben vom"). A value that is one of a person's (`personal`: their numbers in the
-    text and in the users' profiles, `of_person`), under whatever kind, is none. Its role as
-    given. Why not, otherwise. `normalised` is `normalise(text)`, if known."""
+    """The fact `read` gives, checked as a field's value is: one of the `kinds` the reader was
+    asked for, a value of the kind, standing in the text, and a passage of the text that shows
+    it (`QUOTE_*`); for the day of a letter, the passage names the letter ("Ihr Schreiben vom").
+    A value that is one of a person's (`personal`: their numbers in the text and in the users'
+    profiles, `of_person`), under whatever kind, is none. Why not, otherwise. `normalised` is
+    `normalise(text)`, if known."""
     try:
         kind = IdentifierKind(read.kind)
-        role = FactRole(read.role)
     except ValueError:
         return because(ReasonCode.FACT_KIND_UNKNOWN, kind=read.kind)
-    if kind not in kinds or role not in roles:
-        return because(ReasonCode.FACT_NOT_ASKED, kind=read.kind, role=read.role)
+    if kind not in kinds:
+        return because(ReasonCode.FACT_NOT_ASKED, kind=read.kind)
     try:
         value = normalise_identifier(kind, read.value)
     except ValidationError as error:
@@ -383,12 +315,12 @@ def checked_read(
     if quoted is not None:
         return quoted
     evidence = (read.evidence or "").strip()
-    if kind is IdentifierKind.LETTER_DATE and not any(type_of(kind).find(normalise(evidence))):
+    # A day is any date: only its label makes it one (`DATES_DOCUMENT`).
+    if kind in DATING_KINDS and not any(type_of(kind).find(normalise(evidence))):
         return because(ReasonCode.QUOTE_WITHOUT_VALUE)
     return DocumentFact(
         kind=kind,
         value=value,
-        role=role,
         origins=frozenset({FactOrigin.MODEL}),
         written=text[where[0] : where[1]],
         position=where[0],
@@ -414,16 +346,12 @@ def quote_reason(
 
 def with_read(found: Iterable[DocumentFact], read: Iterable[DocumentFact]) -> list[DocumentFact]:
     """The facts the patterns and codes found, with what a reader gave (checked): a fact of the
-    same kind and value is one fact with both origins, in the role the reader gave
-    (`.knowledge/decisions/2026-10-25-facts.md`, decision 3: the language model decides the
-    role); a fact only the reader gave comes in."""
+    same kind and value is one fact with both origins; a fact only the reader gave comes in."""
     facts = {fact.key: fact for fact in found}
     for fact in read:
         known = facts.get(fact.key)
         facts[fact.key] = (
-            fact
-            if known is None
-            else replace(known, role=fact.role, origins=known.origins | fact.origins)
+            fact if known is None else replace(known, origins=known.origins | fact.origins)
         )
     return sorted(facts.values(), key=reading_order)
 
@@ -431,18 +359,15 @@ def with_read(found: Iterable[DocumentFact], read: Iterable[DocumentFact]) -> li
 # --- a person's decisions ---------------------------------------------------------------------
 
 
-def person_fact(
-    text: str, kind: IdentifierKind, raw: str, role: FactRole, state: FactState
-) -> DocumentFact:
+def person_fact(text: str, kind: IdentifierKind, raw: str, state: FactState) -> DocumentFact:
     """The fact a person gives: of `kind`, the value `raw` as they wrote it (ValidationError,
-    with the kind's reason, if it is none of the kind), in `role`; where it stands in `text`,
-    if it does, else written as they wrote it."""
+    with the kind's reason, if it is none of the kind); where it stands in `text`, if it does,
+    else written as they wrote it."""
     value = normalise_identifier(kind, raw)
     where = _first(text, "", kind, value, None)
     return DocumentFact(
         kind=kind,
         value=value,
-        role=role,
         origins=frozenset({FactOrigin.PERSON}),
         written=raw.strip() if where is None else text[where[0] : where[1]],
         position=None if where is None else where[0],
@@ -452,35 +377,18 @@ def person_fact(
 
 def added(given: DocumentFact, known: DocumentFact | None) -> DocumentFact:
     """A person adds `given` (`person_fact`); one of its kind and value a source found (or a
-    person rejected) is that fact, in the role given, added."""
+    person rejected) is that fact, added."""
     if known is None:
         return replace(given, state=FactState.ADDED)
-    return replace(
-        known,
-        role=given.role,
-        origins=known.origins | {FactOrigin.PERSON},
-        state=FactState.ADDED,
-    )
+    return replace(known, origins=known.origins | {FactOrigin.PERSON}, state=FactState.ADDED)
 
 
-def corrected(
-    fact: DocumentFact, *, role: FactRole | None = None, new: DocumentFact | None = None
-) -> list[DocumentFact]:
-    """A person corrects `fact`: another role, the fact in it; another value (`new`, as
-    `person_fact` gives it, in its role or the fact's), the fact rejected and the new one
-    corrected. Nothing for no change."""
-    if new is not None and new.key != fact.key:
-        return [
-            rejected(fact),
-            replace(new, role=role or fact.role, state=FactState.CORRECTED),
-        ]
-    if role is None or role is fact.role:
+def corrected(fact: DocumentFact, new: DocumentFact) -> list[DocumentFact]:
+    """A person corrects the value of `fact` (`new`, as `person_fact` gives it): the fact
+    rejected and the new one corrected. Nothing for the same value."""
+    if new.key == fact.key:
         return []
-    return [
-        replace(
-            fact, role=role, origins=fact.origins | {FactOrigin.PERSON}, state=FactState.CORRECTED
-        )
-    ]
+    return [rejected(fact), replace(new, state=FactState.CORRECTED)]
 
 
 def rejected(fact: DocumentFact) -> DocumentFact:
@@ -503,64 +411,40 @@ def withdrawn(fact: DocumentFact) -> DocumentFact | None:
 @dataclass(frozen=True)
 class FactCriterion:
     """Documents with a fact (none a person rejected) of `kind`, with `value` (normalised, as
-    `normalise_identifier` gives it) and in `role`; what is None is any. A value needs its kind,
-    and something is given."""
+    `normalise_identifier` gives it; None: any)."""
 
-    kind: IdentifierKind | None = None
+    kind: IdentifierKind
     value: str | None = None
-    role: FactRole | None = None
-
-    def __post_init__(self) -> None:
-        if self.kind is None and self.value is None and self.role is None:
-            raise ValidationError(because(ReasonCode.FACT_CRITERION_EMPTY))
-        if self.value is not None and self.kind is None:
-            raise ValidationError(because(ReasonCode.FACT_CRITERION_EMPTY))
 
     @classmethod
-    def written(
-        cls, kind: IdentifierKind | None, value: str | None, role: FactRole | None
-    ) -> FactCriterion:
+    def written(cls, kind: IdentifierKind | None, value: str | None) -> FactCriterion:
         """A criterion with the value as a person writes it (ValidationError, with the kind's
-        reason, if it is none of the kind)."""
+        reason, if it is none of the kind; FACT_CRITERION_EMPTY without a kind)."""
+        if kind is None:
+            raise ValidationError(because(ReasonCode.FACT_CRITERION_EMPTY))
         normalised = None
         if value is not None and value.strip():
-            if kind is None:
-                raise ValidationError(because(ReasonCode.FACT_CRITERION_EMPTY))
             normalised = normalise_identifier(kind, value)
-        return cls(kind, normalised, role)
+        return cls(kind, normalised)
 
     @property
     def token(self) -> str:
         """The token of the criterion among a document's `fact_tokens`."""
-        return _token(self.kind, self.value, self.role)
+        return _token(self.kind, self.value)
 
 
-def _token(kind: IdentifierKind | None, value: str | None, role: FactRole | None) -> str:
-    return "|".join(
-        (
-            "*" if kind is None else kind.value,
-            "*" if value is None else value,
-            "*" if role is None else role.value,
-        )
-    )
+def _token(kind: IdentifierKind, value: str | None) -> str:
+    # Its last part held a role once; tokens keep their form, so an index stays as it is.
+    return "|".join((kind.value, "*" if value is None else value, "*"))
 
 
 def fact_tokens(facts: Iterable[DocumentFact]) -> frozenset[str]:
     """What a filter by facts looks for in a document (`FactCriterion.token`): each fact not
-    rejected by its kind, value and role, also without the value, the role or both, and by its
-    role alone."""
+    rejected by its kind and value, and by its kind alone."""
     tokens: set[str] = set()
     for fact in facts:
-        if fact.state is FactState.REJECTED:
-            continue
-        kind, value, role = fact.kind, fact.value, fact.role
-        tokens |= {
-            _token(kind, value, role),
-            _token(kind, value, None),
-            _token(kind, None, role),
-            _token(kind, None, None),
-            _token(None, None, role),
-        }
+        if fact.state is not FactState.REJECTED:
+            tokens |= {_token(fact.kind, fact.value), _token(fact.kind, None)}
     return frozenset(tokens)
 
 

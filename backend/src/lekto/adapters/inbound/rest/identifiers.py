@@ -1,12 +1,23 @@
 """`/identifiers/open`: the identifiers no person has confirmed, and decisions about them;
-`/identifiers/refs`: the references that name a value in an address."""
+`/identifiers/refs`: the references that name a value in an address; `/fact-kinds`: the kinds
+of facts and what each does."""
 
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query
+from pydantic import BaseModel, Field
 
 from lekto.adapters.inbound.limits import in_words
-from lekto.adapters.inbound.rest.auth import PROTECTED, READS, Authenticated, CurrentUser, area
+from lekto.adapters.inbound.rest.auth import (
+    ANY,
+    PROTECTED,
+    READS,
+    Authenticated,
+    CurrentUser,
+    MarkedRoute,
+    area,
+    right,
+)
 from lekto.adapters.inbound.rest.context import ApiContext, Context
 from lekto.adapters.inbound.rest.params import ADMINS_ONLY
 from lekto.adapters.inbound.rest.problems import problem_responses
@@ -22,7 +33,12 @@ from lekto.adapters.inbound.rest.schemas.open_identifiers import (
 )
 from lekto.adapters.inbound.rest.schemas.refs import MAX_REF, RefIn, RefOut, opened, seal
 from lekto.adapters.inbound.schemas import MAX_POSITION
-from lekto.core.domain.identifiers import IdentifierKind, normalise_identifier
+from lekto.core.domain.identifiers import (
+    TYPES,
+    Capability,
+    IdentifierKind,
+    normalise_identifier,
+)
 from lekto.core.domain.open_identifiers import OpenSource
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.ports.repository import PAGE_LIMIT, PAGE_SIZE
@@ -272,3 +288,59 @@ async def identifier_places(
     value = opened(context.refs, kind, ref)
     places = await context.documents.identifier_places(user, kind, value)
     return PlacesOut(places=[PlaceOut.of(place) for place in places])
+
+
+class FactKindOut(BaseModel):
+    """A kind of fact: what it does and whose it is."""
+
+    kind: IdentifierKind
+    capabilities: list[Capability] = Field(
+        description=(
+            "What it does: `identifies_contact` (tells the document's contact; a contact carries "
+            "it), `names_target` (names what a series is about: a contract, meter, vehicle or "
+            "employment), `links_documents` (the same value on several documents is one matter), "
+            "`dates_document` (the day of another document), `of_person` (a person's alone)."
+        )
+    )
+    contact: bool = Field(description="A contact's value may stand as it.")
+    person: bool = Field(description="A person enters it in their profile.")
+    person_only: bool = Field(
+        description="A person's alone: only admins and that person see it, filter by it and "
+        "write rules on it."
+    )
+    names_user: bool = Field(
+        description="A contact's value may name the user it belongs to (a customer number)."
+    )
+
+
+kinds_router = APIRouter(
+    route_class=MarkedRoute,
+    prefix="/fact-kinds",
+    tags=["identifiers"],
+    dependencies=PROTECTED,
+)
+
+
+@kinds_router.get(
+    "",
+    openapi_extra=right(ANY),
+    summary="The kinds of facts",
+    description=(
+        "Every kind of fact Lekto reads, in the catalog's order, with what it does and whose it "
+        "is. Clients offer the kinds by these, never by a list of their own."
+    ),
+    response_model=list[FactKindOut],
+    responses=problem_responses(401),
+)
+async def fact_kinds(principal: Authenticated) -> list[FactKindOut]:
+    return [
+        FactKindOut(
+            kind=kind,
+            capabilities=[item for item in Capability if item in kind_type.capabilities],
+            contact=kind_type.for_contacts,
+            person=kind_type.for_persons,
+            person_only=kind_type.has(Capability.OF_PERSON),
+            names_user=kind_type.names_user,
+        )
+        for kind, kind_type in TYPES.items()
+    ]

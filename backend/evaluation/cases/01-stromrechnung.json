@@ -20,13 +20,11 @@
     "facts": [
       {
         "kind": "invoice_number",
-        "value": "R-2026-004711",
-        "role": "own"
+        "value": "R-2026-004711"
       },
       {
         "kind": "customer_number",
-        "value": "100 200 300",
-        "role": "contact"
+        "value": "100 200 300"
       }
     ]
   },
@@ -76,14 +74,12 @@
       {
         "kind": "invoice_number",
         "value": "R-2026-004711",
-        "role": "own",
         "evidence": "Rechnungsnummer: R-2026-004711",
         "label": "Rechnungsnummer"
       },
       {
         "kind": "customer_number",
         "value": "100 200 300",
-        "role": "contact",
         "evidence": "Kundennummer: 100 200 300",
         "label": "Kundennummer"
       }

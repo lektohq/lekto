@@ -10,7 +10,6 @@ from lekto.adapters.inbound.rest.schemas.inbox import LocationOut
 from lekto.adapters.inbound.schemas import MoneyValue, RequestBody
 from lekto.core.domain.document_facts import (
     FactOrigin,
-    FactRole,
     FactState,
     Holder,
     HolderKind,
@@ -89,14 +88,6 @@ class FoundIdentifierOut(BaseModel):
     in_text: bool
     in_code: bool = Field(description="A code on the pages holds it.")
     spans: list[SpanOut] = Field(description="Where it stands in the text.")
-    role: FactRole = Field(
-        description=(
-            "What it is to the document (`contact`: points to the contact, `target`: to what a "
-            "series refers to, `own`: marks the document, `thread`: joins a strand, `refers`: "
-            "refers to another document, `person`: points to a person). As kept for the "
-            "document; until the facts signal ran again after 0.7, the role of its kind."
-        )
-    )
     origins: list[FactOrigin] = Field(
         description="Where it comes from: `pattern` (the text), `code`, `model`, `person`."
     )
@@ -154,7 +145,6 @@ class FoundIdentifierOut(BaseModel):
             in_text=found.in_text,
             in_code=found.in_code,
             spans=[SpanOut.of(span) for span in found.spans],
-            role=item.role,
             origins=sorted(item.origins),
             state=item.state,
             kept=item.kept,
@@ -169,15 +159,12 @@ class FoundIdentifierOut(BaseModel):
 
 class DocumentNumberOut(BaseModel):
     """A fact kept for the document: a number that is no contact's identifier nor a person's
-    alone, its own (invoice, credit note, order number), a strand's (file reference, "Unser
-    Zeichen", claim, ticket), another document's it refers to ("Ihre Rechnung Nr.", "Ihr
-    Zeichen") or, one that only tells the contact or a contract (VAT ID, IBAN,
-    licence plate); or one of another kind a person decided."""
+    alone (an invoice, order or file reference number, an IBAN, a licence plate); or one of
+    another kind a person decided."""
 
     kind: IdentifierKind
     value: str = Field(description="Normalised, as Lekto compares it.")
     written: str | None = Field(description="As the text writes it where it stands first.")
-    role: FactRole
     origins: list[FactOrigin]
     state: FactState = Field(default=FactState.FOUND, description="As `FoundIdentifierOut.state`.")
     spans: list[SpanOut] = Field(description="Where it stands in the text.")
@@ -191,7 +178,6 @@ class DocumentNumberOut(BaseModel):
             kind=item.fact.kind,
             value=item.fact.value,
             written=item.fact.written,
-            role=item.fact.role,
             origins=sorted(item.fact.origins),
             state=item.fact.state,
             spans=[SpanOut.of(span) for span in item.spans],
@@ -299,7 +285,6 @@ class FactsOut(BaseModel):
                                     ],
                                 }
                             ],
-                            "role": "contact",
                             "origins": ["pattern"],
                             "other_contacts": 0,
                             "other_contact_ids": [],
@@ -400,7 +385,7 @@ class FactDecisionIn(RequestBody):
                     "action": "correct",
                     "kind": "invoice_number",
                     "value": "4711",
-                    "role": "refers",
+                    "new_value": "4712",
                 },
                 {
                     "action": "correct",
@@ -409,18 +394,17 @@ class FactDecisionIn(RequestBody):
                     "new_value": "2004 7719",
                     "at_contact": True,
                 },
-                {"action": "add", "kind": "contract_number", "value": "V-123", "role": "target"},
+                {"action": "add", "kind": "contract_number", "value": "V-123"},
             ]
         },
     )
 
     action: FactAction = Field(
         description=(
-            "`add` a fact the sources did not find (`value` as written, `role` required); "
-            "`correct` the fact of `kind` and `value` (its role, and with `new_value` its "
-            "value: the old one is then rejected); `reject` it (it is no fact of the "
-            "document); `withdraw` a decision (a fact a source found is as found again, one "
-            "only a person gave goes)."
+            "`add` a fact the sources did not find (`value` as written); `correct` the "
+            "value of the fact of `kind` and `value` to `new_value` (the old one is then "
+            "rejected); `reject` it (it is no fact of the document); `withdraw` a decision (a "
+            "fact a source found is as found again, one only a person gave goes)."
         )
     )
     kind: IdentifierKind
@@ -428,9 +412,6 @@ class FactDecisionIn(RequestBody):
         min_length=1,
         max_length=MAX_IDENTIFIER_VALUE,
         description="`add`: as written; otherwise the fact's value, normalised.",
-    )
-    role: FactRole | None = Field(
-        default=None, description="`add`: its role; `correct`: the role it has instead."
     )
     new_value: str | None = Field(
         default=None,
@@ -452,7 +433,6 @@ class FactDecisionIn(RequestBody):
             action=self.action,
             kind=self.kind,
             value=self.value,
-            role=self.role,
             new_value=self.new_value,
             at_contact=self.at_contact,
         )

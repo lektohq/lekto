@@ -47,8 +47,6 @@ def club_membership(day: date, seed: int = 0) -> Doc:
         title="Mitgliedschaft TSV Lena",
         facts=[
             ("contract_number", TSV_MEMBER),
-            ("creditor_id", TSV_CREDITOR),
-            ("mandate_reference", "TSV-3317"),
         ],
         sign=("Gisela Brandt", "1. Vorsitzende"),
         seed=seed,
@@ -96,8 +94,6 @@ def club_fee(day: date, seed: int = 0) -> Doc:
         facts=[
             ("contract_number", TSV_MEMBER),
             ("invoice_number", f"B-{day.year}-3317"),
-            ("creditor_id", TSV_CREDITOR),
-            ("mandate_reference", "TSV-3317"),
         ],
         download=f"Beitragsrechnung_{day.year}.pdf",
     )
@@ -143,7 +139,6 @@ def donation_receipt(year: int, day: date, amount: Decimal, seed: int = 0) -> Do
         f"Spendenbescheinigung {year}",
         bill,
         fields={"Betrag": money(amount), "Bezugszeitraum": str(year)},
-        facts=[("tax_number", s.tax_number)],
         download=f"Zuwendungsbestaetigung_{year}.pdf",
     )
 
@@ -224,7 +219,7 @@ def train_ticket(
         f"Bahnticket {origin} – {destination} {travel:%d.%m.%Y}",
         [page],
         fields={"Betrag": money(price)},
-        facts=[("ticket_number", number), ("vat_id", s.vat_id)],
+        facts=[("file_reference", number)],
         codes=["Aztec"],
         layout="ticket",
         download=f"Ticket_{number}.pdf",
@@ -313,7 +308,7 @@ def flight_booking(day: date, booking: str, ticket: str) -> Doc:
         language="en",
         recipient="max+erika",
         fields={"Betrag": money("612.40")},
-        facts=[("ticket_number", ticket)],
+        facts=[("file_reference", ticket)],
         download=f"Booking_{booking}.pdf",
     )
 
@@ -351,7 +346,7 @@ def boarding_pass(day: date, ticket: str, booking: str) -> Doc:
         "Boarding pass SN 1452",
         [page],
         language="en",
-        facts=[("ticket_number", ticket, None, False)],
+        facts=[("file_reference", ticket, False)],
         codes=["PDF417"],
         layout="ticket",
         download="BoardingPass_SN1452.pdf",
@@ -428,10 +423,9 @@ def lawyer_letter(day: date, *, second: bool = False, seed: int = 0) -> Doc:
     info = [("Unser Zeichen", LAW_FILE), ("Sachbearbeiterin", "RAin Dr. Julia Meier")]
     if second:
         info.insert(0, ("Ihr Zeichen", "MM/K-2025"))
-    facts = [("our_reference", LAW_FILE)]
+    facts = [("file_reference", LAW_FILE)]
     if second:
         facts += [
-            ("your_reference", "MM/K-2025"),
             ("letter_date", german(letter_day)),
             ("iban", MAX_IBAN),
         ]
@@ -476,7 +470,7 @@ def music_contract(day: date, seed: int = 0) -> Doc:
         cls="music-contract",
         document_type="Vertrag",
         title="Musikschule Vertrag Lena",
-        facts=[("contract_number", "MSK-0912"), ("mandate_reference", "MSK-0912")],
+        facts=[("contract_number", "MSK-0912")],
         fields={"Vertragsbeginn": f"{day.year}-09-15", "Betrag": money("195.00")},
         sign=("Klara Weiß", "Schulleitung"),
         seed=seed,
@@ -730,7 +724,7 @@ def licence_certificate(day: date) -> Doc:
         "Lizenzzertifikat Northwind",
         [page],
         language="en",
-        facts=[("invoice_number", "NW-25-1188", "refers")],
+        facts=[("invoice_number", "NW-25-1188")],
         layout="certificate",
         download="Licence_Certificate.pdf",
     )

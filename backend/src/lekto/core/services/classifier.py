@@ -34,6 +34,7 @@ from lekto.core.domain.identifiers import (
     IdentifierSource,
     identifiers_in,
     mine_identifiers,
+    type_of,
 )
 from lekto.core.domain.ids import ClassifierModelId, UserId
 from lekto.core.domain.jobs import Job, RetryPolicy
@@ -296,9 +297,7 @@ class ClassifierService:
             personal = await person_identifiers(uow)
             # A person's e-mail domain is no contact's (their family's, their own).
             taken += [
-                (IdentifierKind.EMAIL_DOMAIN, value.rpartition("@")[2])
-                for kind, value in personal
-                if kind is IdentifierKind.EMAIL_ADDRESS
+                implied for kind, value in personal for implied in type_of(kind).implied(value)
             ]
             learned = await replace_learned_identifiers(
                 uow, mine_identifiers(found, taken, personal), now=self._clock.now()

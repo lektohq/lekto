@@ -30,6 +30,7 @@ class Excluded(StrEnum):
     BROWSER = "for the browser: event streams, files, page layout, references in addresses"
     INTERNALS = "raw internals of the processing: the calls of the language model"
     NOT_FOR_CLIENTS = "health checks, the versions and the callbacks of external tasks"
+    KINDS = "the tools name the kinds of facts and check them, with similar ones on a typo"
 
 
 ACCOUNT, MANAGING, MASTER_DATA = Excluded.ACCOUNT, Excluded.MANAGING, Excluded.MASTER_DATA
@@ -152,6 +153,7 @@ ENDPOINTS: dict[str, str | Excluded] = {
     "POST /identifiers/refs": BROWSER,
     "GET /identifiers/refs/{kind}/{ref}": BROWSER,
     "GET /identifiers/places/{kind}/{ref}": "identifiers_find",
+    "GET /fact-kinds": Excluded.KINDS,
     # master data
     "GET /contacts": "contacts_list",
     "POST /contacts": MASTER_DATA,

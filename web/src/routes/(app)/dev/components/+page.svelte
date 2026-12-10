@@ -122,7 +122,7 @@
 	import * as Table from '#lib/components/ui/table/index.ts';
 	import { Textarea } from '#lib/components/ui/textarea/index.ts';
 	import { formatDate, formatMoney, formatNumber } from '#lib/i18n.ts';
-	import { type IdentifierRow, NAMING_KINDS, row } from '#lib/identifiers.ts';
+	import { type IdentifierRow, namingKinds, row } from '#lib/identifiers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { Tone } from '#lib/tones.ts';
 
@@ -311,7 +311,7 @@
 		row('customer_number', '12345', 'manual', null, null, 'c1'),
 		row('meter_number', '1ESY12345', 'learned', null, null, 'c1'),
 		row('contract_number', 'MV-12345', 'learned', null, null, 'c2'),
-		row('mandate_reference', 'MV12345', 'rejected', null, null, 'c2')
+		row('customer_number', 'MV12345', 'rejected', null, null, 'c2')
 	]);
 	let formOpen = $state(false);
 	// "Feld setzen" on three documents, two of them invoices (web/DESIGN.md, "Choosing many").
@@ -900,7 +900,7 @@
 		<div class="max-w-3xl">
 			<IdentifiersEditor
 				bind:rows={sampleNumbers}
-				kinds={NAMING_KINDS}
+				kinds={namingKinds()}
 				contacts={SAMPLE_CONTACTS}
 			/>
 		</div>

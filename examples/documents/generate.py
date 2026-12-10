@@ -178,7 +178,7 @@ def check(documents: list[tuple[Entry, Doc]]) -> int:
     "12347" of the line below) is reported, not counted."""
     from lekto.core.domain.identifiers import IdentifierKind, identifiers_in, normalise_identifier
 
-    model_only = {"credit_note_number", "letter_date"}
+    model_only = {"letter_date"}
     findings = 0
     for entry, document in documents:
         found = identifiers_in(text_of(document))
@@ -228,9 +228,6 @@ def check(documents: list[tuple[Entry, Doc]]) -> int:
 def manifest_entry(
     entry: Entry, document: Doc, name: str, file: File, names: dict[str, str]
 ) -> dict[str, object]:
-    from lekto.core.domain.document_facts import role_of
-    from lekto.core.domain.identifiers import IdentifierKind
-
     capture_details: dict[str, object] = {}
     if entry.duplex:
         capture_details["duplex"] = True
@@ -254,11 +251,7 @@ def manifest_entry(
         "recipient": document.recipient,
         "fields": document.fields,
         "facts": [
-            {
-                "kind": fact.kind,
-                "value": fact.value,
-                "role": fact.role or role_of(IdentifierKind(fact.kind)).value,
-            }
+            {"kind": fact.kind, "value": fact.value}
             | ({} if fact.pattern else {"pattern": False})
             for fact in document.facts
         ],

@@ -1,6 +1,6 @@
 """A person's decisions about the facts of a document (`.knowledge/decisions/2026-10-25-facts.md`):
-adding one the sources did not find, correcting the value or the role of one, rejecting
-one (it is no fact of the document), and withdrawing a decision. Editors of the document's space and
+adding one the sources did not find, correcting the value of one, rejecting one (it is no fact of
+the document), and withdrawing a decision. Editors of the document's space and
 admins decide; the kinds that are a person's alone (tax ID, social security number, ...;
 `person_only`) only admins. A decision outlasts the runs of the facts signal
 (`DocumentFactRepository.replace_found`).
@@ -27,7 +27,6 @@ from lekto.core.domain.classification import CONTACT
 from lekto.core.domain.document_facts import (
     DocumentFact,
     FactOrigin,
-    FactRole,
     FactState,
     added,
     corrected,
@@ -80,14 +79,13 @@ class FactAction(StrEnum):
 @dataclass(frozen=True, kw_only=True)
 class FactDecision:
     """What a person decides about the fact of `kind` and `value` (for `ADD` the value as
-    they write it, else the fact's normalised value): `role` the role it has (`ADD`: required),
-    `new_value` the value it has instead (`CORRECT`, as written), `at_contact` the correction
-    made at the document's contact too (admins, a contact's kinds)."""
+    they write it, else the fact's normalised value): `new_value` the value it has instead
+    (`CORRECT`, as written), `at_contact` the correction made at the document's contact too
+    (admins, a contact's kinds)."""
 
     action: FactAction
     kind: IdentifierKind
     value: str
-    role: FactRole | None = None
     new_value: str | None = None
     at_contact: bool = False
 
@@ -141,15 +139,8 @@ async def decide_fact(
         verdict: Verdict | None = None
         match decision.action:
             case FactAction.ADD:
-                if decision.role is None:
-                    raise ValidationError(because(ReasonCode.FACT_ROLE_MISSING))
                 given = await asyncio.to_thread(
-                    person_fact,
-                    text,
-                    decision.kind,
-                    decision.value,
-                    decision.role,
-                    FactState.ADDED,
+                    person_fact, text, decision.kind, decision.value, FactState.ADDED
                 )
                 known = facts.get(given.key)
                 if known is not None and known.state is not FactState.REJECTED:
@@ -160,20 +151,15 @@ async def decide_fact(
                 verdict = Verdict.ADDED
             case FactAction.CORRECT:
                 fact = _fact(facts, key)
-                new = None
+                changes: list[DocumentFact] = []
                 if decision.new_value is not None:
                     new = await asyncio.to_thread(
-                        person_fact,
-                        text,
-                        decision.kind,
-                        decision.new_value,
-                        decision.role or fact.role,
-                        FactState.CORRECTED,
+                        person_fact, text, decision.kind, decision.new_value, FactState.CORRECTED
                     )
                     known = facts.get(new.key)
                     if known is not None and new.key != fact.key:
                         new = added(new, known)  # a fact a source found: its origins stay
-                changes = corrected(fact, role=decision.role, new=new)
+                    changes = corrected(fact, new)
                 for change in changes:
                     await uow.document_facts.decide(id, change)
                 if decision.at_contact:
@@ -186,7 +172,7 @@ async def decide_fact(
                 _fact(facts, key)
                 assert sources is not None  # read above: the document has its text
                 await uow.document_facts.withdraw(id, key)
-                # As the sources find it now: its role and origins, or nothing.
+                # As the sources find it now: its origins, or nothing.
                 log = await uow.processing_log.list_for(id)
                 await refresh_facts(
                     uow,
@@ -239,7 +225,7 @@ async def _at_contact(
         raise ValidationError(because(ReasonCode.FACT_NOT_AT_CONTACT, kind=old.kind.value))
     new = next((fact for fact in changes if fact.state is FactState.CORRECTED), None)
     if new is None or new.key == old.key:
-        return  # only the role changed
+        return
     contact = await uow.contacts.get(document.contact_id)
     held = list(contact.identifiers)
     before = next((item for item in contact.identifiers if item.key == old.key), None)

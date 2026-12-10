@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-	IDENTIFIER_KINDS,
+	identifierKinds,
 	type IdentifierKind,
 	type IdentifierRow,
 	kindLabel,
@@ -38,7 +38,7 @@ afterEach(() => phone.override(null));
 
 /** The editor with IBANs among its kinds, as a profile's offers them: the lines of an IBAN
  * show how a value is printed. */
-const KINDS: readonly IdentifierKind[] = ['iban', ...IDENTIFIER_KINDS];
+const KINDS: readonly IdentifierKind[] = ['iban', ...identifierKinds()];
 
 function editor(rows: IdentifierRow[], extra: Record<string, unknown> = {}) {
 	const props = $state({

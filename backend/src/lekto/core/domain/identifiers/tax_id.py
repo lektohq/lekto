@@ -10,6 +10,7 @@ from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identifiers.base import (
     SEPARATORS,
     Candidate,
+    Capability,
     IdentifierKind,
     IdentifierType,
     after_label,
@@ -48,6 +49,7 @@ def tax_id_valid(value: str) -> bool:
 
 class TaxId(IdentifierType):
     kind = IdentifierKind.TAX_ID
+    capabilities = frozenset({Capability.OF_PERSON})
     for_persons = True
 
     def normalise(self, raw: str) -> str:

@@ -28,7 +28,6 @@ from lekto.core.domain.classification import (
 from lekto.core.domain.document_facts import (
     DocumentFact,
     FactOrigin,
-    FactRole,
     FactState,
     Holder,
     HolderKind,
@@ -151,7 +150,7 @@ async def test_the_signal_asks_for_the_proposal_and_the_facts(world: World) -> N
         {"prompt": None, "completion": None, "request": "facts", "usage": {}},
     ]
     assert output(result)["facts"] == []
-    assert result.input["facts_prompt"] == "facts-3"
+    assert result.input["facts_prompt"] == "facts-4"
     assert output(result)["answer"] == proposal()
     kept = output(result)["proposal"]
     assert kept["sender"] == {"value": "Stadtwerke Musterstadt GmbH", "evidence": None}
@@ -1958,14 +1957,12 @@ async def test_the_facts_the_model_read_are_the_document_s_with_their_role(world
             {
                 "kind": "invoice_number",
                 "value": "R-2026-0815",
-                "role": "own",
                 "evidence": "Rechnung Nr. R-2026-0815",
                 "label": "Rechnung Nr.",
             },
             {
                 "kind": "meter_number",
                 "value": "1ESY999",
-                "role": "target",
                 "evidence": "Zähler 1ESY999",
                 "label": None,
             },
@@ -1981,9 +1978,8 @@ async def test_the_facts_the_model_read_are_the_document_s_with_their_role(world
     async with world.uow() as uow:
         kept = await uow.document_facts.of_document(document.id)
     (invoice,) = [fact for fact in kept if fact.kind is IdentifierKind.INVOICE_NUMBER]
-    assert (invoice.value, invoice.role, invoice.origins) == (
+    assert (invoice.value, invoice.origins) == (
         "R20260815",
-        FactRole.OWN,
         frozenset({FactOrigin.PATTERN, FactOrigin.MODEL}),
     )
     assert all(fact.kind is not IdentifierKind.METER_NUMBER for fact in kept)
@@ -2040,7 +2036,6 @@ REFERS: JsonObject = {
         {
             "kind": "invoice_number",
             "value": "VB-889911",
-            "role": "refers",
             "evidence": "Rechnungsnummer: VB-889911",
             "label": "Rechnungsnummer",
         }
@@ -2048,13 +2043,10 @@ REFERS: JsonObject = {
 }
 
 
-async def kept_roles(
-    world: World, document: Document
-) -> dict[str, tuple[FactRole, frozenset[FactOrigin]]]:
+async def kept_origins(world: World, document: Document) -> dict[str, frozenset[FactOrigin]]:
     async with world.uow() as uow:
         return {
-            fact.value: (fact.role, fact.origins)
-            for fact in await uow.document_facts.of_document(document.id)
+            fact.value: fact.origins for fact in await uow.document_facts.of_document(document.id)
         }
 
 
@@ -2082,7 +2074,7 @@ async def test_the_model_s_facts_join_the_patterns_whichever_signal_stores_first
         result = await stored_result(world, document, await step.run(document))
         await record(world, document, node, result)
     pattern_and_model = frozenset({FactOrigin.PATTERN, FactOrigin.MODEL})
-    assert (await kept_roles(world, document))["VB889911"] == (FactRole.REFERS, pattern_and_model)
+    assert (await kept_origins(world, document))["VB889911"] == pattern_and_model
     log = {
         entry.node: entry
         for entry in await world.documents.processing_log(
@@ -2138,7 +2130,7 @@ async def test_the_holder_of_an_iban_stays_whichever_signal_stores_last(
 async def test_the_holder_the_model_tells_joins_the_rule_s(
     world: World, told: JsonObject, kept: Holder, model_first: bool
 ) -> None:
-    """The facts call asks whose the IBAN is (`facts-3`); what passes its check is merged with
+    """The facts call asks whose the IBAN is (`facts-4`); what passes its check is merged with
     the rule's holder, whichever signal stores last."""
     await seed(world)
     text = f"# Stadtwerke Musterstadt GmbH\nRechnung\n\nUnsere Bankverbindung: IBAN {IBAN}\n"
@@ -2223,7 +2215,6 @@ READ_NUMBER: JsonObject = {
         {
             "kind": "customer_number",
             "value": "K-77881",
-            "role": "contact",
             "evidence": "K-77881",
             "label": None,
         }
@@ -2294,7 +2285,6 @@ def test_only_identifiers_the_signal_does_not_find_join_its_view() -> None:
         fact = DocumentFact(
             kind=identifier.kind,
             value=identifier.value,
-            role=FactRole.CONTACT,
             origins=frozenset({FactOrigin.MODEL}),
         )
         return replace(fact, **changes)
@@ -2305,7 +2295,7 @@ def test_only_identifiers_the_signal_does_not_find_join_its_view() -> None:
         kept("rejected", state=FactState.REJECTED),
         kept("foreign", holder=Holder(HolderKind.THIRD_PARTY, HolderSource.MODEL)),
         kept("added", origins=frozenset({FactOrigin.PERSON}), state=FactState.ADDED),
-        kept("booked", role=FactRole.TARGET),
+        kept("booked"),
     ]
     text = "Ihre Nummer 12345\nPersonal 56789\nLastschrift 01.02.2026 VS 67890 -24,99 EUR\n"
     view = FactsView(identifiers={utility.id: ("customer_number",)})

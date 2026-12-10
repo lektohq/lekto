@@ -31,7 +31,7 @@
 	type Holders = components['schemas']['HoldersOut'];
 	type Tally = components['schemas']['TallyOut'];
 
-	const ORDER: IdentifierKind[] = ['iban', 'creditor_id', 'vat_id', 'email_domain'];
+	const ORDER: IdentifierKind[] = ['iban', 'email_domain', 'customer_number'];
 
 	let holders = $state<Holders | null>(null);
 	let problem = $state<unknown>(null);

@@ -26,12 +26,10 @@ from lekto.core.domain.document_facts import (
     DocumentFact,
     FactCriterion,
     FactOrigin,
-    FactRole,
     FactState,
     Holder,
-    person_only,
+    private,
     read_identifiers,
-    role_of,
 )
 from lekto.core.domain.documents import (
     MAX_TAGS,
@@ -64,7 +62,7 @@ from lekto.core.domain.fields import (
     FieldValue,
 )
 from lekto.core.domain.first_runs import Decision
-from lekto.core.domain.identifiers import TYPES, IdentifierKind
+from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.identity import ViaToken
 from lekto.core.domain.ids import (
     ContactId,
@@ -239,8 +237,8 @@ class DocumentFacts:
     # The names of the persons found, for the editors of the document's space and admins; None
     # for readers, whose facts then hold no persons.
     person_names: dict[UserId, str] | None = None
-    # The facts kept for the document (`domain.document_facts`) by kind and value: their role
-    # and where they come from; one the facts signal has not kept yet has none.
+    # The facts kept for the document (`domain.document_facts`) by kind and value: where they
+    # come from; one the facts signal has not kept yet has none.
     stored: Mapping[tuple[IdentifierKind, str], DocumentFact] = field(default_factory=dict)
     # The document's numbers that are no contact's or person's identifier (its own, a strand's,
     # another document's it refers to), as the text reads, with where they stand; those a
@@ -265,12 +263,10 @@ class DocumentFacts:
 
 @dataclass(frozen=True, kw_only=True)
 class IdentifierFact:
-    """An identifier the document shows (`found`) as the fact kept for it tells: its role (the
-    kind's while none is kept), its state, whose it is, where it comes from, and whether it is
-    `kept`."""
+    """An identifier the document shows (`found`) as the fact kept for it tells: its state,
+    whose it is, where it comes from, and whether it is `kept`."""
 
     found: FoundIdentifier
-    role: FactRole
     state: FactState
     origins: frozenset[FactOrigin]
     holder: Holder | None
@@ -286,7 +282,6 @@ class IdentifierFact:
         if kept is None:
             return cls(
                 found=found,
-                role=role_of(found.kind),
                 state=FactState.FOUND,
                 origins=frozenset(origins),
                 holder=None,
@@ -294,7 +289,6 @@ class IdentifierFact:
             )
         return cls(
             found=found,
-            role=kept.role,
             state=kept.state,
             origins=frozenset(origins | (kept.origins - {FactOrigin.PATTERN, FactOrigin.CODE})),
             holder=kept.holder,
@@ -333,23 +327,16 @@ def _kept_fact(
 
 def _other_fact_shown(user: User, fact: DocumentFact) -> bool:
     """Whether the facts report lists a kept fact the identifiers do not show: every one to an
-    admin; to others one a person decided, of no person's kind alone and not a person's (an
-    IBAN in the role `person`)."""
+    admin; to others one a person decided and no person's (`private`)."""
     if user.may(TokenRight.ADMIN_MANAGE):
         return True
-    return (
-        fact.state.by_person
-        and not person_only(fact.kind)
-        and not (TYPES[fact.kind].for_persons and fact.role is FactRole.PERSON)
-    )
+    return fact.state.by_person and not private(fact)
 
 
 def _number_shown(user: User, fact: DocumentFact) -> bool:
-    """Whether the facts report lists a fact among the document's numbers: an IBAN in the role
-    `person` (a user's own account) only to admins."""
-    return user.may(TokenRight.ADMIN_MANAGE) or not (
-        TYPES[fact.kind].for_persons and fact.role is FactRole.PERSON
-    )
+    """Whether the facts report lists a fact among the document's numbers: a person's (an IBAN
+    in a user's profile, `private`) only to admins."""
+    return user.may(TokenRight.ADMIN_MANAGE) or not private(fact)
 
 
 async def _check_sortable(uow: UnitOfWork, order: DocumentOrder) -> None:

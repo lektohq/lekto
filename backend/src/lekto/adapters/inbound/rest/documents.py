@@ -1100,7 +1100,7 @@ async def read_with_vision(id: UUID, user: CurrentUser, context: Context) -> Doc
     "/{id}/facts",
     summary="What a document shows of its contact",
     description=(
-        "Needs read access. The names of contacts and the identifiers (IBAN, VAT and customer "
+        "Needs read access. The names of contacts and the identifiers (IBAN, customer "
         "numbers, mail domains) its text shows, each with where it stands (`spans`, characters "
         "of `GET /documents/{id}/text`), and the codes on its pages (QR, Data Matrix, Code 128, "
         "...) with what they hold: a GiroCode read as its credit transfer. Found as the facts "

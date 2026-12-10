@@ -12,11 +12,11 @@ describe('the values of a template', () => {
 		expect(templateNames('rule').some((entry) => entry.name.startsWith('steps.'))).toBe(false);
 	});
 
-	it('offers a reference by default only below facts.refers', () => {
+	it("offers the facts of each kind but a person's", () => {
 		const names = templateNames('rule').map((entry) => entry.name);
 		expect(names).toContain('facts.invoice_number');
-		expect(names).toContain('facts.refers.letter_date');
-		expect(names).not.toContain('facts.letter_date');
+		expect(names).toContain('facts.letter_date');
+		expect(names.some((name) => name.startsWith('facts.refers'))).toBe(false);
 		expect(names).not.toContain('facts.tax_id');
 	});
 

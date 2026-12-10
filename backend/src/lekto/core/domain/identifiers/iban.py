@@ -11,6 +11,7 @@ from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identifiers.base import (
     WRITTEN_SEPARATORS,
     Candidate,
+    HolderRule,
     IdentifierKind,
     IdentifierType,
 )
@@ -73,6 +74,8 @@ def _end(written: str, length: int) -> int:
 
 class Iban(IdentifierType):
     kind = IdentifierKind.IBAN
+    holder = HolderRule.PLACE
+    holder_from_model = True
     for_contacts = True
     for_persons = True
 

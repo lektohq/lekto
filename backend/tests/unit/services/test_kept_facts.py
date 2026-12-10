@@ -17,7 +17,7 @@ from lekto.core.domain import document_facts, holders
 from lekto.core.domain.document_facts import FactOrigin, HolderKind, ReadFact, found_facts
 from lekto.core.domain.evidence import normalise
 from lekto.core.domain.holders import ReadHolder
-from lekto.core.domain.identifiers import IdentifierKind, identifiers_in, places_in, referred_in
+from lekto.core.domain.identifiers import IdentifierKind, identifiers_in, places_in
 from lekto.core.domain.pipeline import Node, NodeResult, NodeRun, Outcome
 from lekto.core.services.classification import kept_facts
 from lekto.core.services.classification.answers import read_fact_to_json
@@ -47,7 +47,7 @@ async def test_where_the_facts_stand_is_found_once_when_the_text_is_read(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     read = await TextFacts.read(TEXT)
-    expected = found_facts(TEXT, identifiers_in(TEXT), {CODED}, places_in(TEXT), referred_in(TEXT))
+    expected = found_facts(TEXT, identifiers_in(TEXT), {CODED}, places_in(TEXT))
     assert [fact.written for fact in expected] == [
         "DE02 1203 0000 0000 2020 51",
         "12345",
@@ -65,11 +65,7 @@ async def test_the_facts_are_merged_outside_the_loop_with_the_text_normalised_on
     owner = await world.user()
     document = await stored(world, owner, TEXT)
     read = await TextFacts.read(TEXT)
-    model = [
-        ReadFact(
-            kind="customer_number", value="12345", role="contact", evidence="Kundennummer 12345"
-        )
-    ]
+    model = [ReadFact(kind="customer_number", value="12345", evidence="Kundennummer 12345")]
     told = [
         ReadHolder(
             kind="iban",
@@ -113,11 +109,7 @@ async def test_the_facts_signal_waits_for_the_model_s_half_before_it_reads_it(
     document = await stored(world, owner, TEXT)
     patterns = await FactsSignal(world.uow, world.object_store, FakeCodeReader([])).run(document)
     assert isinstance(patterns, FactsResult)
-    model = [
-        ReadFact(
-            kind="customer_number", value="12345", role="contact", evidence="Kundennummer 12345"
-        )
-    ]
+    model = [ReadFact(kind="customer_number", value="12345", evidence="Kundennummer 12345")]
     keeping = world.uow()
     async with keeping as uow:
         await uow.processing_log.append(

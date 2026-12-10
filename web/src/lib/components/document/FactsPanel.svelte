@@ -32,7 +32,6 @@
 		grouped,
 		holderLabel,
 		identifierKey,
-		roleLabel,
 		shown,
 		stateLabel,
 		strengthLabel,
@@ -48,7 +47,7 @@
 		type Span
 	} from '#lib/facts.ts';
 	import { formatMoney, formatNumber } from '#lib/i18n.ts';
-	import { IDENTIFIER_KINDS, kindLabel } from '#lib/identifiers.ts';
+	import { identifierKinds, kindLabel } from '#lib/identifiers.ts';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
 	import { masterDataDialogs } from '#lib/masterdata-dialog.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -57,7 +56,6 @@
 	import { cn } from '#lib/utils.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import SectionTitle from '#lib/components/page/SectionTitle.svelte';
-	import Eyebrow from '#lib/components/page/Eyebrow.svelte';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import IconButton from '#lib/components/IconButton.svelte';
 
@@ -268,7 +266,7 @@
 
 	// The contact an admin corrects a contact's kind of fact at too: the document's.
 	const correctAt = (kind: KeptFact['kind']) =>
-		admin && facts.contact_id && IDENTIFIER_KINDS.includes(kind)
+		admin && facts.contact_id && identifierKinds().includes(kind)
 			? contactName(facts.contact_id)
 			: null;
 	const decidedId = (fact: KeptFact) => `decided:${fact.kind}:${fact.value}`;
@@ -338,7 +336,6 @@
 			>
 				<span class="text-xs font-medium text-muted-foreground">
 					{kindLabel(fact.kind)}
-					<span class="font-normal">· {roleLabel(fact.role)}</span>
 				</span>
 				<span
 					class={cn(
@@ -384,7 +381,7 @@
 	{/if}
 {/snippet}
 
-{#snippet entryRow(entry: Entry, contactId: string | null)}
+{#snippet entryRow(entry: Entry, group: 'own' | 'others' | 'unknown' | 'third')}
 	{@const id = entryId(entry)}
 	{@const identifier = 'kind' in entry ? entry : null}
 	{@const named = 'kind' in entry ? null : entry}
@@ -409,9 +406,6 @@
 						: named?.alias
 							? m.facts_alias()
 							: m.facts_name()}
-					{#if identifier}
-						<span class="font-normal">· {roleLabel(identifier.role)}</span>
-					{/if}
 				</span>
 				<span
 					class={cn(
@@ -462,8 +456,25 @@
 				</IconButton>
 			{/if}
 		</div>
-		{#if contactId}
-			<div class="-mt-1 flex px-2.5 pb-2 text-xs">{@render contactLink(contactId)}</div>
+		{#if group === 'own' && facts.contact_id}
+			<div
+				class="-mt-1 flex min-w-0 items-center gap-1.5 px-2.5 pb-2 text-xs text-lane-green-foreground"
+			>
+				<UserCheck class="size-3.5 shrink-0" aria-hidden="true" />
+				{m.facts_backs()}
+				{@render contactLink(facts.contact_id)}
+			</div>
+		{:else if group === 'others' && entry.contact_id}
+			<div
+				class="-mt-1 flex min-w-0 items-center gap-1.5 px-2.5 pb-2 text-xs text-muted-foreground"
+			>
+				{m.facts_belongs()}
+				{@render contactLink(entry.contact_id)}
+			</div>
+		{:else if group === 'unknown'}
+			<div class="-mt-1 px-2.5 pb-2 text-xs text-muted-foreground">{m.facts_unknown()}</div>
+		{:else if group === 'third' && entry.contact_id}
+			<div class="-mt-1 flex px-2.5 pb-2 text-xs">{@render contactLink(entry.contact_id)}</div>
 		{/if}
 		{#if identifier && identifier.other_contacts}
 			<div class="-mt-1 flex items-start gap-1.5 px-2.5 pb-2 text-xs text-lane-yellow-foreground">
@@ -570,44 +581,44 @@
 {/snippet}
 
 <div class="flex flex-col gap-3.5">
-	<Card.Root as="section" size="sm" aria-labelledby="facts-title">
+	<!-- All numbers of the document, each saying what it belongs to: those that back the
+	     document's contact, another's, none (to pin); the document's numbers and those a person
+	     added; adding one; the numbers of third parties folded away at the end. -->
+	<Card.Root as="section" size="sm" aria-labelledby="numbers-title">
 		<div class="flex items-baseline gap-2 px-1 pb-1">
-			<SectionTitle size="card" id="facts-title">{m.facts_title()}</SectionTitle>
+			<SectionTitle size="card" id="numbers-title">{m.facts_numbers()}</SectionTitle>
 			<span class="text-xs text-muted-foreground">
 				{phone.current ? m.facts_hint_phone() : m.facts_hint()}
 			</span>
 		</div>
-		{#if groups.own.length + groups.others.length + groups.unknown.length + groups.third.length === 0}
+		{#if groups.own.length + groups.others.length + groups.unknown.length + groups.third.length + (facts.numbers?.length ?? 0) + (facts.decided?.length ?? 0) === 0}
 			<EmptyNote size="line" class="px-1">{m.facts_none()}</EmptyNote>
 		{/if}
-		{#if groups.own.length > 0}
-			<Eyebrow as="h3" class="mt-2 flex items-center gap-1.5 px-1 text-lane-green-foreground">
-				<UserCheck class="size-3.5" aria-hidden="true" />
-				{m.facts_own()}
-				{#if facts.contact_id}{@render contactLink(facts.contact_id)}{/if}
-			</Eyebrow>
-			{#each firstOf('own', groups.own) as entry (entryId(entry))}
-				{@render entryRow(entry, null)}
-			{/each}
-			{@render more('own', groups.own.length)}
-		{/if}
-		{#if groups.others.length > 0}
-			<Eyebrow as="h3" class="mt-3 px-1">{m.facts_others()}</Eyebrow>
-			{#each firstOf('others', groups.others) as entry (entryId(entry))}
-				{@render entryRow(entry, entry.contact_id)}
-			{/each}
-			{@render more('others', groups.others.length)}
-		{/if}
+		{#each firstOf('own', groups.own) as entry (entryId(entry))}
+			{@render entryRow(entry, 'own')}
+		{/each}
+		{@render more('own', groups.own.length)}
+		{#each firstOf('others', groups.others) as entry (entryId(entry))}
+			{@render entryRow(entry, 'others')}
+		{/each}
+		{@render more('others', groups.others.length)}
+		{#each firstOf('unknown', groups.unknown) as entry (entryId(entry))}
+			{@render entryRow(entry, 'unknown')}
+		{/each}
+		{@render more('unknown', groups.unknown.length)}
 		{#if groups.unknown.length > 0}
-			<Eyebrow as="h3" class="mt-3 px-1">{m.facts_unknown()}</Eyebrow>
-			<p class="px-1 text-xs text-muted-foreground">
+			<p class="px-2.5 pb-1 text-xs text-muted-foreground">
 				{admin ? m.facts_unknown_hint() : m.facts_attach_admins()}
 			</p>
-			{#each firstOf('unknown', groups.unknown) as entry (entryId(entry))}
-				{@render entryRow(entry, null)}
-			{/each}
-			{@render more('unknown', groups.unknown.length)}
 		{/if}
+		{#each firstOf('numbers', facts.numbers ?? []) as number (numberId(number))}
+			{@render keptRow(numberId(number), number, number.spans)}
+		{/each}
+		{@render more('numbers', facts.numbers?.length ?? 0)}
+		{#each firstOf('decided', facts.decided ?? []) as fact (decidedId(fact))}
+			{@render keptRow(decidedId(fact), fact, fact.spans)}
+		{/each}
+		{@render more('decided', facts.decided?.length ?? 0)}
 		{#if groups.third.length > 0}
 			<FoldedGroup
 				bind:open={thirdOpen}
@@ -618,48 +629,24 @@
 				hint={m.facts_third_hint()}
 			>
 				{#each firstOf('third', groups.third) as entry (entryId(entry))}
-					{@render entryRow(entry, entry.contact_id)}
+					{@render entryRow(entry, 'third')}
 				{/each}
 				{@render more('third', groups.third.length)}
 			</FoldedGroup>
 		{/if}
-	</Card.Root>
-
-	{#if (facts.numbers && facts.numbers.length > 0) || (facts.decided && facts.decided.length > 0) || facts.editable}
-		<!-- The document's own numbers, a strand's, another document's it refers to; the
-		     facts of other kinds a person decided that the text does not show; adding one. -->
-		<Card.Root as="section" size="sm" aria-labelledby="numbers-title">
-			<div class="flex items-baseline gap-2 px-1 pb-1">
-				<SectionTitle size="card" id="numbers-title">{m.facts_numbers()}</SectionTitle>
-				<span class="text-xs text-muted-foreground">{m.facts_numbers_hint()}</span>
+		{#if facts.editable}
+			<div class="mt-2 px-1">
+				{#if adding}
+					<FactAdd {admin} {busy} ondecide={decide} oncancel={() => (adding = false)} />
+				{:else}
+					<Button variant="outline" size="sm" onclick={() => (adding = true)}>
+						<Plus aria-hidden="true" />
+						{m.facts_add()}
+					</Button>
+				{/if}
 			</div>
-			{#each firstOf('numbers', facts.numbers ?? []) as number (numberId(number))}
-				{@render keptRow(numberId(number), number, number.spans)}
-			{/each}
-			{@render more('numbers', facts.numbers?.length ?? 0)}
-			{#if facts.decided && facts.decided.length > 0}
-				<Eyebrow as="h3" class="mt-3 px-1">
-					{m.facts_decided()}
-				</Eyebrow>
-				{#each firstOf('decided', facts.decided) as fact (decidedId(fact))}
-					{@render keptRow(decidedId(fact), fact, fact.spans)}
-				{/each}
-				{@render more('decided', facts.decided.length)}
-			{/if}
-			{#if facts.editable}
-				<div class="mt-2 px-1">
-					{#if adding}
-						<FactAdd {admin} {busy} ondecide={decide} oncancel={() => (adding = false)} />
-					{:else}
-						<Button variant="outline" size="sm" onclick={() => (adding = true)}>
-							<Plus aria-hidden="true" />
-							{m.facts_add()}
-						</Button>
-					{/if}
-				</div>
-			{/if}
-		</Card.Root>
-	{/if}
+		{/if}
+	</Card.Root>
 
 	{#if facts.persons && facts.persons.length > 0}
 		<Card.Root as="section" size="sm" aria-labelledby="persons-title">

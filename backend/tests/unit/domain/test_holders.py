@@ -1,5 +1,5 @@
 """Whose an IBAN is where it stands, whose an e-mail domain is by its name and whose a customer
-number is in bookings (`domain.holders`; creditor IDs and VAT IDs have none), on
+number is in bookings (`domain.holders`; other kinds have none), on
 invented documents.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
@@ -268,7 +268,7 @@ def test_a_known_name_outside_a_booking_is_the_sender_s() -> None:
     assert kinds(holders_of(text)) == {UTILITY: (HolderKind.SENDER, "Stadtwerke Musterstadt GmbH")}
 
 
-# --- the holders the language model tells (`facts-3`) -----------------------------------------
+# --- the holders the language model tells (`facts-4`) -----------------------------------------
 
 STATEMENT = f"""Beispielbank   Kontoauszug 10/2026
 02.10.2026   Lastschrift   Stadtwerke Musterstadt   {spaced(UTILITY)}   -45,00 EUR
@@ -303,7 +303,7 @@ def test_a_holder_the_model_tells_is_checked() -> None:
     ("changes", "code"),
     [
         ({"value": LONDON}, ReasonCode.HOLDER_NOT_LISTED),  # not asked about
-        ({"kind": "vat_id"}, ReasonCode.HOLDER_NOT_LISTED),
+        ({"kind": "meter_number"}, ReasonCode.HOLDER_NOT_LISTED),
         ({"holder": "owner"}, ReasonCode.HOLDER_KIND_UNKNOWN),
         ({"evidence": None}, ReasonCode.QUOTE_MISSING),
         ({"evidence": "Überweisung an Stadtwerke"}, ReasonCode.QUOTE_NOT_IN_TEXT),

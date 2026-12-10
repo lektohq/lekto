@@ -12,6 +12,7 @@ from collections.abc import Iterator
 from lekto.core.domain.identifiers.base import (
     COMPOUND,
     Candidate,
+    Capability,
     IdentifierKind,
     LabelledNumber,
     after_labels,
@@ -25,8 +26,12 @@ _INSURANCE_DIGITS = 6
 
 class ContractNumber(LabelledNumber):
     kind = IdentifierKind.CONTRACT_NUMBER
+    capabilities = frozenset({Capability.IDENTIFIES_CONTACT, Capability.NAMES_TARGET})
+    described = (
+        "the number of a running contract: a contract, an insurance policy "
+        "(Versicherungsscheinnummer), a membership or a loan"
+    )
     for_contacts = True
-    at_contacts = True
     learned = True
     names_user = True
     fewest_digits = 4

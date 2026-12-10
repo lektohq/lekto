@@ -188,27 +188,27 @@ async def test_a_person_decides_about_a_fact(facts_api: Api) -> None:
     url = f"{DOCUMENTS}/{await upload(api, auth(owner))}"
     decide = f"{url}/facts/decisions"
 
-    async def numbers(body: Mapping[str, object]) -> list[tuple[str, str, str]]:
+    async def numbers(body: Mapping[str, object]) -> list[tuple[str, str]]:
         response = await api.client.post(decide, json=body, headers=auth(owner))
         assert response.status_code == 200, response.text
         # The text's IBANs stand among the numbers too: only the invoice numbers here.
         return [
-            (item["value"], item["role"], item["state"])
+            (item["value"], item["state"])
             for item in response.json()["numbers"]
             if item["kind"] == "invoice_number"
         ]
 
-    given = {"action": "add", "kind": "invoice_number", "value": "R-1001", "role": "own"}
-    assert await numbers(given) == [("R1001", "own", "added")]
+    given = {"action": "add", "kind": "invoice_number", "value": "R-1001"}
+    assert await numbers(given) == [("R1001", "added")]
     reject = {"action": "reject", "kind": "invoice_number", "value": "R1001"}
-    assert await numbers(reject) == [("R1001", "own", "rejected")]
+    assert await numbers(reject) == [("R1001", "rejected")]
     assert await numbers({**reject, "action": "withdraw"}) == []
 
     unknown = await api.client.post(decide, json=reject, headers=auth(owner))
     assert unknown.status_code == 404
     assert unknown.json()["reason"]["code"] == "fact_not_found"
     wrong = await api.client.post(
-        decide, json={**given, "kind": "creditor_id", "value": "DE00"}, headers=auth(owner)
+        decide, json={**given, "kind": "iban", "value": "DE00"}, headers=auth(owner)
     )
     assert wrong.status_code == 422
     report = await api.client.get(f"{url}/facts", headers=auth(owner))
@@ -223,7 +223,7 @@ async def test_a_decision_through_a_token_carries_it(facts_api: Api) -> None:
     document = await upload(api, auth(owner))
     added = await api.client.post(
         f"{DOCUMENTS}/{document}/facts/decisions",
-        json={"action": "add", "kind": "invoice_number", "value": "R-1001", "role": "own"},
+        json={"action": "add", "kind": "invoice_number", "value": "R-1001"},
         headers=auth(owner),
     )
     assert added.status_code == 200, added.text
@@ -235,14 +235,14 @@ async def test_a_decision_through_a_token_carries_it(facts_api: Api) -> None:
 
 
 async def test_documents_are_found_by_their_facts(facts_api: Api) -> None:
-    """In the list and its counts, by `kind:ref:role`, the value by its reference; a person's
+    """In the list and its counts, by `kind:ref` or `kind`, the value by its reference; a person's
     kinds only for admins; a lens keeps facts with their values normalised."""
     api = facts_api
     owner = await api.user()
     document = await upload(api, auth(owner))
     added = await api.client.post(
         f"{DOCUMENTS}/{document}/facts/decisions",
-        json={"action": "add", "kind": "invoice_number", "value": "R-1001", "role": "own"},
+        json={"action": "add", "kind": "invoice_number", "value": "R-1001"},
         headers=auth(owner),
     )
     assert added.status_code == 200, added.text
@@ -255,12 +255,11 @@ async def test_documents_are_found_by_their_facts(facts_api: Api) -> None:
         return str(made.json()["ref"])
 
     async def written(fact: str) -> str:
-        """`kind:value:role` with the value as written, as the filter takes it."""
-        kind, _, rest = fact.partition(":")
-        value, _, role = rest.rpartition(":")
+        """`kind:value` with the value as written, as the filter takes it (`kind:ref`)."""
+        kind, colon, value = fact.partition(":")
         if value and kind:
             value = await ref(kind, value)
-        return f"{kind}:{value}:{role}"
+        return f"{kind}{colon}{value}"
 
     async def listed(*facts: str) -> list[str] | int:
         params = {"fact": [await written(fact) for fact in facts]}
@@ -269,30 +268,27 @@ async def test_documents_are_found_by_their_facts(facts_api: Api) -> None:
             return response.status_code
         return [item["id"] for item in response.json()["items"]]
 
-    assert await listed("invoice_number:R 1001:") == [document]
-    assert await listed("invoice_number::own", "::own") == [document]
-    assert await listed("invoice_number:R-1002:") == []
-    assert await listed("invoice_number:R-1001:refers") == []
+    assert await listed("invoice_number:R 1001") == [document]
+    assert await listed("invoice_number", "invoice_number:") == [document]
+    assert await listed("invoice_number:R-1002") == []
+    assert await listed("order_number") == []
     assert await listed("nonsense") == 422
-    assert await listed(":4711:") == 422  # a value needs its kind
-    assert await listed("tax_id::") == 403  # a person's kind
-    assert await listed("::person") == 403  # a person's role
-    assert await listed("letter_date:15.08.2026 10:30:") == []  # a value may hold colons
-    unknown = await api.client.get(DOCUMENTS, params={"fact": "bogus::"}, headers=auth(owner))
-    assert (unknown.status_code, unknown.json()["reason"]["code"]) == (422, "fact_kind_unknown")
-    # A role it does not know is no kind either.
-    role = await api.client.get(DOCUMENTS, params={"fact": "::boss"}, headers=auth(owner))
-    assert (role.status_code, role.json()["reason"]) == (
-        422,
-        {"code": "fact_role_unknown", "params": {"role": "boss"}},
+    assert await listed(":4711") == 422  # a value needs its kind
+    assert await listed("tax_id") == 403  # a person's kind
+    assert await listed("letter_date:15.08.2026 10:30") == []  # a value may hold colons
+    third = await api.client.get(
+        DOCUMENTS, params={"fact": "invoice_number:x:y"}, headers=auth(owner)
     )
+    assert (third.status_code, third.json()["reason"]["code"]) == (422, "fact_criterion_empty")
+    unknown = await api.client.get(DOCUMENTS, params={"fact": "bogus"}, headers=auth(owner))
+    assert (unknown.status_code, unknown.json()["reason"]["code"]) == (422, "fact_kind_unknown")
     # The value as written, or a reference of another kind, names nothing.
     invoice = await ref("invoice_number", "R-1001")
-    for fact in ("invoice_number:R1001:", f"customer_number:{invoice}:"):
+    for fact in ("invoice_number:R1001", f"customer_number:{invoice}"):
         wrong = await api.client.get(DOCUMENTS, params={"fact": fact}, headers=auth(owner))
         assert (wrong.status_code, wrong.json()["reason"]["code"]) == (422, "ref_unknown")
     facets = await api.client.get(
-        f"{DOCUMENTS}/facets", params={"fact": "invoice_number::"}, headers=auth(owner)
+        f"{DOCUMENTS}/facets", params={"fact": "invoice_number"}, headers=auth(owner)
     )
     assert facets.status_code == 200, facets.text
 
@@ -306,7 +302,7 @@ async def test_documents_are_found_by_their_facts(facts_api: Api) -> None:
     )
     assert lens.status_code == 201, lens.text
     assert lens.json()["filter"]["facts"] == [
-        {"kind": "invoice_number", "value": "R1001", "ref": invoice, "role": None}
+        {"kind": "invoice_number", "value": "R1001", "ref": invoice}
     ]
     broken = await api.client.post(
         f"{PREFIX}/lenses",
@@ -320,3 +316,22 @@ async def test_documents_are_found_by_their_facts(facts_api: Api) -> None:
         headers=auth(owner),
     )
     assert personal.status_code == 403
+
+
+async def test_the_kinds_of_facts_say_what_each_does(facts_api: Api) -> None:
+    """`GET /fact-kinds`: every kind in the catalog's order, for any signed-in caller."""
+    api = facts_api
+    user = await api.user()
+    response = await api.client.get(f"{PREFIX}/fact-kinds", headers=auth(user))
+    assert response.status_code == 200, response.text
+    kinds = {item["kind"]: item for item in response.json()}
+    assert kinds["invoice_number"]["capabilities"] == ["links_documents"]
+    assert kinds["customer_number"]["capabilities"] == ["identifies_contact", "names_target"]
+    assert (kinds["iban"]["contact"], kinds["iban"]["person"], kinds["iban"]["person_only"]) == (
+        True,
+        True,
+        False,
+    )
+    assert kinds["tax_id"]["person_only"] is True
+    assert "vat_id" not in kinds
+    assert (await api.client.get(f"{PREFIX}/fact-kinds")).status_code == 401

@@ -25,7 +25,6 @@ class IdentifierKind(StrEnum):
     """The kinds of identifiers, which are the kinds of facts too (`domain.document_facts`)."""
 
     IBAN = "iban"
-    VAT_ID = "vat_id"
     CUSTOMER_NUMBER = "customer_number"
     PERSONNEL_NUMBER = "personnel_number"  # an employee's number at the employer
     EMAIL_DOMAIN = "email_domain"  # of e-mail addresses and web addresses
@@ -33,33 +32,39 @@ class IdentifierKind(StrEnum):
     SOCIAL_SECURITY_NUMBER = "social_security_number"  # Renten-/Sozialversicherungsnummer
     HEALTH_INSURANCE_NUMBER = "health_insurance_number"  # Krankenversichertennummer
     EMAIL_ADDRESS = "email_address"  # a whole address, a person's
-    # Point to the contact (`.knowledge/architecture/fact-roles.md`).
-    CREDITOR_ID = "creditor_id"  # SEPA Gläubiger-Identifikationsnummer
-    COMMERCIAL_REGISTER = "commercial_register"  # Handelsregisternummer (HRB 12345)
-    TAX_NUMBER = "tax_number"  # a company's Steuernummer
-    # Point to what a series refers to: a contract, a policy, a meter.
     CONTRACT_NUMBER = "contract_number"  # also policy, membership, loan numbers
     METER_NUMBER = "meter_number"  # Zählernummer
-    MANDATE_REFERENCE = "mandate_reference"  # SEPA Mandatsreferenz
     LICENSE_PLATE = "license_plate"  # Kfz-Kennzeichen
-    # Mark the document itself.
-    INVOICE_NUMBER = "invoice_number"
-    CREDIT_NOTE_NUMBER = "credit_note_number"
+    INVOICE_NUMBER = "invoice_number"  # also a credit note's
     ORDER_NUMBER = "order_number"  # Bestell-, Auftragsnummer
-    # Join a strand.
-    FILE_REFERENCE = "file_reference"  # Aktenzeichen, Geschäftszeichen
-    OUR_REFERENCE = "our_reference"  # "Unser Zeichen"
-    CLAIM_NUMBER = "claim_number"  # Schadennummer
-    TICKET_NUMBER = "ticket_number"  # Ticket-, Vorgangsnummer
-    # Refer to a document.
-    YOUR_REFERENCE = "your_reference"  # "Ihr Zeichen"
+    # Aktenzeichen, Geschäftszeichen, "Unser Zeichen", claim, ticket and case numbers
+    FILE_REFERENCE = "file_reference"
     LETTER_DATE = "letter_date"  # "Ihr Schreiben vom 18.06.2026": the day of that letter
-    # Point to a person.
     CHILD_BENEFIT_NUMBER = "child_benefit_number"  # Kindergeldnummer
 
 
 type Key = tuple[IdentifierKind, str]
 """An identifier's kind and normalised value: what compares."""
+
+
+# `.knowledge/architecture/fact-kinds-and-relation-sources.md`
+class Capability(StrEnum):
+    """What a kind does; the services ask the catalog for the kinds with one
+    (`registry.kinds_with`), never for a kind by its name."""
+
+    IDENTIFIES_CONTACT = "identifies_contact"  # tells the contact; a contact carries it
+    NAMES_TARGET = "names_target"  # names what it is about: contract, meter, vehicle, employment
+    LINKS_DOCUMENTS = "links_documents"  # the same value on several documents is one matter
+    DATES_DOCUMENT = "dates_document"  # the day of another document
+    OF_PERSON = "of_person"  # a person's alone: only admins and that person see it
+
+
+class HolderRule(StrEnum):
+    """How Lekto tells whose a number of a kind is (`holders.holders`)."""
+
+    PLACE = "place"  # where it stands: the sender's line, a booking, a payee
+    NAME = "name"  # its name: a domain that fits a contact's name
+    BOOKINGS = "bookings"  # only where it stands in bookings; else the document's contact's
 
 
 @dataclass(frozen=True)
@@ -73,7 +78,6 @@ class Candidate:
     kind: IdentifierKind
     raw: str
     span: tuple[int, int] | None = None
-    refers: bool = False  # after "Ihr", "Ihre", "your": the number of another's document
 
 
 SEPARATORS = re.compile(r"[\s./-]+")
@@ -135,19 +139,30 @@ VALUE = rf"(?![a-zäöüß]){_BEFORE}({_WORDS})"
 
 class IdentifierType:
     """One kind of identifier, all it knows in one place (each kind's module defines one, the
-    registry lists them): whose it is (`for_contacts`, `for_persons`), whether a contact carries
-    it as an identifier (`at_contacts`) and training learns it there (`learned`), whether a
-    contact's may name the user it belongs to (`names_user`), its comparable form (`normalise`),
-    how it is found in a text (`find`), how a value of it may stand in one (`written`) and when
-    a found value is it (`matches`)."""
+    registry lists them): what it does (`capabilities`), what the language model is told of it
+    (`described`; None: the model does not read it), whose it is (`for_contacts`,
+    `for_persons`), whether training learns it at a contact (`learned`), whether a contact's may
+    name the user it belongs to (`names_user`), how its holder is told (`holder`), its
+    comparable form (`normalise`), how it is found in a text (`find`), how a value of it may
+    stand in one (`written`), when a found value is it (`matches`) and what a value of it
+    implies (`implied`)."""
 
     kind: ClassVar[IdentifierKind]
+    capabilities: ClassVar[frozenset[Capability]] = frozenset()
+    described: ClassVar[str | None] = None
     for_contacts: ClassVar[bool] = False  # a contact's value may stand as it (seen by all)
-    for_persons: ClassVar[bool] = False
-    # A contact carries it as an identifier, entered or learned.
-    at_contacts: ClassVar[bool] = False
-    learned: ClassVar[bool] = False  # training learns it at a contact (an `at_contacts` kind)
+    for_persons: ClassVar[bool] = False  # a person enters it in their profile
+    learned: ClassVar[bool] = False  # training learns it at a contact (`IDENTIFIES_CONTACT`)
     names_user: ClassVar[bool] = False
+    # One value for all of a contact's targets (a customer number): it relates no two targets
+    # and names a series only where no other number of a target does.
+    spans_targets: ClassVar[bool] = False
+    website: ClassVar[bool] = False  # a value is where a contact's website is (a domain)
+    holder: ClassVar[HolderRule | None] = None  # none: a number of no one in particular
+    holder_from_model: ClassVar[bool] = False  # the language model is asked whose it is
+
+    def has(self, capability: Capability) -> bool:
+        return capability in self.capabilities
 
     def normalise(self, raw: str) -> str:
         """The comparable form of `raw`; ValidationError, with the kind's reason, if it is none
@@ -170,6 +185,10 @@ class IdentifierType:
         """Whether a value found (normalised) is the identifier `value`."""
         return found == value
 
+    def implied(self, value: str) -> Iterator[Key]:
+        """The identifiers a value of the kind implies (an e-mail address its domain)."""
+        return iter(())
+
 
 def after_label(kind: IdentifierKind, label: re.Pattern[str], text: str) -> Iterator[Candidate]:
     """The values `label` (a pattern whose first group is the value) finds in `text`."""
@@ -177,8 +196,6 @@ def after_label(kind: IdentifierKind, label: re.Pattern[str], text: str) -> Iter
         yield Candidate(kind, match.group(1), match.span(1))
 
 
-YOUR = r"(?P<your>(?:ihr(?:e[mnrs]?)?|your)\s+)?"
-"""Before a label: the number belongs to the addressee's document ("Ihre Rechnung Nr.")."""
 _JOINING = r"(?:vom|von|und|bis|am|an|zum|zur|datum|date|dated|from|of|and|to|per)"
 """Words that end a reference: what follows them is another value (a date, a second one)."""
 _DATE_PART = r"\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})(?![a-z0-9])"
@@ -197,22 +214,20 @@ COMPOUND = r"[a-zäöüß]+"
 
 
 def labelled(labels: str, value: str = NUMBER_VALUE, *, compounds: str = "") -> re.Pattern[str]:
-    """A pattern of a value after one of `labels` (alternatives, in lower case), with "Ihr"
-    or "your" before them or not; a label is a whole word ("Invoice November" is none), or
-    the end of a compound word where `compounds` (a pattern of the words before it the kind
-    allows: "Bauspar" before "vertragsnummer") says so."""
+    """A pattern of a value after one of `labels` (alternatives, in lower case); a label is a
+    whole word ("Invoice November" is none), or the end of a compound word where `compounds` (a
+    pattern of the words before it the kind allows: "Bauspar" before "vertragsnummer") says
+    so. "Ihre Rechnung Nr." and "Rechnung Nr." read alike."""
     before = (
-        rf"(?:(?<![a-zäöüß]){YOUR}|(?<![a-zäöüß])(?:{compounds})-?)"
-        if compounds
-        else (rf"(?<![a-zäöüß]){YOUR}")
+        rf"(?:(?<![a-zäöüß])|(?<![a-zäöüß])(?:{compounds})-?)" if compounds else r"(?<![a-zäöüß])"
     )
     return re.compile(rf"{before}(?:{labels})(?![a-zäöüß]){value}")
 
 
 def after_labels(kind: IdentifierKind, label: re.Pattern[str], text: str) -> Iterator[Candidate]:
-    """The values a `labelled` pattern finds in `text`; `refers` after "Ihr"."""
+    """The values a `labelled` pattern finds in `text`."""
     for match in label.finditer(text):
-        yield Candidate(kind, match.group("value"), match.span("value"), match["your"] is not None)
+        yield Candidate(kind, match.group("value"), match.span("value"))
 
 
 class LabelledNumber(IdentifierType):
@@ -222,12 +237,18 @@ class LabelledNumber(IdentifierType):
     labels: ClassVar[str]
     compounds: ClassVar[str] = ""  # words a label may end (`labelled`)
     value: ClassVar[str] = NUMBER_VALUE
+    # Further labels with a value and compounds of their own (`labels`, `value`, `compounds`):
+    # one kind for numbers that are written alike as several (a file reference, a claim number).
+    more: ClassVar[tuple[tuple[str, str, str], ...]] = ()
     shortest: ClassVar[int] = 3
     longest: ClassVar[int] = 30
     fewest_digits: ClassVar[int] = 1
 
     def __init__(self) -> None:
-        self._label = labelled(self.labels, self.value, compounds=self.compounds)
+        self._labels = tuple(
+            labelled(labels, value, compounds=compounds)
+            for labels, value, compounds in ((self.labels, self.value, self.compounds), *self.more)
+        )
         self._form = re.compile(rf"(?=[A-Z0-9]*\d)[A-Z0-9]{{{self.shortest},{self.longest}}}")
 
     def normalise(self, raw: str) -> str:
@@ -243,4 +264,5 @@ class LabelledNumber(IdentifierType):
         return value
 
     def find(self, text: str) -> Iterator[Candidate]:
-        return after_labels(self.kind, self._label, text)
+        for label in self._labels:
+            yield from after_labels(self.kind, label, text)

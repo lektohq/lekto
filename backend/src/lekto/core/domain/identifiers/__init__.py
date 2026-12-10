@@ -2,18 +2,20 @@
 carries and no other contact's does: the customer number, the contract number (also
 a policy's, a membership's), the personnel number at an employer and the domain of its e-mail
 addresses (`CONTACT_KINDS`); found in the text, they are hard evidence for the contact. Every
-other kind (an IBAN, a VAT ID, a creditor ID, a meter number, ...) is a fact of the document
+other kind (an IBAN, a meter number, an invoice number, ...) is a fact of the document
 alone (`domain.document_facts`). A person's (a user's profile) are their own numbers: an IBAN,
 the tax ID, the social security and the health insurance number, e-mail addresses; found in
 the text, they are hard evidence for whose document it is. A value is never both a contact's
 and a person's; a customer, contract or personnel number of a contact may name the user it
 belongs to.
 
-Each kind is a type of its own, in its own module (`base.IdentifierType`: whose it is, its
-comparable form, how it is found in a text and written there); the registry lists them
-(`registry.TYPES`). Readers take values for identifiers (`Candidate`); Lekto checks each
-against its kind and weighs them together (`reading.identifiers_from`), whoever read them: the
-patterns of each kind in a text, a GiroCode, and in time a language model.
+Each kind is a type of its own, in its own module (`base.IdentifierType`: what it does, whose it
+is, its comparable form, how it is found in a text and written there); the registry lists them
+(`registry.TYPES`) and is the catalog the rest asks for the kinds with a capability
+(`registry.kinds_with`): no code outside it names a kind. Readers take values for identifiers
+(`Candidate`); Lekto checks each against its kind and weighs them together
+(`reading.identifiers_from`), whoever read them: the patterns of each kind in a text, a
+GiroCode, and in time a language model.
 
 Admins enter identifiers by hand. Training learns customer, contract and personnel numbers
 from confirmed documents (see `learning.mine_identifiers`): a value that stands in at least two
@@ -39,6 +41,8 @@ stands in carry it.
 from lekto.core.domain.identifiers.base import (
     MAX_IDENTIFIER_VALUE,
     Candidate,
+    Capability,
+    HolderRule,
     IdentifierKind,
     IdentifierType,
     Key,
@@ -61,16 +65,22 @@ from lekto.core.domain.identifiers.reading import (
     identifiers_in,
     of_person,
     places_in,
-    referred_in,
 )
 from lekto.core.domain.identifiers.registry import (
+    BOOKED_HOLDER_KINDS,
     CONTACT_KINDS,
+    DATING_KINDS,
+    HOLDER_KINDS,
     LEARNED_KINDS,
+    MODEL_HOLDER_KINDS,
     NAMING_KINDS,
     PERSON_KINDS,
     PERSON_ONLY_KINDS,
+    TARGET_KINDS,
     TYPES,
+    WEBSITE_KINDS,
     catalog,
+    kinds_with,
     normalise_identifier,
     type_of,
 )
@@ -79,18 +89,26 @@ from lekto.core.domain.identifiers.tax_id import tax_id_valid
 from lekto.core.domain.identifiers.visibility import seen_by
 
 __all__ = [
+    "BOOKED_HOLDER_KINDS",
     "CONTACT_KINDS",
+    "DATING_KINDS",
     "FREE_MAIL",
+    "HOLDER_KINDS",
     "LEARNED_KINDS",
     "LEARN_FROM",
     "MAX_IDENTIFIERS",
     "MAX_IDENTIFIER_VALUE",
+    "MODEL_HOLDER_KINDS",
     "NAMING_KINDS",
     "PERSON_KINDS",
     "PERSON_ONLY_KINDS",
+    "TARGET_KINDS",
     "TYPES",
+    "WEBSITE_KINDS",
     "Candidate",
+    "Capability",
     "Confirmed",
+    "HolderRule",
     "Identifier",
     "IdentifierKind",
     "IdentifierSource",
@@ -104,12 +122,12 @@ __all__ = [
     "ibans_written",
     "identifiers_from",
     "identifiers_in",
+    "kinds_with",
     "matches",
     "mine_identifiers",
     "normalise_identifier",
     "of_person",
     "places_in",
-    "referred_in",
     "related_keys",
     "seen_by",
     "social_security_number_valid",

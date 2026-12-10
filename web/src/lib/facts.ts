@@ -9,7 +9,7 @@
 import type { components } from '#lib/api/schema.ts';
 import type { Mark } from '#lib/document-view.ts';
 import { refValue } from '#lib/fact-refs.svelte.ts';
-import { type IdentifierKind, kindLabel, printed } from '#lib/identifiers.ts';
+import { type IdentifierKind, isKind, kindLabel, printed } from '#lib/identifiers.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { own } from '#lib/utils.ts';
 
@@ -22,7 +22,6 @@ export type Span = components['schemas']['SpanOut'];
 export type FoundPerson = components['schemas']['FoundPersonOut'];
 export type DocumentNumber = components['schemas']['DocumentNumberOut'];
 export type Strength = FoundPerson['strength'];
-export type FactRole = components['schemas']['FactRole'];
 export type FactState = components['schemas']['FactState'];
 export type FactOrigin = components['schemas']['FactOrigin'];
 export type Holder = components['schemas']['HolderOut'];
@@ -30,59 +29,17 @@ type FactDecisionIn = components['schemas']['FactDecisionIn'];
 /** A person's decision about a fact (`POST /documents/{id}/facts/decisions`), with what the
  * action needs only. */
 export type FactDecision = Pick<FactDecisionIn, 'action' | 'kind' | 'value'> &
-	Partial<Pick<FactDecisionIn, 'role' | 'new_value' | 'at_contact'>>;
+	Partial<Pick<FactDecisionIn, 'new_value' | 'at_contact'>>;
 
 /** A fact kept for the document, as the pane shows and decides about it. */
 export interface KeptFact {
 	kind: IdentifierKind;
 	value: string;
 	written?: string | null;
-	role: FactRole;
 	origins: readonly FactOrigin[];
 	state?: FactState;
 	holder?: Holder | null;
 }
-
-/** The roles a person gives a fact, in the order the forms offer them. */
-export const FACT_ROLES: readonly FactRole[] = [
-	'contact',
-	'target',
-	'own',
-	'thread',
-	'refers',
-	'person'
-];
-
-/** The role of a fact of each kind until a source tells (`x-fact-roles`): a fact added gets it
- * unless the person chooses another. */
-export const KIND_ROLES: Record<IdentifierKind, FactRole> = {
-	iban: 'contact',
-	vat_id: 'contact',
-	customer_number: 'contact',
-	personnel_number: 'contact',
-	email_domain: 'contact',
-	tax_id: 'person',
-	social_security_number: 'person',
-	health_insurance_number: 'person',
-	email_address: 'person',
-	creditor_id: 'contact',
-	commercial_register: 'contact',
-	tax_number: 'contact',
-	contract_number: 'target',
-	meter_number: 'target',
-	mandate_reference: 'target',
-	license_plate: 'target',
-	invoice_number: 'own',
-	credit_note_number: 'own',
-	order_number: 'own',
-	file_reference: 'thread',
-	our_reference: 'thread',
-	claim_number: 'thread',
-	ticket_number: 'thread',
-	your_reference: 'refers',
-	letter_date: 'refers',
-	child_benefit_number: 'person'
-};
 
 /** Whether only a person gave the fact: withdrawing the decision removes it. */
 export function onlyByPerson(fact: KeptFact): boolean {
@@ -101,20 +58,6 @@ export function stateLabel(state: FactState | undefined): string | null {
 		default:
 			return null;
 	}
-}
-
-const ROLE_LABELS: Record<FactRole, () => string> = {
-	contact: m.fact_role_contact,
-	target: m.fact_role_target,
-	own: m.fact_role_own,
-	thread: m.fact_role_thread,
-	refers: m.fact_role_refers,
-	person: m.fact_role_person
-};
-
-/** What a fact is to the document, in words ("points to the contact"). */
-export function roleLabel(role: FactRole): string {
-	return ROLE_LABELS[role]();
 }
 
 const HOLDER_LABELS: Record<Holder['kind'], () => string> = {
@@ -335,40 +278,26 @@ export function factsSummary({ evidence, unknown, codes }: ReturnType<typeof fac
 	].join(' · ');
 }
 
-/** A fact of the documents filter (`fact` of `GET /documents`): `kind:ref:role`, the value by
- * its reference (`refOf`), never as written; a part empty for any. */
-export function factFilter(
-	kind: IdentifierKind | null,
-	ref: string | null,
-	role: FactRole | null
-): string {
-	return [kind ?? '', ref ?? '', role ?? ''].join(':');
+/** A fact of the documents filter (`fact` of `GET /documents`): `kind:ref`, the value by its
+ * reference (`refOf`), never as written; `kind` alone for any value. */
+export function factFilter(kind: IdentifierKind, ref: string | null): string {
+	return ref ? `${kind}:${ref}` : kind;
 }
 
-/** The parts of a fact of the filter; what is empty is null. */
-export function parseFactFilter(fact: string): {
-	kind: IdentifierKind | null;
-	ref: string | null;
-	role: FactRole | null;
-} {
-	const [kind = '', ref = '', role = ''] = fact.split(':');
-	return {
-		kind: (kind || null) as IdentifierKind | null,
-		ref: ref || null,
-		role: (role || null) as FactRole | null
-	};
+/** The parts of a fact of the filter; no reference is null. An old link's third part (a role
+ * a fact no longer has) is left out. */
+export function parseFactFilter(fact: string): { kind: string; ref: string | null } {
+	const [kind = '', ref = ''] = fact.split(':');
+	return { kind, ref: ref || null };
 }
 
-/** A fact of the filter in words: "Rechnungsnummer R1001 · verweist auf ein Dokument", the value
- * as the API names its reference ("…" until it has); a kind or role this UI does not know (an
- * old link, one written by hand) as written, without a value. Known is what the tables
- * themselves hold: `valueOf` or `__proto__` from a link is unknown. */
+/** A fact of the filter in words: "Rechnungsnummer R1001", the value as the API names its
+ * reference ("…" until it has); a kind this UI does not know (an old link, one written by
+ * hand) as written, without a value. */
 export function factFilterLabel(fact: string): string {
-	const { kind, ref, role } = parseFactFilter(fact);
-	const known = kind !== null && Object.hasOwn(KIND_ROLES, kind);
-	const kindText = kind ? (known ? kindLabel(kind) : kind) : m.filter_fact_any_kind();
-	const stored = ref && known ? refValue(kind, ref) : null;
-	const value = ref && known ? (stored === null ? '…' : printed(kind, stored)) : null;
-	const roleText = role ? (Object.hasOwn(ROLE_LABELS, role) ? roleLabel(role) : role) : null;
-	return [[kindText, value].filter(Boolean).join(' '), roleText].filter(Boolean).join(' · ');
+	const { kind, ref } = parseFactFilter(fact);
+	if (!isKind(kind)) return kind || m.filter_fact_any_kind();
+	const stored = ref ? refValue(kind, ref) : null;
+	const value = ref ? (stored === null ? '…' : printed(kind, stored)) : null;
+	return [kindLabel(kind), value].filter(Boolean).join(' ');
 }

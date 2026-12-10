@@ -8,6 +8,7 @@ from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identifiers.base import (
     SEPARATORS,
     Candidate,
+    Capability,
     IdentifierKind,
     IdentifierType,
 )
@@ -35,6 +36,7 @@ def social_security_number_valid(value: str) -> bool:
 
 class SocialSecurityNumber(IdentifierType):
     kind = IdentifierKind.SOCIAL_SECURITY_NUMBER
+    capabilities = frozenset({Capability.OF_PERSON})
     for_persons = True
 
     def normalise(self, raw: str) -> str:

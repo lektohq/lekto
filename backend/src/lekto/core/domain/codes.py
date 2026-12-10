@@ -76,6 +76,11 @@ class GiroCode:
     amount: Money | None = None
     purpose: str | None = None
 
+    @property
+    def key(self) -> tuple[IdentifierKind, str]:
+        """Its IBAN as an identifier."""
+        return (IdentifierKind.IBAN, self.iban)
+
 
 def giro_code(text: str) -> GiroCode | None:
     """The credit transfer of a GiroCode, or None if `text` is none (or names no valid IBAN)."""
@@ -109,7 +114,7 @@ def code_identifiers(code: Code) -> set[tuple[IdentifierKind, str]]:
     candidates = list(candidates_in(code.text))
     giro = giro_code(code.text)
     if giro is not None:
-        candidates.append(Candidate(IdentifierKind.IBAN, giro.iban))
+        candidates.append(Candidate(*giro.key))
     return identifiers_from(candidates)
 
 

@@ -11,6 +11,8 @@ from lekto.core.domain.identifiers.base import (
     SEPARATORS,
     VALUE,
     Candidate,
+    Capability,
+    HolderRule,
     IdentifierKind,
     IdentifierType,
 )
@@ -33,8 +35,11 @@ _LABEL = re.compile(
 
 class CustomerNumber(IdentifierType):
     kind = IdentifierKind.CUSTOMER_NUMBER
+    capabilities = frozenset({Capability.IDENTIFIES_CONTACT, Capability.NAMES_TARGET})
+    spans_targets = True
+    holder = HolderRule.BOOKINGS
+    described = "a customer number or customer account at the sender"
     for_contacts = True
-    at_contacts = True
     learned = True
     names_user = True
 

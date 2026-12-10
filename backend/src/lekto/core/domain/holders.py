@@ -1,7 +1,7 @@
 """Whose an IBAN is where it stands (`.knowledge/decisions/2026-10-27-holders.md`): the fixed rule
 on the text and the pages, German and English, that holds when the language model tells nothing (it
 is asked for IBANs only). Whose an e-mail domain is, its name tells (`domain_holder`); a customer
-number has one only in bookings (`booking_holder`). Creditor IDs and VAT IDs have none.
+number has one only in bookings (`booking_holder`). The other kinds have none.
 
 A number's places are read one by one, each from its line, the three lines above and where it
 stands on its page. The first rule that applies tells (`_at`):
@@ -35,8 +35,6 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 from lekto.core.domain.document_facts import (
-    HOLDER_KINDS,
-    MODEL_HOLDER_KINDS,
     DocumentFact,
     Holder,
     HolderKind,
@@ -48,9 +46,13 @@ from lekto.core.domain.evidence import contains, normalise
 from lekto.core.domain.facts import identifier_spans
 from lekto.core.domain.identifiers import (
     FREE_MAIL,
+    HOLDER_KINDS,
+    MODEL_HOLDER_KINDS,
+    HolderRule,
     IdentifierKind,
     Key,
     normalise_identifier,
+    type_of,
 )
 from lekto.core.domain.names import match_key
 from lekto.core.domain.reasons import Reason, ReasonCode, because
@@ -185,10 +187,11 @@ def holders(
     lines = _Lines(text)
     found: dict[Key, Holder] = {}
     for fact in shown:
-        if fact.kind is IdentifierKind.EMAIL_DOMAIN:
+        rule = type_of(fact.kind).holder
+        if rule is HolderRule.NAME:
             found[fact.key] = domain_holder(fact.value, text, parties)
             continue
-        if fact.kind is IdentifierKind.CUSTOMER_NUMBER:
+        if rule is HolderRule.BOOKINGS:
             booked = _booked(text, lines, fact.kind, fact.value)
             if booked is not None:
                 found[fact.key] = booked
@@ -273,9 +276,9 @@ def domain_holder(domain: str, text: str, parties: Parties) -> Holder:
     if domain in FREE_MAIL:
         return Holder(HolderKind.UNCLEAR, HolderSource.RULE)
     personal = {
-        value.rpartition("@")[2].lower()
+        implied.lower()
         for kind, value in parties.person_numbers
-        if kind is IdentifierKind.EMAIL_ADDRESS
+        for _, implied in type_of(kind).implied(value)
     }
     if domain in personal:
         return Holder(HolderKind.RECIPIENT, HolderSource.RULE)
@@ -470,7 +473,7 @@ def _close(a: str, b: str) -> bool:
     return any(long[:i] + long[i + 1 :] == short for i in range(len(long)))
 
 
-# --- the holders the language model tells (`facts-3`) -----------------------------------------
+# --- the holders the language model tells (`facts-4`) -----------------------------------------
 
 NEAR = 400
 """Characters around a number within which the holder's name the model gives must stand."""

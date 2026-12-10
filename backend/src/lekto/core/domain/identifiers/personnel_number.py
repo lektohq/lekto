@@ -11,6 +11,7 @@ from lekto.core.domain.identifiers.base import (
     VALUE,
     WRITTEN_SEPARATORS,
     Candidate,
+    Capability,
     IdentifierKind,
     IdentifierType,
     after_label,
@@ -29,8 +30,9 @@ _LABEL = re.compile(
 
 class PersonnelNumber(IdentifierType):
     kind = IdentifierKind.PERSONNEL_NUMBER
+    capabilities = frozenset({Capability.IDENTIFIES_CONTACT, Capability.NAMES_TARGET})
+    described = "an employee's number at the employer"
     for_contacts = True
-    at_contacts = True
     learned = True
     names_user = True
 

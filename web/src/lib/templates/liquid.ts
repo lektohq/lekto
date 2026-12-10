@@ -248,14 +248,14 @@ function openAt(text: string, cursor: number): number {
 export type SpotKind = 'value' | 'field' | 'step' | 'path' | 'filter' | 'tag';
 
 /** What fits at the cursor: a value, a field's key after `field.`, the next part of a path
- * after `facts.` (`facts.refers.`, `facts.girocode.`), a filter after `|`, or a tag after `{%`;
+ * after `facts.` (`facts.girocode.`), a filter after `|`, or a tag after `{%`;
  * `from` is where the word typed so far begins. */
 export interface Spot {
 	kind: SpotKind;
 	from: number;
 	/** Inside `{{ … }}` (else `{% … %}`). */
 	value: boolean;
-	/** For a path: what stands before the word (`facts.refers.`). */
+	/** For a path: what stands before the word (`facts.girocode.`). */
 	path?: string;
 }
 

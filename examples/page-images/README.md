@@ -64,8 +64,7 @@ the proposal
 (`GET /documents/{id}/review`: set, or suggested where unsure) and the facts the model read; a
 contact counts without legal form and case, one name within the other, a date as `YYYY-MM-DD`
 or as the document writes it, and where the manifest names no contact, type or date, naming
-none is the hit. The facts call asks only for what the patterns do not find (an IBAN, a VAT
-ID), so its hits stay below the manifest's facts in every variant: compare the variants, not
+none is the hit. The facts call asks only for what the patterns do not find (no IBAN), so its hits stay below the manifest's facts in every variant: compare the variants, not
 the share. The tokens and the time are those of the nodes that ask the model (`signal_llm`,
 `fields`); the wall time counts in steps of 5 s. `--again` checks the documents of an instance
 anew after a change of the checks, without uploading or asking the model. Remove the instances

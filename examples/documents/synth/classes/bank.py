@@ -182,7 +182,6 @@ def account_statement(
         ("iban", MAX_IBAN),
         ("iban", c.HAUSVERWALTUNG.iban if month < MOVED else c.WOHNBAU.iban),
         ("iban", c.BRUECKNER.iban),
-        ("mandate_reference", "40012345-01"),
     ]
     fields = {"Kontostand": money(closing), "Bezugszeitraum": f"{month:%Y-%m}"}
     if printer:
@@ -830,7 +829,7 @@ def sepa_mandate(
         day,
         f"SEPA-Mandat {creditor.head_name}",
         [page],
-        facts=[("creditor_id", creditor_id), ("mandate_reference", mandate), ("iban", MAX_IBAN)],
+        facts=[("iban", MAX_IBAN)],
         layout="form",
         download=f"SEPA_Mandat_{mandate}.pdf",
     )

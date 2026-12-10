@@ -23,7 +23,7 @@ from lekto.adapters.inbound.mcp.tools.trash import _into, span
 from lekto.adapters.inbound.rest import PREFIX
 from lekto.adapters.inbound.schemas import MAX_POSITION
 from lekto.core.domain.classification import FieldCheck, checks_to_json
-from lekto.core.domain.document_facts import DocumentFact, FactOrigin, FactRole
+from lekto.core.domain.document_facts import DocumentFact, FactOrigin
 from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.fields import FieldType, Money
 from lekto.core.domain.identifiers import IdentifierKind
@@ -755,11 +755,10 @@ async def test_facts_decide_adds_and_rejects_a_fact(api: Api, scene: Scene) -> N
             action="add",
             kind="invoice_number",
             value="R-1001",
-            role="own",
         )
     )
     (fact,) = [fact for fact in added["facts"] if fact["kind"] == "invoice_number"]
-    assert (fact["value"], fact["role"], fact["state"]) == ("R-1001", "own", "added")
+    assert (fact["value"], fact["state"]) == ("R-1001", "added")
     unknown = await call(
         api, owner, "facts_decide", id=scene.green, action="add", kind="invoice", value="1"
     )
@@ -777,7 +776,7 @@ async def test_facts_decide_adds_and_rejects_a_fact(api: Api, scene: Scene) -> N
     assert "only editors and admins decide the facts" in error(reader)
 
 
-async def test_facts_show_an_identifiers_role_and_decision(api: Api, scene: Scene) -> None:
+async def test_facts_show_an_identifier_and_its_decision(api: Api, scene: Scene) -> None:
     """As the web UI shows them: a rejected identifier is no longer shown as found."""
     await api.container.object_store.put(
         text_key(DocumentId(UUID(scene.green))),
@@ -787,12 +786,11 @@ async def test_facts_show_an_identifiers_role_and_decision(api: Api, scene: Scen
     owner = scene.headers["owner"]
     found = data(await call(api, owner, "documents_get", id=scene.green, include=["facts"]))
     (fact,) = [fact for fact in found["facts"] if fact["kind"] == "customer_number"]
-    assert (fact["value"], fact["role"], fact.get("state")) == ("12345678", "contact", None)
+    assert (fact["value"], fact.get("state")) == ("12345678", None)
     # The facts signal keeps it; then the owner rejects it.
     number = DocumentFact(
         kind=IdentifierKind.CUSTOMER_NUMBER,
         value="12345678",
-        role=FactRole.CONTACT,
         origins=frozenset({FactOrigin.PATTERN}),
     )
     async with api.container.unit_of_work() as uow:
@@ -810,7 +808,7 @@ async def test_facts_show_an_identifiers_role_and_decision(api: Api, scene: Scen
         )
     )
     (fact,) = [fact for fact in rejected["facts"] if fact["kind"] == "customer_number"]
-    assert (fact["role"], fact["state"]) == ("contact", "rejected")
+    assert fact["state"] == "rejected"
 
 
 async def test_master_data_are_read_by_name(api: Api, scene: Scene) -> None:
@@ -883,7 +881,7 @@ async def test_spaces_and_lenses_are_read_by_name(api: Api, scene: Scene) -> Non
     assert lenses == [{"name": "Neues", "query": "Rechnung"}]
 
     # Every filter `documents_list lens=` applies, by name.
-    lens = {"space_ids": [str(scene.shared.id)], "facts": [{"kind": "iban", "role": "own"}]}
+    lens = {"space_ids": [str(scene.shared.id)], "facts": [{"kind": "iban"}]}
     await post(api, "/lenses", {"name": "Geteilt", "filter": lens}, owner)
     (shown,) = [
         lens
@@ -891,7 +889,7 @@ async def test_spaces_and_lenses_are_read_by_name(api: Api, scene: Scene) -> Non
         if lens["name"] == "Geteilt"
     ]
     assert shown["spaces"] == ["Shared"]
-    assert shown["facts"] == [{"kind": "iban", "role": "own"}]
+    assert shown["facts"] == [{"kind": "iban"}]
 
 
 async def test_identifiers_find_says_where_a_number_stands(api: Api, scene: Scene) -> None:
@@ -905,12 +903,11 @@ async def test_identifiers_find_says_where_a_number_stands(api: Api, scene: Scen
             action="add",
             kind="invoice_number",
             value="R-1001",
-            role="own",
         )
     )
     found = data(await call(api, owner, "identifiers_find", kind="invoice_number", value="R-1001"))
     (place,) = found["documents"]
-    assert {place["id"]} == shorts(scene.green) and place["role"] == "own"
+    assert {place["id"]} == shorts(scene.green)
     nothing = data(
         await call(
             api,

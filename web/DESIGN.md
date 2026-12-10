@@ -315,7 +315,9 @@ divider.
   switch only in it, and keeps its line short.
 - **Errors:** `Field.Error` under the field, tied to it with `aria-describedby`.
 - **`Select`**: a short, fixed list. On desktop a list in the style of the other pickers, on the
-  phone the system's native picker.
+  phone the system's native picker. Options of one `group` follow each other under its heading
+  (`optgroup` on the phone): the kinds of facts by their labels, a person's alone below
+  (`kindOptions`, the kinds from `GET /fact-kinds` in `fact-kinds.svelte.ts`).
 - **`SearchSelect`** (one of many by searching: contact, document type), looking like a `Select`,
   wherever one is chosen: a document, many documents, a mailbox's and a mail rule's type of the mail
   text, a rule's action and the value of its condition; the contact of a user's identifier and the
@@ -2088,12 +2090,13 @@ document says where from before how it came: "Aus „…“ (dort Fassung 1) · 
 
 - A **Fakt** (fact) is anything Lekto reads in one document: names, identifiers, numbers, dates.
 - A **Kennung** (identifier) is a value that tells who: which contact a document comes from, or
-  whose it is (IBAN, customer or contract number, e-mail address, domain, VAT ID). It is the
+  whose it is (IBAN, customer or contract number, e-mail address, domain). It is the
   same word in the master data (a contact's, a person's own in the profile) and among a
   document's facts.
-- **Nummer** (number) stands only in the name of a kind ("Kundennummer", "Rechnungsnummer") and
-  for the numbers that mark the document itself ("Nummern des Dokuments"); never as the word
-  for identifiers ("Eigene Kennungen", not "Eigene Nummern").
+- **Nummer** (number) stands in the name of a kind ("Kundennummer", "Rechnungsnummer") and for
+  the numbers of a document as a whole: their card ("Nummern"), the filter and a rule's
+  condition ("Nummer"); never as the word for one that tells who ("Eigene Kennungen", not
+  "Eigene Nummern").
 
 ### Formats
 

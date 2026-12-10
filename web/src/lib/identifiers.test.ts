@@ -4,11 +4,14 @@ import { problemOf, type ProblemParts } from '#lib/testing/api.ts';
 import openapi from '../../openapi.json';
 import {
 	changesOf,
-	IDENTIFIER_KINDS,
+	identifierKinds,
+	isKind,
 	kindLabel,
-	NAMING_KINDS,
+	kindOptions,
+	namingKinds,
 	numbersOf,
-	PERSON_KINDS,
+	personKinds,
+	personOnlyKinds,
 	printed,
 	refusedRow,
 	rowsOf
@@ -30,9 +33,30 @@ describe('identifiers', () => {
 			Object.keys(kinds)
 				.filter((kind) => flags.every((flag) => kinds[kind][flag]))
 				.sort();
-		expect([...IDENTIFIER_KINDS].sort()).toEqual(having('at_contact'));
-		expect([...PERSON_KINDS].sort()).toEqual(having('person'));
-		expect([...NAMING_KINDS].sort()).toEqual(having('at_contact', 'names_user'));
+		expect(identifierKinds().sort()).toEqual(having('at_contact'));
+		expect(personKinds().sort()).toEqual(having('person'));
+		expect(namingKinds().sort()).toEqual(having('at_contact', 'names_user'));
+		expect(Object.keys(kinds).filter((kind) => !isKind(kind))).toEqual([]);
+	});
+
+	it('offers the kinds by their labels, those of a person alone in a group below for admins', () => {
+		const labels = (options: { label: string }[]) => options.map((option) => option.label);
+		const sorted = (list: string[]) => [...list].sort((a, b) => a.localeCompare(b));
+		const shared = kindOptions(false);
+		expect(shared.some((option) => personOnlyKinds().includes(option.value as never))).toBe(false);
+		expect(labels(shared)).toEqual(sorted(labels(shared)));
+		const all = kindOptions(true);
+		const theirs = all.slice(shared.length);
+		expect(all.slice(0, shared.length)).toEqual(shared);
+		expect(theirs.map((option) => option.value).sort()).toEqual(personOnlyKinds().sort());
+		expect(labels(theirs)).toEqual(sorted(labels(theirs)));
+		expect(theirs.every((option) => option.group === m.identifier_kinds_of_person())).toBe(true);
+	});
+
+	it('keeps a kind a rule has, for a person who is no admin or a kind it does not know', () => {
+		const [kind] = personOnlyKinds();
+		expect(kindOptions(false, kind).map((option) => option.value)).toContain(kind);
+		expect(kindOptions(false, 'gone_kind').map((option) => option.value)).toContain('gone_kind');
 	});
 
 	it('sends the entered and the rejected ones, not the learned ones', () => {
@@ -90,7 +114,7 @@ describe('the user a number belongs to', () => {
 	});
 
 	it('names every kind of a person', () => {
-		expect(PERSON_KINDS.map(kindLabel)).toEqual([
+		expect(personKinds().map(kindLabel)).toEqual([
 			m.identifier_kind_iban(),
 			m.identifier_kind_tax_id(),
 			m.identifier_kind_social_security_number(),

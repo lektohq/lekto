@@ -14,6 +14,7 @@ import { unwrap } from '#lib/api/call.ts';
 import type { components } from '#lib/api/schema.ts';
 import { rememberRef } from '#lib/fact-refs.svelte.ts';
 import { factFilter, parseFactFilter } from '#lib/facts.ts';
+import { isKind } from '#lib/identifiers.ts';
 import {
 	apiQuery,
 	FILTER_KINDS,
@@ -53,9 +54,7 @@ export function filtersOf(filter: AnyLensFilter, today: Date): Filters {
 		fieldFrom: filter.field_from ?? null,
 		fieldTo: filter.field_to ?? null,
 		...period,
-		facts: (filter.facts ?? []).map((fact) =>
-			factFilter(fact.kind ?? null, fact.ref ?? null, fact.role ?? null)
-		)
+		facts: (filter.facts ?? []).map((fact) => factFilter(fact.kind, fact.ref ?? null))
 	};
 }
 
@@ -93,9 +92,10 @@ export function lensFilter(filters: Filters): LensFilter {
 		document_date_from: relative ? null : filters.dateFrom,
 		document_date_to: relative ? null : filters.dateTo,
 		document_period: relative,
-		facts: filters.facts.map((fact) => {
-			const { kind, ref, role } = parseFactFilter(fact);
-			return { kind, ref, role };
+		// A kind this UI does not know (an old link) the lens does not keep.
+		facts: filters.facts.flatMap((fact) => {
+			const { kind, ref } = parseFactFilter(fact);
+			return isKind(kind) ? [{ kind, ref }] : [];
 		})
 	};
 }

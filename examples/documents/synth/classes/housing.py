@@ -312,7 +312,7 @@ def notice_confirmation(day: date, letter_day: date, seed: int = 0) -> Doc:
         document_type="Kündigung",
         title="Kündigungsbestätigung Birkenweg",
         both=True,
-        facts=[("letter_date", german(letter_day)), ("customer_number", OLD_TENANT, None, False)],
+        facts=[("letter_date", german(letter_day)), ("customer_number", OLD_TENANT, False)],
         sign=("Werner Klein", "Hausverwaltung Klein"),
         seed=seed,
     )
@@ -358,7 +358,7 @@ def deposit_statement(day: date, seed: int = 0) -> Doc:
         bill,
         recipient="max+erika",
         fields={"Betrag": money("1830.42")},
-        facts=[("customer_number", OLD_TENANT, None, False)],
+        facts=[("customer_number", OLD_TENANT, False)],
         download="Kautionsabrechnung.pdf",
     )
 

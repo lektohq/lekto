@@ -996,6 +996,26 @@ export interface paths {
 		patch?: never;
 		trace?: never;
 	};
+	'/api/v1/fact-kinds': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * The kinds of facts
+		 * @description Every kind of fact Lekto reads, in the catalog's order, with what it does and whose it is. Clients offer the kinds by these, never by a list of their own.
+		 */
+		get: operations['fact_kinds_api_v1_fact_kinds_get'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
 	'/api/v1/identifiers/places/{kind}/{ref}': {
 		parameters: {
 			query?: never;
@@ -2086,7 +2106,7 @@ export interface paths {
 		};
 		/**
 		 * What a document shows of its contact
-		 * @description Needs read access. The names of contacts and the identifiers (IBAN, VAT and customer numbers, mail domains) its text shows, each with where it stands (`spans`, characters of `GET /documents/{id}/text`), and the codes on its pages (QR, Data Matrix, Code 128, ...) with what they hold: a GiroCode read as its credit transfer. Found as the facts signal finds them now, so an identifier attached since counts at once. 409 while the document has no text yet.
+		 * @description Needs read access. The names of contacts and the identifiers (IBAN, customer numbers, mail domains) its text shows, each with where it stands (`spans`, characters of `GET /documents/{id}/text`), and the codes on its pages (QR, Data Matrix, Code 128, ...) with what they hold: a GiroCode read as its credit transfer. Found as the facts signal finds them now, so an identifier attached since counts at once. 409 while the document has no text yet.
 		 */
 		get: operations['document_facts_api_v1_documents__id__facts_get'];
 		put?: never;
@@ -4410,6 +4430,14 @@ export interface components {
 			recipient: boolean;
 		};
 		/**
+		 * Capability
+		 * @description What a kind does; the services ask the catalog for the kinds with one
+		 *     (`registry.kinds_with`), never for a kind by its name.
+		 * @enum {string}
+		 */
+		Capability:
+			'identifies_contact' | 'names_target' | 'links_documents' | 'dates_document' | 'of_person';
+		/**
 		 * Channel
 		 * @description How a document came in (its intake channel).
 		 * @enum {string}
@@ -4602,7 +4630,7 @@ export interface components {
 		 *     before the date), `present`, `missing`; step (in a condition step only: what a step that
 		 *     asks brought, at `path`): `is`, `in` (texts without case, numbers as numbers, true or
 		 *     false), `contains` (a text in a text, an item of a list), `gt`, `lt` (a number or a date),
-		 *     `present`, `missing`; fact (`fact_kind`, `fact_role` if given; facts a person rejected do
+		 *     `present`, `missing`; fact (`fact_kind`; facts a person rejected do
 		 *     not count): `is`, `in` (the values as written, compared as Lekto compares them), `matches`
 		 *     (against each value as the text writes it; `^` and `$` mark its ends), `present`,
 		 *     `missing`; relation (the documents it refers to by a set relation; suggestions do not
@@ -4631,7 +4659,6 @@ export interface components {
 		 *     }
 		 * @example {
 		 *       "fact_kind": "invoice_number",
-		 *       "fact_role": "refers",
 		 *       "field": "fact",
 		 *       "op": "present"
 		 *     }
@@ -4678,8 +4705,6 @@ export interface components {
 			case_sensitive: boolean;
 			/** @description Only when `field` is `fact`: the kind of the facts. */
 			fact_kind?: components['schemas']['IdentifierKind'] | null;
-			/** @description Only when `field` is `fact`: their role; none for any. */
-			fact_role?: components['schemas']['FactRole'] | null;
 		};
 		/** ConditionStepAction */
 		'ConditionStepAction-Input': {
@@ -5591,10 +5616,8 @@ export interface components {
 		/**
 		 * DocumentNumberOut
 		 * @description A fact kept for the document: a number that is no contact's identifier nor a person's
-		 *     alone, its own (invoice, credit note, order number), a strand's (file reference, "Unser
-		 *     Zeichen", claim, ticket), another document's it refers to ("Ihre Rechnung Nr.", "Ihr
-		 *     Zeichen") or, one that only tells the contact or a contract (VAT ID, IBAN,
-		 *     licence plate); or one of another kind a person decided.
+		 *     alone (an invoice, order or file reference number, an IBAN, a licence plate); or one of
+		 *     another kind a person decided.
 		 */
 		DocumentNumberOut: {
 			kind: components['schemas']['IdentifierKind'];
@@ -5608,7 +5631,6 @@ export interface components {
 			 * @description As the text writes it where it stands first.
 			 */
 			written: string | null;
-			role: components['schemas']['FactRole'];
 			/** Origins */
 			origins: components['schemas']['FactOrigin'][];
 			/**
@@ -6200,7 +6222,7 @@ export interface components {
 		 * @example {
 		 *       "action": "correct",
 		 *       "kind": "invoice_number",
-		 *       "role": "refers",
+		 *       "new_value": "4712",
 		 *       "value": "4711"
 		 *     }
 		 * @example {
@@ -6213,12 +6235,11 @@ export interface components {
 		 * @example {
 		 *       "action": "add",
 		 *       "kind": "contract_number",
-		 *       "role": "target",
 		 *       "value": "V-123"
 		 *     }
 		 */
 		FactDecisionIn: {
-			/** @description `add` a fact the sources did not find (`value` as written, `role` required); `correct` the fact of `kind` and `value` (its role, and with `new_value` its value: the old one is then rejected); `reject` it (it is no fact of the document); `withdraw` a decision (a fact a source found is as found again, one only a person gave goes). */
+			/** @description `add` a fact the sources did not find (`value` as written); `correct` the value of the fact of `kind` and `value` to `new_value` (the old one is then rejected); `reject` it (it is no fact of the document); `withdraw` a decision (a fact a source found is as found again, one only a person gave goes). */
 			action: components['schemas']['FactAction'];
 			kind: components['schemas']['IdentifierKind'];
 			/**
@@ -6226,8 +6247,6 @@ export interface components {
 			 * @description `add`: as written; otherwise the fact's value, normalised.
 			 */
 			value: string;
-			/** @description `add`: its role; `correct`: the role it has instead. */
-			role?: components['schemas']['FactRole'] | null;
 			/**
 			 * New Value
 			 * @description `correct`: the value, as written.
@@ -6242,24 +6261,23 @@ export interface components {
 		};
 		/**
 		 * FactFilterBody
-		 * @description A fact the documents have: of `kind`, with the value of `ref` (it needs its kind; from
-		 *     `POST /identifiers/refs`), in `role`; what is null is any.
+		 * @description A fact the documents have: of `kind`, with the value of `ref` (from
+		 *     `POST /identifiers/refs`); with no `ref` any value.
 		 */
 		FactFilterBody: {
-			kind?: components['schemas']['IdentifierKind'] | null;
+			kind: components['schemas']['IdentifierKind'];
 			/**
 			 * Ref
 			 * @description The value's reference.
 			 */
 			ref?: string | null;
-			role?: components['schemas']['FactRole'] | null;
 		};
 		/**
 		 * FactFilterOut
 		 * @description A fact the documents have, with its value and the value's reference.
 		 */
 		FactFilterOut: {
-			kind: components['schemas']['IdentifierKind'] | null;
+			kind: components['schemas']['IdentifierKind'];
 			/**
 			 * Value
 			 * @description Normalised, as Lekto compares it.
@@ -6270,7 +6288,38 @@ export interface components {
 			 * @description The value's reference, for the `fact` filter.
 			 */
 			ref: string | null;
-			role: components['schemas']['FactRole'] | null;
+		};
+		/**
+		 * FactKindOut
+		 * @description A kind of fact: what it does and whose it is.
+		 */
+		FactKindOut: {
+			kind: components['schemas']['IdentifierKind'];
+			/**
+			 * Capabilities
+			 * @description What it does: `identifies_contact` (tells the document's contact; a contact carries it), `names_target` (names what a series is about: a contract, meter, vehicle or employment), `links_documents` (the same value on several documents is one matter), `dates_document` (the day of another document), `of_person` (a person's alone).
+			 */
+			capabilities: components['schemas']['Capability'][];
+			/**
+			 * Contact
+			 * @description A contact's value may stand as it.
+			 */
+			contact: boolean;
+			/**
+			 * Person
+			 * @description A person enters it in their profile.
+			 */
+			person: boolean;
+			/**
+			 * Person Only
+			 * @description A person's alone: only admins and that person see it, filter by it and write rules on it.
+			 */
+			person_only: boolean;
+			/**
+			 * Names User
+			 * @description A contact's value may name the user it belongs to (a customer number).
+			 */
+			names_user: boolean;
 		};
 		/**
 		 * FactOrigin
@@ -6278,12 +6327,6 @@ export interface components {
 		 * @enum {string}
 		 */
 		FactOrigin: 'pattern' | 'code' | 'model' | 'person';
-		/**
-		 * FactRole
-		 * @description What a fact is to the document that shows it.
-		 * @enum {string}
-		 */
-		FactRole: 'contact' | 'target' | 'own' | 'thread' | 'refers' | 'person';
 		/**
 		 * FactState
 		 * @description Whether a source found the fact as it is, or a person decided it.
@@ -6305,7 +6348,6 @@ export interface components {
 		 *           ],
 		 *           "other_contact_ids": [],
 		 *           "other_contacts": 0,
-		 *           "role": "contact",
 		 *           "spans": [
 		 *             {
 		 *               "end": 421,
@@ -7333,8 +7375,6 @@ export interface components {
 			 * @description Where it stands in the text.
 			 */
 			spans: components['schemas']['SpanOut'][];
-			/** @description What it is to the document (`contact`: points to the contact, `target`: to what a series refers to, `own`: marks the document, `thread`: joins a strand, `refers`: refers to another document, `person`: points to a person). As kept for the document; until the facts signal ran again after 0.7, the role of its kind. */
-			role: components['schemas']['FactRole'];
 			/**
 			 * Origins
 			 * @description Where it comes from: `pattern` (the text), `code`, `model`, `person`.
@@ -7707,7 +7747,6 @@ export interface components {
 		 */
 		IdentifierKind:
 			| 'iban'
-			| 'vat_id'
 			| 'customer_number'
 			| 'personnel_number'
 			| 'email_domain'
@@ -7715,21 +7754,12 @@ export interface components {
 			| 'social_security_number'
 			| 'health_insurance_number'
 			| 'email_address'
-			| 'creditor_id'
-			| 'commercial_register'
-			| 'tax_number'
 			| 'contract_number'
 			| 'meter_number'
-			| 'mandate_reference'
 			| 'license_plate'
 			| 'invoice_number'
-			| 'credit_note_number'
 			| 'order_number'
 			| 'file_reference'
-			| 'our_reference'
-			| 'claim_number'
-			| 'ticket_number'
-			| 'your_reference'
 			| 'letter_date'
 			| 'child_benefit_number';
 		/** IdentifierOut */
@@ -10727,7 +10757,6 @@ export interface components {
 			 * Format: date
 			 */
 			date: string;
-			role: components['schemas']['FactRole'];
 			/** @description The text around it, where the document has text and the fact a position. */
 			excerpt: components['schemas']['ExcerptOut'] | null;
 			/**
@@ -10910,13 +10939,6 @@ export interface components {
 			 * @description The kinds of `facts`, with what they mean.
 			 */
 			fact_kinds: {
-				[key: string]: string;
-			};
-			/**
-			 * Fact Roles
-			 * @description The roles of `facts`, with what they mean.
-			 */
-			fact_roles: {
 				[key: string]: string;
 			};
 			/**
@@ -11430,6 +11452,8 @@ export interface components {
 			| 'rule_disabled_personal_space'
 			| 'rule_disabled_choice'
 			| 'rule_webhook_gone'
+			| 'rule_fact_kind_gone'
+			| 'rule_fact_role_gone'
 			| 'rule_webhook_unreadable'
 			| 'task_no_answer'
 			| 'task_error'
@@ -11449,11 +11473,9 @@ export interface components {
 			| 'bulk_too_many'
 			| 'bulk_ids_and_filter'
 			| 'not_iban'
-			| 'not_vat_id'
 			| 'not_customer_number'
 			| 'not_of_kind'
 			| 'fact_kind_unknown'
-			| 'fact_role_unknown'
 			| 'fact_not_in_text'
 			| 'fact_not_asked'
 			| 'holder_not_listed'
@@ -11469,7 +11491,6 @@ export interface components {
 			| 'fact_of_a_person'
 			| 'fact_not_found'
 			| 'fact_exists'
-			| 'fact_role_missing'
 			| 'fact_of_person'
 			| 'fact_at_contact_admin'
 			| 'fact_not_at_contact'
@@ -12777,7 +12798,7 @@ export interface components {
 			type: 'set_title';
 			/**
 			 * Template
-			 * @description A Liquid template (`{{ value }}`, `{% if value %}…{% endif %}`, filters with `|`). Values: `title`, `filename` (the original's name without extension), `original_filename`, `contact`, `document_type`, `topic` (its name), `document_date`, `added`, `tags` (a list, those set), `contact_groups` and `document_type_groups` (lists, the groups the contact and the type are in), `space`, `uploaded_by` (who uploaded it), `channel`, `pages`, `field.<key>` (`FieldOut.key`; an amount has `.amount` and `.currency`, a period `.start` and `.end` and writes itself in ISO 8601 as `2026-09`, `2026-W38`, `2026-Q3` and the like), and the facts: `facts.<kind>` (the document's own value of the kind, as written), `facts.refers.<kind>` (one it refers to), `facts.girocode` (`name`, `iban`, `bic`, `amount`, `purpose`) and `fact_list` (each with `kind`, `value`, `written`, `role`, `origin`); none a person rejected, none of a person's. Besides Liquid's filters: `datetime` (`format: 'MMMM yyyy'`), `currency`, `decimal`, in `LEKTO_LOCALE_CODE`. Writing a missing value sets nothing (`| default: ''` or `{% if %}` make it optional). All of it, with examples: https://docs.lekto.dev/reference/templates/
+			 * @description A Liquid template (`{{ value }}`, `{% if value %}…{% endif %}`, filters with `|`). Values: `title`, `filename` (the original's name without extension), `original_filename`, `contact`, `document_type`, `topic` (its name), `document_date`, `added`, `tags` (a list, those set), `contact_groups` and `document_type_groups` (lists, the groups the contact and the type are in), `space`, `uploaded_by` (who uploaded it), `channel`, `pages`, `field.<key>` (`FieldOut.key`; an amount has `.amount` and `.currency`, a period `.start` and `.end` and writes itself in ISO 8601 as `2026-09`, `2026-W38`, `2026-Q3` and the like), and the facts: `facts.<kind>` (the document's own value of the kind, as written), `facts.girocode` (`name`, `iban`, `bic`, `amount`, `purpose`) and `fact_list` (each with `kind`, `value`, `written`, `origin`); none a person rejected, none of a person's. Besides Liquid's filters: `datetime` (`format: 'MMMM yyyy'`), `currency`, `decimal`, in `LEKTO_LOCALE_CODE`. Writing a missing value sets nothing (`| default: ''` or `{% if %}` make it optional). All of it, with examples: https://docs.lekto.dev/reference/templates/
 			 * @example {{ contact }} {{ document_type }} {{ document_date | date: '%Y-%m' }}
 			 */
 			template: string;
@@ -13387,7 +13408,7 @@ export interface components {
 		TemplatePreviewIn: {
 			/**
 			 * Template
-			 * @description A Liquid template (`{{ value }}`, `{% if value %}…{% endif %}`, filters with `|`). Values: `title`, `filename` (the original's name without extension), `original_filename`, `contact`, `document_type`, `topic` (its name), `document_date`, `added`, `tags` (a list, those set), `contact_groups` and `document_type_groups` (lists, the groups the contact and the type are in), `space`, `uploaded_by` (who uploaded it), `channel`, `pages`, `field.<key>` (`FieldOut.key`; an amount has `.amount` and `.currency`, a period `.start` and `.end` and writes itself in ISO 8601 as `2026-09`, `2026-W38`, `2026-Q3` and the like), and the facts: `facts.<kind>` (the document's own value of the kind, as written), `facts.refers.<kind>` (one it refers to), `facts.girocode` (`name`, `iban`, `bic`, `amount`, `purpose`) and `fact_list` (each with `kind`, `value`, `written`, `role`, `origin`); none a person rejected, none of a person's. Besides Liquid's filters: `datetime` (`format: 'MMMM yyyy'`), `currency`, `decimal`, in `LEKTO_LOCALE_CODE`. Writing a missing value sets nothing (`| default: ''` or `{% if %}` make it optional). All of it, with examples: https://docs.lekto.dev/reference/templates/ At most 500 characters, a webhook's body 10000.
+			 * @description A Liquid template (`{{ value }}`, `{% if value %}…{% endif %}`, filters with `|`). Values: `title`, `filename` (the original's name without extension), `original_filename`, `contact`, `document_type`, `topic` (its name), `document_date`, `added`, `tags` (a list, those set), `contact_groups` and `document_type_groups` (lists, the groups the contact and the type are in), `space`, `uploaded_by` (who uploaded it), `channel`, `pages`, `field.<key>` (`FieldOut.key`; an amount has `.amount` and `.currency`, a period `.start` and `.end` and writes itself in ISO 8601 as `2026-09`, `2026-W38`, `2026-Q3` and the like), and the facts: `facts.<kind>` (the document's own value of the kind, as written), `facts.girocode` (`name`, `iban`, `bic`, `amount`, `purpose`) and `fact_list` (each with `kind`, `value`, `written`, `origin`); none a person rejected, none of a person's. Besides Liquid's filters: `datetime` (`format: 'MMMM yyyy'`), `currency`, `decimal`, in `LEKTO_LOCALE_CODE`. Writing a missing value sets nothing (`| default: ''` or `{% if %}` make it optional). All of it, with examples: https://docs.lekto.dev/reference/templates/ At most 500 characters, a webhook's body 10000.
 			 */
 			template: string;
 			/**
@@ -22016,6 +22037,60 @@ export interface operations {
 			};
 		};
 	};
+	fact_kinds_api_v1_fact_kinds_get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['FactKindOut'][];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
 	identifier_places_api_v1_identifiers_places__kind___ref__get: {
 		parameters: {
 			query?: never;
@@ -24468,7 +24543,7 @@ export interface operations {
 				topic_id?: string[] | null;
 				document_date_from?: string | null;
 				document_date_to?: string | null;
-				/** @description A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind. */
+				/** @description A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind. */
 				fact?: string[] | null;
 			};
 			header?: never;
@@ -25092,7 +25167,7 @@ export interface operations {
 				topic_id?: string[] | null;
 				document_date_from?: string | null;
 				document_date_to?: string | null;
-				/** @description A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind. */
+				/** @description A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind. */
 				fact?: string[] | null;
 			};
 			header?: never;
@@ -25345,7 +25420,7 @@ export interface operations {
 				topic_id?: string[] | null;
 				document_date_from?: string | null;
 				document_date_to?: string | null;
-				/** @description A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind. */
+				/** @description A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind. */
 				fact?: string[] | null;
 			};
 			header?: never;
@@ -25710,7 +25785,7 @@ export interface operations {
 				topic_id?: string[] | null;
 				document_date_from?: string | null;
 				document_date_to?: string | null;
-				/** @description A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind. */
+				/** @description A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind. */
 				fact?: string[] | null;
 			};
 			header?: never;
@@ -26574,7 +26649,7 @@ export interface operations {
 				topic_id?: string[] | null;
 				document_date_from?: string | null;
 				document_date_to?: string | null;
-				/** @description A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind. */
+				/** @description A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind. */
 				fact?: string[] | null;
 			};
 			header?: never;
@@ -26688,7 +26763,7 @@ export interface operations {
 				topic_id?: string[] | null;
 				document_date_from?: string | null;
 				document_date_to?: string | null;
-				/** @description A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind. */
+				/** @description A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind. */
 				fact?: string[] | null;
 			};
 			header?: never;
@@ -26800,7 +26875,7 @@ export interface operations {
 				topic_id?: string[] | null;
 				document_date_from?: string | null;
 				document_date_to?: string | null;
-				/** @description A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind. */
+				/** @description A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind. */
 				fact?: string[] | null;
 			};
 			header?: never;

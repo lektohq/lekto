@@ -36,7 +36,9 @@ from lekto.core.domain.classification import (
     field_key,
     node_reasons,
 )
-from lekto.core.domain.document_facts import MODEL_HOLDER_KINDS, ReadFact
+from lekto.core.domain.document_facts import (
+    ReadFact,
+)
 from lekto.core.domain.documents import UNSET, Document, DocumentChanges, Unset
 from lekto.core.domain.errors import (
     ImagesRefusedError,
@@ -65,7 +67,11 @@ from lekto.core.domain.fields import (
     field_to_json,
 )
 from lekto.core.domain.holders import ReadHolder
-from lekto.core.domain.identifiers import Key, identifiers_in
+from lekto.core.domain.identifiers import (
+    MODEL_HOLDER_KINDS,
+    Key,
+    identifiers_in,
+)
 from lekto.core.domain.ids import ContactId, DocumentId, FieldId, SpaceId, UserId
 from lekto.core.domain.json_value import JsonObject, JsonValue, as_list
 from lekto.core.domain.labels import LabelCheck, LabelOutcome, check_label
@@ -157,7 +163,6 @@ from lekto.core.services.classification.prompts import (
     EXTRACT_PROMPT,
     EXTRACT_SCHEMA,
     FACT_KINDS,
-    FACT_ROLES,
     FACTS_PROMPT,
     FACTS_SCHEMA,
     IMAGES_PROMPT,
@@ -717,7 +722,7 @@ class LlmSignal(_ModelStep):
         self, document: Document, sent: Shortened, calls: list[ModelCall], images: _Images
     ) -> _Facts:
         """The facts with their role the model reads, and whose the IBANs the patterns read in
-        the text sent are (`facts-3`): a second request that begins as the first (system prompt
+        the text sent are (`facts-4`): a second request that begins as the first (system prompt
         and document). What goes wrong is in the output and never fails the signal; a model that
         cannot be reached is an `outage`, for the node to be run again (the proposal stands
         without facts after the last attempt)."""
@@ -729,7 +734,7 @@ class LlmSignal(_ModelStep):
                 Node.SIGNAL_LLM,
                 sent,
                 facts_task(marker=document_marker(sent), numbers=numbers),
-                facts_schema([kind.value for kind in FACT_KINDS], [r.value for r in FACT_ROLES]),
+                facts_schema([kind.value for kind in FACT_KINDS]),
                 FACTS_SCHEMA,
                 lambda content: (parse_facts(content), parse_holders(content)),
                 calls=calls,

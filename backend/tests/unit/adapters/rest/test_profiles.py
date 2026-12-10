@@ -166,7 +166,7 @@ async def test_display_names_are_unique_and_never_another_users_username(api: Ap
 async def test_identifiers_of_persons_and_of_contacts(api: Api) -> None:
     erika, admin = await api.user("erika"), await api.admin()
     wrong = await change_profile(
-        api, erika, {"identifiers": [{"kind": "vat_id", "value": "DE123456789"}]}
+        api, erika, {"identifiers": [{"kind": "meter_number", "value": "12345678"}]}
     )
     assert wrong.status_code == 422
     invalid = await change_profile(api, erika, {"identifiers": [{"kind": "tax_id", "value": "1"}]})

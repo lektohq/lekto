@@ -9,7 +9,6 @@ import {
 	grouped,
 	holderLabel,
 	inUnits,
-	KIND_ROLES,
 	pageRanges,
 	quoteStretches,
 	segmentsOf,
@@ -20,7 +19,7 @@ import {
 } from './facts.ts';
 import openapi from '../../openapi.json';
 import { rememberRef } from '#lib/fact-refs.svelte.ts';
-import { kindLabel } from '#lib/identifiers.ts';
+import { isKind, kindLabel } from '#lib/identifiers.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 const CONTACT = 'contact-1';
@@ -45,7 +44,6 @@ const FACTS: Facts = {
 			contact_id: CONTACT,
 			in_text: true,
 			in_code: true,
-			role: 'contact',
 			origins: ['pattern', 'code'],
 			state: 'found',
 			kept: true,
@@ -53,12 +51,11 @@ const FACTS: Facts = {
 			other_contacts: null
 		},
 		{
-			kind: 'vat_id',
-			value: 'DE987654321',
+			kind: 'customer_number',
+			value: '55667788',
 			contact_id: 'contact-2',
 			in_text: true,
 			in_code: false,
-			role: 'contact',
 			origins: ['pattern'],
 			state: 'found',
 			kept: true,
@@ -71,7 +68,6 @@ const FACTS: Facts = {
 			contact_id: null,
 			in_text: true,
 			in_code: false,
-			role: 'contact',
 			origins: ['pattern'],
 			state: 'found',
 			kept: true,
@@ -137,9 +133,7 @@ describe('facts', () => {
 			'Muster GmbH',
 			'DE89370400440532013000'
 		]);
-		expect(groups.others.map((item) => ('value' in item ? item.value : ''))).toEqual([
-			'DE987654321'
-		]);
+		expect(groups.others.map((item) => ('value' in item ? item.value : ''))).toEqual(['55667788']);
 		expect(groups.unknown.map((item) => item.value)).toEqual(['12345678']);
 		expect(factCounts(FACTS)).toEqual({ evidence: 2, unknown: 1, codes: 1 });
 	});
@@ -232,12 +226,15 @@ describe('the persons a document names', () => {
 	});
 });
 
-describe('the role of a fact of each kind', () => {
-	it('is the one the API names', () => {
-		const roles = (openapi as unknown as { 'x-fact-roles': Record<string, string> })[
-			'x-fact-roles'
-		];
-		expect(KIND_ROLES).toEqual(roles);
+describe('the kinds of facts', () => {
+	it('are those the API names, and no more', () => {
+		const kinds = (
+			openapi as unknown as {
+				components: { schemas: { IdentifierKind: { enum: string[] } } };
+			}
+		).components.schemas.IdentifierKind.enum;
+		expect(kinds.every(isKind)).toBe(true);
+		expect(isKind('vat_id')).toBe(false);
 	});
 });
 
@@ -273,20 +270,22 @@ describe('the counts of the facts', () => {
 
 describe('a fact of the filter', () => {
 	it('names the value by its reference and what it does not know as written', () => {
-		expect(parseFactFilter('letter_date:AbC-_9:refers')).toEqual({
-			kind: 'letter_date',
-			ref: 'AbC-_9',
-			role: 'refers'
+		expect(parseFactFilter('letter_date:AbC-_9')).toEqual({ kind: 'letter_date', ref: 'AbC-_9' });
+		expect(parseFactFilter('invoice_number')).toEqual({ kind: 'invoice_number', ref: null });
+		// An old link's role is left out.
+		expect(parseFactFilter('invoice_number::refers')).toEqual({
+			kind: 'invoice_number',
+			ref: null
 		});
-		expect(parseFactFilter('::own')).toEqual({ kind: null, ref: null, role: 'own' });
-		expect(factFilterLabel('bogus:AbC:nonsense')).toBe('bogus · nonsense');
+		expect(factFilterLabel('bogus:AbC')).toBe('bogus');
+		expect(factFilterLabel('invoice_number')).toBe(kindLabel('invoice_number'));
 		rememberRef('invoice_number', 'AbC', 'R1001');
-		expect(factFilterLabel('invoice_number:AbC:')).toBe(`${kindLabel('invoice_number')} R1001`);
+		expect(factFilterLabel('invoice_number:AbC')).toBe(`${kindLabel('invoice_number')} R1001`);
 		rememberRef('iban', 'DeF', 'DE89370400440532013000');
-		expect(factFilterLabel('iban:DeF:')).toBe(`${kindLabel('iban')} DE89 3704 0044 0532 0130 00`);
+		expect(factFilterLabel('iban:DeF')).toBe(`${kindLabel('iban')} DE89 3704 0044 0532 0130 00`);
 	});
 
-	// What every object has is no kind and no role.
+	// What every object has is no kind.
 	it.each([
 		'__proto__',
 		'__defineGetter__',
@@ -294,10 +293,8 @@ describe('a fact of the filter', () => {
 		'toString',
 		'constructor',
 		'hasOwnProperty'
-	])('names %s as written, as any kind or role it does not know', (name) => {
-		expect(factFilterLabel(`${name}::`)).toBe(name);
-		expect(factFilterLabel(`${name}:AbC:`)).toBe(name);
-		expect(factFilterLabel(`::${name}`)).toBe(`${m.filter_fact_any_kind()} · ${name}`);
-		expect(factFilterLabel(`iban::${name}`)).toBe(`${kindLabel('iban')} · ${name}`);
+	])('names %s as written, as any kind it does not know', (name) => {
+		expect(factFilterLabel(name)).toBe(name);
+		expect(factFilterLabel(`${name}:AbC`)).toBe(name);
 	});
 });

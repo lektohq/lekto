@@ -47,7 +47,7 @@ does not learn it again until **Allow again**. It shows only to the members of t
 documents lie in, and a number found only in documents that surely belong to one user becomes
 theirs.
 
-Other numbers a document shows, an IBAN or a VAT number among them, are facts of the document,
+Other numbers a document shows, an IBAN or a meter number among them, are facts of the document,
 not identifiers of a contact ([Facts and persons](deciding.md#facts-and-persons)). An admin can
 attach an identifier a document shows to a contact from the document's facts.
 
@@ -76,8 +76,8 @@ A document type says what a document is: an invoice, a pay slip, a policy.
 - **Title pattern**: the title of the type's documents, a template of their values and fields
   ([The title](deciding.md#the-title), [Templates](../reference/templates.md)). Lekto keeps it
   as a rule; **See the rule of the title pattern** opens it.
-- **Relation target**: for contracts, policies and the like. Documents with the same contract
-  or customer number refer to documents of this type
+- **Relation target**: for contracts, policies and the like. Documents with the same contract,
+  customer, meter or personnel number or licence plate refer to documents of this type
   ([Relations](relations.md#how-lekto-finds-relations)).
 - **Fields**: the fields of the type, each **Required** or optional. Fields for all types stand
   below.

@@ -4,12 +4,12 @@
 	import FactFields from '#lib/components/document/FactFields.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
-	import { onlyByPerson, type FactDecision, type FactRole, type KeptFact } from '#lib/facts.ts';
+	import { onlyByPerson, type FactDecision, type KeptFact } from '#lib/facts.ts';
 	import { kindLabel } from '#lib/identifiers.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import { Choice } from '#lib/components/ui/choice/index.ts';
 
-	// A person's decision about one fact of the document: its value and role corrected (for
+	// A person's decision about one fact of the document: its value corrected (for
 	// admins at the document's contact too), rejected, or a decision withdrawn. A rejected fact
 	// is only restored.
 	let {
@@ -30,7 +30,6 @@
 	// What the form starts from: the fact as it was opened.
 	const shownValue = (of: KeptFact) => of.written ?? of.value;
 	let value = $state('');
-	let role = $state<FactRole>('contact');
 	let atContact = $state(false);
 	// Anew for another fact only; what the person typed stays when the facts reload (with
 	// every event of the document).
@@ -39,7 +38,6 @@
 		void key;
 		untrack(() => {
 			value = shownValue(fact);
-			role = fact.role;
 			atContact = false;
 		});
 	});
@@ -47,7 +45,6 @@
 	const rejected = $derived(fact.state === 'rejected');
 	const decided = $derived(fact.state !== undefined && fact.state !== 'found');
 	const changedValue = $derived(value.trim() !== '' && value.trim() !== shownValue(fact));
-	const changed = $derived(changedValue || role !== fact.role);
 	const base = $derived({ kind: fact.kind, value: fact.value });
 
 	// A fact only a person added is gone once withdrawn: asked first.
@@ -55,13 +52,12 @@
 	const withdraw = () => ondecide({ ...base, action: 'withdraw' });
 
 	function correct() {
-		if (!changed) return;
+		if (!changedValue) return;
 		ondecide({
 			...base,
 			action: 'correct',
-			...(role !== fact.role ? { role } : {}),
-			...(changedValue ? { new_value: value.trim() } : {}),
-			...(changedValue && atContact ? { at_contact: true } : {})
+			new_value: value.trim(),
+			...(atContact ? { at_contact: true } : {})
 		});
 	}
 </script>
@@ -79,7 +75,7 @@
 	{#if rejected}
 		<span class="text-xs text-muted-foreground">{m.facts_decide_rejected_hint()}</span>
 	{:else}
-		<FactFields bind:value bind:role />
+		<FactFields bind:value />
 		{#if contact && changedValue}
 			<Choice bind:checked={atContact}>
 				<span>{m.facts_decide_at_contact({ contact })}</span>
@@ -115,7 +111,7 @@
 					{m.facts_decide_reject()}
 				</Button>
 			{/if}
-			<Button type="submit" size="sm" {busy} disabled={!changed}>
+			<Button type="submit" size="sm" {busy} disabled={!changedValue}>
 				{m.facts_decide_save()}
 			</Button>
 		{/if}

@@ -20,23 +20,19 @@
     "facts": [
       {
         "kind": "invoice_number",
-        "value": "R-2026-005102",
-        "role": "own"
+        "value": "R-2026-005102"
       },
       {
         "kind": "invoice_number",
-        "value": "R-2026-004711",
-        "role": "refers"
+        "value": "R-2026-004711"
       },
       {
         "kind": "customer_number",
-        "value": "100 200 300",
-        "role": "contact"
+        "value": "100 200 300"
       },
       {
         "kind": "meter_number",
-        "value": "1ESY1234567",
-        "role": "target"
+        "value": "1ESY1234567"
       }
     ],
     "relations": [
@@ -89,28 +85,24 @@
       {
         "kind": "invoice_number",
         "value": "R-2026-005102",
-        "role": "own",
         "evidence": "Rechnungsnummer: R-2026-005102",
         "label": "Rechnungsnummer"
       },
       {
         "kind": "invoice_number",
         "value": "R-2026-004711",
-        "role": "refers",
         "evidence": "ersetzt Ihre Rechnung Nr. R-2026-004711",
         "label": "Rechnung Nr."
       },
       {
         "kind": "customer_number",
         "value": "100 200 300",
-        "role": "contact",
         "evidence": "Kundennummer: 100 200 300",
         "label": "Kundennummer"
       },
       {
         "kind": "meter_number",
         "value": "1ESY1234567",
-        "role": "target",
         "evidence": "Zählernummer: 1ESY1234567",
         "label": "Zählernummer"
       }

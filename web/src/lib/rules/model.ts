@@ -59,10 +59,8 @@ export interface ConditionNode {
 	caseSensitive: boolean;
 	/** A condition on what a step brought: `<step>.<key>…`; null for other fields. */
 	path: string | null;
-	/** A condition on the document's facts: their kind, and their role (null: any);
-	 * null for other fields. */
+	/** A condition on the document's facts: their kind; null for other fields. */
 	factKind: string | null;
-	factRole: string | null;
 }
 
 /** A group of a document rule's conditions: the tree every rule has (`tree.ts`). */
@@ -304,8 +302,7 @@ function conditionFromApi(condition: ApiCondition): ConditionNode {
 		fieldId: condition.field_id ?? null,
 		caseSensitive: condition.case_sensitive ?? false,
 		path: condition.path ?? null,
-		factKind: condition.fact_kind ?? null,
-		factRole: condition.fact_role ?? null
+		factKind: condition.fact_kind ?? null
 	};
 }
 
@@ -333,10 +330,7 @@ function conditionToApi(condition: ConditionNode): ApiCondition {
 		case_sensitive: condition.caseSensitive,
 		...(condition.path === null ? {} : { path: condition.path }),
 		...(condition.field === 'fact'
-			? {
-					fact_kind: condition.factKind as ApiCondition['fact_kind'],
-					fact_role: (condition.factRole ?? null) as ApiCondition['fact_role']
-				}
+			? { fact_kind: condition.factKind as ApiCondition['fact_kind'] }
 			: {})
 	};
 }
@@ -387,8 +381,7 @@ export function newCondition(field: ConditionField = 'contact'): ConditionNode {
 		fieldId: null,
 		caseSensitive: false,
 		path: field === 'step' ? '' : null,
-		factKind: field === 'fact' ? 'invoice_number' : null,
-		factRole: null
+		factKind: field === 'fact' ? 'invoice_number' : null
 	};
 }
 
@@ -473,7 +466,6 @@ export function changeConditionField(
 	condition.caseSensitive = false;
 	condition.path = field === 'step' ? '' : null;
 	condition.factKind = field === 'fact' ? 'invoice_number' : null;
-	condition.factRole = null;
 	condition.op = operatorsFor(condition, fields)[0];
 	condition.value = defaultValue(field, condition.op, null);
 }

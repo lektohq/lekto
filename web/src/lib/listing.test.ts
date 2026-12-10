@@ -95,13 +95,13 @@ describe('the filters the document view remembers', () => {
 			'lekto.documents.filters',
 			JSON.stringify({
 				user: 'u1',
-				filters: 'contact=c1&contact=c1&fact=iban%3Ar%3A&fact=iban%3Ar%3A'
+				filters: 'contact=c1&contact=c1&fact=iban%3Ar&fact=iban%3Ar'
 			})
 		);
 		expect(rememberedFilters('u1')).toEqual({
 			...NO_FILTERS,
 			contacts: ['c1'],
-			facts: ['iban:r:']
+			facts: ['iban:r']
 		});
 	});
 

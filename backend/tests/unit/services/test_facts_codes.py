@@ -7,7 +7,7 @@ from pathlib import Path
 from lekto.adapters.outbound.memory import FAKE_GIRO_CODE, FakeCodeReader, FakeOcr
 from lekto.adapters.outbound.memory.processing import FAKE_PDF
 from lekto.core.domain.codes import Code
-from lekto.core.domain.document_facts import FactOrigin, FactRole
+from lekto.core.domain.document_facts import FactOrigin
 from lekto.core.domain.documents import Document
 from lekto.core.domain.facts import MOST
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, iban_valid
@@ -128,7 +128,7 @@ async def test_the_facts_keep_where_they_come_from_and_their_role(world: World) 
     async with world.uow() as uow:
         kept = {fact.value: fact for fact in await uow.document_facts.of_document(document.id)}
     own, giro = kept[OWN_IBAN], kept[GIRO_IBAN]
-    assert (own.origins, own.role) == (frozenset({FactOrigin.PATTERN}), FactRole.CONTACT)
+    assert own.origins == frozenset({FactOrigin.PATTERN})
     assert own.position is not None and own.written is not None
     assert TEXT[own.position :].startswith(own.written)
     assert (giro.origins, giro.position) == (frozenset({FactOrigin.CODE}), None)
@@ -189,10 +189,10 @@ async def test_the_report_lists_the_document_s_numbers(world: World) -> None:
         await result.apply(uow, await uow.documents.get(document.id), builders.NOW)
         await uow.commit()
     report = await world.documents.facts(Actor(owner.id), document.id)
-    numbers = [(item.fact.kind, item.fact.value, item.fact.role) for item in report.numbers]
+    numbers = [(item.fact.kind, item.fact.value) for item in report.numbers]
     assert numbers == [
-        (IdentifierKind.INVOICE_NUMBER, "M77", FactRole.OWN),
-        (IdentifierKind.INVOICE_NUMBER, "4711", FactRole.REFERS),
+        (IdentifierKind.INVOICE_NUMBER, "M77"),
+        (IdentifierKind.INVOICE_NUMBER, "4711"),
     ]
     assert text[report.numbers[1].spans[0].start : report.numbers[1].spans[0].end] == "4711"
     assert [item.kind for item in report.facts.identifiers] == [IdentifierKind.CUSTOMER_NUMBER]

@@ -7,7 +7,8 @@ and for screenshots, without private data. `manifest.json` says what is in each 
 
 Everything is made up: the people, companies, authorities, addresses and amounts. Domains end in
 `.example`; IBANs, tax IDs, social security, health insurance and VAT numbers are invented with
-valid check digits, which Lekto recognises. Any likeness to a real account is chance.
+valid check digits; Lekto recognises all but the VAT numbers. Any likeness to a real account is
+chance.
 
 ## The household
 
@@ -87,9 +88,8 @@ does.
   `Rechnung`), `document_date`, `title`, `recipient` (`max`, `erika`, `lena` or `max+erika`)
   and `fields` by name (`Betrag` as `{"amount": "84.20", "currency": "EUR"}`, dates as
   `2026-04-15`, periods as `2026-03`, `2025` or `2025-08-01/2026-07-31`).
-- `facts`: the identifiers the document shows, each with Lekto's `kind`, the `value` as written
-  and its `role` (`own`, `contact`, `target`, `thread`, `refers`, `person`). `"pattern": false`
-  marks one Lekto's patterns do not read as written (a printer's `ZAEHLERNR.`), only a model.
+- `facts`: the identifiers the document shows, each with Lekto's `kind` and the `value` as
+  written. `"pattern": false` marks one Lekto's patterns do not read as written (a printer's `ZAEHLERNR.`), only a model.
 - `codes` (the formats on the pages), `relations` (the files it refers to), `series`
   (`sparkasse`, `fernnetz`, `lohn-max`, …), `duplicate_of`, `marks`, `capture`.
 - `pictured`, on the four documents whose deciding hint stands only in a picture (born digital,

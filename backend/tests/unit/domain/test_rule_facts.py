@@ -1,4 +1,4 @@
-"""Facts in rules: the condition "fact" (kind, role; `is`, `in`, `matches`,
+"""Facts in rules: the condition "fact" (its kind; `is`, `in`, `matches`,
 `present`, `missing`) and what templates see of the facts (`facts`, `fact_list`)."""
 
 from dataclasses import replace
@@ -8,7 +8,14 @@ from typing import Any
 import pytest
 
 from lekto.core.domain.codes import Code
-from lekto.core.domain.document_facts import DocumentFact, FactOrigin, FactRole, FactState
+from lekto.core.domain.document_facts import (
+    DocumentFact,
+    FactOrigin,
+    FactState,
+    Holder,
+    HolderKind,
+    HolderSource,
+)
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import Money
 from lekto.core.domain.identifiers import IdentifierKind
@@ -26,30 +33,30 @@ K = IdentifierKind
 def fact(
     kind: IdentifierKind,
     value: str,
-    role: FactRole,
     *,
     written: str | None = None,
     position: int | None = 0,
     origins: frozenset[FactOrigin] = frozenset({FactOrigin.PATTERN}),
     state: FactState = FactState.FOUND,
+    holder: Holder | None = None,
 ) -> DocumentFact:
     return DocumentFact(
         kind=kind,
         value=value,
-        role=role,
         origins=origins,
         written=written,
         position=position,
         state=state,
+        holder=holder,
     )
 
 
 REMINDER = (
-    fact(K.INVOICE_NUMBER, "M77", FactRole.OWN, written="M-77", position=10),
-    fact(K.INVOICE_NUMBER, "4711", FactRole.REFERS, written="4711", position=40),
-    fact(K.INVOICE_NUMBER, "4712", FactRole.REFERS, written="4712", position=60),
-    fact(K.CUSTOMER_NUMBER, "887766", FactRole.CONTACT, state=FactState.REJECTED),
-    fact(K.TAX_ID, "86095742001", FactRole.PERSON, position=80),
+    fact(K.INVOICE_NUMBER, "M77", written="M-77", position=10),
+    fact(K.INVOICE_NUMBER, "4711", written="4711", position=40),
+    fact(K.INVOICE_NUMBER, "4712", written="4712", position=60),
+    fact(K.CUSTOMER_NUMBER, "887766", state=FactState.REJECTED),
+    fact(K.TAX_ID, "86095742001", position=80),
 )
 
 
@@ -58,24 +65,21 @@ def on(condition: Condition, kept: tuple[DocumentFact, ...] = REMINDER) -> bool 
     return evaluate(all_(condition), facts, {})
 
 
-def fact_cond(
-    op: Operator, value: object = None, role: FactRole | None = None, kind: K = K.INVOICE_NUMBER
-) -> Condition:
+def fact_cond(op: Operator, value: object = None, kind: K = K.INVOICE_NUMBER) -> Condition:
     return Condition(
         field=ConditionField.FACT,
         op=op,
         value=value,  # type: ignore[arg-type]
         fact_kind=kind,
-        fact_role=role,
     )
 
 
-def test_a_fact_condition_looks_at_the_kind_and_role() -> None:
-    assert on(fact_cond(Operator.PRESENT, role=FactRole.REFERS))
-    assert on(fact_cond(Operator.MISSING, role=FactRole.THREAD))
+def test_a_fact_condition_looks_at_the_facts_of_its_kind() -> None:
+    assert on(fact_cond(Operator.PRESENT))
+    assert not on(fact_cond(Operator.PRESENT, kind=K.ORDER_NUMBER))
     assert on(fact_cond(Operator.IS, "M-77"))  # as written, compared as Lekto compares
-    assert not on(fact_cond(Operator.IS, "M-77", FactRole.REFERS))
-    assert on(fact_cond(Operator.IN, ["9999", "47 11"], FactRole.REFERS))
+    assert not on(fact_cond(Operator.IS, "M-78"))
+    assert on(fact_cond(Operator.IN, ["9999", "47 11"]))
     # A fact a person rejected does not count.
     assert on(fact_cond(Operator.MISSING, kind=K.CUSTOMER_NUMBER))
 
@@ -89,12 +93,12 @@ def test_a_fact_condition_is_checked_and_kept() -> None:
             "field": ConditionField.FACT,
             "op": Operator.IS,
             "value": "DE00",
-            "fact_kind": K.CREDITOR_ID,
+            "fact_kind": K.IBAN,
         },
     ):
         with pytest.raises(ValidationError):
             Condition(**wrong)
-    kept = fact_cond(Operator.IS, "M-77", FactRole.OWN)
+    kept = fact_cond(Operator.IS, "M-77")
     assert kept.value == "M77"
     assert condition_from_json(condition_to_json(kept)) == kept
     assert condition_to_json(kept) == {
@@ -102,26 +106,25 @@ def test_a_fact_condition_is_checked_and_kept() -> None:
         "op": "is",
         "value": "M77",
         "fact_kind": "invoice_number",
-        "fact_role": "own",
     }
 
 
 def test_a_fact_pattern_runs_against_each_value_as_written() -> None:
-    matches = fact_cond(Operator.MATCHES, "^47", FactRole.REFERS)
+    matches = fact_cond(Operator.MATCHES, "^47")
     subjects = pattern_subjects(
         [rule(AddTags(frozenset({PAID})), when=all_(matches))], doc(), None, REMINDER
     )
     # Each on its own: a pattern does not run across two values.
-    assert subjects == {("fact:invoice_number:refers", "^47", False): ("4711", "4712")}
-    wrapped = fact(K.INVOICE_NUMBER, "RE20260042", FactRole.OWN, written="RE-2026/\n00\u00ad42")
+    assert subjects == {("fact:invoice_number", "^47", False): ("M-77", "4711", "4712")}
+    wrapped = fact(K.INVOICE_NUMBER, "RE20260042", written="RE-2026/\n00\u00ad42")
     across = fact_cond(Operator.MATCHES, "^RE")
     assert pattern_subjects(
         [rule(AddTags(frozenset({PAID})), when=all_(across))], doc(), None, (wrapped,)
-    ) == {("fact:invoice_number:", "^RE", False): ("RE-2026/ 0042",)}
+    ) == {("fact:invoice_number", "^RE", False): ("RE-2026/ 0042",)}
     facts = Facts.of(
         doc(),
         kept_facts=REMINDER,
-        patterns={("fact:invoice_number:refers", "^47", False): True},
+        patterns={("fact:invoice_number", "^47", False): True},
     )
     assert evaluate(all_(matches), facts, {})
 
@@ -136,7 +139,6 @@ def test_templates_see_the_facts() -> None:
     values = facts_values(REMINDER, [giro])
     assert values["facts"] == {
         "invoice_number": "M-77",
-        "refers": {"invoice_number": "4711"},
         "girocode": {
             "name": "Stadtwerke",
             "iban": "DE89370400440532013000",
@@ -152,12 +154,16 @@ def test_templates_see_the_facts() -> None:
         "kind": "invoice_number",
         "value": "M77",
         "written": "M-77",
-        "role": "own",
         "origin": "pattern",
     }
-    # On one line, a soft hyphen gone; a number a person marked as a person's is left out.
-    wrapped = fact(K.INVOICE_NUMBER, "RE20260042", FactRole.OWN, written="RE-2026/\n00\u00ad42")
-    private = fact(K.IBAN, "DE89370400440532013000", FactRole.PERSON, written="DE89 3704")
+    # On one line, a soft hyphen gone; a user's own IBAN (its holder the recipient) is left out.
+    wrapped = fact(K.INVOICE_NUMBER, "RE20260042", written="RE-2026/\n00\u00ad42")
+    private = fact(
+        K.IBAN,
+        "DE89370400440532013000",
+        written="DE89 3704",
+        holder=Holder(HolderKind.RECIPIENT, HolderSource.RULE),
+    )
     assert facts_values([wrapped, private])["facts"] == {"invoice_number": "RE-2026/ 0042"}
     corrected = replace(REMINDER[0], origins=frozenset({FactOrigin.PATTERN, FactOrigin.PERSON}))
     origins: Any = facts_values([corrected])["fact_list"]
@@ -168,7 +174,6 @@ def test_templates_see_the_facts() -> None:
 def test_a_template_names_facts_a_document_can_have() -> None:
     paths = [
         "facts.invoice_number",
-        "facts.refers.invoice_number",
         "facts.girocode.amount.currency",
         "facts.girocode.iban",
         "facts",
@@ -176,11 +181,13 @@ def test_a_template_names_facts_a_document_can_have() -> None:
         "facts.tax_id",  # a person's alone: templates never see it
         "facts.girocode.amout",
         "facts.invoice_number.x",
+        "facts.refers.invoice_number",  # numbers have no roles
     ]
     assert unknown_values(paths, set()) == [
         "facts.girocode.amout",
         "facts.invoice_number.x",
         "facts.invoice_numbr",
+        "facts.refers.invoice_number",
         "facts.tax_id",
     ]
 

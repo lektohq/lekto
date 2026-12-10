@@ -1,6 +1,6 @@
 """Keeping a document's facts (`domain.document_facts`) from both readers: the patterns and
 codes of `signal_facts`, and the facts with their role the language model read in `signal_llm`
-(`facts-3`, with the holders of the IBANs). Whichever of the two signals stores its result
+(`facts-4`, with the holders of the IBANs). Whichever of the two signals stores its result
 merges both: the facts signal the model's latest facts and holders from the log, the model's
 signal the codes and the rule's holders (`domain.holders`) already kept. Storing holds one lock
 per document (`facts_lock`); a person's decisions stay (`DocumentFactRepository.replace_found`).
@@ -12,10 +12,8 @@ from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, replace
 
 from lekto.core.domain.document_facts import (
-    MODEL_HOLDER_KINDS,
     DocumentFact,
     FactOrigin,
-    FactRole,
     Holder,
     ReadFact,
     checked_read,
@@ -26,26 +24,25 @@ from lekto.core.domain.document_facts import (
 from lekto.core.domain.evidence import normalise
 from lekto.core.domain.holders import ReadHolder, checked_holder, merged_holder
 from lekto.core.domain.identifiers import (
+    MODEL_HOLDER_KINDS,
     TYPES,
     IdentifierKind,
     Key,
     identifiers_in,
     places_in,
-    referred_in,
 )
 from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.reasons import Reason
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services._identifiers import person_identifiers
-from lekto.core.services.classification.prompts import FACT_KINDS, FACT_ROLES
+from lekto.core.services.classification.prompts import FACT_KINDS
 
 READ_FACTS = "read_facts"
 """Key of what became of the language model's facts in the output of the signal that kept them:
 how many were taken, and those refused with why."""
 
 _KINDS: frozenset[IdentifierKind] = frozenset(FACT_KINDS)
-_ROLES: frozenset[FactRole] = frozenset(FACT_ROLES)
 
 
 def facts_lock(document: DocumentId) -> str:
@@ -54,13 +51,12 @@ def facts_lock(document: DocumentId) -> str:
 
 @dataclass(frozen=True)
 class TextFacts:
-    """What the patterns read in a document's text (`identifiers_in`, `places_in`,
-    `referred_in`) and where each stands (`standing`), with the normalised text: read outside
+    """What the patterns read in a document's text (`identifiers_in`, `places_in`)
+    and where each stands (`standing`), with the normalised text: read outside
     the transaction that keeps the facts and outside the event loop."""
 
     text: str
     in_text: frozenset[Key]
-    referred: frozenset[Key]
     standing: dict[Key, tuple[int, int] | None]
     normalised: str
 
@@ -71,7 +67,6 @@ class TextFacts:
             return cls(
                 text,
                 in_text,
-                frozenset(referred_in(text)),
                 standing(text, in_text, places_in(text)),
                 normalise(text),
             )
@@ -80,7 +75,7 @@ class TextFacts:
 
     def found(self, in_codes: Iterable[Key] = ()) -> tuple[DocumentFact, ...]:
         """The facts of the patterns and of the codes on the pages (`in_codes`)."""
-        return facts_at(self.text, self.standing, in_codes, self.referred)
+        return facts_at(self.text, self.standing, in_codes)
 
 
 def merged_facts(
@@ -93,7 +88,7 @@ def merged_facts(
 ) -> tuple[list[DocumentFact], JsonObject | None]:
     """The facts of the patterns and codes, each with its holder: the rule's (`holders`) merged
     with what the model told that passes its check (`checked_holder`, `merged_holder`); with
-    those the model read that pass their check (`checked_read`: of the kinds and roles it was
+    those the model read that pass their check (`checked_read`: of the kinds it was
     asked for, none of a person's), and the report of the model's facts and holders (None
     without them)."""
     patterns = text.found(in_codes)
@@ -125,7 +120,6 @@ def merged_facts(
                 text.text,
                 fact,
                 kinds=_KINDS,
-                roles=_ROLES,
                 personal=personal,
                 normalised=text.normalised,
             ),

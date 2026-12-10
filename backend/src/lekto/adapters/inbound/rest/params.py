@@ -15,7 +15,7 @@ from lekto.adapters.inbound.lanes import LANES, LaneFilter
 from lekto.adapters.inbound.limits import MAX_SELECTED
 from lekto.adapters.inbound.rest.context import Context
 from lekto.adapters.inbound.rest.schemas.refs import fact_criterion
-from lekto.core.domain.document_facts import FactCriterion, FactRole
+from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId, TagId, id_reference
@@ -73,13 +73,12 @@ def document_filter(
         Query(
             max_length=MAX_FACTS,
             description=(
-                "A fact the document has (none a person rejected), as `kind:ref:role`: the "
-                "value by its reference (`ref`, from `POST /identifiers/refs` or an answer that "
-                "names the value; it needs its kind), never as written; any part empty for "
-                "any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of "
-                "them. A person's facts (the kinds that are a person's alone, the role `person`) "
-                "only for admins (403); 422 for one that is none or a reference that names no "
-                "value of the kind."
+                "A fact the document has (none a person rejected), as `kind:ref`: the value by "
+                "its reference (`ref`, from `POST /identifiers/refs` or an answer that names "
+                "the value), never as written; `kind` alone for any value (`invoice_number`, "
+                "`contract_number:<ref>`). Several: all of them. A person's facts (the kinds "
+                "that are a person's alone) only for admins (403); 422 for an unknown kind or a "
+                "reference that names no value of the kind."
             ),
         ),
     ] = None,
@@ -110,22 +109,15 @@ def document_filter(
 
 
 def _fact(written: str, refs: RefCipher) -> FactCriterion:
-    """A fact of the filter as `kind:ref:role`, the value by its reference (base64url, no
+    """A fact of the filter as `kind:ref` or `kind`, the value by its reference (base64url, no
     colon). 422 with the reason for one that is none."""
     parts = [part.strip() for part in written.split(":")]
-    if len(parts) != 3:
+    if len(parts) > 2 or not parts[0]:
         raise ValidationError(because(ReasonCode.FACT_CRITERION_EMPTY))
-    kind, ref, role = parts
-    if kind and kind not in IdentifierKind:
+    kind, ref = parts[0], parts[1] if len(parts) == 2 else ""
+    if kind not in IdentifierKind:
         raise ValidationError(because(ReasonCode.FACT_KIND_UNKNOWN, kind=kind))
-    if role and role not in FactRole:
-        raise ValidationError(because(ReasonCode.FACT_ROLE_UNKNOWN, role=role))
-    return fact_criterion(
-        refs,
-        IdentifierKind(kind) if kind else None,
-        ref or None,
-        FactRole(role) if role else None,
-    )
+    return fact_criterion(refs, IdentifierKind(kind), ref or None)
 
 
 def _dates(start: date | None, end: date | None, *, to: str = "document_date_to") -> Period | None:

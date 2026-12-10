@@ -11,9 +11,7 @@ from lekto.core.domain.classification import CONTACT
 from lekto.core.domain.document_facts import (
     DocumentFact,
     FactOrigin,
-    FactRole,
     FactState,
-    role_of,
 )
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import (
@@ -60,7 +58,7 @@ async def with_facts(world: World, owner: User, contact: Contact | None = None) 
 async def kept(world: World, document: Document) -> dict[tuple[K, str], object]:
     async with world.uow() as uow:
         return {
-            fact.key: (fact.role, fact.state, fact.origins)
+            fact.key: (fact.state, fact.origins)
             for fact in await uow.document_facts.of_document(document.id)
         }
 
@@ -80,38 +78,28 @@ async def test_a_person_adds_corrects_rejects_and_withdraws(world: World) -> Non
     await service.decide_fact(
         Actor(owner.id),
         document.id,
-        decide(FactAction.ADD, K.ORDER_NUMBER, "A 77881", role=FactRole.OWN),
+        decide(FactAction.ADD, K.ORDER_NUMBER, "A 77881"),
     )
-    # The invoice it refers to: the role corrected; its own number: the value.
+    # Its own number: the value corrected.
     await service.decide_fact(
         Actor(owner.id),
         document.id,
         decide(FactAction.CORRECT, K.INVOICE_NUMBER, "M77", new_value="M-78"),
     )
     await service.decide_fact(
-        Actor(owner.id),
-        document.id,
-        decide(FactAction.CORRECT, K.INVOICE_NUMBER, "4711", role=FactRole.THREAD),
-    )
-    await service.decide_fact(
         Actor(owner.id), document.id, decide(FactAction.REJECT, K.CUSTOMER_NUMBER, "12345678")
     )
     assert await kept(world, document) == {
-        (K.INVOICE_NUMBER, "M77"): (FactRole.OWN, FactState.REJECTED, pattern | person),
-        (K.INVOICE_NUMBER, "M78"): (FactRole.OWN, FactState.CORRECTED, person),
-        (K.INVOICE_NUMBER, "4711"): (FactRole.THREAD, FactState.CORRECTED, pattern | person),
-        (K.CUSTOMER_NUMBER, "12345678"): (
-            FactRole.CONTACT,
-            FactState.REJECTED,
-            pattern | person,
-        ),
-        (K.ORDER_NUMBER, "A77881"): (FactRole.OWN, FactState.ADDED, person),
+        (K.INVOICE_NUMBER, "M77"): (FactState.REJECTED, pattern | person),
+        (K.INVOICE_NUMBER, "M78"): (FactState.CORRECTED, person),
+        (K.INVOICE_NUMBER, "4711"): (FactState.FOUND, pattern),
+        (K.CUSTOMER_NUMBER, "12345678"): (FactState.REJECTED, pattern | person),
+        (K.ORDER_NUMBER, "A77881"): (FactState.ADDED, person),
     }
     # The report shows the identifier found as the fact kept for it tells.
     report = await service.facts(Actor(owner.id), document.id)
     (customer,) = [item for item in report.identifiers if item.found.kind is K.CUSTOMER_NUMBER]
-    assert (customer.role, customer.state, customer.origins, customer.kept) == (
-        FactRole.CONTACT,
+    assert (customer.state, customer.origins, customer.kept) == (
         FactState.REJECTED,
         pattern | person,
         True,
@@ -122,17 +110,11 @@ async def test_a_person_adds_corrects_rejects_and_withdraws(world: World) -> Non
     await run_facts(world, document)
     assert await kept(world, document) == before
 
-    # Withdrawn: a fact is as the sources find it now (its role too), one only a person gave
-    # goes.
-    for key in (
-        (K.CUSTOMER_NUMBER, "12345678"),
-        (K.ORDER_NUMBER, "A77881"),
-        (K.INVOICE_NUMBER, "4711"),
-    ):
+    # Withdrawn: a fact is as the sources find it now, one only a person gave goes.
+    for key in ((K.CUSTOMER_NUMBER, "12345678"), (K.ORDER_NUMBER, "A77881")):
         await service.decide_fact(Actor(owner.id), document.id, decide(FactAction.WITHDRAW, *key))
     after = await kept(world, document)
-    assert after[(K.CUSTOMER_NUMBER, "12345678")] == (FactRole.CONTACT, FactState.FOUND, pattern)
-    assert after[(K.INVOICE_NUMBER, "4711")] == (FactRole.REFERS, FactState.FOUND, pattern)
+    assert after[(K.CUSTOMER_NUMBER, "12345678")] == (FactState.FOUND, pattern)
     assert (K.ORDER_NUMBER, "A77881") not in after
 
     # The report shows the rejected number and that the owner decides.
@@ -143,14 +125,13 @@ async def test_a_person_adds_corrects_rejects_and_withdraws(world: World) -> Non
 
 
 def test_an_identifier_shows_the_fact_kept_for_it() -> None:
-    """Role and state as kept, else the kind's and found; the text's patterns and a code as
-    found now, other sources as kept."""
+    """The state as kept, else found; the text's patterns and a code as found now, other
+    sources as kept."""
     found = FoundIdentifier(
         kind=K.CUSTOMER_NUMBER, value="12345678", contact_id=None, in_text=True, in_code=False
     )
     fresh = IdentifierFact.of(found, None)
-    assert (fresh.role, fresh.state, fresh.origins, fresh.holder, fresh.kept) == (
-        role_of(K.CUSTOMER_NUMBER),
+    assert (fresh.state, fresh.origins, fresh.holder, fresh.kept) == (
         FactState.FOUND,
         frozenset({FactOrigin.PATTERN}),
         None,
@@ -159,13 +140,11 @@ def test_an_identifier_shows_the_fact_kept_for_it() -> None:
     fact = DocumentFact(
         kind=K.CUSTOMER_NUMBER,
         value="12345678",
-        role=FactRole.REFERS,
         origins=frozenset({FactOrigin.CODE, FactOrigin.MODEL}),
         state=FactState.CORRECTED,
     )
     merged = IdentifierFact.of(found, fact)
-    assert (merged.role, merged.state, merged.origins, merged.kept) == (
-        FactRole.REFERS,
+    assert (merged.state, merged.origins, merged.kept) == (
         FactState.CORRECTED,
         frozenset({FactOrigin.PATTERN, FactOrigin.MODEL}),
         True,
@@ -177,16 +156,15 @@ async def test_what_a_decision_needs(world: World) -> None:
     document = await with_facts(world, owner)
     service = world.documents
     cases: list[tuple[FactDecision, type[Exception]]] = [
-        (decide(FactAction.ADD, K.INVOICE_NUMBER, "M-77", role=FactRole.OWN), ConflictError),
-        (decide(FactAction.ADD, K.INVOICE_NUMBER, "M-99"), ValidationError),  # no role
-        (decide(FactAction.ADD, K.CREDITOR_ID, "DE00ZZZ1", role=FactRole.CONTACT), ValidationError),
+        (decide(FactAction.ADD, K.INVOICE_NUMBER, "M-77"), ConflictError),
+        (decide(FactAction.ADD, K.IBAN, "DE00ZZZ1"), ValidationError),
         (decide(FactAction.REJECT, K.INVOICE_NUMBER, "9999"), NotFoundError),
         (
             decide(FactAction.CORRECT, K.INVOICE_NUMBER, "M77", at_contact=True),
             PermissionDeniedError,
         ),
         (
-            decide(FactAction.ADD, K.TAX_ID, "86095742001", role=FactRole.PERSON),
+            decide(FactAction.ADD, K.TAX_ID, "86095742001"),
             PermissionDeniedError,
         ),
     ]
@@ -221,7 +199,7 @@ async def test_the_first_decision_about_the_facts_is_a_verdict(world: World) -> 
     await world.documents.decide_fact(
         Actor(owner.id),
         document.id,
-        decide(FactAction.ADD, K.ORDER_NUMBER, "A 100", role=FactRole.OWN),
+        decide(FactAction.ADD, K.ORDER_NUMBER, "A 100"),
     )
     async with world.uow() as uow:
         verdicts = await uow.processing_facts.verdicts(document.id)
@@ -371,7 +349,6 @@ async def test_a_number_the_patterns_miss_is_an_identifier_of_the_report(world: 
     read = DocumentFact(
         kind=number.kind,
         value=number.value,
-        role=FactRole.CONTACT,
         origins=frozenset({FactOrigin.MODEL}),
         written="K-77881",
     )

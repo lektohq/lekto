@@ -69,8 +69,8 @@ An admin can let a webhook answer one of Lekto's two requests to the language mo
 document, in place of the model of `LEKTO_LLM_*`:
 
 - **Model call: proposal** (`external.propose`): contact, document type, topic, tags, date,
-  title, space and fields, and the facts: the numbers and references the document shows with
-  their roles, and whose its IBANs are.
+  title, space and fields, and the facts: the numbers and references the document shows, and
+  whose its IBANs are.
 - **Model call: fields** (`external.extract`): the fields the proposal did not give, when the
   document turned out to have another type or there was no proposal.
 

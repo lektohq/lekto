@@ -11,7 +11,7 @@ signal proposed. A person who confirms teaches Lekto for the next documents.
 | **Language model** | reads the document and proposes the sender and the recipient, the document type, topic, tags, date, title, space, the fields and the facts, each value with the passage it quotes |
 | **Classifier** | the model Lekto trained on the confirmed documents: contact, type, topic, tags and space, each with a probability |
 | **Similar documents** | the confirmed documents most like this one that the uploader may read, and what they carry |
-| **Facts in the text** | the names and aliases of contacts standing in the text, their identifiers (IBAN, VAT ID, customer and personnel numbers, mail domains), the codes on the pages, and the persons the document names |
+| **Facts in the text** | the names and aliases of contacts standing in the text, their identifiers (IBAN, customer and personnel numbers, mail domains), the codes on the pages, and the persons the document names |
 
 A signal *names* a value when it is sure of it: the classifier from its threshold on, the similar
 documents when at least two of them, and more than half, carry it. A signal that has nothing to
@@ -70,10 +70,11 @@ from the document's values, such as `{{ contact }} {{ document_type }} {{ docume
 
 ## Facts and persons
 
-What a document shows of its contacts are its facts: identifiers with their role (the contact's
-own, the recipient's, a reference to another document …), and the codes on its pages. The
-document view shows them, and where each stands. Editors can add a fact Lekto missed, correct
-its value or role, or reject it.
+What a document shows of its contacts are its facts: identifiers and numbers of a kind (a
+customer number, an invoice number, an IBAN …), and the codes on its pages. The document view
+shows them as its **Numbers**, each with what it belongs to and where it stands. Editors can add a
+number Lekto missed (its kind and value), correct its value, or reject it. The kinds are offered by
+their names; an admin also sees the kinds that are a person's alone, below them.
 
 The persons a document names are users whose display name, aliases, birth date or identifiers in
 **Settings › Profile** stand in it ([Users and sign-in](../start/sign-in.md#profile)). They back

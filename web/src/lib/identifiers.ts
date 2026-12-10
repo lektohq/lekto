@@ -2,6 +2,8 @@
  * does. */
 import { ApiError } from '#lib/api/problem.ts';
 import type { components } from '#lib/api/schema.ts';
+import { type Capability, type FactKind, factKinds } from '#lib/fact-kinds.svelte.ts';
+import { listLocale } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 
 /** The longest value of an identifier the API takes (`tests/api-limits.test.ts`). */
@@ -14,64 +16,77 @@ export type ContactNumberOut = components['schemas']['ContactNumberOut'];
 export type IdentifierKind = IdentifierIn['kind'];
 export type IdentifierSource = IdentifierOut['source'];
 
-/** The kinds of a contact's identifiers, in the order the contact dialog offers them: only
- * those that tell more than the contact (the rest are numbers of the document). */
-export const IDENTIFIER_KINDS: readonly IdentifierKind[] = [
-	'customer_number',
-	'contract_number',
-	'personnel_number',
-	'email_domain'
-];
+/** The kinds with `capability` and what else `test` asks of them, in the catalog's order. */
+function having(test: (kind: FactKind) => boolean): IdentifierKind[] {
+	return factKinds.list.filter(test).map((item) => item.kind);
+}
+
+const can = (kind: FactKind, capability: Capability) => kind.capabilities.includes(capability);
+
+/** The kinds of a contact's identifiers: those that tell more than the contact (the rest are
+ * numbers of the document). */
+export function identifierKinds(): IdentifierKind[] {
+	return having((kind) => can(kind, 'identifies_contact'));
+}
 
 /** The kinds of a person's own identifiers (a user's profile). */
-export const PERSON_KINDS: readonly IdentifierKind[] = [
-	'iban',
-	'tax_id',
-	'social_security_number',
-	'health_insurance_number',
-	'email_address',
-	'child_benefit_number'
-];
+export function personKinds(): IdentifierKind[] {
+	return having((kind) => kind.person);
+}
+
+/** The kinds that are a person's alone: only admins see, add, filter and write rules on them. */
+export function personOnlyKinds(): IdentifierKind[] {
+	return having((kind) => kind.person_only);
+}
 
 /** The kinds of a contact's identifiers that may name the user they belong to. */
-export const NAMING_KINDS: readonly IdentifierKind[] = [
-	'customer_number',
-	'personnel_number',
-	'contract_number'
-];
+export function namingKinds(): IdentifierKind[] {
+	return having((kind) => can(kind, 'identifies_contact') && kind.names_user);
+}
 
-/** The kinds of a document's numbers that are no contact's identifier nor a person's alone: its
- * own, a strand's, another document's, and those that only tell the contact or a contract. */
-export const NUMBER_KINDS: readonly IdentifierKind[] = [
-	'invoice_number',
-	'credit_note_number',
-	'order_number',
-	'file_reference',
-	'our_reference',
-	'claim_number',
-	'ticket_number',
-	'your_reference',
-	'letter_date',
-	'iban',
-	'vat_id',
-	'commercial_register',
-	'tax_number',
-	'creditor_id',
-	'meter_number',
-	'mandate_reference',
-	'license_plate'
-];
+/** The kinds of a document's numbers that are no contact's identifier nor a person's alone:
+ * invoice, order and file reference numbers, and those that only tell the contact or a
+ * contract (IBAN, meter number, licence plate). */
+export function numberKinds(): IdentifierKind[] {
+	return having((kind) => !can(kind, 'identifies_contact') && !kind.person_only);
+}
+
+/** The kinds `kinds` by their labels, as the alphabet orders them in the UI's language. */
+export function byLabel(kinds: readonly IdentifierKind[]): IdentifierKind[] {
+	const collator = new Intl.Collator(listLocale(), { sensitivity: 'base' });
+	return [...kinds].sort((a, b) => collator.compare(kindLabel(a), kindLabel(b)));
+}
+
+/** The kinds a person chooses a fact's from (adding one, the filter, a rule): every kind by its
+ * label; for admins (`persons`) a person's kinds below, as a group of their own, also by their
+ * labels. `keep`: a kind chosen already stays offered (a rule an admin wrote). */
+export function kindOptions(
+	persons: boolean,
+	keep: string | null = null
+): { value: string; label: string; group?: string }[] {
+	const own = new Set<string>(personOnlyKinds());
+	const shared = factKinds.list.map((item) => item.kind).filter((kind) => !own.has(kind));
+	const theirs = personOnlyKinds().filter((kind) => persons || kind === keep);
+	const unknown = keep !== null && !isKind(keep) ? [{ value: keep, label: keep }] : [];
+	return [
+		...byLabel(shared).map((kind) => ({ value: kind, label: kindLabel(kind) })),
+		...unknown,
+		...byLabel(theirs).map((kind) => ({
+			value: kind,
+			label: kindLabel(kind),
+			group: m.identifier_kinds_of_person()
+		}))
+	];
+}
 
 /** The label of a kind as the log or a candidate names it; a kind this UI does not know stays
  * as written. */
 export function labelOfKind(kind: string): string {
-	const known: readonly string[] = [...IDENTIFIER_KINDS, ...PERSON_KINDS, ...NUMBER_KINDS];
-	return known.includes(kind) ? kindLabel(kind as IdentifierKind) : kind;
+	return isKind(kind) ? kindLabel(kind) : kind;
 }
 
 const KIND_LABELS: Record<IdentifierKind, () => string> = {
 	iban: m.identifier_kind_iban,
-	vat_id: m.identifier_kind_vat_id,
 	customer_number: m.identifier_kind_customer_number,
 	personnel_number: m.identifier_kind_personnel_number,
 	email_domain: m.identifier_kind_email_domain,
@@ -79,27 +94,24 @@ const KIND_LABELS: Record<IdentifierKind, () => string> = {
 	social_security_number: m.identifier_kind_social_security_number,
 	health_insurance_number: m.identifier_kind_health_insurance_number,
 	email_address: m.identifier_kind_email_address,
-	creditor_id: m.identifier_kind_creditor_id,
-	commercial_register: m.identifier_kind_commercial_register,
-	tax_number: m.identifier_kind_tax_number,
 	contract_number: m.identifier_kind_contract_number,
 	meter_number: m.identifier_kind_meter_number,
-	mandate_reference: m.identifier_kind_mandate_reference,
 	license_plate: m.identifier_kind_license_plate,
 	invoice_number: m.identifier_kind_invoice_number,
-	credit_note_number: m.identifier_kind_credit_note_number,
 	order_number: m.identifier_kind_order_number,
 	file_reference: m.identifier_kind_file_reference,
-	our_reference: m.identifier_kind_our_reference,
-	your_reference: m.identifier_kind_your_reference,
 	letter_date: m.identifier_kind_letter_date,
-	claim_number: m.identifier_kind_claim_number,
-	ticket_number: m.identifier_kind_ticket_number,
 	child_benefit_number: m.identifier_kind_child_benefit_number
 };
 
 export function kindLabel(kind: IdentifierKind): string {
 	return KIND_LABELS[kind]();
+}
+
+/** Whether `kind` is a kind of fact this UI knows: what the table itself holds, so `valueOf` or
+ * `__proto__` from a link is none. */
+export function isKind(kind: string): kind is IdentifierKind {
+	return Object.hasOwn(KIND_LABELS, kind);
 }
 
 /** An identifier's value as it is printed: an IBAN in groups of four, other values as they are
@@ -204,7 +216,7 @@ export function changesOf(
 			? { topic_id: item.topic_id }
 			: {};
 	const userOf = (item: IdentifierRow) =>
-		item.user_id !== '' && NAMING_KINDS.includes(item.kind) ? { user_id: item.user_id } : {};
+		item.user_id !== '' && namingKinds().includes(item.kind) ? { user_id: item.user_id } : {};
 	return {
 		identifiers: filled
 			.filter((item) => item.source === 'manual')

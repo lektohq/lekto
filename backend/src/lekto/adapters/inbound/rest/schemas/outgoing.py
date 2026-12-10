@@ -196,7 +196,6 @@ class ProposeContext(Sent):
     tags: list[str]
     spaces: list[ListedSpace] = Field(description="Empty with fewer than two spaces to choose.")
     fact_kinds: dict[str, str] = Field(description="The kinds of `facts`, with what they mean.")
-    fact_roles: dict[str, str] = Field(description="The roles of `facts`, with what they mean.")
     numbers: list[ListedNumber] = Field(
         description="The numbers `holders` tells the holder of: the IBANs Lekto read in the text."
     )

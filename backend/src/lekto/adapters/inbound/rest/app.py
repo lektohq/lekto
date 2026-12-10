@@ -71,7 +71,6 @@ from lekto.adapters.inbound.rest.schemas.external import TaskAnswer
 from lekto.adapters.inbound.rest.ui import UI_PREFIX, ui_routes
 from lekto.adapters.inbound.rest.version import API_VERSION
 from lekto.adapters.inbound.waiting import dispatch_events
-from lekto.core.domain.document_facts import ROLES as FACT_ROLES
 from lekto.core.domain.folder_rules import OPERATORS as FOLDER_OPERATORS
 from lekto.core.domain.identifiers import catalog as identifier_kinds
 from lekto.core.domain.links import TASK_RESULT
@@ -232,6 +231,7 @@ def create_app(context: ApiContext, mounts: Sequence[Mount] = ()) -> FastAPI:
         *master_data.ROUTERS,
         identifiers.router,
         identifiers.refs_router,
+        identifiers.kinds_router,
         identifiers.places_router,
         spaces.router,
         rules.router,
@@ -314,8 +314,6 @@ def create_app(context: ApiContext, mounts: Sequence[Mount] = ()) -> FastAPI:
         schema["x-things"] = sorted(thing.value for thing in Thing)
         # The kinds of identifiers and whose they are (clients offer them by these).
         schema["x-identifier-kinds"] = identifier_kinds()
-        # The role of a fact of each kind until a source tells (`document_facts.ROLES`).
-        schema["x-fact-roles"] = {kind.value: role.value for kind, role in FACT_ROLES.items()}
         # The operators each field of a mail takes in a condition (`mail_rules.OPERATORS`).
         schema["x-mail-operators"] = {
             field.value: sorted(op.value for op in ops) for field, ops in MAIL_OPERATORS.items()

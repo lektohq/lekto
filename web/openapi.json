@@ -8517,6 +8517,73 @@
         ]
       }
     },
+    "/api/v1/fact-kinds": {
+      "get": {
+        "tags": [
+          "identifiers"
+        ],
+        "summary": "The kinds of facts",
+        "description": "Every kind of fact Lekto reads, in the catalog's order, with what it does and whose it is. Clients offer the kinds by these, never by a list of their own.",
+        "operationId": "fact_kinds_api_v1_fact_kinds_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FactKindOut"
+                  },
+                  "type": "array",
+                  "title": "Response Fact Kinds Api V1 Fact Kinds Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Unauthorized",
+                  "status": 401,
+                  "detail": "authentication is required"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                },
+                "example": {
+                  "type": "about:blank",
+                  "title": "Internal Server Error",
+                  "status": 500,
+                  "detail": "an unexpected error occurred"
+                }
+              }
+            }
+          }
+        },
+        "x-right": "any",
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "token": []
+          }
+        ]
+      }
+    },
     "/api/v1/identifiers/places/{kind}/{ref}": {
       "get": {
         "tags": [
@@ -11722,10 +11789,10 @@
                   "type": "null"
                 }
               ],
-              "description": "A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind.",
+              "description": "A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind.",
               "title": "Fact"
             },
-            "description": "A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind."
+            "description": "A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind."
           }
         ],
         "requestBody": {
@@ -12691,10 +12758,10 @@
                   "type": "null"
                 }
               ],
-              "description": "A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind.",
+              "description": "A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind.",
               "title": "Fact"
             },
-            "description": "A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind."
+            "description": "A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind."
           }
         ],
         "requestBody": {
@@ -13243,10 +13310,10 @@
                   "type": "null"
                 }
               ],
-              "description": "A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind.",
+              "description": "A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind.",
               "title": "Fact"
             },
-            "description": "A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind."
+            "description": "A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind."
           }
         ],
         "responses": {
@@ -14239,10 +14306,10 @@
                   "type": "null"
                 }
               ],
-              "description": "A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind.",
+              "description": "A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind.",
               "title": "Fact"
             },
-            "description": "A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind."
+            "description": "A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind."
           }
         ],
         "responses": {
@@ -15358,10 +15425,10 @@
                   "type": "null"
                 }
               ],
-              "description": "A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind.",
+              "description": "A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind.",
               "title": "Fact"
             },
-            "description": "A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind."
+            "description": "A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind."
           }
         ],
         "responses": {
@@ -15802,10 +15869,10 @@
                   "type": "null"
                 }
               ],
-              "description": "A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind.",
+              "description": "A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind.",
               "title": "Fact"
             },
-            "description": "A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind."
+            "description": "A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind."
           }
         ],
         "responses": {
@@ -16229,10 +16296,10 @@
                   "type": "null"
                 }
               ],
-              "description": "A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind.",
+              "description": "A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind.",
               "title": "Fact"
             },
-            "description": "A fact the document has (none a person rejected), as `kind:ref:role`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value; it needs its kind), never as written; any part empty for any (`invoice_number:<ref>:`, `contract_number::`, `::refers`). Several: all of them. A person's facts (the kinds that are a person's alone, the role `person`) only for admins (403); 422 for one that is none or a reference that names no value of the kind."
+            "description": "A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind."
           }
         ],
         "responses": {
@@ -19273,7 +19340,7 @@
           "documents"
         ],
         "summary": "What a document shows of its contact",
-        "description": "Needs read access. The names of contacts and the identifiers (IBAN, VAT and customer numbers, mail domains) its text shows, each with where it stands (`spans`, characters of `GET /documents/{id}/text`), and the codes on its pages (QR, Data Matrix, Code 128, ...) with what they hold: a GiroCode read as its credit transfer. Found as the facts signal finds them now, so an identifier attached since counts at once. 409 while the document has no text yet.",
+        "description": "Needs read access. The names of contacts and the identifiers (IBAN, customer numbers, mail domains) its text shows, each with where it stands (`spans`, characters of `GET /documents/{id}/text`), and the codes on its pages (QR, Data Matrix, Code 128, ...) with what they hold: a GiroCode read as its credit transfer. Found as the facts signal finds them now, so an identifier attached since counts at once. 409 while the document has no text yet.",
         "operationId": "document_facts_api_v1_documents__id__facts_get",
         "parameters": [
           {
@@ -32154,6 +32221,18 @@
         "title": "CandidateSourceOut",
         "description": "What one signal says about a candidate."
       },
+      "Capability": {
+        "type": "string",
+        "enum": [
+          "identifies_contact",
+          "names_target",
+          "links_documents",
+          "dates_document",
+          "of_person"
+        ],
+        "title": "Capability",
+        "description": "What a kind does; the services ask the catalog for the kinds with one\n(`registry.kinds_with`), never for a kind by its name."
+      },
       "Channel": {
         "type": "string",
         "enum": [
@@ -32552,17 +32631,6 @@
               }
             ],
             "description": "Only when `field` is `fact`: the kind of the facts."
-          },
-          "fact_role": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/FactRole"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Only when `field` is `fact`: their role; none for any."
           }
         },
         "additionalProperties": false,
@@ -32572,7 +32640,7 @@
           "op"
         ],
         "title": "ConditionSchema",
-        "description": "`field` `op` `value`. Operators by field: contact, document_type: `is`, `in`, `present`,\n`missing`; topic: the same, where a topic matches the ones below it too (unknown while the\nmodel set it and nobody confirmed it); tags (document tags), contact_group (the groups of\nthe document's contact),\ndocument_type_group (those of its type): `contains` (this one), `in` (one of), `present`\n(any), `missing` (none), where a tag or group matches the ones below it too; channel:\n`is`, `in`; text: `contains`, `matches` (regular expression); document_date and\nnumber, amount, date fields: `is`, `gt`, `lt`, `present`, `missing`; text and link\nfields: `is`, `in`, `contains`, `matches`, `present`, `missing`; choice: `is`, `in`,\n`present`, `missing`; boolean: `is`, `present`, `missing`; period fields: `is`,\n`overlaps` (shares a day with the given period), `gt` (starts after the date), `lt` (ends\nbefore the date), `present`, `missing`; step (in a condition step only: what a step that\nasks brought, at `path`): `is`, `in` (texts without case, numbers as numbers, true or\nfalse), `contains` (a text in a text, an item of a list), `gt`, `lt` (a number or a date),\n`present`, `missing`; fact (`fact_kind`, `fact_role` if given; facts a person rejected do\nnot count): `is`, `in` (the values as written, compared as Lekto compares them), `matches`\n(against each value as the text writes it; `^` and `$` mark its ends), `present`,\n`missing`; relation (the documents it refers to by a set relation; suggestions do not\ncount): `present` (any), `missing` (none), `is`, `in` (one of the document type ids); the\nmail a document came with (none: every mail condition fails): mail_mailbox: `is`, `in`,\n`present`, `missing`; mail_sender, mail_recipient (To or Cc), mail_to, mail_cc,\nmail_subject: `contains`, `is`, `starts_with`, `ends_with` (regardless of case);\nmail_importance: `is` (`high`, `normal`, `low`); mail_keyword: `contains` (an IMAP keyword\nthe mail had, regardless of case), `present`, `missing`; mail_flag: `present`, `missing`,\n`is` (a colour: `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `gray`); the intake\nfolder a document came from (none: every folder condition fails): folder: `is`, `in` (the\nfolder ids), `present`, `missing`; folder_subfolder (the path below the folder, empty in\nthe folder itself), folder_filename: `contains`, `is`, `starts_with`, `ends_with`\n(regardless of case), `matches` (a pattern of paths: `*`, `?`, `[...]` within a name,\n`**` over folders; no regular expression).",
+        "description": "`field` `op` `value`. Operators by field: contact, document_type: `is`, `in`, `present`,\n`missing`; topic: the same, where a topic matches the ones below it too (unknown while the\nmodel set it and nobody confirmed it); tags (document tags), contact_group (the groups of\nthe document's contact),\ndocument_type_group (those of its type): `contains` (this one), `in` (one of), `present`\n(any), `missing` (none), where a tag or group matches the ones below it too; channel:\n`is`, `in`; text: `contains`, `matches` (regular expression); document_date and\nnumber, amount, date fields: `is`, `gt`, `lt`, `present`, `missing`; text and link\nfields: `is`, `in`, `contains`, `matches`, `present`, `missing`; choice: `is`, `in`,\n`present`, `missing`; boolean: `is`, `present`, `missing`; period fields: `is`,\n`overlaps` (shares a day with the given period), `gt` (starts after the date), `lt` (ends\nbefore the date), `present`, `missing`; step (in a condition step only: what a step that\nasks brought, at `path`): `is`, `in` (texts without case, numbers as numbers, true or\nfalse), `contains` (a text in a text, an item of a list), `gt`, `lt` (a number or a date),\n`present`, `missing`; fact (`fact_kind`; facts a person rejected do\nnot count): `is`, `in` (the values as written, compared as Lekto compares them), `matches`\n(against each value as the text writes it; `^` and `$` mark its ends), `present`,\n`missing`; relation (the documents it refers to by a set relation; suggestions do not\ncount): `present` (any), `missing` (none), `is`, `in` (one of the document type ids); the\nmail a document came with (none: every mail condition fails): mail_mailbox: `is`, `in`,\n`present`, `missing`; mail_sender, mail_recipient (To or Cc), mail_to, mail_cc,\nmail_subject: `contains`, `is`, `starts_with`, `ends_with` (regardless of case);\nmail_importance: `is` (`high`, `normal`, `low`); mail_keyword: `contains` (an IMAP keyword\nthe mail had, regardless of case), `present`, `missing`; mail_flag: `present`, `missing`,\n`is` (a colour: `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `gray`); the intake\nfolder a document came from (none: every folder condition fails): folder: `is`, `in` (the\nfolder ids), `present`, `missing`; folder_subfolder (the path below the folder, empty in\nthe folder itself), folder_filename: `contains`, `is`, `starts_with`, `ends_with`\n(regardless of case), `matches` (a pattern of paths: `*`, `?`, `[...]` within a name,\n`**` over folders; no regular expression).",
         "examples": [
           {
             "field": "contact",
@@ -32587,7 +32655,6 @@
           },
           {
             "fact_kind": "invoice_number",
-            "fact_role": "refers",
             "field": "fact",
             "op": "present"
           },
@@ -34449,9 +34516,6 @@
             "title": "Written",
             "description": "As the text writes it where it stands first."
           },
-          "role": {
-            "$ref": "#/components/schemas/FactRole"
-          },
           "origins": {
             "items": {
               "$ref": "#/components/schemas/FactOrigin"
@@ -34489,12 +34553,11 @@
           "kind",
           "value",
           "written",
-          "role",
           "origins",
           "spans"
         ],
         "title": "DocumentNumberOut",
-        "description": "A fact kept for the document: a number that is no contact's identifier nor a person's\nalone, its own (invoice, credit note, order number), a strand's (file reference, \"Unser\nZeichen\", claim, ticket), another document's it refers to (\"Ihre Rechnung Nr.\", \"Ihr\nZeichen\") or, one that only tells the contact or a contract (VAT ID, IBAN,\nlicence plate); or one of another kind a person decided."
+        "description": "A fact kept for the document: a number that is no contact's identifier nor a person's\nalone (an invoice, order or file reference number, an IBAN, a licence plate); or one of\nanother kind a person decided."
       },
       "DocumentOutOfReach": {
         "properties": {
@@ -35742,7 +35805,7 @@
         "properties": {
           "action": {
             "$ref": "#/components/schemas/FactAction",
-            "description": "`add` a fact the sources did not find (`value` as written, `role` required); `correct` the fact of `kind` and `value` (its role, and with `new_value` its value: the old one is then rejected); `reject` it (it is no fact of the document); `withdraw` a decision (a fact a source found is as found again, one only a person gave goes)."
+            "description": "`add` a fact the sources did not find (`value` as written); `correct` the value of the fact of `kind` and `value` to `new_value` (the old one is then rejected); `reject` it (it is no fact of the document); `withdraw` a decision (a fact a source found is as found again, one only a person gave goes)."
           },
           "kind": {
             "$ref": "#/components/schemas/IdentifierKind"
@@ -35753,17 +35816,6 @@
             "minLength": 1,
             "title": "Value",
             "description": "`add`: as written; otherwise the fact's value, normalised."
-          },
-          "role": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/FactRole"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`add`: its role; `correct`: the role it has instead."
           },
           "new_value": {
             "anyOf": [
@@ -35799,7 +35851,7 @@
           {
             "action": "correct",
             "kind": "invoice_number",
-            "role": "refers",
+            "new_value": "4712",
             "value": "4711"
           },
           {
@@ -35812,7 +35864,6 @@
           {
             "action": "add",
             "kind": "contract_number",
-            "role": "target",
             "value": "V-123"
           }
         ]
@@ -35820,14 +35871,7 @@
       "FactFilterBody": {
         "properties": {
           "kind": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/IdentifierKind"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/IdentifierKind"
           },
           "ref": {
             "anyOf": [
@@ -35841,34 +35885,20 @@
             ],
             "title": "Ref",
             "description": "The value's reference."
-          },
-          "role": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/FactRole"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         },
         "additionalProperties": false,
         "type": "object",
+        "required": [
+          "kind"
+        ],
         "title": "FactFilterBody",
-        "description": "A fact the documents have: of `kind`, with the value of `ref` (it needs its kind; from\n`POST /identifiers/refs`), in `role`; what is null is any."
+        "description": "A fact the documents have: of `kind`, with the value of `ref` (from\n`POST /identifiers/refs`); with no `ref` any value."
       },
       "FactFilterOut": {
         "properties": {
           "kind": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/IdentifierKind"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "$ref": "#/components/schemas/IdentifierKind"
           },
           "value": {
             "anyOf": [
@@ -35893,27 +35923,62 @@
             ],
             "title": "Ref",
             "description": "The value's reference, for the `fact` filter."
-          },
-          "role": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/FactRole"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         },
         "type": "object",
         "required": [
           "kind",
           "value",
-          "ref",
-          "role"
+          "ref"
         ],
         "title": "FactFilterOut",
         "description": "A fact the documents have, with its value and the value's reference."
+      },
+      "FactKindOut": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/IdentifierKind"
+          },
+          "capabilities": {
+            "items": {
+              "$ref": "#/components/schemas/Capability"
+            },
+            "type": "array",
+            "title": "Capabilities",
+            "description": "What it does: `identifies_contact` (tells the document's contact; a contact carries it), `names_target` (names what a series is about: a contract, meter, vehicle or employment), `links_documents` (the same value on several documents is one matter), `dates_document` (the day of another document), `of_person` (a person's alone)."
+          },
+          "contact": {
+            "type": "boolean",
+            "title": "Contact",
+            "description": "A contact's value may stand as it."
+          },
+          "person": {
+            "type": "boolean",
+            "title": "Person",
+            "description": "A person enters it in their profile."
+          },
+          "person_only": {
+            "type": "boolean",
+            "title": "Person Only",
+            "description": "A person's alone: only admins and that person see it, filter by it and write rules on it."
+          },
+          "names_user": {
+            "type": "boolean",
+            "title": "Names User",
+            "description": "A contact's value may name the user it belongs to (a customer number)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "capabilities",
+          "contact",
+          "person",
+          "person_only",
+          "names_user"
+        ],
+        "title": "FactKindOut",
+        "description": "A kind of fact: what it does and whose it is."
       },
       "FactOrigin": {
         "type": "string",
@@ -35925,19 +35990,6 @@
         ],
         "title": "FactOrigin",
         "description": "Where a fact comes from; one fact may come from several sources."
-      },
-      "FactRole": {
-        "type": "string",
-        "enum": [
-          "contact",
-          "target",
-          "own",
-          "thread",
-          "refers",
-          "person"
-        ],
-        "title": "FactRole",
-        "description": "What a fact is to the document that shows it."
       },
       "FactState": {
         "type": "string",
@@ -36055,7 +36107,6 @@
                 ],
                 "other_contact_ids": [],
                 "other_contacts": 0,
-                "role": "contact",
                 "spans": [
                   {
                     "end": 421,
@@ -38057,10 +38108,6 @@
             "title": "Spans",
             "description": "Where it stands in the text."
           },
-          "role": {
-            "$ref": "#/components/schemas/FactRole",
-            "description": "What it is to the document (`contact`: points to the contact, `target`: to what a series refers to, `own`: marks the document, `thread`: joins a strand, `refers`: refers to another document, `person`: points to a person). As kept for the document; until the facts signal ran again after 0.7, the role of its kind."
-          },
           "origins": {
             "items": {
               "$ref": "#/components/schemas/FactOrigin"
@@ -38141,7 +38188,6 @@
           "in_text",
           "in_code",
           "spans",
-          "role",
           "origins",
           "other_contacts"
         ],
@@ -38842,7 +38888,6 @@
         "type": "string",
         "enum": [
           "iban",
-          "vat_id",
           "customer_number",
           "personnel_number",
           "email_domain",
@@ -38850,21 +38895,12 @@
           "social_security_number",
           "health_insurance_number",
           "email_address",
-          "creditor_id",
-          "commercial_register",
-          "tax_number",
           "contract_number",
           "meter_number",
-          "mandate_reference",
           "license_plate",
           "invoice_number",
-          "credit_note_number",
           "order_number",
           "file_reference",
-          "our_reference",
-          "claim_number",
-          "ticket_number",
-          "your_reference",
           "letter_date",
           "child_benefit_number"
         ],
@@ -45266,9 +45302,6 @@
             "format": "date",
             "title": "Date"
           },
-          "role": {
-            "$ref": "#/components/schemas/FactRole"
-          },
           "excerpt": {
             "anyOf": [
               {
@@ -45294,7 +45327,6 @@
           "document_id",
           "title",
           "date",
-          "role",
           "excerpt",
           "occurrences"
         ],
@@ -45630,14 +45662,6 @@
             "title": "Fact Kinds",
             "description": "The kinds of `facts`, with what they mean."
           },
-          "fact_roles": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "type": "object",
-            "title": "Fact Roles",
-            "description": "The roles of `facts`, with what they mean."
-          },
           "numbers": {
             "items": {
               "$ref": "#/components/schemas/ListedNumber"
@@ -45673,7 +45697,6 @@
           "tags",
           "spaces",
           "fact_kinds",
-          "fact_roles",
           "numbers",
           "holder_kinds",
           "answer_schema"
@@ -46294,6 +46317,8 @@
           "rule_disabled_personal_space",
           "rule_disabled_choice",
           "rule_webhook_gone",
+          "rule_fact_kind_gone",
+          "rule_fact_role_gone",
           "rule_webhook_unreadable",
           "task_no_answer",
           "task_error",
@@ -46313,11 +46338,9 @@
           "bulk_too_many",
           "bulk_ids_and_filter",
           "not_iban",
-          "not_vat_id",
           "not_customer_number",
           "not_of_kind",
           "fact_kind_unknown",
-          "fact_role_unknown",
           "fact_not_in_text",
           "fact_not_asked",
           "holder_not_listed",
@@ -46333,7 +46356,6 @@
           "fact_of_a_person",
           "fact_not_found",
           "fact_exists",
-          "fact_role_missing",
           "fact_of_person",
           "fact_at_contact_admin",
           "fact_not_at_contact",
@@ -48801,7 +48823,7 @@
             "type": "string",
             "maxLength": 500,
             "title": "Template",
-            "description": "A Liquid template (`{{ value }}`, `{% if value %}…{% endif %}`, filters with `|`). Values: `title`, `filename` (the original's name without extension), `original_filename`, `contact`, `document_type`, `topic` (its name), `document_date`, `added`, `tags` (a list, those set), `contact_groups` and `document_type_groups` (lists, the groups the contact and the type are in), `space`, `uploaded_by` (who uploaded it), `channel`, `pages`, `field.<key>` (`FieldOut.key`; an amount has `.amount` and `.currency`, a period `.start` and `.end` and writes itself in ISO 8601 as `2026-09`, `2026-W38`, `2026-Q3` and the like), and the facts: `facts.<kind>` (the document's own value of the kind, as written), `facts.refers.<kind>` (one it refers to), `facts.girocode` (`name`, `iban`, `bic`, `amount`, `purpose`) and `fact_list` (each with `kind`, `value`, `written`, `role`, `origin`); none a person rejected, none of a person's. Besides Liquid's filters: `datetime` (`format: 'MMMM yyyy'`), `currency`, `decimal`, in `LEKTO_LOCALE_CODE`. Writing a missing value sets nothing (`| default: ''` or `{% if %}` make it optional). All of it, with examples: https://docs.lekto.dev/reference/templates/",
+            "description": "A Liquid template (`{{ value }}`, `{% if value %}…{% endif %}`, filters with `|`). Values: `title`, `filename` (the original's name without extension), `original_filename`, `contact`, `document_type`, `topic` (its name), `document_date`, `added`, `tags` (a list, those set), `contact_groups` and `document_type_groups` (lists, the groups the contact and the type are in), `space`, `uploaded_by` (who uploaded it), `channel`, `pages`, `field.<key>` (`FieldOut.key`; an amount has `.amount` and `.currency`, a period `.start` and `.end` and writes itself in ISO 8601 as `2026-09`, `2026-W38`, `2026-Q3` and the like), and the facts: `facts.<kind>` (the document's own value of the kind, as written), `facts.girocode` (`name`, `iban`, `bic`, `amount`, `purpose`) and `fact_list` (each with `kind`, `value`, `written`, `origin`); none a person rejected, none of a person's. Besides Liquid's filters: `datetime` (`format: 'MMMM yyyy'`), `currency`, `decimal`, in `LEKTO_LOCALE_CODE`. Writing a missing value sets nothing (`| default: ''` or `{% if %}` make it optional). All of it, with examples: https://docs.lekto.dev/reference/templates/",
             "examples": [
               "{{ contact }} {{ document_type }} {{ document_date | date: '%Y-%m' }}"
             ]
@@ -50160,7 +50182,7 @@
             "type": "string",
             "maxLength": 10000,
             "title": "Template",
-            "description": "A Liquid template (`{{ value }}`, `{% if value %}…{% endif %}`, filters with `|`). Values: `title`, `filename` (the original's name without extension), `original_filename`, `contact`, `document_type`, `topic` (its name), `document_date`, `added`, `tags` (a list, those set), `contact_groups` and `document_type_groups` (lists, the groups the contact and the type are in), `space`, `uploaded_by` (who uploaded it), `channel`, `pages`, `field.<key>` (`FieldOut.key`; an amount has `.amount` and `.currency`, a period `.start` and `.end` and writes itself in ISO 8601 as `2026-09`, `2026-W38`, `2026-Q3` and the like), and the facts: `facts.<kind>` (the document's own value of the kind, as written), `facts.refers.<kind>` (one it refers to), `facts.girocode` (`name`, `iban`, `bic`, `amount`, `purpose`) and `fact_list` (each with `kind`, `value`, `written`, `role`, `origin`); none a person rejected, none of a person's. Besides Liquid's filters: `datetime` (`format: 'MMMM yyyy'`), `currency`, `decimal`, in `LEKTO_LOCALE_CODE`. Writing a missing value sets nothing (`| default: ''` or `{% if %}` make it optional). All of it, with examples: https://docs.lekto.dev/reference/templates/ At most 500 characters, a webhook's body 10000."
+            "description": "A Liquid template (`{{ value }}`, `{% if value %}…{% endif %}`, filters with `|`). Values: `title`, `filename` (the original's name without extension), `original_filename`, `contact`, `document_type`, `topic` (its name), `document_date`, `added`, `tags` (a list, those set), `contact_groups` and `document_type_groups` (lists, the groups the contact and the type are in), `space`, `uploaded_by` (who uploaded it), `channel`, `pages`, `field.<key>` (`FieldOut.key`; an amount has `.amount` and `.currency`, a period `.start` and `.end` and writes itself in ISO 8601 as `2026-09`, `2026-W38`, `2026-Q3` and the like), and the facts: `facts.<kind>` (the document's own value of the kind, as written), `facts.girocode` (`name`, `iban`, `bic`, `amount`, `purpose`) and `fact_list` (each with `kind`, `value`, `written`, `origin`); none a person rejected, none of a person's. Besides Liquid's filters: `datetime` (`format: 'MMMM yyyy'`), `currency`, `decimal`, in `LEKTO_LOCALE_CODE`. Writing a missing value sets nothing (`| default: ''` or `{% if %}` make it optional). All of it, with examples: https://docs.lekto.dev/reference/templates/ At most 500 characters, a webhook's body 10000."
           },
           "document_id": {
             "anyOf": [
@@ -53179,6 +53201,12 @@
     "rule_webhook_gone": {
       "rule": "text"
     },
+    "rule_fact_kind_gone": {
+      "kind": "text"
+    },
+    "rule_fact_role_gone": {
+      "kind": "text"
+    },
     "rule_webhook_unreadable": {
       "rule": "text"
     },
@@ -53224,9 +53252,6 @@
     "not_iban": {
       "value": "text"
     },
-    "not_vat_id": {
-      "value": "text"
-    },
     "not_customer_number": {
       "value": "text",
       "min": "number",
@@ -53239,15 +53264,11 @@
     "fact_kind_unknown": {
       "kind": "text"
     },
-    "fact_role_unknown": {
-      "role": "text"
-    },
     "fact_not_in_text": {
       "value": "text"
     },
     "fact_not_asked": {
-      "kind": "text",
-      "role": "text"
+      "kind": "text"
     },
     "holder_not_listed": {
       "value": "text"
@@ -53274,7 +53295,6 @@
       "kind": "identifier_kind",
       "value": "text"
     },
-    "fact_role_missing": {},
     "fact_of_person": {},
     "fact_at_contact_admin": {},
     "fact_not_at_contact": {
@@ -53715,186 +53735,163 @@
       "contact": true,
       "person": true,
       "at_contact": false,
-      "names_user": false
-    },
-    "vat_id": {
-      "contact": true,
-      "person": false,
-      "at_contact": false,
-      "names_user": false
+      "names_user": false,
+      "person_only": false,
+      "capabilities": []
     },
     "customer_number": {
       "contact": true,
       "person": false,
       "at_contact": true,
-      "names_user": true
+      "names_user": true,
+      "person_only": false,
+      "capabilities": [
+        "identifies_contact",
+        "names_target"
+      ]
     },
     "personnel_number": {
       "contact": true,
       "person": false,
       "at_contact": true,
-      "names_user": true
+      "names_user": true,
+      "person_only": false,
+      "capabilities": [
+        "identifies_contact",
+        "names_target"
+      ]
     },
     "email_domain": {
       "contact": true,
       "person": false,
       "at_contact": true,
-      "names_user": false
+      "names_user": false,
+      "person_only": false,
+      "capabilities": [
+        "identifies_contact"
+      ]
     },
     "tax_id": {
       "contact": false,
       "person": true,
       "at_contact": false,
-      "names_user": false
+      "names_user": false,
+      "person_only": true,
+      "capabilities": [
+        "of_person"
+      ]
     },
     "social_security_number": {
       "contact": false,
       "person": true,
       "at_contact": false,
-      "names_user": false
+      "names_user": false,
+      "person_only": true,
+      "capabilities": [
+        "of_person"
+      ]
     },
     "health_insurance_number": {
       "contact": false,
       "person": true,
       "at_contact": false,
-      "names_user": false
+      "names_user": false,
+      "person_only": true,
+      "capabilities": [
+        "of_person"
+      ]
     },
     "email_address": {
       "contact": false,
       "person": true,
       "at_contact": false,
-      "names_user": false
-    },
-    "creditor_id": {
-      "contact": true,
-      "person": false,
-      "at_contact": false,
-      "names_user": false
-    },
-    "commercial_register": {
-      "contact": true,
-      "person": false,
-      "at_contact": false,
-      "names_user": false
-    },
-    "tax_number": {
-      "contact": true,
-      "person": false,
-      "at_contact": false,
-      "names_user": false
+      "names_user": false,
+      "person_only": true,
+      "capabilities": [
+        "of_person"
+      ]
     },
     "contract_number": {
       "contact": true,
       "person": false,
       "at_contact": true,
-      "names_user": true
+      "names_user": true,
+      "person_only": false,
+      "capabilities": [
+        "identifies_contact",
+        "names_target"
+      ]
     },
     "meter_number": {
       "contact": true,
       "person": false,
       "at_contact": false,
-      "names_user": true
-    },
-    "mandate_reference": {
-      "contact": true,
-      "person": false,
-      "at_contact": false,
-      "names_user": true
+      "names_user": true,
+      "person_only": false,
+      "capabilities": [
+        "names_target"
+      ]
     },
     "license_plate": {
       "contact": true,
       "person": false,
       "at_contact": false,
-      "names_user": true
+      "names_user": true,
+      "person_only": false,
+      "capabilities": [
+        "names_target"
+      ]
     },
     "invoice_number": {
       "contact": false,
       "person": false,
       "at_contact": false,
-      "names_user": false
-    },
-    "credit_note_number": {
-      "contact": false,
-      "person": false,
-      "at_contact": false,
-      "names_user": false
+      "names_user": false,
+      "person_only": false,
+      "capabilities": [
+        "links_documents"
+      ]
     },
     "order_number": {
       "contact": false,
       "person": false,
       "at_contact": false,
-      "names_user": false
+      "names_user": false,
+      "person_only": false,
+      "capabilities": [
+        "links_documents"
+      ]
     },
     "file_reference": {
       "contact": false,
       "person": false,
       "at_contact": false,
-      "names_user": false
-    },
-    "our_reference": {
-      "contact": false,
-      "person": false,
-      "at_contact": false,
-      "names_user": false
-    },
-    "claim_number": {
-      "contact": false,
-      "person": false,
-      "at_contact": false,
-      "names_user": false
-    },
-    "ticket_number": {
-      "contact": false,
-      "person": false,
-      "at_contact": false,
-      "names_user": false
-    },
-    "your_reference": {
-      "contact": false,
-      "person": false,
-      "at_contact": false,
-      "names_user": false
+      "names_user": false,
+      "person_only": false,
+      "capabilities": [
+        "links_documents"
+      ]
     },
     "letter_date": {
       "contact": false,
       "person": false,
       "at_contact": false,
-      "names_user": false
+      "names_user": false,
+      "person_only": false,
+      "capabilities": [
+        "dates_document"
+      ]
     },
     "child_benefit_number": {
       "contact": false,
       "person": true,
       "at_contact": false,
-      "names_user": false
+      "names_user": false,
+      "person_only": true,
+      "capabilities": [
+        "of_person"
+      ]
     }
-  },
-  "x-fact-roles": {
-    "iban": "contact",
-    "vat_id": "contact",
-    "customer_number": "contact",
-    "personnel_number": "contact",
-    "email_domain": "contact",
-    "tax_id": "person",
-    "social_security_number": "person",
-    "health_insurance_number": "person",
-    "email_address": "person",
-    "creditor_id": "contact",
-    "commercial_register": "contact",
-    "tax_number": "contact",
-    "contract_number": "target",
-    "meter_number": "target",
-    "mandate_reference": "target",
-    "license_plate": "target",
-    "invoice_number": "own",
-    "credit_note_number": "own",
-    "order_number": "own",
-    "file_reference": "thread",
-    "our_reference": "thread",
-    "claim_number": "thread",
-    "ticket_number": "thread",
-    "your_reference": "refers",
-    "letter_date": "refers",
-    "child_benefit_number": "person"
   },
   "x-mail-operators": {
     "sender": [

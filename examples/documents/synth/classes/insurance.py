@@ -104,7 +104,6 @@ def policy(
         facts=[
             ("contract_number", number),
             ("customer_number", HANSE_CUSTOMER),
-            ("mandate_reference", number),
         ],
         download=f"Versicherungsschein_{number}.pdf",
     )
@@ -257,9 +256,9 @@ def claim_receipt(day: date, letter_day: date, seed: int = 0) -> Doc:
         document_type="Versicherung",
         title="Schaden Eingangsbestätigung",
         facts=[
-            ("claim_number", CLAIM),
+            ("file_reference", CLAIM),
             ("contract_number", HOUSEHOLD_POLICY),
-            ("our_reference", "SD-H/kr 2611"),
+            ("file_reference", "SD-H/kr 2611"),
             ("letter_date", german(letter_day)),
         ],
         fields={"Versicherungsnummer": HOUSEHOLD_POLICY},
@@ -295,9 +294,9 @@ def claim_settlement(day: date, seed: int = 0) -> Doc:
         document_type="Versicherung",
         title="Schadenregulierung Fahrrad",
         facts=[
-            ("claim_number", CLAIM),
+            ("file_reference", CLAIM),
             ("contract_number", HOUSEHOLD_POLICY),
-            ("our_reference", "SD-H/kr 2611"),
+            ("file_reference", "SD-H/kr 2611"),
             ("iban", MAX_IBAN),
         ],
         fields={"Betrag": money("470.00"), "Versicherungsnummer": HOUSEHOLD_POLICY},

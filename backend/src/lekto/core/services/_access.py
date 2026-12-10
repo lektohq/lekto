@@ -20,7 +20,10 @@ from lekto.core.domain.classification import (
     RELATED_DROPPED,
     UNSEEN_BY,
 )
-from lekto.core.domain.document_facts import FactCriterion, FactRole, person_only
+from lekto.core.domain.document_facts import (
+    FactCriterion,
+    person_only,
+)
 from lekto.core.domain.documents import Document, DocumentChanges, Sha256, Unset
 from lekto.core.domain.errors import (
     AuthenticationError,
@@ -515,8 +518,7 @@ async def _readable(
 
 def check_fact_filter(user: User, filter: DocumentFilter) -> None:
     """Only admins find documents by a person's facts: of a kind a person's alone (a tax ID
-    found on a document is that person's) or in the role `person`; PermissionDeniedError
-    otherwise."""
+    found on a document is that person's); PermissionDeniedError otherwise."""
     if user.may(TokenRight.ADMIN_MANAGE):
         return
     if any(of_a_person(item) for item in filter.facts):
@@ -525,23 +527,22 @@ def check_fact_filter(user: User, filter: DocumentFilter) -> None:
 
 def check_rule_facts(user: User, definition: RuleDefinition) -> None:
     """Only admins write and apply rules on a person's facts, as only they find documents by
-    them (`check_fact_filter`): a condition on a kind a person's alone or in the role `person`;
-    PermissionDeniedError otherwise."""
+    them (`check_fact_filter`): a condition on a kind a person's alone; PermissionDeniedError
+    otherwise."""
     if user.may(TokenRight.ADMIN_MANAGE):
         return
     for condition in definition.all_conditions():
-        if condition.field is ConditionField.FACT and of_a_person(
-            FactCriterion(kind=condition.fact_kind, role=condition.fact_role)
+        if (
+            condition.field is ConditionField.FACT
+            and condition.fact_kind is not None
+            and person_only(condition.fact_kind)
         ):
             raise PermissionDeniedError(because(ReasonCode.RULE_FACT_OF_PERSON))
 
 
 def of_a_person(criterion: FactCriterion) -> bool:
-    """Whether a filter by facts looks for a person's: by a kind a person's alone, or by the
-    role `person`."""
-    return (criterion.kind is not None and person_only(criterion.kind)) or (
-        criterion.role is FactRole.PERSON
-    )
+    """Whether a filter by facts looks for a person's: by a kind a person's alone."""
+    return person_only(criterion.kind)
 
 
 async def edited_spaces(uow: UnitOfWork, user: UserId) -> set[SpaceId]:

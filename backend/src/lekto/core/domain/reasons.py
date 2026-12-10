@@ -350,6 +350,8 @@ class ReasonCode(StrEnum):
     RULE_DISABLED_PERSONAL_SPACE = "rule_disabled_personal_space"
     RULE_DISABLED_CHOICE = "rule_disabled_choice"
     RULE_WEBHOOK_GONE = "rule_webhook_gone"
+    RULE_FACT_KIND_GONE = "rule_fact_kind_gone"
+    RULE_FACT_ROLE_GONE = "rule_fact_role_gone"
     RULE_WEBHOOK_UNREADABLE = "rule_webhook_unreadable"
     TASK_NO_ANSWER = "task_no_answer"
     TASK_ERROR = "task_error"
@@ -370,11 +372,9 @@ class ReasonCode(StrEnum):
     BULK_IDS_AND_FILTER = "bulk_ids_and_filter"
     # value checks a person meets in the UI
     NOT_IBAN = "not_iban"
-    NOT_VAT_ID = "not_vat_id"
     NOT_CUSTOMER_NUMBER = "not_customer_number"
     NOT_OF_KIND = "not_of_kind"
     FACT_KIND_UNKNOWN = "fact_kind_unknown"
-    FACT_ROLE_UNKNOWN = "fact_role_unknown"
     FACT_NOT_IN_TEXT = "fact_not_in_text"
     FACT_NOT_ASKED = "fact_not_asked"
     HOLDER_NOT_LISTED = "holder_not_listed"
@@ -390,7 +390,6 @@ class ReasonCode(StrEnum):
     FACT_OF_A_PERSON = "fact_of_a_person"
     FACT_NOT_FOUND = "fact_not_found"
     FACT_EXISTS = "fact_exists"
-    FACT_ROLE_MISSING = "fact_role_missing"
     FACT_OF_PERSON = "fact_of_person"
     FACT_AT_CONTACT_ADMIN = "fact_at_contact_admin"
     FACT_NOT_AT_CONTACT = "fact_not_at_contact"
@@ -969,6 +968,12 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.RULE_DISABLED_DELETED: "{kind:thing} '{name}' was deleted",
     ReasonCode.RULE_DISABLED_PERSONAL_SPACE: "the personal space of '{user}' was deleted",
     ReasonCode.RULE_DISABLED_CHOICE: "field '{field}' no longer allows a value the rule uses",
+    ReasonCode.RULE_FACT_KIND_GONE: (
+        "a condition on '{kind}', a kind of number Lekto no longer knows, was removed"
+    ),
+    ReasonCode.RULE_FACT_ROLE_GONE: (
+        "a condition on '{kind}' no longer tells a number the document refers to"
+    ),
     ReasonCode.RULE_WEBHOOK_GONE: (
         "rule '{rule}': its webhook is gone or no longer belongs to whoever saved the rule; "
         "nothing sent"
@@ -1007,11 +1012,9 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.BULK_TOO_MANY: "at most {max:number} documents at once",
     ReasonCode.BULK_IDS_AND_FILTER: "name the documents or give a filter, not both",
     ReasonCode.NOT_IBAN: "'{value}' is not a valid IBAN",
-    ReasonCode.NOT_VAT_ID: "'{value}' is not a VAT number",
     ReasonCode.FACT_KIND_UNKNOWN: "'{kind}' is no kind of fact Lekto knows",
-    ReasonCode.FACT_ROLE_UNKNOWN: "'{role}' is no role of a fact Lekto knows",
     ReasonCode.FACT_NOT_IN_TEXT: "'{value}' does not appear in the text",
-    ReasonCode.FACT_NOT_ASKED: "a fact '{kind}' in the role '{role}' was not asked for",
+    ReasonCode.FACT_NOT_ASKED: "a fact '{kind}' was not asked for",
     ReasonCode.HOLDER_NOT_LISTED: "'{value}' was not among the numbers asked about",
     ReasonCode.HOLDER_KIND_UNKNOWN: "'{holder}' is no holder Lekto knows",
     ReasonCode.HOLDER_NAME_NOT_NEAR: "the name '{name}' does not stand near the number",
@@ -1019,9 +1022,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
         "the reference names no value of this kind that you can see; it is damaged, comes from "
         "another instance or names a value only in documents you cannot see"
     ),
-    ReasonCode.FACT_CRITERION_EMPTY: (
-        "a filter by facts names a kind, a role, or a kind with its value"
-    ),
+    ReasonCode.FACT_CRITERION_EMPTY: "a filter by facts names a kind, or a kind with its value",
     ReasonCode.FACT_FILTER_OF_PERSON: "only admins find documents by a person's numbers",
     ReasonCode.RULE_FACT_OF_PERSON: "only admins write rules on a person's numbers",
     ReasonCode.RELATION_EXISTS: "the documents are related already",
@@ -1030,7 +1031,6 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.FACT_OF_A_PERSON: "the value is one of a person's numbers",
     ReasonCode.FACT_NOT_FOUND: "the document has no fact {kind:identifier_kind} '{value}'",
     ReasonCode.FACT_EXISTS: "the document has the fact {kind:identifier_kind} '{value}' already",
-    ReasonCode.FACT_ROLE_MISSING: "a fact added needs its role",
     ReasonCode.FACT_OF_PERSON: "only admins decide the facts that are a person's alone",
     ReasonCode.FACT_AT_CONTACT_ADMIN: "only admins correct a fact at the contact too",
     ReasonCode.FACT_NOT_AT_CONTACT: (

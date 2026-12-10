@@ -17,11 +17,15 @@ from dataclasses import dataclass
 from typing import Self
 from uuid import UUID
 
-from lekto.core.domain.document_facts import MODEL_HOLDER_KINDS, HolderKind, ReadFact
+from lekto.core.domain.document_facts import (
+    HolderKind,
+    ReadFact,
+)
 from lekto.core.domain.documents import MAX_TITLE
 from lekto.core.domain.exchanges import answer_json
 from lekto.core.domain.fields import FieldDefinition, FieldType
 from lekto.core.domain.holders import ReadHolder
+from lekto.core.domain.identifiers import MODEL_HOLDER_KINDS
 from lekto.core.domain.ids import FieldId
 from lekto.core.domain.json_value import (
     JsonObject,
@@ -461,19 +465,19 @@ def _texts(value: JsonValue, where: str) -> list[str]:
     return [item.strip() for item in value if isinstance(item, str) and item.strip()]
 
 
-# --- facts with their role (`facts-1`) ----------------------------------------------------
+# --- facts (`facts-4`) ---------------------------------------------------------------------
 
-_FACT_ENTRY = ("kind", "value", "role", "evidence", _LABEL)
+_FACT_ENTRY = ("kind", "value", "evidence", _LABEL)
+_ROLE = "role"  # an answer to a prompt before `facts-4` gives one; it is left aside
 
 
-def facts_schema(kinds: Sequence[str], roles: Sequence[str]) -> JsonObject:
-    """A list of facts, each of one of `kinds` in one of `roles`, the value as written, the
-    passage that shows it and its label."""
+def facts_schema(kinds: Sequence[str]) -> JsonObject:
+    """A list of facts, each of one of `kinds`, the value as written, the passage that shows it
+    and its label."""
     entry = _object(
         {
             "kind": {"type": "string", "enum": list(kinds)},
             "value": {"type": "string"},
-            "role": {"type": "string", "enum": list(roles)},
             "evidence": dict(_TEXT_OR_NULL),
             _LABEL: dict(_TEXT_OR_NULL),
         }
@@ -509,10 +513,10 @@ def parse_facts(content: str) -> list[ReadFact]:
         where = f"facts[{index}]"
         if not isinstance(entry, dict):
             raise AnswerError(f"{where}: expected an object")
-        _require_fields(entry, _FACT_ENTRY[:4], where, optional=(_LABEL,))
-        kind, value, role = (entry[name] for name in ("kind", "value", "role"))
-        if not (isinstance(kind, str) and isinstance(value, str) and isinstance(role, str)):
-            raise AnswerError(f"{where}: kind, value and role are texts")
+        _require_fields(entry, _FACT_ENTRY[:3], where, optional=(_LABEL, _ROLE))
+        kind, value = entry["kind"], entry["value"]
+        if not (isinstance(kind, str) and isinstance(value, str)):
+            raise AnswerError(f"{where}: kind and value are texts")
         evidence = _text_or_null(entry["evidence"], f"{where}.evidence")
         label = entry.get(_LABEL)
         if not value.strip():
@@ -521,7 +525,6 @@ def parse_facts(content: str) -> list[ReadFact]:
             ReadFact(
                 kind=kind.strip(),
                 value=value.strip()[:_EVIDENCE_LENGTH],
-                role=role.strip(),
                 evidence=evidence[:_EVIDENCE_LENGTH] if evidence else None,
                 label=one_line(label)[:_EVIDENCE_LENGTH].strip() or None
                 if isinstance(label, str) and label.strip()
@@ -532,7 +535,7 @@ def parse_facts(content: str) -> list[ReadFact]:
 
 
 def parse_holders(content: str) -> list[ReadHolder]:
-    """The holders the facts call tells (`facts-3`), strict about each entry's structure; an
+    """The holders the facts call tells (`facts-4`), strict about each entry's structure; an
     answer without them tells none. A holder or number not listed is kept for the check to
     refuse (`holders.checked_holder`)."""
     data = _load(content)
@@ -593,7 +596,6 @@ def read_fact_to_json(fact: ReadFact) -> JsonObject:
     return {
         "kind": fact.kind,
         "value": fact.value,
-        "role": fact.role,
         "evidence": fact.evidence,
         "label": fact.label,
     }
@@ -604,13 +606,12 @@ def read_fact_from_json(data: JsonValue) -> ReadFact | None:
     item = as_object(data)
     if item is None:
         return None
-    kind, value, role = (as_text(item.get(name)) for name in ("kind", "value", "role"))
-    if kind is None or value is None or role is None:
+    kind, value = as_text(item.get("kind")), as_text(item.get("value"))
+    if kind is None or value is None:
         return None
     return ReadFact(
         kind=kind,
         value=value,
-        role=role,
         evidence=as_text(item.get("evidence")),
         label=as_text(item.get(_LABEL)),
     )
