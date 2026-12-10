@@ -72,8 +72,8 @@ from the document's values, such as `{{ contact }} {{ document_type }} {{ docume
 
 What a document shows of its contacts are its facts: identifiers and numbers of a kind (a
 customer number, an invoice number, an IBAN …), and the codes on its pages. The document view
-shows them as its **Numbers**, each with what it belongs to and where it stands. Editors can add a
-number Lekto missed (its kind and value), correct its value, or reject it. The kinds are offered by
+shows them in its card **Facts**, each with what it belongs to and where it stands. Editors can add
+a fact Lekto missed (its kind and value), correct its value, or reject it. The kinds are offered by
 their names; an admin also sees the kinds that are a person's alone, below them.
 
 The persons a document names are users whose display name, aliases, birth date or identifiers in

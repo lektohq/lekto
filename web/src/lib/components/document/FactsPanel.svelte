@@ -590,11 +590,11 @@
 				size="card"
 				id="numbers-title"
 				tip={{
-					name: m.facts_numbers(),
+					name: m.facts_title(),
 					text: phone.current ? m.facts_hint_phone() : m.facts_hint()
 				}}
 			>
-				{m.facts_numbers()}
+				{m.facts_title()}
 			</SectionTitle>
 		</div>
 		{#if groups.own.length + groups.others.length + groups.unknown.length + groups.third.length + (facts.numbers?.length ?? 0) + (facts.decided?.length ?? 0) === 0}

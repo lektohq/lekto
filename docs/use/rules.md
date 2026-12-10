@@ -67,7 +67,7 @@ Conditions stand in groups: **All of these apply** or **At least one applies**, 
 | **Text** | **contains**, **matches the pattern** (a regular expression; **Match case**) |
 | **Document date** | **is on**, **is after**, **is before**, **is set**, **is not set** |
 | **Field** | by its type: text and link as the text, numbers, amounts and dates by their size, yes/no and choices by their value, a period **overlaps**, **starts after**, **ends before**; every field **is set**, **is not set** |
-| **Number** | a number of a kind: **is set**, **is not set**, **is**, **is one of**, **matches the pattern**; a number a person rejected does not count |
+| **Fact** | a fact of a kind: **is set**, **is not set**, **is**, **is one of**, **matches the pattern**; a fact a person rejected does not count |
 | **Relation** | **to a document**, **to none**, **to type**, **to one of the types**: the relations that are set, not the suggestions |
 | **Mail** | the mail a document came with: its mailbox, sender, recipients, subject, importance, keyword and flag ([Adding documents](adding.md#mail)) |
 | **Folder** | the intake folder a document came from: the folder, the subfolder and the file name, which can be compared with **matches the path pattern** ([Adding documents](adding.md#folder)) |

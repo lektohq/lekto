@@ -35,16 +35,10 @@ const OTHER_WORDS: Record<string, RegExp> = {
 	'the channel is "Web"': /Web-Oberfläche/
 };
 
-// "Nummer" alone, not in a compound ("Kundennummer"): only for the numbers of a document as
-// a whole (their card, the filter, a rule's condition); one that tells who is a "Kennung".
+// "Nummer" alone, not in a compound ("Kundennummer"): never; what a document shows is a "Fakt",
+// one that tells who a "Kennung". This list may only shrink.
 const NUMBER = /\bNummer(n)?\b/;
-const NUMBER_ALLOWED = new Set([
-	'facts_numbers',
-	'filter_fact',
-	'filter_fact_add',
-	'facet_facts',
-	'rule_field_fact'
-]);
+const NUMBER_ALLOWED = new Set<string>();
 
 function keys(): string[] {
 	return Object.keys(catalogue).filter((key) => key !== '$schema');
