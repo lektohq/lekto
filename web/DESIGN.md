@@ -1113,8 +1113,8 @@ the card keeps its height and is never cut to fit (`tests/e2e/layout.spec.ts`).
 [Trash](#trash)), then after a line (a `border` line, a divider in the chips) the user's own. The
 first two stand in their place however many lenses follow. Above the documents' filters a
 navigation without a card under the eyebrow "LENSES" (`list`), on the phone and with the filters
-collapsed a row of chips (`chips`). In the list, more than ten lenses scroll in a column of their
-own, ten high, without a scroll bar and with a fade at the cut edge as a sideways row has
+collapsed a row of chips (`chips`). In the list, more than five lenses scroll in a column of
+their own, five high, without a scroll bar and with a fade at the cut edge as a sideways row has
 (`downwards`, `DOWNWARD_FADE` in `lib/sideways.ts`); the open one is brought into view where it
 is hidden or under a fade. The eyebrow, "Alle Dokumente" and "Papierkorb" stand above it, so the
 filters stay close below. The chips scroll sideways as they did. On a desktop a count in `text-xs text-muted-foreground

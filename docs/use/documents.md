@@ -40,7 +40,7 @@ While words search, the values show no counts.
 
 A lens is a view you keep: filters, words, sort and view under a name. **Lenses** stand at the
 top of the sidebar, on a phone as chips, each with the number of its documents; **All documents**
-is the list without one, and the [**Trash**](trash.md) follows it. More than ten lenses scroll in
+is the list without one, and the [**Trash**](trash.md) follows it. More than five lenses scroll in
 the sidebar on their own, the open one in view, so the filters stay close below. **New lens**
 makes one from the current filters. Your lenses are yours alone.
 
