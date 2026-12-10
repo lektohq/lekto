@@ -1,6 +1,7 @@
 {
   "description": "Pay slip of the insurance group that is also the user's employer: its personnel number points to the topic Arbeit and the model names it, so the topic is set.",
   "expected": {
+    "facts": [{"kind": "personnel_number", "value": "52318"}],
     "lane": "green",
     "contact": "Hanse Versicherung AG",
     "document_type": "Lohnabrechnung",

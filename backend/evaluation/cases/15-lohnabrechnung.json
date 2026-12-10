@@ -1,6 +1,8 @@
 {
   "description": "Payslip with gross and net pay.",
   "expected": {
+    "facts": [{"kind": "personnel_number", "value": "4711"}],
+    "relations": ["07-arbeitsvertrag"],
     "lane": "green",
     "contact": "Nordlicht Software AG",
     "document_type": "Lohnabrechnung",

@@ -9,7 +9,8 @@ Layout of a set directory:
   `topics` (names, or `name` and `parent`, a parent before its children), `contact_topics`
   (the topics by contact name), `contact_aliases` (aliases by contact name),
   `contact_identifiers` (by contact name, a list of `kind`, `value` and optionally `topic`,
-  entered by hand), `type_descriptions` and `title_patterns` (by type name), `users`: the
+  entered by hand), `type_descriptions` and `title_patterns` (by type name),
+  `relation_targets` (the names of the types that are relation targets), `users`: the
   household's other users and their profiles (`username`, `display_name`, `aliases`,
   `birth_date`, `identifiers` as `kind` and `value`; synthetic numbers only), one named
   `evaluation` profiling the uploader of the documents.
@@ -123,6 +124,7 @@ class MasterDataSpec:
     topics: tuple[tuple[str, str | None], ...] = ()
     contact_topics: dict[str, tuple[str, ...]] = field(default_factory=dict)
     users: tuple[UserSpec, ...] = ()
+    relation_targets: tuple[str, ...] = ()
 
 
 type ExpectedFact = tuple[IdentifierKind, str]
@@ -407,6 +409,7 @@ def _master_data(data: Any) -> MasterDataSpec:
             contact_topics={
                 name: tuple(topics) for name, topics in data.get("contact_topics", {}).items()
             },
+            relation_targets=tuple(data.get("relation_targets", ())),
         )
     except (KeyError, TypeError, ValueError) as error:
         raise EvaluationSetError(f"master_data.json: {error!r}") from None
@@ -431,6 +434,7 @@ def _master_data(data: Any) -> MasterDataSpec:
         ("contact_topics", master.contact_topics, master.contacts),
         ("type_descriptions", master.type_descriptions, master.document_types),
         ("title_patterns", master.title_patterns, master.document_types),
+        ("relation_targets", master.relation_targets, master.document_types),
     ):
         if set(names) - set(known):
             raise EvaluationSetError(

@@ -1,0 +1,104 @@
+{
+  "description": "The invoice the reminder (17) reminds of, older than it, read after it: by the invoice number both show it starts the matter and relates to the reminder. Its order number is read as the order's. Trained, only the model names the type: yellow, as the trained run is strict.",
+  "expected": {
+    "lane": "green",
+    "contact": "Versandhaus Bergmann GmbH",
+    "document_type": "Rechnung",
+    "tags": [
+      "Einkauf"
+    ],
+    "document_date": "2026-05-12",
+    "fields": {
+      "Betrag": {
+        "amount": "59.90",
+        "currency": "EUR"
+      },
+      "Rechnungsnummer": "VB-889911",
+      "Kundennummer": "88 77 66",
+      "Fällig am": "2026-05-26"
+    },
+    "facts": [
+      {
+        "kind": "invoice_number",
+        "value": "VB-889911"
+      },
+      {
+        "kind": "customer_number",
+        "value": "88 77 66"
+      },
+      {
+        "kind": "order_number",
+        "value": "B-2026-30455"
+      }
+    ],
+    "relations": [
+      "17-mahnung"
+    ],
+    "lanes": {
+      "trained": "yellow"
+    }
+  },
+  "fake": {
+    "classification": {
+      "contact": {
+        "value": "Versandhaus Bergmann GmbH",
+        "evidence": "Versandhaus Bergmann GmbH"
+      },
+      "document_type": "Rechnung",
+      "new_document_type": null,
+      "tags": [
+        "Einkauf"
+      ],
+      "new_tags": [],
+      "document_date": {
+        "value": "2026-05-12",
+        "evidence": "Musterstadt, 12.05.2026"
+      }
+    },
+    "fields": {
+      "Betrag": {
+        "value": {
+          "amount": "59.90",
+          "currency": "EUR"
+        },
+        "evidence": "Rechnungsbetrag | 59,90 €",
+        "label": "Rechnungsbetrag"
+      },
+      "Rechnungsnummer": {
+        "value": "VB-889911",
+        "evidence": "Rechnungsnummer: VB-889911",
+        "label": "Rechnungsnummer"
+      },
+      "Kundennummer": {
+        "value": "88 77 66",
+        "evidence": "Kundennummer: 88 77 66",
+        "label": "Kundennummer"
+      },
+      "Fällig am": {
+        "value": "2026-05-26",
+        "evidence": "bis zum 26.05.2026",
+        "label": null
+      }
+    },
+    "facts": [
+      {
+        "kind": "invoice_number",
+        "value": "VB-889911",
+        "evidence": "Rechnungsnummer: VB-889911",
+        "label": "Rechnungsnummer"
+      },
+      {
+        "kind": "customer_number",
+        "value": "88 77 66",
+        "evidence": "Kundennummer: 88 77 66",
+        "label": "Kundennummer"
+      },
+      {
+        "kind": "order_number",
+        "value": "B-2026-30455",
+        "evidence": "Bestellnummer: B-2026-30455",
+        "label": "Bestellnummer"
+      }
+    ]
+  }
+}

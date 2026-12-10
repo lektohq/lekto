@@ -34,6 +34,9 @@
     "Zeitnachweis",
     "Quittung"
   ],
+  "relation_targets": [
+    "Vertrag"
+  ],
   "tags": [
     "Strom",
     "Telefon",

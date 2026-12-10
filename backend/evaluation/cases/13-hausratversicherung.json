@@ -1,6 +1,7 @@
 {
   "description": "Home contents insurance policy.",
   "expected": {
+    "facts": [{"kind": "contract_number", "value": "HR-2026-55501"}],
     "lane": "green",
     "contact": "Hanse Versicherung AG",
     "document_type": "Versicherung",

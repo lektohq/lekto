@@ -4,6 +4,8 @@ zwischen der Nordlicht Software AG, Hafenstraße 20, 20457 Hamburg
 
 und Frau Erika Musterfrau, Lindenallee 7, 12345 Musterstadt
 
+Personalnummer: 4711
+
 ## § 1 Beginn
 Das Arbeitsverhältnis beginnt am 1. April 2026. Die ersten sechs Monate gelten als Probezeit.
 

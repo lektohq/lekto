@@ -1,6 +1,7 @@
 {
   "description": "Pay slip with a base salary and a gross total: the description of Bruttolohn asks for the gross total, not the first amount of the list.",
   "expected": {
+    "relations": ["07-arbeitsvertrag"],
     "lane": "green",
     "contact": "Nordlicht Software AG",
     "document_type": "Lohnabrechnung",

@@ -82,6 +82,8 @@ class Summary:
     # Facts the documents have beyond those expected, of the kinds a case expects (one the model
     # made up, or found where nothing is expected).
     facts_beyond: list[str] = field(default_factory=list)
+    # By kind: the facts expected of it and, of those, the documents have.
+    facts_by_kind: dict[str, list[int]] = field(default_factory=dict)
     holders_expected: int = 0  # holders the cases that score them expect
     holders_right: int = 0  # of those, the document's facts have
     holders_missed: list[str] = field(default_factory=list)  # the others, with what it has
@@ -167,6 +169,10 @@ def summarise(results: Sequence[CaseResult], *, fake: bool) -> Summary:
                 f"{case.name}: {kind.value} {value}"
                 for kind, value in sorted(expected.facts - result.facts)
             ]
+            for kind, value in expected.facts:
+                counts = summary.facts_by_kind.setdefault(kind.value, [0, 0])
+                counts[0] += 1
+                counts[1] += (kind, value) in result.facts
             kinds = {kind for kind, _ in expected.facts}
             summary.facts_beyond += [
                 f"{case.name}: {kind.value} {value}"
@@ -318,6 +324,11 @@ def render(runs: Mapping[Run, Sequence[CaseResult]], info: RunInfo) -> str:
                 f"Facts ({_RUN_TITLES[run]}): {item.facts_right} of {item.facts_expected} "
                 f"expected{missed}{beyond}."
             )
+            by_kind = ", ".join(
+                f"{kind} {right} of {expected}"
+                for kind, (expected, right) in sorted(item.facts_by_kind.items())
+            )
+            lines.append(f"Facts by kind ({_RUN_TITLES[run]}): {by_kind}.")
     for run, item in summaries.items():
         if item.holders_expected:
             missed = f": {'; '.join(item.holders_missed)}" if item.holders_missed else ""

@@ -1,6 +1,7 @@
 {
   "description": "Phone and internet bill.",
   "expected": {
+    "facts": [{"kind": "invoice_number", "value": "7700123456"}, {"kind": "customer_number", "value": "KD-55 12 34"}],
     "lane": "green",
     "contact": "FernNetz Telekommunikation GmbH",
     "document_type": "Rechnung",

@@ -1,6 +1,7 @@
 {
   "description": "Weekly report of calendar week 38: the period is that week from Monday to Sunday. Trained, the employer's pay slips in the corpus name another type: yellow.",
   "expected": {
+    "relations": ["07-arbeitsvertrag"],
     "lane": "green",
     "contact": "Nordlicht Software AG",
     "document_type": "Zeitnachweis",

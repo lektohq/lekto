@@ -23,7 +23,8 @@
       }
     },
     "relations": [
-      "34-betraege-ohne-waehrung"
+      "34-betraege-ohne-waehrung",
+      "07-arbeitsvertrag"
     ]
   },
   "fake": {
