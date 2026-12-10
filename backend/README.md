@@ -542,7 +542,7 @@ and the space, the fields node reads the fields of the decided type and the titl
   model is configured", and a person classifies. After the proposal it asks a second time on the
   same beginning (system prompt and document; prompt `facts-4`): the facts of
   the document, each of a listed kind (no person's number, nothing the patterns
-  read surely such as IBAN or VAT ID), the value as written, the quoted passage and its label. What
+  read surely such as an IBAN), the value as written, the quoted passage and its label. What
   goes wrong with this request (an unfit answer twice, an error, also one that would pass with time
   such as a rate limit) is in the output (`facts_error`) and never fails the signal: the document
   keeps the facts of the patterns, and asking the model again reads them. A webhook that answers
@@ -603,8 +603,8 @@ and the space, the fields node reads the fields of the decided type and the titl
   similar documents they may read themselves, and what the uploader's documents carry
   (`known`) only to admins.
 - **`signal_facts`**: names and aliases of contacts standing whole in the text, identifiers of
-  contacts (IBAN, VAT ID, customer number, personnel number, mail domain) with the topic they
-  point to, unknown IBANs and VAT IDs. A personnel number stands after its label
+  contacts (IBAN, customer number, personnel number, mail domain) with the topic they
+  point to, unknown IBANs. A personnel number stands after its label
   (`Personalnummer`, `Pers.-Nr.`, `Mitarbeiternummer`, `Employee ID`, ...) and is kept
   without leading zeros. Each kind of identifier is a module of `core/domain/identifiers`
   (`IdentifierType`: whose it is, whether it may name a user, its comparable form, its
@@ -729,18 +729,18 @@ and the space, the fields node reads the fields of the decided type and the titl
   stream of its contact (`/documents?contact=…&layout=stream`). On a wide screen the months run
   from left to right, on a phone each lane runs down, newest first.
 - **The kinds of facts** (`IdentifierKind`; one module per kind in
-  `domain/identifiers`): besides IBAN, VAT ID, customer and personnel number, e-mail domain and
-  a person's numbers, those that point to the contact (creditor ID with its check digits,
-  commercial register number `HRB 12345` anywhere, a company's tax number), to what a series
-  refers to (contract, policy, membership, meter, loan number, mandate reference, licence plate;
-  a contact's, which may name a user), mark the document (invoice, credit note, order number),
-  join a strand (file reference, "Unser Zeichen", claim, ticket number), refer to a document
-  ("Ihr Zeichen", the day of the addressee's letter "Ihr Schreiben vom 18.06.2026" as
-  `letter_date`), point to a person (child benefit number). Each is found after its labels
-  (German and English); a number written after "Ihr", "Ihre" or "your" ("Ihre Rechnung Nr.
-  4711") refers to another's document (role `refers`). The customer number has no labels of
-  contracts, policies and memberships; a contact's customer number still matches those kinds
-  with its value, and an admin may change its kind in the contact dialog. A value that does not
+  `domain/identifiers`, each with its capabilities, `Capability`): besides IBAN, customer and
+  personnel number, e-mail domain and a person's numbers (tax ID, social security, health
+  insurance and child benefit number, e-mail address), those that name what a series is about
+  (contract, policy, membership or loan number, meter number, licence plate; a contact's, which
+  may name a user), mark the document (invoice number, a credit note's too; order number), join
+  the letters of one matter (file reference, "Unser Zeichen", claim, ticket number) and date
+  another document (the day of the addressee's letter "Ihr Schreiben vom 18.06.2026" as
+  `letter_date`). Each is found after its labels (German and English). A fact is its kind and
+  its value; what Lekto does with it follows from the capabilities of its kind (`kinds_with`),
+  never from the kind's name. The customer number has no labels of contracts, policies and
+  memberships; a contact's customer number still matches those kinds with its value, and an
+  admin may change its kind in the contact dialog. A value that does not
   fit a kind is refused with `not_of_kind`. The facts report lists the document's numbers that
   are no contact's or person's identifier (`numbers`). It also finds
   persons (`persons`: user id, strength, kinds of evidence, never the values): one of their
