@@ -11,6 +11,7 @@ from pydantic import ValidationError as PydanticValidationError
 
 from lekto.adapters.inbound.context import ApiContext
 from lekto.adapters.inbound.mcp.names import FORMER_ACCOUNT, Names
+from lekto.adapters.inbound.mcp.names import people as names_of_people
 from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
 from lekto.adapters.inbound.mcp.tools.documents import (
@@ -85,7 +86,7 @@ def add_inbox_tools(tools: Tools, context: ApiContext) -> None:
         summary = await context.inbox.summary(user)
         if any(suggests_space(item.open) for item in items):
             names = await names.with_spaces(context, user)
-        people = {person.id: person.label for person in await context.users.list_users(user)}
+        people = await names_of_people(context, user)
         return compact(
             InboxOut(
                 counts={tab.value: count for tab, count in summary.counts.items()},

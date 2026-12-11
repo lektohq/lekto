@@ -4138,6 +4138,28 @@ class MigrationSuite:
             roles = await _read_all(connection, select(_FACTS_UNTIL_0096.c.role))
         assert roles == [("own",)]
 
+    async def test_users_stay_deleted_from_revision_0097(self, empty_database: Database) -> None:
+        """Revision 0097: `users.deleted_at`, null for every user there is; the downgrade drops
+        it and keeps a deleted user as a deactivated one."""
+        await migrate(empty_database, "0096")
+        async with empty_database.reading() as connection:
+            before = await connection.run_sync(_schema)
+        erika = new_id()
+        await _insert(empty_database, [(t.users, _user(erika))])
+        await migrate(empty_database, "0097")
+        async with empty_database.reading() as connection:
+            states = await _read_all(connection, select(t.users.c.active, t.users.c.deleted_at))
+        assert states == [(True, None)]
+        async with empty_database.writing() as connection:
+            await connection.execute(sa.update(t.users).values(active=False, deleted_at=NOW))
+        await downgrade(empty_database, "0096")
+        async with empty_database.reading() as connection:
+            assert await connection.run_sync(_schema) == before
+            users = sa.table("users", sa.column("id", sa.Uuid()), sa.column("active"))
+            assert await _read_all(connection, select(users.c.id, users.c.active)) == [
+                (erika, False)
+            ]
+
     async def test_mail_rules_get_the_tree_with_revision_0062_and_back(
         self, empty_database: Database
     ) -> None:

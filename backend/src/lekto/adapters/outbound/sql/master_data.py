@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Row, and_, delete, select
+from sqlalchemy import Row, and_, delete, select, update
 
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.repositories import SqlRepository, Values
@@ -47,6 +47,18 @@ class SqlNamedRepository[K: UUID, E: MasterData](SqlRepository[K, E]):
 class SqlContactRepository(SqlNamedRepository[ContactId, Contact], ContactRepository):
     kind = "contact"
     table = t.contacts
+
+    async def remove_identifiers_of(self, user: UserId) -> None:
+        # A new version first: a unit that read one of these contacts before fails its check
+        # rather than write the identifier back.
+        carriers = t.contact_identifiers
+        naming = select(carriers.c.contact_id).where(carriers.c.user_id == user)
+        await self._tx.write(
+            update(self.table)
+            .where(self.table.c.id.in_(naming))
+            .values(version=self.table.c.version + 1)
+        )
+        await self._tx.write(delete(carriers).where(carriers.c.user_id == user))
 
     async def find_by_identifier(self, kind: IdentifierKind, value: str) -> Contact | None:
         carriers = t.contact_identifiers

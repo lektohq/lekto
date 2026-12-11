@@ -70,6 +70,8 @@ users = Table(
     Column("role", Text, nullable=False),
     Column("created_at", UtcDateTime, nullable=False),
     Column("active", Boolean, nullable=False, server_default=true()),
+    # When an admin deleted the user (`User.deleted_at`); null while not. Users are never removed.
+    Column("deleted_at", UtcDateTime, nullable=True),
     Column("version", Integer, nullable=False),
     # How others see the user; unique regardless of case, also against the aliases of others
     # (checked by the service).
@@ -379,7 +381,7 @@ documents = Table(
     # When processing last made it new for the inbox (see `Document.new_at`); no index.
     Column("new_at", UtcDateTime, nullable=True),
     # Since when and why it lies in the trash (`Document.trash`); all four null while it is in
-    # use. `trashed_by` has no key: removing a user clears it (`SqlUserRepository.remove`).
+    # use. `trashed_by` has no key; deleting a user keeps them (`users.deleted_at`).
     Column("trashed_at", UtcDateTime, nullable=True, index=True),
     Column("trashed_by", Uuid, nullable=True),
     Column("trash_reason", Text, nullable=True),

@@ -765,7 +765,7 @@ async def test_everyone_finds_where_to_hand_a_document_over(api: Api) -> None:
     listed = await api.client.get(f"{PREFIX}/users", headers=auth(owner))
     assert listed.status_code == 200
     entry = next(item for item in listed.json() if item["username"] == "friend")
-    assert set(entry) == {"id", "username", "personal_space_id"}
+    assert set(entry) == {"id", "username", "personal_space_id", "active"}
     single = await api.client.get(f"{PREFIX}/users/{friend.id}", headers=auth(owner))
     assert single.json()["personal_space_id"] == entry["personal_space_id"]
     document = await upload(api, auth(owner), content=unique_pdf("handed"), drain=False)
@@ -866,7 +866,20 @@ async def test_deleting_a_user_settles_the_spaces_that_stop_it(api: Api) -> None
         deleted = await client.request("DELETE", url, json=settle, headers=csrf)
         assert deleted.status_code == 204, deleted.text
     moved = await api.client.get(f"{PREFIX}/documents/{document}", headers=auth(admin))
-    assert (moved.json()["space_id"], moved.json()["uploaded_by"]) == (target, None)
+    assert (moved.json()["space_id"], moved.json()["uploaded_by"]) == (target, str(erika.id))
+    kept = await api.client.get(url, headers=auth(admin))
+    assert (kept.json()["active"], kept.json().get("personal_space_id")) == (False, None)
+    assert kept.json()["deleted_at"] is not None
+    async with api.sign_in(admin) as session:
+        again = await session.client.delete(url, headers=session.headers)
+        assert again.status_code == 409
+        assert again.json()["reason"]["code"] == "user_deleted"
+        restored = await session.client.post(f"{url}/restore", headers=session.headers)
+        assert restored.status_code == 200, restored.text
+        assert (restored.json()["active"], restored.json().get("deleted_at")) == (False, None)
+        assert restored.json()["personal_space_id"] is not None
+        twice = await session.client.post(f"{url}/restore", headers=session.headers)
+        assert twice.json()["reason"]["code"] == "user_not_deleted"
 
 
 async def test_secrets_do_not_come_back(api: Api) -> None:

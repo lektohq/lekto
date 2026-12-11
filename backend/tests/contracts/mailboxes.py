@@ -122,9 +122,7 @@ class MailboxRepositoryContract:
             with pytest.raises(NotFoundError):
                 await uow.mailboxes.remove(later.id)
 
-    async def test_the_person_and_the_type_it_names_stay(
-        self, uow_factory: UnitOfWorkFactory
-    ) -> None:
+    async def test_the_type_it_names_stays(self, uow_factory: UnitOfWorkFactory) -> None:
         person = await a_user(uow_factory)
         kind = DocumentType.create(name="Mail", now=NOW)
         async with uow_factory() as uow:
@@ -137,10 +135,6 @@ class MailboxRepositoryContract:
                 )
             )
             await uow.commit()
-        with pytest.raises(ConflictError):
-            async with uow_factory() as uow:
-                await uow.users.remove(person.id)
-                await uow.commit()
         with pytest.raises(ConflictError):
             async with uow_factory() as uow:
                 await uow.document_types.remove(kind.id)

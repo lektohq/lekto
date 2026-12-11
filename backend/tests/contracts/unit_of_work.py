@@ -1049,7 +1049,8 @@ class UnitOfWorkContract:
 
     async def test_numbers_of_users(self, uow_factory: UnitOfWorkFactory) -> None:
         """A learned identifier keeps the user it belongs to and the spaces it was learned in;
-        the numbers that name a user go with them."""
+        the numbers that name a user go when the user is deleted (`remove_identifiers_of`), and
+        the contact gets a new version."""
         erika, bob = builders.user(), builders.user()
         await seed(uow_factory, erika, bob)
         spaces = frozenset({SpaceId(new_id()), SpaceId(new_id())})
@@ -1074,10 +1075,12 @@ class UnitOfWorkContract:
                 personnel,
                 iban,
             ]
-            await uow.users.remove(erika.id)
+            await uow.contacts.remove_identifiers_of(erika.id)
             await uow.commit()
         async with uow_factory() as uow:
-            assert (await uow.contacts.get(contact.id)).identifiers == [bobs, iban]
+            kept = await uow.contacts.get(contact.id)
+            assert kept.identifiers == [bobs, iban]
+            assert kept.version == contact.version + 1
 
     async def test_field_definition_round_trip(self, uow_factory: UnitOfWorkFactory) -> None:
         """Scope and choices; a field required for some of its types or, global, everywhere.
@@ -1410,28 +1413,6 @@ class UnitOfWorkContract:
         async with uow_factory() as uow:
             assert await uow.documents.find_with_trash(first.id) is None
 
-    async def test_removing_a_user_forgets_who_put_documents_in_the_trash(
-        self, uow_factory: UnitOfWorkFactory
-    ) -> None:
-        alice, space = await owner_with_space(uow_factory)
-        bob = await a_user(uow_factory)
-        document = builders.document(alice, space, content="bob deleted it")
-        async with uow_factory() as uow:
-            await uow.documents.add(document)
-            await uow.commit()
-        async with uow_factory() as uow:
-            stored = await uow.documents.get(document.id)
-            stored.put_in_trash(Trash(at=NOW, by=bob.id, reason=TrashReason.DELETED))
-            await uow.documents.update(stored)
-            await uow.commit()
-        async with uow_factory() as uow:
-            await uow.users.remove(bob.id)
-            await uow.commit()
-        async with uow_factory() as uow:
-            trashed = await _with_trash(uow, document.id)
-        assert trashed.trash is not None
-        assert (trashed.trash.by, trashed.trash.reason) == (None, TrashReason.DELETED)
-
     async def test_a_file_in_the_trash_may_come_in_again(
         self, uow_factory: UnitOfWorkFactory
     ) -> None:
@@ -1491,24 +1472,6 @@ class UnitOfWorkContract:
             assert await uow.documents.find_by_sha256(old.sha256) == document
             assert await uow.document_versions.find_by_sha256(old.sha256) == version
             assert await uow.document_versions.find_in_trash_by_sha256(old.sha256) is None
-
-    async def test_a_deleted_uploader_leaves_the_document(
-        self, uow_factory: UnitOfWorkFactory
-    ) -> None:
-        _, space = await owner_with_space(uow_factory)
-        leaving = builders.user()
-        await seed(uow_factory, leaving)
-        document = builders.document(leaving, space)
-        async with uow_factory() as uow:
-            await uow.documents.add(document)
-            await uow.commit()
-        async with uow_factory() as uow:
-            assert await uow.documents.exists(uploaded_by=leaving.id)
-            await uow.users.remove(leaving.id)
-            await uow.commit()
-        async with uow_factory() as uow:
-            assert (await uow.documents.get(document.id)).uploaded_by is None
-            assert not await uow.documents.exists(uploaded_by=leaving.id)
 
     async def test_document_facts_tell_the_contacts_that_show_them(
         self, uow_factory: UnitOfWorkFactory
@@ -3217,97 +3180,42 @@ class UnitOfWorkContract:
         assert stored.processing.status is ProcessingStatus.FAILED
         assert [item.id for item in listed] == [document.id]
 
-    async def test_users_keep_their_active_flag(self, uow_factory: UnitOfWorkFactory) -> None:
+    async def test_users_keep_their_state(self, uow_factory: UnitOfWorkFactory) -> None:
+        """Whether they are active, and since when they are deleted."""
         user = builders.user()
         user.active = False
         await seed(uow_factory, user)
         async with uow_factory() as uow:
             stored = await uow.users.get(user.id)
-            assert stored.active is False
-            stored.active = True
+            assert (stored.active, stored.deleted_at) == (False, None)
+            stored.delete(NOW)
             await uow.users.update(stored)
             await uow.commit()
         async with uow_factory() as uow:
-            assert (await uow.users.get(user.id)).active is True
+            deleted = await uow.users.get(user.id)
+            assert (deleted.active, deleted.deleted_at) == (False, NOW)
+            deleted.restore()
+            deleted.active = True
+            await uow.users.update(deleted)
+            await uow.commit()
+        async with uow_factory() as uow:
+            restored = await uow.users.get(user.id)
+            assert (restored.active, restored.deleted_at) == (True, None)
 
-    async def test_users_and_spaces_are_removed(self, uow_factory: UnitOfWorkFactory) -> None:
+    async def test_spaces_are_removed(self, uow_factory: UnitOfWorkFactory) -> None:
         owner, space = await owner_with_space(uow_factory)
         other = builders.user()
         shared = builders.space(owner, readers=[other])
         await seed(uow_factory, other, spaces=(shared,))
         async with uow_factory() as uow:
-            with pytest.raises(ConflictError):  # still a member of a space
-                await uow.users.remove(other.id)
-        async with uow_factory() as uow:
             await uow.spaces.remove(shared.id)
             await uow.spaces.remove(space.id)
-            await uow.users.remove(owner.id)
             await uow.commit()
         async with uow_factory() as uow:
-            assert await uow.users.find(owner.id) is None
             assert await uow.spaces.find(shared.id) is None
             assert await uow.spaces.list_accessible(other.id) == []
             with pytest.raises(NotFoundError):
-                await uow.users.remove(owner.id)
-            with pytest.raises(NotFoundError):
                 await uow.spaces.remove(space.id)
-            await uow.users.remove(other.id)  # no membership left
-            await uow.commit()
-
-    async def test_a_user_removed_leaves_what_they_decided_and_made(
-        self, uow_factory: UnitOfWorkFactory
-    ) -> None:
-        """As the schema's foreign keys: a relation they decided keeps its decision without
-        them, a version they made stays without its maker (SET NULL), their bulk operations go
-        (CASCADE)."""
-        owner, space = await owner_with_space(uow_factory)
-        leaving = builders.user()
-        await seed(uow_factory, leaving)
-        invoice, reminder = builders.processed(owner, space), builders.processed(owner, space)
-        decided = Relation(
-            newer=reminder.id,
-            older=invoice.id,
-            origin=RelationOrigin.LEKTO,
-            state=RelationState.SET,
-            evidence={"kind": "fact", "fact_kind": "invoice_number", "value": "4711"},
-            created_at=NOW,
-            decided_by=leaving.id,
-            decided_at=NOW + timedelta(minutes=1),
-        )
-        made = DocumentVersion(
-            document_id=invoice.id,
-            number=1,
-            sha256=invoice.sha256,
-            original_filename="invoice.pdf",
-            media_type="application/pdf",
-            kind=VersionKind.RECEIVED,
-            created_at=NOW,
-            created_by=leaving.id,
-        )
-        operation = BulkOperation.create(
-            user_id=leaving.id,
-            action=BulkAction(kind=BulkKind.CHANGE_TAGS, add=frozenset({TagId(new_id())})),
-            documents=(invoice.id,),
-            now=NOW,
-        )
-        async with uow_factory() as uow:
-            await uow.documents.add(invoice)
-            await uow.documents.add(reminder)
-            await uow.document_relations.put(decided)
-            await uow.document_versions.add(made)
-            await uow.bulk_operations.add(operation)
-            await uow.commit()
-        async with uow_factory() as uow:
-            await uow.users.remove(leaving.id)
-            await uow.commit()
-        async with uow_factory() as uow:
-            assert await uow.document_relations.of_document(invoice.id) == [
-                replace(decided, decided_by=None)
-            ]
-            assert await uow.document_versions.of_document(invoice.id) == [
-                replace(made, created_by=None)
-            ]
-            assert await uow.bulk_operations.find(operation.id) is None
 
     async def test_bulk_operations_round_trip(self, uow_factory: UnitOfWorkFactory) -> None:
         """An action on many documents keeps its action, documents and progress, with the
@@ -3410,15 +3318,13 @@ class UnitOfWorkContract:
                 2,
             )
             assert await uow.profiles.find(UserId(new_id())) is None
-            for space in await uow.spaces.list_accessible(erika.id):
-                await uow.spaces.remove(space.id)
-            await uow.users.remove(erika.id)
+            await uow.profiles.remove(erika.id)
             await uow.commit()
         async with uow_factory() as uow:
             assert await uow.profiles.find(erika.id) is None
-            # Her number at the contact went with her.
-            assert (await uow.contacts.get(contact.id)).identifiers == []
             assert [item.id for item in await uow.profiles.list_all()] == [bob.id]
+            with pytest.raises(NotFoundError):
+                await uow.profiles.remove(erika.id)
 
     async def test_display_names_are_unique_and_aliases_need_not_be(
         self, uow_factory: UnitOfWorkFactory
@@ -3571,7 +3477,6 @@ class UnitOfWorkContract:
             lambda uow: uow.document_types.remove(scoped.id),  # a field's scope
             lambda uow: uow.fields.remove(note.id),
             lambda uow: uow.spaces.remove(space.id),
-            lambda uow: uow.users.remove(owner.id),
         ]
         for remove in removals:
             async with uow_factory() as uow:

@@ -161,17 +161,6 @@ class PushPreferencesRepositoryContract:
             with pytest.raises(ConcurrencyError):
                 await uow.push_preferences.save(stale)
 
-    async def test_they_go_with_their_user(self, uow_factory: UnitOfWorkFactory) -> None:
-        user = await a_user(uow_factory)
-        async with uow_factory() as uow:
-            await uow.push_preferences.save(PushPreferences(id=user.id))
-            await uow.commit()
-        async with uow_factory() as uow:
-            await uow.users.remove(user.id)
-            await uow.commit()
-        async with uow_factory() as uow:
-            assert await uow.push_preferences.find(user.id) is None
-
 
 class PushSenderContract:
     """What every push sender keeps; `sender` delivers to `a_device`'s address."""

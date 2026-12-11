@@ -136,14 +136,15 @@ class ProfileService:
         (PermissionDeniedError for the rest). ConflictError if the display name is another
         user's name or an identifier a contact's entered by hand (naming the contact only to
         whoever sees its identifier there); ValidationError for a birth date in the future;
-        NotFoundError for a number at a contact that does not exist."""
+        NotFoundError for a number at a contact that does not exist; ConflictError for a deleted
+        user."""
         async with self._uow() as uow:
             viewer, token_admin = await _allowed(uow, actor, id, session)
             if token_admin and changes.private:
                 raise PermissionDeniedError(because(ReasonCode.SESSION_NEEDED_PROFILE))
             if not isinstance(changes.display_name, Unset):
                 await uow.lock(USER_NAMES_LOCK)
-            user = await uow.users.get(id)
+            user = (await uow.users.get(id)).require_undeleted()
             stored = await uow.profiles.find(id)
             old = stored or Profile.empty(id)
             display_name = (

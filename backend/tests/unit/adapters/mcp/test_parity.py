@@ -256,6 +256,7 @@ ENDPOINTS: dict[str, str | Excluded] = {
     "DELETE /users/{id}/totp": MANAGING,
     "DELETE /users/{id}/oidc": MANAGING,
     "GET /users/{id}/removal": MANAGING,
+    "POST /users/{id}/restore": MANAGING,
     "GET /webhooks": MANAGING,
     "POST /webhooks": MANAGING,
     "GET /webhooks/{id}": MANAGING,

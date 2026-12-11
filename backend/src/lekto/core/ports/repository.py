@@ -127,20 +127,20 @@ class NamedRepository[K, E](Repository[K, E], Protocol):
 
 
 class UserRepository(Repository[UserId, User], Protocol):
+    """Users are never removed: deleting one keeps them, deleted (`User.deleted_at`)."""
+
     async def find_by_username(self, username: str) -> User | None:
         """Case-insensitive lookup."""
-        ...
-
-    async def remove(self, id: UserId) -> None:
-        """Delete the user; NotFoundError if missing. Their personal space, their memberships
-        of other spaces and their identity data must be removed first; the documents they
-        uploaded keep no uploader (`Document.uploaded_by` becomes None)."""
         ...
 
 
 class ProfileRepository(Repository[UserId, Profile], Protocol):
     """The users' private profiles, by user id; a user without one has none (`find` returns
-    None). A profile goes with its user."""
+    None)."""
+
+    async def remove(self, id: UserId) -> None:
+        """Delete the profile with its aliases and identifiers; NotFoundError if missing."""
+        ...
 
 
 class SpaceRepository(Repository[SpaceId, Space], Protocol):
@@ -167,6 +167,10 @@ class SpaceRepository(Repository[SpaceId, Space], Protocol):
 
 
 class ContactRepository(NamedRepository[ContactId, Contact], Protocol):
+    async def remove_identifiers_of(self, user: UserId) -> None:
+        """Remove the contacts' identifiers that name the user (`Identifier.user_id`)."""
+        ...
+
     async def find_by_identifier(self, kind: IdentifierKind, value: str) -> Contact | None:
         """The contact that carries the identifier of `kind` and `value` (normalised), in any
         source; at most one does (kind and value are unique across contacts)."""

@@ -17,12 +17,13 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.sorting import sort_key
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.spaces import space_label as space_label
+from lekto.core.domain.users import SeenUser
 from lekto.core.domain.validation import name_key
 
 SIMILAR = 3
 """Names an error suggests at most."""
 FORMER_ACCOUNT = "a former account"
-"""How the tools name a person whose account is gone."""
+"""How the tools name a person whose account is gone (deleted before users stayed deleted)."""
 OTHER_SPACE = "a space you are no member of"
 """How the tools name a space the caller does not read (a rule may file a document through it)."""
 _CONTAINED = 3
@@ -149,6 +150,16 @@ def identifier_kind(name: str, what: str) -> IdentifierKind:
         alike = similar_names(name, [kind.value for kind in IdentifierKind])
         hint = f"; similar: {', '.join(alike)}" if alike else ""
         raise ValidationError(f"no kind of {what} named '{name}'{hint}") from None
+
+
+def person_label(person: SeenUser) -> str:
+    """How the tools name a user in what happened: a deleted one with "(deleted)"."""
+    return person.label if person.deleted_at is None else f"{person.label} (deleted)"
+
+
+async def people(context: ApiContext, user: Actor) -> dict[UserId, str]:
+    """Every user by id as the tools name them in what happened (`person_label`)."""
+    return {person.id: person_label(person) for person in await context.users.list_users(user)}
 
 
 async def member_labels(

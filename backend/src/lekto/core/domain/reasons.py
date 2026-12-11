@@ -262,6 +262,8 @@ class ReasonCode(StrEnum):
     USERNAME_TAKEN = "username_taken"
     LAST_ADMIN = "last_admin"
     USER_DELETION_BLOCKED = "user_deletion_blocked"
+    USER_DELETED = "user_deleted"
+    USER_NOT_DELETED = "user_not_deleted"
     DISPLAY_NAME_TAKEN = "display_name_taken"
     USERNAME_OF_OTHER = "username_of_other"
     LENSES_LIMIT = "lenses_limit"
@@ -863,6 +865,8 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.USER_DELETION_BLOCKED: (
         "deleting the user needs a decision on these spaces: {spaces:list}"
     ),
+    ReasonCode.USER_DELETED: "'{username}' is deleted; restore the user first",
+    ReasonCode.USER_NOT_DELETED: "'{username}' is not deleted",
     ReasonCode.DISPLAY_NAME_TAKEN: "'{name}' is the name of another user",
     ReasonCode.USERNAME_OF_OTHER: "username '{username}' is another user's name",
     ReasonCode.LENSES_LIMIT: "at most {max:number} lenses per user",

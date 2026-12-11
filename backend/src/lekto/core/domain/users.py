@@ -5,7 +5,7 @@ profile (`profiles.py`).
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-auth.md`.
 """
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import StrEnum
 from typing import Self
@@ -34,6 +34,9 @@ class User:
     role: Role
     created_at: datetime
     active: bool = True  # a deactivated user cannot sign in and reads nothing
+    # When an admin deleted them; None while they are not. A deleted user is inactive, keeps
+    # their names (taken) and stays where history names them; an admin restores them.
+    deleted_at: datetime | None = None
     # How others see them ("Jane Doe"); public, unique regardless of case. None: the username.
     display_name: str | None = None
     # Whether the web UI's shortcuts of a single character key act for them; those with a
@@ -47,6 +50,8 @@ class User:
     def __post_init__(self) -> None:
         self.username = require_name(self.username, "username", max_length=MAX_USERNAME)
         self.created_at = require_utc(self.created_at, "created_at")
+        if self.deleted_at is not None:
+            self.deleted_at = require_utc(self.deleted_at, "deleted_at")
         self.display_name = display_name_of(self.display_name)
 
     @property
@@ -57,6 +62,25 @@ class User:
     @classmethod
     def create(cls, *, username: str, role: Role, now: datetime) -> Self:
         return cls(id=UserId(new_id()), username=username, role=role, created_at=now)
+
+    @property
+    def deleted(self) -> bool:
+        return self.deleted_at is not None
+
+    def delete(self, now: datetime) -> None:
+        """Deleted: inactive, and deleted since `now` (`UserService.delete_user`)."""
+        self.active = False
+        self.deleted_at = require_utc(now, "deleted_at")
+
+    def restore(self) -> None:
+        """Back, still inactive: an admin activates them (`UserService.restore`)."""
+        self.deleted_at = None
+
+    def require_undeleted(self) -> Self:
+        """The user, unless deleted: ConflictError, an admin restores them first."""
+        if self.deleted:
+            raise ConflictError(because(ReasonCode.USER_DELETED, username=self.username))
+        return self
 
     @property
     def is_admin(self) -> bool:
@@ -77,15 +101,17 @@ class User:
 
 @dataclass(frozen=True, kw_only=True)
 class SeenUser:
-    """A user as the caller may see them (`UserService.list_users`, `get`): everyone the id and
-    the names; only an admin also the role, whether the account is active and when it was made
+    """A user as the caller may see them (`UserService.list_users`, `get`): everyone the id, the
+    names, whether the account is active and when it was deleted, so that history names a
+    deactivated or deleted user too; only an admin also the role and when the account was made
     (None for others)."""
 
     id: UserId
     username: str
     display_name: str | None
+    active: bool = True
+    deleted_at: datetime | None = None
     role: Role | None = None
-    active: bool | None = None
     created_at: datetime | None = None
 
     @property
@@ -95,16 +121,16 @@ class SeenUser:
 
     @classmethod
     def of(cls, user: User, *, by_admin: bool) -> Self:
-        if not by_admin:
-            return cls(id=user.id, username=user.username, display_name=user.display_name)
-        return cls(
+        seen = cls(
             id=user.id,
             username=user.username,
             display_name=user.display_name,
-            role=user.role,
             active=user.active,
-            created_at=user.created_at,
+            deleted_at=user.deleted_at,
         )
+        if not by_admin:
+            return seen
+        return replace(seen, role=user.role, created_at=user.created_at)
 
 
 def display_name_of(value: str | None) -> str | None:

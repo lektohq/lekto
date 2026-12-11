@@ -620,9 +620,9 @@ async def test_what_a_person_decided_stays(world: World) -> None:
     assert kept.state is RelationState.REJECTED
 
 
-async def test_what_a_person_decided_stays_when_they_are_gone(world: World) -> None:
-    """Removing a user leaves their decisions without a decider (`decided_by` NULL): a
-    relation they set stays when no source finds it any more."""
+async def test_what_a_person_decided_stays_without_its_decider(world: World) -> None:
+    """A relation a person set whose decider is unknown (`decided_by` NULL: a user deleted
+    before deleted users stayed) stays when no source finds it any more."""
     s = await Scene.of(world)
     shop, other = await s.contact("Versandhaus"), await s.contact("Stadtwerke")
     await s.document(contact=shop, dated=date(2026, 5, 12), facts=((K.INVOICE_NUMBER, "R1001"),))
@@ -630,14 +630,9 @@ async def test_what_a_person_decided_stays_when_they_are_gone(world: World) -> N
         contact=shop, dated=date(2026, 6, 10), facts=((K.INVOICE_NUMBER, "R1001"),)
     )
     (made,) = await s.relate(reminder)
-    leaving = builders.user()
-    accepted = replace(made, decided_by=leaving.id, decided_at=NOW)
+    accepted = replace(made, decided_by=None, decided_at=NOW)
     async with world.uow() as uow:
-        await uow.users.add(leaving)
         await uow.document_relations.put(accepted)
-        await uow.commit()
-    async with world.uow() as uow:
-        await uow.users.remove(leaving.id)
         await uow.commit()
     reminder.apply_changes(DocumentChanges(contact_id=other), {}, NOW)
     async with world.uow() as uow:
@@ -646,7 +641,7 @@ async def test_what_a_person_decided_stays_when_they_are_gone(world: World) -> N
         related = await relate(uow, reminder, NOW)
         await uow.commit()
     assert related.dropped == ()
-    assert await s.relations(reminder) == [replace(accepted, decided_by=None)]
+    assert await s.relations(reminder) == [accepted]
 
 
 async def test_the_node_relates_a_reminder_on_arrival(world: World) -> None:

@@ -176,18 +176,6 @@ class IntakeFolderRepositoryContract:
             with pytest.raises(NotFoundError):
                 await uow.intake_folders.remove(gone.id)
 
-    async def test_the_person_it_names_stays(self, uow_factory: UnitOfWorkFactory) -> None:
-        person = await a_user(uow_factory)
-        async with uow_factory() as uow:
-            await uow.intake_folders.add(
-                a_folder(fallback=Fallback.EVERYTHING, fallback_user_id=person.id)
-            )
-            await uow.commit()
-        with pytest.raises(ConflictError):
-            async with uow_factory() as uow:
-                await uow.users.remove(person.id)
-                await uow.commit()
-
 
 class FolderRuleRepositoryContract:
     async def test_a_rule_needs_its_folder(self, uow_factory: UnitOfWorkFactory) -> None:
