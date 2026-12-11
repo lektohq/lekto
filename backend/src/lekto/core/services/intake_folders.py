@@ -2,10 +2,11 @@
 
 Only admins see and change folders (System, Intake channels, Folders). Two folders keep apart:
 neither lies in the other, nor does a target of one (`intake_folders.clash`), or a file would be
-read twice. No folder or target overlaps Lekto's own data (`intake_folders.own_clash`), or Lekto
-would take or move its own files. Checking a folder looks at its path and its targets in the
-container, as the dialog's "Ordner prüfen" shows them; a missing target Lekto makes when it
-first moves a file there.
+read twice; folders are made and changed one at a time (`INTAKE_FOLDERS_LOCK`), so that two at
+once do not both pass. No folder or target overlaps Lekto's own data
+(`intake_folders.own_clash`), or Lekto would take or move its own files. Checking a folder
+looks at its path and its targets in the container, as the dialog's "Ordner prüfen" shows them;
+a missing target Lekto makes when it first moves a file there.
 """
 
 from collections import Counter
@@ -38,6 +39,10 @@ from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import DocumentRef, ReadableDocuments, require_admin
 from lekto.core.services._path_patterns import folder_facts
 from lekto.core.services.folder_intake import schedule_scan
+
+INTAKE_FOLDERS_LOCK = "intake-folders"
+"""Held while a folder is made or changed, before the others are read: two at once could each
+miss the other's path (`_check_clash`)."""
 
 
 class PathRole(StrEnum):
@@ -133,6 +138,7 @@ class IntakeFolderService:
         now = self._clock.now()
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.MANAGE_INTAKE_FOLDERS)
+            await uow.lock(INTAKE_FOLDERS_LOCK)
             folder = IntakeFolder.create(name=name, path=path, now=now)
             if changes is not None:
                 folder.change(changes, now=now)
@@ -149,6 +155,7 @@ class IntakeFolderService:
         now = self._clock.now()
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.MANAGE_INTAKE_FOLDERS)
+            await uow.lock(INTAKE_FOLDERS_LOCK)
             folder = await uow.intake_folders.get(id)
             folder.change(changes, now=now)
             await _check(uow, folder, self._own)

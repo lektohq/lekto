@@ -3,12 +3,14 @@ of the paths finds, the log of a folder and a rule's dry run.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
+import asyncio
 from datetime import timedelta
 from pathlib import PurePosixPath
 
 import pytest
 
 from lekto.adapters.outbound.memory import fake_pdf
+from lekto.adapters.outbound.memory.intake_folders import MemoryIntakeFolderRepository
 from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.errors import (
     ConflictError,
@@ -109,6 +111,32 @@ async def test_folders_keep_apart(
         await _folder(world, admin, "Other", path, **changes)
     assert raised.value.reason.code is ReasonCode.FOLDER_OVERLAPS
     assert raised.value.reason.params == {"path": clashing, "name": "Scanner"}
+
+
+async def test_two_folders_set_up_at_once_do_not_both_overlap(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    listing = MemoryIntakeFolderRepository.list_all
+
+    async def slowly(self: MemoryIntakeFolderRepository) -> list[IntakeFolder]:
+        found = await listing(self)
+        await asyncio.sleep(0.01)  # the other one checks meanwhile
+        return found
+
+    monkeypatch.setattr(MemoryIntakeFolderRepository, "list_all", slowly)
+    admin = await _admin(world)
+    folder = await _folder(world, admin, "Scanner", "/scans")
+
+    made = await asyncio.gather(
+        world.intake_folders.create(Actor(admin.id), name="Post", path="/inbox/post"),
+        world.intake_folders.create(Actor(admin.id), name="Inbox", path="/inbox"),
+        world.intake_folders.change(
+            Actor(admin.id), folder.id, IntakeFolderChanges(failed_to="/inbox/post/failed")
+        ),
+        return_exceptions=True,
+    )
+
+    assert [isinstance(item, ConflictError) for item in made] == [False, True, True]
 
 
 async def test_a_target_of_another_folder_in_this_one_clashes(world: World) -> None:
