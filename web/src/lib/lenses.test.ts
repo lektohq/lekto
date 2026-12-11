@@ -1,7 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { NO_FILTERS, parseFilters, quickPick, relativePeriod, yearPeriod } from './filters.ts';
-import { lensDiffers, lensFilter, lensFilters, lensParams, rememberLensFacts } from './lenses.ts';
+import {
+	lensDiffers,
+	lensFilter,
+	lensFilters,
+	lensParams,
+	lensReady,
+	rememberLensFacts
+} from './lenses.ts';
+import { rememberConditions } from './filter-conditions.svelte.ts';
 import { factFilterLabel } from './facts.ts';
+import { fakeApi } from '#lib/testing/api.ts';
 import { lensOf } from '#lib/testing/documents.ts';
 
 const TODAY = new Date(2026, 9, 20); // 20 October 2026
@@ -173,5 +182,52 @@ describe('a page and its lens', () => {
 				TODAY
 			)
 		).toBe(true);
+	});
+});
+
+describe('the conditions and the status of a lens', () => {
+	it('keep "ohne", the status and the conditions, these by their reference in the URL', () => {
+		const conditions = {
+			all: [{ field: 'lens' as const, op: 'is_not' as const, value: 'l2' }],
+			not: false
+		};
+		const lens = lensOf({
+			filter: {
+				not_tag_ids: ['t1'],
+				without: ['topic'],
+				in_inbox: true,
+				conditions,
+				conditions_ref: 'ref-1'
+			}
+		});
+		rememberLensFacts([lens]);
+		const params = lensParams(lens, TODAY);
+		expect(params.getAll('not_tag')).toEqual(['t1']);
+		expect(params.getAll('without')).toEqual(['topic']);
+		expect(params.get('in_inbox')).toBe('true');
+		// The reference, never the values.
+		expect(params.get('conditions')).toBe('ref-1');
+		expect(params.toString()).not.toContain('l2');
+		const filters = parseFilters(params, TODAY);
+		expect(lensReady(filters)).toBe(true);
+		expect(lensFilter(filters)).toMatchObject({
+			not_tag_ids: ['t1'],
+			without: ['topic'],
+			in_inbox: true,
+			conditions
+		});
+	});
+
+	it('waits for conditions the page does not know yet', () => {
+		// The page asks the API about them; its answer is still to come.
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({ 'GET /api/v1/documents/conditions/ref-unknown': () => new Promise(() => {}) })
+		);
+		const filters = { ...NO_FILTERS, conditions: 'ref-unknown' };
+		rememberConditions('ref-known', { all: [], not: false });
+		expect(lensReady({ ...NO_FILTERS, conditions: 'ref-known' })).toBe(true);
+		expect(lensReady(NO_FILTERS)).toBe(true);
+		expect(lensReady(filters)).toBe(false);
 	});
 });

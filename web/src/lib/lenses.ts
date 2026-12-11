@@ -4,7 +4,8 @@
  * period by its name (`period=last_year`). Its words go into the history entry, never into the
  * URL (`lib/words.ts`). Saving takes them from there again: a period chosen as a quick pick
  * stays relative, days chosen as such (the bar of a year) stay those days, also when they are
- * the days of a quick pick today.
+ * the days of a quick pick today. Its conditions stand in the URL by their reference, which the
+ * lens gives with them (`conditions_ref`); saving takes them as written from that reference.
  *
  * Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
  */
@@ -13,6 +14,11 @@ import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';
 import type { components } from '#lib/api/schema.ts';
 import { rememberRef } from '#lib/fact-refs.svelte.ts';
+import {
+	conditionsOf,
+	rememberConditions,
+	type FilterConditions
+} from '#lib/filter-conditions.svelte.ts';
 import { factFilter, parseFactFilter } from '#lib/facts.ts';
 import { isKind } from '#lib/identifiers.ts';
 import {
@@ -54,7 +60,10 @@ export function filtersOf(filter: AnyLensFilter, today: Date): Filters {
 		fieldFrom: filter.field_from ?? null,
 		fieldTo: filter.field_to ?? null,
 		...period,
-		facts: (filter.facts ?? []).map((fact) => factFilter(fact.kind, fact.ref ?? null))
+		facts: (filter.facts ?? []).map((fact) => factFilter(fact.kind, fact.ref ?? null)),
+		without: [...(filter.without ?? [])],
+		inbox: filter.in_inbox ?? null,
+		conditions: 'conditions_ref' in filter ? (filter.conditions_ref ?? null) : null
 	};
 }
 
@@ -63,10 +72,16 @@ export function lensFilters(lens: Lens, today: Date): Filters {
 	return filtersOf(lens.filter, today);
 }
 
-/** The values of the facts of `lenses`, for the labels of the filter (`fact-refs`). */
+/** The values of the facts and the conditions of `lenses`, for the labels of the filter
+ * (`fact-refs`, `filter-conditions`). */
 export function rememberLensFacts(lenses: readonly Lens[]): void {
 	for (const fact of lenses.flatMap((lens) => lens.filter.facts ?? [])) {
 		if (fact.kind && fact.ref && fact.value) rememberRef(fact.kind, fact.ref, fact.value);
+	}
+	for (const { filter } of lenses) {
+		if (filter.conditions && filter.conditions_ref) {
+			rememberConditions(filter.conditions_ref, filter.conditions);
+		}
 	}
 }
 
@@ -79,9 +94,17 @@ export function lensParams(lens: Lens, today: Date): URLSearchParams {
 	return params;
 }
 
-/** `filters` as a lens keeps them: a quick pick as that, other periods as days. */
+/** Whether a lens can keep `filters` now: their conditions are known (`filter-conditions`). */
+export function lensReady(filters: Filters): boolean {
+	return filters.conditions === null || conditionsOf(filters.conditions) !== undefined;
+}
+
+/** `filters` as a lens keeps them: a quick pick as that, other periods as days, the conditions
+ * as written (none while they are not known: `lensReady`). */
 export function lensFilter(filters: Filters): LensFilter {
 	const relative = filters.period;
+	const conditions: FilterConditions | null =
+		filters.conditions === null ? null : (conditionsOf(filters.conditions) ?? null);
 	return {
 		...(Object.fromEntries(
 			ID_LISTS.map((list) => [FILTER_KINDS[list].lens, filters[list]])
@@ -96,7 +119,10 @@ export function lensFilter(filters: Filters): LensFilter {
 		facts: filters.facts.flatMap((fact) => {
 			const { kind, ref } = parseFactFilter(fact);
 			return isKind(kind) ? [{ kind, ref }] : [];
-		})
+		}),
+		without: [...filters.without],
+		in_inbox: filters.inbox,
+		conditions
 	};
 }
 

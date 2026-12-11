@@ -7,6 +7,9 @@ import { periodLabel } from '#lib/period-label.ts';
 import {
 	apiQuery,
 	cleared,
+	stateOf,
+	stepped,
+	withWithout,
 	fieldValues,
 	FILTER_KINDS,
 	ID_LISTS,
@@ -62,10 +65,11 @@ describe('the kinds of the filters, listed once', () => {
 			fieldFrom: '2026-01-01',
 			facts: ['invoice_number']
 		};
-		expect(cleared(filters, 'more')).toEqual({
+		expect(cleared(filters, 'conditions')).toEqual({
 			...NO_FILTERS,
 			...quickPick('last_year', today),
-			contacts: ['c1']
+			contacts: ['c1'],
+			spaces: ['s1']
 		});
 		expect(cleared(filters, 'period')).toEqual({
 			...filters,
@@ -82,10 +86,19 @@ describe('filters in the URL', () => {
 		const params = new URLSearchParams(
 			'contact=c1&contact=c2&type=t1&tag=a&tag=b&contact_group=g1&type_group=g2&type_group=g3' +
 				'&space=d1&lane=red&lane=bogus&field=f1&topic=p1&topic=p2&date_from=2026-09-01' +
-				'&date_to=2026-09-30&q=x&fact=invoice_number:4711:refers&fact=::own'
+				'&date_to=2026-09-30&q=x&fact=invoice_number:4711:refers&fact=::own' +
+				'&not_contact=c3&not_tag=n&without=topic&without=bogus&without=contact' +
+				'&in_inbox=false&conditions=r1'
 		);
 		const filters = parseFilters(params);
 		expect(filters).toEqual({
+			...NO_FILTERS,
+			notContacts: ['c3'],
+			notTags: ['n'],
+			// In the order of the kinds, whatever the address's.
+			without: ['contact', 'topic'],
+			inbox: false,
+			conditions: 'r1',
 			contacts: ['c1', 'c2'],
 			types: ['t1'],
 			tags: ['a', 'b'],
@@ -109,6 +122,17 @@ describe('filters in the URL', () => {
 		expect(out.getAll('contact_group')).toEqual(['g1']);
 		expect(out.getAll('type_group')).toEqual(['g2', 'g3']);
 		expect(out.get('date_from')).toBe('2026-09-01');
+		expect(out.getAll('not_contact')).toEqual(['c3']);
+		expect(out.getAll('without')).toEqual(['contact', 'topic']);
+		expect(out.get('in_inbox')).toBe('false');
+		expect(out.get('conditions')).toBe('r1');
+		expect(apiQuery(filters)).toMatchObject({
+			not_contact_id: ['c3'],
+			not_tag_id: ['n'],
+			without: ['contact', 'topic'],
+			in_inbox: false,
+			conditions: 'r1'
+		});
 		// Several contacts, types, spaces or topics: one of them.
 		expect(apiQuery(filters).contact_id).toEqual(['c1', 'c2']);
 		expect(apiQuery(filters).document_type_id).toEqual(['t1']);
@@ -280,5 +304,70 @@ describe('the period of the document date', () => {
 		expect(periodOf({ dateFrom: '2026-01-01', dateTo: '2017-12-31' })).toMatchObject({
 			kind: 'span'
 		});
+	});
+});
+
+describe('a value chosen, left out or neither', () => {
+	it('moves on with each tap: chosen, left out, neither', () => {
+		let filters: Filters = NO_FILTERS;
+		const tap = () => (filters = { ...filters, ...stepped(filters, 'tags', 't1') });
+		expect(stateOf(filters, 'tags', 't1')).toBeNull();
+		tap();
+		expect(filters).toEqual({ ...NO_FILTERS, tags: ['t1'] });
+		expect(stateOf(filters, 'tags', 't1')).toBe('on');
+		tap();
+		expect(filters).toEqual({ ...NO_FILTERS, notTags: ['t1'] });
+		expect(stateOf(filters, 'tags', 't1')).toBe('not');
+		tap();
+		expect(filters).toEqual(NO_FILTERS);
+	});
+
+	it('takes the documents without a kind too, and no longer, each kind once', () => {
+		const once = withWithout(withWithout(NO_FILTERS, 'topic', true), 'topic', true);
+		expect(once.without).toEqual(['topic']);
+		expect(withWithout(once, 'topic', false)).toEqual(NO_FILTERS);
+	});
+
+	it('lets go of a row with those left out and "ohne", the other rows stay', () => {
+		const filters: Filters = {
+			...NO_FILTERS,
+			contacts: ['c1'],
+			notContactGroups: ['g1'],
+			notTags: ['t1'],
+			without: ['contact', 'tags'],
+			inbox: true
+		};
+		expect(cleared(filters, 'contact')).toEqual({
+			...NO_FILTERS,
+			notTags: ['t1'],
+			without: ['tags'],
+			inbox: true
+		});
+		expect(cleared(filters, 'status')).toEqual({ ...filters, inbox: null });
+	});
+
+	it('shows each as its chip in the order of the rows, left out and "ohne" marked', () => {
+		const filters: Filters = {
+			...NO_FILTERS,
+			notContacts: ['c2'],
+			contacts: ['c1'],
+			without: ['contact'],
+			notTags: ['t1'],
+			inbox: false
+		};
+		expect(
+			filterChips(filters, NO_LOOKUP).map((chip) => [chip.kind, chip.state, chip.name, chip.label])
+		).toEqual([
+			['contact', 'on', 'c1', m.filter_remove({ name: 'c1' })],
+			['contact', 'not', 'c2', m.filter_not_remove({ name: 'c2' })],
+			[
+				'contact',
+				'none',
+				m.filter_without_contact(),
+				m.filter_remove({ name: m.filter_without_contact() })
+			],
+			['tags', 'not', 't1', m.filter_not_remove({ name: 't1' })],
+			['status', 'not', m.in_inbox(), m.filter_not_remove({ name: m.in_inbox() })]
+		]);
 	});
 });
