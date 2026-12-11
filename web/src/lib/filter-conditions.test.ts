@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-	conditionsOf,
+	conditionsOfRef,
 	forgetConditions,
 	rememberConditions,
 	sealConditions
@@ -18,10 +18,10 @@ describe('the conditions behind their references', () => {
 			'GET /api/v1/documents/conditions/r2': () => problem(404)
 		});
 		vi.stubGlobal('fetch', api);
-		expect(conditionsOf('r1')).toBeUndefined();
-		expect(conditionsOf('r2')).toBeUndefined();
-		await vi.waitFor(() => expect(conditionsOf('r1')).toEqual(EMPTY));
-		await vi.waitFor(() => expect(conditionsOf('r2')).toBeNull());
+		expect(conditionsOfRef('r1')).toBeUndefined();
+		expect(conditionsOfRef('r2')).toBeUndefined();
+		await vi.waitFor(() => expect(conditionsOfRef('r1')).toEqual(EMPTY));
+		await vi.waitFor(() => expect(conditionsOfRef('r2')).toBeNull());
 		expect(api).toHaveBeenCalledTimes(2);
 	});
 
@@ -37,17 +37,17 @@ describe('the conditions behind their references', () => {
 		);
 		vi.stubGlobal('fetch', api);
 		rememberConditions('r1', EMPTY);
-		expect(conditionsOf('r1')).toEqual(EMPTY);
-		expect(conditionsOf('r2')).toBeUndefined(); // asks
+		expect(conditionsOfRef('r1')).toEqual(EMPTY);
+		expect(conditionsOfRef('r2')).toBeUndefined(); // asks
 		await vi.waitFor(() => expect(api).toHaveBeenCalledTimes(1));
 		forgetConditions();
-		expect(conditionsOf('r1')).toBeUndefined();
+		expect(conditionsOfRef('r1')).toBeUndefined();
 		answer({ ref: 'r2', conditions: EMPTY });
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		// The answer was for the person before: it is not kept (and r2 is asked again).
-		expect(conditionsOf('r2')).toBeUndefined();
+		expect(conditionsOfRef('r2')).toBeUndefined();
 		forgetConditions();
 		await sealConditions(EMPTY);
-		expect(conditionsOf('r3')).toEqual(EMPTY);
+		expect(conditionsOfRef('r3')).toEqual(EMPTY);
 	});
 });

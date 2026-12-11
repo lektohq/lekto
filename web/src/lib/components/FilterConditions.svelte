@@ -5,7 +5,7 @@
 	import ConditionRow from '#lib/components/rules/ConditionRow.svelte';
 	import { coalesced } from '#lib/coalesce.ts';
 	import { describeError } from '#lib/errors.ts';
-	import { conditionsOf as openConditions, sealConditions } from '#lib/filter-conditions.svelte.ts';
+	import { conditionsOfRef, sealConditions } from '#lib/filter-conditions.svelte.ts';
 	import {
 		asRule,
 		completeTree,
@@ -42,7 +42,7 @@
 
 	// The tree as it stood when the dialog opened, then the user's.
 	const start = untrack(() => {
-		const known = filters.conditions ? openConditions(filters.conditions) : null;
+		const known = filters.conditions ? conditionsOfRef(filters.conditions) : null;
 		return known ? treeOf(known) : newTree();
 	});
 	let tree = $state<FilterTree>(start);

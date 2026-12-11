@@ -3,7 +3,7 @@ import { createRawSnippet, tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LANGUAGE_NAMES, locales } from '#lib/i18n.ts';
 import { signIn } from '#lib/testing/session.ts';
-import { conditionsOf, rememberConditions } from '#lib/filter-conditions.svelte.ts';
+import { conditionsOfRef, rememberConditions } from '#lib/filter-conditions.svelte.ts';
 import { refValue, rememberRef } from '#lib/fact-refs.svelte.ts';
 import { fakeApi } from '#lib/testing/api.ts';
 import { NO_FILTERS } from '#lib/filters.ts';
@@ -249,7 +249,7 @@ describe('AppShell', () => {
 		await fireEvent.click(within(menu).getByRole('menuitem', { name: m.sign_out() }));
 
 		await vi.waitFor(() => expect(logout).toHaveBeenCalled());
-		expect(conditionsOf('ref-1')).toBeUndefined();
+		expect(conditionsOfRef('ref-1')).toBeUndefined();
 		expect(refValue('iban', 'ref-2')).toBeNull();
 	});
 

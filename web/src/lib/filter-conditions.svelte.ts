@@ -46,7 +46,7 @@ export function rememberConditions(ref: string, conditions: FilterConditions): v
 
 /** The conditions of `ref`: undefined while the API has not told them (then it asks), null
  * where it refused. */
-export function conditionsOf(ref: string): FilterConditions | null | undefined {
+export function conditionsOfRef(ref: string): FilterConditions | null | undefined {
 	const found = known.get(ref);
 	if (found === undefined && !asked.has(ref)) {
 		asked.add(ref);

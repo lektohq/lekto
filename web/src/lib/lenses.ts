@@ -15,7 +15,7 @@ import { unwrap } from '#lib/api/call.ts';
 import type { components } from '#lib/api/schema.ts';
 import { rememberRef } from '#lib/fact-refs.svelte.ts';
 import {
-	conditionsOf,
+	conditionsOfRef,
 	rememberConditions,
 	type FilterConditions
 } from '#lib/filter-conditions.svelte.ts';
@@ -97,13 +97,13 @@ export function lensParams(lens: Lens, today: Date): URLSearchParams {
 /** Whether a lens can keep `filters` now: their conditions are read (`filter-conditions`); not
  * while the API is still asked, not where it refused them (`lensUnreadable`). */
 export function lensReady(filters: Filters): boolean {
-	return filters.conditions === null || Boolean(conditionsOf(filters.conditions));
+	return filters.conditions === null || Boolean(conditionsOfRef(filters.conditions));
 }
 
 /** Whether the conditions of `filters` cannot be read (another user's, damaged, sealed with an
  * older key): a lens would lose them, so it keeps none of these filters. */
 export function lensUnreadable(filters: Filters): boolean {
-	return filters.conditions !== null && conditionsOf(filters.conditions) === null;
+	return filters.conditions !== null && conditionsOfRef(filters.conditions) === null;
 }
 
 /** `filters` as a lens keeps them: a quick pick as that, other periods as days, the conditions
@@ -111,7 +111,7 @@ export function lensUnreadable(filters: Filters): boolean {
 export function lensFilter(filters: Filters): LensFilter {
 	const relative = filters.period;
 	const conditions: FilterConditions | null =
-		filters.conditions === null ? null : (conditionsOf(filters.conditions) ?? null);
+		filters.conditions === null ? null : (conditionsOfRef(filters.conditions) ?? null);
 	return {
 		...(Object.fromEntries(
 			ID_LISTS.map((list) => [FILTER_KINDS[list].lens, filters[list]])
