@@ -485,9 +485,9 @@ async def three_editors(api: Api) -> tuple[Any, dict[str, Any], str]:
     editors = {
         state: await api.user(name)
         for state, name in (
-            ("active", "Ann Active"),
-            ("deactivated", "Dan Deactivated"),
-            ("deleted", "Del Deleted"),
+            ("active", "Jane Doe"),
+            ("deactivated", "John Doe"),
+            ("deleted", "Mustermann"),
         )
     }
     shared = await post(api, "/spaces", {"name": "Shared"}, auth(owner))
@@ -513,7 +513,7 @@ async def test_documents_log_names_a_deleted_person_as_such(api: Api) -> None:
     await retire(api, editors)
     log = data(await call(api, auth(owner), "documents_log", id=id))
     decided = {entry["by"] for entry in log["entries"] if entry.get("model") == "rules:change"}
-    assert decided == {"Ann Active", "Dan Deactivated", "Del Deleted (deleted)"}
+    assert decided == {"Jane Doe", "John Doe", "Mustermann (deleted)"}
 
 
 async def test_inbox_list_names_a_deleted_person_who_decided_as_such(api: Api) -> None:
@@ -537,9 +537,9 @@ async def test_inbox_list_names_a_deleted_person_who_decided_as_such(api: Api) -
         if item["id"] in shorts(id)
     }
     assert by == {
-        "active": "Ann Active",
-        "deactivated": "Dan Deactivated",
-        "deleted": "Del Deleted (deleted)",
+        "active": "Jane Doe",
+        "deactivated": "John Doe",
+        "deleted": "Mustermann (deleted)",
     }
 
 
