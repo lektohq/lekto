@@ -84,6 +84,10 @@
 			reportError(error);
 			return;
 		}
+		// The page still stands and reads its filters: while the session held, it asked the API
+		// again and kept the answers. Forgotten once more, the answers still on their way are
+		// dropped too, and what it asks now the API refuses.
+		forgetFilters();
 		await goto(loginHref(home()), { replace: true });
 	}
 

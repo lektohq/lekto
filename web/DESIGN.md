@@ -1757,7 +1757,8 @@ true })`, read from `page.state` (`lib/words.ts` for the words of the documents)
   than the tab knew before, the app starts afresh (a full load) and keeps nothing it held in
   memory. Signing out, and a session that ends, also empty what the page learned about the
   references (the conditions of the filters, the values of the facts): the next person in the
-  tab does not see them. Preferences without content (sort, layout, a table's size) stay per browser.
+  tab does not see them. Signing out empties them twice, before the session ends and again
+  after: the page still open asks for them anew in between, and what it was told then goes too. Preferences without content (sort, layout, a table's size) stay per browser.
 
 ### Selection by link
 
