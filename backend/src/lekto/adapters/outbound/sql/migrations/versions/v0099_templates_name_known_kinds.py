@@ -1,4 +1,4 @@
-"""Templates name the kinds of facts Lekto knows
+"""Templates and condition steps name the kinds of facts Lekto knows
 
 Revision ID: 0099
 Revises: 0098
@@ -14,15 +14,23 @@ title patterns of document types) is written as revisions 0095 and 0096 wrote co
 
 A type's title pattern and its rule's template are written alike and stay the same.
 
-An enabled rule whose current version writes a gone kind in a template (`facts.vat_id`) is
-disabled and says why; the template stays. So is the rule of a title pattern that writes one: it
-is on again once the type's pattern names nothing Lekto does not know. A rule disabled before or
-deleted keeps its state and its reason. A webhook's body that writes a gone kind stays as it is.
+The conditions of a rule's condition steps (`{"type": "condition"}` among its actions, in every
+version) are written as 0095 and 0096 wrote the rule's own: a condition on a gone kind goes, an
+empty group with it, and a step left without any condition; a merged kind is named by the new
+one; `fact_role` goes.
+
+An enabled rule whose current version lost a condition on a gone kind or asked for a number the
+document refers to in a step, or writes a gone kind in a template (`facts.vat_id`), is disabled
+and says why, as 0095 and 0096 say it; the template stays. So is the rule of a title pattern that
+writes one: it is on again once the type's pattern names nothing Lekto does not know. A rule
+disabled before or deleted keeps its state and its reason. A webhook's body that writes a gone
+kind stays as it is.
 
 The downgrade changes nothing: what is gone stays gone.
 """
 
 from collections.abc import Sequence
+from typing import Any
 
 import sqlalchemy as sa
 from alembic import op
@@ -42,6 +50,7 @@ depends_on: str | Sequence[str] | None = None
 
 FACTS = "facts"
 REFERS = "refers"
+STEP = "condition"
 GONE = (
     "mandate_reference",
     "creditor_id",
@@ -56,14 +65,23 @@ MERGED = {
     "ticket_number": "file_reference",
     "credit_note_number": "invoice_number",
 }
-REASON = "rule_template_fact_kind_gone"
-REASON_TEXT = "a template writes '{kind}', a kind of number Lekto no longer knows"
+TEMPLATE_GONE = "rule_template_fact_kind_gone"
+CONDITION_GONE = "rule_fact_kind_gone"
+ROLE_GONE = "rule_fact_role_gone"
+REASON_TEXTS = {
+    TEMPLATE_GONE: "a template writes '{kind}', a kind of number Lekto no longer knows",
+    CONDITION_GONE: "a condition on '{kind}', a kind of number Lekto no longer knows, was removed",
+    ROLE_GONE: "a condition on '{kind}' no longer tells a number the document refers to",
+}
+
+type Why = tuple[str, str]
+"""Why a rule is disabled: the code of the reason and the kind it names."""
 
 
 def upgrade() -> None:
     bind = op.get_bind()
     rewrite_templates(bind, _renamed)
-    _disable_rules(bind)
+    _disable_rules(bind, _condition_steps(bind))
 
 
 def downgrade() -> None:
@@ -91,7 +109,80 @@ def _gone(templates: list[str]) -> str | None:
     return None
 
 
-def _disable_rules(bind: sa.Connection) -> None:
+def _conditions(data: Any) -> tuple[Any, list[Why]]:
+    """A tree of conditions without those on a gone kind (and the groups left empty, None if no
+    condition is left), the merged kinds named by the new one, without `fact_role`; why a rule
+    is disabled for it: a gone kind, a number the document refers to."""
+    why: list[Why] = []
+
+    def walk(node: Any) -> Any:
+        if isinstance(node, dict) and ("all" in node or "any" in node):
+            mode = "all" if "all" in node else "any"
+            items = [item for item in (walk(item) for item in node[mode]) if item is not None]
+            return {**node, mode: items} if items else None
+        if not isinstance(node, dict):
+            return node
+        kind = node.get("fact_kind")
+        if kind in GONE:
+            why.append((CONDITION_GONE, kind))
+            return None
+        if kind in MERGED:
+            kind = MERGED[kind]
+            node = {**node, "fact_kind": kind}
+        if "fact_role" in node:
+            if node["fact_role"] == REFERS:
+                why.append((ROLE_GONE, str(kind)))
+            node = {key: value for key, value in node.items() if key != "fact_role"}
+        return node
+
+    return walk(data), why
+
+
+def _steps(actions: Any) -> tuple[Any, list[Why]]:
+    """Stored actions with the conditions of their condition steps written anew (a step left
+    without a condition goes); why a rule is disabled for them."""
+    if not isinstance(actions, list):
+        return actions, []
+    kept: list[Any] = []
+    why: list[Why] = []
+    for action in actions:
+        if isinstance(action, dict) and action.get("type") == STEP:
+            conditions, found = _conditions(action.get("conditions"))
+            why += found
+            if conditions is None:
+                continue
+            action = {**action, "conditions": conditions}
+        kept.append(action)
+    return kept, why
+
+
+def _condition_steps(bind: sa.Connection) -> dict[Any, Why]:
+    """Write the condition steps of every rule version anew; why each rule whose current version
+    changed so is disabled."""
+    versions = sa.table(
+        "rule_versions",
+        sa.column("rule_id"),
+        sa.column("number", sa.Integer()),
+        sa.column("actions", types.json_type()),
+    )
+    rules = sa.table("rules", sa.column("id"), sa.column("current_version", sa.Integer()))
+    current = dict(bind.execute(sa.select(rules.c.id, rules.c.current_version)).all())
+    why: dict[Any, Why] = {}
+    query = sa.select(versions.c.rule_id, versions.c.number, versions.c.actions)
+    for row in bind.execute(query).all():
+        actions, found = _steps(row.actions)
+        if actions == row.actions:
+            continue
+        where = (versions.c.rule_id == row.rule_id) & (versions.c.number == row.number)
+        bind.execute(versions.update().where(where).values(actions=actions))
+        if found and current.get(row.rule_id) == row.number:
+            why[row.rule_id] = found[0]
+    return why
+
+
+def _disable_rules(bind: sa.Connection, steps: dict[Any, Why]) -> None:
+    """Disable each enabled rule whose current version lost a condition in a step (`steps`) or
+    writes a gone kind in a template, and say why."""
     rules = sa.table(
         "rules",
         sa.column("id"),
@@ -104,14 +195,16 @@ def _disable_rules(bind: sa.Connection) -> None:
     }
     for rule, templates in list(current_templates(bind)):
         kind = _gone(templates)
-        if kind is None or rule not in enabled:
+        why = steps.get(rule) or (None if kind is None else (TEMPLATE_GONE, kind))
+        if why is None or rule not in enabled:
             continue
+        code, named = why
         bind.execute(
             rules.update()
             .where(rules.c.id == rule)
             .values(
                 enabled=False,
-                disabled_reason=REASON_TEXT.format(kind=kind),
-                disabled_reasons=[{"code": REASON, "params": {"kind": kind}}],
+                disabled_reason=REASON_TEXTS[code].format(kind=named),
+                disabled_reasons=[{"code": code, "params": {"kind": named}}],
             )
         )

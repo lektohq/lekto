@@ -4319,6 +4319,111 @@ class MigrationSuite:
             "old_rule": [False, gone("mandate_reference"), None],
         }
 
+    async def test_revision_0099_writes_the_condition_steps_as_the_conditions_of_0095_and_0096(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0099, from 0.21.0 on: the conditions of a rule's condition steps lose a gone
+        kind (a step left without any goes) and `fact_role`, a merged kind takes the new one, in
+        every version; an enabled rule whose current version lost one or asked for a number the
+        document refers to is disabled and says why. Every rule can be read after it."""
+        await migrate(empty_database, "0094")
+        names = ("merged", "gone", "refers", "earlier", "off")
+        ids = {name: new_id() for name in names}
+        head = {"all": [{"field": "fact", "op": "present", "fact_kind": "iban"}]}
+        title = {"type": "set_title", "template": "T"}
+
+        def fact(kind: str, **more: Any) -> dict[str, Any]:
+            return {"field": "fact", "op": "present", "fact_kind": kind, **more}
+
+        def step(*items: dict[str, Any]) -> dict[str, Any]:
+            return {"type": "condition", "conditions": {"all": list(items)}}
+
+        def version(rule: str, number: int, *actions: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "rule_id": ids[rule],
+                "number": number,
+                "conditions": head,
+                "actions": [*actions, title],
+            }
+
+        def rule(name: str, current: int = 1, **values: Any) -> dict[str, Any]:
+            return {"id": ids[name], "scope": "global", "current_version": current} | values
+
+        await _insert(
+            empty_database,
+            [
+                (t.rules, rule("merged")),
+                (
+                    t.rule_versions,
+                    version(
+                        "merged",
+                        1,
+                        step(
+                            fact("claim_number", fact_role="thread"),
+                            {"any": [fact("credit_note_number"), fact("iban")]},
+                        ),
+                    ),
+                ),
+                (t.rules, rule("gone")),
+                (t.rule_versions, version("gone", 1, step(fact("vat_id")))),
+                (t.rules, rule("refers")),
+                (
+                    t.rule_versions,
+                    version("refers", 1, step(fact("invoice_number", fact_role="refers"))),
+                ),
+                (t.rules, rule("earlier", 2)),
+                (t.rule_versions, version("earlier", 1, step(fact("iban"), fact("tax_number")))),
+                (t.rule_versions, version("earlier", 2)),
+                (t.rules, rule("off", enabled=False)),
+                (t.rule_versions, version("off", 1, step(fact("vat_id")))),
+            ],
+        )
+        await migrate(empty_database, "0099")
+        async with empty_database.reading() as connection:
+            actions = {
+                (rule_id, number): actions
+                for rule_id, number, actions in await _read_all(
+                    connection,
+                    select(
+                        t.rule_versions.c.rule_id,
+                        t.rule_versions.c.number,
+                        t.rule_versions.c.actions,
+                    ),
+                )
+            }
+            rules = {
+                rule_id: rest
+                for rule_id, *rest in await _read_all(
+                    connection, select(t.rules.c.id, t.rules.c.enabled, t.rules.c.disabled_reasons)
+                )
+            }
+        assert actions[(ids["merged"], 1)] == [
+            step(
+                fact("file_reference"),
+                {"any": [fact("invoice_number"), fact("iban")]},
+            ),
+            title,
+        ]
+        assert actions[(ids["gone"], 1)] == [title]
+        assert actions[(ids["refers"], 1)] == [step(fact("invoice_number")), title]
+        assert actions[(ids["earlier"], 1)] == [step(fact("iban")), title]
+
+        def why(code: str, kind: str) -> list[dict[str, Any]]:
+            return [{"code": code, "params": {"kind": kind}}]
+
+        assert {name: rules[ids[name]] for name in names} == {
+            "merged": [True, None],
+            "gone": [False, why("rule_fact_kind_gone", "vat_id")],
+            "refers": [False, why("rule_fact_role_gone", "invoice_number")],
+            "earlier": [True, None],
+            "off": [False, None],
+        }
+        async with SqlUnitOfWorkFactory(empty_database)() as uow:
+            read = await uow.rules.list_for(spaces=None, include_global=True)
+            for name in names:
+                await uow.rules.versions(RuleId(ids[name]))
+        assert {item.id for item in read} == {RuleId(ids[name]) for name in names}
+
     async def test_after_the_upgrade_no_live_template_names_a_value_templates_do_not_know(
         self, empty_database: Database
     ) -> None:
