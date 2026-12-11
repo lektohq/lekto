@@ -94,8 +94,6 @@ FilterAllGroup = groups.AllGroup[FilterConditionSchema]
 FilterAnyGroup = groups.AnyGroup[FilterConditionSchema]
 groups.resolve(FilterAllGroup, FilterAnyGroup, condition=FilterConditionSchema)
 
-type FilterConditions = FilterAllGroup | FilterAnyGroup
-
 
 def conditions_domain(body: FilterAllGroup | FilterAnyGroup) -> Group[FilterCondition]:
     """The tree of the body; ValidationError (422), naming the place, for one a filter does
