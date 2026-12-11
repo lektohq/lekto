@@ -4,6 +4,8 @@ Admins set up folders that Lekto reads files from, every `interval`: a path in t
 (mounted into it; a share of SMB or NFS the host mounts), with its subfolders or without. What a
 file brings in, for whom and where, the folder rules decide; a file no rule takes goes by the
 folder's `fallback`: nothing (it stays until a rule takes it), or everything for one person.
+When that person is deleted or deactivated, Lekto sets the fallback to nothing and keeps why
+(`fallback_reason`) until an admin chooses the fallback anew.
 
 After Lekto took a file it deletes it, or moves it to `move_to`; a file it cannot take goes to
 `failed_to`. Both are a path relative to the folder (the default, `done` and `failed`; reading
@@ -86,6 +88,7 @@ class IntakeFolder:
     status: IntakeFolderStatus
     created_at: datetime
     updated_at: datetime
+    fallback_reason: Reason | None = None  # why Lekto set the fallback to nothing (`drop_fallback`)
     version: int = 0
 
     @classmethod
@@ -127,9 +130,19 @@ class IntakeFolder:
 
     def change(self, changes: IntakeFolderChanges, *, now: datetime) -> None:
         """Apply `changes`; ValidationError if the result is not a valid folder (nothing is
-        changed then)."""
+        changed then). Choosing the fallback clears why Lekto dropped it."""
         require_utc(now, "now")
         apply_changes(self, changes, self._normalise)
+        if changes.fallback is not UNSET or changes.fallback_user_id is not UNSET:
+            self.fallback_reason = None
+        self.updated_at = now
+
+    def drop_fallback(self, reason: Reason, *, now: datetime) -> None:
+        """Take nothing without a rule from now on, and keep why: the person the fallback took
+        everything for is gone."""
+        require_utc(now, "now")
+        self.fallback, self.fallback_user_id = Fallback.NOTHING, None
+        self.fallback_reason = reason
         self.updated_at = now
 
     def record(self, status: IntakeFolderStatus) -> None:

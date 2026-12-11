@@ -4,6 +4,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`.""
 
 import pytest
 
+from lekto.adapters.outbound.sql.tables import metadata
 from lekto.core.domain.errors import (
     AuthenticationError,
     ConflictError,
@@ -13,7 +14,11 @@ from lekto.core.domain.errors import (
     ValidationError,
 )
 from lekto.core.domain.identity import ExternalIdentity, TokenScope, hash_token
-from lekto.core.domain.ids import UserId, new_id
+from lekto.core.domain.ids import IntakeFolderId, MailboxId, UserId, new_id
+from lekto.core.domain.intake import Fallback
+from lekto.core.domain.intake_folders import IntakeFolderChanges
+from lekto.core.domain.mail import MailboxChanges
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import (
@@ -28,6 +33,7 @@ from lekto.core.services.users import UserService
 from tests import builders
 from tests.builders import NOW, PASSWORD, incoming
 from tests.contracts.push import a_device
+from tests.mails import LOGIN
 from tests.unit.services.support import World
 
 NEW_PASSWORD = "another long passphrase"
@@ -277,6 +283,77 @@ async def test_deleting_a_user_without_documents(world: World) -> None:
         await world.auth.login("alice", PASSWORD)
     with pytest.raises(NotFoundError):
         await world.users.delete_user(Actor(admin.id), UserId(new_id()))
+
+
+async def test_a_person_a_fallback_takes_everything_for_leaves_it_with_the_reason(
+    world: World,
+) -> None:
+    """Deleting or deactivating the person a mailbox's or a folder's fallback takes everything
+    for sets the fallback to nothing, the deletion is not refused, and each says why until an
+    admin chooses the fallback anew."""
+    admin = await world.account("root", Role.ADMIN)
+    gone, leaving = await world.account("alice"), await world.account("bob")
+    channels: dict[str, tuple[IntakeFolderId, MailboxId]] = {}
+    for person, path in ((gone, "/inbox"), (leaving, "/scans")):
+        world.folder_files.make_folder(path)
+        folder = await world.intake_folders.create(
+            Actor(admin.id),
+            name=path,
+            path=path,
+            changes=IntakeFolderChanges(fallback=Fallback.EVERYTHING, fallback_user_id=person.id),
+        )
+        mailbox = await world.mailboxes.create(
+            Actor(admin.id),
+            name=path,
+            host=LOGIN.host,
+            port=LOGIN.port,
+            security=LOGIN.security,
+            username=LOGIN.username,
+            password=LOGIN.password,
+            changes=MailboxChanges(fallback=Fallback.EVERYTHING, fallback_user_id=person.id),
+        )
+        channels[person.username] = (folder.id, mailbox.id)
+
+    await world.users.delete_user(Actor(admin.id), gone.id)
+    await world.users.update(Actor(admin.id), leaving.id, active=False)
+
+    for name, (folder_id, mailbox_id) in channels.items():
+        folder = await world.intake_folders.get(Actor(admin.id), folder_id)
+        mailbox = await world.mailboxes.get(Actor(admin.id), mailbox_id)
+        assert (folder.fallback, folder.fallback_user_id) == (Fallback.NOTHING, None)
+        assert folder.fallback_reason == because(ReasonCode.FOLDER_FALLBACK_PERSON_GONE, user=name)
+        assert (mailbox.fallback, mailbox.fallback_user_id) == (Fallback.NOTHING, None)
+        assert mailbox.fallback_reason == because(ReasonCode.MAIL_FALLBACK_PERSON_GONE, user=name)
+    folder_id, mailbox_id = channels["bob"]
+    renamed = await world.intake_folders.change(
+        Actor(admin.id), folder_id, IntakeFolderChanges(name="Scans")
+    )
+    assert renamed.fallback_reason is not None  # a change that leaves the fallback keeps why
+    chosen = await world.intake_folders.change(
+        Actor(admin.id), folder_id, IntakeFolderChanges(fallback=Fallback.NOTHING)
+    )
+    chosen_mailbox = await world.mailboxes.change(
+        Actor(admin.id), mailbox_id, MailboxChanges(fallback=Fallback.NOTHING)
+    )
+    assert (chosen.fallback_reason, chosen_mailbox.fallback_reason) == (None, None)
+
+
+def test_each_row_that_keeps_a_user_is_one_deleting_them_clears() -> None:
+    """The rows that keep a user from being removed (a foreign key without ON DELETE) are those
+    `delete_user` clears first: the personal space, the memberships, the fallbacks of mailboxes
+    and folders. A new one fails here until the deletion clears it, with a test above."""
+    keeping = {
+        (table.name, key.parent.name)
+        for table in metadata.sorted_tables
+        for key in table.foreign_keys
+        if key.column.table.name == "users" and key.ondelete is None
+    }
+    assert keeping == {
+        ("spaces", "personal_of"),
+        ("space_members", "user_id"),
+        ("mailboxes", "fallback_user_id"),
+        ("intake_folders", "fallback_user_id"),
+    }
 
 
 async def test_spaces_that_stop_deleting_a_user_need_a_decision(world: World) -> None:

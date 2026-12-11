@@ -8300,6 +8300,8 @@ export interface components {
 			fallback: components['schemas']['Fallback'];
 			/** Fallback User Id */
 			fallback_user_id: string | null;
+			/** @description Why Lekto set the fallback to nothing: the person it took everything for was deleted or deactivated. Null otherwise; choosing the fallback anew clears it. */
+			fallback_reason: components['schemas']['ReasonOut'] | null;
 			after: components['schemas']['AfterTaking'];
 			/** Move To */
 			move_to: string;
@@ -9987,6 +9989,8 @@ export interface components {
 			fallback: components['schemas']['Fallback'];
 			/** Fallback User Id */
 			fallback_user_id: string | null;
+			/** @description Why Lekto set the fallback to nothing: the person it took everything for was deleted or deactivated. Null otherwise; choosing the fallback anew clears it. */
+			fallback_reason: components['schemas']['ReasonOut'] | null;
 			/** Body Type Id */
 			body_type_id: string | null;
 			/** Enabled */
@@ -11917,6 +11921,7 @@ export interface components {
 			| 'mail_rule_person_gone'
 			| 'mail_rule_space_unreachable'
 			| 'mail_rule_type_gone'
+			| 'mail_fallback_person_gone'
 			| 'webhook_failing'
 			| 'delivery_webhook_off'
 			| 'delivery_owner_inactive'
@@ -11940,7 +11945,8 @@ export interface components {
 			| 'folder_io_failed'
 			| 'folder_rule_person_gone'
 			| 'folder_rule_space_unreachable'
-			| 'folder_rule_unreadable';
+			| 'folder_rule_unreadable'
+			| 'folder_fallback_person_gone';
 		/**
 		 * ReasonOut
 		 * @description A reason with its code: a client translates `code` with `params`; the English text

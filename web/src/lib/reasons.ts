@@ -550,6 +550,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	mail_rule_person_gone: entry(m.reason_mail_rule_person_gone),
 	mail_rule_space_unreachable: entry(m.reason_mail_rule_space_unreachable),
 	mail_rule_type_gone: entry(m.reason_mail_rule_type_gone),
+	mail_fallback_person_gone: entry(m.reason_mail_fallback_person_gone),
 	webhook_headers_again: entry(m.reason_webhook_headers_again),
 	webhook_failing: entry(m.reason_webhook_failing),
 	delivery_webhook_off: entry(m.reason_delivery_webhook_off),
@@ -573,7 +574,8 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	folder_io_failed: entry(m.reason_folder_io_failed),
 	folder_rule_person_gone: entry(m.reason_folder_rule_person_gone),
 	folder_rule_space_unreachable: entry(m.reason_folder_rule_space_unreachable),
-	folder_rule_unreadable: entry(m.reason_folder_rule_unreadable)
+	folder_rule_unreadable: entry(m.reason_folder_rule_unreadable),
+	folder_fallback_person_gone: entry(m.reason_folder_fallback_person_gone)
 };
 
 /** The reasons that call the name the signals proposed new (`core/domain/verdict.py`). */

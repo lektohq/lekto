@@ -1471,7 +1471,9 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
   (`red`, `OctagonX`) or "Noch nicht abgerufen" (`muted`, no icon). Below: server · folders ·
   interval · the last fetch · counts, and the reason of a failure as a line in `destructive`; a
   mail left out because it was too large (beyond `api.max_upload_size` with its Base64) as a
-  line in `lane-yellow-foreground`: "Ausgelassen am …: Die Mail „…“ hat … MB …".
+  line in `lane-yellow-foreground`: "Ausgelassen am …: Die Mail „…“ hat … MB …". When Lekto set
+  the fallback to nothing because its person was deleted or deactivated, the reason stands
+  first in the same yellow, until the fallback is chosen anew.
   Trailing: the `Switch` (Aktiv / Pausiert, no badge for it) and the `EditButton`, which opens
   the dialog. The lines under the name are `ChannelLines`, the same in the head of its page.
 - **The page of a mailbox** (`/system/mailboxes/<id>`), built as the page of a webhook: `PageHeader`
@@ -1512,8 +1514,8 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
 - **The row of a folder** is the row of a mailbox: "Einlesen in Ordnung", "Einlesen gestört",
   "Noch nicht eingelesen"; below: path · with or without subfolders · interval · the last run ·
   counts · what becomes of a taken file ("danach löschen", "danach nach done/"), the reason of a
-  failure in `destructive` and the latest file Lekto could not take, delete or move in
-  `lane-yellow-foreground`.
+  failure in `destructive`, and in `lane-yellow-foreground` why Lekto set the fallback to
+  nothing (as a mailbox's) and the latest file Lekto could not take, delete or move.
 - **The page of a folder** (`/system/folders/<id>`) is the page of a mailbox with "Jetzt
   einlesen"; the `Segmented` has Alle, Übernommen, Ohne Regel, Schon bekannt, Fehlgeschlagen; the
   table: Eingelesen · Datei (its name; the subfolder below in `font-mono`) · Ergebnis (as a mail's,

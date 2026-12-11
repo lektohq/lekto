@@ -506,6 +506,7 @@ class ReasonCode(StrEnum):
     MAIL_RULE_PERSON_GONE = "mail_rule_person_gone"
     MAIL_RULE_SPACE_UNREACHABLE = "mail_rule_space_unreachable"
     MAIL_RULE_TYPE_GONE = "mail_rule_type_gone"
+    MAIL_FALLBACK_PERSON_GONE = "mail_fallback_person_gone"
     WEBHOOK_FAILING = "webhook_failing"
     DELIVERY_WEBHOOK_OFF = "delivery_webhook_off"
     DELIVERY_OWNER_INACTIVE = "delivery_owner_inactive"
@@ -531,6 +532,7 @@ class ReasonCode(StrEnum):
     FOLDER_RULE_PERSON_GONE = "folder_rule_person_gone"
     FOLDER_RULE_SPACE_UNREACHABLE = "folder_rule_space_unreachable"
     FOLDER_RULE_UNREADABLE = "folder_rule_unreadable"
+    FOLDER_FALLBACK_PERSON_GONE = "folder_fallback_person_gone"
 
 
 TEMPLATES: Mapping[ReasonCode, str] = {
@@ -1230,6 +1232,10 @@ TEMPLATES: Mapping[ReasonCode, str] = {
         "its space is deleted, or the person it takes mails for no longer edits it"
     ),
     ReasonCode.MAIL_RULE_TYPE_GONE: "the document type of the mail text is deleted",
+    ReasonCode.MAIL_FALLBACK_PERSON_GONE: (
+        "'{user}', for whom it took every mail without a rule, is deleted or deactivated: "
+        "such mails are not taken now"
+    ),
     ReasonCode.WEBHOOK_FAILING: "Lekto switched it off after repeated failed deliveries",
     ReasonCode.DELIVERY_WEBHOOK_OFF: "the webhook is switched off",
     ReasonCode.DELIVERY_OWNER_INACTIVE: "the owner's account is not active",
@@ -1268,6 +1274,10 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ),
     ReasonCode.FOLDER_RULE_UNREADABLE: (
         "its stored conditions cannot be read: {detail}; edit it and save it with them anew"
+    ),
+    ReasonCode.FOLDER_FALLBACK_PERSON_GONE: (
+        "'{user}', for whom it took every file without a rule, is deleted or deactivated: "
+        "such files stay in the folder now"
     ),
 }
 

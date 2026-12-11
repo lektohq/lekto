@@ -1012,7 +1012,7 @@ lenses = Table(
 # folders as a JSON list, the interval in seconds, the status of the fetches with the reason of
 # the last failure (`Reason.to_json`). Names unique regardless of case. A document type a mail
 # text gets and the person a fallback takes everything for are kept: neither can be deleted
-# while a mailbox names it.
+# while a mailbox names it (deleting the person drops the fallback first, with the reason).
 mailboxes = Table(
     "mailboxes",
     metadata,
@@ -1030,6 +1030,8 @@ mailboxes = Table(
     Column("since", Date, nullable=True),
     Column("fallback", Text, nullable=False),
     Column("fallback_user_id", Uuid, ForeignKey("users.id"), nullable=True),
+    # Why Lekto set the fallback to nothing (`Mailbox.fallback_reason`).
+    Column("fallback_reason", json_type(), nullable=True),
     Column("body_type_id", Uuid, ForeignKey("document_types.id"), nullable=True),
     Column("enabled", Boolean, nullable=False),
     Column("last_attempt_at", UtcDateTime, nullable=True),
@@ -1164,7 +1166,7 @@ mail_rules = Table(
 # The folders Lekto reads files from (`domain.intake_folders`): the interval in seconds, the
 # status of the runs with the reason of the last failure (`Reason.to_json`). Names unique
 # regardless of case. The person a fallback takes everything for is kept: they cannot be deleted
-# while a folder names them.
+# while a folder names them (deleting the person drops the fallback first, with the reason).
 intake_folders = Table(
     "intake_folders",
     metadata,
@@ -1176,6 +1178,8 @@ intake_folders = Table(
     Column("interval_seconds", Integer, nullable=False),
     Column("fallback", Text, nullable=False),
     Column("fallback_user_id", Uuid, ForeignKey("users.id"), nullable=True),
+    # Why Lekto set the fallback to nothing (`IntakeFolder.fallback_reason`).
+    Column("fallback_reason", json_type(), nullable=True),
     Column("after", Text, nullable=False),
     Column("move_to", Text, nullable=False),
     Column("failed_to", Text, nullable=False),

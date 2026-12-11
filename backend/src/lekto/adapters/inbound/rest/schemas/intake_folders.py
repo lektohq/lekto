@@ -158,6 +158,10 @@ class IntakeFolderOut(BaseModel):
     interval_minutes: int
     fallback: Fallback
     fallback_user_id: UUID | None
+    fallback_reason: ReasonOut | None = Field(
+        description="Why Lekto set the fallback to nothing: the person it took everything for "
+        "was deleted or deactivated. Null otherwise; choosing the fallback anew clears it."
+    )
     after: AfterTaking
     move_to: str
     failed_to: str
@@ -177,6 +181,9 @@ class IntakeFolderOut(BaseModel):
             interval_minutes=_minutes(folder.interval),
             fallback=folder.fallback,
             fallback_user_id=folder.fallback_user_id,
+            fallback_reason=(
+                None if folder.fallback_reason is None else ReasonOut.of(folder.fallback_reason)
+            ),
             after=folder.after,
             move_to=folder.move_to,
             failed_to=folder.failed_to,

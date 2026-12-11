@@ -27,6 +27,9 @@ Admins manage the accounts under **Users**:
   personal space move into another space; a shared space they alone edit goes with them
   (**Delete with the user**, if empty), moves its documents (**Move the documents, then delete**)
   or gets another editor (**New editor, the space stays**). Their documents keep no uploader.
+- Deactivating or deleting a user pauses the mail and folder rules that take items for them. A
+  mailbox or folder whose fallback takes everything for them takes nothing without a rule from
+  then on and says why, until an admin chooses its fallback again.
 
 Each person manages their own sign-in in **Settings › Sign-in**: the password, the second
 factor, the link to the identity provider and their sessions.

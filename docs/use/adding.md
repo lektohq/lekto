@@ -42,7 +42,8 @@ mail rules under **Rules › Mails**.
   which space, the type of the mail's text, and what happens to the mail on the server
   afterwards (**Mail afterwards**: mark as read, set a flag or a keyword, move it to a folder or
   to the trash). A mail no rule takes goes by the mailbox's fallback: nothing, or everything for
-  one person.
+  one person. If that person is deactivated or deleted, the fallback becomes nothing and the
+  mailbox says why.
 - A rule's conditions look at the **Sender**, the **Recipient (To/Cc)**, the **Subject**, the
   **Folder**, the **Attachments**, the **Keywords**, the **Flag** and the **Importance**. Before
   you switch a rule on, Lekto shows what it would do with the mails it fetched last.
@@ -77,7 +78,8 @@ folder another program fills, brings its files in so.
   case; `**/post` matches `post` and `2026/post`. Before you switch a rule on, Lekto shows what it would do with
   the files it read last and those still waiting.
 - A file no rule takes goes by the folder's fallback: nothing (it stays and is taken once a rule
-  matches), or everything for one person.
+  matches), or everything for one person. If that person is deactivated or deleted, the
+  fallback becomes nothing and the folder says why.
 - **Once taken**, Lekto deletes the file, or moves it to the **Target**, by default `done/`. A
   file Lekto cannot take goes to `failed/` and shows at the folder, with a notification. A
   relative target lies in the folder and is not read; an absolute one lies elsewhere in the

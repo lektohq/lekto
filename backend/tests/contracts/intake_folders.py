@@ -121,6 +121,7 @@ class IntakeFolderRepositoryContract:
             )
         )
         plain = a_folder("Plain", "/inbox/plain")
+        plain.drop_fallback(because(ReasonCode.FOLDER_FALLBACK_PERSON_GONE, user="anna"), now=NOW)
         async with uow_factory() as uow:
             await uow.intake_folders.add(folder)
             await uow.intake_folders.add(plain)

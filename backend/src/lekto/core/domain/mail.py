@@ -4,8 +4,9 @@ Admins set up mailboxes that Lekto fetches from, every `interval`: a server, an 
 folders to look in, and from when on. The password is stored encrypted (`SecretCipher`, bound
 to the mailbox's id) and never shown again. What a mail brings in, for whom and where, the mail
 rules decide; a mail no rule takes goes by the mailbox's `fallback`: nothing, or everything for
-one person. The mail text becomes a document of the type `body_type_id` where a rule does not
-say otherwise.
+one person. When that person is deleted or deactivated, Lekto sets the fallback to nothing and
+keeps why (`fallback_reason`) until an admin chooses the fallback anew. The mail text becomes
+a document of the type `body_type_id` where a rule does not say otherwise.
 
 `status` is what the last fetches found: when Lekto last tried and last succeeded, why the last
 attempt failed (a reason), and how many mails and documents it has taken.
@@ -224,6 +225,7 @@ class Mailbox:
     status: MailboxStatus
     created_at: datetime
     updated_at: datetime
+    fallback_reason: Reason | None = None  # why Lekto set the fallback to nothing (`drop_fallback`)
     version: int = 0
 
     @classmethod
@@ -273,9 +275,19 @@ class Mailbox:
 
     def change(self, changes: MailboxChanges, *, now: datetime) -> None:
         """Apply `changes`; ValidationError if the result is not a valid mailbox (nothing is
-        changed then)."""
+        changed then). Choosing the fallback clears why Lekto dropped it."""
         require_utc(now, "now")
         apply_changes(self, changes, self._normalise)
+        if changes.fallback is not UNSET or changes.fallback_user_id is not UNSET:
+            self.fallback_reason = None
+        self.updated_at = now
+
+    def drop_fallback(self, reason: Reason, *, now: datetime) -> None:
+        """Take nothing without a rule from now on, and keep why: the person the fallback took
+        everything for is gone."""
+        require_utc(now, "now")
+        self.fallback, self.fallback_user_id = Fallback.NOTHING, None
+        self.fallback_reason = reason
         self.updated_at = now
 
     def set_password(self, encrypted: bytes, *, now: datetime) -> None:

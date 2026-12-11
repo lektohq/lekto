@@ -41533,6 +41533,17 @@
             ],
             "title": "Fallback User Id"
           },
+          "fallback_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReasonOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why Lekto set the fallback to nothing: the person it took everything for was deleted or deactivated. Null otherwise; choosing the fallback anew clears it."
+          },
           "after": {
             "$ref": "#/components/schemas/AfterTaking"
           },
@@ -41571,6 +41582,7 @@
           "interval_minutes",
           "fallback",
           "fallback_user_id",
+          "fallback_reason",
           "after",
           "move_to",
           "failed_to",
@@ -45446,6 +45458,17 @@
             ],
             "title": "Fallback User Id"
           },
+          "fallback_reason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReasonOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Why Lekto set the fallback to nothing: the person it took everything for was deleted or deactivated. Null otherwise; choosing the fallback anew clears it."
+          },
           "body_type_id": {
             "anyOf": [
               {
@@ -45490,6 +45513,7 @@
           "since",
           "fallback",
           "fallback_user_id",
+          "fallback_reason",
           "body_type_id",
           "enabled",
           "status",
@@ -48734,6 +48758,7 @@
           "mail_rule_person_gone",
           "mail_rule_space_unreachable",
           "mail_rule_type_gone",
+          "mail_fallback_person_gone",
           "webhook_failing",
           "delivery_webhook_off",
           "delivery_owner_inactive",
@@ -48757,7 +48782,8 @@
           "folder_io_failed",
           "folder_rule_person_gone",
           "folder_rule_space_unreachable",
-          "folder_rule_unreadable"
+          "folder_rule_unreadable",
+          "folder_fallback_person_gone"
         ],
         "title": "ReasonCode"
       },
@@ -55969,6 +55995,9 @@
     "mail_rule_person_gone": {},
     "mail_rule_space_unreachable": {},
     "mail_rule_type_gone": {},
+    "mail_fallback_person_gone": {
+      "user": "text"
+    },
     "webhook_failing": {},
     "delivery_webhook_off": {},
     "delivery_owner_inactive": {},
@@ -56021,6 +56050,9 @@
     "folder_rule_space_unreachable": {},
     "folder_rule_unreadable": {
       "detail": "text"
+    },
+    "folder_fallback_person_gone": {
+      "user": "text"
     }
   },
   "x-actions": [
