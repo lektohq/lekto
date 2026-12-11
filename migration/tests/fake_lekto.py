@@ -150,6 +150,8 @@ class FakeLekto:
         if found := re.fullmatch(r"/(users|fields)/([^/]+)", path):
             store = self.users if found[1] == "users" else self.fields
             if method == "PATCH" and found[2] in store:
+                if store[found[2]].get("deleted_at"):
+                    return _problem(409, f"'{store[found[2]]['username']}' is deleted")
                 if "active" in body:
                     store[found[2]]["active"] = body["active"]
                 if "choices" in body:

@@ -101,7 +101,8 @@ class Run:
 
     async def _wake(self) -> None:
         """Users the migration created and deactivated before who upload documents still to come
-        or are members of their spaces: active for this run, deactivated again at its end."""
+        or are members of their spaces: active for this run, deactivated again at its end. One
+        Lekto refuses (an admin deleted them since: 409) stays inactive; their documents fail."""
         directory = self._loaded.directory
         needed = set()
         for item in self._pending():
@@ -112,7 +113,11 @@ class Run:
             if user is None or user.get("active") is not False:
                 continue
             if str(user["id"]) in self._loaded.ours:
-                await self._target.set_active(str(user["id"]), True)
+                try:
+                    await self._target.set_active(str(user["id"]), True)
+                except ApiError as error:
+                    self._progress(f"cannot activate {user['username']}: {error}")
+                    continue
                 user["active"] = True
                 self._sleeping.append((str(user["id"]), str(user["username"])))
 

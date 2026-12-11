@@ -88,6 +88,18 @@ async def test_a_stopped_run_puts_the_users_it_woke_to_sleep_again(setup: Setup)
     assert titled(setup, "Extra 31")["uploaded_by"] == gone["id"] and gone["active"] is False
 
 
+async def test_a_run_leaves_a_user_it_made_whom_an_admin_deleted_since(setup: Setup) -> None:
+    assert await setup.migrate() == 0
+    gone = next(u for u in setup.lekto.users.values() if u["username"] == "gone")
+    gone["deleted_at"] = "2026-12-11T09:00:00Z"
+    add_document(setup, 30, 4)
+    # Lekto refuses to wake the user: the run goes on, and their document fails.
+    assert await setup.run("run") == 1
+    assert gone["active"] is False
+    assert any("cannot activate gone" in message for message in setup.messages)
+    assert not any(d["title"] == "Extra 30" for d in setup.lekto.documents.values())
+
+
 async def test_prepare_wakes_a_user_it_deactivated_to_make_them_a_member(setup: Setup) -> None:
     assert await setup.migrate() == 0
     gone = next(u for u in setup.lekto.users.values() if u["username"] == "gone")
