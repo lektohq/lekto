@@ -41,6 +41,7 @@ from lekto.core.domain.spaces import Space
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.logos import LogoFetcher
 from lekto.core.ports.ocr import VisionModel
+from lekto.core.ports.patterns import PatternMatcher
 from lekto.core.ports.repository import PAGE_LIMIT, DocumentFilter
 from lekto.core.services.auth import AuthService
 from lekto.core.services.documents import DocumentService
@@ -133,6 +134,7 @@ class World:
     sender: FakeWebhookSender = field(default_factory=FakeWebhookSender)
     mail_server: MemoryMailServer = field(default_factory=MemoryMailServer)
     folder_files: MemoryFolderFiles = field(default_factory=MemoryFolderFiles)
+    patterns: PatternMatcher = field(default_factory=lambda: RegexPatternMatcher(0.2))
     images: FakeImageNormaliser = field(default_factory=FakeImageNormaliser)
     composer: FakePageComposer = field(default_factory=FakePageComposer)
     normalise_batch: int = NORMALISE_BATCH
@@ -253,17 +255,22 @@ class World:
 
     @property
     def intake_folders(self) -> IntakeFolderService:
-        return IntakeFolderService(self.uow, self.clock, self.folder_files)
+        return IntakeFolderService(self.uow, self.clock, self.folder_files, self.patterns)
 
     @property
     def folder_rules(self) -> FolderRuleService:
-        return FolderRuleService(self.uow, self.clock)
+        return FolderRuleService(self.uow, self.clock, self.patterns)
 
     def folder_intake(
         self, pipeline: PipelineService | None = None, *, max_file: int = 10_000_000
     ) -> FolderIntakeService:
         return FolderIntakeService(
-            self.uow, self.clock, self.folder_files, pipeline or self.pipeline(), max_file=max_file
+            self.uow,
+            self.clock,
+            self.folder_files,
+            pipeline or self.pipeline(),
+            patterns=self.patterns,
+            max_file=max_file,
         )
 
     def webhook_delivery(self, policy: WebhookPolicy | None = None) -> WebhookDeliveryService:

@@ -53,6 +53,7 @@ from lekto.core.domain.templates import TemplateValue, json_value
 from lekto.core.ports.patterns import PatternMatcher
 from lekto.core.ports.templates import TemplateRenderer
 from lekto.core.ports.unit_of_work import UnitOfWork
+from lekto.core.services._path_patterns import path_matches
 from lekto.core.services._rejudge import rejudged
 from lekto.core.services._templates import document_json, webhook_values
 from lekto.core.services.relations import referred_types
@@ -416,6 +417,10 @@ async def run_rules(
     referred = await referred_types(uow, document, {rule.current.created_by for rule in rules})
     mail = MailOf.of(await uow.mail_origins.find(document.id))
     folder = FolderOf.of(await uow.folder_origins.find(document.id))
+    if folder is not None:
+        wanted = {key for rule in rules for key in rule.definition.path_patterns()}
+        found = await path_matches(matcher, wanted, folder.paths)
+        folder = replace(folder, matches=found)
     now_facts = facts(
         document, prepared, patterns, origin, loaded.taxonomy, kept, mail=mail, folder=folder
     )

@@ -4740,8 +4740,8 @@ export interface components {
 		 *     folder a document came from (none: every folder condition fails): folder: `is`, `in` (the
 		 *     folder ids), `present`, `missing`; folder_subfolder (the path below the folder, empty in
 		 *     the folder itself), folder_filename: `contains`, `is`, `starts_with`, `ends_with`
-		 *     (regardless of case), `matches` (a pattern of paths: `*`, `?`, `[...]` within a name,
-		 *     `**` over folders; no regular expression).
+		 *     (regardless of case), `matches` (a pattern of paths: `*`, `?`, `[...]` within a name, at
+		 *     most four `*` in one, `**` over folders; no regular expression).
 		 * @example {
 		 *       "field": "contact",
 		 *       "op": "is",
@@ -7395,7 +7395,7 @@ export interface components {
 			priority?: number | null;
 			/**
 			 * Conditions
-			 * @description A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items are conditions or groups again, nested at most 5 deep, at most 50 conditions. Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` (regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, `**` any number of levels, `?` one character; `post/**` is `post` and all below it); `file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file.
+			 * @description A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items are conditions or groups again, nested at most 5 deep, at most 50 conditions. Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` (regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, at most 4 in one, `**` any number of levels, `?` one character; `post/**` is `post` and all below it; one that runs out of time matches not); `file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file.
 			 */
 			conditions?:
 				| components['schemas']['AllGroup_FolderConditionBody_-Input']
@@ -7448,7 +7448,7 @@ export interface components {
 			priority?: number | null;
 			/**
 			 * Conditions
-			 * @description A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items are conditions or groups again, nested at most 5 deep, at most 50 conditions. Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` (regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, `**` any number of levels, `?` one character; `post/**` is `post` and all below it); `file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file.
+			 * @description A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items are conditions or groups again, nested at most 5 deep, at most 50 conditions. Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` (regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, at most 4 in one, `**` any number of levels, `?` one character; `post/**` is `post` and all below it; one that runs out of time matches not); `file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file.
 			 */
 			conditions?:
 				| components['schemas']['AllGroup_FolderConditionBody_-Input']
@@ -7498,7 +7498,7 @@ export interface components {
 			priority: number;
 			/**
 			 * Conditions
-			 * @description A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items are conditions or groups again, nested at most 5 deep, at most 50 conditions. Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` (regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, `**` any number of levels, `?` one character; `post/**` is `post` and all below it); `file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file.
+			 * @description A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items are conditions or groups again, nested at most 5 deep, at most 50 conditions. Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` (regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, at most 4 in one, `**` any number of levels, `?` one character; `post/**` is `post` and all below it; one that runs out of time matches not); `file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file.
 			 */
 			conditions:
 				| components['schemas']['AllGroup_FolderConditionBody_-Output']
@@ -7542,7 +7542,7 @@ export interface components {
 			priority?: number | null;
 			/**
 			 * Conditions
-			 * @description A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items are conditions or groups again, nested at most 5 deep, at most 50 conditions. Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` (regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, `**` any number of levels, `?` one character; `post/**` is `post` and all below it); `file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file.
+			 * @description A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items are conditions or groups again, nested at most 5 deep, at most 50 conditions. Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` (regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, at most 4 in one, `**` any number of levels, `?` one character; `post/**` is `post` and all below it; one that runs out of time matches not); `file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file.
 			 */
 			conditions?:
 				| components['schemas']['AllGroup_FolderConditionBody_-Input']

@@ -75,8 +75,10 @@ folder another program fills, brings its files in so.
   rule's conditions look at the **Subfolder**, the **File name** and the **File type**. The
   subfolder and the file name can be compared with **matches the path pattern**: `*` stands for
   one folder or part of a name, `**` for any number of folders, `?` for one character, without
-  case; `**/post` matches `post` and `2026/post`. Before you switch a rule on, Lekto shows what it would do with
-  the files it read last and those still waiting.
+  case; `**/post` matches `post` and `2026/post`. A folder or name in a pattern holds at most
+  four `*`; a pattern that takes too long, as a regular expression can, matches nothing. Before
+  you switch a rule on, Lekto shows what it would do with the files it read last and those
+  still waiting.
 - A file no rule takes goes by the folder's fallback: nothing (it stays and is taken once a rule
   matches), or everything for one person. If that person is deactivated or deleted, the
   fallback becomes nothing and the folder says why.

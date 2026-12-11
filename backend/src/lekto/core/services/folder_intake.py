@@ -58,9 +58,11 @@ from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.folder_files import FolderFiles, FolderFilesError
+from lekto.core.ports.patterns import PatternMatcher
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import load_actor, readable_document
 from lekto.core.services._jobs import JobRunner, retrying
+from lekto.core.services._path_patterns import folder_facts
 from lekto.core.services._push_queue import active_admins, queue_push
 from lekto.core.services.pipeline import IncomingFile, PipelineService
 
@@ -138,13 +140,16 @@ class FolderIntakeService:
         files: FolderFiles,
         pipeline: PipelineService,
         *,
+        patterns: PatternMatcher,
         max_file: int,
     ) -> None:
-        """`max_file`: the largest file taken, as an upload (`LEKTO_API_MAX_UPLOAD_SIZE`)."""
+        """`patterns`: runs the patterns of the rules (`_path_patterns`). `max_file`: the
+        largest file taken, as an upload (`LEKTO_API_MAX_UPLOAD_SIZE`)."""
         self._uow = uow
         self._clock = clock
         self._files = files
         self._pipeline = pipeline
+        self._patterns = patterns
         self._max_file = max_file
         self._jobs = JobRunner(uow, clock)
 
@@ -511,6 +516,7 @@ class FolderIntakeService:
         """The first of the folder's rules that matches, else the folder's fallback; None for
         nothing. A rule whose person or space is gone or out of reach is paused with the reason,
         and the next one asked."""
+        facts = await folder_facts(self._patterns, rules.rules, facts)
         while (rule := first_match(rules.rules, facts)) is not None:
             async with self._uow() as uow:
                 code = await folder_rule_unfit(uow, rule)

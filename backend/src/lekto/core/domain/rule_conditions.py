@@ -43,7 +43,7 @@ from lekto.core.domain.rules import (
     mail_trait,
 )
 from lekto.core.domain.tag_tree import TagTree
-from lekto.core.domain.text_match import text_holds
+from lekto.core.domain.text_match import PathMatches, text_holds
 
 type Truth = bool | None
 """Three-valued: None is unknown."""
@@ -94,11 +94,13 @@ class MailOf(MailHead):
 @dataclass(frozen=True, kw_only=True)
 class FolderOf:
     """The intake folder a document came from, as conditions see it: the folder, the subfolder
-    the file lay in below it (empty: directly in it) and the file's name."""
+    the file lay in below it (empty: directly in it) and the file's name. `matches`: the
+    patterns of the rules on them, computed beforehand (`PathMatches`, by field id)."""
 
     folder_id: UUID
     subfolder: str
     filename: str
+    matches: PathMatches = field(default_factory=dict)
 
     @classmethod
     def of(cls, origin: FolderOrigin | None) -> FolderOf | None:
@@ -106,9 +108,19 @@ class FolderOf:
             return None
         return cls(folder_id=origin.folder_id, subfolder=origin.subfolder, filename=origin.filename)
 
+    @property
+    def paths(self) -> dict[str, str]:
+        """What a pattern runs against, by field id."""
+        return {
+            ConditionField.FOLDER_SUBFOLDER.value: self.subfolder,
+            ConditionField.FOLDER_FILENAME.value: self.filename,
+        }
+
     def text_holds(self, field: ConditionField, op: Operator, wanted: str) -> bool:
         """A condition on the subfolder or the name; an empty one holds none."""
-        text = self.subfolder if field is ConditionField.FOLDER_SUBFOLDER else self.filename
+        text = self.paths[field.value]
+        if op is Operator.MATCHES:
+            return bool(text) and self.matches.get((field.value, wanted), False)
         return bool(text) and text_holds(op.value, text, wanted)
 
 

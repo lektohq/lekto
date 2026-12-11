@@ -16,11 +16,13 @@ from lekto.core.domain.folder_rules import (
     conditions_from_json,
     conditions_to_json,
     first_match,
+    path_patterns,
+    paths_of,
     unfit,
 )
 from lekto.core.domain.ids import IntakeFolderId, SpaceId, new_id
 from lekto.core.domain.reasons import ReasonCode, because
-from tests.builders import HOUR, NOW, space, user
+from tests.builders import HOUR, NOW, path_results, space, user
 
 FOLDER = IntakeFolderId(new_id())
 FILE = FolderFacts(
@@ -41,6 +43,11 @@ def _when(*conditions: FolderCondition) -> Group[FolderCondition]:
     return Group(mode="all", items=conditions)
 
 
+def _with(facts: FolderFacts, *rules: FolderRule) -> FolderFacts:
+    """`facts` with the results of the rules' patterns, as a run computes them beforehand."""
+    return replace(facts, matches=path_results(path_patterns(rules), paths_of(facts)))
+
+
 @pytest.mark.parametrize(
     ("field", "op", "value", "holds"),
     [
@@ -57,14 +64,27 @@ def _when(*conditions: FolderCondition) -> Group[FolderCondition]:
 def test_a_condition_looks_at_the_file(
     field: FolderField, op: FolderOperator, value: str, holds: bool
 ) -> None:
-    assert FolderCondition(field, op, value).holds(FILE) is holds
+    condition = FolderCondition(field, op, value)
+    assert condition.holds(_with(FILE, _rule(conditions=_when(condition)))) is holds
+
+
+def test_a_pattern_holds_as_computed_beforehand() -> None:
+    """A run computes a pattern's result through the pattern matcher, with its time limit; one
+    out of time is missing and does not match."""
+    condition = FolderCondition(FolderField.SUBFOLDER, FolderOperator.MATCHES, "**/post")
+    rule = _rule(conditions=_when(condition))
+    assert path_patterns([rule, _rule("Alles")]) == {("subfolder", "**/post")}
+    assert not condition.holds(FILE)
+    assert condition.holds(replace(FILE, matches={("subfolder", "**/post"): True}))
+    assert not condition.holds(replace(FILE, matches={("subfolder", "**/post"): False}))
 
 
 def test_a_file_directly_in_the_folder_has_no_subfolder_to_compare() -> None:
     top = replace(FILE, subfolder="")
     for op in FolderOperator:
         value = "**" if op is FolderOperator.MATCHES else "post"
-        assert not FolderCondition(FolderField.SUBFOLDER, op, value).holds(top)
+        condition = FolderCondition(FolderField.SUBFOLDER, op, value)
+        assert not condition.holds(_with(top, _rule(conditions=_when(condition))))
 
 
 @pytest.mark.parametrize(
@@ -99,8 +119,9 @@ def test_the_first_active_rule_that_matches_decides_by_priority_then_name() -> N
     high = _rule("Post", priority=50, conditions=post)
     same = _rule("B Post", priority=50, conditions=post)
     off = _rule("Aus", priority=90, enabled=False)
-    assert first_match([low, same, high, off], FILE) is same
-    assert first_match([low, high], replace(FILE, subfolder="archiv")) is low
+    assert first_match([low, same, high, off], _with(FILE, same, high)) is same
+    archived = replace(FILE, subfolder="archiv")
+    assert first_match([low, high], _with(archived, high)) is low
     assert first_match([off], FILE) is None
 
 

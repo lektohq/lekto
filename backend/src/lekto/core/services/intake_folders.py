@@ -30,9 +30,11 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.sorting import sort_key
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.folder_files import FolderCheck, FolderFiles
+from lekto.core.ports.patterns import PatternMatcher
 from lekto.core.ports.repository import PAGE_LIMIT, PAGE_SIZE
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import DocumentRef, ReadableDocuments, require_admin
+from lekto.core.services._path_patterns import folder_facts
 from lekto.core.services.folder_intake import schedule_scan
 
 
@@ -85,10 +87,15 @@ class FileSummary:
 
 
 class IntakeFolderService:
-    def __init__(self, uow: UnitOfWorkFactory, clock: Clock, files: FolderFiles) -> None:
+    def __init__(
+        self, uow: UnitOfWorkFactory, clock: Clock, files: FolderFiles, patterns: PatternMatcher
+    ) -> None:
+        """`patterns`: runs the rules' patterns for the rule that takes a waiting file
+        (`_path_patterns`)."""
         self._uow = uow
         self._clock = clock
         self._files = files
+        self._patterns = patterns
 
     async def list_folders(self, actor: Actor) -> list[IntakeFolder]:
         """By name, as every list sorts names (`sort_key`)."""
@@ -222,7 +229,7 @@ class IntakeFolderService:
                         record,
                         ref,
                         hidden=record.document_id is not None and ref is None,
-                        next_rule=_next_rule(active, record),
+                        next_rule=await self._next_rule(active, record),
                     )
                 )
         total = sum(n for outcome, n in counts.items() if not outcomes or outcome in outcomes)
@@ -240,14 +247,21 @@ class IntakeFolderService:
             rules = await uow.folder_rules.of_folder(folder.id)
             present = await uow.folder_records.present(folder.id)
         active = _active(rules)
-        taking = Counter(
-            found.id for record in present if (found := _next_rule(active, record)) is not None
-        )
+        taking: Counter[FolderRuleId] = Counter()
+        for record in present:
+            if (found := await self._next_rule(active, record)) is not None:
+                taking[found.id] += 1
         return FileSummary(
             counts,
             tuple(rules),
             tuple((item, taking[item.id]) for item in active if taking[item.id]),
         )
+
+    async def _next_rule(self, active: list[FolderRule], record: FolderRecord) -> FolderRule | None:
+        """The rule that takes a waiting file at the next run."""
+        if not record.waiting:
+            return None
+        return first_match(active, await folder_facts(self._patterns, active, record.facts))
 
 
 async def _check(uow: UnitOfWork, folder: IntakeFolder) -> None:
@@ -271,8 +285,3 @@ async def _check_clash(uow: UnitOfWork, folder: IntakeFolder) -> None:
 
 def _active(rules: list[FolderRule]) -> list[FolderRule]:
     return [rule for rule in rules if rule.enabled]
-
-
-def _next_rule(active: list[FolderRule], record: FolderRecord) -> FolderRule | None:
-    """The rule that takes a waiting file at the next run."""
-    return first_match(active, record.facts) if record.waiting else None

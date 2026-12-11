@@ -1,7 +1,15 @@
+import re
+
 import pytest
 
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.text_match import check_pattern, pattern_holds, text_holds
+from lekto.core.domain.text_match import (
+    MAX_STARS,
+    check_pattern,
+    path_regex,
+    path_subject,
+    text_holds,
+)
 
 
 @pytest.mark.parametrize(
@@ -13,7 +21,6 @@ from lekto.core.domain.text_match import check_pattern, pattern_holds, text_hold
         ("ends_with", "Rechnung_1.pdf", ".PDF", True),
         ("contains", "Ihre Rechnung", "rechnung", True),
         ("contains", "Ihre Rechnung", "brief", False),
-        ("matches", "kunden/meier/post", "**/post", True),
     ],
 )
 def test_a_text_holds_by_its_operator_regardless_of_case(
@@ -22,9 +29,10 @@ def test_a_text_holds_by_its_operator_regardless_of_case(
     assert text_holds(op, text, wanted) is holds
 
 
-def test_an_unknown_operator_is_a_mistake() -> None:
+@pytest.mark.parametrize("op", ["near", "matches"])
+def test_an_unknown_operator_is_a_mistake_and_a_pattern_is_looked_up(op: str) -> None:
     with pytest.raises(ValueError, match="no operator"):
-        text_holds("near", "a", "a")
+        text_holds(op, "a", "a")
 
 
 @pytest.mark.parametrize(
@@ -39,13 +47,19 @@ def test_an_unknown_operator_is_a_mistake() -> None:
         ("post/2026/12", "post/**", True),
         ("post", "post/**", True),
         ("Post", "**/**/post/", True),
+        ("/kunden//post/", "kunden/post", True),
         ("Rechnung_12.PDF", "rechnung_*.pdf", True),
         ("Rechnung_12.pdf", "rechnung_?.pdf", False),
+        ("Brief (2).pdf", "brief (2).pdf", True),
+        ("b.pdf", "[ab]*.pdf", True),
         ("", "**", False),
+        ("/", "**", False),
     ],
 )
 def test_a_path_matches_a_pattern_as_in_gitignore(path: str, pattern: str, holds: bool) -> None:
-    assert pattern_holds(path, pattern) is holds
+    subject = path_subject(path)
+    found = subject is not None and re.search(path_regex(pattern), subject, re.IGNORECASE)
+    assert bool(found) is holds
 
 
 @pytest.mark.parametrize("pattern", ["", "/", " // ", "post/../geheim", "./post"])
@@ -56,3 +70,11 @@ def test_a_pattern_needs_a_level_and_no_dots(pattern: str) -> None:
 
 def test_a_pattern_may_have_wildcards_at_every_level() -> None:
     check_pattern("**/kunden/*/post?/", label="subfolder")
+    check_pattern("**/" + "*_" * MAX_STARS + ".pdf/***/a**b[*]", label="subfolder")
+
+
+@pytest.mark.parametrize("pattern", ["*?" * (MAX_STARS + 1) + "#", "post/" + "*a" * 5 + "/**"])
+def test_a_level_has_few_stars(pattern: str) -> None:
+    """Each `*` more in a level multiplies the ways a long name is tried."""
+    with pytest.raises(ValidationError, match=f"at most {MAX_STARS}"):
+        check_pattern(pattern, label="filename")

@@ -90,8 +90,8 @@ class ConditionSchema(BaseModel):
     folder a document came from (none: every folder condition fails): folder: `is`, `in` (the
     folder ids), `present`, `missing`; folder_subfolder (the path below the folder, empty in
     the folder itself), folder_filename: `contains`, `is`, `starts_with`, `ends_with`
-    (regardless of case), `matches` (a pattern of paths: `*`, `?`, `[...]` within a name,
-    `**` over folders; no regular expression)."""
+    (regardless of case), `matches` (a pattern of paths: `*`, `?`, `[...]` within a name, at
+    most four `*` in one, `**` over folders; no regular expression)."""
 
     model_config = ConfigDict(
         extra="forbid",

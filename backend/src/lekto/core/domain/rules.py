@@ -764,6 +764,15 @@ class RuleDefinition:
             if condition.regex
         }
 
+    def path_patterns(self) -> set[tuple[str, str]]:
+        """The patterns of paths of the conditions (`text_match.PathMatches`): field id and
+        pattern."""
+        return {
+            (condition.field.value, str(condition.value))
+            for condition in self.all_conditions()
+            if condition.op is Operator.MATCHES and condition.field in PATH_FIELDS
+        }
+
 
 def _ids(condition: Condition) -> list[UUID]:
     return [UUID(str(value)) for value in condition.values]

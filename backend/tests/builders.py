@@ -3,6 +3,7 @@
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests.md`."""
 
 import itertools
+import re
 import tempfile
 import uuid
 from collections.abc import Callable, Iterable, Mapping
@@ -36,6 +37,7 @@ from lekto.core.domain.reading import VisionRead
 from lekto.core.domain.reasons import written
 from lekto.core.domain.search import IndexDocument, Visibility
 from lekto.core.domain.spaces import Space, SpaceRole
+from lekto.core.domain.text_match import path_regex, path_subject
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.identity import PasswordHasher
@@ -231,6 +233,21 @@ async def seed_account(
 
 def personal_space(user: User) -> Space:
     return Space.create_personal(user=user.id, now=NOW)
+
+
+def path_results(
+    wanted: Iterable[tuple[str, str]], paths: Mapping[str, str]
+) -> dict[tuple[str, str], bool]:
+    """Whether each path matches each pattern, by field and pattern (`text_match.PathMatches`),
+    as a run computes them beforehand; here with `re`, without a time limit."""
+    found: dict[tuple[str, str], bool] = {}
+    for field, pattern in wanted:
+        subject = path_subject(paths.get(field, ""))
+        if subject is not None:
+            found[(field, pattern)] = (
+                re.search(path_regex(pattern), subject, re.IGNORECASE) is not None
+            )
+    return found
 
 
 def sha256(content: str | None = None) -> Sha256:
