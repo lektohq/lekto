@@ -138,7 +138,8 @@ class LensFilterBody(BaseModel):
             "Conditions as `POST /documents/conditions` takes them, here as written: the "
             f"lens's own. {CONDITIONS_HELP} A lens that searches for words is no condition; "
             "conditions too long for the reference of an address are refused "
-            "(`conditions_too_long`)."
+            "(`conditions_too_long`), and so are those that would make a lens containing "
+            "this one, however deep, fail (`lens_condition_breaks`, naming it)."
         ),
     )
 

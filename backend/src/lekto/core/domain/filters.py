@@ -23,6 +23,7 @@ from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import FieldDefinition, require_known_currency
 from lekto.core.domain.ids import FieldId, LensId
 from lekto.core.domain.json_value import JsonObject, JsonValue, require_object, require_uuid
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rules import (
     FIELD_TYPE_OPERATORS,
     Condition,
@@ -133,7 +134,7 @@ def check_tree(group: Group[FilterCondition]) -> None:
 def count_conditions(count: int) -> None:
     """ValidationError for more than `MAX_CONDITIONS` conditions, the lenses' counted in."""
     if count > MAX_CONDITIONS:
-        raise ValidationError(f"a filter has at most {MAX_CONDITIONS} conditions")
+        raise ValidationError(because(ReasonCode.CONDITIONS_LIMIT, max=MAX_CONDITIONS))
 
 
 def lens_ids(group: Group[FilterCondition]) -> list[LensId]:

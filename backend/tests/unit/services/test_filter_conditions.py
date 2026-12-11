@@ -180,12 +180,69 @@ async def test_lenses_may_not_go_round_nor_deeper_than_three(scene: Scene) -> No
         assert refused.value.reason is not None
         assert refused.value.reason.code is ReasonCode.LENS_CONDITION_CYCLE
     third = await scene.lens("Third", within(second))
-    with pytest.raises(ValidationError) as deep:
-        await scene.lens("Fourth", within(third))
-    assert deep.value.reason is not None
-    assert deep.value.reason.code is ReasonCode.LENS_CONDITION_DEPTH
+    everyone = {scene.mailed.id, scene.filed.id, scene.plain.id}
     # Three lenses below the filter: as deep as they go.
-    assert await scene.listed(within(third)) == {scene.mailed.id, scene.filed.id, scene.plain.id}
+    assert await scene.listed(within(third)) == everyone
+    # A lens saves as deep as it lists: three lenses below its conditions.
+    fourth = await scene.lens("Fourth", within(third))
+    found = await world.documents.query(scene.actor, world.lenses.documents_of(fourth))
+    assert {view.document.id for view in found} == everyone
+    with pytest.raises(ValidationError) as deep:
+        await scene.lens("Fifth", within(fourth))
+    assert deep.value.reason.code is ReasonCode.LENS_CONDITION_DEPTH
+
+
+async def test_a_lens_saved_breaks_no_lens_that_contains_it(scene: Scene) -> None:
+    world = scene.setup.world
+    everyone = {scene.mailed.id, scene.filed.id, scene.plain.id}
+
+    async def change(lens: Lens, *items: Any) -> None:
+        changes = LensChanges(filter=LensFilter(conditions=tree(*items)))
+        await world.lenses.update(scene.actor, lens.id, changes)
+
+    async def lists(lens: Lens) -> set[DocumentId]:
+        found = await world.documents.query(scene.actor, world.lenses.documents_of(lens))
+        return {view.document.id for view in found}
+
+    a, b, c, d = [await scene.lens(name) for name in "ABCD"]
+    top = await scene.lens("Top", within(a))
+    await change(a, within(b))
+    await change(b, within(c))
+    # Top, A, B, C and D below: four lenses below the conditions of Top.
+    with pytest.raises(ValidationError) as deep:
+        await change(c, within(d))
+    assert deep.value.reason.code is ReasonCode.LENS_CONDITION_BREAKS
+    assert deep.value.reason.params["name"] == "Top"
+    assert deep.value.reason.params["problem"] == {
+        "code": "lens_condition_depth",
+        "params": {"max": 3},
+    }
+    assert await lists(top) == everyone
+
+    channel = Condition(field=ConditionField.CHANNEL, op=Operator.IS, value="web")
+    below = await scene.lens("Below")
+    wide = await scene.lens("Wide", within(below), *([channel] * 40))
+    with pytest.raises(ValidationError) as many:
+        await change(below, *([channel] * 40))
+    assert many.value.reason.code is ReasonCode.LENS_CONDITION_BREAKS
+    assert many.value.reason.params["name"] == "Wide"
+    assert many.value.reason.params["problem"] == {
+        "code": "conditions_limit",
+        "params": {"max": MAX_CONDITIONS},
+    }
+    await change(below, *([channel] * 9))  # 1 + 40 + 9: as many as a filter takes
+    await lists(wide)
+
+    # A lens that did not work before stops no change below it: its own save says why.
+    async with world.uow() as uow:
+        stored = await uow.lenses.get(wide.id)
+        stored.change(
+            LensChanges(filter=LensFilter(conditions=tree(within(below), *([channel] * 49)))),
+            now=builders.NOW,
+        )
+        await uow.lenses.update(stored)
+        await uow.commit()
+    await change(below, channel)
 
 
 async def test_what_a_filter_of_conditions_refuses(scene: Scene, world: World) -> None:

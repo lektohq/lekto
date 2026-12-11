@@ -8805,7 +8805,7 @@ export interface components {
 			in_inbox?: boolean | null;
 			/**
 			 * Conditions
-			 * @description Conditions as `POST /documents/conditions` takes them, here as written: the lens's own. Nested at most 5 deep, at most 50 conditions, those of the lenses they name counted in; lenses within lenses at most 3 deep. A lens that searches for words is no condition; conditions too long for the reference of an address are refused (`conditions_too_long`).
+			 * @description Conditions as `POST /documents/conditions` takes them, here as written: the lens's own. Nested at most 5 deep, at most 50 conditions, those of the lenses they name counted in; lenses within lenses at most 3 deep. A lens that searches for words is no condition; conditions too long for the reference of an address are refused (`conditions_too_long`), and so are those that would make a lens containing this one, however deep, fail (`lens_condition_breaks`, naming it).
 			 */
 			conditions?:
 				| components['schemas']['AllGroup_FilterConditionSchema_-Input']
@@ -11687,6 +11687,8 @@ export interface components {
 			| 'lens_condition_cycle'
 			| 'lens_condition_depth'
 			| 'lens_condition_words'
+			| 'lens_condition_breaks'
+			| 'conditions_limit'
 			| 'conditions_too_long'
 			| 'rules_limit'
 			| 'webhooks_limit'

@@ -69,7 +69,9 @@ to three **Fields on the card**, with a **Preview** of the card.
 - Change the filters, words or sort of an open lens, and it offers **Save in “…”**,
   **Save as a new lens** or **Discard**.
 - A lens keeps every filter, the status and the conditions too. Another lens can be a condition
-  (**is in**, **is not in**); a lens with words cannot.
+  (**is in**, **is not in**); a lens with words cannot. A change to a lens is refused where a
+  lens that contains it would then go too deep or hold too many conditions; the message names
+  that lens.
 - Amount and number fields on the card are added up: the head names the sum over all documents
   of the lens, each group title over the documents of the group shown, and the selection bar
   over the documents selected. Amounts in different currencies are added up

@@ -61,6 +61,8 @@ lack a kind too.
   folder it came with; no pattern and not the text, which the search finds. A condition may be
   a lens of your own: its documents (`is`) or the others (`is_not`), lenses within lenses at
   most 3 deep. Groups combine them with `all`, `any` and `not`, up to 50 conditions together.
+  Saving a lens checks the lenses that contain it too: a change that would make one fail is
+  refused (`lens_condition_breaks`, naming it).
 - A value you wrote never stands in an address: a fact goes by its reference
   (`POST /identifiers/refs`), conditions go by theirs (`POST /documents/conditions`, then
   `?conditions=`). Only you open a reference to conditions; Lekto stores nothing for it. A lens
