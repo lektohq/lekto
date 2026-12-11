@@ -74,7 +74,8 @@
 		JSON.stringify(tree);
 		apply();
 	});
-	$effect(() => () => apply.cancel());
+	// A condition completed a moment before the dialog closes is sealed at once, not lost.
+	$effect(() => () => apply.flush());
 
 	const count = $derived(conditionsOf(tree).length);
 	const waiting = $derived(

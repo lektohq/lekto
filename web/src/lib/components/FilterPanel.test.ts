@@ -528,4 +528,26 @@ describe('FilterPanel', () => {
 		await user.click(chip);
 		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
 	});
+
+	it('keeps a condition completed just before the dialog closes', async () => {
+		const user = userEvent.setup();
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'POST /api/v1/documents/conditions': async (request) => {
+					const { conditions } = (await request.json()) as { conditions: unknown };
+					return { ref: 'r1', conditions };
+				}
+			})
+		);
+		const fielded = lookupOf({ fields: [{ id: 'f2', name: 'Zähler', data_type: 'text' }] });
+		const onchange = panel(NO_FILTERS, true, { lookup: { ...lookup, fields: fielded.fields } });
+		const conditions = await dialog(user, m.facet_conditions());
+		await choose(user, within(conditions).getByLabelText(m.rule_condition_field()), 'Zähler');
+		await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'present');
+		await user.keyboard('{Escape}'); // closes the dialog before the moment of the seal is up
+		await waitFor(() =>
+			expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r1' })
+		);
+	});
 });
