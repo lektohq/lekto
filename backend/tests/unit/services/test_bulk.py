@@ -72,6 +72,7 @@ class Hits:
         offset: int = 0,
         limit: int = 20,
         all_users: bool = False,
+        in_inbox: bool | None = None,
     ) -> SearchPage:
         self.asked.append((text, offset))
         items = self.found[offset : offset + 2]
@@ -326,11 +327,29 @@ async def test_a_selection_by_filter_takes_what_the_person_reaches(world: World)
     assert named.documents == (mine[0].id,)
 
 
+async def test_a_selection_by_filter_takes_the_inbox_as_the_list_does(world: World) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    documents = [await r.arrive(owner) for _ in range(2)]
+    async with world.uow() as uow:
+        await uow.inbox.mark_seen(owner.id, documents[0].id, world.clock.now())
+        await uow.commit()
+    bulk_service = service(r)
+    for in_inbox in (True, False):
+        listed = await r.documents.query(Actor(owner.id), DocumentFilter(), in_inbox=in_inbox)
+        operation = await bulk_service.start(
+            Actor(owner.id), Selection(in_inbox=in_inbox), BulkAction(BulkKind.CONFIRM)
+        )
+        assert set(operation.documents) == {item.document.id for item in listed}
+        assert len(operation.documents) == 1
+
+
 def test_a_selection_takes_ids_or_a_filter_and_words_not_both() -> None:
     ids = (DocumentId(new_id()),)
     for selection in (
         {"text": "Rechnung"},
         {"filter": DocumentFilter(lanes=frozenset({Lane.GREEN}))},
+        {"in_inbox": True},
     ):
         with pytest.raises(ValidationError) as caught:
             Selection(ids=ids, **selection)

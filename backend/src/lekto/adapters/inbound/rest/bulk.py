@@ -6,7 +6,7 @@ from fastapi import APIRouter, Request, Response
 
 from lekto.adapters.inbound.rest.auth import PROTECTED, CurrentUser, Via, area
 from lekto.adapters.inbound.rest.context import Context
-from lekto.adapters.inbound.rest.params import AllDocuments, Listed
+from lekto.adapters.inbound.rest.params import AllDocuments, InInbox, Listed
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.bulk import BulkOperationOut, BulkRequest
 from lekto.core.domain.bulk import MAX_DOCUMENTS, MAX_IDS
@@ -28,8 +28,8 @@ router = APIRouter(
     description=(
         "Does one action to the selected documents in the background; follow it at "
         f"`GET /documents/bulk/{{id}}`. The selection: `document_ids` (at most {MAX_IDS}), or "
-        "every document the query parameters find, as `GET /documents` (without `in_inbox`; "
-        f"at most {MAX_DOCUMENTS}, more: 422) or with `q` in the body as "
+        "every document the query parameters find, as `GET /documents` (at most "
+        f"{MAX_DOCUMENTS}, more: 422) or with `q` in the body as "
         f"`POST /documents/search` (the hits it reaches, at most {MAX_HITS}); it is fixed now. "
         "Each document goes through the "
         "same change as one by hand, rights included: one the caller may not edit, one being "
@@ -54,6 +54,7 @@ async def start_bulk(
     context: Context,
     filter: Listed,
     all_users: AllDocuments = False,
+    in_inbox: InInbox = None,
 ) -> BulkOperationOut:
     q = body.q
     operation = await context.bulk.start(
@@ -67,6 +68,7 @@ async def start_bulk(
             filter=filter,
             text=q,
             all_users=all_users,
+            in_inbox=in_inbox,
         ),
         body.action.action(),
         via=via,

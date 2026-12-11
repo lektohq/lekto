@@ -218,6 +218,7 @@ class SearchService:
         filter: DocumentFilter | None = None,
         *,
         all_users: bool = False,
+        in_inbox: bool | None = None,
     ) -> tuple[DocumentId, ...]:
         """Every hit of `search`, as far as the index reaches (`MAX_HITS`), best first: what an
         action on many and a count over documents with words take."""
@@ -225,7 +226,13 @@ class SearchService:
         offset: int | None = 0
         while offset is not None and offset < MAX_HITS:
             page = await self.search(
-                actor, text, filter, offset=offset, limit=MAX_LIMIT, all_users=all_users
+                actor,
+                text,
+                filter,
+                offset=offset,
+                limit=MAX_LIMIT,
+                all_users=all_users,
+                in_inbox=in_inbox,
             )
             found.update((item.document.id, None) for item in page.items)
             offset = page.next_offset
