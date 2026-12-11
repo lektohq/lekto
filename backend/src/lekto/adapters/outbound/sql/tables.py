@@ -287,7 +287,8 @@ contact_identifiers = Table(
     Column("value", Text, primary_key=True),
     Column("source", Text, nullable=False),
     Column("topic_id", Uuid, ForeignKey("tags.id"), nullable=True),
-    # The user a customer, contract or personnel number belongs to, if one does; it goes with them.
+    # The user a customer, contract or personnel number belongs to, if one does; deleting the user
+    # removes it (`ContactRepository.remove_identifiers_of`).
     Column("user_id", Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=True),
     # A learned one: the ids of the spaces it was learned in (a JSON list; null: none).
     Column("learned_in", json_type(), nullable=True),
@@ -334,7 +335,7 @@ documents = Table(
     "documents",
     metadata,
     Column("id", Uuid, primary_key=True),
-    # Who uploaded it (`Document.uploaded_by`): information only; cleared with their account.
+    # Who uploaded it (`Document.uploaded_by`): information only; it stays when they are deleted.
     Column(
         "uploaded_by", Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     ),
@@ -584,7 +585,7 @@ field_verdicts = Table(
 # --- the inbox (`domain.inbox`): rows go with their document ------------------------------------
 
 # When a user saw a document last; it is new for them again once it became new after
-# (`documents.new_at`). The rows also go with their user.
+# (`documents.new_at`). Deleting a user removes theirs (`InboxRepository.remove_for_user`).
 inbox_seen = Table(
     "inbox_seen",
     metadata,
@@ -801,7 +802,7 @@ event_retries = Table(
     Column("retry_at", UtcDateTime, nullable=True, index=True),
 )
 
-# --- identity: rows go with their user (ON DELETE CASCADE) ---------------------------------------
+# --- identity: rows of a user; deleting the user removes them (`UserService.delete_user`) ---------
 
 credentials = Table(
     "credentials",
@@ -940,7 +941,7 @@ login_failures = Table(
     Column("blocked_until", UtcDateTime, nullable=True),
 )
 
-# --- webhooks: rows go with their owner (ON DELETE CASCADE) ---------------------------------------
+# --- webhooks: rows of their owner; deleting the owner removes them (`UserService.delete_user`) ---
 
 webhooks = Table(
     "webhooks",

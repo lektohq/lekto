@@ -2,7 +2,7 @@
 which table a row refers to, and what removing one of those does. The unit of work refuses to
 remove a row a `RESTRICT` reference still points to, removes what a `CASCADE` one points from at
 the commit, and refuses a commit that leaves a reference pointing to no row; a `SET_NULL` one
-the repository's `remove` empties (`MemoryUserRepository.remove`).
+the repository's `remove` empties.
 
 What a row embeds refers as the row (a space's members, a contact's identifiers, a document's
 tags and fields). The stores outside the tables check theirs where they are written (the inbox's
@@ -79,7 +79,8 @@ def _one(read: Callable[[Any], UUID | None]) -> Callable[[Any], Iterable[UUID | 
 _RESTRICT, _CASCADE, _SET_NULL = OnDelete.RESTRICT, OnDelete.CASCADE, OnDelete.SET_NULL
 
 REFERENCES: tuple[Reference, ...] = (
-    # The users'.
+    # The users': as the schema's keys; no user row is removed (`UserRepository`), deleting one
+    # removes what goes with them (`UserService.delete_user`).
     Reference(PROFILES, USERS, _one(lambda profile: profile.id), _CASCADE),
     Reference(SPACES, USERS, _one(lambda space: space.personal_of)),
     Reference(SPACES, USERS, lambda space: space.members),
@@ -100,7 +101,7 @@ REFERENCES: tuple[Reference, ...] = (
         CONTACTS,
         USERS,
         lambda contact: (item.user_id for item in contact.identifiers),
-        _SET_NULL,  # the identifier goes, the contact stays (`MemoryUserRepository.remove`)
+        _SET_NULL,  # the identifier goes, the contact stays (`remove_identifiers_of`)
     ),
     Reference(DOCUMENTS, USERS, _one(lambda document: document.uploaded_by), _SET_NULL),
     Reference(DOCUMENT_RELATIONS, USERS, _one(lambda row: row.relation.decided_by), _SET_NULL),

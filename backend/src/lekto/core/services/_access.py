@@ -94,7 +94,7 @@ class ReadableDocuments:
 
 async def load_actor(uow: UnitOfWork, actor: Actor) -> User:
     """The caller, with the rights they act with (`User.rights`); AuthenticationError if the
-    account is gone or deactivated."""
+    account is unknown, deactivated or deleted."""
     user = await uow.users.find(actor.id)
     if user is None or not user.active:
         raise AuthenticationError(because(ReasonCode.AUTHENTICATION_REQUIRED))

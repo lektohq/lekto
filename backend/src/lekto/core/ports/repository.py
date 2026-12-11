@@ -1107,7 +1107,7 @@ class InboxRepository(Protocol):
 
     async def remove_for_user(self, user: UserId) -> int:
         """Remove the user's seen marks; returns how many. Confirmations stay with their
-        document (they name who confirmed, also once the account is gone)."""
+        document (they name who confirmed, also once the user is deleted)."""
         ...
 
 
