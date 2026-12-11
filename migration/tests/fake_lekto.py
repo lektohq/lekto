@@ -100,7 +100,7 @@ class FakeLekto:
         """Delete a user as Lekto does: inactive, `deleted_at` set, out of every space, their
         personal space gone with its documents moved to `move_to` (default: the admin's
         personal space), a shared space they alone edited edited by the admin, their profile
-        gone."""
+        (the e-mail address) gone; the display name stays on the user."""
         user = self.users[id]
         if user.get("deleted_at"):
             raise AssertionError(f"{user['username']} is deleted already")
@@ -122,7 +122,6 @@ class FakeLekto:
                 ]
             space["members"] = members
         self.profiles.pop(id, None)
-        user.pop("display_name", None)
 
     def restore_user(self, id: str) -> None:
         """Bring a deleted user back as Lekto does: inactive, with a new, empty personal space."""

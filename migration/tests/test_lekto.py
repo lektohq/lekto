@@ -144,6 +144,14 @@ async def test_a_value_pylekto_refuses_is_not_sent() -> None:
     await lekto.close()
 
 
+def test_the_stand_in_keeps_the_display_name_of_a_deleted_user() -> None:
+    stand_in = FakeLekto()
+    id = stand_in.add_user("johndoe")
+    stand_in.users[id]["display_name"] = "John Doe"
+    stand_in.delete_user(id)
+    assert stand_in.users[id].get("display_name") == "John Doe"
+
+
 async def test_the_stand_in_keeps_a_deleted_user_as_lekto_does() -> None:
     """Inactive, out of every space, without a personal space; nothing changes them."""
     stand_in = FakeLekto()
