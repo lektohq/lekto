@@ -28,6 +28,7 @@ const draft: LensDraft = {
 	filter: { tag_ids: ['t1'], document_period: 'last_12_months' },
 	conditionsRef: null,
 	ready: true,
+	unreadable: false,
 	query: null,
 	sort: null,
 	sortField: null,
@@ -51,13 +52,13 @@ function api() {
 	);
 }
 
-function editor(initial: Lens | null = null) {
+function editor(initial: Lens | null = null, kept: LensDraft = draft) {
 	const onsaved = vi.fn();
 	const ondeleted = vi.fn();
 	render(LensEditor, {
 		open: true,
 		initial,
-		draft,
+		draft: kept,
 		lookup,
 		today: TODAY,
 		onsaved,
@@ -148,5 +149,16 @@ describe('the lens editor', () => {
 		await user.click(await screen.findByRole('button', { name: m.delete_title() }));
 		await waitFor(() => expect(ondeleted).toHaveBeenCalledWith('l1'));
 		expect(requests.at(-1)).toMatchObject({ method: 'DELETE', path: '/api/v1/lenses/l1' });
+	});
+
+	it('cannot make a lens of conditions it cannot read, and says why', async () => {
+		api();
+		const user = userEvent.setup();
+		editor(null, { ...draft, conditionsRef: 'old', ready: false, unreadable: true });
+		const dialog = screen.getByRole('dialog');
+		await user.type(within(dialog).getByLabelText(m.lens_name()), 'Zu bezahlen');
+		expect(within(dialog).getByText(m.lens_conditions_unreadable())).toBeTruthy();
+		const save = within(dialog).getByRole('button', { name: m.save() }) as HTMLButtonElement;
+		expect(save.disabled || save.getAttribute('aria-disabled') === 'true').toBe(true);
 	});
 });

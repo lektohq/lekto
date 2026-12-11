@@ -79,6 +79,7 @@
 		lensDiffers,
 		lensFilter,
 		lensReady,
+		lensUnreadable,
 		lensParams,
 		rememberLensFacts,
 		type Lens,
@@ -215,6 +216,7 @@
 		filter: lensFilter(filters),
 		conditionsRef: filters.conditions,
 		ready: lensReady(filters),
+		unreadable: lensUnreadable(filters),
 		query: query || null,
 		sort: params.has('sort') ? (sort as LensSort) : null,
 		sortField,
@@ -1320,7 +1322,8 @@ is its own. -->
 				{#if lens && changed}
 					<LensChanges
 						name={lens.name}
-						busy={keeping || !draft.ready}
+						busy={keeping || !(draft.ready || draft.unreadable)}
+						problem={draft.unreadable ? m.lens_conditions_unreadable() : undefined}
 						onsave={keep}
 						onsaveas={() => edit(null)}
 						ondiscard={() => lens && go(lensParams(lens, today), lens.query ?? '')}

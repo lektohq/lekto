@@ -753,6 +753,7 @@
 	"lens_deleted": "Lens deleted",
 	"lens_period_moving": "{period}, moves with the day",
 	"lens_changed": "Filters, words or sort differ from the lens.",
+	"lens_conditions_unreadable": "The conditions of the filters cannot be read, so a lens cannot keep them. Remove them from the filters.",
 	"lens_discard": "Discard",
 	"lens_save_as": "Save as a new lens",
 	"lens_save_into": "Save in “{name}”",

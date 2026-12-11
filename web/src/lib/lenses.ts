@@ -94,13 +94,20 @@ export function lensParams(lens: Lens, today: Date): URLSearchParams {
 	return params;
 }
 
-/** Whether a lens can keep `filters` now: their conditions are known (`filter-conditions`). */
+/** Whether a lens can keep `filters` now: their conditions are read (`filter-conditions`); not
+ * while the API is still asked, not where it refused them (`lensUnreadable`). */
 export function lensReady(filters: Filters): boolean {
-	return filters.conditions === null || conditionsOf(filters.conditions) !== undefined;
+	return filters.conditions === null || Boolean(conditionsOf(filters.conditions));
+}
+
+/** Whether the conditions of `filters` cannot be read (another user's, damaged, sealed with an
+ * older key): a lens would lose them, so it keeps none of these filters. */
+export function lensUnreadable(filters: Filters): boolean {
+	return filters.conditions !== null && conditionsOf(filters.conditions) === null;
 }
 
 /** `filters` as a lens keeps them: a quick pick as that, other periods as days, the conditions
- * as written (none while they are not known: `lensReady`). */
+ * as written (none while they are not read: `lensReady`). */
 export function lensFilter(filters: Filters): LensFilter {
 	const relative = filters.period;
 	const conditions: FilterConditions | null =
