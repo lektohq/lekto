@@ -28,6 +28,16 @@ const known = new SvelteMap<string, FilterConditions | null>();
 // reactive.
 // eslint-disable-next-line svelte/prefer-svelte-reactivity
 const asked = new Set<string>();
+// Counts the times the page forgot all of it: an answer that comes after one is dropped.
+let epoch = 0;
+
+/** Forget what every reference names, and what was asked: on signing out, the conditions of one
+ * person (their senders, subjects, field texts) are not shown to the next. */
+export function forgetConditions(): void {
+	epoch += 1;
+	known.clear();
+	asked.clear();
+}
 
 /** What `ref` names, learned from an answer that carries both. */
 export function rememberConditions(ref: string, conditions: FilterConditions): void {
@@ -46,12 +56,14 @@ export function conditionsOf(ref: string): FilterConditions | null | undefined {
 }
 
 async function ask(ref: string): Promise<void> {
+	const forgotten = epoch;
 	try {
 		const opened = await unwrap(
 			api.GET('/api/v1/documents/conditions/{ref}', { params: { path: { ref } } })
 		);
-		known.set(ref, opened.conditions);
+		if (forgotten === epoch) known.set(ref, opened.conditions);
 	} catch (error) {
+		if (forgotten !== epoch) return;
 		// No answer at all (offline): the next look asks again. A refusal stays: the chips say
 		// the conditions are unknown.
 		if (isNetworkError(error)) asked.delete(ref);
@@ -62,7 +74,8 @@ async function ask(ref: string): Promise<void> {
 /** The reference to `conditions` (none: null); throws where the API refuses them. */
 export async function sealConditions(conditions: FilterConditions | null): Promise<string | null> {
 	if (conditions === null) return null;
+	const forgotten = epoch;
 	const made = await unwrap(api.POST('/api/v1/documents/conditions', { body: { conditions } }));
-	known.set(made.ref, made.conditions);
+	if (forgotten === epoch) known.set(made.ref, made.conditions);
 	return made.ref;
 }

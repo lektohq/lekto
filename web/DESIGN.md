@@ -1747,7 +1747,9 @@ true })`, read from `page.state` (`lib/words.ts` for the words of the documents)
   user (`by`) and count for that user only; the remembered filters of the documents are kept with
   their user, apply for that user only and are removed on signing out. When another user signs in
   than the tab knew before, the app starts afresh (a full load) and keeps nothing it held in
-  memory. Preferences without content (sort, layout, a table's size) stay per browser.
+  memory. Signing out, and a session that ends, also empty what the page learned about the
+  references (the conditions of the filters, the values of the facts): the next person in the
+  tab does not see them. Preferences without content (sort, layout, a table's size) stay per browser.
 
 ### Selection by link
 
