@@ -1088,6 +1088,40 @@ describe('the archive page', () => {
 		expect(rememberedFilters(OWNER)).toEqual(remembered);
 	});
 
+	it('names the conditions in no address, only by their reference', async () => {
+		// Values a person typed: a sender and a word of the subject.
+		const sender = { field: 'mail_sender', op: 'contains', value: 'kasse@example.test' };
+		const subject = { field: 'mail_subject', op: 'contains', value: 'Mahnung' };
+		testPage.url = new URL('http://lekto/ui/documents?conditions=r1');
+		const api = archiveApi({
+			'GET /api/v1/documents/conditions/r1': () => ({
+				ref: 'r1',
+				conditions: { all: [sender, subject], not: false }
+			}),
+			'POST /api/v1/documents/conditions': async (request) => {
+				const { conditions } = (await request.json()) as { conditions: unknown };
+				return { ref: 'r2', conditions };
+			}
+		});
+		vi.stubGlobal('fetch', api);
+		const user = userEvent.setup();
+		render(Page);
+		const conditions = await screen.findByRole('group', { name: m.facet_conditions() });
+		const chip = await within(conditions).findByRole('button', {
+			name: new RegExp(`Mahnung`)
+		});
+		await user.click(chip);
+		await waitFor(() =>
+			expect(vi.mocked(goto)).toHaveBeenLastCalledWith('?conditions=r2', searching(''))
+		);
+		const requests = calls(api);
+		expect(requests).toContain('POST /api/v1/documents/conditions');
+		expect(requests.some((call) => call.includes('conditions=r1'))).toBe(true);
+		for (const call of [...requests, ...vi.mocked(goto).mock.calls.map(([url]) => String(url))]) {
+			expect(call).not.toMatch(/kasse|example\.test|Mahnung/);
+		}
+	});
+
 	it('remembers the filters as they change, and forgets them with a reset', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?contact=c1&tag=t1');
 		vi.stubGlobal('fetch', archiveApi());
