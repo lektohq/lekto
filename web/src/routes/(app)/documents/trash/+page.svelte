@@ -4,7 +4,7 @@
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import X from '@lucide/svelte/icons/x';
-	import { onMount } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
@@ -68,6 +68,7 @@
 		return { items: page.items, next: page.next_cursor };
 	});
 	const lookup = new PageLookup(reportError);
+	const uid = $props.id();
 	let total = $state<number | null>(null);
 	let selectionMode = $state(false);
 	let chosen = $state<Record<string, true>>({});
@@ -274,21 +275,53 @@ Before the count on a desktop, after it on a phone. -->
 	</SelectionBar>
 {/snippet}
 
-<!-- A list of documents (web/DESIGN.md, "Beam"): the title is the link, without the eye; a click
-shows the document in the Beam, a double click or a long press opens it. -->
-{#snippet title(document: Document)}
+<!-- A list of documents (web/DESIGN.md, "Beam"): the title with the lines below it is the link,
+named by the title, without the eye; a click shows the document in the Beam, a double click or a
+long press opens it. -->
+{#snippet title(document: Document, below: Snippet<[Document]>, className: string)}
 	<DocumentLink
 		href="{BASE}/documents/{document.id}"
+		labelledby="{uid}-{document.id}"
 		onview={() =>
 			openBeam(
 				list.items.map((item) => item.id),
 				document.id,
 				m.trash_title()
 			)}
-		class="block max-w-full truncate text-sm font-medium underline-offset-2 hover:underline"
+		class={cn('group flex min-w-0 flex-col rounded-lg', className)}
 	>
-		{document.title}
+		<span
+			id="{uid}-{document.id}"
+			class="truncate text-sm font-medium underline-offset-2 group-hover:underline"
+		>
+			{document.title}
+		</span>
+		{@render below(document)}
 	</DocumentLink>
+{/snippet}
+
+<!-- Below the title of a row on a phone: contact · type · space, why and since when, until when. -->
+{#snippet phoneLines(document: Document)}
+	<span class="truncate text-meta text-muted-foreground">
+		{[metaOf(document), spaceOf(document)].filter(Boolean).join(' · ')}
+	</span>
+	{#if document.trash}
+		<span class="text-meta text-muted-foreground">
+			{trashReason(document.trash, users)} · {formatDate(document.trash.trashed_at)}
+		</span>
+		<span class="text-meta text-muted-foreground">
+			{m.trash_col_purge()}: {formatDate(document.trash.purge_at)} ({leftUntil(
+				document.trash.purge_at
+			)})
+		</span>
+	{/if}
+{/snippet}
+
+<!-- Below the title in the table: contact · type. -->
+{#snippet tableLines(document: Document)}
+	{#if metaOf(document)}
+		<span class="truncate text-xs text-muted-foreground">{metaOf(document)}</span>
+	{/if}
 {/snippet}
 
 {#snippet restoreButton(document: Document)}
@@ -342,7 +375,6 @@ shows the document in the Beam, a double click or a long press opens it. -->
 			<Card.Root size="flush" class="overflow-hidden">
 				<ul class="divide-y" aria-label={m.trash_title()}>
 					{#each list.items as document (document.id)}
-						{@const trash = document.trash}
 						<li class={cn('flex items-start gap-3 px-4 py-3', chosen[document.id] && 'bg-panel')}>
 							{#if selecting}
 								<ChoiceBox
@@ -352,22 +384,7 @@ shows the document in the Beam, a double click or a long press opens it. -->
 									onchange={(event) => toggle(document.id, event.currentTarget.checked)}
 								/>
 							{/if}
-							<div class="flex min-w-0 flex-1 flex-col gap-0.5">
-								{@render title(document)}
-								<span class="truncate text-meta text-muted-foreground">
-									{[metaOf(document), spaceOf(document)].filter(Boolean).join(' · ')}
-								</span>
-								{#if trash}
-									<span class="text-meta text-muted-foreground">
-										{trashReason(trash, users)} · {formatDate(trash.trashed_at)}
-									</span>
-									<span class="text-meta text-muted-foreground">
-										{m.trash_col_purge()}: {formatDate(trash.purge_at)} ({leftUntil(
-											trash.purge_at
-										)})
-									</span>
-								{/if}
-							</div>
+							{@render title(document, phoneLines, 'flex-1 gap-0.5')}
 							{#if !selecting}{@render restoreButton(document)}{/if}
 						</li>
 					{/each}
@@ -400,12 +417,7 @@ shows the document in the Beam, a double click or a long press opens it. -->
 									</Table.Cell>
 								{/if}
 								<Table.Cell class={cn(!selecting && 'pl-4')}>
-									<span class="flex min-w-0 flex-col">
-										{@render title(document)}
-										{#if metaOf(document)}
-											<span class="truncate text-xs text-muted-foreground">{metaOf(document)}</span>
-										{/if}
-									</span>
+									{@render title(document, tableLines, 'min-h-10 justify-center')}
 								</Table.Cell>
 								<Table.Cell class="truncate text-sm">{spaceOf(document)}</Table.Cell>
 								<!-- Why it lies there, and when it was put there below, as the purge's date

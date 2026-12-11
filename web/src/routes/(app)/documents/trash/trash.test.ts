@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { goto } from '$app/navigation';
 import type { components } from '#lib/api/schema.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { phone } from '#lib/phone.svelte.ts';
 import { session } from '#lib/session.svelte.ts';
 import { calls, fakeApi, json, masterData } from '#lib/testing/api.ts';
 import { documentOf, OWNER } from '#lib/testing/documents.ts';
@@ -48,6 +49,7 @@ function start(items: Document[], routes: Parameters<typeof fakeApi>[0] = {}) {
 
 afterEach(() => {
 	session.clear();
+	phone.override(null);
 });
 
 describe('the trash', () => {
@@ -95,6 +97,29 @@ describe('the trash', () => {
 			})
 		);
 	});
+
+	it.each([false, true])(
+		'takes a finger on the title and the lines below it, named by the title (phone: %s)',
+		async (onPhone) => {
+			phone.override(onPhone);
+			signIn('user', { id: OWNER });
+			start([trashed('d1', 'Werbung')]);
+			// As a row or a card of the documents: the link is the title with what stands below it,
+			// not the line of the title alone; on a desktop as tall as a target there.
+			const link = await screen.findByRole('link', { name: 'Werbung' });
+			expect(link.textContent).toContain(m.doc_no_contact());
+			if (onPhone) {
+				expect(link.textContent).toContain(m.trash_reason_deleted({ name: 'Erika Mustermann' }));
+			} else {
+				expect(link.className).toContain('min-h-10');
+			}
+			// The restore button stands beside it, not inside.
+			const restore = screen.getByRole('button', {
+				name: m.trash_restore_named({ title: 'Werbung' })
+			});
+			expect(link.contains(restore)).toBe(false);
+		}
+	);
 
 	it('says when it is empty, without the selection', async () => {
 		signIn('user', { id: OWNER });

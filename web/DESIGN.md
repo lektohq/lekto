@@ -1273,18 +1273,19 @@ A deleted document lies in the trash (`lib/trash.ts`) until Lekto deletes it for
   ([Lenses](#lenses)), with how many lie there as the lenses show theirs, in the chips too; none at
   nought. No button in the head: it is full enough.
 - **The page** (`/documents/trash`): the way back to the documents, the title, a subtitle with the
-  count and how long the trash keeps a document. A `ui/table` on a desktop (Dokument with contact
-  · type below, "Kein Kontakt" as on the cards, Space, Gelöscht with the reason and the time below,
-  Endgültig weg with "in 30 Tagen" below, and "Wiederherstellen" `outline` `sm` at the end; the
-  other columns narrow, so the document has room), rows on a phone; "Mehr laden" below. The title
-  is the link of a list (`DocumentLink`, no eye): a click shows the document in the Beam, a double
-  click or a long press opens it. "Auswählen" (`ListChecks`, `aria-pressed`) turns on the
-  selection mode: a `ChoiceBox` before each row and the `SelectionBar` with an X, the
-  `SelectionChooser` as in the documents list ("Diese Seite auswählen", "Keine auswählen",
-  "Auswahl beenden"), the count, the hint while none is chosen, then "Endgültig löschen"
-  (`outline`, destructive text, admins only) and "Wiederherstellen" (`default`, last; it works
-  once a chosen document may be restored, the API skips the others). "Endgültig löschen" asks.
-  A reader, who may neither, is offered no "Auswählen".
+  count and how long the trash keeps a document. A `ui/table` on a desktop (Dokument with contact ·
+  type below, "Kein Kontakt" as on the cards, Space, Gelöscht with the reason and the time below,
+  Endgültig weg with "in 30 Tagen" below, and "Wiederherstellen" `outline` `sm-phone-icon` at the
+  end; the other columns narrow, so the document has room), rows on a phone; "Mehr laden" below. The
+  title with the lines below it is the link of a list (`DocumentLink`, no eye, named by the title;
+  at least 40 px tall on a desktop), as a row or a card of the documents is: a click shows the
+  document in the Beam, a double click or a long press opens it. "Auswählen" (`ListChecks`,
+  `aria-pressed`) turns on the selection mode: a `ChoiceBox` before each row and the `SelectionBar`
+  with an X, the `SelectionChooser` as in the documents list ("Diese Seite auswählen", "Keine
+  auswählen", "Auswahl beenden"), the count, the hint while none is chosen, then "Endgültig löschen"
+  (`outline`, destructive text, admins only) and "Wiederherstellen" (`default`, last; it works once
+  a chosen document may be restored, the API skips the others). "Endgültig löschen" asks. A reader,
+  who may neither, is offered no "Auswählen".
 - **A document in the trash** is read only: no pen, no menu, no move, no form, the badge "Im
   Papierkorb" (`muted`, `Trash2`) in place of the lane. `document/TrashBanner` below the head
   says since when and why it lies there and when it goes, with "Endgültig löschen"
