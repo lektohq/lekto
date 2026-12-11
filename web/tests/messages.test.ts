@@ -131,6 +131,7 @@ const NO_SINGULAR: ReadonlySet<string> = new Set([
 	'search_total',
 	'search_total_at_least',
 	'search_total_meaning',
+	'search_total_meaning_at_least',
 	'selection_chip',
 	'selection_selected',
 	'stream_gap',

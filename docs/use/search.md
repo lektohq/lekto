@@ -54,7 +54,8 @@ Without an embedding model the search finds words, and the web UI says nothing a
 - Paging reaches the first 1,000 hits.
 - A filter the search index does not hold (a value left out, **Without contact** and the like,
   **Status**, **Conditions**) is checked against the first 10,000 hits of the words; the number
-  of hits counts those it keeps. Where the words find more, it says **Hits: at least …**.
+  of hits counts those it keeps, and so does the number of those that hold the words beside the
+  similar ones. Where the words find more, it says **Hits: at least …**.
 
 The search shows what the list shows: what you may read, and to the editors of a space its
 documents in every lane, also while they are being processed.

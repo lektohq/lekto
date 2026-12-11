@@ -941,6 +941,28 @@ describe('the archive page', () => {
 		expect(screen.queryByText(m.search_total({ count: '1.724' }))).toBeNull();
 	});
 
+	it('counts at least the hits of the words beside the meaning where the search does not know them all', async () => {
+		testPage.url = new URL('http://lekto/ui/documents?in_inbox=false');
+		testPage.state = { words: 'Urlaubsgeld', by: OWNER };
+		vi.stubGlobal(
+			'fetch',
+			archiveApi({
+				'POST /api/v1/documents/search': () => ({
+					items: [{ document: listedOf({ id: 'd1', title: 'Eins' }), score: 0.8, snippet: [] }],
+					estimated_total: 10000,
+					total_at_least: true,
+					word_total: 12,
+					next_offset: 1,
+					semantic: true,
+					mode: 'hybrid'
+				})
+			})
+		);
+		render(Page);
+		expect(await screen.findByText(m.search_total_meaning_at_least({ count: '12' }))).toBeTruthy();
+		expect(screen.queryByText(m.search_total_meaning({ count: '12' }))).toBeNull();
+	});
+
 	it('counts at least the hits of a search that does not know them all, and offers no action on all', async () => {
 		testPage.url = new URL('http://lekto/ui/documents?in_inbox=false');
 		testPage.state = { words: 'Rechnung', by: OWNER };

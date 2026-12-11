@@ -1053,6 +1053,7 @@
 	"search_total": "Treffer: etwa {count}",
 	"search_total_meaning": "Treffer: etwa {count}, dazu ähnliche nach Bedeutung",
 	"search_total_at_least": "Treffer: mindestens {count}",
+	"search_total_meaning_at_least": "Treffer: mindestens {count}, dazu ähnliche nach Bedeutung",
 	"search_meaning_only": "Keine Treffer für die Wörter, ähnliche nach Bedeutung",
 	"search_slow": "Die Suche nach Bedeutung braucht gerade länger …",
 	"search_meaning_pending": "Die Suche nach Bedeutung wird noch vorbereitet; sobald sie bereit ist, kannst Du mit ihr suchen.",

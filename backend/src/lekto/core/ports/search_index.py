@@ -111,6 +111,7 @@ class SearchHit:
     version: int
     score: float | None  # 0 to 1, higher is better; None if the index gives none
     snippet: tuple[Segment, ...]  # from the text, around the first match
+    worded: bool  # the words found it, not the meaning alone
 
 
 @dataclass(frozen=True, kw_only=True)

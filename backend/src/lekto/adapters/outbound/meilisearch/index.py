@@ -279,7 +279,7 @@ class MeilisearchIndex(SearchIndex):
             return await self._hybrid(query, body)
         data = await self._search(body)
         try:
-            hits = [_hit_of(item) for item in data["hits"]]
+            hits = [_hit_of(item, worded=True) for item in data["hits"]]
             total = _total(data)
         except KeyError, TypeError, ValueError:
             raise SearchIndexError("Meilisearch sent an unusable search result") from None
@@ -319,7 +319,10 @@ class MeilisearchIndex(SearchIndex):
                     for item in items
                     if str(item["id"]) in worded or float(item.get("_rankingScore", 0)) >= floor
                 ]
-            hits = [_hit_of(item) for item in items[query.offset : query.offset + query.limit]]
+            hits = [
+                _hit_of(item, worded=str(item["id"]) in worded)
+                for item in items[query.offset : query.offset + query.limit]
+            ]
             cut = query.meaning_min_score is not None and len(items) < len(mixed["hits"])
             estimated = _estimate(
                 items, worded, word_total, total, exhausted=len(mixed["hits"]) < depth, cut=cut
@@ -417,7 +420,7 @@ class MeilisearchIndex(SearchIndex):
             body["filter"] = expression
         data = await self._request("POST", f"/indexes/{self._index}/search", json=body)
         try:
-            hits = [_hit_of(item) for item in data["hits"]]
+            hits = [_hit_of(item, worded=False) for item in data["hits"]]
         except KeyError, TypeError, ValueError:
             raise SearchIndexError("Meilisearch sent an unusable search result") from None
         return hits
@@ -897,7 +900,7 @@ def _vectors_of(item: Mapping[str, Any]) -> tuple[tuple[float, ...], ...]:
         raise SearchIndexError("Meilisearch sent unusable vectors") from None
 
 
-def _hit_of(item: Mapping[str, Any]) -> SearchHit:
+def _hit_of(item: Mapping[str, Any], *, worded: bool) -> SearchHit:
     formatted = item.get("_formatted") or {}
     score = item.get("_rankingScore")
     return SearchHit(
@@ -905,6 +908,7 @@ def _hit_of(item: Mapping[str, Any]) -> SearchHit:
         version=int(item["version"]),
         score=float(score) if isinstance(score, int | float) else None,
         snippet=segments(str(formatted.get("text") or "")),
+        worded=worded,
     )
 
 

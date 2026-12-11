@@ -87,7 +87,8 @@ class SearchResultPage(BaseModel):
         description=(
             "An estimate of the hits of the words, not exact: what the words find. With the "
             "meaning, the hits beyond were found by it alone; for a single word those that hold "
-            "it come first."
+            "it come first. With a filter the index does not hold, the hits of the words among "
+            "those `estimated_total` counts; a lower bound like it (`total_at_least`)."
         )
     )
     next_offset: int | None = Field(

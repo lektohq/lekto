@@ -393,8 +393,9 @@
 	// What the words of a search found, where the meaning took part: the meaning ranks every
 	// document, so the hits beyond are "similar ones by meaning", not a count of hits.
 	let worded = $state<{ total: number; meaning: boolean } | null>(null);
-	// The total of a search is a lower bound: with a filter the index does not hold, it has
-	// more hits than the search checks. No action takes all of them then.
+	// The total of a search is a lower bound, and so is that of its words: with a filter the
+	// index does not hold, it has more hits than the search checks. No action takes all of them
+	// then.
 	let atLeast = $state(false);
 
 	// One page of documents at a time, 50 to a page or as chosen and remembered (25, 50, 100);
@@ -1128,7 +1129,9 @@ is its own. -->
 							count: formatNumber(list.total)
 						})}
 					{:else if worded.total > 0}
-						{m.search_total_meaning({ count: formatNumber(worded.total) })}
+						{(atLeast ? m.search_total_meaning_at_least : m.search_total_meaning)({
+							count: formatNumber(worded.total)
+						})}
 					{:else}
 						{m.search_meaning_only()}
 					{/if}

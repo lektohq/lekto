@@ -139,6 +139,7 @@ class MemorySearchIndex(SearchIndex):
                 version=document.version,
                 score=score,
                 snippet=_snippet(document.text, terms) if query.snippets else (),
+                worded=document.id in worded,
             )
             for score, document in page
         ]
@@ -180,7 +181,9 @@ class MemorySearchIndex(SearchIndex):
         ]
         scored.sort(key=lambda item: (-item[0], str(item[1].id)))
         return [
-            SearchHit(id=document.id, version=document.version, score=score, snippet=())
+            SearchHit(
+                id=document.id, version=document.version, score=score, snippet=(), worded=False
+            )
             for score, document in scored[: query.limit]
         ]
 

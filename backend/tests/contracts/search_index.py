@@ -688,12 +688,14 @@ class SearchIndexContract:
             query("Kündigung", who, vector=(0.0, 1.0, 0.0), semantic_ratio=0.5)
         )
         assert ids(hybrid.hits) == {by_word.id, by_meaning.id}
+        assert {hit.id for hit in hybrid.hits if hit.worded} == {by_word.id}
         assert hybrid.semantic
         assert hybrid.word_total == 1
         words_only = await search_index.search(
             query("Kündigung", who, vector=(0.0, 1.0, 0.0), semantic_ratio=0.0)
         )
         assert ids(words_only.hits) == {by_word.id}
+        assert all(hit.worded for hit in words_only.hits)
         assert not words_only.semantic
 
     async def test_a_single_word_shows_the_documents_that_hold_it_first(

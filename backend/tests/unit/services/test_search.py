@@ -324,26 +324,41 @@ async def test_a_checked_total_beyond_the_hits_checked_is_a_lower_bound(
     assert len(await service.hits(actor, "Zebrastreifen", complete=True)) == 6
 
 
-async def test_a_checked_search_takes_the_total_of_the_words_from_the_index(
-    scene: Scene,
-) -> None:
-    """With the meaning, the hits beyond those of the words were found by it alone."""
-    found = [scene.shared_document.id, scene.private_document.id]
+async def test_a_checked_search_counts_the_hits_of_the_words_it_keeps(scene: Scene) -> None:
+    """With the meaning, the hits beyond those of the words were found by it alone; the words'
+    total counts the hits of the words the filter keeps, as the total does."""
+    third = await scene.setup.document(scene.owner, "Wasserrechnung Oktober")
+    found = [scene.shared_document.id, scene.private_document.id, third.id]
 
     class Spy:
+        """The words find the shared document alone, the meaning two more."""
+
         async def search(self, query: SearchQuery) -> SearchResult:
             hits = [
-                SearchHit(id=id, version=1, score=None, snippet=())
+                SearchHit(
+                    id=id,
+                    version=1,
+                    score=None,
+                    snippet=(),
+                    worded=id == scene.shared_document.id,
+                )
                 for id in found
                 if query.among is None or id in query.among
             ]
-            return SearchResult(hits=hits, estimated_total=2, semantic=True, word_total=1)
+            return SearchResult(hits=hits, estimated_total=3, semantic=True, word_total=1)
 
     index: Any = Spy()
     service = SearchService(scene.setup.world.uow, scene.setup.world.clock, index, builders.SEARCH)
-    left_out = DocumentFilter(not_tags=frozenset({TagId(new_id())}))
-    page = await service.search(Actor(scene.owner.id), "Strom", left_out)
-    assert (page.estimated_total, page.word_total) == (2, 1)
+    actor = Actor(scene.owner.id)
+    kept = await service.search(
+        actor, "Strom", DocumentFilter(not_tags=frozenset({TagId(new_id())}))
+    )
+    assert (kept.estimated_total, kept.word_total) == (3, 1)
+    # Left out by the filter: the one hit of the words. What stays was found by the meaning.
+    left_out = DocumentFilter(not_spaces=frozenset({scene.shared.id}))
+    page = await service.search(actor, "Strom", left_out)
+    assert {item.document.id for item in page.items} == {scene.private_document.id, third.id}
+    assert (page.estimated_total, page.word_total) == (2, 0)
 
 
 async def test_a_page_with_dropped_hits_still_leads_to_the_next(scene: Scene) -> None:

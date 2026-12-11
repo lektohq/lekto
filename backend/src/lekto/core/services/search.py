@@ -122,7 +122,8 @@ class SearchMode(StrEnum):
 class SearchPage:
     """`estimated_total`: of the hits, as far as the caller may see them; not exact. With a
     filter the index does not hold, the hits among the first `MAX_CHECKED` of the index,
-    counted exactly; `total_at_least` where the index has more."""
+    counted exactly, and `word_total` the words' hits among them; `total_at_least` where the
+    index has more: both are lower bounds then."""
 
     items: list[SearchItem]  # best first; may be fewer than asked for
     estimated_total: int
@@ -371,8 +372,9 @@ class SearchService:
         """The page of `query` among its hits that the database finds `filter` matches, best
         first, and their number: the index is asked for its first `MAX_CHECKED` hits by what it
         holds (`DocumentFilter.in_index`), without snippets, the database with the rest; then the
-        index once more for the snippets of the page. The words' total is the index's. And
-        whether the index gave all `MAX_CHECKED`: it may have more, the number is a lower bound."""
+        index once more for the snippets of the page. The words' total counts the hits the words
+        found among them. And whether the index gave all `MAX_CHECKED`: it may have more, the
+        numbers are lower bounds."""
         ranked = await self._index.search(
             replace(query, offset=0, limit=MAX_CHECKED, snippets=False)
         )
@@ -385,11 +387,9 @@ class SearchService:
             shown = await self._index.search(replace(query, offset=0, limit=len(page), among=among))
             snippets = {hit.id: hit.snippet for hit in shown.hits}
             page = [replace(hit, snippet=snippets.get(hit.id, ())) for hit in page]
+        words = None if ranked.word_total is None else sum(1 for hit in hits if hit.worded)
         result = SearchResult(
-            hits=page,
-            estimated_total=len(hits),
-            semantic=ranked.semantic,
-            word_total=ranked.word_total,
+            hits=page, estimated_total=len(hits), semantic=ranked.semantic, word_total=words
         )
         return result, len(ranked.hits) >= MAX_CHECKED
 

@@ -167,7 +167,7 @@ of the viewer's pages and of a page tile (`PageTile`) `shadow-sm`, "Nach oben" (
   "ähnliche nach Bedeutung", never part of the number ("Treffer: etwa 15, dazu ähnliche nach
   Bedeutung"; nothing for the words: "Keine Treffer für die Wörter, ähnliche nach Bedeutung").
   Where it does not know all its hits (`total_at_least`), the number is a lower bound
-  ("Treffer: mindestens 3.500").
+  ("Treffer: mindestens 3.500"; "Treffer: mindestens 15, dazu ähnliche nach Bedeutung").
 - **Subtitle** (optional): one line in `text-sm text-muted-foreground` under the title.
 - **Actions**: right of the title, at its height. The primary action of the page is last
   (rightmost). On the phone, a page action may become an icon button. It keeps its label as

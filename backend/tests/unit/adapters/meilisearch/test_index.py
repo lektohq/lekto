@@ -533,7 +533,7 @@ async def test_with_the_meaning_one_word_finds_its_documents_first_above_the_flo
     query = _query(vector=(0.5, 0.5), semantic_ratio=0.5, meaning_min_score=0.7)
     result = await index.search(query)
     # The word's document first; the meaning's below the floor left out.
-    assert [hit.id for hit in result.hits] == [uid(2), uid(1)]
+    assert [(hit.id, hit.worded) for hit in result.hits] == [(uid(2), True), (uid(1), False)]
     assert (result.word_total, result.estimated_total, result.semantic) == (1, 2, True)
     bodies = [sim.body(call) for call in sim.calls("POST", "/search")]
     assert [(body["offset"], body["limit"], "hybrid" in body) for body in bodies] == [
