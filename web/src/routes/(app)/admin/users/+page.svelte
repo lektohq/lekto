@@ -171,11 +171,7 @@
 				<ul class="flex flex-col gap-2 pt-2">
 					{#each deleted as user (user.id)}
 						<!-- No editor: restoring is all there is to do. -->
-						<Card.Root
-							as="li"
-							size="row"
-							class="flex flex-wrap items-center gap-3 border-dashed bg-surface"
-						>
+						<Card.Root as="li" size="row" class="flex flex-wrap items-center gap-3 bg-surface">
 							<div class="flex min-w-0 flex-1 flex-col gap-1">
 								<span class="flex flex-wrap items-center gap-2">
 									<span class="truncate font-medium">{plainName(user)}</span>

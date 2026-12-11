@@ -133,8 +133,7 @@ All radii come from `--radius`. `rounded-3xl`, `rounded-4xl` and arbitrary radii
 any step without a row above (`design-system.test.ts`).
 
 **Borders:** one hairline, `border` in `border-border`. Cards use `border`, not `ring`. Dashed
-borders mean "empty" or "add": `EmptyNote` and the dashed "+ …" chip; and "gone, yet kept": the
-card of a deleted user.
+borders mean "empty" or "add": `EmptyNote` and the dashed "+ …" chip.
 
 **Shadows:** cards have none. Popovers, menus and dialogs use the component's shadow. Marks on a
 page image use `.mark-glass`; a pinned page of the viewer uses `shadow-pinned`. Three more: the
@@ -608,7 +607,7 @@ cards in a column. Each row has:
 not in the row.
 
 **The deleted users** fold away below the others (`FoldedGroup`, "Gelöscht · 2", the last deleted
-first). A deleted user has no editor: their card has a dashed edge in `bg-surface`, the name
+first). A deleted user has no editor: their card stands in `bg-surface` with the name
 without "(gelöscht)" and the badge "Gelöscht" (`outline`), below it username · role · "Gelöscht am
 …", and "Wiederherstellen" (`outline`, `RotateCcw`) as the one action of the row; a
 `ConfirmDialog` says what comes back.
