@@ -44,6 +44,9 @@ class MemoryPushPreferencesRepository(
         else:
             await self.update(preferences)
 
+    async def remove_for_user(self, user: UserId) -> int:
+        return self._remove_rows([row for row in self._all() if row.id == user])
+
 
 class FakePushSender(PushSender):
     """Records what it was asked to send. Delivers unless `answers` maps a device's address to

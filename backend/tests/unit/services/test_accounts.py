@@ -7,6 +7,7 @@ from datetime import timedelta
 
 import pytest
 
+from lekto.core.domain.bulk import BulkAction, BulkKind, BulkOperation
 from lekto.core.domain.errors import (
     AuthenticationError,
     ConflictError,
@@ -17,9 +18,10 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.identity import ExternalIdentity, TokenScope, hash_token
-from lekto.core.domain.ids import UserId, new_id
+from lekto.core.domain.ids import DocumentId, UserId, new_id
 from lekto.core.domain.master_data import Contact
 from lekto.core.domain.profiles import Profile
+from lekto.core.domain.push import PushKind, PushPreferences
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import (
@@ -303,6 +305,42 @@ async def test_deleting_a_user_without_documents(world: World) -> None:
         await world.auth.login("alice", PASSWORD)
     with pytest.raises(NotFoundError):
         await world.users.delete_user(Actor(admin.id), UserId(new_id()))
+
+
+async def test_deleting_a_user_removes_their_push_settings(world: World) -> None:
+    """They do not come back with a restored user."""
+    admin = await world.account("root", Role.ADMIN)
+    alice = await world.account("alice")
+    async with world.uow() as uow:
+        await uow.push_preferences.save(
+            PushPreferences(id=alice.id, kinds=frozenset({PushKind.JOB_FAILED}), titles=False)
+        )
+        await uow.commit()
+    await world.users.delete_user(Actor(admin.id), alice.id)
+    async with world.uow() as uow:
+        assert await uow.push_preferences.find(alice.id) is None
+    await world.users.restore(Actor(admin.id), alice.id)
+    await world.users.update(Actor(admin.id), alice.id, active=True)
+    async with world.uow() as uow:
+        assert await uow.push_preferences.find(alice.id) is None
+
+
+async def test_deleting_a_user_removes_their_actions_on_many_documents(world: World) -> None:
+    """One still queued does not run on for a restored user."""
+    admin = await world.account("root", Role.ADMIN)
+    alice = await world.account("alice")
+    operation = BulkOperation.create(
+        user_id=alice.id,
+        action=BulkAction(kind=BulkKind.DELETE),
+        documents=(DocumentId(new_id()),),
+        now=NOW,
+    )
+    async with world.uow() as uow:
+        await uow.bulk_operations.add(operation)
+        await uow.commit()
+    await world.users.delete_user(Actor(admin.id), alice.id)
+    async with world.uow() as uow:
+        assert await uow.bulk_operations.find(operation.id) is None
 
 
 async def test_a_deleted_user_keeps_their_names_and_changes_nothing(world: World) -> None:

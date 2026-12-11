@@ -239,7 +239,8 @@ async def removal(id: UUID, user: CurrentUser, context: Context) -> UserRemovalO
         "(`editor`). Documents move as an admin moves them by hand. All or nothing. The user "
         "stays, deleted (`deleted_at`): inactive, their names taken, named where history names "
         "them. Removes the personal space with its rules, the user's memberships, lenses, "
-        "webhooks, sign-in data and profile. A deleted user: 409; `POST /users/{id}/restore` "
+        "webhooks, actions on many documents, sign-in data, push settings and profile. A "
+        "deleted user: 409; `POST /users/{id}/restore` "
         "brings them back." + SESSION_ONLY_NOTE
     ),
     responses=problem_responses(401, 403, 404, 409, 422),

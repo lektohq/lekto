@@ -115,4 +115,5 @@ class MemoryRuleApplicationRepository(
 class MemoryBulkOperationRepository(
     MemoryRepository[BulkOperationId, BulkOperation], BulkOperationRepository
 ):
-    pass
+    async def remove_for_user(self, user: UserId) -> int:
+        return self._remove_rows([row for row in self._all() if row.user_id == user])

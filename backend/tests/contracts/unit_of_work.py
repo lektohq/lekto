@@ -3267,6 +3267,31 @@ class UnitOfWorkContract:
         async with uow_factory() as uow:
             assert (await uow.bulk_operations.get(setting.id)).action == field_action
 
+    async def test_bulk_operations_are_removed_for_their_user(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """Queued, running or done: all of the user's operations go, no one else's."""
+        owner, _ = await owner_with_space(uow_factory)
+        other = await a_user(uow_factory)
+        action = BulkAction(kind=BulkKind.CHANGE_TAGS, add=frozenset({TagId(new_id())}))
+        documents = (DocumentId(new_id()), DocumentId(new_id()))
+        queued, running, kept = (
+            BulkOperation.create(user_id=user, action=action, documents=documents, now=NOW)
+            for user in (owner.id, owner.id, other.id)
+        )
+        running.record_changed()
+        async with uow_factory() as uow:
+            for operation in (queued, running, kept):
+                await uow.bulk_operations.add(operation)
+            await uow.commit()
+        async with uow_factory() as uow:
+            assert await uow.bulk_operations.remove_for_user(owner.id) == 2
+            await uow.commit()
+        async with uow_factory() as uow:
+            assert await uow.bulk_operations.find(queued.id) is None
+            assert await uow.bulk_operations.find(running.id) is None
+            assert await uow.bulk_operations.find(kept.id) is not None
+
     async def test_profiles_round_trip_and_go_with_their_user(
         self, uow_factory: UnitOfWorkFactory
     ) -> None:

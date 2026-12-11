@@ -44,6 +44,10 @@ class PushPreferencesRepository(Protocol):
         """Add them, or update them (ConcurrencyError if they changed meanwhile)."""
         ...
 
+    async def remove_for_user(self, user: UserId) -> int:
+        """Delete the user's preferences; how many (0 or 1)."""
+        ...
+
 
 class PushOutcome(StrEnum):
     DELIVERED = "delivered"

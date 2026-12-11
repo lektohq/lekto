@@ -1297,6 +1297,10 @@ class BulkOperationRepository(Protocol):
 
     async def update(self, operation: BulkOperation) -> None: ...
 
+    async def remove_for_user(self, user: UserId) -> int:
+        """Delete the user's operations, whatever their status; how many."""
+        ...
+
 
 class ClassifierModelRepository(Protocol):
     """The trained classifiers (their files are in the object store)."""

@@ -3,7 +3,7 @@
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import Row
+from sqlalchemy import Row, delete
 
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.repositories import (
@@ -27,6 +27,10 @@ class SqlBulkOperationRepository(
 ):
     kind = "bulk operation"
     table = t.bulk_operations
+
+    async def remove_for_user(self, user: UserId) -> int:
+        result = await self._tx.write(delete(self.table).where(self.table.c.user_id == user))
+        return result.rowcount
 
     def _entity(self, row: Row[Any]) -> BulkOperation:
         return BulkOperation(

@@ -396,7 +396,7 @@ export interface paths {
 		post?: never;
 		/**
 		 * Delete a user
-		 * @description Admins only. The body settles each space that stops it (`GET /users/{id}/removal`; one left open: 409 with `blocking_spaces`): the personal space's documents move into another space (`move_to`); a shared space the user alone edits goes if empty (`remove`), moves its documents and goes (`move_to`), or gets another editor (`editor`). Documents move as an admin moves them by hand. All or nothing. The user stays, deleted (`deleted_at`): inactive, their names taken, named where history names them. Removes the personal space with its rules, the user's memberships, lenses, webhooks, sign-in data and profile. A deleted user: 409; `POST /users/{id}/restore` brings them back. Needs a session; API tokens are refused (403).
+		 * @description Admins only. The body settles each space that stops it (`GET /users/{id}/removal`; one left open: 409 with `blocking_spaces`): the personal space's documents move into another space (`move_to`); a shared space the user alone edits goes if empty (`remove`), moves its documents and goes (`move_to`), or gets another editor (`editor`). Documents move as an admin moves them by hand. All or nothing. The user stays, deleted (`deleted_at`): inactive, their names taken, named where history names them. Removes the personal space with its rules, the user's memberships, lenses, webhooks, actions on many documents, sign-in data, push settings and profile. A deleted user: 409; `POST /users/{id}/restore` brings them back. Needs a session; API tokens are refused (403).
 		 */
 		delete: operations['delete_user_api_v1_users__id__delete'];
 		options?: never;

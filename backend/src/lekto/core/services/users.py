@@ -307,8 +307,9 @@ class UserService:
 
         Keeps the user, deleted (`User.delete`): inactive, with their names, where history names
         them. Removes the personal space with its rules, the user's memberships of other spaces,
-        their webhooks, lenses and applications of rules, all their sign-in data, their profile
-        and the contacts' identifiers that name them, and what they saw in the inbox. Rules that
+        their webhooks, lenses, actions on many documents and applications of rules, all their
+        sign-in data, their push devices and settings, their profile and the contacts'
+        identifiers that name them, and what they saw in the inbox. Rules that
         file into a space that goes are disabled. ConflictError if the user is deleted
         already."""
         chosen = dict(settle or {})
@@ -394,9 +395,11 @@ class UserService:
             await uow.api_tokens.remove_for_user(id)
             await uow.known_devices.remove_for_user(id)
             await uow.push_devices.remove_for_user(id)
+            await uow.push_preferences.remove_for_user(id)
             await uow.external_identities.remove_for_user(id)
             await uow.credentials.remove(id)
             await uow.inbox.remove_for_user(id)
+            await uow.bulk_operations.remove_for_user(id)
             if await uow.profiles.find(id) is not None:
                 await uow.profiles.remove(id)
             await uow.contacts.remove_identifiers_of(id)
