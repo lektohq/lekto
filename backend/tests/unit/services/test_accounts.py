@@ -38,6 +38,7 @@ from lekto.core.services.users import UserService
 from tests import builders
 from tests.builders import NOW, PASSWORD, incoming
 from tests.contracts.push import a_device
+from tests.contracts.rules import application, space_rule
 from tests.unit.services.support import World
 
 NEW_PASSWORD = "another long passphrase"
@@ -275,14 +276,23 @@ async def test_deleting_a_user_without_documents(world: World) -> None:
     shared = await world.spaces.create(Actor(friend.id), "Shared")
     await world.spaces.set_member(Actor(friend.id), shared.id, user.id, SpaceRole.READ)
     await world.auth.create_api_token(Actor(user.id), "cli", TokenScope.READ)
-    [device] = (await world.auth.login("alice", PASSWORD)).devices
+    signed_in = await world.auth.login("alice", PASSWORD)
+    [device] = signed_in.devices
     number = Identifier(IdentifierKind.CUSTOMER_NUMBER, "K4711", user_id=user.id)
     employer = Contact.create(name="Employer", now=NOW, identifiers=[number])
+    rule = space_rule(friend, shared.id)
+    applied = application(rule, user)
     async with world.uow() as uow:
         uploaded = builders.processed(user, shared)
         await uow.documents.add(uploaded)
         await uow.profiles.add(replace(Profile.empty(user.id), aliases=["Ali"]))
         await uow.contacts.add(employer)
+        await uow.push_devices.add(a_device(user.id))
+        await uow.external_identities.add(
+            ExternalIdentity.link(issuer="https://idp", subject="s", user_id=user.id, now=NOW)
+        )
+        await uow.rules.add(rule)
+        await uow.rule_applications.add(applied)
         await uow.commit()
     world.clock.advance(timedelta(hours=1))
 
@@ -299,6 +309,10 @@ async def test_deleting_a_user_without_documents(world: World) -> None:
         assert await uow.credentials.find(user.id) is None
         assert await uow.api_tokens.list_for(user.id) == []
         assert await uow.known_devices.find_by_token(hash_token(device)) is None
+        assert await uow.sessions.find_by_token(hash_token(signed_in.token)) is None
+        assert await uow.push_devices.list_for(user.id) == []
+        assert await uow.external_identities.list_for(user.id) == []
+        assert await uow.rule_applications.find(applied.id) is None
         assert await uow.profiles.find(user.id) is None
         assert (await uow.contacts.get(employer.id)).identifiers == []
     with pytest.raises(AuthenticationError):
@@ -378,6 +392,7 @@ async def test_admins_restore_a_deleted_user(world: World) -> None:
     old = await world.personal_space(alice)
     with pytest.raises(ConflictError, match="'alice' is not deleted"):
         await world.users.restore(Actor(admin.id), alice.id)
+    signed_in = await world.auth.login("alice", PASSWORD)
     await world.users.delete_user(Actor(admin.id), alice.id)
 
     restored = await world.users.restore(Actor(admin.id), alice.id)
@@ -391,6 +406,8 @@ async def test_admins_restore_a_deleted_user(world: World) -> None:
     with pytest.raises(AuthenticationError):
         await world.auth.login("alice", PASSWORD)
     await world.users.update(Actor(admin.id), alice.id, active=True)
+    with pytest.raises(AuthenticationError):  # the session of before stays ended
+        await world.auth.authenticate_session(signed_in.token)
     await world.users.reset_password(Actor(admin.id), alice.id, NEW_PASSWORD)
     await world.auth.login("alice", NEW_PASSWORD)
 
