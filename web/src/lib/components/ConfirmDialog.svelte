@@ -12,6 +12,7 @@
 		detail,
 		confirmLabel,
 		destructive = true,
+		returnTo = null,
 		onconfirm
 	}: {
 		open?: boolean;
@@ -21,6 +22,8 @@
 		detail?: string;
 		confirmLabel: string;
 		destructive?: boolean;
+		/** Where the focus goes when the dialog closes; by default back to what opened it. */
+		returnTo?: HTMLElement | null;
 		onconfirm: () => Promise<void>;
 	} = $props();
 
@@ -41,7 +44,14 @@
 </script>
 
 <AlertDialog.Root bind:open>
-	<AlertDialog.Content size="md">
+	<AlertDialog.Content
+		size="md"
+		onCloseAutoFocus={(event) => {
+			if (!returnTo?.isConnected) return;
+			event.preventDefault();
+			returnTo.focus();
+		}}
+	>
 		<AlertDialog.Header>
 			<AlertDialog.Title>{title}</AlertDialog.Title>
 			{#if detail}

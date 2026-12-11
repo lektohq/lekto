@@ -611,6 +611,7 @@ first). A deleted user has no editor: their card stands in `bg-surface` with the
 without "(gelöscht)" and the badge "Gelöscht" (`outline`), below it username · role · "Gelöscht am
 …" (wrapping, not cut), and "Wiederherstellen" (`outline`, `sm`, `RotateCcw`; on a phone the icon
 alone, as in the trash) as the one action of the row; a `ConfirmDialog` says what comes back.
+Restored, the user stands among the others and their name takes the focus (`returnTo`).
 
 **Putting in order** (`OrderList`: the lenses, a lens's card fields): rows in one card
 (`inset`, 40 px, 44 px on a phone), each with `GripVertical`, the name, what the place adds,

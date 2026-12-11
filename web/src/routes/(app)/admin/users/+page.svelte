@@ -4,7 +4,7 @@
 	import { PROFILE_LIMITS } from '#lib/profile.ts';
 	import Plus from '@lucide/svelte/icons/plus';
 	import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
@@ -38,6 +38,10 @@
 	let problem = $state<string | null>(null);
 	let managing = $state<string | null>(null);
 	let restoring = $state<User | null>(null);
+	// The names of the kept users, and the one the focus goes to as the restore dialog closes: the
+	// restored user's, their row among the deleted being gone.
+	const names: Record<string, HTMLElement | null> = $state({});
+	let restoredName = $state<HTMLElement | null>(null);
 	let deletedOpen = $state(false);
 	// The deleted users stand apart, folded away, the last deleted first; they have no editor.
 	const kept = $derived((users ?? []).filter((user) => !user.deleted_at));
@@ -90,23 +94,34 @@
 		await load();
 	}
 
+	function askRestore(user: User) {
+		restoredName = null;
+		restoring = user;
+	}
+
+	// The list read anew, and the focus to go to the user's name once the dialog closes.
+	async function reload(id: string) {
+		await load();
+		await tick();
+		restoredName = names[id] ?? null;
+	}
+
 	// Run by the restore dialog (`ConfirmDialog`): it closes when it succeeds. A conflict (the
 	// user is no longer deleted) closes it too and reads the list anew; its message still shows.
 	async function restore() {
 		if (!restoring) return;
+		const { id } = restoring;
 		try {
-			await unwrap(
-				api.POST('/api/v1/users/{id}/restore', { params: { path: { id: restoring.id } } })
-			);
+			await unwrap(api.POST('/api/v1/users/{id}/restore', { params: { path: { id } } }));
 		} catch (failure) {
 			if (failure instanceof ApiError && failure.status === 409) {
+				await reload(id);
 				restoring = null;
-				await load();
 			}
 			throw failure;
 		}
 		toast.success(m.user_restored());
-		await load();
+		await reload(id);
 	}
 </script>
 
@@ -142,6 +157,7 @@
 					<div class="flex min-w-0 flex-1 flex-col gap-1">
 						<span class="flex flex-wrap items-center gap-2">
 							<button
+								bind:this={names[user.id]}
 								type="button"
 								class="truncate text-left font-medium after:absolute after:inset-0 hover:underline"
 								onclick={() => (managing = user.id)}
@@ -208,7 +224,7 @@
 								size="sm"
 								class="shrink-0"
 								aria-label={m.user_restore_named({ name: plainName(user) })}
-								onclick={() => (restoring = user)}
+								onclick={() => askRestore(user)}
 							>
 								<RotateCcw aria-hidden="true" />
 								<span class="max-sm:sr-only">{m.user_restore()}</span>
@@ -228,6 +244,7 @@
 	detail={m.user_restore_next()}
 	confirmLabel={m.user_restore()}
 	destructive={false}
+	returnTo={restoredName}
 	onconfirm={restore}
 />
 
