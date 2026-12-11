@@ -84,8 +84,7 @@
 		untrack(() => {
 			form = formOf(folder);
 			part = 'folder';
-			checked = null;
-			checkProblem = null;
+			forgetCheck();
 			void loadUsers();
 		});
 	});
@@ -102,18 +101,30 @@
 
 	const fallbacks = $derived(fallbackOptions(users, form.fallback));
 
-	async function check() {
-		checking = true;
+	// The latest check: what answers an earlier one, or one the form has left behind, is dropped.
+	let latestCheck = 0;
+
+	/** What a check found says nothing of other paths: forget it when one of them changes. */
+	function forgetCheck() {
+		latestCheck += 1;
+		checking = false;
 		checked = null;
 		checkProblem = null;
+	}
+
+	async function check() {
+		forgetCheck();
+		const mine = latestCheck;
+		checking = true;
 		try {
-			checked = await unwrap(
+			const found = await unwrap(
 				api.POST('/api/v1/intake-folders/check', { body: checkBody(form, folderId) })
 			);
+			if (mine === latestCheck) checked = found;
 		} catch (error) {
-			checkProblem = describeError(error);
+			if (mine === latestCheck) checkProblem = describeError(error);
 		} finally {
-			checking = false;
+			if (mine === latestCheck) checking = false;
 		}
 	}
 
@@ -183,6 +194,7 @@
 			<Input
 				id="folder-path"
 				bind:value={form.path}
+				oninput={forgetCheck}
 				maxlength={LIMITS.path}
 				autocomplete="off"
 				spellcheck={false}
@@ -193,12 +205,7 @@
 		<div class="grid gap-4 sm:grid-cols-2">
 			<Field.Field>
 				<HintLabel for="folder-after" label={m.folder_after()} hint={m.folder_after_hint()} />
-				<Select
-					id="folder-after"
-					bind:value={form.after}
-					options={AFTERS}
-					onchange={() => (checked = null)}
-				/>
+				<Select id="folder-after" bind:value={form.after} options={AFTERS} onchange={forgetCheck} />
 			</Field.Field>
 			{#if form.after === 'move'}
 				<Field.Field>
@@ -210,6 +217,7 @@
 					<Input
 						id="folder-move-to"
 						bind:value={form.moveTo}
+						oninput={forgetCheck}
 						maxlength={LIMITS.path}
 						autocomplete="off"
 						spellcheck={false}
@@ -227,6 +235,7 @@
 			<Input
 				id="folder-failed-to"
 				bind:value={form.failedTo}
+				oninput={forgetCheck}
 				maxlength={LIMITS.path}
 				autocomplete="off"
 				spellcheck={false}

@@ -5,7 +5,9 @@ import type { PathCheck } from '#lib/intake-folders.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { fakeApi, json, noContent, recording, type Sent } from '#lib/testing/api.ts';
+import { choose } from '#lib/testing/select.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { settled } from '#lib/testing/time.ts';
 import { folderOf } from '#lib/testing/system.ts';
 import FolderDialog from './FolderDialog.svelte';
 
@@ -74,6 +76,55 @@ describe('FolderDialog', () => {
 			move_to: 'done',
 			failed_to: 'failed'
 		});
+	});
+
+	it('forgets what a check found when the path or a target changes, as when the choice after does', async () => {
+		const user = userEvent.setup();
+		render(FolderDialog, { open: true, folder: null, onsaved: vi.fn(), ondeleted: vi.fn() });
+		const path = await screen.findByLabelText(m.folder_path());
+		await user.type(path, '/inbox');
+		const found = () => screen.queryByText(m.folder_check_made_later());
+		const check = async () => {
+			await user.click(screen.getByRole('button', { name: m.folder_check() }));
+			expect(await screen.findByText(m.folder_check_made_later())).toBeTruthy();
+		};
+		await check();
+		await user.type(path, '2');
+		expect(found()).toBeNull();
+		await check();
+		await user.type(screen.getByLabelText(m.folder_failed_to()), 'x');
+		expect(found()).toBeNull();
+		await check();
+		await choose(user, screen.getByLabelText(m.folder_after()), 'move');
+		expect(found()).toBeNull();
+		await check();
+		await user.type(screen.getByLabelText(m.folder_move_to()), 'x');
+		expect(found()).toBeNull();
+	});
+
+	it('drops the answer of a check the form left behind', async () => {
+		const user = userEvent.setup();
+		let answer: (value: unknown) => void = () => {};
+		vi.stubGlobal(
+			'fetch',
+			fakeApi(
+				recording(
+					{
+						'GET /api/v1/users': () => [],
+						'POST /api/v1/intake-folders/check': () => new Promise((resolve) => (answer = resolve))
+					},
+					sent
+				)
+			)
+		);
+		render(FolderDialog, { open: true, folder: null, onsaved: vi.fn(), ondeleted: vi.fn() });
+		const path = await screen.findByLabelText(m.folder_path());
+		await user.type(path, '/inbox');
+		await user.click(screen.getByRole('button', { name: m.folder_check() }));
+		await user.type(path, '2'); // the path changes while the check runs
+		answer(FOUND);
+		await settled();
+		expect(screen.queryByText(m.folder_check_made_later())).toBeNull();
 	});
 
 	it('creates a folder with its name and path, the rest as it starts', async () => {

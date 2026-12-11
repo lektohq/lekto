@@ -65,7 +65,8 @@ folder another program fills, brings its files in so.
 
 - The folder is a **Path in the container**, such as `/inbox`: mount it into the container
   ([The container](../run/container.md#intake-folders)). **Check folder** shows whether the
-  path and its targets are there and whether Lekto may read and write in them.
+  path and its targets are there and whether Lekto may read and write in them; change the
+  path or a target and the result goes, so check again.
 - Lekto looks for new files every minute, or as often as the folder says, and **Read now** at
   once; with **Read subfolders too** it reads the folders below it as well. A file counts once it
   has stood still for two looks and at least 30 seconds, so a scan still being written is not
