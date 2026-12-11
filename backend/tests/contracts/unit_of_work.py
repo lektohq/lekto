@@ -3325,6 +3325,12 @@ class UnitOfWorkContract:
             assert [item.id for item in await uow.profiles.list_all()] == [bob.id]
             with pytest.raises(NotFoundError):
                 await uow.profiles.remove(erika.id)
+        async with uow_factory() as uow:  # a new profile of the same user starts empty
+            await uow.profiles.add(Profile(id=erika.id, version=1))
+            await uow.commit()
+        async with uow_factory() as uow:
+            fresh = await uow.profiles.get(erika.id)
+            assert (fresh.aliases, fresh.identifiers, fresh.declined) == ([], [], [])
 
     async def test_display_names_are_unique_and_aliases_need_not_be(
         self, uow_factory: UnitOfWorkFactory

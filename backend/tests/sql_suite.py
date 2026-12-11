@@ -36,6 +36,7 @@ from lekto.core.domain.documents import Document, DocumentChanges
 from lekto.core.domain.errors import ConflictError, ValidationError
 from lekto.core.domain.events import DomainEvent
 from lekto.core.domain.fields import FieldDefinition, FieldType, Money, field_to_json
+from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.identity import TokenScope
 from lekto.core.domain.ids import DocumentTypeId, RuleId, UserId, new_id
 from lekto.core.domain.jobs import Job
@@ -49,6 +50,7 @@ from lekto.core.domain.mail_rules import (
 )
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import NODES, Node, NodeResult, NodeRun, Outcome
+from lekto.core.domain.profiles import Profile
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.rules import ForceReview, RuleScope
@@ -515,6 +517,33 @@ class SqlAdapterSuite(ServicesOverPersistence):
         await publish(uow_factory, received(1))
         assert await bus.dispatch() == 1
         assert any(record.message == "event subscription created" for record in caplog.records)
+
+    # --- deleted users --------------------------------------------------------------------------
+
+    async def test_a_removed_profile_leaves_no_rows(
+        self, uow_factory: UnitOfWorkFactory, database: Database
+    ) -> None:
+        """Aliases and identifiers hang on the user, who stays: they go with the profile."""
+        erika = builders.user()
+        iban = Identifier(IdentifierKind.IBAN, "DE89370400440532013000")
+        async with uow_factory() as uow:
+            await uow.users.add(erika)
+            await uow.profiles.add(
+                Profile(
+                    id=erika.id,
+                    aliases=["Erika M."],
+                    identifiers=[iban],
+                    declined=[iban],
+                    version=1,
+                )
+            )
+            await uow.commit()
+        async with uow_factory() as uow:
+            await uow.profiles.remove(erika.id)
+            await uow.commit()
+        async with database.reading() as connection:
+            for table in (t.user_aliases, t.user_identifiers, t.user_declined_identifiers):
+                assert (await connection.execute(select(table))).all() == [], table.name
 
 
 class MigrationSuite:

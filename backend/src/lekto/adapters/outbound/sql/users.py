@@ -125,6 +125,11 @@ class SqlProfileRepository(SqlRepository[UserId, Profile], ProfileRepository):
             ],
         )
 
+    async def remove(self, id: UserId) -> None:
+        """The aliases and identifiers hang on the user, not on the profile: deleted first."""
+        await self._delete_children([id])
+        await super().remove(id)
+
     async def _delete_children(self, ids: list[UUID]) -> None:
         for table in (t.user_aliases, t.user_identifiers, t.user_declined_identifiers):
             await self._tx.write(delete(table).where(table.c.user_id.in_(ids)))
