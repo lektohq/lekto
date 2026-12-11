@@ -28,7 +28,7 @@ from lekto.core.domain.documents import DocumentChanges
 from lekto.core.domain.fields import FieldType, Money
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.identity import TokenScope
-from lekto.core.domain.ids import DocumentId, new_id, short_id
+from lekto.core.domain.ids import DocumentId, SpaceId, new_id, short_id
 from lekto.core.domain.master_data import TagScope
 from lekto.core.domain.pipeline import Node, NodeResult, Outcome
 from lekto.core.domain.reasons import written
@@ -477,6 +477,71 @@ async def test_documents_log_names_the_steps_and_who_decided(api: Api, scene: Sc
     assert {entry["run"] for entry in every["entries"]} == {1, 2}
     latest = data(await call(api, owner, "documents_log", id=scene.yellow))
     assert {entry["run"] for entry in latest["entries"]} == {2}
+
+
+async def three_editors(api: Api) -> tuple[Any, dict[str, Any], str]:
+    """A shared space of an owner and three editors; the owner, the editors by what they will be
+    (active, deactivated, deleted: not yet), and the space's id."""
+    owner = await api.user()
+    editors = {
+        state: await api.user(name)
+        for state, name in (
+            ("active", "Ann Active"),
+            ("deactivated", "Dan Deactivated"),
+            ("deleted", "Del Deleted"),
+        )
+    }
+    shared = await post(api, "/spaces", {"name": "Shared"}, auth(owner))
+    for editor in editors.values():
+        await api.services.spaces.set_member(
+            Actor(owner.id), SpaceId(UUID(shared["id"])), editor.id, SpaceRole.EDIT
+        )
+    return owner, editors, shared["id"]
+
+
+async def retire(api: Api, editors: dict[str, Any]) -> None:
+    """Deactivate the one editor and delete the other, as an admin."""
+    admin = Actor((await api.admin()).id)
+    await api.services.users.update(admin, editors["deactivated"].id, active=False)
+    await api.services.users.delete_user(admin, editors["deleted"].id)
+
+
+async def test_documents_log_names_a_deleted_person_as_such(api: Api) -> None:
+    owner, editors, shared = await three_editors(api)
+    id = await upload(api, auth(owner), space=shared)
+    for editor in editors.values():
+        data(await call(api, auth(editor), "documents_update", id=id, title=editor.username))
+    await retire(api, editors)
+    log = data(await call(api, auth(owner), "documents_log", id=id))
+    decided = {entry["by"] for entry in log["entries"] if entry.get("model") == "rules:change"}
+    assert decided == {"Ann Active", "Dan Deactivated", "Del Deleted (deleted)"}
+
+
+async def test_inbox_list_names_a_deleted_person_who_decided_as_such(api: Api) -> None:
+    owner, editors, shared = await three_editors(api)
+    pipeline = api.services.pipeline
+    judge = pipeline.replace_executor(Node.JUDGE, builders.Returns(builders.UNCERTAIN))
+    ids = {
+        state: await upload(api, auth(owner), content=unique_pdf(state), space=shared)
+        for state in editors
+    }
+    pipeline.replace_executor(Node.JUDGE, judge)
+    for state, editor in editors.items():
+        data(await call(api, auth(editor), "inbox_confirm", id=ids[state], changes={"title": "x"}))
+    await api.drain()
+    await retire(api, editors)
+    done = data(await call(api, auth(owner), "inbox_list", tab="done"))
+    by = {
+        state: item["done"]["by"]
+        for state, id in ids.items()
+        for item in done["items"]
+        if item["id"] in shorts(id)
+    }
+    assert by == {
+        "active": "Ann Active",
+        "deactivated": "Dan Deactivated",
+        "deleted": "Del Deleted (deleted)",
+    }
 
 
 async def test_documents_update_tries_a_change_without_storing_it(api: Api, scene: Scene) -> None:
