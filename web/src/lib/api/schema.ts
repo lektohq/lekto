@@ -523,7 +523,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Restore a deleted user
-		 * @description Admins only. The user comes back deactivated, with a new, empty personal space and nothing else: no password, profile, spaces, lenses or webhooks; activate them with `PATCH /users/{id}`. Not deleted: 409 (`user_not_deleted`). Needs a session; API tokens are refused (403).
+		 * @description Admins only. The user comes back deactivated, with the role `user` (also a deleted admin), a new, empty personal space and nothing else: no password, profile, spaces, lenses or webhooks; activate them and give a role with `PATCH /users/{id}`. Not deleted: 409 (`user_not_deleted`). Needs a session; API tokens are refused (403).
 		 */
 		post: operations['restore_user_api_v1_users__id__restore_post'];
 		delete?: never;

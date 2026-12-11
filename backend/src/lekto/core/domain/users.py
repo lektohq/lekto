@@ -73,8 +73,10 @@ class User:
         self.deleted_at = require_utc(now, "deleted_at")
 
     def restore(self) -> None:
-        """Back, still inactive: an admin activates them (`UserService.restore`)."""
+        """Back, still inactive and with the role `user`, also a deleted admin: an admin
+        activates them and gives the role (`UserService.restore`)."""
         self.deleted_at = None
+        self.role = Role.USER
 
     def require_undeleted(self) -> Self:
         """The user, unless deleted: ConflictError, an admin restores them first."""

@@ -258,9 +258,10 @@ async def delete_user(
     "/{id}/restore",
     summary="Restore a deleted user",
     description=(
-        ADMINS_ONLY + " The user comes back deactivated, with a new, empty personal space and "
-        "nothing else: no password, profile, spaces, lenses or webhooks; activate them with "
-        "`PATCH /users/{id}`. Not deleted: 409 (`user_not_deleted`)." + SESSION_ONLY_NOTE
+        ADMINS_ONLY + " The user comes back deactivated, with the role `user` (also a deleted "
+        "admin), a new, empty personal space and nothing else: no password, profile, spaces, "
+        "lenses or webhooks; activate them and give a role with `PATCH /users/{id}`. Not "
+        "deleted: 409 (`user_not_deleted`)." + SESSION_ONLY_NOTE
     ),
     response_model=UserOut,
     responses=problem_responses(401, 403, 404, 409, 422),

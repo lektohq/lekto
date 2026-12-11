@@ -496,6 +496,16 @@ async def test_admins_restore_a_deleted_user(world: World) -> None:
     await world.auth.login("alice", NEW_PASSWORD)
 
 
+async def test_a_restored_admin_comes_back_as_a_user(world: World) -> None:
+    admin, other = await world.account("root", Role.ADMIN), await world.account("boss", Role.ADMIN)
+    alice = await world.account("alice")
+    for user in (other, alice):
+        await world.users.delete_user(Actor(admin.id), user.id)
+        restored = await world.users.restore(Actor(admin.id), user.id)
+        assert (restored.role, restored.active) == (Role.USER, False)
+        assert (await world.users.get(Actor(admin.id), user.id)).role is Role.USER
+
+
 async def test_spaces_that_stop_deleting_a_user_need_a_decision(world: World) -> None:
     """The personal space with documents and each space the user alone
     edits stop it until the deletion settles them; an empty personal space goes along."""

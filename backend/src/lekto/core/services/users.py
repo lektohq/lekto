@@ -409,9 +409,10 @@ class UserService:
         log.info("user deleted", extra={"user_id": str(id)})
 
     async def restore(self, actor: Actor, id: UserId) -> User:
-        """Admins only: bring a deleted user back, inactive, with a new, empty personal space and
-        nothing else (no password, profile, spaces, lenses or webhooks); an admin activates them
-        (`update`). ConflictError if the user is not deleted."""
+        """Admins only: bring a deleted user back, inactive, with the role `user` (also a deleted
+        admin), a new, empty personal space and nothing else (no password, profile, spaces,
+        lenses or webhooks); an admin activates them and gives a role (`update`). ConflictError
+        if the user is not deleted."""
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.MANAGE_USERS)
             user = await uow.users.get(id)
