@@ -9,7 +9,8 @@ the relation; several, or a document without a contact, give suggestions; a docu
 contact is none, but for a long number only one other contact's documents carry. A relation
 never makes a document yellow. A pair a person decided, or Lekto related before, stays as it
 is: only a suggestion of Lekto's becomes set when a source is sure now. Relations go from the
-newer to the older document, whichever of the two came in first.
+newer to the older document, whichever of the two came in first. A relation with a document in
+the trash stays as it is, until that one is restored or deleted for good.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-core-relations.md`."""
 
@@ -96,7 +97,7 @@ class Relating:
 async def relate(uow: UnitOfWork, document: Document, now: datetime) -> Relating:
     """Store what the sources find for `document` (`recognise`) in the unit, which holds
     `RELATIONS_LOCK`, and drop Lekto's undecided relations of it that neither end finds any
-    more."""
+    more (`_keeps`)."""
     candidates = await _candidates(uow, document)
     found = _best(candidates)
     seen = {item.other.id for item in found}
@@ -110,7 +111,7 @@ async def relate(uow: UnitOfWork, document: Document, now: datetime) -> Relating
             and other not in seen
             # One of a mail holds once made.
             and relation.evidence.get("kind") != EvidenceKind.MAIL
-            and not await _finds(uow, other, document.id)
+            and not await _keeps(uow, other, document.id)
         ):
             await uow.document_relations.remove(relation.newer, relation.older)
             dropped.append(relation)
@@ -170,8 +171,8 @@ async def _taken_over(
                 and relation.decided_at is None
                 and relation.state is not RelationState.REJECTED
                 and relation.evidence.get("kind") == kind
-                and not await _finds(uow, item.other.id, other)
-                and not await _finds(uow, other, item.other.id)
+                and not await _keeps(uow, item.other.id, other)
+                and not await _keeps(uow, other, item.other.id)
             ):
                 await uow.document_relations.remove(relation.newer, relation.older)
                 dropped.append(relation)
@@ -232,9 +233,13 @@ def relation_json(relation: Relation, document: DocumentId) -> JsonObject:
     }
 
 
-async def _finds(uow: UnitOfWork, id: DocumentId, other: DocumentId) -> bool:
-    """Whether the sources find `other` for the document `id` (False if it is gone)."""
-    document = await uow.documents.find(id)
-    return document is not None and any(
-        item.other.id == other for item in await recognise(uow, document)
-    )
+async def _keeps(uow: UnitOfWork, id: DocumentId, other: DocumentId) -> bool:
+    """Whether the document `id` keeps Lekto's relation with `other`: the sources find `other`
+    for it, or it lies in the trash, where its relations stay as they are until it is restored
+    (the sources see no document there). False if it is gone."""
+    document = await uow.documents.find_with_trash(id)
+    if document is None:
+        return False
+    if document.trash is not None:
+        return True
+    return any(item.other.id == other for item in await recognise(uow, document))

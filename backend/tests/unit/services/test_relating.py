@@ -768,6 +768,32 @@ async def test_a_relation_lekto_made_goes_when_no_source_finds_it_any_more(world
     assert await s.relations(reminder) == []
 
 
+async def test_a_relation_with_a_document_in_the_trash_stays(world: World) -> None:
+    """The sources see no document in the trash: relating another end again, also as the first
+    of a matter now, leaves Lekto's relations with it as they are, for when it is restored."""
+    s = await Scene.of(world)
+    shop = await s.contact("Versandhaus")
+    number = ((K.INVOICE_NUMBER, "VB889911"),)
+    invoice = await s.document(contact=shop, dated=date(2026, 5, 12), facts=number)
+    reminder = await s.document(contact=shop, dated=date(2026, 6, 10), facts=number)
+    last = await s.document(contact=shop, dated=date(2026, 7, 10), facts=number)
+    await s.relate(reminder)
+    await s.relate(last)
+    expected = {
+        (reminder.id, invoice.id, RelationState.SET),
+        (last.id, invoice.id, RelationState.SET),
+    }
+    assert pairs(await s.relations(invoice)) == expected
+
+    await world.documents.delete(Actor(s.owner.id), invoice.id)
+    await s.relate(reminder)  # the first of the matter now: it takes the last one over
+    await s.relate(last)
+    assert pairs(await s.relations(invoice)) == expected  # shown dimmed, "in the trash"
+    await world.trash.restore(Actor(s.owner.id), invoice.id)
+
+    assert pairs(await s.relations(invoice)) == expected
+
+
 async def test_a_suggestion_without_a_contact_stays_when_the_other_end_looks_again(
     world: World,
 ) -> None:
