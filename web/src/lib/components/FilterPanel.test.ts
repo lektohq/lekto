@@ -10,6 +10,7 @@ import { rememberConditions } from '#lib/filter-conditions.svelte.ts';
 import { fakeApi } from '#lib/testing/api.ts';
 import { dialog, facets, lookup, panel, row, rows, tag } from '#lib/testing/filter-bar.ts';
 import { choose, optionsOf } from '#lib/testing/select.ts';
+import { settled } from '#lib/testing/time.ts';
 import FilterPanel from './FilterPanel.svelte';
 
 describe('FilterPanel', () => {
@@ -549,5 +550,37 @@ describe('FilterPanel', () => {
 		await waitFor(() =>
 			expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r1' })
 		);
+	});
+
+	it('applies the conditions as they stand, whatever answer of a seal comes last', async () => {
+		const user = userEvent.setup();
+		let release: () => void = () => {};
+		const held = new Promise<void>((resolve) => (release = resolve));
+		let calls = 0;
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'POST /api/v1/documents/conditions': async (request) => {
+					const { conditions } = (await request.json()) as { conditions: unknown };
+					calls += 1;
+					const ref = `r${calls}`;
+					if (calls === 1) await held; // the first answer is slow
+					return { ref, conditions };
+				}
+			})
+		);
+		const fielded = lookupOf({ fields: [{ id: 'f2', name: 'Zähler', data_type: 'text' }] });
+		const onchange = panel(NO_FILTERS, true, { lookup: { ...lookup, fields: fielded.fields } });
+		const conditions = await dialog(user, m.facet_conditions());
+		await choose(user, within(conditions).getByLabelText(m.rule_condition_field()), 'Zähler');
+		await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'present');
+		await waitFor(() => expect(calls).toBe(1)); // r1 asked, not answered
+		await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'missing');
+		await waitFor(() =>
+			expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r2' })
+		);
+		release(); // the answer for `present` comes now
+		await settled();
+		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r2' });
 	});
 });

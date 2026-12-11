@@ -56,17 +56,21 @@
 	}
 
 	const apply = coalesced(() => void seal(), 400);
+	// The latest call of `seal`: the answer of an earlier one, come late, is dropped.
+	let latest = 0;
 	async function seal() {
 		const conditions = currentConditions();
 		const json = JSON.stringify(conditions);
+		const mine = ++latest;
 		if (json === applied) return;
 		try {
 			const ref = await sealConditions(conditions);
+			if (mine !== latest) return;
 			applied = json;
 			problem = null;
 			onchange({ ...filters, conditions: ref });
 		} catch (error) {
-			problem = describeError(error);
+			if (mine === latest) problem = describeError(error);
 		}
 	}
 	// Every change of the tree, deep: the complete conditions apply a moment later.
