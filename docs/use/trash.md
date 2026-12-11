@@ -18,7 +18,9 @@ days, 30 by default; then Lekto deletes it for good. Until then it can be restor
 
 **Move to trash** in a document's **More actions** (key `#`) or in the bar of the selected
 documents puts them there at once, without asking. The message "… lies in the trash." offers
-**Trash**, which opens it, and **Undo**, which brings them back. All hits of a search or the
+**Trash**, which opens it, and **Undo**, which brings them back. Where some of the selected
+documents could not be put there, the message says how many were skipped, **Undo** brings back
+the others, and the bar keeps the **Details** of the skipped ones. All hits of a search or the
 filters go after asking with their number, without **Undo**.
 
 An AI assistant puts a document in the trash and restores it with the person's token as well

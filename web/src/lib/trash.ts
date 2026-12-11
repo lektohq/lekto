@@ -96,17 +96,21 @@ function trashedText(title: string | null, count: number): string {
 
 /** After deleting: where it lies now, with the way there ("Papierkorb", on the left) and back
  * ("Rückgängig", on the right; only where the deleted ones are known by id). `undo` restores
- * them and says so; a failure is reported. */
+ * them and says so; a failure is reported. `description` says more (documents that did not go
+ * there). */
 export function trashedToast({
 	title = null,
 	count = 1,
+	description,
 	undo = null
 }: {
 	title?: string | null;
 	count?: number;
+	description?: string;
 	undo?: (() => Promise<void>) | null;
 }): void {
 	toast.success(trashedText(title, count), {
+		...(description && { description }),
 		cancel: { label: m.trash_title(), onClick: () => void goto(TRASH_PATH) },
 		...(undo && {
 			action: {

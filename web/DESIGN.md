@@ -1248,7 +1248,9 @@ A deleted document lies in the trash (`lib/trash.ts`) until Lekto deletes it for
 - **Into the trash** without asking: "In den Papierkorb" in the document's menu (key `#`) and in
   the bar of the documents list. The toast says where it lies ("„Strom“ liegt im Papierkorb.",
   "3 Dokumente liegen im Papierkorb.") with "Papierkorb" (`cancel`, on the left: the way there)
-  and "Rückgängig" (`action`, on the right: restore). Every hit of a search and filters goes
+  and "Rückgängig" (`action`, on the right: restore). Where some of the chosen documents were
+  skipped, the toast still says where the others lie, names how many were skipped (the bar keeps
+  their "Details") and "Rückgängig" brings back only those. Every hit of a search and filters goes
   after a `ConfirmDialog` with the count, without "Rückgängig".
 - **The way there**: "Papierkorb" in the documents list's lenses, right after "Alle Dokumente"
   ([Lenses](#lenses)), with how many lie there as the lenses show theirs, in the chips too; none at
