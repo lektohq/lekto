@@ -478,7 +478,8 @@ async def test_a_deleted_user_keeps_their_names_and_changes_nothing(world: World
 
 CHOICES = [
     "member",
-    "hand_over",
+    "hand_over_to_the_old_space",
+    "new_editor",
     "mailbox_fallback",
     "folder_fallback",
     "mail_rule_for",
@@ -490,8 +491,9 @@ CHOICES = [
 
 @pytest.mark.parametrize("choice", CHOICES)
 async def test_a_deleted_user_is_no_choice(world: World, choice: str) -> None:
-    """Nothing chooses a deleted user anew: a membership, a hand-over into their personal space,
-    a fallback, a channel rule for them, a contact's identifier or an upload on their behalf."""
+    """Nothing chooses a deleted user anew: a membership, a hand-over into their old personal
+    space (which is gone), the new editor of a space, a fallback, a channel rule for them, a
+    contact's identifier or an upload on their behalf."""
     admin = await world.account("root", Role.ADMIN)
     gone = await world.account("gone")
     personal = await world.personal_space(gone)
@@ -521,12 +523,23 @@ async def test_a_deleted_user_is_no_choice(world: World, choice: str) -> None:
             case "member":
                 space = await world.spaces.create(as_admin, "Household")
                 await world.spaces.set_member(as_admin, space.id, gone.id, SpaceRole.READ)
-            case "hand_over":
+            case "hand_over_to_the_old_space":
                 document = builders.processed(admin, await world.personal_space(admin))
                 async with world.uow() as uow:
                     await uow.documents.add(document)
                     await uow.commit()
                 await world.documents.move(as_admin, document.id, personal.id)
+            case "new_editor":
+                leaving = await world.account("leaving")
+                archive = await world.spaces.create(Actor(leaving.id), "Archive")
+                async with world.uow() as uow:
+                    await uow.documents.add(builders.processed(leaving, archive))
+                    await uow.commit()
+                await world.users.delete_user(
+                    as_admin,
+                    leaving.id,
+                    {archive.id: Settlement(Settle.EDITOR, editor=gone.id)},
+                )
             case "mailbox_fallback":
                 await mailbox(
                     MailboxChanges(fallback=Fallback.EVERYTHING, fallback_user_id=gone.id)
@@ -552,6 +565,42 @@ async def test_a_deleted_user_is_no_choice(world: World, choice: str) -> None:
                 await world.pipeline().receive(
                     as_admin, incoming(b"%PDF-1.7 for gone"), filename="a.pdf", uploaded_by=gone.id
                 )
+
+
+async def test_a_restored_user_who_is_not_active_receives_no_hand_over(world: World) -> None:
+    """Restored, the user has a new personal space but is deactivated: nothing moves into it."""
+    admin = await world.account("root", Role.ADMIN)
+    alice = await world.account("alice")
+    await world.users.delete_user(Actor(admin.id), alice.id)
+    await world.users.restore(Actor(admin.id), alice.id)
+    personal = await world.personal_space(alice)
+    document = builders.processed(admin, await world.personal_space(admin))
+    async with world.uow() as uow:
+        await uow.documents.add(document)
+        await uow.commit()
+
+    with pytest.raises(NotFoundError):
+        await world.documents.move(Actor(admin.id), document.id, personal.id)
+
+    await world.users.update(Actor(admin.id), alice.id, active=True)
+    await world.documents.move(Actor(admin.id), document.id, personal.id)
+
+
+async def test_a_deactivated_user_is_no_new_editor_of_a_space(world: World) -> None:
+    admin = await world.account("root", Role.ADMIN)
+    erika, john = await world.account("erika"), await world.account("john")
+    archive = await world.spaces.create(Actor(erika.id), "Archive")
+    async with world.uow() as uow:
+        await uow.documents.add(builders.processed(erika, archive))
+        await uow.commit()
+    await world.users.update(Actor(admin.id), john.id, active=False)
+    settle = {archive.id: Settlement(Settle.EDITOR, editor=john.id)}
+
+    with pytest.raises(NotFoundError):
+        await world.users.delete_user(Actor(admin.id), erika.id, settle)
+
+    async with world.uow() as uow:
+        assert not (await uow.users.get(erika.id)).deleted
 
 
 async def test_admins_restore_a_deleted_user(world: World) -> None:
