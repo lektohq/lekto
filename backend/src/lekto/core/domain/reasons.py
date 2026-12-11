@@ -362,6 +362,7 @@ class ReasonCode(StrEnum):
     RULE_FACT_KIND_GONE = "rule_fact_kind_gone"
     RULE_FACT_ROLE_GONE = "rule_fact_role_gone"
     RULE_TEMPLATE_FACT_KIND_GONE = "rule_template_fact_kind_gone"
+    RULE_CONDITIONS_DROPPED = "rule_conditions_dropped"
     RULE_WEBHOOK_UNREADABLE = "rule_webhook_unreadable"
     TASK_NO_ANSWER = "task_no_answer"
     TASK_ERROR = "task_error"
@@ -1017,6 +1018,10 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ),
     ReasonCode.RULE_TEMPLATE_FACT_KIND_GONE: (
         "a template writes '{kind}', a kind of number Lekto no longer knows"
+    ),
+    ReasonCode.RULE_CONDITIONS_DROPPED: (
+        "an update dropped every condition of this version of rule '{rule}': it matches no "
+        "document and is neither saved nor applied"
     ),
     ReasonCode.RULE_WEBHOOK_GONE: (
         "rule '{rule}': its webhook is gone or no longer belongs to whoever saved the rule; "

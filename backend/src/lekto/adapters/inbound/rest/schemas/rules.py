@@ -476,11 +476,15 @@ class _RuleDefinitionOut(BaseModel):
     name: str
     priority: int
     triggers: list[Trigger]
-    conditions: AllGroup | AnyGroup
-    actions: list[ActionSchema]
 
 
 class RuleVersionOut(_RuleDefinitionOut):
+    conditions: AllGroup | AnyGroup | None = Field(
+        description="None: an update dropped every condition of this version (they named kinds "
+        "of facts Lekto no longer knows); it matches no document, and applying it is 422 "
+        "(`rule_conditions_dropped`)."
+    )
+    actions: list[ActionSchema]
     rule_id: UUID
     version: int = Field(
         description="Counts from 1; every change of the content or of the space adds one."
@@ -509,6 +513,8 @@ class RuleVersionOut(_RuleDefinitionOut):
 
 
 class RuleOut(_RuleDefinitionOut):
+    conditions: AllGroup | AnyGroup
+    actions: list[ActionSchema]
     id: UUID
     scope: RuleScope
     space_id: UUID | None = Field(

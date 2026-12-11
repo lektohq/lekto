@@ -9,12 +9,16 @@
 		describeAction,
 		describeCondition
 	} from '#lib/rules/describe.ts';
-	import { fromApi, type ApiDefinition, type ConditionNode } from '#lib/rules/model.ts';
+	import { fromApi, type ConditionNode, type ReadDefinition } from '#lib/rules/model.ts';
 
-	// A rule (or one of its versions) to read: when it runs, its conditions and actions.
-	let { definition, lookup }: { definition: ApiDefinition; lookup: Lookup | null } = $props();
+	// A rule (or one of its versions) to read: when it runs, its conditions and actions. A
+	// version whose conditions an update dropped says so in their place.
+	let { definition, lookup }: { definition: ReadDefinition; lookup: Lookup | null } = $props();
 
-	const model = $derived(fromApi(definition));
+	const dropped = $derived(definition.conditions === null);
+	const model = $derived(
+		fromApi({ ...definition, conditions: definition.conditions ?? { all: [], not: false } })
+	);
 
 	const describe = (condition: ConditionNode) => describeCondition(condition, lookup);
 </script>
@@ -23,7 +27,13 @@
 	<dt class="text-sm font-medium text-muted-foreground">{m.rule_triggers()}</dt>
 	<dd>{model.triggers.map((trigger) => TRIGGER_LABELS[trigger]()).join(' · ')}</dd>
 	<dt class="text-sm font-medium text-muted-foreground">{m.rule_conditions()}</dt>
-	<dd><ConditionTree group={model.conditions} {describe} /></dd>
+	<dd>
+		{#if dropped}
+			<span class="text-muted-foreground">{m.rule_conditions_dropped()}</span>
+		{:else}
+			<ConditionTree group={model.conditions} {describe} />
+		{/if}
+	</dd>
 	<dt class="text-sm font-medium text-muted-foreground">{m.rule_actions()}</dt>
 	<dd>
 		<ul class="flex flex-col gap-1.5">

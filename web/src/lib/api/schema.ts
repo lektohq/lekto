@@ -1256,7 +1256,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Apply a rule to existing documents
-		 * @description Applies the given version to the selected documents in the background; follow it at `GET /rule-applications/{id}`. Rights are checked again for every document. Conflicts are applied only for documents in `accept_conflicts`; forced reviews do not act. A space rule: the editors of its space and admins, on the documents in its space. A global rule: anyone, on the documents they may edit (admins: every document). Documents in processing are left out.
+		 * @description Applies the given version to the selected documents in the background; follow it at `GET /rule-applications/{id}`. Rights are checked again for every document. Conflicts are applied only for documents in `accept_conflicts`; forced reviews do not act. A version whose conditions an update dropped is 422 (`rule_conditions_dropped`). A space rule: the editors of its space and admins, on the documents in its space. A global rule: anyone, on the documents they may edit (admins: every document). Documents in processing are left out.
 		 */
 		post: operations['apply_rule_api_v1_rules__id__apply_post'];
 		delete?: never;
@@ -11780,6 +11780,7 @@ export interface components {
 			| 'rule_fact_kind_gone'
 			| 'rule_fact_role_gone'
 			| 'rule_template_fact_kind_gone'
+			| 'rule_conditions_dropped'
 			| 'rule_webhook_unreadable'
 			| 'task_no_answer'
 			| 'task_error'
@@ -12698,10 +12699,14 @@ export interface components {
 			priority: number;
 			/** Triggers */
 			triggers: components['schemas']['Trigger'][];
-			/** Conditions */
+			/**
+			 * Conditions
+			 * @description None: an update dropped every condition of this version (they named kinds of facts Lekto no longer knows); it matches no document, and applying it is 422 (`rule_conditions_dropped`).
+			 */
 			conditions:
 				| components['schemas']['AllGroup_ConditionSchema_-Output']
-				| components['schemas']['AnyGroup_ConditionSchema_-Output'];
+				| components['schemas']['AnyGroup_ConditionSchema_-Output']
+				| null;
 			/** Actions */
 			actions: (
 				| components['schemas']['SetSpaceAction']

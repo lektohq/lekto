@@ -4424,6 +4424,66 @@ class MigrationSuite:
                 await uow.rules.versions(RuleId(ids[name]))
         assert {item.id for item in read} == {RuleId(ids[name]) for name in names}
 
+    async def test_revision_0099_reads_a_version_0095_left_without_conditions_as_dropped(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0099, from 0.21.0 on: a version whose every condition 0095 dropped has none
+        (NULL), the earlier version of a rule as the current one of a rule 0095 deleted; both
+        rules and all their versions can be read. The downgrade writes the empty group back."""
+        await migrate(empty_database, "0094")
+        earlier, deleted = new_id(), new_id()
+        gone = {"all": [{"field": "fact", "op": "present", "fact_kind": "vat_id"}]}
+        kept = {"all": [{"field": "fact", "op": "present", "fact_kind": "iban"}]}
+
+        def version(rule: UUID, number: int, conditions: dict[str, Any]) -> dict[str, Any]:
+            actions = [{"type": "set_title", "template": "T"}]
+            return {"rule_id": rule, "number": number, "conditions": conditions, "actions": actions}
+
+        await _insert(
+            empty_database,
+            [
+                (t.rules, {"id": earlier, "scope": "global", "current_version": 2}),
+                (t.rule_versions, version(earlier, 1, gone)),
+                (t.rule_versions, version(earlier, 2, kept)),
+                (t.rules, {"id": deleted, "scope": "global", "current_version": 1}),
+                (t.rule_versions, version(deleted, 1, gone)),
+            ],
+        )
+        await migrate(empty_database, "0099")
+
+        async def stored() -> dict[tuple[UUID, int], Any]:
+            async with empty_database.reading() as connection:
+                return {
+                    (rule_id, number): conditions
+                    for rule_id, number, conditions in await _read_all(
+                        connection,
+                        select(
+                            t.rule_versions.c.rule_id,
+                            t.rule_versions.c.number,
+                            t.rule_versions.c.conditions,
+                        ),
+                    )
+                }
+
+        assert await stored() == {(earlier, 1): None, (earlier, 2): kept, (deleted, 1): None}
+        async with SqlUnitOfWorkFactory(empty_database)() as uow:
+            versions = await uow.rules.versions(RuleId(earlier))
+            first = await uow.rules.get_version(RuleId(earlier), 1)
+            gone_rule = await uow.rules.get(RuleId(deleted))
+            left = await uow.rules.versions(RuleId(deleted))
+        assert [item.definition.conditions is None for item in versions] == [True, False]
+        assert first.definition.conditions is None
+        assert gone_rule.deleted_at is not None
+        assert gone_rule.definition.conditions is None
+        assert [item.definition.name for item in left] == [gone_rule.definition.name]
+
+        await downgrade(empty_database, "0098")
+        assert await stored() == {
+            (earlier, 1): {"all": []},
+            (earlier, 2): kept,
+            (deleted, 1): {"all": []},
+        }
+
     async def test_after_the_upgrade_no_live_template_names_a_value_templates_do_not_know(
         self, empty_database: Database
     ) -> None:

@@ -162,4 +162,5 @@ Deleting a rule stops it for good; its versions stay readable. A rule whose cont
 type, field, space or webhook is deleted is paused with the reason (**Paused: …**). A tag a rule
 uses cannot be deleted. An update that drops a kind of fact pauses the rules whose conditions or
 templates name it; the rule of a title pattern is active again once the type's pattern no longer
-names it.
+names it. A version left without any condition reads **Conditions dropped by the update**: it
+matches no document and cannot be applied.

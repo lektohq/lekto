@@ -1,0 +1,40 @@
+import { render, screen } from '@testing-library/svelte';
+import { describe, expect, it } from 'vitest';
+import { m } from '#lib/paraglide/messages.js';
+import type { ReadDefinition } from '#lib/rules/model.ts';
+import { lookupOf } from '#lib/testing/master-data.ts';
+import RuleView from './RuleView.svelte';
+
+const lookup = lookupOf({
+	contacts: [],
+	documentTypes: [],
+	tags: [],
+	fields: [],
+	spaces: [],
+	users: []
+});
+
+function version(conditions: ReadDefinition['conditions']): ReadDefinition {
+	return {
+		name: 'Tax',
+		priority: 100,
+		triggers: ['ingest'],
+		conditions,
+		actions: [{ type: 'set_title', template: 'Tax' }]
+	};
+}
+
+describe('a version of a rule', () => {
+	it('says an update dropped its conditions where they would stand, and keeps its actions', () => {
+		render(RuleView, { definition: version(null), lookup });
+		expect(screen.getByText(m.rule_conditions_dropped())).toBeTruthy();
+		expect(screen.getByText('Tax')).toBeTruthy();
+	});
+
+	it('shows its conditions otherwise', () => {
+		const channel = { field: 'channel' as const, op: 'is' as const, value: 'api' };
+		const conditions = { all: [{ ...channel, case_sensitive: false }], not: false };
+		render(RuleView, { definition: version(conditions), lookup });
+		expect(screen.queryByText(m.rule_conditions_dropped())).toBeNull();
+	});
+});

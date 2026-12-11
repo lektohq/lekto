@@ -26,7 +26,12 @@ writes one: it is on again once the type's pattern names nothing Lekto does not 
 disabled before or deleted keeps its state and its reason. A webhook's body that writes a gone
 kind stays as it is.
 
-The downgrade changes nothing: what is gone stays gone.
+A version 0095 left without any condition kept an empty group (`{"all": []}`), which reads as no
+rule; it has none now (`rule_versions.conditions` NULL): its conditions were dropped by the
+update, it matches no document and is neither saved nor applied.
+
+The downgrade writes the empty group back where a version has no conditions; the rest stays: what
+is gone stays gone.
 """
 
 from collections.abc import Sequence
@@ -65,6 +70,8 @@ MERGED = {
     "ticket_number": "file_reference",
     "credit_note_number": "invoice_number",
 }
+EMPTY: dict[str, list[Any]] = {"all": []}
+"""What 0095 left of the conditions of a version without any."""
 TEMPLATE_GONE = "rule_template_fact_kind_gone"
 CONDITION_GONE = "rule_fact_kind_gone"
 ROLE_GONE = "rule_fact_role_gone"
@@ -80,12 +87,38 @@ type Why = tuple[str, str]
 
 def upgrade() -> None:
     bind = op.get_bind()
+    with op.batch_alter_table("rule_versions") as batch:
+        batch.alter_column("conditions", existing_type=types.json_type(), nullable=True)
+    _dropped_conditions(bind)
     rewrite_templates(bind, _renamed)
     _disable_rules(bind, _condition_steps(bind))
 
 
 def downgrade() -> None:
-    pass
+    bind = op.get_bind()
+    versions = _version_conditions()
+    bind.execute(versions.update().where(versions.c.conditions.is_(None)).values(conditions=EMPTY))
+    with op.batch_alter_table("rule_versions") as batch:
+        batch.alter_column("conditions", existing_type=types.json_type(), nullable=False)
+
+
+def _version_conditions() -> sa.TableClause:
+    return sa.table(
+        "rule_versions",
+        sa.column("rule_id"),
+        sa.column("number", sa.Integer()),
+        sa.column("conditions", types.json_type()),
+    )
+
+
+def _dropped_conditions(bind: sa.Connection) -> None:
+    """A version 0095 left the empty group (`EMPTY`) has no conditions (NULL)."""
+    versions = _version_conditions()
+    query = sa.select(versions.c.rule_id, versions.c.number, versions.c.conditions)
+    for row in bind.execute(query).all():
+        if row.conditions == EMPTY:
+            where = (versions.c.rule_id == row.rule_id) & (versions.c.number == row.number)
+            bind.execute(versions.update().where(where).values(conditions=None))
 
 
 def _renamed(path: Path) -> Path | None:

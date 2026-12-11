@@ -78,7 +78,7 @@ from lekto.core.domain.json_value import JsonValue, require_date, require_uuid
 from lekto.core.domain.mail_traits import MAIL_OPERATORS, check_mail_value
 from lekto.core.domain.master_data import DocumentType, TagScope
 from lekto.core.domain.progress import Progress
-from lekto.core.domain.reasons import Reason
+from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.tasks import DEFAULT_TIMEOUT, validate_timeout
 from lekto.core.domain.text_match import PATH_OPERATORS, check_pattern
@@ -618,10 +618,14 @@ class References:
 @dataclass(frozen=True, kw_only=True)
 class RuleDefinition:
     """The versioned content of a rule. Checked here for everything that needs no stored
-    data; `check_fields` does the rest."""
+    data; `check_fields` does the rest.
+
+    `conditions` None: an update dropped every condition of a saved version (they named kinds of
+    facts Lekto no longer knows). Such a version holds for no document; it stays readable, and
+    no rule saves or applies it (`RULE_CONDITIONS_DROPPED`)."""
 
     name: str
-    conditions: Group[Condition]
+    conditions: Group[Condition] | None
     actions: tuple[Action, ...]
     priority: int = DEFAULT_PRIORITY
     triggers: frozenset[Trigger] = frozenset(Trigger)
@@ -632,9 +636,12 @@ class RuleDefinition:
         check_priority(self.priority)
         if not self.triggers:
             raise ValidationError("a rule needs at least one trigger")
-        check_limits([self.conditions, *(step.conditions for step in self.step_conditions)])
+        head = [] if self.conditions is None else [self.conditions]
+        check_limits([*head, *(step.conditions for step in self.step_conditions)])
         if any(
-            condition.field is ConditionField.STEP for condition in self.conditions.conditions()
+            condition.field is ConditionField.STEP
+            for group in head
+            for condition in group.conditions()
         ):
             raise ValidationError(
                 "conditions: a condition on what a step brought belongs in a condition step"
@@ -731,7 +738,7 @@ class RuleDefinition:
     def all_conditions(self) -> list[Condition]:
         """The conditions of the rule's head and of its condition steps."""
         return [
-            *self.conditions.conditions(),
+            *(() if self.conditions is None else self.conditions.conditions()),
             *(item for step in self.step_conditions for item in step.conditions.conditions()),
         ]
 
@@ -823,7 +830,7 @@ def check_fields(
     `saved`: the rule is saved now, its values are given now (`field_from_input`); a rule saved
     before keeps fitting with an amount in a currency the check of today refuses."""
     places = [
-        *condition_places(definition.conditions),
+        *(() if definition.conditions is None else condition_places(definition.conditions)),
         *(
             item
             for index, step in enumerate(definition.actions)
@@ -881,6 +888,13 @@ def condition_value(field: FieldDefinition, op: Operator, value: JsonValue) -> F
     if field.data_type is FieldType.PERIOD and op in (Operator.GT, Operator.LT):
         return require_date(value, field.name)
     return field_from_json(field, value)
+
+
+def check_conditions_kept(definition: RuleDefinition) -> None:
+    """A version whose conditions an update dropped is neither saved nor applied:
+    ValidationError."""
+    if definition.conditions is None:
+        raise ValidationError(because(ReasonCode.RULE_CONDITIONS_DROPPED, rule=definition.name))
 
 
 def condition_places(
@@ -978,6 +992,7 @@ class Rule:
         now: datetime,
         managed_by: DocumentTypeId | None = None,
     ) -> Self:
+        check_conditions_kept(definition)
         id = RuleId(new_id())
         return cls(
             id=id,
@@ -1016,6 +1031,7 @@ class Rule:
         """A new version with `definition`; with `scope`, the rule moves: into the space
         `space_id` or, global, into none (the rule of a title pattern stays global)."""
         self._check_not_deleted()
+        check_conditions_kept(definition)
         if scope is not None:
             if (scope is RuleScope.GLOBAL) != (space_id is None):
                 raise ValidationError("global rules belong to no space, space rules to one")

@@ -176,6 +176,9 @@
 								· {m.rule_version_moved({ from: placed(from), to: placed(to) })}
 							</span>
 						{/if}
+						{#if version.conditions === null}
+							<span class="text-muted-foreground">· {m.rule_conditions_dropped()}</span>
+						{/if}
 					</li>
 				{/each}
 			</ul>

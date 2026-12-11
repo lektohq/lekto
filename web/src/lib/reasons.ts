@@ -402,6 +402,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	rule_fact_kind_gone: entry(m.reason_rule_fact_kind_gone),
 	rule_fact_role_gone: entry(m.reason_rule_fact_role_gone),
 	rule_template_fact_kind_gone: entry(m.reason_rule_template_fact_kind_gone),
+	rule_conditions_dropped: entry(m.reason_rule_conditions_dropped),
 	rule_webhook_gone: entry(m.reason_rule_webhook_gone),
 	rule_webhook_unreadable: entry(m.reason_rule_webhook_unreadable),
 	task_no_answer: entry(m.reason_task_no_answer),

@@ -48,6 +48,12 @@ export type ApiDefinition = Pick<
 	Schemas['RuleOut'],
 	'name' | 'priority' | 'triggers' | 'conditions' | 'actions'
 >;
+/** A rule or one of its versions to read: a version whose conditions an update dropped has
+ * none (`conditions` null). */
+export type ReadDefinition = Pick<
+	Schemas['RuleVersionOut'],
+	'name' | 'priority' | 'triggers' | 'conditions' | 'actions'
+>;
 
 export interface ConditionNode {
 	kind: 'condition';

@@ -58,6 +58,7 @@ from lekto.core.domain.rules import (
     RuleApplication,
     RuleDefinition,
     RuleScope,
+    check_conditions_kept,
 )
 from lekto.core.domain.text_hits import MAX_HITS, contained, pattern_text
 from lekto.core.domain.text_places import TextPlaces
@@ -249,7 +250,12 @@ class RuleApplicationService:
             user = await load_actor(uow, actor)
             rule = await _applicable_rule(uow, user, id)
             following = await following_rules(uow, [rule])
-            wanted = prefilter(rule.definition.conditions, await tag_tree(uow), _looked_at(rule))
+            conditions = rule.definition.conditions
+            wanted = (
+                None
+                if conditions is None
+                else prefilter(conditions, await tag_tree(uow), _looked_at(rule))
+            )
             if wanted is None:
                 return ApplyPreview(rule, (), None, 0, 0)
             if not user.may(TokenRight.ADMIN_DOCUMENTS_ALL):
@@ -414,6 +420,7 @@ class RuleApplicationService:
             rule = await _applicable_rule(uow, user, id)
             # The version applied, which may be older than the one checked.
             pinned = (await uow.rules.get_version(rule.id, version)).definition
+            check_conditions_kept(pinned)
             _not_asking(pinned)
             check_rule_facts(user, pinned)
             application = RuleApplication.create(

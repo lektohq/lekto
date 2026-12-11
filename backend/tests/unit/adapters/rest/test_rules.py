@@ -5,8 +5,9 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from lekto.adapters.inbound.rest import PREFIX
-from lekto.core.domain.ids import DocumentId
+from lekto.core.domain.ids import DocumentId, RuleId
 from lekto.core.domain.labels import grid_layout
+from lekto.core.domain.rules import Rule, RuleDefinition, RuleScope, RuleVersion, SetTitle
 from lekto.core.services.objects import structure_key, text_key
 from tests import builders
 from tests.api import auth
@@ -51,6 +52,40 @@ async def test_a_rule_is_created_changed_disabled_and_deleted(api: Api) -> None:
     assert (await api.client.get(f"{url}/versions/1", headers=auth(owner))).status_code == 200
     listed = await api.client.get(f"{PREFIX}/rules", headers=auth(owner))
     assert listed.json() == []
+
+
+async def test_a_version_whose_conditions_an_update_dropped_reads_without_any(api: Api) -> None:
+    """`conditions` is null; applying the version is 422 with its reason."""
+    admin = await api.admin()
+    now = api.clock.now()
+    id = RuleId(uuid4())
+    dropped = RuleDefinition(name="Tax", conditions=None, actions=(SetTitle("Tax"),))
+    version = RuleVersion(
+        rule_id=id, number=1, definition=dropped, created_at=now, created_by=admin.id
+    )
+    async with api.container.unit_of_work() as uow:
+        await uow.rules.add(
+            Rule(
+                id=id,
+                scope=RuleScope.GLOBAL,
+                space_id=None,
+                current=version,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        await uow.commit()
+    url = f"{PREFIX}/rules/{id}"
+
+    listed = (await api.client.get(f"{url}/versions", headers=auth(admin))).json()
+    assert [item["conditions"] for item in listed] == [None]
+    read = await api.client.get(f"{url}/versions/1", headers=auth(admin))
+    assert read.status_code == 200 and read.json()["conditions"] is None
+    applied = await api.client.post(
+        f"{url}/apply", json={"version": 1, "document_ids": [str(uuid4())]}, headers=auth(admin)
+    )
+    assert applied.status_code == 422, applied.text
+    assert applied.json()["reason"]["code"] == "rule_conditions_dropped"
 
 
 async def test_a_rule_is_created_and_changed_switched_off(api: Api) -> None:

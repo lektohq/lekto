@@ -646,7 +646,8 @@ rule_versions = Table(
     Column("name", Text, nullable=False),
     Column("priority", Integer, nullable=False),
     Column("triggers", json_type(), nullable=False),
-    Column("conditions", json_type(), nullable=False),
+    # NULL: an update dropped every condition of the version (`RuleDefinition.conditions`).
+    Column("conditions", json_type(), nullable=True),
     Column("actions", json_type(), nullable=False),
     Column("created_at", UtcDateTime, nullable=False),
     Column("created_by", Uuid, nullable=True),
