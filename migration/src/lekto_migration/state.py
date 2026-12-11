@@ -113,6 +113,10 @@ class State:
         )
         self._db.commit()
 
+    def drop_object(self, kind: str, source_id: str) -> None:
+        self._db.execute("DELETE FROM objects WHERE kind = ? AND source_id = ?", (kind, source_id))
+        self._db.commit()
+
     def objects(self, kind: str) -> list[dict[str, Any]]:
         rows = self._db.execute(
             "SELECT source_id, name, lekto_id, status, notes FROM objects WHERE kind = ? "

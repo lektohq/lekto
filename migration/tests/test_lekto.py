@@ -142,3 +142,44 @@ async def test_a_value_pylekto_refuses_is_not_sent() -> None:
         await lekto.align(fake_lekto.ADMIN["id"], {"no_such_value": 1})
     assert (raised.value.status, sent) == (422, [])
     await lekto.close()
+
+
+async def test_the_stand_in_keeps_a_deleted_user_as_lekto_does() -> None:
+    """Inactive, out of every space, without a personal space; nothing changes them."""
+    stand_in = FakeLekto()
+    id = stand_in.add_user("johndoe")
+    lekto = calling(stand_in.transport())
+    shared = await lekto.create_space("Shared", {id: "edit"})
+    stand_in.delete_user(id)
+    user = next(u for u in await lekto.users() if u["id"] == id)
+    assert (user["active"], user["personal_space_id"]) == (False, None)
+    spaces = await lekto.spaces()
+    assert [s["name"] for s in spaces if s["id"] == shared["id"]] == ["Shared"]
+    assert all(m["user_id"] != id for s in spaces for m in s["members"])
+    refused = [
+        lekto.set_active(id, True),
+        lekto.change_profile(id, {"email": "johndoe@example.com"}),
+    ]
+    for call in refused:
+        with pytest.raises(ApiError) as raised:
+            await call
+        assert raised.value.status == 409
+    for call, status in (
+        (lekto.create_space("Other", {id: "edit"}), 404),
+        (lekto.set_member(shared["id"], id, "read"), 404),
+    ):
+        with pytest.raises(ApiError) as raised:
+            await call
+        assert raised.value.status == status
+    await lekto.close()
+    async with httpx2.AsyncClient(
+        transport=stand_in.transport(),
+        base_url=f"http://lekto{fake_lekto.PREFIX}",
+        headers={"authorization": f"Bearer {fake_lekto.TOKEN}"},
+    ) as client:
+        for method, path in (
+            ("POST", f"/users/{id}/password"),
+            ("GET", f"/users/{id}/removal"),
+            ("DELETE", f"/users/{id}"),
+        ):
+            assert (await client.request(method, path)).status_code == 409

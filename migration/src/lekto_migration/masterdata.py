@@ -497,14 +497,23 @@ async def prepare(
     ours: frozenset[str] = frozenset(),
     record: Callable[[Action, str], None] = lambda action, id: None,
     progress: Progress = lambda message: None,
-) -> None:
+    replan: Callable[[frozenset[str]], Sequence[Action]] | None = None,
+) -> Sequence[Action]:
     """Create and change what is open, in order (users, objects with their parents, fields,
-    groups, spaces). A failure is noted at its action; the rest goes on.
+    groups, spaces). A failure is noted at its action; the rest goes on. Returns the actions
+    done.
 
     Users the migration created (`ours`, by id) and deactivated before are active while their
-    spaces are made, and deactivated again at the end."""
-    woken = await _wake(actions, lekto, directory, ours, progress)
+    spaces are made, and deactivated again at the end. Those Lekto refuses to activate (409)
+    go to `replan`, by id, before anything is made; its actions are done instead."""
+    woken: dict[str, dict[str, Any]] = {}  # by id
+    refused: set[str] = set()
     try:
+        more = await _wake(actions, lekto, directory, ours, woken, progress)
+        while replan is not None and not more <= refused:
+            refused |= more
+            actions = replan(frozenset(refused))
+            more = await _wake(actions, lekto, directory, ours, woken, progress)
         for action in actions:
             if action.status not in PENDING:
                 continue
@@ -519,12 +528,13 @@ async def prepare(
             if id is not None:
                 record(action, id)
     finally:
-        for user in woken:
+        for user in woken.values():
             try:
                 await lekto.set_active(str(user["id"]), False)
                 user["active"] = False
             except ApiError as error:
                 progress(f"cannot deactivate {user['username']} again: {error}")
+    return actions
 
 
 async def _fill_profile(lekto: Lekto, id: str, action: Action) -> None:
@@ -568,10 +578,12 @@ async def _wake(
     lekto: Lekto,
     directory: Directory,
     ours: frozenset[str],
+    woken: dict[str, dict[str, Any]],
     progress: Progress,
-) -> list[dict[str, Any]]:
-    """Activate the deactivated users of `ours` that become members of a space."""
-    woken: list[dict[str, Any]] = []
+) -> set[str]:
+    """Activate the deactivated users of `ours` that become members of a space (into `woken`,
+    by id); the ids of those Lekto refuses to activate (deleted since: 409)."""
+    refused = set()
     for action in actions:
         if action.kind != "space" or action.status not in (CREATE, UPDATE):
             continue
@@ -579,14 +591,17 @@ async def _wake(
             user = directory.find("user", name)
             if user is None or user.get("active") is not False or str(user["id"]) not in ours:
                 continue
+            if str(user["id"]) in woken:
+                continue
             try:
                 await lekto.set_active(str(user["id"]), True)
             except ApiError as error:
                 progress(f"cannot activate {name} to make them a member: {error}")
+                if error.status == 409:
+                    refused.add(str(user["id"]))
                 continue
-            user["active"] = True
-            woken.append(user)
-    return woken
+            woken[str(user["id"])] = user
+    return refused
 
 
 async def _do(action: Action, lekto: Lekto, directory: Directory) -> str | None:

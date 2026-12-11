@@ -136,7 +136,11 @@ Users inactive in Paperless are deactivated at the end of a run (with
 allowed them if they are let in again. While `prepare` makes such a user a member, or `run`
 uploads in their name, they are active, and deactivated afterwards. Users inactive in Lekto
 before the migration neither upload nor become members. A user the migration created and an
-admin deleted since stays deleted: Lekto refuses to activate them, and their documents fail.
+admin deleted since stays deleted: Lekto refuses to activate them, and from then on they count as
+inactive in Lekto. `prepare` leaves them out of the spaces it makes, and the other documents go
+on; a `run` that meets them first fails their documents of that run, and the next one has
+`fallback_owner` (else you) upload them. Until `prepare` or `run` meets them, `check` cannot tell
+them from a user the migration deactivated.
 
 ### Shared spaces
 
