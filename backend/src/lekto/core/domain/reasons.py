@@ -523,6 +523,7 @@ class ReasonCode(StrEnum):
     FOLDER_SCAN_FAILED = "folder_scan_failed"
     FOLDER_PAUSED = "folder_paused"
     FOLDER_OVERLAPS = "folder_overlaps"
+    FOLDER_OWN_DATA = "folder_own_data"
     FOLDER_FILE_TOO_LARGE = "folder_file_too_large"
     FOLDER_FILE_FAILED = "folder_file_failed"
     FOLDER_AFTER_FAILED = "folder_after_failed"
@@ -1261,6 +1262,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ),
     ReasonCode.FOLDER_PAUSED: "the folder is paused; activate it to read it",
     ReasonCode.FOLDER_OVERLAPS: "{path} lies in the folder '{name}', or holds it",
+    ReasonCode.FOLDER_OWN_DATA: "{path} lies in {own}, where Lekto keeps its own data, or holds it",
     ReasonCode.FOLDER_FILE_TOO_LARGE: (
         "the file has {size:number} MB; Lekto takes files of up to {max:number} MB"
     ),

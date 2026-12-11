@@ -51,6 +51,10 @@ volumes:
   - /srv/scans:/inbox
 ```
 
+A folder and its targets keep out of Lekto's own data: Lekto refuses one that lies in the stored
+files (`LEKTO_STORAGE_PATH`), the SQLite database (`LEKTO_DB_SQLITE_PATH`), the configuration
+file or a file of a secret, or holds one of them, such as `/data` in the image.
+
 A share on the network, SMB or NFS, the host mounts, and Lekto sees it as a folder; Lekto itself
 speaks neither. With Docker the share can also be a volume of its own, mounted as `scans:/inbox`:
 

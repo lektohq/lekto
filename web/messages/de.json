@@ -3207,6 +3207,7 @@
 	"reason_folder_scan_failed": "Das Lesen des Ordners brach an einem Fehler in Lekto ab; der nächste Lauf versucht es erneut.",
 	"reason_folder_paused": "Der Ordner ist pausiert. Aktiviere ihn, damit Lekto ihn liest.",
 	"reason_folder_overlaps": "{path} liegt im Ordner „{name}“ oder enthält ihn.",
+	"reason_folder_own_data": "{path} liegt in {own}, wo Lekto seine eigenen Daten ablegt, oder enthält es.",
 	"reason_folder_file_too_large": "Die Datei hat {size} MB; Lekto übernimmt Dateien bis {max} MB (api.max_upload_size).",
 	"reason_folder_file_failed": "Die Datei „{file}“ ließ sich nicht übernehmen: {detail}",
 	"reason_folder_after_failed": "Die Datei „{file}“ ließ sich nicht löschen oder verschieben: {detail}",

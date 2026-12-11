@@ -11937,6 +11937,7 @@ export interface components {
 			| 'folder_scan_failed'
 			| 'folder_paused'
 			| 'folder_overlaps'
+			| 'folder_own_data'
 			| 'folder_file_too_large'
 			| 'folder_file_failed'
 			| 'folder_after_failed'

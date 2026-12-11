@@ -9,13 +9,15 @@ When that person is deleted or deactivated, Lekto sets the fallback to nothing a
 
 After Lekto took a file it deletes it, or moves it to `move_to`; a file it cannot take goes to
 `failed_to`. Both are a path relative to the folder (the default, `done` and `failed`; reading
-leaves them out) or an absolute one elsewhere in the container.
+leaves them out) or an absolute one elsewhere in the container. Neither the folder nor a target
+overlaps Lekto's own data (`own_clash`).
 
 `status` is what the last runs found: when Lekto last tried and last succeeded, why the last
 attempt failed (a reason), how many files and documents it has taken, and the latest file it
 could not take or not delete or move.
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -224,6 +226,21 @@ def overlapping(path: str, other: str) -> bool:
     a file twice."""
     one, two = PurePosixPath(path), PurePosixPath(other)
     return one.is_relative_to(two) or two.is_relative_to(one)
+
+
+def own_clash(folder: IntakeFolder, own: Iterable[PurePosixPath]) -> tuple[str, str] | None:
+    """Where the folder or one of its targets overlaps a path of Lekto's own data (`own`: the
+    stored files, the database, the configuration): that path of the folder's and Lekto's one.
+    Reading or moving there would take Lekto's own files. None if they keep apart."""
+    paths = [
+        folder.path,
+        *(folder.target(to).as_posix() for to in (folder.move_to, folder.failed_to)),
+    ]
+    for path in dict.fromkeys(paths):
+        for mine in own:
+            if overlapping(path, mine.as_posix()):
+                return path, mine.as_posix()
+    return None
 
 
 def clash(folder: IntakeFolder, other: IntakeFolder) -> str | None:

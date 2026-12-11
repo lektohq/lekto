@@ -2,9 +2,10 @@
 
 Only admins see and change folders (System, Intake channels, Folders). Two folders keep apart:
 neither lies in the other, nor does a target of one (`intake_folders.clash`), or a file would be
-read twice. Checking a folder looks at its path and its targets in the container, as the
-dialog's "Ordner prüfen" shows them; a missing target Lekto makes when it first moves a file
-there.
+read twice. No folder or target overlaps Lekto's own data (`intake_folders.own_clash`), or Lekto
+would take or move its own files. Checking a folder looks at its path and its targets in the
+container, as the dialog's "Ordner prüfen" shows them; a missing target Lekto makes when it
+first moves a file there.
 """
 
 from collections import Counter
@@ -24,6 +25,7 @@ from lekto.core.domain.intake_folders import (
     IntakeFolder,
     IntakeFolderChanges,
     clash,
+    own_clash,
 )
 from lekto.core.domain.reasons import Action, ReasonCode, because
 from lekto.core.domain.rights import Actor
@@ -88,14 +90,22 @@ class FileSummary:
 
 class IntakeFolderService:
     def __init__(
-        self, uow: UnitOfWorkFactory, clock: Clock, files: FolderFiles, patterns: PatternMatcher
+        self,
+        uow: UnitOfWorkFactory,
+        clock: Clock,
+        files: FolderFiles,
+        patterns: PatternMatcher,
+        *,
+        own: Collection[PurePosixPath] = (),
     ) -> None:
         """`patterns`: runs the rules' patterns for the rule that takes a waiting file
-        (`_path_patterns`)."""
+        (`_path_patterns`). `own`: where Lekto keeps its own data in the container (the stored
+        files, the database, the configuration), which no folder or target overlaps."""
         self._uow = uow
         self._clock = clock
         self._files = files
         self._patterns = patterns
+        self._own = tuple(own)
 
     async def list_folders(self, actor: Actor) -> list[IntakeFolder]:
         """By name, as every list sorts names (`sort_key`)."""
@@ -118,14 +128,15 @@ class IntakeFolderService:
         changes: IntakeFolderChanges | None = None,
     ) -> IntakeFolder:
         """A new folder with the defaults of `IntakeFolder.create`, then `changes`. ConflictError
-        if it clashes with another folder (`FOLDER_OVERLAPS`) or has another's name."""
+        if it clashes with another folder (`FOLDER_OVERLAPS`) or has another's name;
+        ValidationError if it or a target overlaps Lekto's own data (`FOLDER_OWN_DATA`)."""
         now = self._clock.now()
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.MANAGE_INTAKE_FOLDERS)
             folder = IntakeFolder.create(name=name, path=path, now=now)
             if changes is not None:
                 folder.change(changes, now=now)
-            await _check(uow, folder)
+            await _check(uow, folder, self._own)
             await uow.intake_folders.add(folder)
             if folder.enabled:
                 await schedule_scan(uow, folder, now)
@@ -140,7 +151,7 @@ class IntakeFolderService:
             await require_admin(uow, actor, Action.MANAGE_INTAKE_FOLDERS)
             folder = await uow.intake_folders.get(id)
             folder.change(changes, now=now)
-            await _check(uow, folder)
+            await _check(uow, folder, self._own)
             await uow.intake_folders.update(folder)
             if folder.enabled:
                 await schedule_scan(uow, folder, now)  # what changed counts at once
@@ -175,8 +186,9 @@ class IntakeFolderService:
         folder_id: IntakeFolderId | None = None,
     ) -> list[PathCheck]:
         """What is at a folder's path and its targets (the target files are moved to only with
-        `MOVE`), as the form holds them. ValidationError for a path that is none; ConflictError
-        if it clashes with another folder than `folder_id`, the one being changed."""
+        `MOVE`), as the form holds them. ValidationError for a path that is none or one that
+        overlaps Lekto's own data; ConflictError if it clashes with another folder than
+        `folder_id`, the one being changed."""
         async with self._uow() as uow:
             await require_admin(uow, actor, Action.MANAGE_INTAKE_FOLDERS)
             draft = IntakeFolder.create(
@@ -189,6 +201,7 @@ class IntakeFolderService:
             )
             if folder_id is not None:
                 draft.id = folder_id
+            _check_own(draft, self._own)
             await _check_clash(uow, draft)
         paths = [(PathRole.FOLDER, PurePosixPath(draft.path))]
         if draft.after is AfterTaking.MOVE:
@@ -264,14 +277,22 @@ class IntakeFolderService:
         return first_match(active, await folder_facts(self._patterns, active, record.facts))
 
 
-async def _check(uow: UnitOfWork, folder: IntakeFolder) -> None:
-    """The person a fallback takes everything for is active; the folder keeps apart from the
-    others."""
+async def _check(uow: UnitOfWork, folder: IntakeFolder, own: Collection[PurePosixPath]) -> None:
+    """The person a fallback takes everything for is active; the folder keeps apart from
+    Lekto's own data and from the others."""
     if folder.fallback_user_id is not None:
         person = await uow.users.find(folder.fallback_user_id)
         if person is None or not person.active:
             raise ValidationError("fallback_user_id: no such active user")
+    _check_own(folder, own)
     await _check_clash(uow, folder)
+
+
+def _check_own(folder: IntakeFolder, own: Collection[PurePosixPath]) -> None:
+    found = own_clash(folder, own)
+    if found is not None:
+        path, mine = found
+        raise ValidationError(because(ReasonCode.FOLDER_OWN_DATA, path=path, own=mine))
 
 
 async def _check_clash(uow: UnitOfWork, folder: IntakeFolder) -> None:

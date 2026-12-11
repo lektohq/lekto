@@ -30,7 +30,7 @@ from lekto.core.domain.rights import Actor
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.folder_files import FolderCheck
-from lekto.core.services.intake_folders import PathCheck, PathRole
+from lekto.core.services.intake_folders import IntakeFolderService, PathCheck, PathRole
 from tests.builders import drain
 from tests.unit.services.support import World
 
@@ -123,6 +123,56 @@ async def test_a_target_of_another_folder_in_this_one_clashes(world: World) -> N
         Actor(admin.id), beside.id, IntakeFolderChanges(name="Briefe")
     )
     assert changed.name == "Briefe"  # no clash with itself
+
+
+OWN = (PurePosixPath("/data/objects"), PurePosixPath("/data/lekto.db"))
+"""Where Lekto keeps its stored files and its database, as the image sets them."""
+
+
+@pytest.mark.parametrize(
+    ("path", "changes", "overlapping"),
+    [
+        ("/data/objects", {}, ("/data/objects", "/data/objects")),
+        ("/data/objects/ab", {}, ("/data/objects/ab", "/data/objects")),
+        ("/data", {}, ("/data", "/data/objects")),  # reading it would take them
+        (
+            "/inbox",
+            {"after": AfterTaking.MOVE, "move_to": "/data/objects/done"},
+            ("/data/objects/done", "/data/objects"),
+        ),
+        ("/inbox", {"failed_to": "/data"}, ("/data", "/data/objects")),
+        ("/inbox", {"failed_to": "/data/lekto.db"}, ("/data/lekto.db", "/data/lekto.db")),
+    ],
+)
+async def test_a_folder_and_its_targets_keep_out_of_lektos_own_data(
+    world: World,
+    path: str,
+    changes: dict[str, object],
+    overlapping: tuple[str, str],
+) -> None:
+    admin = await _admin(world)
+    service = IntakeFolderService(
+        world.uow, world.clock, world.folder_files, world.patterns, own=OWN
+    )
+    with pytest.raises(ValidationError) as raised:
+        await service.create(
+            Actor(admin.id),
+            name="Scanner",
+            path=path,
+            changes=IntakeFolderChanges(**changes) if changes else None,  # type: ignore[arg-type]
+        )
+    assert raised.value.reason.code is ReasonCode.FOLDER_OWN_DATA
+    assert raised.value.reason.params == {"path": overlapping[0], "own": overlapping[1]}
+    with pytest.raises(ValidationError):
+        await service.check(Actor(admin.id), path=path, **changes)  # type: ignore[arg-type]
+
+    beside = await service.create(Actor(admin.id), name="Scanner", path="/data/inbox")
+    with pytest.raises(ValidationError):
+        await service.change(
+            Actor(admin.id),
+            beside.id,
+            IntakeFolderChanges(after=AfterTaking.MOVE, move_to="/data/objects/done"),
+        )
 
 
 async def test_the_fallback_person_must_be_active(world: World) -> None:

@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import MISSING, fields, replace
 from datetime import date, timedelta
 from decimal import Decimal
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 import httpx2
@@ -55,6 +55,7 @@ from lekto.composition.container import (
 from lekto.composition.settings import Settings
 from lekto.composition.worker import build_worker
 from lekto.core.domain import media_types
+from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.events import DocumentReceived, DomainEvent, LaneChanged, ReviewRequired
 from lekto.core.domain.ids import DocumentId, new_id
 from lekto.core.domain.intake import Fallback
@@ -772,6 +773,42 @@ async def test_the_folders_and_the_mailboxes_take_nothing_larger_than_an_upload(
         (mail,) = await uow.mail_records.page(mailbox.id, limit=5)
     assert file.reason is not None and file.reason.code is ReasonCode.FOLDER_FILE_TOO_LARGE
     assert mail.reason is not None and mail.reason.code is ReasonCode.MAIL_TOO_LARGE
+
+
+async def test_no_intake_folder_overlaps_where_lekto_keeps_its_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The stored files, the SQLite database, the configuration file and the secrets' files,
+    absolute and where a link among them leads."""
+    root = tmp_path.resolve()
+    monkeypatch.chdir(root)
+    (root / "real").mkdir()
+    (root / "data").symlink_to(root / "real")
+    values = settings(storage_path="data/objects", db_sqlite_path="data/lekto.db")
+    values._config_file = root / "lekto.toml"
+    values._secret_files = {"secret_key": "/run/secrets/lekto-key"}
+    assert set(container.own_paths_of(values)) == {
+        PurePosixPath(path)
+        for path in (
+            root / "data/objects",
+            root / "real/objects",
+            root / "data/lekto.db",
+            root / "real/lekto.db",
+            root / "lekto.toml",
+            "/run/secrets/lekto-key",
+        )
+    }
+    elsewhere = Settings.model_construct(storage_type="s3", db_type="postgres")
+    assert container.own_paths_of(elsewhere) == ()
+
+    memory = build_memory_container()
+    services = build_services(memory, values)
+    admin = await builders.seed_user(memory.unit_of_work, role=Role.ADMIN)
+    with pytest.raises(ValidationError) as raised:
+        await services.intake_folders.create(
+            Actor(admin.id), name="Scanner", path=str(root / "real/objects")
+        )
+    assert raised.value.reason.code is ReasonCode.FOLDER_OWN_DATA
 
 
 async def test_memory_container_runs_the_core() -> None:

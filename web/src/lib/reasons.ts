@@ -566,6 +566,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	folder_scan_failed: entry(m.reason_folder_scan_failed),
 	folder_paused: entry(m.reason_folder_paused),
 	folder_overlaps: entry(m.reason_folder_overlaps),
+	folder_own_data: entry(m.reason_folder_own_data),
 	folder_file_too_large: entry(m.reason_folder_file_too_large, { size: 'number', max: 'number' }),
 	folder_file_failed: entry(m.reason_folder_file_failed),
 	folder_after_failed: entry(m.reason_folder_after_failed),

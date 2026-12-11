@@ -3207,6 +3207,7 @@
 	"reason_folder_scan_failed": "Reading the folder stopped at an error in Lekto; the next run tries again.",
 	"reason_folder_paused": "The folder is paused. Activate it for Lekto to read it.",
 	"reason_folder_overlaps": "{path} lies in the folder “{name}”, or holds it.",
+	"reason_folder_own_data": "{path} lies in {own}, where Lekto keeps its own data, or holds it.",
 	"reason_folder_file_too_large": "The file has {size} MB; Lekto takes files of up to {max} MB (api.max_upload_size).",
 	"reason_folder_file_failed": "The file “{file}” could not be taken: {detail}",
 	"reason_folder_after_failed": "The file “{file}” could not be deleted or moved: {detail}",
