@@ -28,6 +28,7 @@ from lekto.adapters.outbound.sql import Database, SqlUnitOfWorkFactory, migrate,
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.migrations import downgrade
 from lekto.adapters.outbound.sql.migrations.versions import v0067_json_empty_as_null as v0067
+from lekto.adapters.outbound.sql.migrations.versions import v0095_fewer_fact_kinds as v0095
 from lekto.adapters.outbound.sql.types import UtcDateTime, json_type
 from lekto.core.domain.classification import CHECKS, FieldCheck, field_key
 from lekto.core.domain.condition_tree import Group
@@ -53,7 +54,7 @@ from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.rules import ForceReview, RuleScope
 from lekto.core.domain.spaces import Space, SpaceRole
-from lekto.core.domain.templates import TemplateValue
+from lekto.core.domain.templates import WEBHOOK_NAMES, TemplateValue, unknown_values
 from lekto.core.ports.event_bus import EventBus
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from lekto.core.services.rules.running import provenance
@@ -4138,6 +4139,290 @@ class MigrationSuite:
             roles = await _read_all(connection, select(_FACTS_UNTIL_0096.c.role))
         assert roles == [("own",)]
 
+    async def test_revision_0099_writes_the_templates_with_the_kinds_lekto_knows(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0099, from 0.21.0 on: every template (rule actions of every version, webhook
+        bodies, title patterns) writes the new kind for a merged one and `facts.<kind>` for
+        `facts.refers.<kind>`; a type's pattern and its rule's template stay the same. An enabled
+        rule whose current version writes a gone kind is disabled and says why; one disabled
+        before or deleted keeps its state and reason, and the templates of a gone kind stay."""
+        await migrate(empty_database, "0094")
+        names = ("erika", "field", "merged", "gone", "earlier", "off", "deleted", "hook")
+        ids = {name: new_id() for name in (*names, "notice", "notice_rule", "old", "old_rule")}
+        deleted = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+        reason = [{"code": "rule_disabled_deleted", "params": {"kind": "contact", "name": "X"}}]
+        condition = {"all": [{"field": "fact", "op": "present", "fact_kind": "iban"}]}
+
+        def title(template: str) -> dict[str, Any]:
+            return {"type": "set_title", "template": template}
+
+        def version(rule: str, number: int, *actions: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "rule_id": ids[rule],
+                "number": number,
+                "conditions": condition,
+                "actions": list(actions),
+            }
+
+        def rule(name: str, current: int = 1, **values: Any) -> dict[str, Any]:
+            return {"id": ids[name], "scope": "global", "current_version": current} | values
+
+        notice = "Mahnung zu {{ facts.refers.invoice_number }} ({{ facts.credit_note_number }})"
+        kept = "{% raw %}{{ facts.claim_number }}{% endraw %} {{ 'facts.claim_number' }}"
+        await _insert(
+            empty_database,
+            [
+                (t.users, _user(ids["erika"])),
+                (t.rules, rule("merged", 2)),
+                (t.rule_versions, version("merged", 1, title("G {{ facts.credit_note_number }}"))),
+                (
+                    t.rule_versions,
+                    version(
+                        "merged",
+                        2,
+                        title("{{ facts['claim_number'] | upcase }} " + kept),
+                        {"type": "force_review", "reason": "{{ facts.refers.ticket_number }}"},
+                        {"type": "set_field", "field_id": str(ids["field"]), "value": "x"},
+                        {
+                            "type": "set_field",
+                            "field_id": str(ids["field"]),
+                            "value": "{{ facts.our_reference | default: '-' }}",
+                        },
+                    ),
+                ),
+                (t.rules, rule("gone")),
+                (t.rule_versions, version("gone", 1, title("{{ facts.refers.vat_id }}"))),
+                (t.rules, rule("earlier", 2)),
+                (t.rule_versions, version("earlier", 1, title("{{ facts.tax_number }}"))),
+                (t.rule_versions, version("earlier", 2, title("{{ facts.iban }}"))),
+                (t.rules, rule("off", enabled=False)),
+                (t.rule_versions, version("off", 1, title("{{ facts.vat_id }}"))),
+                (
+                    t.rules,
+                    rule(
+                        "deleted",
+                        enabled=False,
+                        deleted_at=deleted,
+                        disabled_reason="contact 'X' was deleted",
+                        disabled_reasons=reason,
+                    ),
+                ),
+                (t.rule_versions, version("deleted", 1, title("{{ facts.vat_id }}"))),
+                (
+                    t.webhooks,
+                    {
+                        "id": ids["hook"],
+                        "owner_id": ids["erika"],
+                        "name": "W",
+                        "url": "https://hooks.example.org/x",
+                        "event_types": [],
+                        "body": "template",
+                        "active": True,
+                        "failed_streak": 0,
+                        "body_template": (
+                            '{"az": "{{ facts.claim_number }}", '
+                            '"r": "{{ facts.refers.invoice_number }}", "g": "{{ facts.vat_id }}"}'
+                        ),
+                    },
+                ),
+                *(
+                    row
+                    for type_, rule_, pattern in (
+                        ("notice", "notice_rule", notice),
+                        ("old", "old_rule", "{{ facts.mandate_reference }}"),
+                    )
+                    for row in (
+                        (
+                            t.document_types,
+                            {
+                                "id": ids[type_],
+                                "name": type_,
+                                "name_key": type_,
+                                "title_pattern": pattern,
+                            },
+                        ),
+                        (t.rules, rule(rule_)),
+                        (t.rule_versions, version(rule_, 1, title(pattern))),
+                        (
+                            t.title_pattern_rules,
+                            {"document_type_id": ids[type_], "rule_id": ids[rule_]},
+                        ),
+                    )
+                ),
+            ],
+        )
+        await migrate(empty_database, "0099")
+        async with empty_database.reading() as connection:
+            actions = {
+                (rule_id, number): actions
+                for rule_id, number, actions in await _read_all(
+                    connection,
+                    select(
+                        t.rule_versions.c.rule_id,
+                        t.rule_versions.c.number,
+                        t.rule_versions.c.actions,
+                    ),
+                )
+            }
+            rules = {
+                rule_id: rest
+                for rule_id, *rest in await _read_all(
+                    connection,
+                    select(
+                        t.rules.c.id,
+                        t.rules.c.enabled,
+                        t.rules.c.disabled_reasons,
+                        t.rules.c.deleted_at,
+                    ),
+                )
+            }
+            ((body,),) = await _read_all(connection, select(t.webhooks.c.body_template))
+            patterns = dict(
+                await _read_all(
+                    connection, select(t.document_types.c.id, t.document_types.c.title_pattern)
+                )
+            )
+
+        assert actions[(ids["merged"], 1)] == [title("G {{ facts.invoice_number }}")]
+        assert actions[(ids["merged"], 2)] == [
+            title("{{ facts.file_reference | upcase }} " + kept),
+            {"type": "force_review", "reason": "{{ facts.file_reference }}"},
+            {"type": "set_field", "field_id": str(ids["field"]), "value": "x"},
+            {
+                "type": "set_field",
+                "field_id": str(ids["field"]),
+                "value": "{{ facts.file_reference | default: '-' }}",
+            },
+        ]
+        assert body == (
+            '{"az": "{{ facts.file_reference }}", '
+            '"r": "{{ facts.invoice_number }}", "g": "{{ facts.vat_id }}"}'
+        )
+        rewritten = "Mahnung zu {{ facts.invoice_number }} ({{ facts.invoice_number }})"
+        assert patterns[ids["notice"]] == rewritten
+        assert actions[(ids["notice_rule"], 1)] == [title(rewritten)]
+        assert patterns[ids["old"]] == "{{ facts.mandate_reference }}"
+        assert actions[(ids["old_rule"], 1)] == [title("{{ facts.mandate_reference }}")]
+        assert actions[(ids["gone"], 1)] == [title("{{ facts.vat_id }}")]
+
+        def gone(kind: str) -> list[dict[str, Any]]:
+            return [{"code": "rule_template_fact_kind_gone", "params": {"kind": kind}}]
+
+        assert {name: rules[ids[name]] for name in (*names[2:7], "notice_rule", "old_rule")} == {
+            "merged": [True, None, None],
+            "gone": [False, gone("vat_id"), None],
+            "earlier": [True, None, None],
+            "off": [False, None, None],
+            "deleted": [False, reason, deleted],
+            "notice_rule": [True, None, None],
+            "old_rule": [False, gone("mandate_reference"), None],
+        }
+
+    async def test_after_the_upgrade_no_live_template_names_a_value_templates_do_not_know(
+        self, empty_database: Database
+    ) -> None:
+        """From 0.21.0 (revision 0094) on, with every kind of fact a template could name then, as
+        `facts.<kind>` and `facts.refers.<kind>`, in every place: after the upgrade the templates
+        of the enabled rules, of the title patterns whose rule is enabled and of the webhooks
+        name nothing templates do not know (`templates.unknown_values`), but a webhook's body a
+        gone kind; only the rules of a gone kind are disabled."""
+        await migrate(empty_database, "0094")
+        owner, field = new_id(), str(new_id())
+        paths = [
+            path
+            for kind in _TEMPLATE_KINDS_OF_0_21
+            for path in (f"facts.{kind}", f"facts.refers.{kind}")
+        ]
+        rules = {path: new_id() for path in paths}
+        typed = {path: (new_id(), new_id()) for path in paths}
+        rows: list[tuple[sa.TableClause, Mapping[str, Any]]] = [(t.users, _user(owner))]
+        for path in paths:
+            template = f"{{{{ {path} }}}}"
+            steps = [
+                {"type": "set_title", "template": template},
+                {"type": "force_review", "reason": template},
+                {"type": "set_field", "field_id": field, "value": template},
+            ]
+            type_id, type_rule = typed[path]
+            title = [{"type": "set_title", "template": template}]
+            condition = {"all": [{"field": "title", "op": "contains", "value": "x"}]}
+            rows += [
+                (t.rules, {"id": rules[path], "scope": "global", "current_version": 1}),
+                (
+                    t.rule_versions,
+                    {
+                        "rule_id": rules[path],
+                        "number": 1,
+                        "conditions": condition,
+                        "actions": steps,
+                    },
+                ),
+                (
+                    t.webhooks,
+                    {
+                        "id": new_id(),
+                        "owner_id": owner,
+                        "name": path,
+                        "url": "https://hooks.example.org/x",
+                        "event_types": [],
+                        "body": "template",
+                        "active": True,
+                        "failed_streak": 0,
+                        "body_template": f'{{"value": "{template}"}}',
+                    },
+                ),
+                (
+                    t.document_types,
+                    {"id": type_id, "name": path, "name_key": path, "title_pattern": template},
+                ),
+                (t.rules, {"id": type_rule, "scope": "global", "current_version": 1}),
+                (
+                    t.rule_versions,
+                    {
+                        "rule_id": type_rule,
+                        "number": 1,
+                        "conditions": condition,
+                        "actions": title,
+                    },
+                ),
+                (t.title_pattern_rules, {"document_type_id": type_id, "rule_id": type_rule}),
+            ]
+        await _insert(empty_database, rows)
+        await migrate(empty_database)
+        async with empty_database.reading() as connection:
+            enabled = dict(await _read_all(connection, select(t.rules.c.id, t.rules.c.enabled)))
+            actions = dict(
+                await _read_all(
+                    connection, select(t.rule_versions.c.rule_id, t.rule_versions.c.actions)
+                )
+            )
+            bodies = [
+                body for (body,) in await _read_all(connection, select(t.webhooks.c.body_template))
+            ]
+            patterns = dict(
+                await _read_all(
+                    connection, select(t.document_types.c.id, t.document_types.c.title_pattern)
+                )
+            )
+
+        def unknown(template: str) -> list[str]:
+            return unknown_values(builders.TEMPLATES.check(template), set(), WEBHOOK_NAMES)
+
+        live = [
+            action.get("template") or action.get("reason") or action.get("value")
+            for rule_id, items in actions.items()
+            if enabled[rule_id]
+            for action in items
+        ]
+        live += [patterns[type_id] for type_id, type_rule in typed.values() if enabled[type_rule]]
+        assert [path for template in live for path in unknown(template)] == []
+        gone = {f"facts.{kind}" for kind in v0095.GONE}
+        assert [path for body in bodies for path in unknown(body) if path not in gone] == []
+        off = {path for path in paths if not enabled[rules[path]]}
+        assert off == {path for path in paths if path.rpartition(".")[2] in v0095.GONE}
+        assert off == {path for path in paths if not enabled[typed[path][1]]}
+
     async def test_mail_rules_get_the_tree_with_revision_0062_and_back(
         self, empty_database: Database
     ) -> None:
@@ -5118,6 +5403,32 @@ _MAILBOX: dict[str, Any] = {
 }
 _SIGNALS = ("signal_llm", "signal_classifier", "signal_neighbours", "signal_facts")
 _OK_UP_TO_CLASSIFY = {"receive": "ok", "ocr": "ok", "parse": "ok", "classify": "ok"}
+
+_TEMPLATE_KINDS_OF_0_21 = (
+    "iban",
+    "vat_id",
+    "customer_number",
+    "personnel_number",
+    "email_domain",
+    "creditor_id",
+    "commercial_register",
+    "tax_number",
+    "contract_number",
+    "meter_number",
+    "mandate_reference",
+    "license_plate",
+    "invoice_number",
+    "credit_note_number",
+    "order_number",
+    "file_reference",
+    "our_reference",
+    "claim_number",
+    "ticket_number",
+    "your_reference",
+    "letter_date",
+)
+"""The kinds of facts a template of Lekto 0.21.0 could name (`facts.<kind>`), as it named them
+then: every kind but a person's."""
 
 _DEFAULTS: dict[str, Any] = {
     "created_at": NOW,

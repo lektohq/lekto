@@ -1013,10 +1013,7 @@ class MasterDataService:
         """A pattern is a valid template whose fields apply to the type."""
         if document_type.title_pattern is None:
             return
-        keys = {
-            item.key for item in await uow.fields.list_all() if item.applies_to(document_type.id)
-        }
-        unknown = unknown_values(self._templates.check(document_type.title_pattern), keys)
+        unknown = await self._unknown_in_pattern(uow, document_type)
         if unknown:
             raise ValidationError(
                 because(
@@ -1026,10 +1023,22 @@ class MasterDataService:
                 )
             )
 
+    async def _unknown_in_pattern(self, uow: UnitOfWork, document_type: DocumentType) -> list[str]:
+        """The values the type's title pattern names that a pattern of the type cannot use
+        (`templates.unknown_values`)."""
+        if document_type.title_pattern is None:
+            return []
+        keys = {
+            item.key for item in await uow.fields.list_all() if item.applies_to(document_type.id)
+        }
+        return unknown_values(self._templates.check(document_type.title_pattern), keys)
+
     async def _keep_title_rule(
         self, uow: UnitOfWork, actor: Actor, document_type: DocumentType
     ) -> None:
-        """The type's rule as its pattern says: made, given a new version, or deleted."""
+        """The type's rule as its pattern says: made, given a new version, or deleted. A rule
+        disabled because its pattern wrote what Lekto no longer knows (revision 0099) is on
+        again once the pattern names nothing unknown."""
         rule = await _title_rule(uow, document_type.id)
         now = self._now()
         if document_type.title_pattern is None:
@@ -1049,8 +1058,14 @@ class MasterDataService:
                     managed_by=document_type.id,
                 )
             )
-        elif definition_to_json(rule.definition) != definition_to_json(definition):
+            return
+        changed = definition_to_json(rule.definition) != definition_to_json(definition)
+        if changed:
             rule.change(definition, actor.id, now)
+        enable = not rule.enabled and not await self._unknown_in_pattern(uow, document_type)
+        if enable:
+            rule.enable(now)
+        if changed or enable:
             await uow.rules.update(rule)
 
     async def _rename_in_rules(self, uow: UnitOfWork, actor: Actor, old: str, new: str) -> None:

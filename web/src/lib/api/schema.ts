@@ -11777,6 +11777,7 @@ export interface components {
 			| 'rule_webhook_gone'
 			| 'rule_fact_kind_gone'
 			| 'rule_fact_role_gone'
+			| 'rule_template_fact_kind_gone'
 			| 'rule_webhook_unreadable'
 			| 'task_no_answer'
 			| 'task_error'
