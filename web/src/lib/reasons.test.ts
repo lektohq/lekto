@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import openapi from '../../openapi.json';
 import de from '../../messages/de.json';
 import en from '../../messages/en.json';
+import { m } from '#lib/paraglide/messages.js';
 import { getLocale, setLocale } from '#lib/paraglide/runtime.js';
 import {
 	ACTIONS,
@@ -42,7 +43,7 @@ describe('the things of the API', () => {
 });
 
 describe('the reasons of the API', () => {
-	it('each have a message, with only the parameters the API gives, written as it says', () => {
+	it('each have their own message, with only the parameters the API gives, written as it says', () => {
 		for (const [code, params] of Object.entries(catalog)) {
 			if (code === 'text' || code === 'error') continue;
 			const key = `reason_${code}` as keyof typeof en;
@@ -57,6 +58,10 @@ describe('the reasons of the API', () => {
 				Object.entries(params).filter(([, kind]) => kind !== 'text')
 			);
 			expect(REASONS[code as keyof typeof REASONS].kinds, code).toEqual(kinds);
+			// Its own message, not the one of another code.
+			expect(REASONS[code as keyof typeof REASONS].message, code).toBe(
+				m[`reason_${code}` as keyof typeof m]
+			);
 		}
 		expect(Object.keys(REASONS).sort()).toEqual(
 			Object.keys(catalog)
