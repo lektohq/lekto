@@ -137,8 +137,8 @@ ABSTAINED_REASON = "abstained_reason"
 PROPOSAL = "proposal"
 """Key of the language model's proposal (`StoredProposal`) in the output of `signal_llm`."""
 MODEL_FACTS = "facts"
-"""Key of the facts with their role the language model read, in the output of `signal_llm`
-(`facts-1`; `document_facts.ReadFact` as JSON, unchecked)."""
+"""Key of the facts the language model read, in the output of `signal_llm` (`facts-4`;
+`document_facts.ReadFact` as JSON, unchecked)."""
 MODEL_HOLDERS = "holders"
 """Key of the holders of the listed IBANs the language model told, in the output
 of `signal_llm` (`facts-4`; `holders.ReadHolder` as JSON, unchecked)."""
@@ -644,9 +644,8 @@ def _identifier_key(item: JsonValue) -> tuple[IdentifierKind, str] | None:
 
 
 def model_facts(entries: Mapping[Node, NodeRun]) -> list[ReadFact] | None:
-    """The facts with their role the language model read (`facts-1`), unchecked; None if it
-    read none (no model, a webhook, an answer from before facts were asked for, or the call went
-    wrong)."""
+    """The facts the language model read (`facts-4`), unchecked; None if it read none (no model,
+    a webhook, an answer from before facts were asked for, or the call went wrong)."""
     entry = entries.get(Node.SIGNAL_LLM)
     if entry is None:
         return None
