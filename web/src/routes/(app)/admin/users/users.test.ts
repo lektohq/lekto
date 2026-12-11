@@ -99,7 +99,10 @@ describe('the deleted users', () => {
 		await userEvent.click(fold);
 		const rows = screen.getAllByRole('listitem');
 		expect(rows).toHaveLength(3);
-		expect(rows[2].textContent).toContain(m.user_deleted_badge());
+		// "Gelöscht" is a state, quiet as "Deaktiviert".
+		expect(within(rows[2]).getByText(m.user_deleted_badge()).className).toBe(
+			within(rows[1]).getByText(m.user_inactive()).className
+		);
 		expect(within(rows[2]).queryByRole('button', { name: 'Mustermann' })).toBeNull();
 
 		await userEvent.click(

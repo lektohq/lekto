@@ -188,6 +188,8 @@
 			{/each}
 		</ul>
 		{#if deleted.length > 0}
+			<!-- Below a column of cards, not at the end of one: without the line above
+			(web/DESIGN.md, "The deleted users"). -->
 			<FoldedGroup
 				bind:open={deletedOpen}
 				class="border-t-0"
@@ -201,7 +203,7 @@
 							<div class="flex min-w-0 flex-1 flex-col gap-1">
 								<span class="flex flex-wrap items-center gap-2">
 									<span class="truncate font-medium">{plainName(user)}</span>
-									<Badge variant="outline" class="text-muted-foreground">
+									<Badge variant="muted">
 										{m.user_deleted_badge()}
 									</Badge>
 								</span>

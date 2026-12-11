@@ -140,7 +140,7 @@ the building blocks.
 | `ui/table`         | Every table                                                        | [Tables](DESIGN.md#tables)                                   |
 | `ui/separator`     | Every divider                                                      | [Radius, borders, shadows](DESIGN.md#radius-borders-shadows) |
 | `DetailList`       | A few facts of one thing, each a label and a value                 | [Lists](DESIGN.md#lists)                                     |
-| `FoldedGroup`      | Rows of a card that rarely matter, folded away at its end          | [Lists](DESIGN.md#lists)                                     |
+| `FoldedGroup`      | Rows that rarely matter, folded away at the end of a card or list  | [Lists](DESIGN.md#lists)                                     |
 | `SelectionBar`     | The bar of a list whose items are chosen many at once              | [Lists](DESIGN.md#lists)                                     |
 | `SelectionChooser` | "Auswählen" of a selection bar: a page, every hit, none            | [Lists](DESIGN.md#lists)                                     |
 | `StatTile`         | One figure with its word below                                     | [Cards](DESIGN.md#cards)                                     |

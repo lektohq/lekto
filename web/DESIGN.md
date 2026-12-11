@@ -521,7 +521,7 @@ with every lane mark:
 | `green`, `muted` without icon       | A recommendation ("Übernehmen empfohlen" `green`, "Verwerfen empfohlen" `muted`)           |
 | `note`                              | Neutral information with meaning ("Persönlich", scope, kind)                               |
 | `primary`, `note`, `muted`          | The source of a setting: Umgebung (it wins), Datei, Standard                               |
-| `muted`                             | Plain facts ("+3", counts, "Pausiert", read only)                                          |
+| `muted`                             | Plain facts ("+3", counts, "Pausiert", "Deaktiviert", "Gelöscht", read only)               |
 | `primary`                           | What is marked as chosen: the current version, a suggestion                                |
 | `outline`                           | A person or an owner; the space of a foreign document                                      |
 | `default`                           | The solid accent; not used on pages so far                                                 |
@@ -607,11 +607,14 @@ cards in a column. Each row has:
 not in the row.
 
 **The deleted users** fold away below the others (`FoldedGroup`, "Gelöscht · 2", the last deleted
-first). A deleted user has no editor: their card stands in `bg-surface` with the name
-without "(gelöscht)" and the badge "Gelöscht" (`outline`), below it username · role · "Gelöscht am
-…" (wrapping, not cut), and "Wiederherstellen" (`outline`, `sm`, `RotateCcw`; on a phone the icon
-alone, as in the trash) as the one action of the row; a `ConfirmDialog` says what comes back.
-Restored, the user stands among the others and their name takes the focus (`returnTo`).
+first): the one folded group below a column of cards, not at the end of a card, so without its
+line (`border-t-0`), the cards inside indented as its rows are. A deleted user has no editor: their
+card stands in `bg-surface` (by class; no tone of `Card` is for it) with the name without
+"(gelöscht)" and the badge "Gelöscht" (`muted`, a state as "Deaktiviert"), below it username ·
+role · "Gelöscht am …" (wrapping, not cut), and "Wiederherstellen" (`outline`, `sm`, `RotateCcw`;
+on a phone the icon alone, as in the trash) as the one action of the row; a `ConfirmDialog` says
+what comes back. Restored, the user stands among the others and their name takes the focus
+(`returnTo`).
 
 **Putting in order** (`OrderList`: the lenses, a lens's card fields): rows in one card
 (`inset`, 40 px, 44 px on a phone), each with `GripVertical`, the name, what the place adds,
@@ -729,6 +732,7 @@ text-muted-foreground`); `aria-expanded` and `aria-controls`. Closed at first; o
 while the page shows the same thing. The rows inside look as elsewhere in the card, indented to the
 text of the button (`pl-6`). In a filter's dialog the values without documents in the choice fold
 away so ("3 weitere Kontakte", "ohne Dokumente in dieser Auswahl"); a search finds them unfolded.
+The deleted users fold so below the list of users, without the line ("The deleted users").
 
 **The first ones of a long group** (the facts): a group of rows in a card that
 can grow to hundreds (the identifiers and numbers of a long bank statement) shows its first 20.
