@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
 import { createRawSnippet, flushSync, tick } from 'svelte';
 import { afterEach, expect, it, vi } from 'vitest';
+import { goto } from '$app/navigation';
 import { conditionsOfRef, rememberConditions } from '#lib/filter-conditions.svelte.ts';
 import { refValue, rememberRef } from '#lib/fact-refs.svelte.ts';
 import { fakeApi, problem } from '#lib/testing/api.ts';
@@ -26,19 +27,26 @@ afterEach(async () => {
 	phone.override(null);
 	await tick();
 	vi.restoreAllMocks();
+	vi.mocked(goto).mockReset();
 });
 
 // The documents page stands while the shell signs out and reads the conditions and the facts'
 // values of its filters (chips, `lensReady`): what the shell forgets makes it ask again, and the
-// API still answers until the session ends.
-async function signOutWhile(reading: boolean) {
+// API still answers until the session ends. The page goes only when the sign-in page has taken
+// its place, a moment after the shell set off there. Gives the number of the page's questions
+// the API got once the session had ended.
+async function signOutWhile(reading: boolean): Promise<number> {
 	phone.override(false);
 	signIn('user');
 	let signedOut = false;
+	let askedSignedOut = 0;
 	const answer =
 		<T>(body: T) =>
-		() =>
-			signedOut ? problem(401) : body;
+		() => {
+			if (!signedOut) return body;
+			askedSignedOut += 1;
+			return problem(401);
+		};
 	vi.stubGlobal(
 		'fetch',
 		fakeApi({
@@ -48,13 +56,28 @@ async function signOutWhile(reading: boolean) {
 	);
 	rememberConditions('ref-1', EMPTY);
 	rememberRef('iban', 'ref-2', IBAN);
-	const page = $effect.root(() => {
+	const stands = $effect.root(() => {
 		$effect(() => {
 			if (!reading) return;
 			conditionsOfRef('ref-1');
 			refValue('iban', 'ref-2');
 		});
 	});
+	let gone = false;
+	const leave = () => {
+		if (gone) return;
+		gone = true;
+		stands();
+	};
+	vi.mocked(goto).mockImplementation(
+		() =>
+			new Promise<void>((resolve) =>
+				setTimeout(() => {
+					leave();
+					resolve();
+				})
+			)
+	);
 	flushSync();
 	// The sign-out takes a round trip, as in the browser.
 	let loggedOut: () => void = () => {};
@@ -83,16 +106,23 @@ async function signOutWhile(reading: boolean) {
 	// The page asks again while the session holds, and the answers come.
 	await new Promise((resolve) => setTimeout(resolve, 0));
 	loggedOut();
+	await vi.waitFor(() => expect(gone).toBe(true));
 	await new Promise((resolve) => setTimeout(resolve, 0));
-	await new Promise((resolve) => setTimeout(resolve, 0));
-	page();
+	leave();
+	return askedSignedOut;
 }
 
 it('keeps nothing of the filters after signing out while the documents page still reads them', async () => {
 	await signOutWhile(true);
-	// An answer kept would be the conditions and the value; the API refuses the asking now.
+	// An answer kept would be the conditions and the value.
 	expect(conditionsOfRef('ref-1') ?? null).toBeNull();
 	expect(refValue('iban', 'ref-2')).toBeNull();
+});
+
+it('asks the API nothing once signed out while the documents page still reads its filters', async () => {
+	// Its refusal would lead to the sign-in page with the way back to the filtered documents,
+	// for the next person.
+	expect(await signOutWhile(true)).toBe(0);
 });
 
 it('forgets them on signing out when no page reads them', async () => {
