@@ -5,6 +5,8 @@ right an operation needs; an admin's token without an admin right acts as a user
 from typing import Any
 
 from lekto.adapters.inbound.rest import PREFIX
+from lekto.adapters.inbound.rest.auth import RIGHT_KEY
+from lekto.composition.openapi import openapi_document
 from lekto.core.domain.users import Role
 from tests.api import auth, bearer
 from tests.builders import SAMPLES
@@ -139,6 +141,32 @@ async def test_home_assistant_counts_the_household_and_reads_nothing_of_others(
     assert contact.status_code == 403
     users = await api.client.get(f"{PREFIX}/users", headers=headers)
     assert users.status_code == 403  # spaces:read is not among its rights
+
+
+async def test_every_count_of_all_users_takes_the_counting_right(api: Api) -> None:
+    """Each number of every user's documents (an operation for `documents:count` with
+    `all_users`) answers an admin's token with `admin:count_all`, without
+    `admin:documents_all`."""
+    paths: dict[str, dict[str, Any]] = openapi_document()["paths"]  # type: ignore[assignment]
+    counts = [
+        path
+        for path, item in paths.items()
+        if (operation := item.get("get")) is not None
+        and operation.get(RIGHT_KEY) == "documents:count"
+        and any(each["name"] == "all_users" for each in operation.get("parameters", []))
+    ]
+    assert f"{PREFIX}/documents/count" in counts
+    assert len(counts) >= 3
+    async with api.sign_in(await api.admin()) as session:
+        created = await session.client.post(
+            f"{PREFIX}/auth/tokens",
+            json={"name": "counter", "rights": ["documents:count", "admin:count_all"]},
+            headers=session.headers,
+        )
+    counter = bearer(created.json()["token"])
+    for path in counts:
+        answer = await api.client.get(path, params={"all_users": "true"}, headers=counter)
+        assert answer.status_code == 200, (path, answer.text)
 
 
 async def test_a_counting_token_reads_no_value_of_a_document(api: Api) -> None:

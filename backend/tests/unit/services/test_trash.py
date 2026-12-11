@@ -21,7 +21,7 @@ from lekto.core.domain.errors import (
 from lekto.core.domain.events import DocumentDeleted, DocumentRestored
 from lekto.core.domain.pipeline import Lane, Node, Outcome, ProcessingStatus
 from lekto.core.domain.reasons import ReasonCode, because
-from lekto.core.domain.rights import Actor
+from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.trash import KEPT_AT_ZERO
 from lekto.core.domain.users import Role, Settle, Settlement, User
@@ -73,6 +73,16 @@ async def test_the_trash_lists_what_the_caller_may_read(world: World) -> None:
     # Out of every list and count.
     listed = await world.documents.query(Actor(owner.id), DocumentFilter())
     assert not {item.document.id for item in listed} & {document.id for document in documents}
+
+
+async def test_counting_the_trash_of_all_users_takes_the_counting_right(world: World) -> None:
+    admin = await world.user(role=Role.ADMIN)
+    counting = Actor(admin.id, frozenset({TokenRight.DOCUMENTS_COUNT, TokenRight.ADMIN_COUNT_ALL}))
+    assert await world.documents.count(counting, DocumentFilter(), all_users=True) == 0
+    assert await world.trash.count(counting, all_users=True) == 0
+    listing = Actor(admin.id, frozenset({TokenRight.DOCUMENTS_READ, TokenRight.ADMIN_COUNT_ALL}))
+    with pytest.raises(PermissionDeniedError):
+        await world.trash.query(listing, all_users=True)
 
 
 async def _lane(world: World, document: Document) -> Lane | None:

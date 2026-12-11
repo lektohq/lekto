@@ -111,9 +111,11 @@ class TrashService:
 
     async def count(self, actor: Actor, *, all_users: bool = False) -> int:
         """How many documents in the trash the caller may read; with `all_users` (admins
-        only), all of them."""
+        only, `admin:count_all` as every number of all users), all of them."""
         async with self._uow() as uow:
-            user = await load_lister(uow, actor, all_users, Action.LIST_ALL_DOCUMENTS)
+            user = await load_lister(
+                uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_COUNT_ALL
+            )
             return await uow.documents.count_trash(None if all_users else user.id)
 
     async def restore(
