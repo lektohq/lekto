@@ -3,11 +3,12 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { goto } from '$app/navigation';
 import type { FolderFile } from '#lib/folder-log.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { events } from '#lib/events.svelte.ts';
-import { calls, fakeApi, notFound } from '#lib/testing/api.ts';
+import { calls, fakeApi, noContent, notFound } from '#lib/testing/api.ts';
 import { streamEvents } from '#lib/testing/events.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import { signIn } from '#lib/testing/session.ts';
@@ -145,5 +146,35 @@ describe('the page of an intake folder', () => {
 		const user = userEvent.setup();
 		await user.click((await screen.findAllByRole('button', { name: m.folder_scan() }))[0]);
 		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/intake-folders/f1/scan'));
+	});
+
+	it('goes back to the intake channels after deleting the folder in its dialog, as from its head', async () => {
+		let gone = false;
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/intake-folders/f1': () =>
+					gone ? notFound('intake folder', 'f1') : folderOf({ id: 'f1', name: 'Scanner' }),
+				'GET /api/v1/intake-folders/f1/files': () => ({ items: [], total: 0, next_offset: null }),
+				'GET /api/v1/intake-folders/f1/files/summary': () => ({ ...SUMMARY, waiting: [] }),
+				'GET /api/v1/users': () => [],
+				'DELETE /api/v1/intake-folders/f1': () => {
+					gone = true;
+					return noContent();
+				}
+			})
+		);
+		render(Page);
+		const user = userEvent.setup();
+		await user.click(await screen.findByRole('button', { name: m.edit_do() }));
+		const dialog = await screen.findByRole('dialog');
+		await user.click(
+			within(dialog).getByRole('button', { name: m.folder_delete_title({ name: 'Scanner' }) })
+		);
+		const ask = await screen.findByRole('alertdialog');
+		await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/ui/system?tab=intake'));
+		// Not on the page of a folder that is gone.
+		expect(screen.queryByText(m.folder_not_found())).toBeNull();
 	});
 });

@@ -1,6 +1,7 @@
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fakeApi } from '#lib/testing/api.ts';
+import { fakeApi, noContent } from '#lib/testing/api.ts';
 import { m } from '#lib/paraglide/messages.js';
 import IntakeTab from './IntakeTab.svelte';
 import { folderOf, mailboxOf } from '#lib/testing/system.ts';
@@ -55,5 +56,34 @@ describe('IntakeTab', () => {
 		expect(screen.getByText(m.mail_status_ok())).toBeTruthy();
 		expect(screen.getByText(/Fotos/)).toBeTruthy();
 		expect(screen.getByText(/180/)).toBeTruthy();
+	});
+
+	it('lists the folders again without one deleted in its dialog', async () => {
+		let gone = false;
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/mailboxes': () => [MAILBOX],
+				'GET /api/v1/intake-folders': () => (gone ? [] : [FOLDER]),
+				'GET /api/v1/users': () => [],
+				[`DELETE /api/v1/intake-folders/${FOLDER.id}`]: () => {
+					gone = true;
+					return noContent();
+				}
+			})
+		);
+		render(IntakeTab);
+		const user = userEvent.setup();
+		await user.click(
+			await screen.findByRole('button', { name: m.folder_edit_title({ name: 'Scanner' }) })
+		);
+		const dialog = await screen.findByRole('dialog');
+		await user.click(
+			within(dialog).getByRole('button', { name: m.folder_delete_title({ name: 'Scanner' }) })
+		);
+		const ask = await screen.findByRole('alertdialog');
+		await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
+		await waitFor(() => expect(screen.queryByText('Scanner')).toBeNull());
+		expect(screen.getByText(m.folder_none())).toBeTruthy();
 	});
 });

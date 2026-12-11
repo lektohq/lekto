@@ -236,7 +236,12 @@
 	{/if}
 </div>
 
-<FolderDialog bind:open={folder.editing} folder={folder.channel} onsaved={() => folder.saved()} />
+<FolderDialog
+	bind:open={folder.editing}
+	folder={folder.channel}
+	onsaved={() => folder.saved()}
+	ondeleted={() => folder.deleted()}
+/>
 <ConfirmDialog
 	bind:open={folder.removing}
 	title={m.folder_delete_title({ name: folder.channel?.name ?? '' })}

@@ -47,12 +47,16 @@
 	let {
 		open = $bindable(false),
 		mailbox,
-		onsaved
+		onsaved,
+		ondeleted
 	}: {
 		open?: boolean;
 		/** The mailbox to change; null for a new one. */
 		mailbox: Mailbox | null;
+		/** After saving: a new or changed one. */
 		onsaved: () => Promise<void> | void;
+		/** After deleting it from the footer: the one the dialog shows is gone. */
+		ondeleted: () => Promise<void> | void;
 	} = $props();
 
 	let form = $state<MailboxForm>(formOf(null));
@@ -215,7 +219,7 @@
 		if (!mailbox) return;
 		await unwrap(api.DELETE('/api/v1/mailboxes/{id}', { params: { path: { id: mailbox.id } } }));
 		open = false;
-		await onsaved();
+		await ondeleted();
 	}
 </script>
 

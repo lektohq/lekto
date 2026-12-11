@@ -158,6 +158,12 @@ export class ChannelPage<Channel, Item, Summary, View extends string> {
 	/** Delete the channel and leave its page. */
 	async remove(): Promise<void> {
 		await this.#settings.remove(this.#settings.id());
+		await this.deleted();
+	}
+
+	/** The channel is gone (deleted here, or from its dialog): back to the page of channels, not
+	 * to a page that cannot find it. */
+	async deleted(): Promise<void> {
 		toast.success(this.#settings.deleted());
 		await goto(this.#settings.back);
 	}

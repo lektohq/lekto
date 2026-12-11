@@ -41,12 +41,16 @@
 	let {
 		open = $bindable(false),
 		folder,
-		onsaved
+		onsaved,
+		ondeleted
 	}: {
 		open?: boolean;
 		/** The folder to change; null for a new one. */
 		folder: IntakeFolder | null;
+		/** After saving: a new or changed one. */
 		onsaved: () => Promise<void> | void;
+		/** After deleting it from the footer: the one the dialog shows is gone. */
+		ondeleted: () => Promise<void> | void;
 	} = $props();
 
 	let form = $state<FolderForm>(formOf(null));
@@ -151,7 +155,7 @@
 			api.DELETE('/api/v1/intake-folders/{id}', { params: { path: { id: folder.id } } })
 		);
 		open = false;
-		await onsaved();
+		await ondeleted();
 	}
 </script>
 

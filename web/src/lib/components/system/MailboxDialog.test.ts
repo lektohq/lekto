@@ -10,6 +10,7 @@ import MailboxDialog from './MailboxDialog.svelte';
 import {
 	fakeApi,
 	json,
+	noContent,
 	problem,
 	recording,
 	type Route,
@@ -51,7 +52,8 @@ beforeEach(() => {
 		'GET /api/v1/document-types': () => [],
 		'POST /api/v1/mailboxes/test': () => FOUND,
 		'POST /api/v1/mailboxes': () => json(STORED, 201),
-		[`PATCH /api/v1/mailboxes/${STORED.id}`]: () => STORED
+		[`PATCH /api/v1/mailboxes/${STORED.id}`]: () => STORED,
+		[`DELETE /api/v1/mailboxes/${STORED.id}`]: () => noContent()
 	};
 	fetchMock = fakeApi(
 		recording(
@@ -76,7 +78,7 @@ async function fillConnection(user: ReturnType<typeof userEvent.setup>) {
 
 describe('MailboxDialog', () => {
 	it('takes the user name as typed: no capital, no correction', async () => {
-		render(MailboxDialog, { open: true, mailbox: null, onsaved: vi.fn() });
+		render(MailboxDialog, { open: true, mailbox: null, onsaved: vi.fn(), ondeleted: vi.fn() });
 		const name = await screen.findByLabelText(m.mail_username());
 		expect(name.getAttribute('autocapitalize')).toBe('none');
 		expect(name.getAttribute('autocorrect')).toBe('off');
@@ -84,7 +86,7 @@ describe('MailboxDialog', () => {
 
 	it('tests a new mailbox once it knows where and as whom, then goes on to the folders', async () => {
 		const user = userEvent.setup();
-		render(MailboxDialog, { open: true, mailbox: null, onsaved: vi.fn() });
+		render(MailboxDialog, { open: true, mailbox: null, onsaved: vi.fn(), ondeleted: vi.fn() });
 		expect(await screen.findByLabelText(m.mail_host())).toBeTruthy();
 		await fillConnection(user);
 		expect(testButton().disabled).toBe(true); // a new mailbox needs its password
@@ -111,7 +113,7 @@ describe('MailboxDialog', () => {
 	it('creates the mailbox from the form', async () => {
 		const user = userEvent.setup();
 		const onsaved = vi.fn();
-		render(MailboxDialog, { open: true, mailbox: null, onsaved });
+		render(MailboxDialog, { open: true, mailbox: null, onsaved, ondeleted: vi.fn() });
 		expect(await screen.findByLabelText(m.mail_host())).toBeTruthy();
 		const create = screen.getByRole('button', { name: m.create() }) as HTMLButtonElement;
 		await fillConnection(user);
@@ -144,7 +146,7 @@ describe('MailboxDialog', () => {
 	it('tests and changes a stored mailbox without its password, which stays', async () => {
 		const user = userEvent.setup();
 		const onsaved = vi.fn();
-		render(MailboxDialog, { open: true, mailbox: STORED, onsaved });
+		render(MailboxDialog, { open: true, mailbox: STORED, onsaved, ondeleted: vi.fn() });
 		expect(await screen.findByLabelText(m.mail_host())).toBeTruthy();
 		expect(testButton().disabled).toBe(false);
 		await user.click(testButton());
@@ -185,7 +187,7 @@ describe('MailboxDialog', () => {
 	it('shows in "Abruf" when the people and types cannot be loaded, with a retry', async () => {
 		const user = userEvent.setup();
 		failing.add('/api/v1/users');
-		render(MailboxDialog, { open: true, mailbox: STORED, onsaved: vi.fn() });
+		render(MailboxDialog, { open: true, mailbox: STORED, onsaved: vi.fn(), ondeleted: vi.fn() });
 		const problem = await screen.findByRole('alert');
 		expect(problem.textContent).toContain(m.retry());
 		// In the part "Abruf", where the people and types are chosen: hidden while "Verbindung"
@@ -206,7 +208,8 @@ describe('MailboxDialog', () => {
 		render(MailboxDialog, {
 			open: true,
 			mailbox: mailboxOf({ folders: many }),
-			onsaved: vi.fn()
+			onsaved: vi.fn(),
+			ondeleted: vi.fn()
 		});
 		await user.click(screen.getByText(m.mailbox_part_fetch()).closest('button')!);
 		await user.click(testButton());
@@ -220,7 +223,12 @@ describe('MailboxDialog', () => {
 
 	it('keeps what is typed when the page reads the same mailbox anew', async () => {
 		const user = userEvent.setup();
-		const { rerender } = render(MailboxDialog, { open: true, mailbox: STORED, onsaved: vi.fn() });
+		const { rerender } = render(MailboxDialog, {
+			open: true,
+			mailbox: STORED,
+			onsaved: vi.fn(),
+			ondeleted: vi.fn()
+		});
 		const name = (await screen.findByLabelText(m.field_name())) as HTMLInputElement;
 		await user.clear(name);
 		await user.type(name, 'Neuer Name');
@@ -238,7 +246,12 @@ describe('MailboxDialog', () => {
 	});
 
 	it('starts anew for another mailbox', async () => {
-		const { rerender } = render(MailboxDialog, { open: true, mailbox: STORED, onsaved: vi.fn() });
+		const { rerender } = render(MailboxDialog, {
+			open: true,
+			mailbox: STORED,
+			onsaved: vi.fn(),
+			ondeleted: vi.fn()
+		});
 		const name = (await screen.findByLabelText(m.field_name())) as HTMLInputElement;
 		expect(name.value).toBe(STORED.name);
 		await rerender({ mailbox: { ...STORED, id: 'another', name: 'Zweites Postfach' } });
@@ -246,6 +259,23 @@ describe('MailboxDialog', () => {
 			expect((screen.getByLabelText(m.field_name()) as HTMLInputElement).value).toBe(
 				'Zweites Postfach'
 			)
+		);
+	});
+
+	it('says it was deleted, not saved, when deleted from its footer', async () => {
+		const user = userEvent.setup();
+		const onsaved = vi.fn();
+		const ondeleted = vi.fn();
+		render(MailboxDialog, { open: true, mailbox: STORED, onsaved, ondeleted });
+		await user.click(
+			await screen.findByRole('button', { name: m.mailbox_delete_title({ name: STORED.name }) })
+		);
+		const ask = await screen.findByRole('alertdialog');
+		await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
+		await vi.waitFor(() => expect(ondeleted).toHaveBeenCalledOnce());
+		expect(onsaved).not.toHaveBeenCalled();
+		expect(sent.map((call) => `${call.method} ${call.path}`)).toContain(
+			`DELETE /api/v1/mailboxes/${STORED.id}`
 		);
 	});
 });
