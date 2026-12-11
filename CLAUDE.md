@@ -57,6 +57,7 @@ cd web && pnpm lint && pnpm format:check && pnpm check && pnpm test && pnpm buil
 cd migration && uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest
 uv run --project backend yamllint .                # YAML files, in the root
 uv run --project backend zensical build --strict   # docs/, docs-site/, zensical.toml, in the root
+cd backend && uv run pytest tests/unit/test_docs.py    # docs/: bold labels, links
 ```
 
 A failing test names what to do (`web/openapi.json` out of date, `API_VERSION`, `web/api-history`).

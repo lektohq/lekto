@@ -29,7 +29,7 @@ Admins manage the accounts under **Users**:
   or gets another editor (**New editor, the space stays**). Their sign-in data, profile, lenses,
   webhooks and personal space go; the user stays, deleted. A deleted user signs in to nothing and
   is offered for nothing, and wherever the history names them (**Uploaded by**, versions, the
-  trash) the name stands with **(deleted)** after it. Their username and display name stay
+  trash) the name stands as **Jane Doe (deleted)**. Their username and display name stay
   taken.
 - **Deleted** folds the deleted users away at the end of the list. **Restore** brings one back,
   deactivated, with a new, empty personal space and nothing else: no password, profile, spaces,
