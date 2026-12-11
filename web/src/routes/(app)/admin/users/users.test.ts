@@ -1,6 +1,7 @@
 import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { signIn } from '#lib/testing/session.ts';
 import { session } from '#lib/session.svelte.ts';
@@ -112,5 +113,30 @@ describe('the deleted users', () => {
 		expect(
 			screen.queryByRole('button', { name: new RegExp(m.users_deleted_count({ count: '1' })) })
 		).toBeNull();
+	});
+
+	it('leave the room on a phone to the name, the role and the date', async () => {
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({ ...masterData(), 'GET /api/v1/users': () => [...USERS, MUSTERMANN] })
+		);
+		render(Page);
+		await userEvent.click(
+			await screen.findByRole('button', { name: new RegExp(m.users_deleted_count({ count: '1' })) })
+		);
+		const row = screen.getAllByRole('listitem')[2];
+		// The restore button is small and keeps its size; on a phone its word is for a screen reader.
+		const restore = within(row).getByRole('button', {
+			name: m.user_restore_named({ name: 'Mustermann' })
+		});
+		expect(restore.className).toContain('h-8');
+		expect(restore.className).toContain('shrink-0');
+		expect(within(restore).getByText(m.user_restore()).className).toContain('max-sm:sr-only');
+		// The line below the name wraps rather than cuts the role and the date away.
+		const line = within(row).getByText(new RegExp(m.role_user()));
+		expect(line.textContent).toContain(
+			m.user_deleted_on({ date: formatDate(MUSTERMANN.deleted_at) })
+		);
+		expect(line.className).not.toContain('truncate');
 	});
 });

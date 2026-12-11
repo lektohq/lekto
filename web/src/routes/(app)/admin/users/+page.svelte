@@ -179,7 +179,8 @@
 										{m.user_deleted_badge()}
 									</Badge>
 								</span>
-								<span class="truncate text-sm text-muted-foreground">
+								<!-- Wraps rather than cuts: on a phone the role and the date stay. -->
+								<span class="text-sm break-words text-muted-foreground">
 									{[
 										plainName(user) === user.username ? null : user.username,
 										user.role === 'admin' ? m.role_admin() : m.role_user(),
@@ -191,13 +192,16 @@
 										.join(' · ')}
 								</span>
 							</div>
+							<!-- On a phone only the icon, its name for a screen reader (as in the trash). -->
 							<Button
 								variant="outline"
+								size="sm"
+								class="shrink-0"
 								aria-label={m.user_restore_named({ name: plainName(user) })}
 								onclick={() => (restoring = user)}
 							>
 								<RotateCcw aria-hidden="true" />
-								{m.user_restore()}
+								<span class="max-sm:sr-only">{m.user_restore()}</span>
 							</Button>
 						</Card.Root>
 					{/each}
