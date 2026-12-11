@@ -9,6 +9,7 @@ from datetime import timedelta
 import pytest
 
 from lekto.adapters.outbound.memory import fake_pdf
+from lekto.adapters.outbound.memory.unit_of_work import MemoryDocumentRepository
 from lekto.core.domain.bulk import BulkAction, BulkKind
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import (
@@ -19,6 +20,7 @@ from lekto.core.domain.errors import (
     PermissionDeniedError,
 )
 from lekto.core.domain.events import DocumentDeleted, DocumentRestored
+from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.pipeline import Lane, Node, Outcome, ProcessingStatus
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
@@ -275,6 +277,33 @@ async def test_the_cleanup_deletes_what_lay_there_long_enough(world: World) -> N
     assert await world.trash.count(Actor(owner.id)) == 1
     world.clock.advance(timedelta(days=1))
     assert await world.trash.purge_due(world.clock.now()) == 1
+    assert await world.trash.count(Actor(owner.id)) == 0
+
+
+async def test_the_cleanup_reads_once_a_batch_which_documents_were_merged_into_which(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    owner, stack = await received(world)
+    scan = await world.pipeline().receive(Actor(owner.id), incoming(SCAN), filename="scan.pdf")
+    other = await _other(world, owner)
+    await world.editing.edit(
+        Actor(owner.id), stack.id, [part(1, 2, (1, 1), replaces=True)], documents=[scan.id]
+    )
+    await world.drain()
+    for document in (stack, other):
+        await world.documents.delete(Actor(owner.id), document.id)
+    world.clock.advance(timedelta(days=TRASH_DAYS))
+    reads = 0
+    read = MemoryDocumentRepository.merged_in_trash
+
+    async def counted(self: MemoryDocumentRepository) -> dict[DocumentId, DocumentId]:
+        nonlocal reads
+        reads += 1
+        return await read(self)
+
+    monkeypatch.setattr(MemoryDocumentRepository, "merged_in_trash", counted)
+    assert await world.trash.purge_due(world.clock.now()) == 3
+    assert reads == 1
     assert await world.trash.count(Actor(owner.id)) == 0
 
 

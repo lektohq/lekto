@@ -750,9 +750,10 @@ class DocumentRepository(Repository[DocumentId, Document], Protocol):
         most `limit`."""
         ...
 
-    async def merged_into(self, target: DocumentId) -> list[Document]:
-        """The documents in the trash that were merged into `target` (`TrashReason.MERGED`):
-        their versions are its."""
+    async def merged_in_trash(self) -> dict[DocumentId, DocumentId]:
+        """The documents in the trash that were merged into another (`TrashReason.MERGED`),
+        each with the one it was merged into (`Trash.into`), whose versions are its; only
+        their trash is read, not the documents."""
         ...
 
     async def field_in_use(

@@ -44,7 +44,7 @@ from lekto.core.services._access import (
     readable_document,
 )
 from lekto.core.services._jobs import enqueue_nodes
-from lekto.core.services._trash import purge_document, purge_trashed, went_into
+from lekto.core.services._trash import Merged, purge_document, purge_trashed, went_into
 from lekto.core.services.documents import DocumentView
 from lekto.core.services.editing import MOVED
 
@@ -150,7 +150,8 @@ class TrashService:
                 )
             if holder is not None:
                 # The documents merged into this one before left their versions with the holder.
-                for source in await uow.documents.merged_into(document.id):
+                merged = (await Merged.read(uow)).into(document.id)
+                for source in (await uow.documents.find_many(merged, with_trash=True)).values():
                     source.merged_on(holder.id, holder.title)
                     await uow.documents.update(source)
             due = document.restore(now)
@@ -199,10 +200,11 @@ class TrashService:
         while True:
             async with self._uow() as uow:
                 due = await uow.documents.trash_due(before, limit=PURGE_BATCH)
+                merged = await Merged.read(uow)
                 for document in due:
                     # One merged into another of the batch went with it already.
-                    if await uow.documents.find_in_trash(document.id) is not None:
-                        purged += await purge_trashed(uow, document, now)
+                    if not merged.gone(document.id):
+                        purged += await purge_trashed(uow, document, now, merged)
                 await uow.commit()
             if len(due) < PURGE_BATCH:
                 return purged
