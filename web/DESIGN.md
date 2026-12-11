@@ -1510,7 +1510,8 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
   "Verbindung · Abruf"; one save stores both.
   - **Verbindung:** name; server, port and encryption in one row; user and password (empty keeps
     the stored one; it is never shown); "Verbindung testen" (`outline`) with what it found in a
-    line beside it (`role="status"`), and in `muted-foreground` when the server stores no
+    line beside it (`role="status"`; a change of server, port, encryption, user or password
+    empties it, and a late answer for the old connection is dropped), and in `muted-foreground` when the server stores no
     keywords of Lekto's own ("Eigene Schlagwörter speichert dieser Server nicht."). A stored mailbox that is not paused has "Jetzt abrufen"
     (`outline`, `RefreshCw`) beside the test; a toast says the fetch is asked for.
   - **Abruf:** the folders as a `MultiPicker` of what the test found and what is chosen, at

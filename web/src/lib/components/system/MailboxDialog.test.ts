@@ -6,6 +6,8 @@ import { LIMITS, type ConnectionTest } from '#lib/mailboxes.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
+import { choose } from '#lib/testing/select.ts';
+import { settled } from '#lib/testing/time.ts';
 import MailboxDialog from './MailboxDialog.svelte';
 import {
 	fakeApi,
@@ -277,5 +279,77 @@ describe('MailboxDialog', () => {
 		expect(sent.map((call) => `${call.method} ${call.path}`)).toContain(
 			`DELETE /api/v1/mailboxes/${STORED.id}`
 		);
+	});
+
+	it('forgets what the test of the connection found when a field it asks with changes', async () => {
+		const user = userEvent.setup();
+		render(MailboxDialog, { open: true, mailbox: STORED, onsaved: vi.fn(), ondeleted: vi.fn() });
+		const found = () => screen.queryByText(m.mail_test_ok({ count: 2 }));
+		const test = async () => {
+			await user.click(testButton());
+			expect(await screen.findByText(m.mail_test_ok({ count: 2 }))).toBeTruthy();
+		};
+		await test();
+		await user.type(await screen.findByLabelText(m.mail_host()), 'x');
+		expect(found()).toBeNull();
+		await test();
+		await user.type(screen.getByLabelText(m.mail_username()), 'x');
+		expect(found()).toBeNull();
+		await test();
+		await user.type(screen.getByLabelText(m.mail_port()), '1');
+		expect(found()).toBeNull();
+		await test();
+		await user.type(screen.getByLabelText(m.mail_password()), 'x');
+		expect(found()).toBeNull();
+		await test();
+		await choose(user, screen.getByLabelText(m.mail_security()), 'starttls');
+		expect(found()).toBeNull();
+		// What the name or the fetching says changes nothing of the connection.
+		await test();
+		await user.type(screen.getByLabelText(m.field_name()), 'x');
+		expect(found()).toBeTruthy();
+	});
+
+	it('forgets the test of the connection when the dialog opens for another mailbox', async () => {
+		const user = userEvent.setup();
+		const { rerender } = render(MailboxDialog, {
+			open: true,
+			mailbox: STORED,
+			onsaved: vi.fn(),
+			ondeleted: vi.fn()
+		});
+		await screen.findByLabelText(m.mail_host());
+		await user.click(testButton());
+		expect(await screen.findByText(m.mail_test_ok({ count: 2 }))).toBeTruthy();
+		await rerender({
+			open: true,
+			mailbox: { ...STORED, id: 'm2' },
+			onsaved: vi.fn(),
+			ondeleted: vi.fn()
+		});
+		await settled();
+		expect(screen.queryByText(m.mail_test_ok({ count: 2 }))).toBeNull();
+	});
+
+	it('drops the answer of a test the form left behind', async () => {
+		const user = userEvent.setup();
+		let answer: (value: unknown) => void = () => {};
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/users': () => [],
+				'GET /api/v1/document-types': () => [],
+				'POST /api/v1/mailboxes/test': () => new Promise((resolve) => (answer = resolve))
+			})
+		);
+		render(MailboxDialog, { open: true, mailbox: STORED, onsaved: vi.fn(), ondeleted: vi.fn() });
+		const host = await screen.findByLabelText(m.mail_host());
+		await user.click(testButton());
+		await user.type(host, 'x'); // the server changes while the test runs
+		answer(FOUND);
+		await settled();
+		expect(screen.queryByText(m.mail_test_ok({ count: 2 }))).toBeNull();
+		expect(screen.queryByText(m.mail_testing())).toBeNull();
+		expect(testButton().disabled).toBe(false);
 	});
 });

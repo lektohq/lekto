@@ -35,6 +35,8 @@ Lekto fetches mailboxes over IMAP and makes documents of their mails: an admin s
 **System › Intake channels › Mail** with **New mailbox**, and decides what a mail brings in with
 mail rules under **Rules › Mails**.
 
+- **Test connection** signs in and lists the folders; change the server, port, encryption, user
+  or password and the result goes, so test again.
 - Lekto fetches every few minutes, as the mailbox says, and **Fetch now** at once. It takes the
   mails since the mailbox was set up, from a day on, or the unread ones, and never a mail twice.
 - The first mail rule of the mailbox that matches decides: what to **Take**
