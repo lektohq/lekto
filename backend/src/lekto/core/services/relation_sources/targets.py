@@ -47,10 +47,15 @@ class Targets:
         return await _governing(uow, seen)
 
 
+def _naming(fact: DocumentFact) -> bool:
+    """A number naming a target that is the document's own: a third party's tells none."""
+    return fact.kind in TARGET_KINDS and own(fact)
+
+
 def _narrowing(fact: DocumentFact) -> bool:
     """A number that tells which target: the document's own naming a target, not one for all
     of a contact's."""
-    return fact.kind in TARGET_KINDS and not type_of(fact.kind).spans_targets and own(fact)
+    return _naming(fact) and not type_of(fact.kind).spans_targets
 
 
 def current(
@@ -78,10 +83,7 @@ def current(
     else:
         return None
     theirs = {fact.key for fact in dict((item.id, facts) for item, facts in chosen)[target.id]}
-    common = next(
-        (fact for fact in kept if fact.kind in TARGET_KINDS and own(fact) and fact.key in theirs),
-        None,
-    )
+    common = next((fact for fact in kept if _naming(fact) and fact.key in theirs), None)
     evidence: JsonObject = {"kind": EVIDENCE.value}
     if common is not None:
         evidence |= {"fact_kind": common.kind.value, "value": common.shown}
@@ -92,7 +94,7 @@ def current(
 
 async def _targets_of(uow: UnitOfWork, seen: Seen) -> list[tuple[Document, Sequence[DocumentFact]]]:
     """The targets of the document's contact, each with its kept facts; without a contact those
-    of any contact that share one of its numbers naming a target."""
+    of any contact that share one of its own numbers naming a target."""
     document = seen.document
     if document.contact_id is not None:
         targets = await uow.documents.query(
@@ -102,7 +104,7 @@ async def _targets_of(uow: UnitOfWork, seen: Seen) -> list[tuple[Document, Seque
     else:
         found: dict[DocumentId, Document] = {}
         for fact in seen.kept:
-            if fact.kind in TARGET_KINDS:
+            if _naming(fact):
                 for item in await base.with_fact(
                     uow, document, fact.kind, fact.value, document_types=seen.targets
                 ):
@@ -120,17 +122,23 @@ async def _governing(uow: UnitOfWork, seen: Seen) -> list[Found]:
 
 async def _governed(uow: UnitOfWork, seen: Seen) -> list[Found]:
     """For a target: the documents of other types it is in force for. Without a contact, those
-    that share one of its numbers naming a target, as suggestions."""
+    that share one of its own numbers naming a target as their own, as suggestions."""
     document = seen.document
     if document.contact_id is None:
+        mine = {fact.key for fact in seen.kept if _naming(fact)}
         others: dict[DocumentId, Document] = {}
         for fact in seen.kept:
-            if fact.kind in TARGET_KINDS:
+            if _naming(fact):
                 for item in await base.with_fact(uow, document, fact.kind, fact.value):
                     if item.document_type_id not in seen.targets:
                         others[item.id] = item
+        theirs = await kept_of(uow, others.values())
         evidence: JsonObject = {"kind": EVIDENCE.value}
-        return [Found(item, RelationState.SUGGESTED, evidence) for item in others.values()]
+        return [
+            Found(item, RelationState.SUGGESTED, evidence)
+            for item in others.values()
+            if mine & {fact.key for fact in theirs[item.id] if _naming(fact)}
+        ]
     targets = await _targets_of(uow, seen)
     documents = [
         item

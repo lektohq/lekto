@@ -454,6 +454,26 @@ async def test_without_a_shared_number_the_only_target_is_set_and_one_of_several
     assert pairs(await s.relate(later)) == {(later.id, second.id, RelationState.SUGGESTED)}
 
 
+async def test_a_third_party_s_number_tells_no_target_without_a_contact(world: World) -> None:
+    """Without a contact, a number of a third party (in the bookings of a statement) neither
+    finds a target nor is found by one; a document's own number suggests one."""
+    s = await Scene.of(world)
+    utility = await s.contact("Stadtwerke")
+    contract_type = await s.document_type("Liefervertrag", target=True)
+    statement_type = await s.document_type("Kontoauszug")
+    number = ((K.CUSTOMER_NUMBER, "100200300"),)
+    contract = await s.document(
+        contact=utility, kind=contract_type, dated=date(2026, 1, 1), facts=number
+    )
+    statement = await s.document(kind=statement_type, dated=date(2026, 3, 31), third=number)
+    assert pairs(await s.relate(statement)) == set()
+    bill = await s.document(dated=date(2026, 3, 1), facts=number)
+    assert pairs(await s.relate(bill)) == {(bill.id, contract.id, RelationState.SUGGESTED)}
+    # A target without a contact finds the bill by its number, not the statement.
+    unknown = await s.document(kind=contract_type, dated=date(2026, 2, 1), facts=number)
+    assert pairs(await s.relate(unknown)) == {(bill.id, unknown.id, RelationState.SUGGESTED)}
+
+
 async def test_a_target_with_another_number_of_its_kind_is_not_the_one(world: World) -> None:
     """The electricity contract is in force for the electricity bill, though the gas contract is
     younger."""
