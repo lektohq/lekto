@@ -105,6 +105,8 @@ class MemorySearchIndex(SearchIndex):
         for document in self._documents.values():
             if not query.visibility.allows(document) or not _matches_filter(document, query.filter):
                 continue
+            if query.among is not None and document.id not in query.among:
+                continue
             by_words = _word_score(document, terms)
             similarity = _similarity(document, query.vector) if use_vector else None
             if by_words == 0 and similarity is None:
@@ -136,7 +138,7 @@ class MemorySearchIndex(SearchIndex):
                 id=document.id,
                 version=document.version,
                 score=score,
-                snippet=_snippet(document.text, terms),
+                snippet=_snippet(document.text, terms) if query.snippets else (),
             )
             for score, document in page
         ]

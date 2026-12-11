@@ -1436,7 +1436,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Change many documents at once
-		 * @description Does one action to the selected documents in the background; follow it at `GET /documents/bulk/{id}`. The selection: `document_ids` (at most 500), or every document the query parameters find, as `GET /documents` (at most 10000, more: 422) or with `q` in the body as `POST /documents/search` (the hits it reaches, at most 1000); it is fixed now. Each document goes through the same change as one by hand, rights included: one the caller may not edit, one being processed (except to delete, restore or purge it) or one that changed meanwhile is skipped with the reason, one that is as the action wants it already stays as it is. `delete` puts documents in the trash; `restore` takes them out, `purge` (admins, others: 403) deletes them for good: both act on documents in the trash, named by `document_ids`, and skip others with `not_in_trash`. A tag, contact, type, topic, space or field the action names that does not exist: 404; a value that does not fit its field: 422. Admins act on every user's documents with `all_users` (others: 403).
+		 * @description Does one action to the selected documents in the background; follow it at `GET /documents/bulk/{id}`. The selection: `document_ids` (at most 500), or every document the query parameters find, as `GET /documents` (at most 10000, more: 422) or with `q` in the body as `POST /documents/search` (the hits it reaches, at most 1000; 422 `bulk_search_too_wide` where its total is a lower bound, `total_at_least`); it is fixed now. Each document goes through the same change as one by hand, rights included: one the caller may not edit, one being processed (except to delete, restore or purge it) or one that changed meanwhile is skipped with the reason, one that is as the action wants it already stays as it is. `delete` puts documents in the trash; `restore` takes them out, `purge` (admins, others: 403) deletes them for good: both act on documents in the trash, named by `document_ids`, and skip others with `not_in_trash`. A tag, contact, type, topic, space or field the action names that does not exist: 404; a value that does not fit its field: 422. Admins act on every user's documents with `all_users` (others: 403).
 		 */
 		post: operations['start_bulk_api_v1_documents_bulk_post'];
 		delete?: never;
@@ -11791,6 +11791,7 @@ export interface components {
 			| 'skip_changed_meanwhile'
 			| 'skip_not_available'
 			| 'bulk_too_many'
+			| 'bulk_search_too_wide'
 			| 'bulk_ids_and_filter'
 			| 'not_iban'
 			| 'not_customer_number'
@@ -12805,9 +12806,14 @@ export interface components {
 			items: components['schemas']['SearchResultItem'][];
 			/**
 			 * Estimated Total
-			 * @description An estimate of the hits, not exact. At most 1000 hits can be reached.
+			 * @description An estimate of the hits, not exact. At most 1000 hits can be reached. With a filter the index does not hold (a value left out, `without`, `in_inbox`, `conditions`), the hits among the first 10000 of the index, checked and counted exactly; a lower bound where the index has more (`total_at_least`).
 			 */
 			estimated_total: number;
+			/**
+			 * Total At Least
+			 * @description `estimated_total` is a lower bound: with a filter the index does not hold, the index has more hits than the 10000 checked. An action on all hits (`POST /documents/bulk` with `q`) is refused then (`bulk_search_too_wide`).
+			 */
+			total_at_least: boolean;
 			/**
 			 * Word Total
 			 * @description An estimate of the hits of the words, not exact: what the words find. With the meaning, the hits beyond were found by it alone; for a single word those that hold it come first.

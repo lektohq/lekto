@@ -52,6 +52,9 @@ Without an embedding model the search finds words, and the web UI says nothing a
 - The words never stand in the address of the page: a link you pass on does not carry them, but
   going back in the browser brings them back.
 - Paging reaches the first 1,000 hits.
+- A filter the search index does not hold (a value left out, **Without contact** and the like,
+  **Status**, **Conditions**) is checked against the first 10,000 hits of the words; the number
+  of hits counts those it keeps. Where the words find more, it says **Hits: at least …**.
 
 The search shows what the list shows: what you may read, and to the editors of a space its
 documents in every lane, also while they are being processed.

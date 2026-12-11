@@ -18,21 +18,26 @@ from lekto.core.ports.repository import DocumentFilter, DocumentOrder
 
 MAX_LIMIT = 100
 MAX_HITS = 1000
-"""Hits a search can reach: `offset + limit` may not be larger."""
+"""Hits the pages of a search reach: its `offset + limit` may not be larger."""
+MAX_CHECKED = 10_000
+"""Hits of the index a search checks against the database where its filter asks what the index
+does not hold (`DocumentFilter.beyond_index`): a query without snippets reaches so far."""
 SEARCH_PAGE = 20
 """Hits on a page of a search unless the caller asks for another number."""
 
 
-def check_search(text: str, semantic_ratio: float, offset: int, limit: int) -> None:
+def check_search(
+    text: str, semantic_ratio: float, offset: int, limit: int, most: int = MAX_LIMIT
+) -> None:
     """The limits of every search: a text, a semantic ratio from 0 to 1, an offset from 0 and
-    a limit from 1 to `MAX_LIMIT`; ValidationError otherwise. The service checks them before it
-    asks the index, `SearchQuery` again."""
+    a limit from 1 to `most` (`MAX_LIMIT`); ValidationError otherwise. The service checks them
+    before it asks the index, `SearchQuery` again."""
     if not text.strip():
         raise ValidationError("the search text is empty")
     if not 0 <= semantic_ratio <= 1:
         raise ValidationError("semantic_ratio must be between 0 and 1")
-    if offset < 0 or not 1 <= limit <= MAX_LIMIT:
-        raise ValidationError(f"offset must be 0 or more and limit between 1 and {MAX_LIMIT}")
+    if offset < 0 or not 1 <= limit <= most:
+        raise ValidationError(f"offset must be 0 or more and limit between 1 and {most}")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -44,7 +49,9 @@ class SearchQuery:
     the request or the setting). `order`: sorted by it
     instead of by relevance (ties by relevance); documents without a date come last.
     `meaning_min_score`: a document found by the meaning alone, not by a word, is left out below
-    it.
+    it. Without `snippets` the hits carry none, and a page may hold up to `MAX_CHECKED` of them
+    (the hits the service checks against the database); `among`: only these documents (a page
+    of hits checked, for their snippets).
 
     With the meaning, a query of a single word (stop words aside) shows the documents that hold
     it first.
@@ -59,13 +66,16 @@ class SearchQuery:
     offset: int = 0
     limit: int = SEARCH_PAGE
     meaning_min_score: float | None = None
+    snippets: bool = True
+    among: frozenset[DocumentId] | None = None
 
     def __post_init__(self) -> None:
-        check_search(self.text, self.semantic_ratio, self.offset, self.limit)
+        most = MAX_LIMIT if self.snippets else MAX_CHECKED
+        check_search(self.text, self.semantic_ratio, self.offset, self.limit, most)
         if self.meaning_min_score is not None and not 0 <= self.meaning_min_score <= 1:
             raise ValidationError("meaning_min_score must be between 0 and 1")
-        if self.offset + self.limit > MAX_HITS:
-            raise ValidationError(f"offset + limit may not exceed {MAX_HITS}")
+        if self.offset + self.limit > MAX_CHECKED:
+            raise ValidationError(f"offset + limit may not exceed {MAX_CHECKED}")
 
 
 @dataclass(frozen=True, kw_only=True)

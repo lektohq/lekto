@@ -5,7 +5,8 @@ start, and a background job that works through it.
   `all_users` (admins only) the selection covers every user's documents.
 - The selection: ids named one by one (a page or a few, at most `MAX_IDS`), or every document
   a filter finds (at most `MAX_DOCUMENTS`: more is refused), or with words every hit of the
-  search (the index reaches at most `MAX_HITS`; more are not taken).
+  search (its pages reach at most `MAX_HITS`; more are not taken). A search whose total is a
+  lower bound, with a filter the index does not hold, is refused: its hits are not all known.
 - Each document goes through the service a person uses on one (`DocumentService`,
   `PipelineService`), in a transaction of its own: rights, events, change rules and decisions
   hold as by hand. A document that is as the action wants it already counts as unchanged and
@@ -193,7 +194,8 @@ class BulkService:
             after = page[-1].document.id
 
     async def _hits(self, actor: Actor, selection: Selection) -> tuple[DocumentId, ...]:
-        """Every hit of the search, as far as the index reaches (`MAX_HITS`)."""
+        """Every hit of the search, as far as its pages reach (`MAX_HITS`); ValidationError
+        where they are not all known (`SearchService.hits`)."""
         if self._search is None:
             raise SearchUnavailableError("the installation has no search index")
         assert selection.text is not None
@@ -203,6 +205,7 @@ class BulkService:
             selection.filter,
             all_users=selection.all_users,
             in_inbox=selection.in_inbox,
+            complete=True,
         )
 
     # --- worker ----------------------------------------------------------------------------------

@@ -28,6 +28,7 @@ from sqlalchemy import (
 )
 
 from lekto.adapters.outbound.sql import tables as t
+from lekto.adapters.outbound.sql.conditions import among as among_ids
 from lekto.adapters.outbound.sql.conditions import checks_criterion
 from lekto.adapters.outbound.sql.repositories import KEYS_PER_QUERY, SqlRepository, Values
 from lekto.adapters.outbound.sql.spaces import member_space_ids, visible_to
@@ -245,7 +246,7 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
         if not among:
             return set()
         statement = select(t.documents.c.id).where(
-            t.documents.c.id.in_(sorted(among)), *_criteria(user, filter)
+            among_ids(t.documents.c.id, among), *_criteria(user, filter)
         )
         return {DocumentId(id) for id in (await self._tx.read(statement)).scalars()}
 

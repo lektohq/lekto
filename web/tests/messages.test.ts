@@ -129,6 +129,7 @@ const NO_SINGULAR: ReadonlySet<string> = new Set([
 	'rule_preview_loading',
 	'rule_preview_stopped',
 	'search_total',
+	'search_total_at_least',
 	'search_total_meaning',
 	'selection_chip',
 	'selection_selected',

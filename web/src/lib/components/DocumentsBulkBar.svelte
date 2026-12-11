@@ -57,6 +57,7 @@
 		offerAll,
 		limit,
 		capped,
+		unknown = false,
 		selection,
 		run,
 		lookup,
@@ -79,6 +80,9 @@
 		limit: number | null;
 		/** The search reaches fewer hits than it found. */
 		capped: number | null;
+		/** The search does not know all its hits (its total is a lower bound): no action takes
+		 * them all. */
+		unknown?: boolean;
 		selection: () => BulkSelection;
 		/** The action on the choice as the page follows it. */
 		run: BulkRun;
@@ -233,6 +237,8 @@
 		{m.bulk_chosen_limit({ max: formatNumber(MAX_CHOSEN) })}
 	{:else if limit !== null}
 		{m.bulk_limit({ max: formatNumber(limit) })}
+	{:else if unknown}
+		{m.bulk_search_too_wide()}
 	{/if}
 {/snippet}
 
@@ -318,7 +324,7 @@
 	trail={phone.current && !running ? chooser : undefined}
 	hint={running
 		? progressHint
-		: run.last || all || count === 0 || tooMany || limit !== null || sums
+		: run.last || all || count === 0 || tooMany || limit !== null || unknown || sums
 			? idle
 			: undefined}
 	actions={running ? undefined : actions}

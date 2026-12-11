@@ -9,7 +9,7 @@ from lekto.adapters.inbound.rest.schemas.documents import ListedDocument
 from lekto.adapters.inbound.rest.schemas.open_identifiers import OccurrenceOut
 from lekto.adapters.inbound.schemas import ReasonOut, RequestBody
 from lekto.core.domain.lenses import MAX_QUERY_LENGTH
-from lekto.core.ports.search_index import MAX_HITS
+from lekto.core.ports.search_index import MAX_CHECKED, MAX_HITS
 from lekto.core.services.indexing import IndexCheck, IndexStatus, JobTimes
 from lekto.core.services.search import SearchMode, SearchPlaces
 
@@ -69,7 +69,19 @@ class SearchResultPage(BaseModel):
         "caller may no longer read, or that are gone, are left out."
     )
     estimated_total: int = Field(
-        description=f"An estimate of the hits, not exact. At most {MAX_HITS} hits can be reached."
+        description=(
+            f"An estimate of the hits, not exact. At most {MAX_HITS} hits can be reached. With a "
+            "filter the index does not hold (a value left out, `without`, `in_inbox`, "
+            f"`conditions`), the hits among the first {MAX_CHECKED} of the index, checked and "
+            "counted exactly; a lower bound where the index has more (`total_at_least`)."
+        )
+    )
+    total_at_least: bool = Field(
+        description=(
+            f"`estimated_total` is a lower bound: with a filter the index does not hold, the "
+            f"index has more hits than the {MAX_CHECKED} checked. An action on all hits "
+            "(`POST /documents/bulk` with `q`) is refused then (`bulk_search_too_wide`)."
+        )
     )
     word_total: int = Field(
         description=(

@@ -98,6 +98,7 @@ async def search_documents(
         mode=page.mode,
         reason=None if page.reason is None else ReasonOut.of(page.reason),
         meaning_pending=page.meaning_pending,
+        total_at_least=page.total_at_least,
     )
 
 

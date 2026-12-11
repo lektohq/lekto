@@ -166,6 +166,8 @@ of the viewer's pages and of a page tile (`PageTile`) `shadow-sm`, "Nach oben" (
   search counts what its words find: with the meaning, the rest are
   "ähnliche nach Bedeutung", never part of the number ("Treffer: etwa 15, dazu ähnliche nach
   Bedeutung"; nothing for the words: "Keine Treffer für die Wörter, ähnliche nach Bedeutung").
+  Where it does not know all its hits (`total_at_least`), the number is a lower bound
+  ("Treffer: mindestens 3.500").
 - **Subtitle** (optional): one line in `text-sm text-muted-foreground` under the title.
 - **Actions**: right of the title, at its height. The primary action of the page is last
   (rightmost). On the phone, a page action may become an icon button. It keeps its label as
@@ -651,7 +653,9 @@ search), each field's second line says "Betrag · passt zu 2 von 3", those for a
 `warning` alert names how many are skipped and the button "Für 2 setzen". On the
 phone the bar sits at the bottom: X, the count and "Auswählen" above, the hint as a line of its
 own, the four actions sharing the width below. With all hits chosen the choice is the search
-and filters, not ids, and the bar says so (with words, how far the search reaches). Each action
+and filters, not ids, and the bar says so (with words, how far the search reaches). A search that
+does not know all its hits ("Treffer: mindestens …") offers no "Alle N Treffer auswählen", and the
+hint says why. Each action
 but "Bestätigen" opens a `FormDialog` (deleting: a `ConfirmDialog` naming the count). The
 action runs in the background, owned by the page (`BulkRun`), not by the bar: the bar shows a
 `Progress` with "412 von 1.234 …" in place of its actions; at the end a toast says what it did,

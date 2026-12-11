@@ -55,7 +55,7 @@ from lekto.core.domain.search import (
 from lekto.core.domain.sorting import sort_key
 from lekto.core.ports.repository import DocumentFilter, SortKey
 from lekto.core.ports.search_index import (
-    MAX_HITS,
+    MAX_CHECKED,
     IndexBuild,
     IndexStats,
     SearchHit,
@@ -252,14 +252,22 @@ class MeilisearchIndex(SearchIndex):
             "offset": query.offset,
             "limit": query.limit,
             "attributesToRetrieve": ["id", "version"],
-            "attributesToHighlight": ["text"],
-            "attributesToCrop": ["text"],
-            "cropLength": CROP_WORDS,
-            "highlightPreTag": HIGHLIGHT_START,
-            "highlightPostTag": HIGHLIGHT_END,
             "showRankingScore": True,
         }
-        if (expression := filter_expression(query.visibility, query.filter)) is not None:
+        if query.snippets:
+            body |= {
+                "attributesToHighlight": ["text"],
+                "attributesToCrop": ["text"],
+                "cropLength": CROP_WORDS,
+                "highlightPreTag": HIGHLIGHT_START,
+                "highlightPostTag": HIGHLIGHT_END,
+            }
+        expression = filter_expression(query.visibility, query.filter)
+        if query.among is not None:
+            listed = ", ".join(_quote(item) for item in sorted(query.among, key=str))
+            among = f"id IN [{listed}]"
+            expression = among if expression is None else f"({expression}) AND {among}"
+        if expression is not None:
             body["filter"] = expression
         if query.order is not None:
             direction = "asc" if query.order.ascending else "desc"
@@ -285,7 +293,7 @@ class MeilisearchIndex(SearchIndex):
         those first, and a document found by the meaning alone below `meaning_min_score` is left
         out. The candidates are the first `HYBRID_DEPTH` (or as many as the page reaches) of
         both; every page of a search is cut from their order."""
-        depth = min(MAX_HITS, max(HYBRID_DEPTH, query.offset + query.limit))
+        depth = min(MAX_CHECKED, max(HYBRID_DEPTH, query.offset + query.limit))
         words_body = {**body, "offset": 0, "limit": depth}
         hybrid_body = {
             **words_body,
@@ -544,8 +552,8 @@ class MeilisearchIndex(SearchIndex):
             "localizedAttributes": [{"locales": self._locales, "attributePatterns": ["*"]}],
             "stopWords": stop_words(self._locales),
             "synonyms": synonyms(self._locales),
-            # `SearchQuery` promises that `offset + limit` up to `MAX_HITS` is reachable.
-            "pagination": {"maxTotalHits": MAX_HITS},
+            # `SearchQuery` promises that `offset + limit` up to `MAX_CHECKED` is reachable.
+            "pagination": {"maxTotalHits": MAX_CHECKED},
         }
         if self._dimensions is not None:
             settings["embedders"] = {

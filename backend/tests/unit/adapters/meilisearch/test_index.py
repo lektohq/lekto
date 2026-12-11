@@ -29,7 +29,7 @@ from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.search import LAYOUT, EmbeddingStamp, Segment, Visibility
 from lekto.core.ports.repository import DocumentFilter
-from lekto.core.ports.search_index import SearchQuery, TextMatch
+from lekto.core.ports.search_index import MAX_CHECKED, SearchQuery, TextMatch
 from tests.builders import DEFAULT_SETTINGS, NOW, index_document, search_query
 
 URL = "http://meilisearch:7700"
@@ -137,7 +137,7 @@ async def test_a_missing_index_is_created_with_its_settings() -> None:
     settings = sim.body(patch)
     assert settings["localizedAttributes"] == [{"locales": ["deu"], "attributePatterns": ["*"]}]
     assert settings["embedders"] == {"default": {"source": "userProvided", "dimensions": 3}}
-    assert settings["pagination"] == {"maxTotalHits": 1000}
+    assert settings["pagination"] == {"maxTotalHits": MAX_CHECKED}
     assert "space_id" in settings["filterableAttributes"]
     assert "owner_id" not in settings["filterableAttributes"]
     assert settings["searchableAttributes"][0] == "title"
@@ -619,6 +619,21 @@ async def test_the_search_request_and_its_answer() -> None:
         Segment(" ist offen"),
     )
     assert (second.score, second.snippet) == (None, ())
+
+
+async def test_hits_without_snippets_reach_deep_and_a_page_asks_for_its_documents() -> None:
+    sim = SimulatedMeilisearch()
+    sim.settings = wanted_settings(sim)
+    sim.search_answer = {"hits": [{"id": str(uid(1)), "version": 1}], "estimatedTotalHits": 1}
+    index = sim.index()
+    await index.search(_query(limit=MAX_CHECKED, snippets=False))
+    await index.search(_query(among=frozenset({DocumentId(uid(2)), DocumentId(uid(1))})))
+    deep, page = (sim.body(request) for request in sim.calls("POST", "/search"))
+    assert deep["limit"] == MAX_CHECKED
+    assert not {"attributesToHighlight", "attributesToCrop"} & deep.keys()
+    assert deep["filter"] == f'(space_id IN ["{uid(100)}"])'
+    assert page["attributesToCrop"] == ["text"]
+    assert page["filter"] == (f'((space_id IN ["{uid(100)}"])) AND id IN ["{uid(1)}", "{uid(2)}"]')
 
 
 async def test_an_index_that_was_created_without_settings_is_set_up_for_the_search() -> None:
