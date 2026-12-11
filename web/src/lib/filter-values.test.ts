@@ -157,7 +157,7 @@ describe('one order wherever the filters show their values', () => {
 		expect(
 			within(contacts)
 				.getAllByRole('checkbox')
-				.map((box) => box.closest('label')?.textContent?.replace(/\s+/g, ' ').trim())
+				.map((box) => box.closest('label, button')?.textContent?.replace(/\s+/g, ' ').trim())
 		).toEqual([
 			expect.stringMatching(/ Muster Bank 8$/),
 			expect.stringMatching(/ Zahnarzt Muster 2$/),

@@ -78,6 +78,7 @@
 		lensCount,
 		lensDiffers,
 		lensFilter,
+		lensReady,
 		lensParams,
 		rememberLensFacts,
 		type Lens,
@@ -212,6 +213,8 @@
 	let ordering = $state(false);
 	const draft = $derived<LensDraft>({
 		filter: lensFilter(filters),
+		conditionsRef: filters.conditions,
+		ready: lensReady(filters),
 		query: query || null,
 		sort: params.has('sort') ? (sort as LensSort) : null,
 		sortField,
@@ -223,7 +226,8 @@
 	let keeping = $state(false);
 
 	async function keep() {
-		if (!lens) return;
+		// The conditions go into the lens as written: not before they are known.
+		if (!lens || !draft.ready) return;
 		keeping = true;
 		try {
 			const kept = await unwrap(
@@ -299,7 +303,7 @@
 	const barBeside = $derived(desktop.current && !collapsed);
 	const chipsAbove = $derived(isFiltered(filters) && !barBeside);
 	// How many values are chosen: as many as their chips.
-	const activeFilters = $derived(filterChips(filters, lookup ?? NO_LOOKUP).length);
+	const activeFilters = $derived(filterChips(filters, lookup ?? NO_LOOKUP, lenses).length);
 
 	async function loadLenses() {
 		try {
@@ -1056,6 +1060,7 @@ is its own. -->
 			shown={shownCount}
 			total={lensCounts.all ?? null}
 			archive={archiveYears}
+			{lenses}
 			footer={beside}
 		/>
 	{/if}
@@ -1306,7 +1311,7 @@ is its own. -->
 				{#if lens && changed}
 					<LensChanges
 						name={lens.name}
-						busy={keeping}
+						busy={keeping || !draft.ready}
 						onsave={keep}
 						onsaveas={() => edit(null)}
 						ondiscard={() => lens && go(lensParams(lens, today), lens.query ?? '')}
@@ -1320,6 +1325,7 @@ is its own. -->
 						selection={selected.length}
 						onclearselection={clearSelection}
 						values={!barBeside}
+						{lenses}
 					/>
 				{:else if lookupError}
 					<LoadProblem problem={lookupError} onretry={() => void pageLookup.load()} />
@@ -1485,6 +1491,7 @@ is its own. -->
 		{lookup}
 		sample={list.items[0]?.document ?? null}
 		{today}
+		{lenses}
 		onsaved={saved}
 		ondeleted={deleted}
 	/>

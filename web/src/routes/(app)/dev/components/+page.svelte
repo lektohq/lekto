@@ -77,9 +77,13 @@
 	import type { Candidate } from '#lib/candidates.ts';
 	import FilterSearch from '#lib/components/FilterSearch.svelte';
 	import ChosenFilterChip from '#lib/components/ChosenFilterChip.svelte';
-	import { filterChips } from '#lib/filter-chips.ts';
+	import FilterConditions from '#lib/components/FilterConditions.svelte';
+	import ConditionRow from '#lib/components/rules/ConditionRow.svelte';
+	import { dropChip, filterChips } from '#lib/filter-chips.ts';
+	import { asRule, FILTER_CONDITION_FIELDS, type FilterNode } from '#lib/filter-tree.ts';
+	import { newCondition } from '#lib/rules/model.ts';
 	import { valuesByKind } from '#lib/filter-values.ts';
-	import { NO_FILTERS, type Filters } from '#lib/filters.ts';
+	import { LEFT_OUT, NO_FILTERS, stepped, type Filters } from '#lib/filters.ts';
 	import type { FieldDefinition, Lookup } from '#lib/masterdata.svelte.ts';
 	import FormDialog from '#lib/components/FormDialog.svelte';
 	import PasswordDialog from '#lib/components/PasswordDialog.svelte';
@@ -280,6 +284,17 @@
 		}
 	];
 	let filterValues = $state<string[]>(['f2']);
+	// Those left out of the values (three states: chosen, left out, neither).
+	let filterLeft = $state<string[]>([]);
+	function stepValue(id: string) {
+		const next = stepped(
+			{ ...NO_FILTERS, contacts: filterValues, [LEFT_OUT.contacts]: filterLeft },
+			'contacts',
+			id
+		);
+		filterValues = next.contacts ?? [];
+		filterLeft = next.notContacts ?? [];
+	}
 	// What the search over every filter value finds: the sample tags, two contacts, a type.
 	const SEARCH_LOOKUP = {
 		contacts: [
@@ -293,12 +308,25 @@
 		users: []
 	} as unknown as Lookup;
 	let searchFilters = $state<Filters>(NO_FILTERS);
-	// Chosen values as their chips: a contact, a type, a tag.
+	// Chosen values as their chips: a contact, a type, a tag; a tag left out, the documents
+	// without a topic, the status.
 	let chosenFilters = $state<Filters>({
 		...NO_FILTERS,
 		contacts: ['s1'],
 		types: ['s3'],
-		tags: ['tag-0']
+		tags: ['tag-0'],
+		notTags: ['tag-1'],
+		without: ['topic'],
+		inbox: true
+	});
+	// The conditions of the filters, edited as a rule's; a lens among them.
+	let conditionFilters = $state<Filters>(NO_FILTERS);
+	const SAMPLE_LENSES = [{ id: 'sample-lens', name: 'Erledigt' }];
+	const lensCondition = $state<FilterNode>({
+		...newCondition('field'),
+		field: 'lens',
+		op: 'is_not',
+		value: 'sample-lens'
 	});
 	let filterWords = $state('Muster');
 	let filterDialog = $state(false);
@@ -805,7 +833,8 @@
 			<FilterValues
 				items={FILTER_VALUES}
 				selected={filterValues}
-				onchange={(next) => (filterValues = next)}
+				excluded={filterLeft}
+				onstep={stepValue}
 				label={m.facet_contacts()}
 				searchLabel={m.facet_search_contacts()}
 				folded={{ count: () => m.facet_more_contacts_one(), hint: m.facet_folded_hint() }}
@@ -829,10 +858,25 @@
 			{#each filterChips(chosenFilters, { ...SEARCH_LOOKUP, tags: TAGS }) as chip (chip.key)}
 				<ChosenFilterChip
 					{chip}
-					onremove={() => (chosenFilters = { ...chosenFilters, ...chip.without })}
+					onremove={async () => (chosenFilters = await dropChip(chosenFilters, chip))}
 				/>
 			{/each}
 		</div>
+		<Card.Root size="sm" class="flex max-w-3xl flex-col gap-3">
+			<ConditionRow
+				condition={asRule(lensCondition)}
+				lookup={{ ...SEARCH_LOOKUP, tags: TAGS }}
+				subjects={FILTER_CONDITION_FIELDS}
+				lenses={SAMPLE_LENSES}
+				onremove={() => {}}
+			/>
+			<FilterConditions
+				filters={conditionFilters}
+				lookup={{ ...SEARCH_LOOKUP, tags: TAGS }}
+				lenses={SAMPLE_LENSES}
+				onchange={(next) => (conditionFilters = next)}
+			/>
+		</Card.Root>
 		<Card.Root size="sm" class="flex max-w-2xl flex-col gap-3">
 			{@render filterValuesSample()}
 			<Button variant="outline" class="w-fit" onclick={() => (filterDialog = true)}>

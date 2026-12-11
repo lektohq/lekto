@@ -1,10 +1,13 @@
 import { fireEvent, render, screen } from '@testing-library/svelte';
+import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { FILTER_CONDITION_FIELDS } from '#lib/filter-tree.ts';
 import type { Tag } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { newCondition } from '#lib/rules/model.ts';
 import ConditionRow from './ConditionRow.svelte';
 import { lookupOf, tagOf } from '#lib/testing/master-data.ts';
+import { choose, optionsOf } from '#lib/testing/select.ts';
 
 const lookup = lookupOf({
 	contacts: [],
@@ -123,5 +126,41 @@ describe('a condition on tags, groups or the topic', () => {
 		const picker = screen.getByRole('group', { name: m.rule_condition_value() });
 		expect(picker.textContent).toContain('Steuer');
 		expect(picker.textContent).toContain('Miete');
+	});
+});
+
+describe('a condition of the filters', () => {
+	const filterProps = {
+		lookup,
+		subjects: FILTER_CONDITION_FIELDS,
+		lenses: [{ id: 'l1', name: 'Erledigt' }],
+		onremove: vi.fn()
+	};
+
+	it('offers what no row has, a lens too, and no pattern', async () => {
+		const condition = $state(newCondition('folder_subfolder'));
+		render(ConditionRow, { condition, ...filterProps });
+		const subjects = await optionsOf(screen.getByLabelText(m.rule_condition_subject()));
+		const values = subjects.map((option) => option.value);
+		expect(values).toContain('lens');
+		expect(values).not.toContain('contact');
+		expect(values).not.toContain('text');
+		const operators = await optionsOf(screen.getByLabelText(m.rule_condition_operator()));
+		expect(operators.map((option) => option.value)).not.toContain('matches');
+	});
+
+	it('names a lens and whether a document is in it', async () => {
+		const user = userEvent.setup();
+		const condition = $state(newCondition('field'));
+		render(ConditionRow, { condition, ...filterProps });
+		await choose(user, screen.getByLabelText(m.rule_condition_subject()), 'lens');
+		expect(condition).toMatchObject({ field: 'lens', op: 'is', value: '' });
+		const operators = await optionsOf(screen.getByLabelText(m.rule_condition_operator()));
+		expect(operators.map((option) => option.label)).toEqual([
+			m.filter_lens_is(),
+			m.filter_lens_is_not()
+		]);
+		await choose(user, screen.getByLabelText(m.rule_condition_value()), 'Erledigt');
+		expect(condition.value).toBe('l1');
 	});
 });

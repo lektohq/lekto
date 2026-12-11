@@ -354,7 +354,7 @@ divider.
 - **One height**: every field is 44 px high (`FIELD_HEIGHT`), in a row of
   fields too (a rule's conditions and actions, an identifier opened in its list, a space member's
   role), and a `TagPicker` or `ChipInput` with one line of chips is as high. Only the narrow filter
-  bar and the lens editor beside it (`FilterPanel`, `FactFilter`, `LensEditor`) have fields of
+  bar and the lens editor beside it (`FilterPanel`, `LensEditor`) have fields of
   36 px (`h-9`). `design-system.test.ts` allows no other height on a field, also through
   `class={…}`; a raw `<input>` with a type (the colour well of `ColorPicker`) takes `h-11` by
   hand.
@@ -417,6 +417,12 @@ a plain one a `Chip`, a tag, topic or group a `TagChip` in its colour, chosen wi
 32 px (`md`) with a finger's 44 px on a phone, the rows `gap-y-3` apart. One
 that holds no documents in the choice stays where it stands, greyed and not to choose
 (`disabled`; "Steady layout").
+A value the filters leave out (`Chip` `mark="not"`, `TagChip` `excluded`) keeps its look, a tag
+its colour, with ⊘ before it in the warning colour and a dashed edge (`destructive/60`); a screen
+reader hears "nicht", and a toggle says `aria-pressed="mixed"`. "Ohne Kontakt" (`mark="none"`) is
+the same pill without a value. A condition of the filters is `outline`, with the icon of what it
+looks at (a field's by its data type, `field-type-look.ts`; a fact, a relation, the channel, the
+mail, the folder, a lens).
 
 ### Stepper
 
@@ -1051,7 +1057,7 @@ the card keeps its height and is never cut to fit (`tests/e2e/layout.spec.ts`).
   icon on `bg-panel`), its count or a check where it is chosen. The matched letters are marked
   with their text colour as ground (`bg-current/18`) and `font-semibold`. A combobox: the arrows
   move the mark, Enter takes the marked match (the first at first), a match taken toggles its value
-  and empties the field, the focus back in it (not under a finger, `pointer: coarse`), Escape
+  (one left out it lets go; a field is the condition that it has a value) and empties the field, the focus back in it (not under a finger, `pointer: coarse`), Escape
   empties it. The key F (not while one types) goes into it, and opens the collapsed bar first; "Kein
   Filter passt zu „…“." where nothing matches, as a status below the list (`role="status"`); the
   check of a chosen match is read as a word.
@@ -1081,12 +1087,14 @@ the card keeps its height and is never cut to fit (`tests/e2e/layout.spec.ts`).
   the oldest year, an end on it up to the year before the axis); at both ends every year counts, the
   undated ones too.
 - **A row for each kind** there is something of, divided by lines: Kontakt (groups and
-  contacts), Dokumenttyp (groups and types), Thema, Tags, Weitere (spaces, a field with a value
-  or with its value in a period, facts). The name (`text-sm font-medium`, one width), what is chosen
-  as the chips that let it go (a tag, topic or group its `TagChip`, a contact a `selected` chip
-  with its `ContactAvatar`, a type with its icon, the rest `selected`), else "Alle" (the rest:
-  what it holds, "Fakten"), and at the end a "›" (`IconButton`, `ghost`) that opens every value
-  of the kind.
+  contacts), Dokumenttyp (groups and types), Thema, Tags, Space (where there are several),
+  Status ("Im Posteingang"), Bedingungen; a row with a chosen value stays. The name
+  (`text-sm font-medium`, one width), what is chosen as the chips that let it go (a tag, topic or
+  group its `TagChip`, a contact a `selected` chip with its `ContactAvatar`, a type with its icon,
+  the rest `selected`; one left out marked, "Ohne …" as its pill, a condition with its icon; see
+  [Chips](#chips)), else "Alle" (the conditions: what they look at, "Feld, Fakt, Bezug, Herkunft,
+  Lens"), and at the end a "›" (`IconButton`, `ghost`) that opens every value of the kind. Within
+  a kind one of the chosen must match (tags all of them), none of those left out.
 - **The dialog of a kind** (`FilterDialog`, `size="lg"`; on a phone a `PhoneSheet`): its title
   the kind, under it how many documents the choice leaves ("Dokumente in dieser Auswahl: 123",
   none while searching by words). Groups as `FacetChips`; contacts and types as rows
@@ -1094,7 +1102,12 @@ the card keeps its height and is never cut to fit (`tests/e2e/layout.spec.ts`).
   count, and behind the row a bar (`bg-secondary`) as long as its share; those chosen first, then
   the rest, each most first, in two columns from `sm`; those without documents in the choice
   folded at the end (`FoldedGroup`).
-  Topics and tags as `FacetChips`; the rest: spaces, field (`Select`), facts (`FactFilter`).
+  Topics and tags as `FacetChips`, the spaces as plain ones, the status one chip "Im Posteingang".
+  Each value has three states, a tap moves it on: chosen, left out, neither. A row's box is
+  ticked, holds a dash in the warning colour (`aria-checked="mixed"`, "nicht" to hear) or is
+  empty; a chip looks as in its row. Under the values of a contact, a type, a topic and tags a
+  toggle chip "Ohne Kontakt" (…), with the count of the documents without one where the facets
+  have it: the documents that lack the kind count too (with chosen values: one of them or none).
   The chips stand most first as the counts were when the dialog opened, and keep their places
   while it is open: a choice changes the counts, never the order.
   The rows stand as the choice was when the dialog opened, those chosen then first, and keep
@@ -1102,9 +1115,14 @@ the card keeps its height and is never cut to fit (`tests/e2e/layout.spec.ts`).
   one let go as well; the next opening puts it in its part. Their counts stay meanwhile: a
   contact or type counts without the choice of its kind, and a group chosen narrows the rows to
   its members, whose counts it leaves as they were.
-  A date or period field chosen there takes under it the period its value lies in ("Wert von
-  Bezugszeitraum im Zeitraum", a `PeriodInput`: from, to or both, or as written, `2026-Q3`);
-  its chip then names the field and the period ("Bezugszeitraum: September 2026").
+  The conditions (`FilterConditions`) are the tree of a rule's conditions (`ConditionGroup`,
+  `ConditionRow` with `subjects` and `lenses`) on what no row has: a field, a fact, a relation,
+  the channel, the mail and the folder a document came with, a lens ("ist in", "ist nicht in");
+  no text (the search finds it), no pattern. A complete condition applies a moment after the
+  last change, a half one waits ("Eine unvollständige Bedingung wirkt, sobald sie vollständig
+  ist."). Each item of a root "Alle" is a chip of its own, a group or another root one chip in
+  words; one let go takes the rest of them. The field of an older address (`field`, with the
+  period of its value) and its facts (`fact`) stand as chips among the conditions, to let go.
   Choices apply at once; "Auswahl leeren" lets go of the kind, "Fertig" closes.
 - **"Häufig in dieser Auswahl"** under the rows, while counts are known: the most frequent
   values that narrow the choice further, the four with most of two contacts and two types
@@ -1710,7 +1728,10 @@ number) never stands in a URL: not in the address bar, not in a request to the A
 
 - In a URL: ids, choices (a tab, a sort, a lane), and references. A fact's value is its
   reference (`ref`, from `POST /identifiers/refs` or an answer that names the value):
-  `fact=iban:<ref>:`. Its label asks the API for the value (`fact-refs.svelte.ts`).
+  `fact=iban:<ref>:`. Its label asks the API for the value (`fact-refs.svelte.ts`). The
+  conditions of the filters are sealed into one reference for their user
+  (`POST /documents/conditions`): `conditions=<ref>`; the chips ask the API for what it names
+  (`filter-conditions.svelte.ts`), and a lens gives its conditions with their reference.
 - State that carries such data lives in the history entry: `goto(url, { state, persistState:
 true })`, read from `page.state` (`lib/words.ts` for the words of the documents). The back
   button and F5 bring it back; a plain link opens without it.

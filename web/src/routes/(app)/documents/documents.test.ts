@@ -1093,8 +1093,11 @@ describe('the archive page', () => {
 		vi.stubGlobal('fetch', archiveApi());
 		const user = userEvent.setup();
 		render(Page);
+		// Above the list; the bar beside it shows the chip too.
 		await user.click(
-			await screen.findByRole('button', { name: m.filter_tag_remove({ name: 't1' }) })
+			within(await screen.findByRole('group', { name: m.filters_active() })).getByRole('button', {
+				name: m.filter_tag_remove({ name: 't1' })
+			})
 		);
 		expect(rememberedFilters(OWNER)).toEqual({ ...NO_FILTERS, contacts: ['c1'] });
 		expect(vi.mocked(goto)).toHaveBeenLastCalledWith('?contact=c1', searching(''));
@@ -1108,8 +1111,11 @@ describe('the archive page', () => {
 		vi.stubGlobal('fetch', archiveApi());
 		const user = userEvent.setup();
 		render(Page);
+		// Above the list; the bar beside it shows the chip too.
 		await user.click(
-			await screen.findByRole('button', { name: m.filter_tag_remove({ name: 't1' }) })
+			within(await screen.findByRole('group', { name: m.filters_active() })).getByRole('button', {
+				name: m.filter_tag_remove({ name: 't1' })
+			})
 		);
 		expect(vi.mocked(goto)).toHaveBeenLastCalledWith('?lens=l1', searching(''));
 		expect(rememberedFilters(OWNER)).toBeNull();

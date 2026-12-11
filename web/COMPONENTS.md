@@ -209,11 +209,11 @@ the building blocks.
 | `FilterSearch`         | One search over every value the filters know                          | [Filter bar](DESIGN.md#filter-bar)       |
 | `FilterDialog`         | Every value of one kind of the filters                                | [Filter bar](DESIGN.md#filter-bar)       |
 | `FilterValues`         | The values of a kind in that dialog, with counts                      | [Filter bar](DESIGN.md#filter-bar)       |
+| `FilterConditions`     | The conditions of the filters in their dialog, as the rules have them | [Filter bar](DESIGN.md#filter-bar)       |
 | `FacetChips`           | Values of the filters as chips                                        | [Filter bar](DESIGN.md#filter-bar)       |
 | `ChosenFilterChip`     | A chosen value of the filters as the chip that lets it go             | [Filter bar](DESIGN.md#filter-bar)       |
 | `ActiveFilters`        | What narrows the list, as chips, and a reset                          | [Filter bar](DESIGN.md#filter-bar)       |
 | `PeriodFacet`          | The period of the document date: quick picks and a period             | [Filter bar](DESIGN.md#filter-bar)       |
-| `FactFilter`           | The facts the documents have, chosen and to choose                    | [Filter bar](DESIGN.md#filter-bar)       |
 | `Lenses`               | The user's lenses as links with their counts, and the trash           | [Lenses](DESIGN.md#lenses)               |
 | `LensEditor`           | Add or change a lens                                                  | [Lenses](DESIGN.md#lenses)               |
 | `LensOrder`            | Put the lenses in order                                               | [Lenses](DESIGN.md#lenses)               |

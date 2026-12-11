@@ -91,6 +91,8 @@ export function panel(
 		total?: number | null;
 		footer?: boolean;
 		facets?: Facets | null;
+		lookup?: typeof lookup;
+		lenses?: { id: string; name: string }[];
 	} = {}
 ) {
 	const onchange = vi.fn<(filters: Filters) => void>();
@@ -120,5 +122,5 @@ export function monthName(index: number): RegExp {
 export function rows(scope: HTMLElement): string[] {
 	return within(scope)
 		.getAllByRole('checkbox')
-		.map((row) => row.closest('label')?.textContent?.replace(/\s+/g, ' ').trim() ?? '');
+		.map((row) => row.closest('label, button')?.textContent?.replace(/\s+/g, ' ').trim() ?? '');
 }

@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { formatNumber } from '#lib/i18n.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
-	import { filterChips } from '#lib/filter-chips.ts';
+	import { reportError } from '#lib/errors.ts';
+	import { dropChip, filterChips, type FilterChip, type LensName } from '#lib/filter-chips.ts';
 	import { NO_FILTERS, isFiltered, type Filters } from '#lib/filters.ts';
 	import ChosenFilterChip from '#lib/components/ChosenFilterChip.svelte';
 	import type { Lookup } from '#lib/masterdata.svelte.ts';
@@ -21,7 +22,8 @@
 		selection = 0,
 		onclearselection,
 		readonly = false,
-		values = true
+		values = true,
+		lenses = []
 	}: {
 		filters: Filters;
 		lookup: Lookup;
@@ -32,9 +34,19 @@
 		readonly?: boolean;
 		/** The chosen values and the reset too, not only a selection's chip. */
 		values?: boolean;
+		/** The user's lenses, which a condition may name. */
+		lenses?: readonly LensName[];
 	} = $props();
 
-	const chips = $derived(values ? filterChips(filters, lookup) : []);
+	const chips = $derived(values ? filterChips(filters, lookup, lenses) : []);
+	/** Lets `chip` go; a part of the conditions seals the rest first. */
+	async function remove(chip: FilterChip) {
+		try {
+			onchange?.(await dropChip(filters, chip));
+		} catch (error) {
+			reportError(error);
+		}
+	}
 </script>
 
 {#if (values && isFiltered(filters)) || selection > 0}
@@ -48,10 +60,7 @@
 			</Chip>
 		{/if}
 		{#each chips as chip (chip.key)}
-			<ChosenFilterChip
-				{chip}
-				onremove={readonly ? undefined : () => onchange?.({ ...filters, ...chip.without })}
-			/>
+			<ChosenFilterChip {chip} onremove={readonly ? undefined : () => void remove(chip)} />
 		{/each}
 		{#if values && !readonly && isFiltered(filters)}
 			<Button variant="ghost" size="sm" onclick={() => onchange?.(NO_FILTERS)}>
