@@ -4304,7 +4304,7 @@ class MigrationSuite:
 
     async def test_users_stay_deleted_from_revision_0097(self, empty_database: Database) -> None:
         """Revision 0097: `users.deleted_at`, null for every user there is; the downgrade drops
-        it and keeps a deleted user as a deactivated one."""
+        it and keeps a deleted user as a deactivated one, with an empty personal space."""
         await migrate(empty_database, "0096")
         async with empty_database.reading() as connection:
             before = await connection.run_sync(_schema)
@@ -4339,6 +4339,18 @@ class MigrationSuite:
             assert await _read_all(
                 connection, select(users.c.id, users.c.active).order_by(users.c.username)
             ) == [(erika, False), (inactive, False)]
+            spaces = await _read_all(
+                connection,
+                select(
+                    t.spaces.c.name,
+                    t.spaces.c.name_key,
+                    t.spaces.c.personal_of,
+                    t.spaces.c.version,
+                    t.space_members.c.user_id,
+                    t.space_members.c.role,
+                ).join(t.space_members),
+            )
+        assert spaces == [("Personal", "personal", erika, 1, erika, "edit")]
 
     async def test_mail_rules_get_the_tree_with_revision_0062_and_back(
         self, empty_database: Database
