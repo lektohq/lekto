@@ -19,7 +19,14 @@ from lekto.adapters.outbound.filesystem import FilesystemObjectStore
 from lekto.adapters.outbound.http_client.resolver import system_resolver
 from lekto.adapters.outbound.logos import HttpLogoFetcher
 from lekto.adapters.outbound.meilisearch import MeilisearchIndex
-from lekto.adapters.outbound.memory import FakeLogoFetcher, FakeOcr, FakeParser, ManualClock
+from lekto.adapters.outbound.memory import (
+    FakeLogoFetcher,
+    FakeOcr,
+    FakeParser,
+    ManualClock,
+    MemoryFolderFiles,
+    MemoryMailServer,
+)
 from lekto.adapters.outbound.memory.oidc import FakeOidcProvider
 from lekto.adapters.outbound.ocrmypdf import OcrmypdfEngine
 from lekto.adapters.outbound.ocrmypdf import engine as ocrmypdf_engine
@@ -50,9 +57,13 @@ from lekto.composition.worker import build_worker
 from lekto.core.domain import media_types
 from lekto.core.domain.events import DocumentReceived, DomainEvent, LaneChanged, ReviewRequired
 from lekto.core.domain.ids import DocumentId, new_id
+from lekto.core.domain.intake import Fallback
+from lekto.core.domain.intake_folders import IntakeFolderChanges
 from lekto.core.domain.jobs import WORK_LEASE_MARGIN, RetryPolicy
+from lekto.core.domain.mail import MailboxChanges
 from lekto.core.domain.pipeline import Lane, Node
 from lekto.core.domain.reading import VisionRead
+from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.templates import TemplateValue
 from lekto.core.domain.users import Role
@@ -63,7 +74,7 @@ from lekto.core.services.indexing import INDEX_ROUNDS
 from lekto.core.services.nodes import OcrNode, ParseNode
 from lekto.core.services.pipeline import PipelineService
 from lekto.core.services.rules.nodes import ApplyRulesNode
-from tests import builders
+from tests import builders, mails
 from tests.builders import NOW, SAMPLES, incoming
 from tests.contracts.language_model import REQUEST
 
@@ -718,6 +729,49 @@ async def test_the_api_the_worker_and_the_updates_take_each_setting_as_set() -> 
     default = build_container(settings())
     assert default.release_feed is not None
     await default.aclose()
+
+
+async def test_the_folders_and_the_mailboxes_take_nothing_larger_than_an_upload() -> None:
+    """The largest upload, given a value that is no default, bounds a folder's file and a
+    mail's attachment, and so the mail (`mail_limit`): a file of 3 MiB fails, as does a mail of
+    4 MiB."""
+    clock = ManualClock(NOW)
+    files, server = MemoryFolderFiles(), MemoryMailServer()
+    memory = replace(build_memory_container(clock), folder_files=files, mail_server=server)
+    services = build_services(memory, settings(api_max_upload_size="2MiB"))
+    admin = await builders.seed_user(memory.unit_of_work, role=Role.ADMIN)
+    files.make_folder("/inbox")
+    folder = await services.intake_folders.create(
+        Actor(admin.id),
+        name="Scanner",
+        path="/inbox",
+        changes=IntakeFolderChanges(fallback=Fallback.EVERYTHING, fallback_user_id=admin.id),
+    )
+    files.write("/inbox/scan.pdf", mails.PDF + bytes(3 * 1024**2), modified_at=NOW)
+    server.add_account(mails.LOGIN).deliver(
+        "INBOX", mails.plain_mail("Fotos", "x" * 4 * 1024**2), arrived_at=NOW + timedelta(minutes=1)
+    )
+    mailbox = await services.mailboxes.create(
+        Actor(admin.id),
+        name="Household",
+        host=mails.LOGIN.host,
+        port=mails.LOGIN.port,
+        security=mails.LOGIN.security,
+        username=mails.LOGIN.username,
+        password=mails.LOGIN.password,
+        changes=MailboxChanges(fallback=Fallback.EVERYTHING, fallback_user_id=admin.id),
+    )
+
+    for _ in range(2):  # the file stands still at the second run
+        clock.advance(timedelta(hours=1))
+        await builders.drain(services.folder_intake)
+        await builders.drain(services.mail_intake)
+
+    async with memory.unit_of_work() as uow:
+        (file,) = await uow.folder_records.page(folder.id)
+        (mail,) = await uow.mail_records.page(mailbox.id, limit=5)
+    assert file.reason is not None and file.reason.code is ReasonCode.FOLDER_FILE_TOO_LARGE
+    assert mail.reason is not None and mail.reason.code is ReasonCode.MAIL_TOO_LARGE
 
 
 async def test_memory_container_runs_the_core() -> None:
