@@ -162,6 +162,35 @@ async def test_contact_identifiers(world: World) -> None:
         assert (await uow.contacts.get(utility.id)).identifiers == []
 
 
+async def test_an_identifier_names_an_active_user(world: World) -> None:
+    """A deleted user is named by none; a deactivated one by no new identifier, while one that
+    named them before stays when the contact changes."""
+    admin = await world.user(role=Role.ADMIN)
+    gone, leaving = await world.user(), await world.user()
+    service = world.master_data
+    theirs = Identifier(IdentifierKind.CUSTOMER_NUMBER, "K4711", user_id=leaving.id)
+    employer = await service.create_contact(Actor(admin.id), "Employer", identifiers=[theirs])
+    await world.users.delete_user(Actor(admin.id), gone.id)
+    await world.users.update(Actor(admin.id), leaving.id, active=False)
+
+    with pytest.raises(NotFoundError):
+        await service.create_contact(
+            Actor(admin.id),
+            "Insurer",
+            identifiers=[Identifier(IdentifierKind.CUSTOMER_NUMBER, "K0815", user_id=gone.id)],
+        )
+    with pytest.raises(NotFoundError):
+        await service.create_contact(
+            Actor(admin.id),
+            "Insurer",
+            identifiers=[Identifier(IdentifierKind.CUSTOMER_NUMBER, "K0815", user_id=leaving.id)],
+        )
+    changed = await service.change_contact(
+        Actor(admin.id), employer.id, name="Employer GmbH", identifiers=[theirs]
+    )
+    assert [item.user_id for item in changed.identifiers] == [leaving.id]
+
+
 async def test_a_customer_number_from_before_145_is_the_same_as_a_contract_number(
     world: World,
 ) -> None:

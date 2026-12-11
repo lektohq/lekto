@@ -16,9 +16,14 @@ from lekto.core.domain.errors import (
     SecondFactorRequiredError,
     ValidationError,
 )
+from lekto.core.domain.folder_rules import FolderRuleChanges
 from lekto.core.domain.identifiers import Identifier, IdentifierKind
 from lekto.core.domain.identity import ExternalIdentity, TokenScope, hash_token
 from lekto.core.domain.ids import DocumentId, UserId, new_id
+from lekto.core.domain.intake import Fallback
+from lekto.core.domain.intake_folders import IntakeFolder, IntakeFolderChanges
+from lekto.core.domain.mail import Mailbox, MailboxChanges
+from lekto.core.domain.mail_rules import MailRuleChanges
 from lekto.core.domain.master_data import Contact
 from lekto.core.domain.profiles import Profile
 from lekto.core.domain.push import PushKind, PushPreferences
@@ -39,6 +44,7 @@ from tests import builders
 from tests.builders import NOW, PASSWORD, incoming
 from tests.contracts.push import a_device
 from tests.contracts.rules import application, space_rule
+from tests.mails import LOGIN
 from tests.unit.services.support import World
 
 NEW_PASSWORD = "another long passphrase"
@@ -382,6 +388,84 @@ async def test_a_deleted_user_keeps_their_names_and_changes_nothing(world: World
         with pytest.raises(ConflictError, match="restore the user first"):
             await call
     assert (await world.users.get(as_admin, alice.id)).label == "Jane Doe"
+
+
+CHOICES = [
+    "member",
+    "hand_over",
+    "mailbox_fallback",
+    "folder_fallback",
+    "mail_rule_for",
+    "folder_rule_for",
+    "contact_identifier",
+    "uploaded_by",
+]
+
+
+@pytest.mark.parametrize("choice", CHOICES)
+async def test_a_deleted_user_is_no_choice(world: World, choice: str) -> None:
+    """Nothing chooses a deleted user anew: a membership, a hand-over into their personal space,
+    a fallback, a channel rule for them, a contact's identifier or an upload on their behalf."""
+    admin = await world.account("root", Role.ADMIN)
+    gone = await world.account("gone")
+    personal = await world.personal_space(gone)
+    await world.users.delete_user(Actor(admin.id), gone.id)
+    as_admin = Actor(admin.id)
+    world.folder_files.make_folder("/inbox")
+
+    async def mailbox(changes: MailboxChanges | None = None) -> Mailbox:
+        return await world.mailboxes.create(
+            as_admin,
+            name="Household",
+            host=LOGIN.host,
+            port=LOGIN.port,
+            security=LOGIN.security,
+            username=LOGIN.username,
+            password=LOGIN.password,
+            changes=changes,
+        )
+
+    async def folder(changes: IntakeFolderChanges | None = None) -> IntakeFolder:
+        return await world.intake_folders.create(
+            as_admin, name="Scanner", path="/inbox", changes=changes
+        )
+
+    with pytest.raises((NotFoundError, ValidationError)):
+        match choice:
+            case "member":
+                space = await world.spaces.create(as_admin, "Household")
+                await world.spaces.set_member(as_admin, space.id, gone.id, SpaceRole.READ)
+            case "hand_over":
+                document = builders.processed(admin, await world.personal_space(admin))
+                async with world.uow() as uow:
+                    await uow.documents.add(document)
+                    await uow.commit()
+                await world.documents.move(as_admin, document.id, personal.id)
+            case "mailbox_fallback":
+                await mailbox(
+                    MailboxChanges(fallback=Fallback.EVERYTHING, fallback_user_id=gone.id)
+                )
+            case "folder_fallback":
+                await folder(
+                    IntakeFolderChanges(fallback=Fallback.EVERYTHING, fallback_user_id=gone.id)
+                )
+            case "mail_rule_for":
+                box = await mailbox()
+                await world.mail_rules.create(
+                    as_admin, box.id, MailRuleChanges(name="Strom", user_id=gone.id)
+                )
+            case "folder_rule_for":
+                scanner = await folder()
+                await world.folder_rules.create(
+                    as_admin, scanner.id, gone.id, FolderRuleChanges(name="Scan")
+                )
+            case "contact_identifier":
+                number = Identifier(IdentifierKind.CUSTOMER_NUMBER, "K4711", user_id=gone.id)
+                await world.master_data.create_contact(as_admin, "Employer", identifiers=[number])
+            case "uploaded_by":
+                await world.pipeline().receive(
+                    as_admin, incoming(b"%PDF-1.7 for gone"), filename="a.pdf", uploaded_by=gone.id
+                )
 
 
 async def test_admins_restore_a_deleted_user(world: World) -> None:
