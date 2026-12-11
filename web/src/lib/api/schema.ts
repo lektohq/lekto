@@ -1700,7 +1700,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * The reference to conditions of the filter
-		 * @description The reference to a tree of conditions for addresses (`conditions` of `GET /documents` and the search): the conditions go in the body, the reference in the URL, so no value stands in an address. Only the caller opens it; nothing is stored. 404 for a lens that is not the caller's, 403 for a condition on a person's facts (as the `fact` filter), 422 for what does not fit: a field that is missing or whose type takes not the operator or value, a lens that contains itself, lenses within lenses more than 3 deep, a lens that searches for words.
+		 * @description The reference to a tree of conditions for addresses (`conditions` of `GET /documents` and the search): the conditions go in the body, the reference in the URL, so no value stands in an address. Only the caller opens it; nothing is stored. 404 for a lens that is not the caller's, 403 for a condition on a person's facts (as the `fact` filter), 422 for what does not fit: a field that is missing or whose type takes not the operator or value, a lens that contains itself, lenses within lenses more than 3 deep, a lens that searches for words, and conditions whose reference would be longer than 8000 characters (`conditions_too_long`): no address would take it.
 		 */
 		post: operations['make_conditions_ref_api_v1_documents_conditions_post'];
 		delete?: never;
@@ -8805,7 +8805,7 @@ export interface components {
 			in_inbox?: boolean | null;
 			/**
 			 * Conditions
-			 * @description Conditions as `POST /documents/conditions` takes them, here as written: the lens's own. Nested at most 5 deep, at most 50 conditions, those of the lenses they name counted in; lenses within lenses at most 3 deep. A lens that searches for words is no condition.
+			 * @description Conditions as `POST /documents/conditions` takes them, here as written: the lens's own. Nested at most 5 deep, at most 50 conditions, those of the lenses they name counted in; lenses within lenses at most 3 deep. A lens that searches for words is no condition; conditions too long for the reference of an address are refused (`conditions_too_long`).
 			 */
 			conditions?:
 				| components['schemas']['AllGroup_FilterConditionSchema_-Input']
@@ -11687,6 +11687,7 @@ export interface components {
 			| 'lens_condition_cycle'
 			| 'lens_condition_depth'
 			| 'lens_condition_words'
+			| 'conditions_too_long'
 			| 'rules_limit'
 			| 'webhooks_limit'
 			| 'model_call_taken'

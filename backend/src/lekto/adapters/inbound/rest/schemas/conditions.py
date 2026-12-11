@@ -33,7 +33,8 @@ from lekto.core.domain.rules import MAX_LIST
 from lekto.core.ports.identity import DecryptionError, RefCipher
 
 MAX_CONDITIONS_REF = 8000
-"""Characters of a reference to conditions at most: 50 conditions with long values, sealed."""
+"""Characters of a reference to conditions at most, as an address carries it: conditions that
+seal into a longer one are refused (`conditions_ref`)."""
 
 
 class FilterConditionSchema(BaseModel):
@@ -164,6 +165,16 @@ def seal_conditions(refs: RefCipher, user: UserId, group: Group[FilterCondition]
     text = json.dumps(conditions_to_json(group), separators=(",", ":"), sort_keys=True)
     packed = base64.urlsafe_b64encode(zlib.compress(text.encode(), 9)).decode()
     return refs.seal(packed, context=_context(user))
+
+
+def conditions_ref(refs: RefCipher, user: UserId, group: Group[FilterCondition]) -> str:
+    """The reference to `group` for `user` (`seal_conditions`); ValidationError (422,
+    `conditions_too_long`) where it is longer than `MAX_CONDITIONS_REF`: no address of the API
+    would take it."""
+    ref = seal_conditions(refs, user, group)
+    if len(ref) > MAX_CONDITIONS_REF:
+        raise ValidationError(because(ReasonCode.CONDITIONS_TOO_LONG))
+    return ref
 
 
 def open_conditions(refs: RefCipher, user: UserId, ref: str) -> Group[FilterCondition]:

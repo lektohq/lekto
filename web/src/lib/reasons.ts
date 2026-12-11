@@ -307,6 +307,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	display_name_taken: entry(m.reason_display_name_taken),
 	username_of_other: entry(m.reason_username_of_other),
 	lenses_limit: entry(m.reason_lenses_limit, { max: 'number' }),
+	conditions_too_long: entry(m.reason_conditions_too_long),
 	lens_condition_cycle: entry(m.reason_lens_condition_cycle),
 	lens_condition_depth: entry(m.reason_lens_condition_depth, { max: 'number' }),
 	lens_condition_words: entry(m.reason_lens_condition_words),

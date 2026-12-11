@@ -4,8 +4,11 @@ as written; a lens keeps its own.
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-rest.md`."""
 
 from typing import Any
+from uuid import uuid4
 
 from lekto.adapters.inbound.rest import PREFIX
+from lekto.adapters.inbound.rest.schemas.conditions import MAX_CONDITIONS_REF
+from lekto.core.domain.rules import MAX_LIST
 from lekto.core.domain.users import User
 from tests.api import auth
 from tests.unit.adapters.rest.support import Api, post, upload
@@ -133,3 +136,38 @@ async def test_a_lens_gives_the_reference_of_its_conditions_and_keeps_its_status
     assert bare(opened.json()["conditions"]) == bare(lens["filter"]["conditions"])
     shown = await api.client.get(f"{PREFIX}/lenses/{lens['id']}", headers=auth(owner))
     assert shown.json()["filter"]["conditions_ref"] == ref
+
+
+def related(count: int) -> Any:
+    """`count` conditions that a document refers to one of 100 types (`MAX_LIST`): random ids,
+    which hardly compress."""
+    return {
+        "all": [
+            {"field": "relation", "op": "in", "value": [str(uuid4()) for _ in range(MAX_LIST)]}
+            for _ in range(count)
+        ]
+    }
+
+
+async def test_conditions_whose_reference_no_address_takes_are_refused(api: Api) -> None:
+    owner = await api.user()
+    made = await make(api, owner, related(1))
+    assert len(made["ref"]) <= MAX_CONDITIONS_REF
+    opened = await api.client.get(
+        f"{PREFIX}/documents/conditions/{made['ref']}", headers=auth(owner)
+    )
+    assert opened.status_code == 200, opened.text
+
+    too_long = related(3)
+    refused = await api.client.post(
+        f"{PREFIX}/documents/conditions", json={"conditions": too_long}, headers=auth(owner)
+    )
+    assert refused.status_code == 422, refused.text
+    assert refused.json()["reason"]["code"] == "conditions_too_long"
+    lens = await api.client.post(
+        f"{PREFIX}/lenses",
+        json={"name": "Long", "filter": {"conditions": too_long}},
+        headers=auth(owner),
+    )
+    assert lens.status_code == 422, lens.text
+    assert lens.json()["reason"]["code"] == "conditions_too_long"

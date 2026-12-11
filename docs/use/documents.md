@@ -40,7 +40,8 @@ stays folded away. **Search filters** finds a value in all of them.
 - **Conditions** are those of the [rules](rules.md#conditions) on what no row has: a field, a
   fact, a relation, the channel, the mail or the folder a document came with, and a lens
   (**is in**, **is not in**). Groups combine them as in a rule. A condition applies once it is
-  complete. There is no condition on the text: the search finds it.
+  complete. There is no condition on the text: the search finds it. Conditions too long for a
+  link, with hundreds of documents to relate to, are refused.
 - The chosen filters stand as chips above the list; **Reset filters** clears them.
 - Outside a lens, the browser keeps the filters and whether the sidebar is open. A link with
   filters, a search or a lens goes first. The values of conditions never stand in a link: it

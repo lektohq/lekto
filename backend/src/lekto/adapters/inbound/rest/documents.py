@@ -52,8 +52,8 @@ from lekto.adapters.inbound.rest.schemas.conditions import (
     ConditionsOut,
     conditions_domain,
     conditions_out,
+    conditions_ref,
     open_conditions,
-    seal_conditions,
 )
 from lekto.adapters.inbound.rest.schemas.documents import (
     DocumentAccepted,
@@ -631,7 +631,9 @@ async def document_facets(
         "stored. 404 for a lens that is not the caller's, 403 for a condition on a person's "
         "facts (as the `fact` filter), 422 for what does not fit: a field that is missing or "
         "whose type takes not the operator or value, a lens that contains itself, lenses "
-        "within lenses more than 3 deep, a lens that searches for words."
+        "within lenses more than 3 deep, a lens that searches for words, and conditions whose "
+        f"reference would be longer than {MAX_CONDITIONS_REF} characters "
+        "(`conditions_too_long`): no address would take it."
     ),
     response_model=ConditionsOut,
     responses=problem_responses(401, 403, 404, 422),
@@ -643,7 +645,7 @@ async def make_conditions_ref(
     await context.documents.check_conditions(user, conditions)
     return ConditionsOut(
         conditions=conditions_out(conditions),
-        ref=seal_conditions(context.refs, user.id, conditions),
+        ref=conditions_ref(context.refs, user.id, conditions),
     )
 
 

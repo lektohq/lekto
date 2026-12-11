@@ -2993,6 +2993,7 @@
 	"reason_display_name_taken": "“{name}” is the name of another user.",
 	"reason_username_of_other": "“{username}” is another user’s username.",
 	"reason_lenses_limit": "At most {max} lenses per user.",
+	"reason_conditions_too_long": "The conditions are too long for an address: use fewer conditions or values.",
 	"reason_lens_condition_cycle": "A lens cannot contain itself, not through other lenses either.",
 	"reason_lens_condition_depth": "Lenses can contain lenses at most {max} levels deep.",
 	"reason_lens_condition_words": "The lens “{name}” searches for words: a condition cannot contain a search.",

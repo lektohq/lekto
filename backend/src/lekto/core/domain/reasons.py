@@ -268,6 +268,7 @@ class ReasonCode(StrEnum):
     LENS_CONDITION_CYCLE = "lens_condition_cycle"
     LENS_CONDITION_DEPTH = "lens_condition_depth"
     LENS_CONDITION_WORDS = "lens_condition_words"
+    CONDITIONS_TOO_LONG = "conditions_too_long"
     RULES_LIMIT = "rules_limit"
     WEBHOOKS_LIMIT = "webhooks_limit"
     MODEL_CALL_TAKEN = "model_call_taken"
@@ -876,6 +877,9 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.LENS_CONDITION_DEPTH: "lenses may contain lenses at most {max:number} deep",
     ReasonCode.LENS_CONDITION_WORDS: (
         "lens '{name}' searches for words: a condition cannot take a search"
+    ),
+    ReasonCode.CONDITIONS_TOO_LONG: (
+        "the conditions are too long for an address: fewer conditions or values"
     ),
     ReasonCode.RULES_LIMIT: "at most {max:number} rules per space",
     ReasonCode.WEBHOOKS_LIMIT: "at most {max:number} webhooks per user",
