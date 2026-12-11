@@ -69,17 +69,21 @@ export function summaryOf(folder: IntakeFolder): string {
 	return parts.join(' · ');
 }
 
-/** The latest file the folder could not take, delete or move, as a line in the lane's yellow
- * (web/DESIGN.md, "Intake channels"). */
+/** Why Lekto set the folder's fallback to nothing, and the latest file it could not take,
+ * delete or move, as lines in the lane's yellow (web/DESIGN.md, "Intake channels"). */
 export function cautions(folder: IntakeFolder): { key: string; text: string }[] {
+	const found: { key: string; text: string }[] = [];
+	if (folder.fallback_reason) {
+		found.push({ key: 'fallback', text: reasonText(folder.fallback_reason) });
+	}
 	const { file_failed: failed, file_failed_at: when } = folder.status;
-	if (!failed || !when) return [];
-	return [
-		{
+	if (failed && when) {
+		found.push({
 			key: 'file',
 			text: m.folder_file_failed({ when: formatMoment(when), reason: reasonText(failed) })
-		}
-	];
+		});
+	}
+	return found;
 }
 
 /** What the check found at a path, in words: what Lekto may do there, what lies in it. */

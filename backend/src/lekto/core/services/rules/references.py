@@ -7,7 +7,9 @@ checks its references again.
 The rules of the intake channels go the same way: deleting a document type, a space or a
 person, or deactivating a person, pauses the mail and folder rules that name them, with the
 reason, in the same unit of work (`pause_mail_rules`, `pause_folder_rules`). Intake still pauses
-a rule that cannot take an item when one comes (a person who lost the right to a space).
+a rule that cannot take an item when one comes (a person who lost the right to a space). A
+mailbox or folder whose fallback takes everything for a person deleted or deactivated takes
+nothing without a rule from then on, and says why (`drop_fallbacks_of_person`).
 
 Tags are the exception: a tag in use, by a rule too, is not deleted.
 
@@ -24,6 +26,7 @@ from lekto.core.domain.ids import DocumentTypeId, FieldId, SpaceId, UserId
 from lekto.core.domain.mail_rules import MailRule
 from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rules import References, Rule, check_fields
+from lekto.core.domain.users import User
 from lekto.core.ports.unit_of_work import UnitOfWork
 
 
@@ -76,6 +79,28 @@ async def pause_intake_rules_of_person(uow: UnitOfWork, now: datetime, person: U
         uow, now, because(ReasonCode.FOLDER_RULE_PERSON_GONE), lambda rule: rule.user_id == person
     )
     return mail + folder
+
+
+async def drop_fallbacks_of_person(uow: UnitOfWork, now: datetime, person: User) -> int:
+    """The mailboxes and folders whose fallback takes everything for a person who is deleted
+    or deactivated take nothing without a rule from now on, with the reason; returns how
+    many."""
+    count = 0
+    for mailbox in await uow.mailboxes.list_all():
+        if mailbox.fallback_user_id == person.id:
+            mailbox.drop_fallback(
+                because(ReasonCode.MAIL_FALLBACK_PERSON_GONE, user=person.username), now=now
+            )
+            await uow.mailboxes.update(mailbox)
+            count += 1
+    for folder in await uow.intake_folders.list_all():
+        if folder.fallback_user_id == person.id:
+            folder.drop_fallback(
+                because(ReasonCode.FOLDER_FALLBACK_PERSON_GONE, user=person.username), now=now
+            )
+            await uow.intake_folders.update(folder)
+            count += 1
+    return count
 
 
 async def pause_intake_rules_into(uow: UnitOfWork, now: datetime, space: SpaceId) -> int:

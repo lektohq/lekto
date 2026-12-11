@@ -130,6 +130,7 @@ def _values(record: FolderRecord) -> dict[str, Any]:
         "after": None if record.after is None else record.after.value,
         "moved_to": record.moved_to,
         "gone_at": record.gone_at,
+        "after_failed_at": record.after_failed_at,
     }
 
 
@@ -151,6 +152,7 @@ def _record(row: Row[Any]) -> FolderRecord:
         after=None if row.after is None else FileAfter(row.after),
         moved_to=row.moved_to,
         gone_at=row.gone_at,
+        after_failed_at=row.after_failed_at,
     )
 
 

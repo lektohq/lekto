@@ -8,12 +8,15 @@
 	let {
 		name,
 		busy = false,
+		problem,
 		onsave,
 		onsaveas,
 		ondiscard
 	}: {
 		name: string;
 		busy?: boolean;
+		/** Why the changes cannot be kept: they can only be discarded. */
+		problem?: string;
 		onsave: () => void;
 		onsaveas: () => void;
 		ondiscard: () => void;
@@ -21,15 +24,18 @@
 </script>
 
 <Alert.Root variant="warning" role="status" class="flex flex-wrap items-center gap-x-3 gap-y-2">
-	<Alert.Description class="min-w-0 flex-1">{m.lens_changed()}</Alert.Description>
+	<Alert.Description class="min-w-0 flex-1">
+		{m.lens_changed()}
+		{#if problem}<span class="block">{problem}</span>{/if}
+	</Alert.Description>
 	<div class="flex flex-wrap gap-2">
 		<Button variant="ghost" size="sm" {busy} onclick={ondiscard}>
 			{m.lens_discard()}
 		</Button>
-		<Button variant="outline" size="sm" {busy} onclick={onsaveas}>
+		<Button variant="outline" size="sm" {busy} disabled={Boolean(problem)} onclick={onsaveas}>
 			{m.lens_save_as()}
 		</Button>
-		<Button size="sm" {busy} onclick={onsave}>
+		<Button size="sm" {busy} disabled={Boolean(problem)} onclick={onsave}>
 			{m.lens_save_into({ name })}
 		</Button>
 	</div>

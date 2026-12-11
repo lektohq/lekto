@@ -21,7 +21,7 @@ from lekto.core.domain.identifiers import IdentifierKind, identifiers_in, places
 from lekto.core.domain.pipeline import Node, NodeResult, NodeRun, Outcome
 from lekto.core.services.classification import kept_facts
 from lekto.core.services.classification.answers import read_fact_to_json
-from lekto.core.services.classification.kept_facts import TextFacts, keep_facts
+from lekto.core.services.classification.kept_facts import TextFacts, keep_facts, merged_facts
 from lekto.core.services.classification.signals import MODEL_FACTS, FactsResult, FactsSignal
 from tests import builders
 from tests.unit.services.classification_support import stored
@@ -143,3 +143,23 @@ async def test_the_facts_signal_waits_for_the_model_s_half_before_it_reads_it(
         facts = {fact.key: fact for fact in await uow.document_facts.of_document(document.id)}
     customer = facts[(IdentifierKind.CUSTOMER_NUMBER, "12345")]
     assert customer.origins == {FactOrigin.PATTERN, FactOrigin.MODEL}
+
+
+async def test_a_stored_answer_of_a_merged_kind_keeps_its_fact() -> None:
+    """A language model's answer from before a kind was merged into another, read again, gives
+    the fact of the new kind; no pattern finds this one."""
+    text = await TextFacts.read("Ihr Wasserschaden vom 3. Mai, Vorgang SV-2026-88341.")
+    read = [ReadFact(kind="claim_number", value="SV-2026-88341", evidence="Vorgang SV-2026-88341")]
+    facts, report = merged_facts(text, (), read, ())
+    assert report is not None and report["refused"] == []
+    assert (IdentifierKind.FILE_REFERENCE, "SV202688341") in {fact.key for fact in facts}
+    gone = [ReadFact(kind="vat_id", value="DE123456789", evidence="USt-IdNr. DE123456789")]
+    _, report = merged_facts(text, (), gone, ())
+    assert report is not None
+    assert report["refused"] == [
+        {
+            "kind": "vat_id",
+            "value": "DE123456789",
+            "reason": {"code": "fact_kind_unknown", "params": {"kind": "vat_id"}},
+        }
+    ]

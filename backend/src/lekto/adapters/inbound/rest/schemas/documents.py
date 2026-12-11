@@ -20,6 +20,7 @@ from lekto.core.domain.aggregates import FieldSum
 from lekto.core.domain.documents import MAX_TAGS, MAX_TITLE, REPROCESSABLE_NODES, Channel, Document
 from lekto.core.domain.exchanges import ModelCall, RunExchange
 from lekto.core.domain.fields import decimal_text
+from lekto.core.domain.ids import DocumentId
 from lekto.core.domain.imports import MAX_REVIEW_REASON, MAX_REVIEWS
 from lekto.core.domain.json_value import JsonObject
 from lekto.core.domain.pipeline import (
@@ -165,10 +166,10 @@ _DOCUMENT_EXAMPLE: dict[str, Any] = {
 
 
 class TrashedInto(BaseModel):
-    """A document a document in the trash went into."""
+    """A document a document in the trash went into, one the caller may read."""
 
     id: UUID
-    title: str = Field(description="Its title then.")
+    title: str = Field(description="Its title now.")
 
 
 class TrashOut(BaseModel):
@@ -185,8 +186,12 @@ class TrashOut(BaseModel):
             "documents (`split_into`)."
         )
     )
-    merged_into: TrashedInto | None = Field(description="With `merged` only.")
-    split_into: list[TrashedInto] = Field(description="With `split` only.")
+    merged_into: TrashedInto | None = Field(
+        description="With `merged` only, if the caller may read that document."
+    )
+    split_into: list[TrashedInto] = Field(
+        description="With `split` only: those of the parts the caller may read."
+    )
     purge_at: datetime = Field(
         description=(
             "When Lekto deletes it for good (`LEKTO_TRASH_DAYS` after `trashed_at`), unless it "
@@ -195,24 +200,15 @@ class TrashOut(BaseModel):
     )
 
     @classmethod
-    def of(cls, trash: Trash, kept: timedelta) -> TrashOut:
-        detail = trash.detail
-        into = detail.get("document")
-        parts = detail.get("documents")
+    def of(cls, trash: Trash, kept: timedelta, into: Mapping[DocumentId, str]) -> TrashOut:
+        """`into`: the documents it went into that the caller may read (`DocumentView.into`)."""
+        named = [TrashedInto(id=id, title=title) for id, title in into.items()]
         return cls(
             trashed_at=trash.at,
             trashed_by=trash.by,
             reason=trash.reason,
-            merged_into=(
-                TrashedInto(id=UUID(str(into)), title=str(detail.get("title", "")))
-                if trash.reason is TrashReason.MERGED and into is not None
-                else None
-            ),
-            split_into=[
-                TrashedInto(id=UUID(str(part["id"])), title=str(part.get("title", "")))
-                for part in (parts if isinstance(parts, list) else [])
-                if isinstance(part, dict) and "id" in part
-            ],
+            merged_into=named[0] if trash.reason is TrashReason.MERGED and named else None,
+            split_into=named if trash.reason is TrashReason.SPLIT else [],
             purge_at=trash.at + kept,
         )
 
@@ -304,10 +300,17 @@ class DocumentDetails(BaseModel):
 
     @classmethod
     def of(
-        cls, document: Document, access: SpaceRole, *, kept: timedelta | None = None, **more: Any
+        cls,
+        document: Document,
+        access: SpaceRole,
+        *,
+        kept: timedelta | None = None,
+        into: Mapping[DocumentId, str] | None = None,
+        **more: Any,
     ) -> Self:
         """The details of `document`, and of a subclass its `more` fields, built in one go.
-        `kept`: how long the trash keeps a document, for one that lies there."""
+        `kept`: how long the trash keeps a document, for one that lies there; `into`: the
+        documents it went into that the caller may read (`DocumentView.into`)."""
         state = document.processing
         trash = document.trash
         return cls(
@@ -337,7 +340,7 @@ class DocumentDetails(BaseModel):
                 nodes=[NodeStateOut.of(node, item) for node, item in state.nodes.items()],
                 vision=state.vision,
             ),
-            trash=None if trash is None or kept is None else TrashOut.of(trash, kept),
+            trash=None if trash is None or kept is None else TrashOut.of(trash, kept, into or {}),
             created_at=document.created_at,
             updated_at=document.updated_at,
             **more,

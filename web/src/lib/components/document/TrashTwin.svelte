@@ -3,6 +3,7 @@
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import type { components } from '#lib/api/schema.ts';
+	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import * as Alert from '#lib/components/ui/alert/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { reportError } from '#lib/errors.ts';
@@ -18,9 +19,10 @@
 	// A file that lies in the trash came in again (docs/use/trash.md): the new document waits
 	// red, unprocessed, for a person. It names the old one, if the caller reads it, and offers
 	// to take the new one in anyway, to restore the old one in its place (its editors), or to
-	// discard the new one.
+	// discard the new one, which asks first: it is deleted for good, past the trash.
 	let {
 		documentId,
+		title,
 		twinId,
 		users,
 		editable,
@@ -29,6 +31,8 @@
 	}: {
 		/** The new document, held red. */
 		documentId: string;
+		/** Its title, which the question before discarding it names. */
+		title: string;
 		/** The old one in the trash; null where the caller does not read it. */
 		twinId: string | null;
 		users: readonly UserName[];
@@ -42,6 +46,7 @@
 
 	let twin = $state<Document | null>(null);
 	let busy = $state<'take' | 'restore' | 'discard' | null>(null);
+	let asking = $state(false);
 	// While one runs, the others wait.
 	const acting = $derived(busy !== null);
 
@@ -95,12 +100,17 @@
 			onreplaced?.(twin.id);
 		});
 
-	const discard = () =>
-		act('discard', async () => {
+	// The dialog stays open and reports a failure: it takes what the call throws.
+	async function discard() {
+		busy = 'discard';
+		try {
 			await unwrap(api.POST('/api/v1/documents/{id}/discard', params()));
 			toast.success(m.trash_discarded());
 			onleave?.();
-		});
+		} finally {
+			busy = null;
+		}
+	}
 </script>
 
 <Alert.Root variant="caution" role="status">
@@ -137,7 +147,7 @@
 					variant="destructive"
 					busy={busy === 'discard'}
 					disabled={acting && busy !== 'discard'}
-					onclick={discard}
+					onclick={() => (asking = true)}
 				>
 					{m.trash_discard()}
 				</Button>
@@ -145,3 +155,11 @@
 		{/if}
 	</Alert.Description>
 </Alert.Root>
+
+<ConfirmDialog
+	bind:open={asking}
+	title={m.trash_discard_title({ title: quoted(title) })}
+	description={m.trash_discard_description()}
+	confirmLabel={m.trash_discard()}
+	onconfirm={discard}
+/>

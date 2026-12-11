@@ -218,9 +218,9 @@ class WebhookService:
     ) -> Webhook:
         """`headers`: all of the webhook's own headers from now on, in order; a value None keeps
         the value the header has (ValidationError for a header it does not have yet). `body`:
-        with its template for `template` (None: both stay). More room for tasks goes to those
-        that wait at once. `model_call`: the model call it serves as from now on (None: none;
-        left out: it stays), as for `create`."""
+        with its template for `template` (None: both stay); switching on checks the template it
+        keeps again. More room for tasks goes to those that wait at once. `model_call`: the model
+        call it serves as from now on (None: none; left out: it stays), as for `create`."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             webhook = await manageable_webhook(uow, user, id)
@@ -255,6 +255,8 @@ class WebhookService:
                 webhook.set_body(body, await self._checked(uow, body, body_template), now=now)
             elif body_template is not None:
                 raise ValidationError("give body_template together with body")
+            elif switched_on:
+                await self._checked(uow, webhook.body, webhook.body_template)
             if not isinstance(model_call, Unset) and model_call != webhook.model_call:
                 webhook.serve(model_call, now=now)
                 await _check_model_call(uow, user, webhook, answerable=self._answerable)

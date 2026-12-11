@@ -111,28 +111,31 @@ export class BulkRun {
 		const result = bulkResult(operation);
 		if (operation.status === 'failed') {
 			toast.error(m.bulk_failed(), { description: result });
+		} else if (operation.kind === 'delete' && operation.changed > 0) {
+			// Those that went to the trash have their way there and back, also where others did
+			// not: the bar keeps the "Details" of the skipped (`last`).
+			this.#trashed(operation);
 		} else if (operation.skipped.length > 0) {
 			toast.warning(result, {
 				description: m.bulk_skipped({ count: formatNumber(operation.skipped.length) }),
 				action: { label: m.bulk_details(), onClick: () => (this.skipped = operation) }
 			});
-		} else if (operation.kind === 'delete') {
-			this.#trashed(operation);
 		} else {
 			toast.success(done(operation) ?? result);
 		}
 		this.#ondone();
 	}
 
-	/** Deleted: in the trash, with the way there and, for documents chosen by id, back. */
+	/** Deleted: in the trash, with the way there and, for documents chosen by id, back; the
+	 * skipped ones, which did not go there, stay out of it. */
 	#trashed(operation: BulkOperation): void {
-		const ids = this.#ids;
+		const skipped = operation.skipped.map((entry) => entry.document_id);
+		const ids = this.#ids?.filter((id) => !skipped.includes(id)) ?? null;
 		trashedToast({
 			count: operation.changed,
-			undo:
-				ids && operation.changed > 0
-					? () => this.start({ ids, query: {} }, { kind: 'restore' })
-					: null
+			description:
+				skipped.length > 0 ? m.bulk_skipped({ count: formatNumber(skipped.length) }) : undefined,
+			undo: ids && ids.length > 0 ? () => this.start({ ids, query: {} }, { kind: 'restore' }) : null
 		});
 	}
 }

@@ -14,7 +14,7 @@
 	import Eyebrow from '#lib/components/page/Eyebrow.svelte';
 	import TypeAvatar from '#lib/components/TypeAvatar.svelte';
 	import { reportError } from '#lib/errors.ts';
-	import { conditionsOf, sealConditions } from '#lib/filter-conditions.svelte.ts';
+	import { conditionsOfRef, sealConditions } from '#lib/filter-conditions.svelte.ts';
 	import {
 		fieldPresent,
 		holdsCondition,
@@ -96,7 +96,7 @@
 
 	// The conditions of the filters, where a field's match may stand.
 	const conditions = $derived(
-		filters.conditions ? (conditionsOf(filters.conditions) ?? null) : null
+		filters.conditions ? (conditionsOfRef(filters.conditions) ?? null) : null
 	);
 
 	const groups = $derived.by(() => {

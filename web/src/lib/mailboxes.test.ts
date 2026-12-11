@@ -123,4 +123,17 @@ describe('what a mailbox left out or could not do', () => {
 			m.mail_skipped({ when: formatMoment('2026-11-04T10:00:00Z'), reason: said })
 		);
 	});
+
+	it('says why Lekto took the fallback away, first', () => {
+		const mailbox: Mailbox = {
+			...MAILBOX,
+			fallback: 'nothing',
+			fallback_user_id: null,
+			fallback_reason: { code: 'mail_fallback_person_gone', params: { user: 'anna' } },
+			status: { ...MAILBOX.status, skipped_at: '2026-11-04T10:00:00Z', skipped: null }
+		};
+		expect(cautions(mailbox)).toEqual([
+			{ key: 'fallback', text: m.reason_mail_fallback_person_gone({ user: 'anna' }) }
+		]);
+	});
 });

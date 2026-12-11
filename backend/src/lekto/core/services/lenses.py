@@ -100,17 +100,18 @@ class LensService:
             return lens
 
     async def _check_conditions(self, uow: UnitOfWork, user: User, lens: Lens) -> None:
-        """The lens's conditions as a filter takes them (`_filters.check_conditions`); a lens
-        that searches for words is no other lens's condition (ValidationError)."""
-        if lens.filter.conditions is not None:
-            today = self._clock.now().date()
-            await check_conditions(uow, user, lens.filter.conditions, today, lens=lens.id)
+        """A lens that searches for words is no other lens's condition (ValidationError); the
+        lens's conditions as a filter takes them, the lenses that contain it still working
+        (`_filters.check_conditions`)."""
         if lens.query and any(
             lens.id in lens_ids(other.filter.conditions)
             for other in await uow.lenses.list_for_owner(user.id)
             if other.id != lens.id and other.filter.conditions is not None
         ):
             raise ValidationError(because(ReasonCode.LENS_CONDITION_WORDS, name=lens.name))
+        if lens.filter.conditions is not None:
+            today = self._clock.now().date()
+            await check_conditions(uow, user, lens.filter.conditions, today, lens=lens)
 
     async def delete(self, actor: Actor, id: LensId) -> None:
         async with self._uow() as uow:

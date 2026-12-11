@@ -7,14 +7,17 @@
 import { api } from '#lib/api/client.ts';
 import { unwrap } from '#lib/api/call.ts';
 import type { components } from '#lib/api/schema.ts';
-import type { ApiDefinition } from '#lib/rules/model.ts';
+import type { WrittenDefinition } from '#lib/rules/model.ts';
 
 type Rule = components['schemas']['RuleOut'];
 
 /** Where a new rule belongs: `global`, or the id of its space. */
 export const GLOBAL = 'global';
 
-export async function createSwitchedOff(place: string, definition: ApiDefinition): Promise<Rule> {
+export async function createSwitchedOff(
+	place: string,
+	definition: WrittenDefinition
+): Promise<Rule> {
 	const body =
 		place === GLOBAL
 			? { scope: 'global' as const, ...definition }
@@ -25,7 +28,7 @@ export async function createSwitchedOff(place: string, definition: ApiDefinition
 /** `place`: where the rule moves (`GLOBAL` or a space id); none: it stays where it is. */
 export async function changeSwitchedOff(
 	rule: Rule,
-	definition: ApiDefinition,
+	definition: WrittenDefinition,
 	place?: string
 ): Promise<Rule> {
 	const body =

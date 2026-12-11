@@ -2,6 +2,7 @@
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-domain.md`."""
 
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from uuid import UUID
@@ -37,6 +38,7 @@ from lekto.core.domain.rules import (
     RuleDefinition,
     SetSpace,
 )
+from tests.builders import path_results
 from tests.unit.domain.rules_support import (
     ACME,
     AMOUNT,
@@ -586,15 +588,37 @@ def test_conditions_on_the_folder_a_document_came_from(
     condition: Condition, holds: bool, without: bool
 ) -> None:
     document = doc()
-    assert evaluate(all_(condition), Facts.of(document, folder=FOLDER), {}) is holds
+    folder = _with(FOLDER, condition)
+    assert evaluate(all_(condition), Facts.of(document, folder=folder), {}) is holds
     assert evaluate(all_(condition), Facts.of(document), {}) is without
+
+
+def _with(folder: FolderOf, *conditions: Condition) -> FolderOf:
+    """`folder` with the results of the conditions' patterns, as a run computes them
+    beforehand."""
+    definition = RuleDefinition(name="R", conditions=all_(*conditions), actions=(SetSpace(SHARED),))
+    return replace(folder, matches=path_results(definition.path_patterns(), folder.paths))
+
+
+def test_a_pattern_on_the_folder_holds_as_computed_beforehand() -> None:
+    """A run computes a pattern's result through the pattern matcher, with its time limit; one
+    out of time is missing and does not match."""
+    condition = cond(ConditionField.FOLDER_SUBFOLDER, Operator.MATCHES, "**/post")
+    key = ("folder_subfolder", "**/post")
+    for folder, holds in (
+        (FOLDER, False),
+        (replace(FOLDER, matches={key: True}), True),
+        (replace(FOLDER, matches={key: False}), False),
+    ):
+        assert evaluate(all_(condition), Facts.of(doc(), folder=folder), {}) is holds
 
 
 def test_a_file_directly_in_the_folder_has_no_subfolder_to_match() -> None:
     folder = FolderOf(folder_id=FOLDER.folder_id, subfolder="", filename="Brief.pdf")
     for pattern in ("**", "*"):
         condition = cond(ConditionField.FOLDER_SUBFOLDER, Operator.MATCHES, pattern)
-        assert evaluate(all_(condition), Facts.of(doc(), folder=folder), {}) is False
+        found = Facts.of(doc(), folder=_with(folder, condition))
+        assert evaluate(all_(condition), found, {}) is False
     with pytest.raises(ValidationError):
         cond(ConditionField.FOLDER_SUBFOLDER, Operator.IS, "")
 
@@ -622,3 +646,4 @@ def test_conditions_on_the_folder_take_a_pattern_of_paths_not_a_regular_expressi
         name="Post", conditions=all_(path, text), actions=(SetSpace(SHARED),)
     )
     assert {value for _, value, _ in definition.patterns()} == {"Rechnung [0-9]+"}
+    assert definition.path_patterns() == {("folder_subfolder", "**/post")}

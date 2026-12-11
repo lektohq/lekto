@@ -55,6 +55,25 @@ TYPES: Mapping[IdentifierKind, IdentifierType] = {
 """Every kind's type (a test holds that none is missing)."""
 
 
+MERGED_KINDS: Mapping[str, IdentifierKind] = {
+    "our_reference": IdentifierKind.FILE_REFERENCE,
+    "claim_number": IdentifierKind.FILE_REFERENCE,
+    "ticket_number": IdentifierKind.FILE_REFERENCE,
+    "credit_note_number": IdentifierKind.INVOICE_NUMBER,
+}
+"""The names of kinds Lekto knew before that are another kind now (revision 0095), each with that
+kind: a stored name of one (a language model's answer read again) means the new kind
+(`kind_named`)."""
+
+
+def kind_named(name: str) -> IdentifierKind | None:
+    """The kind a stored name means: the kind of that name, or the one a merged kind became
+    (`MERGED_KINDS`); None for a name Lekto does not know, a kind it no longer knows too."""
+    if name in IdentifierKind:
+        return IdentifierKind(name)
+    return MERGED_KINDS.get(name)
+
+
 def kinds_with(capability: Capability) -> tuple[IdentifierKind, ...]:
     """The kinds with `capability`, in the catalog's order."""
     return tuple(kind for kind, item in TYPES.items() if item.has(capability))

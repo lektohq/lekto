@@ -54,7 +54,7 @@ async def list_lenses(user: CurrentUser, context: Context) -> list[LensOut]:
 )
 async def create_lens(body: LensCreate, user: CurrentUser, context: Context) -> LensOut:
     changes = LensChanges(
-        filter=body.filter.domain(context.refs),
+        filter=body.filter.domain(context.refs, user.id),
         query=body.query,
         sort=body.sort,
         sort_field_id=None if body.sort_field_id is None else FieldId(body.sort_field_id),
@@ -108,7 +108,7 @@ async def update_lens(id: UUID, body: LensPatch, user: CurrentUser, context: Con
 
     changes = LensChanges(
         name=body.name if body.name is not None else UNSET,
-        filter=body.filter.domain(context.refs) if body.filter is not None else UNSET,
+        filter=body.filter.domain(context.refs, user.id) if body.filter is not None else UNSET,
         query=body.query if "query" in given else UNSET,
         sort=body.sort if "sort" in given else UNSET,
         sort_field_id=field(body.sort_field_id) if "sort_field_id" in given else UNSET,

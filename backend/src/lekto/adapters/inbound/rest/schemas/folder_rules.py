@@ -24,6 +24,7 @@ from lekto.core.domain.ids import SpaceId, UserId
 from lekto.core.domain.intake import Decider
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.rules import MAX_PRIORITY, MIN_PRIORITY
+from lekto.core.domain.text_match import MAX_STARS
 from lekto.core.domain.validation import MAX_NAME
 from lekto.core.services.folder_rules import DryRunFile
 
@@ -34,7 +35,8 @@ CONDITIONS_HELP = (
     "Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly "
     "in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` "
     "(regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, "
-    "`**` any number of levels, `?` one character; `post/**` is `post` and all below it); "
+    f"at most {MAX_STARS} in one, `**` any number of levels, `?` one character; `post/**` is "
+    "`post` and all below it; one that runs out of time matches not); "
     "`file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file."
 )
 

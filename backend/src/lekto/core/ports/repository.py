@@ -754,9 +754,10 @@ class DocumentRepository(Repository[DocumentId, Document], Protocol):
         most `limit`."""
         ...
 
-    async def merged_into(self, target: DocumentId) -> list[Document]:
-        """The documents in the trash that were merged into `target` (`TrashReason.MERGED`):
-        their versions are its."""
+    async def merged_in_trash(self) -> dict[DocumentId, DocumentId]:
+        """The documents in the trash that were merged into another (`TrashReason.MERGED`),
+        each with the one it was merged into (`Trash.into`), whose versions are its; only
+        their trash is read, not the documents."""
         ...
 
     async def field_in_use(
@@ -1133,10 +1134,11 @@ class DecidedVia(StrEnum):
 
 @dataclass(frozen=True)
 class FactsScope:
-    """The documents statistics count: those that came in through `channels` (None: through
-    any), and since `since` (None: ever): whose first run stopped then or later, or, for the
-    verdicts, whose field a person decided then or later; the verdicts made `via` a session or
-    a token (None: either), also for whether a document counts as decided (`LaneCount`)."""
+    """The documents statistics count: those in use (not in the trash) that came in through
+    `channels` (None: through any), and since `since` (None: ever): whose first run stopped
+    then or later, or, for the verdicts, whose field a person decided then or later; the
+    verdicts made `via` a session or a token (None: either), also for whether a document counts
+    as decided (`LaneCount`)."""
 
     channels: frozenset[Channel] | None = None
     since: datetime | None = None

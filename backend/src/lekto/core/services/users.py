@@ -50,6 +50,7 @@ from lekto.core.services.profiles import USER_NAMES_LOCK, check_display_name, ch
 from lekto.core.services.rules.changes import ChangeRules
 from lekto.core.services.rules.references import (
     disable_rules,
+    drop_fallbacks_of_person,
     pause_intake_rules_into,
     pause_intake_rules_of_person,
     refers_to,
@@ -195,7 +196,9 @@ class UserService:
     ) -> User:
         """Admins only; role and state in one transaction. Rights follow the role at once
         (every request reads the user anew); sessions and tokens stay. Deactivating ends the
-        user's sessions; their API tokens are refused while the account is inactive.
+        user's sessions; their API tokens are refused while the account is inactive. The mail
+        and folder rules that take items for them pause, and a mailbox or folder whose fallback
+        takes everything for them takes nothing without a rule (`rules.references`).
 
         `session`: whether the caller is signed in with a session. An API token changes no role
         and neither deactivates nor reactivates an admin; it only deactivates and reactivates
@@ -218,6 +221,7 @@ class UserService:
                 if not new_active:
                     await uow.sessions.remove_for_user(id)
                     await pause_intake_rules_of_person(uow, self._clock.now(), id)
+                    await drop_fallbacks_of_person(uow, self._clock.now(), user)
                 await uow.commit()
                 log.info(
                     "account changed",
@@ -309,9 +313,10 @@ class UserService:
         them. Removes the personal space with its rules, the user's memberships of other spaces,
         their webhooks, lenses, actions on many documents and applications of rules, all their
         sign-in data, their push devices and settings, their profile and the contacts'
-        identifiers that name them, and what they saw in the inbox. Rules that
-        file into a space that goes are disabled. ConflictError if the user is deleted
-        already."""
+        identifiers that name them, and what they saw in the inbox. Rules that file into a space
+        that goes are disabled; mail and folder rules for them pause, and a mailbox's or folder's
+        fallback for them becomes nothing (`rules.references`). ConflictError if the user is
+        deleted already."""
         chosen = dict(settle or {})
         async with self._uow() as uow:
             # Before the work: a non-admin is refused before the documents of the spaces named
@@ -384,6 +389,7 @@ class UserService:
                 )
                 await pause_intake_rules_into(uow, now, space_id)
             await pause_intake_rules_of_person(uow, now, id)
+            await drop_fallbacks_of_person(uow, now, user)
             await uow.rules.remove_applications_by(id)
             webhooks = await uow.webhooks.list_for_owner(id)
             await disable_sending_rules(uow, webhooks, now)

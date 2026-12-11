@@ -4,8 +4,8 @@
 	import ConditionGroup, { type RowMoves } from '#lib/components/rules/ConditionGroup.svelte';
 	import ConditionRow from '#lib/components/rules/ConditionRow.svelte';
 	import { coalesced } from '#lib/coalesce.ts';
-	import { describeError } from '#lib/errors.ts';
-	import { conditionsOf as openConditions, sealConditions } from '#lib/filter-conditions.svelte.ts';
+	import { describeError, reportError } from '#lib/errors.ts';
+	import { conditionsOfRef, sealConditions } from '#lib/filter-conditions.svelte.ts';
 	import {
 		asRule,
 		completeTree,
@@ -27,7 +27,8 @@
 	// the rules' editor (`ConditionGroup`, `ConditionRow`) on what the rows have no value for, a
 	// lens too, no pattern. A complete condition applies at once: the complete ones are sealed
 	// into their reference (`sealConditions`) a moment after the last change, and the filters
-	// take it; a half one waits. What the API refuses it says under the tree.
+	// take it; a half one waits. What the API refuses it says under the tree, or by a toast where the
+	// dialog has closed by then.
 	let {
 		filters,
 		lookup,
@@ -42,7 +43,7 @@
 
 	// The tree as it stood when the dialog opened, then the user's.
 	const start = untrack(() => {
-		const known = filters.conditions ? openConditions(filters.conditions) : null;
+		const known = filters.conditions ? conditionsOfRef(filters.conditions) : null;
 		return known ? treeOf(known) : newTree();
 	});
 	let tree = $state<FilterTree>(start);
@@ -56,17 +57,35 @@
 	}
 
 	const apply = coalesced(() => void seal(), 400);
+	// The latest call of `seal`: the answer of an earlier one, come late, is dropped.
+	let latest = 0;
+	// Whether the dialog has closed: what the API refuses after that has no tree to stand under.
+	let closed = false;
+	// The reference the filters last took from the dialog, at first the one it opened with.
+	let taken = untrack(() => filters.conditions);
+	// Whether the conditions of the filters are still those a seal set off from, or those the
+	// dialog set last (the filters may follow late): else something else changed them meanwhile
+	// (a chip, a lens, Reset), also once the dialog has closed, and the answer is not taken.
+	const ours = (from: string | null) => filters.conditions === from || filters.conditions === taken;
 	async function seal() {
 		const conditions = currentConditions();
 		const json = JSON.stringify(conditions);
+		const mine = ++latest;
 		if (json === applied) return;
+		const from = filters.conditions;
 		try {
 			const ref = await sealConditions(conditions);
+			if (mine !== latest || !ours(from)) return;
 			applied = json;
 			problem = null;
+			taken = ref;
+			// On the filters as they stand now: what changed beside them meanwhile stays.
 			onchange({ ...filters, conditions: ref });
 		} catch (error) {
-			problem = describeError(error);
+			if (mine !== latest || !ours(from)) return;
+			// Under the tree while it is there; a toast once the dialog has closed.
+			if (closed) reportError(error);
+			else problem = describeError(error);
 		}
 	}
 	// Every change of the tree, deep: the complete conditions apply a moment later.
@@ -74,7 +93,19 @@
 		JSON.stringify(tree);
 		apply();
 	});
-	$effect(() => () => apply.cancel());
+	// A condition completed a moment before the dialog closes is sealed at once, not lost.
+	$effect(() => () => {
+		closed = true;
+		apply.flush();
+	});
+
+	/** Let go of what is still on its way to the filters: the seal that waits is dropped, and the
+	 * answer of one already asked is not taken. For the panel to call before it clears the
+	 * conditions, so that no change of the person's seals them again. */
+	export function discard() {
+		apply.cancel();
+		latest += 1;
+	}
 
 	const count = $derived(conditionsOf(tree).length);
 	const waiting = $derived(

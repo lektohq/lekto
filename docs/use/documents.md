@@ -40,7 +40,8 @@ stays folded away. **Search filters** finds a value in all of them.
 - **Conditions** are those of the [rules](rules.md#conditions) on what no row has: a field, a
   fact, a relation, the channel, the mail or the folder a document came with, and a lens
   (**is in**, **is not in**). Groups combine them as in a rule. A condition applies once it is
-  complete. There is no condition on the text: the search finds it.
+  complete. There is no condition on the text: the search finds it. Conditions too long for a
+  link, with hundreds of documents to relate to, are refused.
 - The chosen filters stand as chips above the list; **Reset filters** clears them.
 - Outside a lens, the browser keeps the filters and whether the sidebar is open. A link with
   filters, a search or a lens goes first. The values of conditions never stand in a link: it
@@ -68,7 +69,9 @@ to three **Fields on the card**, with a **Preview** of the card.
 - Change the filters, words or sort of an open lens, and it offers **Save in “…”**,
   **Save as a new lens** or **Discard**.
 - A lens keeps every filter, the status and the conditions too. Another lens can be a condition
-  (**is in**, **is not in**); a lens with words cannot.
+  (**is in**, **is not in**); a lens with words cannot. A change to a lens is refused where a
+  lens that contains it would then go too deep or hold too many conditions; the message names
+  that lens.
 - Amount and number fields on the card are added up: the head names the sum over all documents
   of the lens, each group title over the documents of the group shown, and the selection bar
   over the documents selected. Amounts in different currencies are added up
@@ -105,7 +108,8 @@ Each document is changed as by hand: with your rights, the rules that run on a c
 training. What you may not edit is skipped, and **Details** names it with the reason. A document
 that is so already stays untouched, and one being processed is skipped, unless it is deleted.
 Selected one by one, up to 500 documents go at once; all hits of filters up to 10,000, of a search
-with words up to 1,000.
+with words up to 1,000. A search that counts **Hits: at least …** ([Search](search.md#the-hits))
+offers no **Select all … hits**: narrow it first.
 
 ## The document view
 
@@ -193,5 +197,5 @@ and documents that refer only to each other form a chain. The rest stands under 
 
 On a wide screen the months run from left to right, opened at the newest end; on a phone each
 track runs from top to bottom, newest first. The stream shows the newest 500 documents of the
-filters at most, and folds tracks beyond 24 away (**… more tracks**). A search with words shows a
-list.
+filters at most, **Status** among them, and folds tracks beyond 24 away (**… more tracks**).
+A search with words shows a list.

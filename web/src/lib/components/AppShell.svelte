@@ -84,7 +84,15 @@
 			reportError(error);
 			return;
 		}
-		await goto(loginHref(home()), { replace: true });
+		// The page still stands and reads its filters: while the session held, it asked the API
+		// again and kept the answers. They are forgotten once more when the sign-in page has
+		// taken its place, the answers still on their way too. Forgotten before, the page would
+		// ask again, and the API's refusal would lead to the sign-in page back to these filters.
+		try {
+			await goto(loginHref(home()), { replace: true });
+		} finally {
+			forgetFilters();
+		}
 	}
 
 	const tone = $derived(badgeTone(inbox.summary));

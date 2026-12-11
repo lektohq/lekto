@@ -120,5 +120,15 @@
 	/>
 </div>
 
-<MailboxDialog bind:open={mailOpen} mailbox={mailEditing} onsaved={mail.load} />
-<FolderDialog bind:open={folderOpen} folder={folderEditing} onsaved={folder.load} />
+<MailboxDialog
+	bind:open={mailOpen}
+	mailbox={mailEditing}
+	onsaved={mail.load}
+	ondeleted={mail.load}
+/>
+<FolderDialog
+	bind:open={folderOpen}
+	folder={folderEditing}
+	onsaved={folder.load}
+	ondeleted={folder.load}
+/>

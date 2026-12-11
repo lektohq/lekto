@@ -36,6 +36,7 @@ class SqlIntakeFolderRepository(
             interval=timedelta(seconds=row.interval_seconds),
             fallback=Fallback(row.fallback),
             fallback_user_id=None if row.fallback_user_id is None else UserId(row.fallback_user_id),
+            fallback_reason=_reason(row.fallback_reason),
             after=AfterTaking(row.after),
             move_to=row.move_to,
             failed_to=row.failed_to,
@@ -65,6 +66,9 @@ class SqlIntakeFolderRepository(
             "interval_seconds": int(entity.interval.total_seconds()),
             "fallback": entity.fallback.value,
             "fallback_user_id": entity.fallback_user_id,
+            "fallback_reason": (
+                None if entity.fallback_reason is None else entity.fallback_reason.to_json()
+            ),
             "after": entity.after.value,
             "move_to": entity.move_to,
             "failed_to": entity.failed_to,

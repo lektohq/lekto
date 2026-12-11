@@ -1263,6 +1263,12 @@ measures it ("The floor of the meaning"). An unreachable index is `503` with
   the database once more and the filter applied again, so a removed member finds nothing of
   the space at once, before the index has changed; a page can therefore hold fewer items than
   `limit`. Documents still in processing are in the index, for the editors of their space.
+- **Filters the index does not hold** (a value left out, `without`, `in_inbox`, conditions:
+  `DocumentFilter.beyond_index`). The index is asked with the rest for its first `MAX_CHECKED`
+  (10,000) hits by id, without snippets (`pagination.maxTotalHits`), the database keeps those
+  that match in one query, and the index gives the snippets of the page. The total counts them
+  exactly; where the index reaches `MAX_CHECKED`, it is a lower bound (`total_at_least`), and
+  an action on all hits is refused (`bulk_search_too_wide`).
 - **Sections.** The text (at most `LEKTO_SEARCH_MAX_TEXT` characters) is cut into sections of
   about `LEKTO_SEARCH_CHUNK_SIZE` characters, at most `LEKTO_SEARCH_MAX_CHUNKS`; each gets a
   vector, and the first one starts with title, contact, type and the tags set (not their

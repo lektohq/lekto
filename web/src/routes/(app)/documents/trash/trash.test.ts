@@ -174,4 +174,44 @@ describe('the trash', () => {
 		expect(within(bar).queryByRole('button', { name: m.trash_purge() })).toBeNull();
 		expect(within(bar).getByRole('button', { name: m.trash_restore() })).toBeTruthy();
 	});
+
+	it('offers a reader no selection: there is nothing they may do with it', async () => {
+		signIn('user', { id: 'reader-1' });
+		start([trashed('d1', 'Werbung', { access: 'read' })]);
+		const table = await screen.findByRole('table', { name: m.trash_title() });
+		// Neither the row nor the page offers a restore.
+		expect(
+			within(table).queryByRole('button', { name: m.trash_restore_named({ title: 'Werbung' }) })
+		).toBeNull();
+		expect(screen.queryByRole('button', { name: m.bulk_mode() })).toBeNull();
+		expect(screen.queryByRole('button', { name: m.trash_restore() })).toBeNull();
+	});
+
+	it('restores the chosen ones only where one of them may be restored; the API skips the rest', async () => {
+		signIn('user', { id: 'mixed-1' });
+		const sent: unknown[] = [];
+		start([trashed('d1', 'Werbung', { access: 'read' }), trashed('d2', 'Prospekt')], {
+			'POST /api/v1/documents/bulk': async (request) => {
+				sent.push(await request.json());
+				return { id: 'op-1', kind: 'restore', status: 'queued', total: 2, done: 0, skipped: [] };
+			}
+		});
+		const user = userEvent.setup();
+		await user.click(await screen.findByRole('button', { name: m.bulk_mode() }));
+		const restore = () =>
+			screen.getByRole('button', { name: m.trash_restore() }) as HTMLButtonElement;
+		await user.click(
+			screen.getByRole('checkbox', { name: m.bulk_select_document({ title: 'Werbung' }) })
+		);
+		// Only what they may not restore: nothing to do.
+		expect(restore().disabled).toBe(true);
+		await user.click(
+			screen.getByRole('checkbox', { name: m.bulk_select_document({ title: 'Prospekt' }) })
+		);
+		expect(restore().disabled).toBe(false);
+		await user.click(restore());
+		await waitFor(() =>
+			expect(sent).toEqual([{ document_ids: ['d1', 'd2'], action: { kind: 'restore' } }])
+		);
+	});
 });

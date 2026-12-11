@@ -33,6 +33,7 @@ from lekto.core.services._access import cached_space, load_lister
 from lekto.core.services._filters import check_filter
 from lekto.core.services._tags import expanded
 from lekto.core.services.expected import period_of, series_groups
+from lekto.core.services.inbox import inbox_filter
 
 log = logging.getLogger(__name__)
 
@@ -79,14 +80,23 @@ class StreamService:
         self._clock = clock
 
     async def stream(
-        self, actor: Actor, filter: DocumentFilter, *, all_users: bool = False
+        self,
+        actor: Actor,
+        filter: DocumentFilter,
+        *,
+        all_users: bool = False,
+        in_inbox: bool | None = None,
     ) -> Stream:
         """The stream of the documents `filter` finds among those the caller reads (with
-        `all_users`, an admin's, every user's); documents in processing included."""
+        `all_users`, an admin's, every user's); documents in processing included. `in_inbox`
+        keeps those that stand open in the caller's inbox (true) or do not (false), as the list
+        does (`inbox_filter`)."""
         async with self._uow() as uow:
             user = await load_lister(uow, actor, all_users, Action.LIST_ALL_DOCUMENTS)
             filter = await check_filter(uow, user, filter, self._clock.now().date())
-            filter = await expanded(uow, filter)
+            filter = await expanded(
+                uow, inbox_filter(filter, actor.id, in_inbox, all_users=all_users)
+            )
             if all_users:
                 found = await uow.documents.query(filter, limit=LIMIT + 1)
             else:

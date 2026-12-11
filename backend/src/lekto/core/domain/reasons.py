@@ -270,6 +270,9 @@ class ReasonCode(StrEnum):
     LENS_CONDITION_CYCLE = "lens_condition_cycle"
     LENS_CONDITION_DEPTH = "lens_condition_depth"
     LENS_CONDITION_WORDS = "lens_condition_words"
+    LENS_CONDITION_BREAKS = "lens_condition_breaks"
+    CONDITIONS_LIMIT = "conditions_limit"
+    CONDITIONS_TOO_LONG = "conditions_too_long"
     RULES_LIMIT = "rules_limit"
     WEBHOOKS_LIMIT = "webhooks_limit"
     MODEL_CALL_TAKEN = "model_call_taken"
@@ -286,6 +289,9 @@ class ReasonCode(StrEnum):
     IN_TRASH = "in_trash"
     NOT_IN_TRASH = "not_in_trash"
     MERGED_INTO_TRASHED = "merged_into_trashed"
+    MERGED_INTO_TRASHED_UNSEEN = "merged_into_trashed_unseen"
+    MERGED_INTO_UNEDITABLE = "merged_into_uneditable"
+    MERGED_INTO_UNEDITABLE_UNSEEN = "merged_into_uneditable_unseen"
     NO_TRASHED_TWIN = "no_trashed_twin"
     NO_TEXT_YET = "no_text_yet"
     NO_STRUCTURE_YET = "no_structure_yet"
@@ -357,6 +363,8 @@ class ReasonCode(StrEnum):
     RULE_WEBHOOK_GONE = "rule_webhook_gone"
     RULE_FACT_KIND_GONE = "rule_fact_kind_gone"
     RULE_FACT_ROLE_GONE = "rule_fact_role_gone"
+    RULE_TEMPLATE_FACT_KIND_GONE = "rule_template_fact_kind_gone"
+    RULE_CONDITIONS_DROPPED = "rule_conditions_dropped"
     RULE_WEBHOOK_UNREADABLE = "rule_webhook_unreadable"
     TASK_NO_ANSWER = "task_no_answer"
     TASK_ERROR = "task_error"
@@ -374,6 +382,7 @@ class ReasonCode(StrEnum):
     SKIP_CHANGED_MEANWHILE = "skip_changed_meanwhile"
     SKIP_NOT_AVAILABLE = "skip_not_available"
     BULK_TOO_MANY = "bulk_too_many"
+    BULK_SEARCH_TOO_WIDE = "bulk_search_too_wide"
     BULK_IDS_AND_FILTER = "bulk_ids_and_filter"
     # value checks a person meets in the UI
     NOT_IBAN = "not_iban"
@@ -507,7 +516,9 @@ class ReasonCode(StrEnum):
     MAIL_RULE_PERSON_GONE = "mail_rule_person_gone"
     MAIL_RULE_SPACE_UNREACHABLE = "mail_rule_space_unreachable"
     MAIL_RULE_TYPE_GONE = "mail_rule_type_gone"
+    MAIL_FALLBACK_PERSON_GONE = "mail_fallback_person_gone"
     WEBHOOK_FAILING = "webhook_failing"
+    WEBHOOK_TEMPLATE_FACT_KIND_GONE = "webhook_template_fact_kind_gone"
     DELIVERY_WEBHOOK_OFF = "delivery_webhook_off"
     DELIVERY_OWNER_INACTIVE = "delivery_owner_inactive"
     DELIVERY_DOCUMENT_UNAVAILABLE = "delivery_document_unavailable"
@@ -523,15 +534,18 @@ class ReasonCode(StrEnum):
     FOLDER_SCAN_FAILED = "folder_scan_failed"
     FOLDER_PAUSED = "folder_paused"
     FOLDER_OVERLAPS = "folder_overlaps"
+    FOLDER_OWN_DATA = "folder_own_data"
     FOLDER_FILE_TOO_LARGE = "folder_file_too_large"
     FOLDER_FILE_FAILED = "folder_file_failed"
     FOLDER_AFTER_FAILED = "folder_after_failed"
     FOLDER_FILE_GONE = "folder_file_gone"
     FOLDER_FILE_UNREADABLE = "folder_file_unreadable"
     FOLDER_IO_FAILED = "folder_io_failed"
+    FOLDER_LINK = "folder_link"
     FOLDER_RULE_PERSON_GONE = "folder_rule_person_gone"
     FOLDER_RULE_SPACE_UNREACHABLE = "folder_rule_space_unreachable"
     FOLDER_RULE_UNREADABLE = "folder_rule_unreadable"
+    FOLDER_FALLBACK_PERSON_GONE = "folder_fallback_person_gone"
 
 
 TEMPLATES: Mapping[ReasonCode, str] = {
@@ -875,6 +889,15 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.LENS_CONDITION_WORDS: (
         "lens '{name}' searches for words: a condition cannot take a search"
     ),
+    ReasonCode.LENS_CONDITION_BREAKS: (
+        "lens '{name}', which contains this one, would no longer work: {problem:reason}"
+    ),
+    ReasonCode.CONDITIONS_LIMIT: (
+        "a filter has at most {max:number} conditions, those of the lenses it names counted in"
+    ),
+    ReasonCode.CONDITIONS_TOO_LONG: (
+        "the conditions are too long for an address: fewer conditions or values"
+    ),
     ReasonCode.RULES_LIMIT: "at most {max:number} rules per space",
     ReasonCode.WEBHOOKS_LIMIT: "at most {max:number} webhooks per user",
     ReasonCode.MODEL_CALL_TAKEN: "webhook '{webhook}' serves as the model call '{kind}' already",
@@ -894,6 +917,18 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.NOT_IN_TRASH: "document {id} does not lie in the trash",
     ReasonCode.MERGED_INTO_TRASHED: (
         "it was merged into '{title}', which lies in the trash: restore that one first"
+    ),
+    ReasonCode.MERGED_INTO_TRASHED_UNSEEN: (
+        "it was merged into a document you cannot see, which lies in the trash: it has to be "
+        "restored first"
+    ),
+    ReasonCode.MERGED_INTO_UNEDITABLE: (
+        "it was merged into '{title}', which you may not edit: restoring it would take versions "
+        "from that one"
+    ),
+    ReasonCode.MERGED_INTO_UNEDITABLE_UNSEEN: (
+        "it was merged into a document you cannot see: restoring it would take versions from "
+        "that one"
     ),
     ReasonCode.NO_TRASHED_TWIN: (
         "document {id}: only a document whose file lies in the trash is taken in or discarded so"
@@ -986,6 +1021,13 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.RULE_FACT_ROLE_GONE: (
         "a condition on '{kind}' no longer tells a number the document refers to"
     ),
+    ReasonCode.RULE_TEMPLATE_FACT_KIND_GONE: (
+        "a template writes '{kind}', a kind of number Lekto no longer knows"
+    ),
+    ReasonCode.RULE_CONDITIONS_DROPPED: (
+        "an update dropped every condition of this version of rule '{rule}' or of one of its "
+        "condition steps: it matches no document and is neither saved, applied nor switched on"
+    ),
     ReasonCode.RULE_WEBHOOK_GONE: (
         "rule '{rule}': its webhook is gone or no longer belongs to whoever saved the rule; "
         "nothing sent"
@@ -1022,6 +1064,10 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.SKIP_CHANGED_MEANWHILE: "changed meanwhile; not applied",
     ReasonCode.SKIP_NOT_AVAILABLE: "not available",
     ReasonCode.BULK_TOO_MANY: "at most {max:number} documents at once",
+    ReasonCode.BULK_SEARCH_TOO_WIDE: (
+        "with these filters a search checks the first {max:number} hits of the index, and it "
+        "has more: narrow the search to act on all its hits"
+    ),
     ReasonCode.BULK_IDS_AND_FILTER: "name the documents or give a filter, not both",
     ReasonCode.NOT_IBAN: "'{value}' is not a valid IBAN",
     ReasonCode.FACT_KIND_UNKNOWN: "'{kind}' is no kind of fact Lekto knows",
@@ -1229,7 +1275,14 @@ TEMPLATES: Mapping[ReasonCode, str] = {
         "its space is deleted, or the person it takes mails for no longer edits it"
     ),
     ReasonCode.MAIL_RULE_TYPE_GONE: "the document type of the mail text is deleted",
+    ReasonCode.MAIL_FALLBACK_PERSON_GONE: (
+        "'{user}', for whom it took every mail without a rule, is deleted or deactivated: "
+        "such mails are not taken now"
+    ),
     ReasonCode.WEBHOOK_FAILING: "Lekto switched it off after repeated failed deliveries",
+    ReasonCode.WEBHOOK_TEMPLATE_FACT_KIND_GONE: (
+        "Lekto switched it off: its body writes '{kind}', a kind of number Lekto no longer knows"
+    ),
     ReasonCode.DELIVERY_WEBHOOK_OFF: "the webhook is switched off",
     ReasonCode.DELIVERY_OWNER_INACTIVE: "the owner's account is not active",
     ReasonCode.DELIVERY_DOCUMENT_UNAVAILABLE: "the document is not available to the owner",
@@ -1253,6 +1306,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ),
     ReasonCode.FOLDER_PAUSED: "the folder is paused; activate it to read it",
     ReasonCode.FOLDER_OVERLAPS: "{path} lies in the folder '{name}', or holds it",
+    ReasonCode.FOLDER_OWN_DATA: "{path} lies in {own}, where Lekto keeps its own data, or holds it",
     ReasonCode.FOLDER_FILE_TOO_LARGE: (
         "the file has {size:number} MB; Lekto takes files of up to {max:number} MB"
     ),
@@ -1261,12 +1315,17 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.FOLDER_FILE_GONE: "the file '{file}' is no longer there",
     ReasonCode.FOLDER_FILE_UNREADABLE: "Lekto may not read the file '{file}'",
     ReasonCode.FOLDER_IO_FAILED: "the file system refused at {path}: {detail}",
+    ReasonCode.FOLDER_LINK: "{path} is a link; Lekto follows no link in a folder or its targets",
     ReasonCode.FOLDER_RULE_PERSON_GONE: ("the person it takes files for is deleted or deactivated"),
     ReasonCode.FOLDER_RULE_SPACE_UNREACHABLE: (
         "its space is deleted, or the person it takes files for no longer edits it"
     ),
     ReasonCode.FOLDER_RULE_UNREADABLE: (
         "its stored conditions cannot be read: {detail}; edit it and save it with them anew"
+    ),
+    ReasonCode.FOLDER_FALLBACK_PERSON_GONE: (
+        "'{user}', for whom it took every file without a rule, is deleted or deactivated: "
+        "such files stay in the folder now"
     ),
 }
 

@@ -72,6 +72,18 @@ describe('an intake folder in words', () => {
 		expect(cautions(failed)[0].text).toContain('scan.pdf');
 	});
 
+	it('says why Lekto took the fallback away, before the file', () => {
+		const dropped = folderOf({
+			fallback_reason: { code: 'folder_fallback_person_gone', params: { user: 'anna' } },
+			status: {
+				file_failed_at: '2026-12-09T09:00:00Z',
+				file_failed: { code: 'folder_file_unreadable', params: { file: 'scan.pdf' } }
+			}
+		});
+		expect(cautions(dropped).map((item) => item.key)).toEqual(['fallback', 'file']);
+		expect(cautions(dropped)[0].text).toBe(m.reason_folder_fallback_person_gone({ user: 'anna' }));
+	});
+
 	it('words what its check found at each path', () => {
 		expect(checkText(check({}))).toBe(
 			`${m.folder_check_read_write()}, ${m.folder_check_contents({ files: '3', folders: '1' })}`

@@ -7,7 +7,7 @@ import hashlib
 import json
 import re
 from collections.abc import Collection, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from enum import StrEnum
 from pathlib import PurePath
@@ -76,7 +76,7 @@ from lekto.core.domain.pipeline import (
     ProcessingStatus,
 )
 from lekto.core.domain.reasons import ReasonCode, because
-from lekto.core.domain.trash import Trash, holds
+from lekto.core.domain.trash import Trash, TrashReason, holds, merged_detail
 from lekto.core.domain.validation import require_name, require_utc
 
 _SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -906,6 +906,15 @@ class Document:
         if self.processing.status is ProcessingStatus.PROCESSING:
             return self._reset((), now)
         return ()
+
+    def merged_on(self, into: DocumentId, title: str) -> None:
+        """Lying in the trash merged into another document, which was restored without the
+        versions it held of this one: they lie in `into` now, from which this one takes them
+        back and with which it goes for good. InvalidTransitionError if it lies not there so."""
+        trash = self.trash
+        if trash is None or trash.reason is not TrashReason.MERGED:
+            raise InvalidTransitionError(because(ReasonCode.NOT_IN_TRASH, id=str(self.id)))
+        self.trash = replace(trash, detail={**trash.detail, **merged_detail(into, title)})
 
     def require_in_use(self) -> None:
         """InvalidTransitionError while it lies in the trash: it is read there, not changed."""

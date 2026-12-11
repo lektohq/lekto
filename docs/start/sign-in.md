@@ -31,6 +31,9 @@ Admins manage the accounts under **Users**:
   is offered for nothing, and wherever the history names them (**Uploaded by**, versions, the
   trash) the name stands as **Jane Doe (deleted)**. Their username and display name stay
   taken.
+- Deactivating or deleting a user pauses the mail and folder rules that take items for them. A
+  mailbox or folder whose fallback takes everything for them takes nothing without a rule from
+  then on and says why, until an admin chooses its fallback again.
 - **Deleted** folds the deleted users away at the end of the list. **Restore** brings one back,
   deactivated and with the role **User**, even if they were an admin (an admin makes them one
   again, as for any user), with a new, empty personal space and nothing else: no password,

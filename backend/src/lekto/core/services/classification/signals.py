@@ -65,6 +65,7 @@ from lekto.core.domain.identifiers import (
     IdentifierKind,
     IdentifierSource,
     Key,
+    kind_named,
 )
 from lekto.core.domain.ids import ContactId, DocumentTypeId, SpaceId, TagId, UserId
 from lekto.core.domain.json_value import (
@@ -136,8 +137,8 @@ ABSTAINED_REASON = "abstained_reason"
 PROPOSAL = "proposal"
 """Key of the language model's proposal (`StoredProposal`) in the output of `signal_llm`."""
 MODEL_FACTS = "facts"
-"""Key of the facts with their role the language model read, in the output of `signal_llm`
-(`facts-1`; `document_facts.ReadFact` as JSON, unchecked)."""
+"""Key of the facts the language model read, in the output of `signal_llm` (`facts-4`;
+`document_facts.ReadFact` as JSON, unchecked)."""
 MODEL_HOLDERS = "holders"
 """Key of the holders of the listed IBANs the language model told, in the output
 of `signal_llm` (`facts-4`; `holders.ReadHolder` as JSON, unchecked)."""
@@ -632,17 +633,19 @@ def signals_of(entries: Mapping[Node, NodeRun]) -> Signals:
 
 
 def _identifier_key(item: JsonValue) -> tuple[IdentifierKind, str] | None:
+    """A fact as the facts signal keeps it, of a kind Lekto knows (a merged one as the kind it
+    became, `kind_named`); None otherwise."""
     entry = as_object(item) or {}
-    kind, value = as_text(entry.get("kind")), as_text(entry.get("value"))
-    if kind is None or value is None or kind not in IdentifierKind:
+    name, value = as_text(entry.get("kind")), as_text(entry.get("value"))
+    kind = None if name is None else kind_named(name)
+    if kind is None or value is None:
         return None
-    return IdentifierKind(kind), value
+    return kind, value
 
 
 def model_facts(entries: Mapping[Node, NodeRun]) -> list[ReadFact] | None:
-    """The facts with their role the language model read (`facts-1`), unchecked; None if it
-    read none (no model, a webhook, an answer from before facts were asked for, or the call went
-    wrong)."""
+    """The facts the language model read (`facts-4`), unchecked; None if it read none (no model,
+    a webhook, an answer from before facts were asked for, or the call went wrong)."""
     entry = entries.get(Node.SIGNAL_LLM)
     if entry is None:
         return None

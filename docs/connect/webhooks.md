@@ -63,8 +63,10 @@ webhook's own headers and the signature. The body is what the webhook's **Body**
    "url": {{ link | json }}}
   ```
 
-  The template is checked when it is saved. A request whose template gives no JSON, or writes a
-  missing value without a default, is not sent; the log says why.
+  The template is checked when it is saved and when the webhook is switched on. A request whose
+  template gives no JSON, or writes a missing value without a default, is not sent; the log says
+  why. An update that drops a kind of fact switches off each webhook whose template writes it,
+  and says why; it goes on again with a template that no longer writes it.
 
 `id` is the event's id, the same in
 every attempt: a receiver recognises events it has handled by it. Delivery is at least once and

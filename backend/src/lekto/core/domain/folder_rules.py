@@ -2,18 +2,19 @@
 
 A folder rule belongs to one folder. Its conditions look at the file (the subfolder it lies in,
 its name, its kind), in the tree every rule has (`condition_tree`); none means every file. The
-subfolder and the name compare as texts, or `matches` a pattern (`text_match`). Of a folder's
-active rules the first that matches decides (`intake.first_match`); a file no rule takes goes by
-the folder's fallback. A rule takes the file for one person, into a space they edit (else their
-personal one). A rule whose person or space is deleted (or the person deactivated) is paused
-with that reason at once (`services.rules.references`); one out of reach otherwise when a file
-would need it.
+subfolder and the name compare as texts, or `matches` a pattern (`text_match`), whose result
+comes with the facts (`path_patterns`). Of a folder's active rules the first that matches
+decides (`intake.first_match`); a file no rule takes goes by the folder's fallback. A rule
+takes the file for one person, into a space they edit (else their personal one). A rule whose
+person or space is deleted (or the person deactivated) is paused with that reason at once
+(`services.rules.references`); one out of reach otherwise when a file would need it.
 
 A stored rule is read as a valid one; one that cannot be read any more comes paused with the
 reason `FOLDER_RULE_UNREADABLE` and without its conditions, as a mail rule
 (`mail_rules`).
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -88,6 +89,8 @@ class FolderCondition:
                 text = facts.filename
         if not text:
             return False  # directly in the folder: no subfolder to compare
+        if self.op is FolderOperator.MATCHES:
+            return facts.matches.get((self.field.value, self.value), False)
         return text_holds(self.op.value, text, self.value)
 
 
@@ -224,8 +227,28 @@ class FolderRule:
 
 
 def first_match(rules: list[FolderRule], facts: FolderFacts) -> FolderRule | None:
-    """The first active rule that matches, in `rule_order`."""
+    """The first active rule that matches, in `rule_order`; `facts` with the results of their
+    patterns (`path_patterns`)."""
     return intake.first_match(rules, lambda rule: rule.matches(facts))
+
+
+def path_patterns(rules: Iterable[FolderRule]) -> set[tuple[str, str]]:
+    """The patterns of the rules' conditions (`FolderFacts.matches`): field and pattern."""
+    return {
+        (condition.field.value, condition.value)
+        for rule in rules
+        if rule.conditions is not None
+        for condition in rule.conditions.conditions()
+        if condition.op is FolderOperator.MATCHES
+    }
+
+
+def paths_of(facts: FolderFacts) -> dict[str, str]:
+    """What a pattern runs against in a file, by field."""
+    return {
+        FolderField.SUBFOLDER.value: facts.subfolder,
+        FolderField.FILENAME.value: facts.filename,
+    }
 
 
 def unfit(rule: FolderRule, person: User | None, space: Space | None) -> ReasonCode | None:

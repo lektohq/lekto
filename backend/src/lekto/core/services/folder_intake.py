@@ -16,7 +16,9 @@ personal space. A file becomes a document through `PipelineService.receive` with
 or moved, as the folder says; a file Lekto cannot take (too large, of a type it does not read,
 not readable) is moved to the folder's `failed_to`. A file that could not be deleted or moved
 is tried again at the next run. A failure of the folder (missing, not readable) ends the run and
-shows at the folder; the admins hear of it once, and of every run that could not take a file.
+shows at the folder; the admins hear of it once, of every file Lekto could not take, and of
+every file it could not delete or move the first time it failed (`after_failed_at`), not at
+each run that tries again.
 """
 
 import asyncio
@@ -56,9 +58,11 @@ from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.ports.clock import Clock
 from lekto.core.ports.folder_files import FolderFiles, FolderFilesError
+from lekto.core.ports.patterns import PatternMatcher
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import load_actor, readable_document
 from lekto.core.services._jobs import JobRunner, retrying
+from lekto.core.services._path_patterns import folder_facts
 from lekto.core.services._push_queue import active_admins, queue_push
 from lekto.core.services.pipeline import IncomingFile, PipelineService
 
@@ -136,13 +140,16 @@ class FolderIntakeService:
         files: FolderFiles,
         pipeline: PipelineService,
         *,
+        patterns: PatternMatcher,
         max_file: int,
     ) -> None:
-        """`max_file`: the largest file taken, as an upload (`LEKTO_API_MAX_UPLOAD_SIZE`)."""
+        """`patterns`: runs the patterns of the rules (`_path_patterns`). `max_file`: the
+        largest file taken, as an upload (`LEKTO_API_MAX_UPLOAD_SIZE`)."""
         self._uow = uow
         self._clock = clock
         self._files = files
         self._pipeline = pipeline
+        self._patterns = patterns
         self._max_file = max_file
         self._jobs = JobRunner(uow, clock)
 
@@ -226,7 +233,8 @@ class FolderIntakeService:
                     )
                     await uow.intake_folders.update(folder)
                     # Failing now, after it worked: the admins hear of it once, not at every run
-                    # that fails again. A file it could not take they hear of at each run.
+                    # that fails again. A file it could not take they hear of at each run, one it
+                    # could not delete or move only the first time (`_after`).
                     if (error is not None and status.error is None) or count.file_failed:
                         await queue_push(
                             uow,
@@ -349,9 +357,10 @@ class FolderIntakeService:
             )
             await self._failed(folder, replace(record, reason=reason), count)
             return
-        source = PurePosixPath(folder.path, file.path)
         try:
-            head = await self._files.head(source, media_types.SNIFF_SIZE)
+            head = await self._files.head(
+                PurePosixPath(folder.path), file.path, media_types.SNIFF_SIZE
+            )
             media_types.of_upload(head)
         except FolderFilesError as error:
             if error.reason.code is not ReasonCode.FOLDER_FILE_GONE:
@@ -431,7 +440,7 @@ class FolderIntakeService:
 
         with tempfile.TemporaryDirectory(prefix="lekto-folder-") as temporary:
             path = Path(temporary) / "file"
-            await self._files.copy(PurePosixPath(folder.path, record.path), path)
+            await self._files.copy(PurePosixPath(folder.path), record.path, path)
             file = await asyncio.to_thread(IncomingFile.of, path)
             try:
                 document = await self._pipeline.receive(
@@ -468,17 +477,16 @@ class FolderIntakeService:
 
     async def _after(self, folder: IntakeFolder, record: FolderRecord, count: _Count) -> None:
         """Delete the file or move it, as the folder says; a failed one to `failed_to`. What
-        goes wrong is noted at the folder, and the next run tries again; a file gone counts as
-        gone."""
-        source = PurePosixPath(folder.path, record.path)
+        goes wrong the first time is noted at the folder and at the record (`after_failed_at`);
+        the next runs try again without a word. A file gone counts as gone."""
+        root = PurePosixPath(folder.path)
         try:
             if record.outcome is not FolderOutcome.FAILED and folder.after is AfterTaking.DELETE:
-                await self._files.delete(source)
+                await self._files.delete(root, record.path)
                 done = replace(record, after=FileAfter.DELETED)
             else:
                 to = folder.failed_to if record.outcome is FolderOutcome.FAILED else folder.move_to
-                moved = await self._files.move(source, folder.target(to) / record.path)
-                root = PurePosixPath(folder.path)
+                moved = await self._files.move(root, record.path, folder.target(to))
                 shown = moved.relative_to(root) if moved.is_relative_to(root) else moved
                 done = replace(record, after=FileAfter.MOVED, moved_to=shown.as_posix())
         except FolderFilesError as error:
@@ -489,12 +497,16 @@ class FolderIntakeService:
                 "a file could not be deleted or moved",
                 extra={"folder_id": str(folder.id), "reason": error.reason.text},
             )
-            count.failed(
-                because(
-                    ReasonCode.FOLDER_AFTER_FAILED, file=record.filename, detail=error.reason.text
-                ),
-                record.filename,
-            )
+            if record.after_failed_at is None:
+                count.failed(
+                    because(
+                        ReasonCode.FOLDER_AFTER_FAILED,
+                        file=record.filename,
+                        detail=error.reason.text,
+                    ),
+                    record.filename,
+                )
+                await self._put(replace(record, after_failed_at=self._clock.now()))
             return
         await self._put(done)
 
@@ -504,6 +516,7 @@ class FolderIntakeService:
         """The first of the folder's rules that matches, else the folder's fallback; None for
         nothing. A rule whose person or space is gone or out of reach is paused with the reason,
         and the next one asked."""
+        facts = await folder_facts(self._patterns, rules.rules, facts)
         while (rule := first_match(rules.rules, facts)) is not None:
             async with self._uow() as uow:
                 code = await folder_rule_unfit(uow, rule)

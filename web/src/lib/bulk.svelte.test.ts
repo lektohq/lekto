@@ -162,6 +162,50 @@ describe('an action on many documents, as the page follows it', () => {
 		vi.restoreAllMocks();
 	});
 
+	it('says where the deleted documents lie also when others were skipped, and takes only those back', async () => {
+		vi.useFakeTimers();
+		const success = vi.spyOn(toast, 'success').mockImplementation(() => '');
+		const warning = vi.spyOn(toast, 'warning').mockImplementation(() => '');
+		const sent: unknown[] = [];
+		const deleted = {
+			...operation('done', 2),
+			kind: 'delete',
+			total: 3,
+			changed: 2,
+			skipped: [{ document_id: 'd3', reason: 'in processing', reasons: [] }]
+		};
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'POST /api/v1/documents/bulk': async (request) => {
+					sent.push(await request.json());
+					return operation('queued');
+				},
+				'GET /api/v1/documents/bulk/op-1': () => deleted
+			})
+		);
+		const run = new BulkRun(vi.fn());
+		await run.start({ ids: ['d1', 'd2', 'd3'], query: {} }, { kind: 'delete' });
+		await vi.advanceTimersByTimeAsync(POLL);
+		expect(warning).not.toHaveBeenCalled();
+		const [text, options] = success.mock.calls[0];
+		expect(text).toBe(m.trash_toast_count({ count: '2' }));
+		const { cancel, action, description } = options as unknown as Buttons & {
+			description?: string;
+		};
+		expect(description).toBe(m.bulk_skipped({ count: '1' }));
+		expect(cancel?.label).toBe(m.trash_title());
+		expect(action?.label).toBe(m.trash_undo());
+		// The details of the skipped one stay with the bar.
+		expect(run.last?.skipped).toHaveLength(1);
+		// The skipped one did not go there: it is not restored.
+		action?.onClick();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(sent.at(-1)).toEqual({ document_ids: ['d1', 'd2'], action: { kind: 'restore' } });
+		run.stop();
+		vi.restoreAllMocks();
+	});
+
 	it('offers no way back for every hit of a search', async () => {
 		vi.useFakeTimers();
 		const success = vi.spyOn(toast, 'success').mockImplementation(() => '');

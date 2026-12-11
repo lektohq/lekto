@@ -28,6 +28,7 @@ from lekto.adapters.outbound.sql import Database, SqlUnitOfWorkFactory, migrate,
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.migrations import downgrade
 from lekto.adapters.outbound.sql.migrations.versions import v0067_json_empty_as_null as v0067
+from lekto.adapters.outbound.sql.migrations.versions import v0095_fewer_fact_kinds as v0095
 from lekto.adapters.outbound.sql.types import UtcDateTime, json_type
 from lekto.core.domain.bulk import BulkAction, BulkKind, BulkOperation
 from lekto.core.domain.classification import CHECKS, FieldCheck, field_key
@@ -47,7 +48,8 @@ from lekto.core.domain.identity import (
     Session,
     TokenScope,
 )
-from lekto.core.domain.ids import DocumentTypeId, RuleId, UserId, new_id
+from lekto.core.domain.ids import DocumentTypeId, RuleId, UserId, WebhookId, new_id
+from lekto.core.domain.intake import Fallback
 from lekto.core.domain.jobs import Job
 from lekto.core.domain.mail import MailAction, MailStep
 from lekto.core.domain.mail_rules import (
@@ -62,11 +64,11 @@ from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import NODES, Node, NodeResult, NodeRun, Outcome
 from lekto.core.domain.profiles import Profile
 from lekto.core.domain.push import PushPreferences
-from lekto.core.domain.reasons import ReasonCode
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.rules import ForceReview, RuleScope
 from lekto.core.domain.spaces import Space, SpaceRole
-from lekto.core.domain.templates import TemplateValue
+from lekto.core.domain.templates import WEBHOOK_NAMES, TemplateValue, unknown_values
 from lekto.core.domain.users import Role
 from lekto.core.ports.event_bus import EventBus
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
@@ -75,8 +77,10 @@ from lekto.core.services.users import UserService
 from tests import builders
 from tests.builders import HOUR, NOW
 from tests.contracts.event_bus import EventBusFactory, Recorder, publish, received
+from tests.contracts.intake_folders import a_folder
 from tests.contracts.lenses import a_lens
 from tests.contracts.mail_records import a_mailbox
+from tests.contracts.mailboxes import a_mailbox as mailbox_with
 from tests.contracts.push import a_device
 from tests.contracts.rules import application, space_rule
 from tests.contracts.unit_of_work import owner_with_space
@@ -126,8 +130,10 @@ GOING_WITH_A_DELETED_USER = frozenset(
         ("credentials", "user_id"),
         ("external_identities", "user_id"),
         ("inbox_seen", "user_id"),
+        ("intake_folders", "fallback_user_id"),
         ("known_devices", "user_id"),
         ("lenses", "owner_id"),
+        ("mailboxes", "fallback_user_id"),
         ("push_devices", "user_id"),
         ("push_preferences", "user_id"),
         ("rule_applications", "user_id"),
@@ -141,14 +147,13 @@ GOING_WITH_A_DELETED_USER = frozenset(
         ("webhooks", "owner_id"),
     }
 )
-"""The foreign keys on `users.id` whose rows `UserService.delete_user` removes."""
+"""The foreign keys on `users.id` whose rows `UserService.delete_user` removes, or empties: a
+mailbox and a folder stay, without the fallback user."""
 
 STAYING_WITH_A_DELETED_USER = {
     ("documents", "uploaded_by"): "history: who uploaded the document",
     ("document_versions", "created_by"): "history: who made the version",
     ("document_relations", "decided_by"): "history: who decided the relation",
-    ("intake_folders", "fallback_user_id"): "the intake passes over an inactive fallback user",
-    ("mailboxes", "fallback_user_id"): "the intake passes over an inactive fallback user",
 }
 """The foreign keys on `users.id` whose rows stay when the user is deleted, and why."""
 
@@ -650,6 +655,12 @@ class SqlAdapterSuite(ServicesOverPersistence):
             await uow.push_preferences.save(PushPreferences(id=erika.id))
             await uow.lenses.add(a_lens(erika))
             await uow.webhooks.add(a_webhook(erika))
+            await uow.mailboxes.add(
+                mailbox_with(fallback=Fallback.EVERYTHING, fallback_user_id=erika.id)
+            )
+            await uow.intake_folders.add(
+                a_folder(fallback=Fallback.EVERYTHING, fallback_user_id=erika.id)
+            )
             await uow.inbox.mark_seen(erika.id, document.id, NOW)
             await uow.bulk_operations.add(
                 BulkOperation.create(
@@ -4302,10 +4313,594 @@ class MigrationSuite:
             roles = await _read_all(connection, select(_FACTS_UNTIL_0096.c.role))
         assert roles == [("own",)]
 
-    async def test_users_stay_deleted_from_revision_0097(self, empty_database: Database) -> None:
-        """Revision 0097: `users.deleted_at`, null for every user there is; the downgrade drops
+    async def test_revision_0099_writes_the_templates_with_the_kinds_lekto_knows(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0099, from 0.21.0 on: every template (rule actions of every version, webhook
+        bodies, title patterns) writes the new kind for a merged one and `facts.<kind>` for
+        `facts.refers.<kind>`; a type's pattern and its rule's template stay the same. An enabled
+        rule whose current version writes a gone kind is disabled and says why; one disabled
+        before or deleted keeps its state and reason, and the templates of a gone kind stay."""
+        await migrate(empty_database, "0094")
+        names = ("erika", "field", "merged", "gone", "earlier", "off", "deleted", "hook")
+        ids = {name: new_id() for name in (*names, "notice", "notice_rule", "old", "old_rule")}
+        deleted = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+        reason = [{"code": "rule_disabled_deleted", "params": {"kind": "contact", "name": "X"}}]
+        condition = {"all": [{"field": "fact", "op": "present", "fact_kind": "iban"}]}
+
+        def title(template: str) -> dict[str, Any]:
+            return {"type": "set_title", "template": template}
+
+        def version(rule: str, number: int, *actions: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "rule_id": ids[rule],
+                "number": number,
+                "conditions": condition,
+                "actions": list(actions),
+            }
+
+        def rule(name: str, current: int = 1, **values: Any) -> dict[str, Any]:
+            return {"id": ids[name], "scope": "global", "current_version": current} | values
+
+        notice = "Mahnung zu {{ facts.refers.invoice_number }} ({{ facts.credit_note_number }})"
+        kept = "{% raw %}{{ facts.claim_number }}{% endraw %} {{ 'facts.claim_number' }}"
+        await _insert(
+            empty_database,
+            [
+                (t.users, _user(ids["erika"])),
+                (t.rules, rule("merged", 2)),
+                (t.rule_versions, version("merged", 1, title("G {{ facts.credit_note_number }}"))),
+                (
+                    t.rule_versions,
+                    version(
+                        "merged",
+                        2,
+                        title("{{ facts['claim_number'] | upcase }} " + kept),
+                        {"type": "force_review", "reason": "{{ facts.refers.ticket_number }}"},
+                        {"type": "set_field", "field_id": str(ids["field"]), "value": "x"},
+                        {
+                            "type": "set_field",
+                            "field_id": str(ids["field"]),
+                            "value": "{{ facts.our_reference | default: '-' }}",
+                        },
+                    ),
+                ),
+                (t.rules, rule("gone")),
+                (t.rule_versions, version("gone", 1, title("{{ facts.refers.vat_id }}"))),
+                (t.rules, rule("earlier", 2)),
+                (t.rule_versions, version("earlier", 1, title("{{ facts.tax_number }}"))),
+                (t.rule_versions, version("earlier", 2, title("{{ facts.iban }}"))),
+                (t.rules, rule("off", enabled=False)),
+                (t.rule_versions, version("off", 1, title("{{ facts.vat_id }}"))),
+                (
+                    t.rules,
+                    rule(
+                        "deleted",
+                        enabled=False,
+                        deleted_at=deleted,
+                        disabled_reason="contact 'X' was deleted",
+                        disabled_reasons=reason,
+                    ),
+                ),
+                (t.rule_versions, version("deleted", 1, title("{{ facts.vat_id }}"))),
+                (
+                    t.webhooks,
+                    {
+                        "id": ids["hook"],
+                        "owner_id": ids["erika"],
+                        "name": "W",
+                        "url": "https://hooks.example.org/x",
+                        "event_types": [],
+                        "body": "template",
+                        "active": True,
+                        "failed_streak": 0,
+                        "body_template": (
+                            '{"az": "{{ facts.claim_number }}", '
+                            '"r": "{{ facts.refers.invoice_number }}", "g": "{{ facts.vat_id }}"}'
+                        ),
+                    },
+                ),
+                *(
+                    row
+                    for type_, rule_, pattern in (
+                        ("notice", "notice_rule", notice),
+                        ("old", "old_rule", "{{ facts.mandate_reference }}"),
+                    )
+                    for row in (
+                        (
+                            t.document_types,
+                            {
+                                "id": ids[type_],
+                                "name": type_,
+                                "name_key": type_,
+                                "title_pattern": pattern,
+                            },
+                        ),
+                        (t.rules, rule(rule_)),
+                        (t.rule_versions, version(rule_, 1, title(pattern))),
+                        (
+                            t.title_pattern_rules,
+                            {"document_type_id": ids[type_], "rule_id": ids[rule_]},
+                        ),
+                    )
+                ),
+            ],
+        )
+        await migrate(empty_database, "0099")
+        async with empty_database.reading() as connection:
+            actions = {
+                (rule_id, number): actions
+                for rule_id, number, actions in await _read_all(
+                    connection,
+                    select(
+                        t.rule_versions.c.rule_id,
+                        t.rule_versions.c.number,
+                        t.rule_versions.c.actions,
+                    ),
+                )
+            }
+            rules = {
+                rule_id: rest
+                for rule_id, *rest in await _read_all(
+                    connection,
+                    select(
+                        t.rules.c.id,
+                        t.rules.c.enabled,
+                        t.rules.c.disabled_reasons,
+                        t.rules.c.deleted_at,
+                    ),
+                )
+            }
+            ((body,),) = await _read_all(connection, select(t.webhooks.c.body_template))
+            patterns = dict(
+                await _read_all(
+                    connection, select(t.document_types.c.id, t.document_types.c.title_pattern)
+                )
+            )
+
+        assert actions[(ids["merged"], 1)] == [title("G {{ facts.invoice_number }}")]
+        assert actions[(ids["merged"], 2)] == [
+            title("{{ facts.file_reference | upcase }} " + kept),
+            {"type": "force_review", "reason": "{{ facts.file_reference }}"},
+            {"type": "set_field", "field_id": str(ids["field"]), "value": "x"},
+            {
+                "type": "set_field",
+                "field_id": str(ids["field"]),
+                "value": "{{ facts.file_reference | default: '-' }}",
+            },
+        ]
+        assert body == (
+            '{"az": "{{ facts.file_reference }}", '
+            '"r": "{{ facts.invoice_number }}", "g": "{{ facts.vat_id }}"}'
+        )
+        rewritten = "Mahnung zu {{ facts.invoice_number }} ({{ facts.invoice_number }})"
+        assert patterns[ids["notice"]] == rewritten
+        assert actions[(ids["notice_rule"], 1)] == [title(rewritten)]
+        assert patterns[ids["old"]] == "{{ facts.mandate_reference }}"
+        assert actions[(ids["old_rule"], 1)] == [title("{{ facts.mandate_reference }}")]
+        assert actions[(ids["gone"], 1)] == [title("{{ facts.vat_id }}")]
+
+        def gone(kind: str) -> list[dict[str, Any]]:
+            return [{"code": "rule_template_fact_kind_gone", "params": {"kind": kind}}]
+
+        assert {name: rules[ids[name]] for name in (*names[2:7], "notice_rule", "old_rule")} == {
+            "merged": [True, None, None],
+            "gone": [False, gone("vat_id"), None],
+            "earlier": [True, None, None],
+            "off": [False, None, None],
+            "deleted": [False, reason, deleted],
+            "notice_rule": [True, None, None],
+            "old_rule": [False, gone("mandate_reference"), None],
+        }
+
+    async def test_revision_0099_writes_the_condition_steps_as_the_conditions_of_0095_and_0096(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0099, from 0.21.0 on: the conditions of a rule's condition steps lose a gone
+        kind (a step left without any has none) and `fact_role`, a merged kind takes the new one,
+        in every version; an enabled rule whose current version lost one or asked for a number
+        the document refers to is disabled and says why. Every rule can be read after it."""
+        await migrate(empty_database, "0094")
+        names = ("merged", "gone", "refers", "earlier", "off")
+        ids = {name: new_id() for name in names}
+        head = {"all": [{"field": "fact", "op": "present", "fact_kind": "iban"}]}
+        title = {"type": "set_title", "template": "T"}
+
+        def fact(kind: str, **more: Any) -> dict[str, Any]:
+            return {"field": "fact", "op": "present", "fact_kind": kind, **more}
+
+        def step(*items: dict[str, Any]) -> dict[str, Any]:
+            return {"type": "condition", "conditions": {"all": list(items)}}
+
+        def version(rule: str, number: int, *actions: dict[str, Any]) -> dict[str, Any]:
+            return {
+                "rule_id": ids[rule],
+                "number": number,
+                "conditions": head,
+                "actions": [*actions, title],
+            }
+
+        def rule(name: str, current: int = 1, **values: Any) -> dict[str, Any]:
+            return {"id": ids[name], "scope": "global", "current_version": current} | values
+
+        await _insert(
+            empty_database,
+            [
+                (t.rules, rule("merged")),
+                (
+                    t.rule_versions,
+                    version(
+                        "merged",
+                        1,
+                        step(
+                            fact("claim_number", fact_role="thread"),
+                            {"any": [fact("credit_note_number"), fact("iban")]},
+                        ),
+                    ),
+                ),
+                (t.rules, rule("gone")),
+                (t.rule_versions, version("gone", 1, step(fact("vat_id")))),
+                (t.rules, rule("refers")),
+                (
+                    t.rule_versions,
+                    version("refers", 1, step(fact("invoice_number", fact_role="refers"))),
+                ),
+                (t.rules, rule("earlier", 2)),
+                (t.rule_versions, version("earlier", 1, step(fact("iban"), fact("tax_number")))),
+                (t.rule_versions, version("earlier", 2)),
+                (t.rules, rule("off", enabled=False)),
+                (t.rule_versions, version("off", 1, step(fact("vat_id")))),
+            ],
+        )
+        await migrate(empty_database, "0099")
+        async with empty_database.reading() as connection:
+            actions = {
+                (rule_id, number): actions
+                for rule_id, number, actions in await _read_all(
+                    connection,
+                    select(
+                        t.rule_versions.c.rule_id,
+                        t.rule_versions.c.number,
+                        t.rule_versions.c.actions,
+                    ),
+                )
+            }
+            rules = {
+                rule_id: rest
+                for rule_id, *rest in await _read_all(
+                    connection, select(t.rules.c.id, t.rules.c.enabled, t.rules.c.disabled_reasons)
+                )
+            }
+        assert actions[(ids["merged"], 1)] == [
+            step(
+                fact("file_reference"),
+                {"any": [fact("invoice_number"), fact("iban")]},
+            ),
+            title,
+        ]
+        assert actions[(ids["gone"], 1)] == [{"type": "condition", "conditions": None}, title]
+        assert actions[(ids["refers"], 1)] == [step(fact("invoice_number")), title]
+        assert actions[(ids["earlier"], 1)] == [step(fact("iban")), title]
+
+        def why(code: str, kind: str) -> list[dict[str, Any]]:
+            return [{"code": code, "params": {"kind": kind}}]
+
+        assert {name: rules[ids[name]] for name in names} == {
+            "merged": [True, None],
+            "gone": [False, why("rule_fact_kind_gone", "vat_id")],
+            "refers": [False, why("rule_fact_role_gone", "invoice_number")],
+            "earlier": [True, None],
+            "off": [False, None],
+        }
+        async with SqlUnitOfWorkFactory(empty_database)() as uow:
+            read = await uow.rules.list_for(spaces=None, include_global=True)
+            for name in names:
+                await uow.rules.versions(RuleId(ids[name]))
+        assert {item.id for item in read} == {RuleId(ids[name]) for name in names}
+
+    async def test_revision_0099_keeps_a_condition_step_it_leaves_without_conditions(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0099, from 0.21.0 on: a condition step whose every condition names a gone
+        kind stays, without conditions, in an earlier version as in the current one: the version
+        holds for no document instead of running the actions behind the step for every one. The
+        downgrade takes the step out; the rule stays disabled."""
+        await migrate(empty_database, "0094")
+        rule = new_id()
+        head = {"all": [{"field": "fact", "op": "present", "fact_kind": "iban"}]}
+        gone = {"all": [{"field": "fact", "op": "present", "fact_kind": "vat_id"}]}
+        title = {"type": "set_title", "template": "T"}
+        review = {"type": "force_review", "reason": "R"}
+
+        def version(number: int, *actions: dict[str, Any]) -> dict[str, Any]:
+            return {"rule_id": rule, "number": number, "conditions": head, "actions": list(actions)}
+
+        def step(conditions: dict[str, Any] | None) -> dict[str, Any]:
+            return {"type": "condition", "conditions": conditions}
+
+        await _insert(
+            empty_database,
+            [
+                (t.rules, {"id": rule, "scope": "global", "current_version": 2}),
+                (t.rule_versions, version(1, step(gone), review)),
+                (t.rule_versions, version(2, title, step(gone), review)),
+            ],
+        )
+        await migrate(empty_database, "0099")
+
+        async def stored() -> tuple[dict[int, Any], list[Any]]:
+            async with empty_database.reading() as connection:
+                versions = await _read_all(
+                    connection,
+                    select(t.rule_versions.c.number, t.rule_versions.c.actions).where(
+                        t.rule_versions.c.rule_id == rule
+                    ),
+                )
+                (state,) = await _read_all(
+                    connection,
+                    select(t.rules.c.enabled, t.rules.c.disabled_reasons).where(
+                        t.rules.c.id == rule
+                    ),
+                )
+            return dict(versions), list(state)
+
+        why = [{"code": "rule_fact_kind_gone", "params": {"kind": "vat_id"}}]
+        assert await stored() == (
+            {1: [step(None), review], 2: [title, step(None), review]},
+            [False, why],
+        )
+        async with SqlUnitOfWorkFactory(empty_database)() as uow:
+            versions = await uow.rules.versions(RuleId(rule))
+        assert [item.definition.conditions_dropped for item in versions] == [True, True]
+        assert [
+            [getattr(action, "conditions", "-") for action in item.definition.actions]
+            for item in versions
+        ] == [[None, "-"], ["-", None, "-"]]
+
+        await downgrade(empty_database, "0098")
+        assert await stored() == ({1: [review], 2: [title, review]}, [False, why])
+
+    async def test_revision_0099_reads_a_version_0095_left_without_conditions_as_dropped(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0099, from 0.21.0 on: a version whose every condition 0095 dropped has none
+        (NULL), the earlier version of a rule as the current one of a rule 0095 deleted; both
+        rules and all their versions can be read. The downgrade writes the empty group back."""
+        await migrate(empty_database, "0094")
+        earlier, deleted = new_id(), new_id()
+        gone = {"all": [{"field": "fact", "op": "present", "fact_kind": "vat_id"}]}
+        kept = {"all": [{"field": "fact", "op": "present", "fact_kind": "iban"}]}
+
+        def version(rule: UUID, number: int, conditions: dict[str, Any]) -> dict[str, Any]:
+            actions = [{"type": "set_title", "template": "T"}]
+            return {"rule_id": rule, "number": number, "conditions": conditions, "actions": actions}
+
+        await _insert(
+            empty_database,
+            [
+                (t.rules, {"id": earlier, "scope": "global", "current_version": 2}),
+                (t.rule_versions, version(earlier, 1, gone)),
+                (t.rule_versions, version(earlier, 2, kept)),
+                (t.rules, {"id": deleted, "scope": "global", "current_version": 1}),
+                (t.rule_versions, version(deleted, 1, gone)),
+            ],
+        )
+        await migrate(empty_database, "0099")
+
+        async def stored() -> dict[tuple[UUID, int], Any]:
+            async with empty_database.reading() as connection:
+                return {
+                    (rule_id, number): conditions
+                    for rule_id, number, conditions in await _read_all(
+                        connection,
+                        select(
+                            t.rule_versions.c.rule_id,
+                            t.rule_versions.c.number,
+                            t.rule_versions.c.conditions,
+                        ),
+                    )
+                }
+
+        assert await stored() == {(earlier, 1): None, (earlier, 2): kept, (deleted, 1): None}
+        async with SqlUnitOfWorkFactory(empty_database)() as uow:
+            versions = await uow.rules.versions(RuleId(earlier))
+            first = await uow.rules.get_version(RuleId(earlier), 1)
+            gone_rule = await uow.rules.get(RuleId(deleted))
+            left = await uow.rules.versions(RuleId(deleted))
+        assert [item.definition.conditions is None for item in versions] == [True, False]
+        assert first.definition.conditions is None
+        assert gone_rule.deleted_at is not None
+        assert gone_rule.definition.conditions is None
+        assert [item.definition.name for item in left] == [gone_rule.definition.name]
+
+        await downgrade(empty_database, "0098")
+        assert await stored() == {
+            (earlier, 1): {"all": []},
+            (earlier, 2): kept,
+            (deleted, 1): {"all": []},
+        }
+
+    async def test_revision_0099_switches_off_the_webhooks_whose_body_writes_a_gone_kind(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0099, from 0.21.0 on: an active webhook whose body (`template`) writes a gone
+        kind, after its template is written anew, is switched off and says why; its body stays.
+        One switched off before keeps its reason; the others stay on."""
+        await migrate(empty_database, "0094")
+        owner = new_id()
+        names = ("gone", "merged", "failing", "thin")
+        ids = {name: new_id() for name in names}
+        failing = {"code": "webhook_failing", "params": {}}
+
+        def hook(name: str, body: str | None, **values: Any) -> dict[str, Any]:
+            return {
+                "id": ids[name],
+                "owner_id": owner,
+                "name": name,
+                "url": "https://hooks.example.org/x",
+                "event_types": [],
+                "body": "thin" if body is None else "template",
+                "body_template": body,
+                "active": True,
+                "failed_streak": 0,
+            } | values
+
+        await _insert(
+            empty_database,
+            [
+                (t.users, _user(owner)),
+                (t.webhooks, hook("gone", '{"n": "{{ facts.refers.tax_number }}"}')),
+                (t.webhooks, hook("merged", '{"n": "{{ facts.claim_number }}"}')),
+                (
+                    t.webhooks,
+                    hook(
+                        "failing",
+                        '{"n": "{{ facts.vat_id }}"}',
+                        active=False,
+                        failed_streak=5,
+                        disabled_reason=failing,
+                    ),
+                ),
+                (t.webhooks, hook("thin", None)),
+            ],
+        )
+        await migrate(empty_database, "0099")
+        async with empty_database.reading() as connection:
+            hooks = {
+                id: rest
+                for id, *rest in await _read_all(
+                    connection,
+                    select(
+                        t.webhooks.c.id,
+                        t.webhooks.c.active,
+                        t.webhooks.c.disabled_reason,
+                        t.webhooks.c.body_template,
+                    ),
+                )
+            }
+
+        gone = {"code": "webhook_template_fact_kind_gone", "params": {"kind": "tax_number"}}
+        assert {name: hooks[ids[name]] for name in names} == {
+            "gone": [False, gone, '{"n": "{{ facts.tax_number }}"}'],
+            "merged": [True, None, '{"n": "{{ facts.file_reference }}"}'],
+            "failing": [False, failing, '{"n": "{{ facts.vat_id }}"}'],
+            "thin": [True, None, None],
+        }
+        async with SqlUnitOfWorkFactory(empty_database)() as uow:
+            webhook = await uow.webhooks.get(WebhookId(ids["gone"]))
+        assert webhook.disabled_reason == because(
+            ReasonCode.WEBHOOK_TEMPLATE_FACT_KIND_GONE, kind="tax_number"
+        )
+
+    async def test_after_the_upgrade_no_live_template_names_a_value_templates_do_not_know(
+        self, empty_database: Database
+    ) -> None:
+        """From 0.21.0 (revision 0094) on, with every kind of fact a template could name then, as
+        `facts.<kind>` and `facts.refers.<kind>`, in every place: after the upgrade the templates
+        of the enabled rules, of the title patterns whose rule is enabled and of the active
+        webhooks name nothing templates do not know (`templates.unknown_values`); only the rules
+        and the webhooks of a gone kind are switched off."""
+        await migrate(empty_database, "0094")
+        owner, field = new_id(), str(new_id())
+        paths = [
+            path
+            for kind in _TEMPLATE_KINDS_OF_0_21
+            for path in (f"facts.{kind}", f"facts.refers.{kind}")
+        ]
+        rules = {path: new_id() for path in paths}
+        typed = {path: (new_id(), new_id()) for path in paths}
+        rows: list[tuple[sa.TableClause, Mapping[str, Any]]] = [(t.users, _user(owner))]
+        for path in paths:
+            template = f"{{{{ {path} }}}}"
+            steps = [
+                {"type": "set_title", "template": template},
+                {"type": "force_review", "reason": template},
+                {"type": "set_field", "field_id": field, "value": template},
+            ]
+            type_id, type_rule = typed[path]
+            title = [{"type": "set_title", "template": template}]
+            condition = {"all": [{"field": "title", "op": "contains", "value": "x"}]}
+            rows += [
+                (t.rules, {"id": rules[path], "scope": "global", "current_version": 1}),
+                (
+                    t.rule_versions,
+                    {
+                        "rule_id": rules[path],
+                        "number": 1,
+                        "conditions": condition,
+                        "actions": steps,
+                    },
+                ),
+                (
+                    t.webhooks,
+                    {
+                        "id": new_id(),
+                        "owner_id": owner,
+                        "name": path,
+                        "url": "https://hooks.example.org/x",
+                        "event_types": [],
+                        "body": "template",
+                        "active": True,
+                        "failed_streak": 0,
+                        "body_template": f'{{"value": "{template}"}}',
+                    },
+                ),
+                (
+                    t.document_types,
+                    {"id": type_id, "name": path, "name_key": path, "title_pattern": template},
+                ),
+                (t.rules, {"id": type_rule, "scope": "global", "current_version": 1}),
+                (
+                    t.rule_versions,
+                    {
+                        "rule_id": type_rule,
+                        "number": 1,
+                        "conditions": condition,
+                        "actions": title,
+                    },
+                ),
+                (t.title_pattern_rules, {"document_type_id": type_id, "rule_id": type_rule}),
+            ]
+        await _insert(empty_database, rows)
+        await migrate(empty_database)
+        async with empty_database.reading() as connection:
+            enabled = dict(await _read_all(connection, select(t.rules.c.id, t.rules.c.enabled)))
+            actions = dict(
+                await _read_all(
+                    connection, select(t.rule_versions.c.rule_id, t.rule_versions.c.actions)
+                )
+            )
+            hooks = await _read_all(
+                connection,
+                select(t.webhooks.c.name, t.webhooks.c.active, t.webhooks.c.body_template),
+            )
+            patterns = dict(
+                await _read_all(
+                    connection, select(t.document_types.c.id, t.document_types.c.title_pattern)
+                )
+            )
+
+        def unknown(template: str) -> list[str]:
+            return unknown_values(builders.TEMPLATES.check(template), set(), WEBHOOK_NAMES)
+
+        live = [
+            action.get("template") or action.get("reason") or action.get("value")
+            for rule_id, items in actions.items()
+            if enabled[rule_id]
+            for action in items
+        ]
+        live += [patterns[type_id] for type_id, type_rule in typed.values() if enabled[type_rule]]
+        live += [body for _, active, body in hooks if active]
+        assert [path for template in live for path in unknown(template)] == []
+        off = {path for path in paths if not enabled[rules[path]]}
+        assert off == {path for path in paths if path.rpartition(".")[2] in v0095.GONE}
+        assert off == {path for path in paths if not enabled[typed[path][1]]}
+        assert off == {name for name, active, _ in hooks if not active}
+
+    async def test_users_stay_deleted_from_revision_0100(self, empty_database: Database) -> None:
+        """Revision 0100: `users.deleted_at`, null for every user there is; the downgrade drops
         it and keeps a deleted user as a deactivated one, with an empty personal space."""
-        await migrate(empty_database, "0096")
+        await migrate(empty_database, "0099")
         async with empty_database.reading() as connection:
             before = await connection.run_sync(_schema)
         erika, inactive = new_id(), new_id()
@@ -4319,7 +4914,7 @@ class MigrationSuite:
                 ),
             ],
         )
-        await migrate(empty_database, "0097")
+        await migrate(empty_database, "0100")
         async with empty_database.reading() as connection:
             states = await _read_all(
                 connection,
@@ -4330,7 +4925,7 @@ class MigrationSuite:
             await connection.execute(
                 sa.update(t.users).where(t.users.c.id == erika).values(active=False, deleted_at=NOW)
             )
-        await downgrade(empty_database, "0096")
+        await downgrade(empty_database, "0099")
         async with empty_database.reading() as connection:
             assert await connection.run_sync(_schema) == before
             users = sa.table(
@@ -5332,6 +5927,32 @@ _MAILBOX: dict[str, Any] = {
 }
 _SIGNALS = ("signal_llm", "signal_classifier", "signal_neighbours", "signal_facts")
 _OK_UP_TO_CLASSIFY = {"receive": "ok", "ocr": "ok", "parse": "ok", "classify": "ok"}
+
+_TEMPLATE_KINDS_OF_0_21 = (
+    "iban",
+    "vat_id",
+    "customer_number",
+    "personnel_number",
+    "email_domain",
+    "creditor_id",
+    "commercial_register",
+    "tax_number",
+    "contract_number",
+    "meter_number",
+    "mandate_reference",
+    "license_plate",
+    "invoice_number",
+    "credit_note_number",
+    "order_number",
+    "file_reference",
+    "our_reference",
+    "claim_number",
+    "ticket_number",
+    "your_reference",
+    "letter_date",
+)
+"""The kinds of facts a template of Lekto 0.21.0 could name (`facts.<kind>`), as it named them
+then: every kind but a person's."""
 
 _DEFAULTS: dict[str, Any] = {
     "created_at": NOW,

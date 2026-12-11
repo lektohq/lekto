@@ -1,7 +1,7 @@
 """Deleted users stay: `users.deleted_at`
 
-Revision ID: 0097
-Revises: 0096
+Revision ID: 0100
+Revises: 0099
 Create Date: 2026-12-11 00:00:00.000000
 
 Deleting a user keeps them, inactive, with their names, where history names them
@@ -21,8 +21,8 @@ from alembic import op
 
 from lekto.adapters.outbound.sql import types
 
-revision: str = "0097"
-down_revision: str | None = "0096"
+revision: str = "0100"
+down_revision: str | None = "0099"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

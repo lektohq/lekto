@@ -941,6 +941,65 @@ describe('the archive page', () => {
 		expect(screen.queryByText(m.search_total({ count: '1.724' }))).toBeNull();
 	});
 
+	it('counts at least the hits of the words beside the meaning where the search does not know them all', async () => {
+		testPage.url = new URL('http://lekto/ui/documents?in_inbox=false');
+		testPage.state = { words: 'Urlaubsgeld', by: OWNER };
+		vi.stubGlobal(
+			'fetch',
+			archiveApi({
+				'POST /api/v1/documents/search': () => ({
+					items: [{ document: listedOf({ id: 'd1', title: 'Eins' }), score: 0.8, snippet: [] }],
+					estimated_total: 10000,
+					total_at_least: true,
+					word_total: 12,
+					next_offset: 1,
+					semantic: true,
+					mode: 'hybrid'
+				})
+			})
+		);
+		render(Page);
+		expect(await screen.findByText(m.search_total_meaning_at_least({ count: '12' }))).toBeTruthy();
+		expect(screen.queryByText(m.search_total_meaning({ count: '12' }))).toBeNull();
+	});
+
+	it('counts at least the hits of a search that does not know them all, and offers no action on all', async () => {
+		testPage.url = new URL('http://lekto/ui/documents?in_inbox=false');
+		testPage.state = { words: 'Rechnung', by: OWNER };
+		vi.stubGlobal(
+			'fetch',
+			archiveApi({
+				'POST /api/v1/documents/search': () => ({
+					items: [{ document: listedOf({ id: 'd1', title: 'Eins' }), score: 0.8, snippet: [] }],
+					estimated_total: 3500,
+					total_at_least: true,
+					word_total: 3500,
+					next_offset: 1,
+					semantic: false,
+					mode: 'words'
+				})
+			})
+		);
+		const user = userEvent.setup();
+		render(Page);
+		expect(
+			await screen.findByText(m.search_total_at_least({ count: formatNumber(3500) }))
+		).toBeTruthy();
+		await user.click(screen.getAllByRole('button', { name: m.bulk_mode() })[0]);
+		await user.click(
+			screen.getByRole('checkbox', { name: m.bulk_select_document({ title: 'Eins' }) })
+		);
+		const bar = screen.getByRole('region', { name: m.selection_selected({ count: '1' }) });
+		expect(bar.textContent).toContain(m.bulk_search_too_wide());
+		await fireEvent.pointerDown(within(bar).getByRole('button', { name: m.bulk_mode() }), {
+			button: 0,
+			pointerType: 'mouse'
+		});
+		await screen.findByRole('menuitem', { name: m.bulk_select_page() });
+		const all = m.bulk_select_all({ count: formatNumber(1000) });
+		expect(screen.queryByRole('menuitem', { name: all })).toBeNull();
+	});
+
 	it('says when a search went by words alone, and offers the meaning once it is ready', async () => {
 		testPage.state = { words: 'Weihnachten', by: OWNER };
 		let first = true;

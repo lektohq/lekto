@@ -8,6 +8,7 @@ import os
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
+from pathlib import Path, PurePosixPath
 from typing import Protocol
 
 from pydantic import SecretStr
@@ -844,6 +845,21 @@ def separators_of(settings: Settings) -> tuple[str, ...]:
     return tuple(code.strip() for code in settings.pdf_separator_codes.split(",") if code.strip())
 
 
+def own_paths_of(settings: Settings) -> tuple[PurePosixPath, ...]:
+    """Where Lekto keeps its own data in the container, which no intake folder or target may
+    overlap: the stored files (on the file system), the SQLite database, the configuration file
+    and the files secrets are read from; absolute, and also where a link among them leads."""
+    paths = [Path(file) for file in settings.secret_files.values()]
+    if settings.storage_type == "filesystem":
+        paths.append(settings.storage_path)
+    if settings.db_type == "sqlite":
+        paths.append(settings.db_sqlite_path)
+    if settings.config_file is not None:
+        paths.append(settings.config_file)
+    found = (PurePosixPath(each) for path in paths for each in (path.absolute(), path.resolve()))
+    return tuple(dict.fromkeys(found))
+
+
 def build_services(container: Container, settings: Settings | None = None) -> Services:
     """The use cases; tuning (retries, time limits, cleanup) from `settings`, or the defaults.
 
@@ -1056,13 +1072,16 @@ def build_services(container: Container, settings: Settings | None = None) -> Se
             pipeline,
             max_attachment=int(settings.api_max_upload_size),
         ),
-        intake_folders=IntakeFolderService(uow, clock, container.folder_files),
-        folder_rules=FolderRuleService(uow, clock),
+        intake_folders=IntakeFolderService(
+            uow, clock, container.folder_files, container.patterns, own=own_paths_of(settings)
+        ),
+        folder_rules=FolderRuleService(uow, clock, container.patterns),
         folder_intake=FolderIntakeService(
             uow,
             clock,
             container.folder_files,
             pipeline,
+            patterns=container.patterns,
             max_file=int(settings.api_max_upload_size),
         ),
         bulk=BulkService(uow, clock, documents, pipeline, search, trash),

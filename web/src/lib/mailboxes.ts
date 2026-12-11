@@ -35,11 +35,14 @@ export const LIMITS = {
 	folders: 20
 } as const;
 
-/** What the mailbox left out or could not do lately, as lines in the lane's yellow
- * (web/DESIGN.md, "Intake channels"). */
+/** What the mailbox left out or could not do lately, and why Lekto set its fallback to nothing,
+ * as lines in the lane's yellow (web/DESIGN.md, "Intake channels"). */
 export function cautions(mailbox: Mailbox): { key: string; text: string }[] {
 	const { status } = mailbox;
 	const found: { key: string; text: string }[] = [];
+	if (mailbox.fallback_reason) {
+		found.push({ key: 'fallback', text: reasonText(mailbox.fallback_reason) });
+	}
 	if (status.step_failed && status.step_failed_at) {
 		found.push({
 			key: 'step',

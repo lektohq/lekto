@@ -52,8 +52,8 @@ from lekto.adapters.inbound.rest.schemas.conditions import (
     ConditionsOut,
     conditions_domain,
     conditions_out,
+    conditions_ref,
     open_conditions,
-    seal_conditions,
 )
 from lekto.adapters.inbound.rest.schemas.documents import (
     DocumentAccepted,
@@ -631,7 +631,9 @@ async def document_facets(
         "stored. 404 for a lens that is not the caller's, 403 for a condition on a person's "
         "facts (as the `fact` filter), 422 for what does not fit: a field that is missing or "
         "whose type takes not the operator or value, a lens that contains itself, lenses "
-        "within lenses more than 3 deep, a lens that searches for words."
+        "within lenses more than 3 deep, a lens that searches for words, and conditions whose "
+        f"reference would be longer than {MAX_CONDITIONS_REF} characters "
+        "(`conditions_too_long`): no address would take it."
     ),
     response_model=ConditionsOut,
     responses=problem_responses(401, 403, 404, 422),
@@ -643,7 +645,7 @@ async def make_conditions_ref(
     await context.documents.check_conditions(user, conditions)
     return ConditionsOut(
         conditions=conditions_out(conditions),
-        ref=seal_conditions(context.refs, user.id, conditions),
+        ref=conditions_ref(context.refs, user.id, conditions),
     )
 
 
@@ -690,7 +692,10 @@ async def list_trash(
     )
     kept = context.trash.kept
     return TrashPage(
-        items=[DocumentDetails.of(view.document, view.access, kept=kept) for view in page.items],
+        items=[
+            DocumentDetails.of(view.document, view.access, kept=kept, into=view.into)
+            for view in page.items
+        ],
         next_cursor=None if page.next is None else encode_trash_cursor(page.next),
     )
 
@@ -740,7 +745,7 @@ async def purge_document(id: UUID, user: CurrentUser, context: Context) -> None:
 )
 async def get_document(id: UUID, user: CurrentUser, context: Context) -> DocumentDetails:
     view = await context.documents.view(user, DocumentId(id))
-    return DocumentDetails.of(view.document, view.access, kept=context.trash.kept)
+    return DocumentDetails.of(view.document, view.access, kept=context.trash.kept, into=view.into)
 
 
 Confirm = Annotated[
@@ -868,9 +873,14 @@ Replacing = Annotated[
     description=(
         EDITORS + ". The document is back as it was when it went to the trash; processing "
         "that ran then starts again. One merged into another takes its versions back with "
-        "their old numbers; the other keeps its pages and current version. 409: "
-        "`not_in_trash`; `merged_into_trashed` while the other lies in the trash (restore "
-        "that one first); `duplicate_of` if one of its files lies in Lekto again; "
+        "their old numbers (where the other was merged on, from the document that holds them "
+        "now), which takes editing that one too; the other keeps its pages and current "
+        "version. 403: `merged_into_uneditable` if the caller may not edit the document that "
+        "holds them (`merged_into_uneditable_unseen` if they may not read it). 409: "
+        "`not_in_trash`; "
+        "`merged_into_trashed` while the document that holds them lies in the trash for "
+        "another reason (restore that one first; `merged_into_trashed_unseen` if the caller "
+        "may not read it); `duplicate_of` if one of its files lies in Lekto again; "
         "`no_trashed_twin` if `replacing` is no document held for this one's file."
     ),
     response_model=DocumentDetails,

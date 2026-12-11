@@ -342,7 +342,8 @@ shares the tree of conditions (`ConditionGroup`, `ConditionTree`, `rules/tree.ts
 (`RuleRow`) and the words of a mail's fields (`mail-traits.ts`) with the document rules, which
 take the mail's fields as "Mail: …" conditions (`ConditionRow`). A document a mail brought shows
 the card "Herkunft" (`OriginCard`, `GET /documents/{id}/origin`) in its facts pane. The looks
-follow `DESIGN.md`, "Intake channels" and "Mail rules".
+follow `DESIGN.md`, "Intake channels" and "Mail rules". The page of a mailbox and the page of
+an intake folder share what they load and do in `ChannelPage` (`channel-page.svelte.ts`).
 
 ## API client
 

@@ -86,29 +86,31 @@ class MemoryFolderFiles(FolderFiles):
                 )
         return sorted(found, key=lambda file: (file.modified_at, file.path))
 
-    async def head(self, file: PurePosixPath, size: int) -> bytes:
-        return self._readable(file).data[:size]
+    async def head(self, folder: PurePosixPath, path: str, size: int) -> bytes:
+        return self._readable(folder / path).data[:size]
 
-    async def copy(self, file: PurePosixPath, to: Path) -> None:
-        to.write_bytes(self._readable(file).data)
+    async def copy(self, folder: PurePosixPath, path: str, to: Path) -> None:
+        to.write_bytes(self._readable(folder / path).data)
 
-    async def delete(self, file: PurePosixPath) -> None:
+    async def delete(self, folder: PurePosixPath, path: str) -> None:
+        file = folder / path
         if file not in self.files_by_path:
             return
         if file.parent in self.unwritable:
             raise FolderFilesError(because(ReasonCode.FOLDER_NOT_WRITABLE, path=str(file.parent)))
         del self.files_by_path[file]
 
-    async def move(self, file: PurePosixPath, to: PurePosixPath) -> PurePosixPath:
+    async def move(self, folder: PurePosixPath, path: str, to: PurePosixPath) -> PurePosixPath:
+        file, wanted = folder / path, to / path
         if file not in self.files_by_path:
             raise FolderFilesError(because(ReasonCode.FOLDER_FILE_GONE, file=file.name))
-        for folder in (file.parent, *(item for item in to.parents if item in self.folders)):
-            if folder in self.unwritable:
-                raise FolderFilesError(because(ReasonCode.FOLDER_NOT_WRITABLE, path=str(folder)))
-        target, number = to, 1
+        for place in (file.parent, *(item for item in wanted.parents if item in self.folders)):
+            if place in self.unwritable:
+                raise FolderFilesError(because(ReasonCode.FOLDER_NOT_WRITABLE, path=str(place)))
+        target, number = wanted, 1
         while target in self.files_by_path:
             number += 1
-            target = to.with_name(f"{to.stem} ({number}){to.suffix}")
+            target = wanted.with_name(f"{wanted.stem} ({number}){wanted.suffix}")
         self.files_by_path[target] = self.files_by_path.pop(file)
         self.folders.update(target.parents)
         return target

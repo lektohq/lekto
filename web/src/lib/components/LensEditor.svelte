@@ -9,6 +9,8 @@
 		filter: LensFilter;
 		conditionsRef: string | null;
 		ready: boolean;
+		/** The conditions of the filters cannot be read: nothing to keep (`lensUnreadable`). */
+		unreadable: boolean;
 		query: string | null;
 		sort: LensSort | null;
 		sortField: string | null;
@@ -224,6 +226,9 @@
 				<ActiveFilters filters={shown} {lookup} {lenses} readonly />
 				{#if empty}
 					<p class="text-sm text-muted-foreground">{m.lens_filter_none()}</p>
+				{/if}
+				{#if !initial && draft.unreadable}
+					<p class="text-sm text-destructive" role="alert">{m.lens_conditions_unreadable()}</p>
 				{/if}
 				<p class="text-sm text-muted-foreground">{m.lens_filter_hint()}</p>
 			</div>

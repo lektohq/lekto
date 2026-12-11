@@ -208,7 +208,8 @@ class RuleRepositoriesContract:
             first = await uow.rules.get_version(rule.id, 1)
         assert stored == rule
         assert definition_to_json(stored.definition) == definition_to_json(rule.definition)
-        assert stored.definition.conditions.items[2] == rule.definition.conditions.items[2]
+        kept, given = stored.definition.conditions, rule.definition.conditions
+        assert kept is not None and given is not None and kept.items[2] == given.items[2]
         assert (stored.scope, stored.space_id, stored.version) == (RuleScope.SPACE, owned.id, 1)
         assert stored.current.created_by == owner.id
         assert stored.created_at == stored.updated_at == NOW
@@ -573,6 +574,7 @@ class RuleRepositoriesContract:
                 *(await uow.rules.versions(rule.id)),
                 (await uow.rules.get(rule.id)).current,
             ]:
+                assert version.definition.conditions is not None
                 contacts = version.definition.conditions.items[0]
                 assert isinstance(contacts, Condition) and isinstance(contacts.value, list)
                 contacts.value.append("changed")

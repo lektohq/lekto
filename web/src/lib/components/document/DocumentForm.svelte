@@ -737,6 +737,7 @@
 		{#if reviewing && failedNode && twin !== undefined}
 			<TrashTwin
 				documentId={document.id}
+				title={document.title}
 				twinId={twin}
 				users={lookup.users}
 				{editable}

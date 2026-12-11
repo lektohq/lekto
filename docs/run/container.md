@@ -51,6 +51,10 @@ volumes:
   - /srv/scans:/inbox
 ```
 
+A folder and its targets keep out of Lekto's own data: Lekto refuses one that lies in the stored
+files (`LEKTO_STORAGE_PATH`), the SQLite database (`LEKTO_DB_SQLITE_PATH`), the configuration
+file or a file of a secret, or holds one of them, such as `/data` in the image.
+
 A share on the network, SMB or NFS, the host mounts, and Lekto sees it as a folder; Lekto itself
 speaks neither. With Docker the share can also be a volume of its own, mounted as `scans:/inbox`:
 
@@ -66,6 +70,15 @@ volumes:
 
 A scanner that writes to a share often writes the file in pieces: Lekto takes a file only once it
 has stood still for two looks and at least 30 seconds.
+
+Lekto follows no link inside an intake folder or its targets: it leaves out links when it reads,
+and does not move a file where a link stands in place of `done/`, `failed/` or a folder below
+them; the file stays and the folder names the link. The folder's path and an absolute target
+may be links, as you set them up.
+
+An absolute target on another mount gets a copy of the file, and the file is then deleted. Lekto
+copies only a file it may delete, and leaves no copy behind where that fails: a folder it may
+only read keeps its files, and the target gets none, however often Lekto tries again.
 
 ## Health
 

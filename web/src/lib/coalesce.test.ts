@@ -21,4 +21,17 @@ describe('coalesced', () => {
 		vi.advanceTimersByTime(1000);
 		expect(run).toHaveBeenCalledOnce();
 	});
+
+	it('runs a call still waiting at once when flushed, and only then', () => {
+		const run = vi.fn();
+		const later = coalesced(run, 300);
+		later.flush();
+		expect(run).not.toHaveBeenCalled();
+		later();
+		later.flush();
+		expect(run).toHaveBeenCalledOnce();
+		vi.advanceTimersByTime(1000);
+		later.flush();
+		expect(run).toHaveBeenCalledOnce();
+	});
 });

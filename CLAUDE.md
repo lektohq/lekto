@@ -39,7 +39,7 @@ Why, who and when stand in the vault only, nowhere in this repository.
 - No mass job on the development or a production instance without being asked; production is
   read-only (`.knowledge/process/no-mass-jobs-without-asking.md`).
 - New dependencies need agreement (`.knowledge/process/dependencies.md`).
-- Back up the git-ignored `.devcontainer/*.env` before moving HEAD
+- Back up the git-ignored `.devcontainer/*.env` and `.devcontainer/*.local.yaml` before moving HEAD
   (`.knowledge/ops/ignored-files-checkout.md`).
 - Chat in German; code, commits, pull requests and `docs/` in English
   (`.knowledge/process/language.md`).

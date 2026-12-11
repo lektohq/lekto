@@ -252,6 +252,7 @@
 	let kind = $state<Kind>('contact');
 	// A new editor of the conditions after "Auswahl leeren", which lets them go.
 	let conditionsRun = $state(0);
+	let conditionsBody = $state<ReturnType<typeof FilterConditions>>();
 	// The places of the chips in the dialog: most first as the counts stood when it opened, kept
 	// while it is open; a choice, which changes the counts, moves none of them (web/DESIGN.md,
 	// "Chips": a value without documents "stays where it stands").
@@ -504,7 +505,11 @@
 	count={counting ? (facets?.total ?? null) : null}
 	onclear={kindChosen
 		? () => {
-				if (kind === 'conditions') conditionsRun += 1;
+				if (kind === 'conditions') {
+					// A change still on its way to the filters must not set them again.
+					conditionsBody?.discard();
+					conditionsRun += 1;
+				}
 				onchange(cleared(filters, kind));
 			}
 		: undefined}
@@ -554,7 +559,7 @@
 		/>
 	{:else}
 		{#key conditionsRun}
-			<FilterConditions {filters} {lookup} {lenses} {onchange} />
+			<FilterConditions bind:this={conditionsBody} {filters} {lookup} {lenses} {onchange} />
 		{/key}
 	{/if}
 </FilterDialog>

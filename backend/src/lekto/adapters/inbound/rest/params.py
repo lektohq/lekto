@@ -232,8 +232,8 @@ InInbox = Annotated[
             "not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in "
             "processing, to review, to intervene, or new and not seen by the caller since; in "
             "the spaces the caller edits, with `all_users` in every user's inbox (with the "
-            "caller's own seen). The list, its count, its sums, its facets, the search and an "
-            "action on many take it."
+            "caller's own seen). The list, its count, its sums, its facets, the search, the "
+            "stream and an action on many take it."
         )
     ),
 ]

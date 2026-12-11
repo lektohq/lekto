@@ -50,7 +50,7 @@ async def test_what_lekto_may_not_read_or_write(memory_files: MemoryFolderFiles)
     listed = [item.path for item in await memory_files.files(inbox, recursive=True)]
     assert listed == ["a.pdf", "secret.pdf"]
     with pytest.raises(FolderFilesError) as raised:
-        await memory_files.head(inbox / "secret.pdf", 4)
+        await memory_files.head(inbox, "secret.pdf", 4)
     assert raised.value.reason.code is ReasonCode.FOLDER_FILE_UNREADABLE
 
     memory_files.unwritable.add(inbox)
@@ -58,8 +58,8 @@ async def test_what_lekto_may_not_read_or_write(memory_files: MemoryFolderFiles)
         exists=True, readable=True, writable=False, files=2, folders=1
     )
     for change in (
-        memory_files.delete(inbox / "a.pdf"),
-        memory_files.move(inbox / "a.pdf", inbox / "x"),
+        memory_files.delete(inbox, "a.pdf"),
+        memory_files.move(inbox, "a.pdf", inbox / "x"),
     ):
         with pytest.raises(FolderFilesError) as raised:
             await change

@@ -39,6 +39,7 @@ from lekto.core.domain.rules import ForceReview
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role
 from lekto.core.ports.repository import DocumentFilter
+from lekto.core.ports.search_index import MAX_CHECKED
 from lekto.core.services import bulk
 from lekto.core.services._jobs import CONFLICT_ATTEMPTS
 from lekto.core.services._push_queue import PUSH_JOB
@@ -61,6 +62,7 @@ class Hits:
 
     found: list[SearchItem]
     asked: list[tuple[str, int]] = field(default_factory=list)
+    at_least: bool = False  # the total is a lower bound (`SearchPage.total_at_least`)
     hits = SearchService.hits  # through the pages of `search` below
 
     async def search(
@@ -82,6 +84,7 @@ class Hits:
             estimated_total=len(self.found),
             next_offset=following if following < len(self.found) else None,
             mode=SearchMode.WORDS,
+            total_at_least=self.at_least,
         )
 
 
@@ -462,6 +465,32 @@ async def test_a_selection_by_words_takes_every_hit_the_search_reaches(world: Wo
         await service(r).start(
             Actor(owner.id), Selection(text="Rechnung"), BulkAction(BulkKind.CONFIRM)
         )
+
+
+async def test_a_selection_by_words_whose_hits_are_not_all_known_is_refused(
+    world: World,
+) -> None:
+    """With a filter the index does not hold, a search checks the first `MAX_CHECKED` hits of
+    the index; where it has more, an action would change fewer documents than the selection
+    holds."""
+    r = await rule_world(world)
+    owner = await world.user()
+    found = [await r.arrive(owner) for _ in range(3)]
+    items = [
+        SearchItem(document=document, access=SpaceRole.EDIT, score=None, snippet=())
+        for document in found
+    ]
+    hits = Hits(items, at_least=True)
+    left_out = DocumentFilter(not_spaces=frozenset({SpaceId(new_id())}))
+
+    with pytest.raises(ValidationError) as refused:
+        await service(r, hits).start(
+            Actor(owner.id),
+            Selection(filter=left_out, text="Rechnung"),
+            BulkAction(BulkKind.CONFIRM),
+        )
+
+    assert refused.value.reason == because(ReasonCode.BULK_SEARCH_TOO_WIDE, max=MAX_CHECKED)
 
 
 async def test_move_confirm_reprocess_and_delete_go_through_the_services(world: World) -> None:

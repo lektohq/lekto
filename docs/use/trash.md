@@ -18,7 +18,9 @@ days, 30 by default; then Lekto deletes it for good. Until then it can be restor
 
 **Move to trash** in a document's **More actions** (key `#`) or in the bar of the selected
 documents puts them there at once, without asking. The message "… lies in the trash." offers
-**Trash**, which opens it, and **Undo**, which brings them back. All hits of a search or the
+**Trash**, which opens it, and **Undo**, which brings them back. Where some of the selected
+documents could not be put there, the message says how many were skipped, **Undo** brings back
+the others, and the bar keeps the **Details** of the skipped ones. All hits of a search or the
 filters go after asking with their number, without **Undo**.
 
 An AI assistant puts a document in the trash and restores it with the person's token as well
@@ -30,14 +32,16 @@ An AI assistant puts a document in the trash and restores it with the person's t
 the number of documents there.
 
 The trash lists each document with its space, why it lies there (deleted by someone, merged into
-another document, split into others), when it was put there and when it goes for good. Its title
-shows it. **Restore** brings one back. **Select** selects several, with **Restore** and, for
-admins, **Delete for good**, which asks first. With **Include all users** admins see the trash of
-every user.
+another document, split into others), when it was put there and when it goes for good. It names
+the documents it went into that you may read. Its title shows it. **Restore** brings one back. **Select** selects several, with **Restore** and, for
+admins, **Delete for good**, which asks first; **Restore** works on the chosen documents you may
+edit and reports the others as skipped. Whoever may only read the documents there is not offered
+**Select**. With **Include all users** admins see the trash of every user.
 
 A document opened from the trash is read only. The banner above it says when it goes for good,
 with **Restore** and, for admins, **Delete for good**. Its relations show it dimmed in other
-documents, marked as in the trash.
+documents, marked as in the trash. They stay as they are while it lies there, also when Lekto
+looks for the relations of the other documents again, and come back with it.
 
 ## Merging and splitting
 
@@ -46,9 +50,14 @@ splitting a document none of whose parts became its new version
 ([Editing the PDF](documents.md#editing-the-pdf)).
 
 - Restoring a merged document takes its versions back from the target, with their old numbers;
-  the target keeps its pages and its current version.
-- While the target lies in the trash too, restore the target first. When the target goes for
-  good, the documents merged into it go with it.
+  the target keeps its pages and its current version. Where the target was merged on into a
+  third document, the versions come back from that one.
+- Restoring it so takes editing the document that holds the versions too; the refusal names that
+  document only to whoever may read it.
+- A target restored so leaves the versions of the documents merged into it where they lie; those
+  documents name the one that holds them from then on.
+- While the document that holds the versions lies in the trash for another reason, restore it
+  first. When it goes for good, the documents merged into it go with it.
 - A split document comes back beside its parts.
 
 ## A file that lies in the trash
@@ -59,7 +68,8 @@ red, before any model reads it. The inbox offers:
 - **Take in anyway**: Lekto processes the new document; the old one stays in the trash until its
   time.
 - **Restore the old one**: the new one goes at once, and the old one comes back.
-- **Discard**: the new one goes at once.
+- **Discard**: the new one goes at once, for good, with its origin and its details; Lekto asks
+  first, because this cannot be undone.
 
 Restoring a document is refused while its file lies in Lekto again: every file exists once.
 

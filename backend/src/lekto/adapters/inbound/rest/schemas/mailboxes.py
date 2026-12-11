@@ -213,6 +213,10 @@ class MailboxOut(BaseModel):
     since: date | None
     fallback: Fallback
     fallback_user_id: UUID | None
+    fallback_reason: ReasonOut | None = Field(
+        description="Why Lekto set the fallback to nothing: the person it took everything for "
+        "was deleted or deactivated. Null otherwise; choosing the fallback anew clears it."
+    )
     body_type_id: UUID | None
     enabled: bool
     status: MailboxStatusOut
@@ -235,6 +239,9 @@ class MailboxOut(BaseModel):
             since=mailbox.since,
             fallback=mailbox.fallback,
             fallback_user_id=mailbox.fallback_user_id,
+            fallback_reason=(
+                None if mailbox.fallback_reason is None else ReasonOut.of(mailbox.fallback_reason)
+            ),
             body_type_id=mailbox.body_type_id,
             enabled=mailbox.enabled,
             status=MailboxStatusOut(

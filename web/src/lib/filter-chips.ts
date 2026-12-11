@@ -9,7 +9,7 @@ import ListTree from '@lucide/svelte/icons/list-tree';
 import type { Component } from 'svelte';
 import { factFilterLabel } from '#lib/facts.ts';
 import {
-	conditionsOf,
+	conditionsOfRef,
 	sealConditions,
 	type FilterConditions
 } from '#lib/filter-conditions.svelte.ts';
@@ -215,7 +215,7 @@ export function filterChips(
 /** The chips of the conditions behind `ref`; one for all while they are not known (the API is
  * asked) or where they cannot be read. */
 function conditionChips(ref: string, lookup: Lookup, lenses: readonly LensName[]): FilterChip[] {
-	const conditions = conditionsOf(ref);
+	const conditions = conditionsOfRef(ref);
 	if (!conditions) {
 		const name =
 			conditions === undefined ? m.filter_conditions_loading() : m.filter_conditions_unknown();

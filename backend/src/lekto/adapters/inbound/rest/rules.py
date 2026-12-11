@@ -163,7 +163,9 @@ async def change_rule(id: UUID, body: RuleChange, user: CurrentUser, context: Co
     summary="Enable or disable a rule",
     description=(
         WHO_CHANGES + " Makes no version. Enabling checks the references again: a rule "
-        "disabled because something it uses was deleted stays disabled until it is changed."
+        "disabled because something it uses was deleted stays disabled until it is changed, as "
+        "does one whose current version lost every condition of its head or of a condition step "
+        "with an update (422, `rule_conditions_dropped`)."
     ),
     response_model=RuleOut,
     responses=problem_responses(401, 403, 404, 409, 422),
@@ -297,8 +299,9 @@ async def apply_hits(
     description=(
         "Applies the given version to the selected documents in the background; follow it at "
         "`GET /rule-applications/{id}`. Rights are checked again for every document. Conflicts "
-        "are applied only for documents in `accept_conflicts`; forced reviews do not act. "
-        + WHO_APPLIES
+        "are applied only for documents in `accept_conflicts`; forced reviews do not act. A "
+        "version that lost every condition of its head or of a condition step with an update is "
+        "422 (`rule_conditions_dropped`). " + WHO_APPLIES
     ),
     response_model=RuleApplicationOut,
     responses=problem_responses(401, 403, 404, 422),

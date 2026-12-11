@@ -1,13 +1,10 @@
 <script lang="ts">
 	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-routes.md`.
-	import { untrack } from 'svelte';
-	import { onChange } from '#lib/watch.svelte.ts';
-	import { toast } from 'svelte-sonner';
-	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
 	import { BASE } from '#lib/base.ts';
+	import { ChannelPage } from '#lib/channel-page.svelte.ts';
 	import { openBeam } from '#lib/beam.svelte.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import InfoTip from '#lib/components/InfoTip.svelte';
@@ -19,8 +16,6 @@
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { buttonVariants } from '#lib/components/ui/button/index.ts';
 	import * as Table from '#lib/components/ui/table/index.ts';
-	import { describeLoad, reportError, type LoadFailure } from '#lib/errors.ts';
-	import { events } from '#lib/events.svelte.ts';
 	import { formatMoment, formatNumber } from '#lib/i18n.ts';
 	import {
 		failedSteps,
@@ -40,7 +35,6 @@
 	} from '#lib/mail-log.ts';
 	import { cautions, folderLabel, statusOf, summaryOf, type Mailbox } from '#lib/mailboxes.ts';
 	import { rememberedPageSize } from '#lib/page-size.ts';
-	import { SummaryPager } from '#lib/summary-pager.svelte.ts';
 	import LogCard from '#lib/components/LogCard.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { cn } from '#lib/utils.ts';
@@ -51,41 +45,49 @@
 	// became of each mail it fetched, by outcome and by rule, with the documents it made and the
 	// steps on the server. The end of each fetch of it shows at once (`mailbox.fetched`).
 	const id = $derived(page.params.id ?? '');
-	let mailbox = $state<Mailbox | null>(null);
-	let failure = $state<LoadFailure | null>(null);
-	let editing = $state(false);
-	let removing = $state(false);
-	let fetching = $state(false);
-	let view = $state<MailView>('all');
-	let rule = $state('');
+	const mailbox = new ChannelPage<Mailbox, MailItem, MailSummary, MailView>({
+		id: () => id,
+		allView: 'all',
+		pageSize: rememberedPageSize('mails'),
+		load: (wanted) =>
+			unwrap(api.GET('/api/v1/mailboxes/{id}', { params: { path: { id: wanted } } })),
+		loadLog: async (wanted, { view, rule, offset, limit }) => {
+			const path = { id: wanted };
+			const rule_id = rule || undefined;
+			const [found, summary] = await Promise.all([
+				unwrap(
+					api.GET('/api/v1/mailboxes/{id}/mails', {
+						params: { path, query: { outcome: VIEW_OUTCOMES[view], rule_id, offset, limit } }
+					})
+				),
+				unwrap(
+					api.GET('/api/v1/mailboxes/{id}/mails/summary', { params: { path, query: { rule_id } } })
+				)
+			]);
+			return { items: found.items, total: found.total, summary };
+		},
+		run: (wanted) =>
+			unwrap(api.POST('/api/v1/mailboxes/{id}/fetch', { params: { path: { id: wanted } } })),
+		remove: (wanted) =>
+			unwrap(api.DELETE('/api/v1/mailboxes/{id}', { params: { path: { id: wanted } } })),
+		ended: { type: 'mailbox.fetched', channel: (event) => event.mailbox_id },
+		back: `${BASE}/system?tab=intake`,
+		notFound: m.mailbox_not_found,
+		queued: m.mailbox_fetch_queued,
+		deleted: m.mailbox_deleted
+	});
+	const mails = mailbox.log.pager;
+	const summary = $derived(mailbox.summary);
 
 	const head = $derived(
-		mailbox && {
-			enabled: mailbox.enabled,
-			status: statusOf(mailbox),
-			summary: summaryOf(mailbox),
-			error: mailbox.status.error,
-			cautions: cautions(mailbox)
+		mailbox.channel && {
+			enabled: mailbox.channel.enabled,
+			status: statusOf(mailbox.channel),
+			summary: summaryOf(mailbox.channel),
+			error: mailbox.channel.status.error,
+			cautions: cautions(mailbox.channel)
 		}
 	);
-
-	const log = new SummaryPager<MailItem, MailSummary>(async (offset, limit) => {
-		const path = { id };
-		const rule_id = rule || undefined;
-		const [found, summary] = await Promise.all([
-			unwrap(
-				api.GET('/api/v1/mailboxes/{id}/mails', {
-					params: { path, query: { outcome: VIEW_OUTCOMES[view], rule_id, offset, limit } }
-				})
-			),
-			unwrap(
-				api.GET('/api/v1/mailboxes/{id}/mails/summary', { params: { path, query: { rule_id } } })
-			)
-		]);
-		return { items: found.items, total: found.total, summary };
-	}, rememberedPageSize('mails'));
-	const mails = log.pager;
-	const summary = $derived(log.summary);
 
 	const views = $derived(
 		VIEWS.map((value) => ({
@@ -95,96 +97,7 @@
 		}))
 	);
 	const waiting = $derived(summary ? waitingText(summary) : '');
-	const filtered = $derived(view !== 'all' || rule !== '');
 	const NUMBER = 'text-right tabular-nums';
-
-	/** Load the mailbox; whether it is there. */
-	async function load(wanted: string): Promise<boolean> {
-		failure = null;
-		try {
-			const found = await unwrap(
-				api.GET('/api/v1/mailboxes/{id}', { params: { path: { id: wanted } } })
-			);
-			if (wanted === id) mailbox = found;
-			return wanted === id;
-		} catch (error) {
-			if (wanted === id) failure = describeLoad(error, m.mailbox_not_found);
-			return false;
-		}
-	}
-
-	$effect(() => {
-		const wanted = id;
-		mailbox = null;
-		// Only the mailbox starts the page over, not the choice it reads while it loads. Its log
-		// follows the mailbox: one that is not there has one problem on the page, not two.
-		untrack(() => {
-			view = 'all';
-			rule = '';
-			log.summary = null;
-		});
-		open(wanted);
-	});
-
-	/** The mailbox, then its log: when the page opens and when one tries again after a problem
-	 * (the log was never asked for then). */
-	function open(wanted: string) {
-		void load(wanted).then((found) => {
-			if (found) untrack(() => void log.reset());
-		});
-	}
-
-	// Live: the end of a fetch of this mailbox shows what became of its mails at once.
-	$effect(() => {
-		const wanted = id;
-		return events.on('mailbox.fetched', (event) => {
-			if (event.mailbox_id !== wanted) return;
-			void load(wanted).then((found) => {
-				if (found) void mails.refresh();
-			});
-		});
-	});
-
-	// Again after a break of the stream; not when the page opens, even if the stream broke before.
-	onChange(
-		() => events.generation,
-		() =>
-			void load(id).then((found) => {
-				if (found) void mails.refresh();
-			})
-	);
-
-	function show(next: string) {
-		view = next as MailView;
-		void mails.go(1);
-	}
-
-	function chooseRule(next: string) {
-		rule = next;
-		void mails.go(1);
-	}
-
-	async function fetchNow() {
-		fetching = true;
-		try {
-			await unwrap(api.POST('/api/v1/mailboxes/{id}/fetch', { params: { path: { id } } }));
-			toast.success(m.mailbox_fetch_queued());
-		} catch (error) {
-			reportError(error);
-		} finally {
-			fetching = false;
-		}
-	}
-
-	async function saved() {
-		if (await load(id)) await mails.reload();
-	}
-
-	async function remove() {
-		await unwrap(api.DELETE('/api/v1/mailboxes/{id}', { params: { path: { id } } }));
-		toast.success(m.mailbox_deleted());
-		await goto(`${BASE}/system?tab=intake`);
-	}
 
 	function documents(item: MailItem) {
 		const ids = item.documents.map((document) => document.id);
@@ -193,47 +106,50 @@
 </script>
 
 <svelte:head>
-	<title>{mailbox?.name ?? m.mailbox_short()} · {m.app_name()}</title>
+	<title>{mailbox.channel?.name ?? m.mailbox_short()} · {m.app_name()}</title>
 </svelte:head>
 
 <div class="flex flex-col gap-6">
 	<ChannelHead
-		title={mailbox?.name ?? m.mailbox_short()}
+		title={mailbox.channel?.name ?? m.mailbox_short()}
 		channel={head}
 		runLabel={m.mailbox_fetch()}
-		running={fetching}
-		deleteLabel={m.mailbox_delete_title({ name: mailbox?.name ?? '' })}
-		onrun={fetchNow}
-		onedit={() => (editing = true)}
-		ondelete={() => (removing = true)}
+		running={mailbox.running}
+		deleteLabel={m.mailbox_delete_title({ name: mailbox.channel?.name ?? '' })}
+		onrun={() => void mailbox.runNow()}
+		onedit={() => (mailbox.editing = true)}
+		ondelete={() => (mailbox.removing = true)}
 	/>
 
-	{#if failure}
-		<LoadProblem problem={failure.text} onretry={failure.final ? undefined : () => open(id)} />
-	{:else if !mailbox}
+	{#if mailbox.failure}
+		<LoadProblem
+			problem={mailbox.failure.text}
+			onretry={mailbox.failure.final ? undefined : () => mailbox.open(id)}
+		/>
+	{:else if !mailbox.channel}
 		<Loading />
 	{/if}
 
 	<ChannelLogBar
 		{waiting}
-		enabled={mailbox?.enabled ?? false}
+		enabled={mailbox.channel?.enabled ?? false}
 		runLabel={m.mailbox_fetch()}
-		running={fetching}
-		onrun={fetchNow}
-		{view}
+		running={mailbox.running}
+		onrun={() => void mailbox.runNow()}
+		view={mailbox.view}
 		{views}
-		onview={show}
-		rules={mailbox && summary ? summary.rules : null}
-		{rule}
-		onrule={chooseRule}
+		onview={(next) => mailbox.show(next as MailView)}
+		rules={mailbox.channel && summary ? summary.rules : null}
+		rule={mailbox.rule}
+		onrule={(next) => mailbox.chooseRule(next)}
 	/>
 
-	{#if mailbox}
+	{#if mailbox.channel}
 		<LogCard
 			id="mailbox-log"
 			title={m.mailbox_log()}
 			pager={mails}
-			{filtered}
+			filtered={mailbox.filtered}
 			none={m.mailbox_mails_none()}
 			noneChosen={m.mailbox_mails_none_chosen()}
 			table="mails"
@@ -329,11 +245,16 @@
 	{/if}
 </div>
 
-<MailboxDialog bind:open={editing} {mailbox} onsaved={saved} />
+<MailboxDialog
+	bind:open={mailbox.editing}
+	mailbox={mailbox.channel}
+	onsaved={() => mailbox.saved()}
+	ondeleted={() => mailbox.deleted()}
+/>
 <ConfirmDialog
-	bind:open={removing}
-	title={m.mailbox_delete_title({ name: mailbox?.name ?? '' })}
+	bind:open={mailbox.removing}
+	title={m.mailbox_delete_title({ name: mailbox.channel?.name ?? '' })}
 	description={m.mailbox_delete_description()}
 	confirmLabel={m.delete_title()}
-	onconfirm={remove}
+	onconfirm={() => mailbox.remove()}
 />

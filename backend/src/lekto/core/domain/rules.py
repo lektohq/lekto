@@ -78,7 +78,7 @@ from lekto.core.domain.json_value import JsonValue, require_date, require_uuid
 from lekto.core.domain.mail_traits import MAIL_OPERATORS, check_mail_value
 from lekto.core.domain.master_data import DocumentType, TagScope
 from lekto.core.domain.progress import Progress
-from lekto.core.domain.reasons import Reason
+from lekto.core.domain.reasons import Reason, ReasonCode, because
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.tasks import DEFAULT_TIMEOUT, validate_timeout
 from lekto.core.domain.text_match import PATH_OPERATORS, check_pattern
@@ -566,9 +566,12 @@ class AskWebhook:
 class StepCondition:
     """The rule goes on only if the conditions hold, on the document as the rule's steps before
     left it and on `steps` (`ConditionField.STEP`); otherwise it ends here, and its steps
-    before count."""
+    before count.
 
-    conditions: Group[Condition]
+    `conditions` None: an update dropped every condition of the step of a saved version, as of
+    a rule's head (`RuleDefinition.conditions`): it lets no document through."""
+
+    conditions: Group[Condition] | None
     type: Literal["condition"] = "condition"
 
 
@@ -618,10 +621,15 @@ class References:
 @dataclass(frozen=True, kw_only=True)
 class RuleDefinition:
     """The versioned content of a rule. Checked here for everything that needs no stored
-    data; `check_fields` does the rest."""
+    data; `check_fields` does the rest.
+
+    `conditions` None: an update dropped every condition of a saved version (they named kinds of
+    facts Lekto no longer knows), or of one of its condition steps (`StepCondition`). Such a
+    version holds for no document (`conditions_dropped`); it stays readable, and no rule saves,
+    applies or switches it on (`RULE_CONDITIONS_DROPPED`)."""
 
     name: str
-    conditions: Group[Condition]
+    conditions: Group[Condition] | None
     actions: tuple[Action, ...]
     priority: int = DEFAULT_PRIORITY
     triggers: frozenset[Trigger] = frozenset(Trigger)
@@ -632,9 +640,12 @@ class RuleDefinition:
         check_priority(self.priority)
         if not self.triggers:
             raise ValidationError("a rule needs at least one trigger")
-        check_limits([self.conditions, *(step.conditions for step in self.step_conditions)])
+        head = [] if self.conditions is None else [self.conditions]
+        check_limits([*head, *self._step_groups()])
         if any(
-            condition.field is ConditionField.STEP for condition in self.conditions.conditions()
+            condition.field is ConditionField.STEP
+            for group in head
+            for condition in group.conditions()
         ):
             raise ValidationError(
                 "conditions: a condition on what a step brought belongs in a condition step"
@@ -657,7 +668,7 @@ class RuleDefinition:
                 seen.add(key)
             if isinstance(action, AskWebhook):
                 asked.add(action.name)
-            elif isinstance(action, StepCondition):
+            elif isinstance(action, StepCondition) and action.conditions is not None:
                 for condition in action.conditions.conditions():
                     if condition.path is not None and condition.path.split(".")[0] not in asked:
                         raise ValidationError(
@@ -728,12 +739,24 @@ class RuleDefinition:
         """Whether the rule asks or checks between its actions (not only actions)."""
         return any(isinstance(action, AskWebhook | StepCondition) for action in self.actions)
 
+    @property
+    def conditions_dropped(self) -> bool:
+        """Whether an update dropped every condition of the head or of a condition step: the
+        version holds for no document."""
+        return self.conditions is None or any(
+            step.conditions is None for step in self.step_conditions
+        )
+
     def all_conditions(self) -> list[Condition]:
         """The conditions of the rule's head and of its condition steps."""
         return [
-            *self.conditions.conditions(),
-            *(item for step in self.step_conditions for item in step.conditions.conditions()),
+            *(() if self.conditions is None else self.conditions.conditions()),
+            *(item for group in self._step_groups() for item in group.conditions()),
         ]
+
+    def _step_groups(self) -> list[Group[Condition]]:
+        """The conditions of the condition steps an update left some of."""
+        return [step.conditions for step in self.step_conditions if step.conditions is not None]
 
     @property
     def uses_codes(self) -> bool:
@@ -762,6 +785,15 @@ class RuleDefinition:
             (condition.target, str(condition.value), condition.case_sensitive)
             for condition in self.all_conditions()
             if condition.regex
+        }
+
+    def path_patterns(self) -> set[tuple[str, str]]:
+        """The patterns of paths of the conditions (`text_match.PathMatches`): field id and
+        pattern."""
+        return {
+            (condition.field.value, str(condition.value))
+            for condition in self.all_conditions()
+            if condition.op is Operator.MATCHES and condition.field in PATH_FIELDS
         }
 
 
@@ -814,11 +846,11 @@ def check_fields(
     `saved`: the rule is saved now, its values are given now (`field_from_input`); a rule saved
     before keeps fitting with an amount in a currency the check of today refuses."""
     places = [
-        *condition_places(definition.conditions),
+        *(() if definition.conditions is None else condition_places(definition.conditions)),
         *(
             item
             for index, step in enumerate(definition.actions)
-            if isinstance(step, StepCondition)
+            if isinstance(step, StepCondition) and step.conditions is not None
             for item in condition_places(step.conditions, f"actions[{index}].conditions")
         ),
     ]
@@ -872,6 +904,14 @@ def condition_value(field: FieldDefinition, op: Operator, value: JsonValue) -> F
     if field.data_type is FieldType.PERIOD and op in (Operator.GT, Operator.LT):
         return require_date(value, field.name)
     return field_from_json(field, value)
+
+
+def check_conditions_kept(definition: RuleDefinition) -> None:
+    """A version whose conditions an update dropped, of its head or of a condition step
+    (`RuleDefinition.conditions_dropped`), is neither saved, applied nor switched on:
+    ValidationError."""
+    if definition.conditions_dropped:
+        raise ValidationError(because(ReasonCode.RULE_CONDITIONS_DROPPED, rule=definition.name))
 
 
 def condition_places(
@@ -969,6 +1009,7 @@ class Rule:
         now: datetime,
         managed_by: DocumentTypeId | None = None,
     ) -> Self:
+        check_conditions_kept(definition)
         id = RuleId(new_id())
         return cls(
             id=id,
@@ -1007,6 +1048,7 @@ class Rule:
         """A new version with `definition`; with `scope`, the rule moves: into the space
         `space_id` or, global, into none (the rule of a title pattern stays global)."""
         self._check_not_deleted()
+        check_conditions_kept(definition)
         if scope is not None:
             if (scope is RuleScope.GLOBAL) != (space_id is None):
                 raise ValidationError("global rules belong to no space, space rules to one")
@@ -1026,6 +1068,7 @@ class Rule:
 
     def enable(self, now: datetime) -> None:
         self._check_not_deleted()
+        check_conditions_kept(self.definition)
         self.enabled, self.disabled_reason = True, None
         self.updated_at = require_utc(now, "updated_at")
 

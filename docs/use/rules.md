@@ -160,4 +160,8 @@ processing log names the rule and the version that acted.
 
 Deleting a rule stops it for good; its versions stay readable. A rule whose contact, document
 type, field, space or webhook is deleted is paused with the reason (**Paused: …**). A tag a rule
-uses cannot be deleted.
+uses cannot be deleted. An update that drops a kind of fact pauses the rules whose conditions or
+templates name it; the rule of a title pattern is active again once the type's pattern no longer
+names it. A version left without any condition, or with a condition step left without any,
+reads **Conditions dropped by the update** in their place: it matches no document, cannot be
+applied, and the rule cannot be activated until it is changed.

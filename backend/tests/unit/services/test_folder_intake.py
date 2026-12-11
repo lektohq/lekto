@@ -10,7 +10,6 @@ from typing import Any
 import pytest
 
 from lekto.adapters.outbound.memory import fake_pdf
-from lekto.adapters.outbound.regex import RegexPatternMatcher
 from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.documents import Channel
 from lekto.core.domain.errors import ValidationError
@@ -36,14 +35,15 @@ from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import Condition, ConditionField, Operator, RuleScope
 from lekto.core.domain.spaces import SpaceRole
+from lekto.core.domain.text_match import path_regex
 from lekto.core.domain.users import Role, User
 from lekto.core.services import folder_intake as intake_module
-from lekto.core.services._push_queue import PUSH_JOB
+from lekto.core.services._push_queue import PUSH_JOB, queue_push
 from lekto.core.services.folder_intake import SCAN_JOB, FolderIntakeService
 from lekto.core.services.rules.management import RuleService
 from lekto.core.services.rules.nodes import ApplyRulesNode
 from tests.builders import TEMPLATES, drain
-from tests.unit.services.rules_support import add_tags, all_of, definition
+from tests.unit.services.rules_support import FakeMatcher, add_tags, all_of, definition
 from tests.unit.services.support import World
 
 INBOX = PurePosixPath("/inbox")
@@ -214,6 +214,47 @@ async def test_a_file_no_rule_takes_waits_until_one_does(world: World) -> None:
     assert world.folder_files.read(other) is not None
 
 
+async def test_a_pattern_runs_through_the_pattern_matcher_and_out_of_time_matches_not(
+    world: World,
+) -> None:
+    matcher = FakeMatcher()
+    matcher.slow.add(path_regex("**/archiv"))
+    world.patterns = matcher
+    admin, person, folder = await _setup(world, everything=False)
+    for name, pattern in (("Archiv", "**/archiv"), ("Post", "**/post")):
+        await world.folder_rules.create(
+            Actor(admin.id),
+            folder.id,
+            person.id,
+            FolderRuleChanges(
+                name=name,
+                conditions=Group(
+                    mode="all",
+                    items=(
+                        FolderCondition(FolderField.SUBFOLDER, FolderOperator.MATCHES, pattern),
+                    ),
+                ),
+            ),
+        )
+    _drop(world, "kunden/a/post/brief.pdf")
+    _drop(world, "kunden/a/archiv/brief.pdf")
+
+    await _read(world, world.folder_intake())
+
+    records = await _records(world, folder)
+    assert (
+        records["kunden/a/post/brief.pdf"].outcome,
+        records["kunden/a/post/brief.pdf"].rule,
+    ) == (
+        FolderOutcome.TAKEN,
+        "Post",
+    )
+    assert records["kunden/a/archiv/brief.pdf"].outcome is FolderOutcome.NO_RULE
+    assert {path_regex("**/post"), path_regex("**/archiv")} <= set(matcher.searched)
+    page = await world.intake_folders.files(Actor(admin.id), folder.id)
+    assert [view.next_rule for view in page.files] == [None, None]  # out of time again
+
+
 async def test_a_waiting_file_gone_no_longer_waits(world: World) -> None:
     _, _, folder = await _setup(world, everything=False)
     service = world.folder_intake()
@@ -325,6 +366,38 @@ async def test_a_file_that_cannot_leave_is_tried_again(world: World) -> None:
     assert len(await world.visible(person.id)) == 1  # taken once
 
 
+async def test_the_admins_hear_once_of_a_file_that_cannot_leave(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    told: list[Any] = []
+
+    async def counted(uow: Any, now: Any, users: Any, kind: Any, params: Any = None) -> None:
+        told.append(params)
+        await queue_push(uow, now, users, kind, params)
+
+    monkeypatch.setattr(intake_module, "queue_push", counted)
+    _, _, folder = await _setup(world)
+    service = world.folder_intake()
+    _drop(world, "scan.pdf")
+    world.folder_files.unwritable.add(INBOX)  # a share mounted read-only, say
+
+    await _read(world, service)
+    first = (await _records(world, folder))["scan.pdf"].after_failed_at
+    for _ in range(5):
+        world.clock.advance(folder.interval)
+        await drain(service)
+
+    record = (await _records(world, folder))["scan.pdf"]
+    async with world.uow() as uow:
+        stored = await uow.intake_folders.get(folder.id)
+    assert [params["file"] for params in told] == ["scan.pdf"]
+    assert first is not None
+    assert record.after_failed_at == first
+    assert record.leaving  # still tried at each run
+    assert stored.status.file_failed is not None
+    assert stored.status.file_failed.code is ReasonCode.FOLDER_AFTER_FAILED
+
+
 async def test_a_missing_folder_shows_at_the_folder_and_the_admins_hear_once(
     world: World,
 ) -> None:
@@ -410,29 +483,34 @@ async def test_a_paused_folder_is_not_read(world: World) -> None:
 async def test_a_document_rule_looks_at_the_folder_a_document_came_from(world: World) -> None:
     admin, person, folder = await _setup(world)
     tag = await world.master_data.create_tag(Actor(admin.id), "Post")
-    rules = RuleService(world.uow, world.clock, TEMPLATES, RegexPatternMatcher(0.2))
-    await rules.create(
-        Actor(admin.id),
-        RuleScope.GLOBAL,
-        definition(
-            "Post aus dem Scanner",
-            all_of(
-                Condition(field=ConditionField.FOLDER, op=Operator.IS, value=str(folder.id)),
-                Condition(
-                    field=ConditionField.FOLDER_SUBFOLDER, op=Operator.MATCHES, value="**/post"
+    late = await world.master_data.create_tag(Actor(admin.id), "Archiv")
+    matcher = FakeMatcher()
+    matcher.slow.add(path_regex("archiv/**"))
+    rules = RuleService(world.uow, world.clock, TEMPLATES, matcher)
+    for name, pattern, tagged in (("Post", "**/post", tag), ("Archiv", "archiv/**", late)):
+        await rules.create(
+            Actor(admin.id),
+            RuleScope.GLOBAL,
+            definition(
+                name,
+                all_of(
+                    Condition(field=ConditionField.FOLDER, op=Operator.IS, value=str(folder.id)),
+                    Condition(
+                        field=ConditionField.FOLDER_SUBFOLDER, op=Operator.MATCHES, value=pattern
+                    ),
                 ),
+                add_tags(tagged.id),
             ),
-            add_tags(tag.id),
-        ),
-    )
-    step = ApplyRulesNode(
-        world.uow, world.object_store, RegexPatternMatcher(0.2), TEMPLATES, max_text=200_000
-    )
+        )
+    step = ApplyRulesNode(world.uow, world.object_store, matcher, TEMPLATES, max_text=200_000)
     pipeline = world.pipeline({Node.APPLY_RULES: step})
     _drop(world, "kunden/a/post/brief.pdf")
+    _drop(world, "archiv/2026/akte.pdf")
     _drop(world, "scan.pdf")
     await _read(world, world.folder_intake(pipeline))
     await world.drain(pipeline)
     by_name = {document.original_filename: document for document in await world.visible(person.id)}
     assert tag.id in by_name["brief.pdf"].tag_ids
     assert tag.id not in by_name["scan.pdf"].tag_ids
+    assert late.id not in by_name["akte.pdf"].tag_ids  # its pattern ran out of time
+    assert path_regex("**/post") in matcher.searched

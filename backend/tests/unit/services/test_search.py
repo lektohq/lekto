@@ -22,7 +22,7 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.events import SearchMeaningReady
 from lekto.core.domain.identifiers import IdentifierKind
-from lekto.core.domain.ids import DocumentId
+from lekto.core.domain.ids import DocumentId, TagId, new_id
 from lekto.core.domain.labels import grid_layout
 from lekto.core.domain.pipeline import Node
 from lekto.core.domain.reasons import ReasonCode, because
@@ -31,7 +31,8 @@ from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.ports.embeddings import EmbeddingResult, Embeddings
 from lekto.core.ports.repository import DocumentFilter
-from lekto.core.ports.search_index import SearchQuery, SearchResult, TextMatch
+from lekto.core.ports.search_index import SearchHit, SearchQuery, SearchResult, TextMatch
+from lekto.core.services import search as search_module
 from lekto.core.services.fact_decisions import FactAction, FactDecision
 from lekto.core.services.objects import structure_key, text_key
 from lekto.core.services.search import (
@@ -281,6 +282,83 @@ async def test_what_the_index_does_not_hold_is_checked_and_counted_exactly(
     )
     assert {item.document.id for item in waiting.items} <= set(numbers) | {scene.shared_document.id}
     assert all(not item.in_inbox for item in waiting.items)
+
+
+async def test_a_checked_total_counts_beyond_what_the_pages_reach(
+    scene: Scene, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(search_module, "MAX_HITS", 3)  # stands for 1,000: six for 6,000
+    for number in range(6):
+        await scene.setup.document(scene.owner, f"Zebrastreifen {number}")
+    await scene.setup.settle()
+    service = scene.search(embeddings=None)
+    plain = await service.search(Actor(scene.owner.id), "Zebrastreifen")
+    # Leaves out a space none of the hits lies in: the same documents, checked.
+    nothing_left_out = DocumentFilter(not_spaces=frozenset({scene.shared.id}))
+    checked = await service.search(Actor(scene.owner.id), "Zebrastreifen", nothing_left_out)
+    assert plain.estimated_total == checked.estimated_total == 6
+    assert not checked.total_at_least
+    assert (len(checked.items), checked.next_offset) == (3, None)
+    assert all(any(part.match for part in item.snippet) for item in checked.items)
+
+
+async def test_a_checked_total_beyond_the_hits_checked_is_a_lower_bound(
+    scene: Scene, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(search_module, "MAX_CHECKED", 4)  # stands for 10,000
+    for number in range(6):
+        await scene.setup.document(scene.owner, f"Zebrastreifen {number}")
+    await scene.setup.settle()
+    service = scene.search(embeddings=None)
+    actor = Actor(scene.owner.id)
+    left_out = DocumentFilter(not_spaces=frozenset({scene.shared.id}))
+    checked = await service.search(actor, "Zebrastreifen", left_out)
+    assert (checked.estimated_total, checked.total_at_least) == (4, True)
+    plain = await service.search(actor, "Zebrastreifen")
+    assert (plain.estimated_total, plain.total_at_least) == (6, False)
+    # An action on all hits needs them all known.
+    assert len(await service.hits(actor, "Zebrastreifen", left_out)) == 4
+    with pytest.raises(ValidationError) as refused:
+        await service.hits(actor, "Zebrastreifen", left_out, complete=True)
+    assert refused.value.reason == because(ReasonCode.BULK_SEARCH_TOO_WIDE, max=4)
+    assert len(await service.hits(actor, "Zebrastreifen", complete=True)) == 6
+
+
+async def test_a_checked_search_counts_the_hits_of_the_words_it_keeps(scene: Scene) -> None:
+    """With the meaning, the hits beyond those of the words were found by it alone; the words'
+    total counts the hits of the words the filter keeps, as the total does."""
+    third = await scene.setup.document(scene.owner, "Wasserrechnung Oktober")
+    found = [scene.shared_document.id, scene.private_document.id, third.id]
+
+    class Spy:
+        """The words find the shared document alone, the meaning two more."""
+
+        async def search(self, query: SearchQuery) -> SearchResult:
+            hits = [
+                SearchHit(
+                    id=id,
+                    version=1,
+                    score=None,
+                    snippet=(),
+                    worded=id == scene.shared_document.id,
+                )
+                for id in found
+                if query.among is None or id in query.among
+            ]
+            return SearchResult(hits=hits, estimated_total=3, semantic=True, word_total=1)
+
+    index: Any = Spy()
+    service = SearchService(scene.setup.world.uow, scene.setup.world.clock, index, builders.SEARCH)
+    actor = Actor(scene.owner.id)
+    kept = await service.search(
+        actor, "Strom", DocumentFilter(not_tags=frozenset({TagId(new_id())}))
+    )
+    assert (kept.estimated_total, kept.word_total) == (3, 1)
+    # Left out by the filter: the one hit of the words. What stays was found by the meaning.
+    left_out = DocumentFilter(not_spaces=frozenset({scene.shared.id}))
+    page = await service.search(actor, "Strom", left_out)
+    assert {item.document.id for item in page.items} == {scene.private_document.id, third.id}
+    assert (page.estimated_total, page.word_total) == (2, 0)
 
 
 async def test_a_page_with_dropped_hits_still_leads_to_the_next(scene: Scene) -> None:

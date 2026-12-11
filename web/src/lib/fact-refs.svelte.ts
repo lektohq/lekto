@@ -18,6 +18,16 @@ const values = new SvelteMap<string, string>();
 // reactive.
 // eslint-disable-next-line svelte/prefer-svelte-reactivity
 const asked = new Set<string>();
+// Counts the times the page forgot all of it: an answer that comes after one is dropped.
+let epoch = 0;
+
+/** Forget every value and what was asked: on signing out, the values of one person are not
+ * shown to the next. */
+export function forgetRefs(): void {
+	epoch += 1;
+	values.clear();
+	asked.clear();
+}
 
 const key = (kind: IdentifierKind, ref: string) => `${kind}:${ref}`;
 
@@ -37,12 +47,14 @@ export function refValue(kind: IdentifierKind, ref: string): string | null {
 }
 
 async function ask(kind: IdentifierKind, ref: string): Promise<void> {
+	const forgotten = epoch;
 	try {
 		const found = await unwrap(
 			api.GET('/api/v1/identifiers/refs/{kind}/{ref}', { params: { path: { kind, ref } } })
 		);
-		values.set(key(kind, ref), found.value);
+		if (forgotten === epoch) values.set(key(kind, ref), found.value);
 	} catch (error) {
+		if (forgotten !== epoch) return;
 		// No answer at all (offline): the next label asks again. A refusal (a reference of
 		// another instance, a damaged one, a value only in documents out of the user's reach)
 		// stays: the label names the kind only.

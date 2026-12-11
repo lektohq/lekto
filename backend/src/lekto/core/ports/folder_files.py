@@ -2,11 +2,19 @@
 (`domain.intake_folders`).
 
 First adapter: the local file system, in a thread; a share of SMB or NFS the host mounts into
-the container is one too. Paths are absolute in the container. Links are left out, as are
-hidden and temporary files and folders (`folder_intake.left_out`).
+the container is one too. A folder's path and a target are absolute in the container; a file
+is named by its path relative to its folder. Links are left out, as are hidden and temporary
+files and folders (`folder_intake.left_out`).
+
+Nothing below a folder or a target is reached through a link, as people who write in the
+folder may put one there after a listing: a file that is a link now, or lies below one, counts
+as gone (`FOLDER_FILE_GONE`), and a move whose way into the target meets a link is refused
+(`FOLDER_LINK`); a target in the folder lies below it. The folder's path and an absolute target
+are taken as set up.
+
 What goes wrong comes back as a `FolderFilesError` with a reason an admin can act on: the folder
-missing, not readable or not writable, a file gone or not readable, or the file system's own
-error.
+missing, not readable or not writable, a file gone or not readable, a link, or the file
+system's own error.
 """
 
 from collections.abc import Collection
@@ -52,22 +60,26 @@ class FolderFiles(Protocol):
         `FOLDER_MISSING`, `FOLDER_NOT_READABLE`, `FOLDER_IO_FAILED`."""
         ...
 
-    async def head(self, file: PurePosixPath, size: int) -> bytes:
-        """The first `size` bytes of the file (fewer if it is shorter). FolderFilesError:
-        `FOLDER_FILE_GONE`, `FOLDER_FILE_UNREADABLE`, `FOLDER_IO_FAILED`."""
+    async def head(self, folder: PurePosixPath, path: str, size: int) -> bytes:
+        """The first `size` bytes of the file `path` of the folder at `folder` (fewer if it is
+        shorter). FolderFilesError: `FOLDER_FILE_GONE`, `FOLDER_FILE_UNREADABLE`,
+        `FOLDER_IO_FAILED`."""
         ...
 
-    async def copy(self, file: PurePosixPath, to: Path) -> None:
-        """Copy the file to `to`, a local file. FolderFilesError as `head`."""
+    async def copy(self, folder: PurePosixPath, path: str, to: Path) -> None:
+        """Copy the file `path` of the folder at `folder` to `to`, a local file. FolderFilesError
+        as `head`."""
         ...
 
-    async def delete(self, file: PurePosixPath) -> None:
-        """Delete the file; one gone already counts as deleted. FolderFilesError:
-        `FOLDER_NOT_WRITABLE`, `FOLDER_IO_FAILED`."""
+    async def delete(self, folder: PurePosixPath, path: str) -> None:
+        """Delete the file `path` of the folder at `folder`; one gone already counts as
+        deleted. FolderFilesError: `FOLDER_NOT_WRITABLE`, `FOLDER_IO_FAILED`."""
         ...
 
-    async def move(self, file: PurePosixPath, to: PurePosixPath) -> PurePosixPath:
-        """Move the file to `to`, making the folders on the way where they are missing; where a
-        file has that name already, the name gets a number (`name (2).pdf`). The path it went
-        to. FolderFilesError: `FOLDER_FILE_GONE`, `FOLDER_NOT_WRITABLE`, `FOLDER_IO_FAILED`."""
+    async def move(self, folder: PurePosixPath, path: str, to: PurePosixPath) -> PurePosixPath:
+        """Move the file `path` of the folder at `folder` to the same path below the target
+        `to`, making the folders on the way where they are missing; where a file has that name
+        already, the name gets a number (`name (2).pdf`). The path it went to.
+        FolderFilesError: `FOLDER_FILE_GONE`, `FOLDER_NOT_WRITABLE`, `FOLDER_LINK`,
+        `FOLDER_IO_FAILED`."""
         ...

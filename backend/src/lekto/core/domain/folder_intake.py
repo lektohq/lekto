@@ -12,7 +12,7 @@ Why it is built so: `.knowledge/plans/intake-folder.md`.
 """
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
 from pathlib import PurePosixPath
@@ -28,6 +28,7 @@ from lekto.core.domain.ids import (
     UserId,
 )
 from lekto.core.domain.reasons import Reason
+from lekto.core.domain.text_match import PathMatches
 from lekto.core.domain.validation import require_utc
 
 STABLE_AFTER = timedelta(seconds=30)
@@ -117,11 +118,13 @@ class FolderSighting:
 
 @dataclass(frozen=True, kw_only=True)
 class FolderFacts:
-    """What the conditions of a folder rule look at in a file."""
+    """What the conditions of a folder rule look at in a file. `matches`: the patterns of the
+    rules on the subfolder and the name, computed beforehand (`PathMatches`, by field)."""
 
     subfolder: str
     filename: str
     file_type: FileType | None
+    matches: PathMatches = field(default_factory=dict)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -193,6 +196,9 @@ class FolderRecord:
     gone_at: datetime | None = None
     """When a run found the file no longer in the folder while it waited (no rule took it) or
     was leaving (`leaving`)."""
+    after_failed_at: datetime | None = None
+    """When deleting or moving it first failed: the admins hear of it then, not again at each
+    run that tries anew."""
 
     def __post_init__(self) -> None:
         require_utc(self.read_at, "read_at")

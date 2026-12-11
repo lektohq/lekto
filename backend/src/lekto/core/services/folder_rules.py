@@ -16,8 +16,10 @@ from lekto.core.domain.intake import Decider, Fallback
 from lekto.core.domain.reasons import Action, ReasonCode
 from lekto.core.domain.rights import Actor
 from lekto.core.ports.clock import Clock
+from lekto.core.ports.patterns import PatternMatcher
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from lekto.core.services._access import require_admin
+from lekto.core.services._path_patterns import folder_facts
 from lekto.core.services.folder_intake import folder_rule_unfit, schedule_scan
 
 DRY_RUN_FILES = 50
@@ -41,9 +43,11 @@ class DryRunFile:
 
 
 class FolderRuleService:
-    def __init__(self, uow: UnitOfWorkFactory, clock: Clock) -> None:
+    def __init__(self, uow: UnitOfWorkFactory, clock: Clock, patterns: PatternMatcher) -> None:
+        """`patterns`: runs the rules' patterns in a dry run (`_path_patterns`)."""
         self._uow = uow
         self._clock = clock
+        self._patterns = patterns
 
     async def list_rules(self, actor: Actor) -> list[FolderRule]:
         """Every folder rule, by folder, priority and name."""
@@ -139,7 +143,7 @@ class FolderRuleService:
         )
         found = []
         for record in records:
-            facts = record.facts
+            facts = await folder_facts(self._patterns, [*others, draft], record.facts)
             first = first_match([*others, draft], facts)
             other = None if first is None or first is draft else first
             if first is draft:
