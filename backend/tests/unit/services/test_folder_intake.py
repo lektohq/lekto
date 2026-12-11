@@ -38,7 +38,7 @@ from lekto.core.domain.rules import Condition, ConditionField, Operator, RuleSco
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.domain.users import Role, User
 from lekto.core.services import folder_intake as intake_module
-from lekto.core.services._push_queue import PUSH_JOB
+from lekto.core.services._push_queue import PUSH_JOB, queue_push
 from lekto.core.services.folder_intake import SCAN_JOB, FolderIntakeService
 from lekto.core.services.rules.management import RuleService
 from lekto.core.services.rules.nodes import ApplyRulesNode
@@ -323,6 +323,38 @@ async def test_a_file_that_cannot_leave_is_tried_again(world: World) -> None:
     assert world.folder_files.read(file) is None
     assert (await _records(world, folder))["scan.pdf"].after is FileAfter.DELETED
     assert len(await world.visible(person.id)) == 1  # taken once
+
+
+async def test_the_admins_hear_once_of_a_file_that_cannot_leave(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    told: list[Any] = []
+
+    async def counted(uow: Any, now: Any, users: Any, kind: Any, params: Any = None) -> None:
+        told.append(params)
+        await queue_push(uow, now, users, kind, params)
+
+    monkeypatch.setattr(intake_module, "queue_push", counted)
+    _, _, folder = await _setup(world)
+    service = world.folder_intake()
+    _drop(world, "scan.pdf")
+    world.folder_files.unwritable.add(INBOX)  # a share mounted read-only, say
+
+    await _read(world, service)
+    first = (await _records(world, folder))["scan.pdf"].after_failed_at
+    for _ in range(5):
+        world.clock.advance(folder.interval)
+        await drain(service)
+
+    record = (await _records(world, folder))["scan.pdf"]
+    async with world.uow() as uow:
+        stored = await uow.intake_folders.get(folder.id)
+    assert [params["file"] for params in told] == ["scan.pdf"]
+    assert first is not None
+    assert record.after_failed_at == first
+    assert record.leaving  # still tried at each run
+    assert stored.status.file_failed is not None
+    assert stored.status.file_failed.code is ReasonCode.FOLDER_AFTER_FAILED
 
 
 async def test_a_missing_folder_shows_at_the_folder_and_the_admins_hear_once(

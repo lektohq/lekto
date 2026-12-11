@@ -83,7 +83,9 @@ folder another program fills, brings its files in so.
 - **Once taken**, Lekto deletes the file, or moves it to the **Target**, by default `done/`. A
   file Lekto cannot take goes to `failed/` and shows at the folder, with a notification. A
   relative target lies in the folder and is not read; an absolute one lies elsewhere in the
-  container. A file Lekto has already counts as taken and goes the same way.
+  container. A file Lekto has already counts as taken and goes the same way. A file Lekto
+  cannot delete or move, in a folder mounted read-only for one, stays and is tried again at
+  each run; the folder shows it, with one notification, not one at each run.
 - The folder's page shows, for each file, what Lekto took in, by which rule, and where the file
   went. The documents name where they came from: the folder, the rule, the subfolder and the
   file name.

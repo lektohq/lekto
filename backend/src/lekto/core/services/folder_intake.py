@@ -16,7 +16,9 @@ personal space. A file becomes a document through `PipelineService.receive` with
 or moved, as the folder says; a file Lekto cannot take (too large, of a type it does not read,
 not readable) is moved to the folder's `failed_to`. A file that could not be deleted or moved
 is tried again at the next run. A failure of the folder (missing, not readable) ends the run and
-shows at the folder; the admins hear of it once, and of every run that could not take a file.
+shows at the folder; the admins hear of it once, of every file Lekto could not take, and of
+every file it could not delete or move the first time it failed (`after_failed_at`), not at
+each run that tries again.
 """
 
 import asyncio
@@ -226,7 +228,8 @@ class FolderIntakeService:
                     )
                     await uow.intake_folders.update(folder)
                     # Failing now, after it worked: the admins hear of it once, not at every run
-                    # that fails again. A file it could not take they hear of at each run.
+                    # that fails again. A file it could not take they hear of at each run, one it
+                    # could not delete or move only the first time (`_after`).
                     if (error is not None and status.error is None) or count.file_failed:
                         await queue_push(
                             uow,
@@ -469,8 +472,8 @@ class FolderIntakeService:
 
     async def _after(self, folder: IntakeFolder, record: FolderRecord, count: _Count) -> None:
         """Delete the file or move it, as the folder says; a failed one to `failed_to`. What
-        goes wrong is noted at the folder, and the next run tries again; a file gone counts as
-        gone."""
+        goes wrong the first time is noted at the folder and at the record (`after_failed_at`);
+        the next runs try again without a word. A file gone counts as gone."""
         root = PurePosixPath(folder.path)
         try:
             if record.outcome is not FolderOutcome.FAILED and folder.after is AfterTaking.DELETE:
@@ -489,12 +492,16 @@ class FolderIntakeService:
                 "a file could not be deleted or moved",
                 extra={"folder_id": str(folder.id), "reason": error.reason.text},
             )
-            count.failed(
-                because(
-                    ReasonCode.FOLDER_AFTER_FAILED, file=record.filename, detail=error.reason.text
-                ),
-                record.filename,
-            )
+            if record.after_failed_at is None:
+                count.failed(
+                    because(
+                        ReasonCode.FOLDER_AFTER_FAILED,
+                        file=record.filename,
+                        detail=error.reason.text,
+                    ),
+                    record.filename,
+                )
+                await self._put(replace(record, after_failed_at=self._clock.now()))
             return
         await self._put(done)
 

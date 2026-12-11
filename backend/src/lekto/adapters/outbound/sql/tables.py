@@ -1246,6 +1246,8 @@ folder_records = Table(
     Column("after", Text, nullable=True),
     Column("moved_to", Text, nullable=True),
     Column("gone_at", UtcDateTime, nullable=True),
+    # When deleting or moving the file first failed (`FolderRecord.after_failed_at`).
+    Column("after_failed_at", UtcDateTime, nullable=True),
     Index(None, "folder_id", "read_at"),
 )
 

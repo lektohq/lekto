@@ -282,6 +282,7 @@ class FolderRecordRepositoryContract:
             decided_at=NOW + MINUTE,
             after=FileAfter.MOVED,
             moved_to="done/kunden/a/post/brief (2).pdf",
+            after_failed_at=NOW + 2 * MINUTE,
         )
         bare = a_record(
             folder.id,

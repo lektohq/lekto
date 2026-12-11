@@ -193,6 +193,9 @@ class FolderRecord:
     gone_at: datetime | None = None
     """When a run found the file no longer in the folder while it waited (no rule took it) or
     was leaving (`leaving`)."""
+    after_failed_at: datetime | None = None
+    """When deleting or moving it first failed: the admins hear of it then, not again at each
+    run that tries anew."""
 
     def __post_init__(self) -> None:
         require_utc(self.read_at, "read_at")
