@@ -16,8 +16,9 @@ A type's title pattern and its rule's template are written alike and stay the sa
 
 The conditions of a rule's condition steps (`{"type": "condition"}` among its actions, in every
 version) are written as 0095 and 0096 wrote the rule's own: a condition on a gone kind goes, an
-empty group with it, and a step left without any condition; a merged kind is named by the new
-one; `fact_role` goes.
+empty group with it; a merged kind is named by the new one; `fact_role` goes. A step left without
+any condition stays, without conditions (`"conditions": null`), as a version's own: it lets no
+document through, and its version matches none and is neither saved, applied nor switched on.
 
 An enabled rule whose current version lost a condition on a gone kind or asked for a number the
 document refers to in a step, or writes a gone kind in a template (`facts.vat_id`), is disabled
@@ -33,11 +34,13 @@ A version 0095 left without any condition kept an empty group (`{"all": []}`), w
 rule; it has none now (`rule_versions.conditions` NULL): its conditions were dropped by the
 update, it matches no document and is neither saved nor applied.
 
-The downgrade writes the empty group back where a version has no conditions; the rest stays: what
-is gone stays gone.
+The downgrade writes the empty group back where a version has no conditions, and takes out a
+condition step without any: the code before reads neither, and an empty group in a step would
+leave the current version of a rule that is only disabled unreadable. A rule disabled for it
+stays disabled; the rest stays: what is gone stays gone.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import sqlalchemy as sa
@@ -105,6 +108,7 @@ def downgrade() -> None:
     bind.execute(versions.update().where(versions.c.conditions.is_(None)).values(conditions=EMPTY))
     with op.batch_alter_table("rule_versions") as batch:
         batch.alter_column("conditions", existing_type=types.json_type(), nullable=False)
+    _write_actions(bind, _without_dropped_steps)
 
 
 def _version_conditions() -> sa.TableClause:
@@ -178,7 +182,7 @@ def _conditions(data: Any) -> tuple[Any, list[Why]]:
 
 def _steps(actions: Any) -> tuple[Any, list[Why]]:
     """Stored actions with the conditions of their condition steps written anew (a step left
-    without a condition goes); why a rule is disabled for them."""
+    without a condition has none: null); why a rule is disabled for them."""
     if not isinstance(actions, list):
         return actions, []
     kept: list[Any] = []
@@ -187,35 +191,59 @@ def _steps(actions: Any) -> tuple[Any, list[Why]]:
         if isinstance(action, dict) and action.get("type") == STEP:
             conditions, found = _conditions(action.get("conditions"))
             why += found
-            if conditions is None:
-                continue
             action = {**action, "conditions": conditions}
         kept.append(action)
     return kept, why
 
 
+def _without_dropped_steps(actions: Any) -> tuple[Any, list[Why]]:
+    """Stored actions without the condition steps that have no conditions (the downgrade)."""
+    if not isinstance(actions, list):
+        return actions, []
+    return [
+        action
+        for action in actions
+        if not (
+            isinstance(action, dict)
+            and action.get("type") == STEP
+            and action.get("conditions") is None
+        )
+    ], []
+
+
 def _condition_steps(bind: sa.Connection) -> dict[Any, Why]:
     """Write the condition steps of every rule version anew; why each rule whose current version
     changed so is disabled."""
+    rules = sa.table("rules", sa.column("id"), sa.column("current_version", sa.Integer()))
+    current = dict(bind.execute(sa.select(rules.c.id, rules.c.current_version)).all())
+    why: dict[Any, Why] = {}
+    for rule, number, found in _write_actions(bind, _steps):
+        if found and current.get(rule) == number:
+            why[rule] = found[0]
+    return why
+
+
+def _write_actions(
+    bind: sa.Connection, write: Callable[[Any], tuple[Any, list[Why]]]
+) -> list[tuple[Any, int, list[Why]]]:
+    """Write the actions of every rule version as `write` gives them; the versions it changed,
+    with why."""
     versions = sa.table(
         "rule_versions",
         sa.column("rule_id"),
         sa.column("number", sa.Integer()),
         sa.column("actions", types.json_type()),
     )
-    rules = sa.table("rules", sa.column("id"), sa.column("current_version", sa.Integer()))
-    current = dict(bind.execute(sa.select(rules.c.id, rules.c.current_version)).all())
-    why: dict[Any, Why] = {}
+    changed: list[tuple[Any, int, list[Why]]] = []
     query = sa.select(versions.c.rule_id, versions.c.number, versions.c.actions)
     for row in bind.execute(query).all():
-        actions, found = _steps(row.actions)
+        actions, found = write(row.actions)
         if actions == row.actions:
             continue
         where = (versions.c.rule_id == row.rule_id) & (versions.c.number == row.number)
         bind.execute(versions.update().where(where).values(actions=actions))
-        if found and current.get(row.rule_id) == row.number:
-            why[row.rule_id] = found[0]
-    return why
+        changed.append((row.rule_id, row.number, found))
+    return changed
 
 
 def _disable_rules(bind: sa.Connection, steps: dict[Any, Why]) -> None:

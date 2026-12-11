@@ -3092,7 +3092,7 @@
 	"reason_rule_fact_kind_gone": "A condition was removed: Lekto no longer reads its kind of number. The rule is switched off.",
 	"reason_rule_fact_role_gone": "A condition now finds every value of its kind, not only one the document refers to. The rule is switched off.",
 	"reason_rule_template_fact_kind_gone": "A template writes a fact of a kind Lekto no longer reads. The rule is switched off.",
-	"reason_rule_conditions_dropped": "An update dropped every condition of this version of “{rule}”. It matches no document and can be neither saved nor applied.",
+	"reason_rule_conditions_dropped": "An update dropped every condition of this version of “{rule}” or of one of its condition steps. It matches no document and can be neither saved, applied nor switched on.",
 	"reason_rule_webhook_gone": "Rule “{rule}”: its webhook is gone or no longer belongs to whoever saved the rule; nothing sent.",
 	"reason_rule_webhook_unreadable": "Rule “{rule}”: the owner of its webhook may not read the document; nothing sent.",
 	"reason_task_no_answer": "Webhook “{webhook}” gave no answer in time.",

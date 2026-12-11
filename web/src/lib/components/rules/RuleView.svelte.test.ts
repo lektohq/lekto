@@ -31,6 +31,22 @@ describe('a version of a rule', () => {
 		expect(screen.getByText('Tax')).toBeTruthy();
 	});
 
+	it('says an update dropped the conditions of a condition step where they would stand', () => {
+		const channel = { field: 'channel' as const, op: 'is' as const, value: 'api' };
+		const conditions = { all: [{ ...channel, case_sensitive: false }], not: false };
+		const emptied: ReadDefinition = {
+			...version(conditions),
+			actions: [
+				{ type: 'condition', conditions: null },
+				{ type: 'set_title', template: 'Tax' }
+			]
+		};
+		render(RuleView, { definition: emptied, lookup });
+		const dropped = screen.getByText(m.rule_conditions_dropped());
+		expect(dropped.closest('li')?.textContent).toContain(m.rule_action_condition());
+		expect(screen.getByText('Tax')).toBeTruthy();
+	});
+
 	it('shows its conditions otherwise', () => {
 		const channel = { field: 'channel' as const, op: 'is' as const, value: 'api' };
 		const conditions = { all: [{ ...channel, case_sensitive: false }], not: false };

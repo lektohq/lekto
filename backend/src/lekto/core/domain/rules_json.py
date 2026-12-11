@@ -98,7 +98,10 @@ def action_to_json(action: Action) -> JsonObject:
                 "missing": action.missing.value,
             }
         case StepCondition(conditions=group):
-            return {"type": action.type, "conditions": group_to_json(group)}
+            return {
+                "type": action.type,
+                "conditions": None if group is None else group_to_json(group),
+            }
 
 
 def definition_from_json(data: JsonValue) -> RuleDefinition:
@@ -227,6 +230,9 @@ def action_from_json(data: JsonValue, where: str = "action") -> Action:
                 )
             case "condition":
                 _only(object_, {"type", "conditions"}, where)
+                # `null`: an update dropped every condition of the step (`StepCondition`).
+                if "conditions" in object_ and object_["conditions"] is None:
+                    return StepCondition(None)
                 return StepCondition(group_from_json(object_.get("conditions"), "conditions"))
     except ValidationError as error:
         raise ValidationError(f"{where}: {error}") from None

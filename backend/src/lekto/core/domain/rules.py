@@ -566,9 +566,12 @@ class AskWebhook:
 class StepCondition:
     """The rule goes on only if the conditions hold, on the document as the rule's steps before
     left it and on `steps` (`ConditionField.STEP`); otherwise it ends here, and its steps
-    before count."""
+    before count.
 
-    conditions: Group[Condition]
+    `conditions` None: an update dropped every condition of the step of a saved version, as of
+    a rule's head (`RuleDefinition.conditions`): it lets no document through."""
+
+    conditions: Group[Condition] | None
     type: Literal["condition"] = "condition"
 
 
@@ -621,8 +624,9 @@ class RuleDefinition:
     data; `check_fields` does the rest.
 
     `conditions` None: an update dropped every condition of a saved version (they named kinds of
-    facts Lekto no longer knows). Such a version holds for no document; it stays readable, and
-    no rule saves or applies it (`RULE_CONDITIONS_DROPPED`)."""
+    facts Lekto no longer knows), or of one of its condition steps (`StepCondition`). Such a
+    version holds for no document (`conditions_dropped`); it stays readable, and no rule saves,
+    applies or switches it on (`RULE_CONDITIONS_DROPPED`)."""
 
     name: str
     conditions: Group[Condition] | None
@@ -637,7 +641,7 @@ class RuleDefinition:
         if not self.triggers:
             raise ValidationError("a rule needs at least one trigger")
         head = [] if self.conditions is None else [self.conditions]
-        check_limits([*head, *(step.conditions for step in self.step_conditions)])
+        check_limits([*head, *self._step_groups()])
         if any(
             condition.field is ConditionField.STEP
             for group in head
@@ -664,7 +668,7 @@ class RuleDefinition:
                 seen.add(key)
             if isinstance(action, AskWebhook):
                 asked.add(action.name)
-            elif isinstance(action, StepCondition):
+            elif isinstance(action, StepCondition) and action.conditions is not None:
                 for condition in action.conditions.conditions():
                     if condition.path is not None and condition.path.split(".")[0] not in asked:
                         raise ValidationError(
@@ -735,12 +739,24 @@ class RuleDefinition:
         """Whether the rule asks or checks between its actions (not only actions)."""
         return any(isinstance(action, AskWebhook | StepCondition) for action in self.actions)
 
+    @property
+    def conditions_dropped(self) -> bool:
+        """Whether an update dropped every condition of the head or of a condition step: the
+        version holds for no document."""
+        return self.conditions is None or any(
+            step.conditions is None for step in self.step_conditions
+        )
+
     def all_conditions(self) -> list[Condition]:
         """The conditions of the rule's head and of its condition steps."""
         return [
             *(() if self.conditions is None else self.conditions.conditions()),
-            *(item for step in self.step_conditions for item in step.conditions.conditions()),
+            *(item for group in self._step_groups() for item in group.conditions()),
         ]
+
+    def _step_groups(self) -> list[Group[Condition]]:
+        """The conditions of the condition steps an update left some of."""
+        return [step.conditions for step in self.step_conditions if step.conditions is not None]
 
     @property
     def uses_codes(self) -> bool:
@@ -834,7 +850,7 @@ def check_fields(
         *(
             item
             for index, step in enumerate(definition.actions)
-            if isinstance(step, StepCondition)
+            if isinstance(step, StepCondition) and step.conditions is not None
             for item in condition_places(step.conditions, f"actions[{index}].conditions")
         ),
     ]
@@ -891,9 +907,10 @@ def condition_value(field: FieldDefinition, op: Operator, value: JsonValue) -> F
 
 
 def check_conditions_kept(definition: RuleDefinition) -> None:
-    """A version whose conditions an update dropped is neither saved nor applied:
+    """A version whose conditions an update dropped, of its head or of a condition step
+    (`RuleDefinition.conditions_dropped`), is neither saved, applied nor switched on:
     ValidationError."""
-    if definition.conditions is None:
+    if definition.conditions_dropped:
         raise ValidationError(because(ReasonCode.RULE_CONDITIONS_DROPPED, rule=definition.name))
 
 
@@ -1051,6 +1068,7 @@ class Rule:
 
     def enable(self, now: datetime) -> None:
         self._check_not_deleted()
+        check_conditions_kept(self.definition)
         self.enabled, self.disabled_reason = True, None
         self.updated_at = require_utc(now, "updated_at")
 

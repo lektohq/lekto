@@ -253,7 +253,7 @@ class RuleApplicationService:
             conditions = rule.definition.conditions
             wanted = (
                 None
-                if conditions is None
+                if conditions is None or rule.definition.conditions_dropped
                 else prefilter(conditions, await tag_tree(uow), _looked_at(rule))
             )
             if wanted is None:

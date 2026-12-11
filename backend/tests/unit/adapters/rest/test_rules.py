@@ -5,9 +5,21 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from lekto.adapters.inbound.rest import PREFIX
+from lekto.core.domain.documents import Channel
 from lekto.core.domain.ids import DocumentId, RuleId
 from lekto.core.domain.labels import grid_layout
-from lekto.core.domain.rules import Rule, RuleDefinition, RuleScope, RuleVersion, SetTitle
+from lekto.core.domain.rules import (
+    Condition,
+    ConditionField,
+    Group,
+    Operator,
+    Rule,
+    RuleDefinition,
+    RuleScope,
+    RuleVersion,
+    SetTitle,
+    StepCondition,
+)
 from lekto.core.services.objects import structure_key, text_key
 from tests import builders
 from tests.api import auth
@@ -86,6 +98,58 @@ async def test_a_version_whose_conditions_an_update_dropped_reads_without_any(ap
     )
     assert applied.status_code == 422, applied.text
     assert applied.json()["reason"]["code"] == "rule_conditions_dropped"
+
+
+async def test_a_condition_step_an_update_emptied_reads_without_conditions(api: Api) -> None:
+    """The step's `conditions` are null, in the rule as in its version; neither switching the
+    rule on nor applying the version is allowed (422 with its reason), nor sending the step so."""
+    admin = await api.admin()
+    now = api.clock.now()
+    id = RuleId(uuid4())
+    api_channel = Condition(field=ConditionField.CHANNEL, op=Operator.IS, value=Channel.API.value)
+    dropped = RuleDefinition(
+        name="Tax",
+        conditions=Group(mode="all", items=(api_channel,)),
+        actions=(StepCondition(None), SetTitle("Tax")),
+    )
+    version = RuleVersion(
+        rule_id=id, number=1, definition=dropped, created_at=now, created_by=admin.id
+    )
+    async with api.container.unit_of_work() as uow:
+        rule = Rule(
+            id=id,
+            scope=RuleScope.GLOBAL,
+            space_id=None,
+            current=version,
+            created_at=now,
+            updated_at=now,
+        )
+        rule.disable(now)
+        await uow.rules.add(rule)
+        await uow.commit()
+    url = f"{PREFIX}/rules/{id}"
+    step = {"type": "condition", "conditions": None}
+
+    read = await api.client.get(url, headers=auth(admin))
+    assert read.status_code == 200, read.text
+    assert read.json()["actions"][0] == step
+    listed = (await api.client.get(f"{url}/versions", headers=auth(admin))).json()
+    assert [item["actions"][0] for item in listed] == [step]
+    for refused in (
+        await api.client.patch(url, json={"enabled": True}, headers=auth(admin)),
+        await api.client.post(
+            f"{url}/apply", json={"version": 1, "document_ids": [str(uuid4())]}, headers=auth(admin)
+        ),
+    ):
+        assert refused.status_code == 422, refused.text
+        assert refused.json()["reason"]["code"] == "rule_conditions_dropped"
+    sent = {**read.json(), "enabled": False}
+    changed = await api.client.put(
+        url,
+        json={key: sent[key] for key in ("name", "priority", "triggers", "conditions", "actions")},
+        headers=auth(admin),
+    )
+    assert changed.status_code == 422, changed.text
 
 
 async def test_a_rule_is_created_and_changed_switched_off(api: Api) -> None:

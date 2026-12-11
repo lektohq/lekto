@@ -195,6 +195,11 @@ class Walker:
         for index, step in enumerate(rule.definition.actions):
             match step:
                 case StepCondition(conditions=group):
+                    if group is None:  # an update dropped them all: it lets no document through
+                        log.append({"step": index, "type": step.type, "holds": False})
+                        return Walk(
+                            match, tuple(actions), steps, notes=tuple(notes), log=tuple(log)
+                        )
                     state = await self._after(match, actions, steps)
                     facts = await self._facts(rule, state, steps)
                     holds = evaluate(group, facts, self.definitions)

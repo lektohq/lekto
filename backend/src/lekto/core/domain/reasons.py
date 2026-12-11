@@ -1021,8 +1021,8 @@ TEMPLATES: Mapping[ReasonCode, str] = {
         "a template writes '{kind}', a kind of number Lekto no longer knows"
     ),
     ReasonCode.RULE_CONDITIONS_DROPPED: (
-        "an update dropped every condition of this version of rule '{rule}': it matches no "
-        "document and is neither saved nor applied"
+        "an update dropped every condition of this version of rule '{rule}' or of one of its "
+        "condition steps: it matches no document and is neither saved, applied nor switched on"
     ),
     ReasonCode.RULE_WEBHOOK_GONE: (
         "rule '{rule}': its webhook is gone or no longer belongs to whoever saved the rule; "

@@ -1160,7 +1160,7 @@ export interface paths {
 		head?: never;
 		/**
 		 * Enable or disable a rule
-		 * @description A space rule: the editors of its space and admins (its references are checked for the caller, who saves it). A global rule: admins. Makes no version. Enabling checks the references again: a rule disabled because something it uses was deleted stays disabled until it is changed.
+		 * @description A space rule: the editors of its space and admins (its references are checked for the caller, who saves it). A global rule: admins. Makes no version. Enabling checks the references again: a rule disabled because something it uses was deleted stays disabled until it is changed, as does one whose current version lost every condition of its head or of a condition step with an update (422, `rule_conditions_dropped`).
 		 */
 		patch: operations['patch_rule_api_v1_rules__id__patch'];
 		trace?: never;
@@ -1256,7 +1256,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Apply a rule to existing documents
-		 * @description Applies the given version to the selected documents in the background; follow it at `GET /rule-applications/{id}`. Rights are checked again for every document. Conflicts are applied only for documents in `accept_conflicts`; forced reviews do not act. A version whose conditions an update dropped is 422 (`rule_conditions_dropped`). A space rule: the editors of its space and admins, on the documents in its space. A global rule: anyone, on the documents they may edit (admins: every document). Documents in processing are left out.
+		 * @description Applies the given version to the selected documents in the background; follow it at `GET /rule-applications/{id}`. Rights are checked again for every document. Conflicts are applied only for documents in `accept_conflicts`; forced reviews do not act. A version that lost every condition of its head or of a condition step with an update is 422 (`rule_conditions_dropped`). A space rule: the editors of its space and admins, on the documents in its space. A global rule: anyone, on the documents they may edit (admins: every document). Documents in processing are left out.
 		 */
 		post: operations['apply_rule_api_v1_rules__id__apply_post'];
 		delete?: never;
@@ -4803,7 +4803,7 @@ export interface components {
 			fact_kind?: components['schemas']['IdentifierKind'] | null;
 		};
 		/** ConditionStepAction */
-		'ConditionStepAction-Input': {
+		ConditionStepAction: {
 			/**
 			 * @description discriminator enum property added by openapi-typescript
 			 * @enum {string}
@@ -4817,8 +4817,8 @@ export interface components {
 				| components['schemas']['AllGroup_ConditionSchema_-Input']
 				| components['schemas']['AnyGroup_ConditionSchema_-Input'];
 		};
-		/** ConditionStepAction */
-		'ConditionStepAction-Output': {
+		/** ConditionStepOut */
+		ConditionStepOut: {
 			/**
 			 * @description discriminator enum property added by openapi-typescript
 			 * @enum {string}
@@ -4826,11 +4826,12 @@ export interface components {
 			type: 'condition';
 			/**
 			 * Conditions
-			 * @description On the document as the rule's steps before left it, and on `step` (what a step that asks brought). If they do not hold, the rule ends here; its steps before count.
+			 * @description On the document as the rule's steps before left it, and on `step` (what a step that asks brought). If they do not hold, the rule ends here; its steps before count. None: an update dropped every condition of the step (they named kinds of facts Lekto no longer knows); it lets no document through, and the version is neither saved, applied nor switched on (422, `rule_conditions_dropped`).
 			 */
 			conditions:
 				| components['schemas']['AllGroup_ConditionSchema_-Output']
-				| components['schemas']['AnyGroup_ConditionSchema_-Output'];
+				| components['schemas']['AnyGroup_ConditionSchema_-Output']
+				| null;
 		};
 		/**
 		 * ConditionsIn
@@ -12409,7 +12410,7 @@ export interface components {
 				| components['schemas']['ForceReviewAction']
 				| components['schemas']['SendWebhookAction']
 				| components['schemas']['AskWebhookAction']
-				| components['schemas']['ConditionStepAction-Input']
+				| components['schemas']['ConditionStepAction']
 			)[];
 			/** @description Moves the rule: `space`, into `space_id` (one the caller edits; default: the caller's personal space); `global` (admins). Without it the rule stays where it is. */
 			scope?: components['schemas']['RuleScope'] | null;
@@ -12499,7 +12500,7 @@ export interface components {
 				| components['schemas']['ForceReviewAction']
 				| components['schemas']['SendWebhookAction']
 				| components['schemas']['AskWebhookAction']
-				| components['schemas']['ConditionStepAction-Input']
+				| components['schemas']['ConditionStepAction']
 			)[];
 			/**
 			 * @description `space`: a rule of the space `space_id` (one the caller edits; default: the caller's personal space), for the documents in it. `global` (admins): for every document.
@@ -12572,7 +12573,7 @@ export interface components {
 				| components['schemas']['ForceReviewAction']
 				| components['schemas']['SendWebhookAction']
 				| components['schemas']['AskWebhookAction']
-				| components['schemas']['ConditionStepAction-Output']
+				| components['schemas']['ConditionStepOut']
 			)[];
 			/**
 			 * Id
@@ -12721,7 +12722,7 @@ export interface components {
 				| components['schemas']['ForceReviewAction']
 				| components['schemas']['SendWebhookAction']
 				| components['schemas']['AskWebhookAction']
-				| components['schemas']['ConditionStepAction-Output']
+				| components['schemas']['ConditionStepOut']
 			)[];
 			/**
 			 * Rule Id

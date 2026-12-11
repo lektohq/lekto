@@ -4323,9 +4323,9 @@ class MigrationSuite:
         self, empty_database: Database
     ) -> None:
         """Revision 0099, from 0.21.0 on: the conditions of a rule's condition steps lose a gone
-        kind (a step left without any goes) and `fact_role`, a merged kind takes the new one, in
-        every version; an enabled rule whose current version lost one or asked for a number the
-        document refers to is disabled and says why. Every rule can be read after it."""
+        kind (a step left without any has none) and `fact_role`, a merged kind takes the new one,
+        in every version; an enabled rule whose current version lost one or asked for a number
+        the document refers to is disabled and says why. Every rule can be read after it."""
         await migrate(empty_database, "0094")
         names = ("merged", "gone", "refers", "earlier", "off")
         ids = {name: new_id() for name in names}
@@ -4404,7 +4404,7 @@ class MigrationSuite:
             ),
             title,
         ]
-        assert actions[(ids["gone"], 1)] == [title]
+        assert actions[(ids["gone"], 1)] == [{"type": "condition", "conditions": None}, title]
         assert actions[(ids["refers"], 1)] == [step(fact("invoice_number")), title]
         assert actions[(ids["earlier"], 1)] == [step(fact("iban")), title]
 
@@ -4423,6 +4423,68 @@ class MigrationSuite:
             for name in names:
                 await uow.rules.versions(RuleId(ids[name]))
         assert {item.id for item in read} == {RuleId(ids[name]) for name in names}
+
+    async def test_revision_0099_keeps_a_condition_step_it_leaves_without_conditions(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0099, from 0.21.0 on: a condition step whose every condition names a gone
+        kind stays, without conditions, in an earlier version as in the current one: the version
+        holds for no document instead of running the actions behind the step for every one. The
+        downgrade takes the step out; the rule stays disabled."""
+        await migrate(empty_database, "0094")
+        rule = new_id()
+        head = {"all": [{"field": "fact", "op": "present", "fact_kind": "iban"}]}
+        gone = {"all": [{"field": "fact", "op": "present", "fact_kind": "vat_id"}]}
+        title = {"type": "set_title", "template": "T"}
+        review = {"type": "force_review", "reason": "R"}
+
+        def version(number: int, *actions: dict[str, Any]) -> dict[str, Any]:
+            return {"rule_id": rule, "number": number, "conditions": head, "actions": list(actions)}
+
+        def step(conditions: dict[str, Any] | None) -> dict[str, Any]:
+            return {"type": "condition", "conditions": conditions}
+
+        await _insert(
+            empty_database,
+            [
+                (t.rules, {"id": rule, "scope": "global", "current_version": 2}),
+                (t.rule_versions, version(1, step(gone), review)),
+                (t.rule_versions, version(2, title, step(gone), review)),
+            ],
+        )
+        await migrate(empty_database, "0099")
+
+        async def stored() -> tuple[dict[int, Any], list[Any]]:
+            async with empty_database.reading() as connection:
+                versions = await _read_all(
+                    connection,
+                    select(t.rule_versions.c.number, t.rule_versions.c.actions).where(
+                        t.rule_versions.c.rule_id == rule
+                    ),
+                )
+                (state,) = await _read_all(
+                    connection,
+                    select(t.rules.c.enabled, t.rules.c.disabled_reasons).where(
+                        t.rules.c.id == rule
+                    ),
+                )
+            return dict(versions), list(state)
+
+        why = [{"code": "rule_fact_kind_gone", "params": {"kind": "vat_id"}}]
+        assert await stored() == (
+            {1: [step(None), review], 2: [title, step(None), review]},
+            [False, why],
+        )
+        async with SqlUnitOfWorkFactory(empty_database)() as uow:
+            versions = await uow.rules.versions(RuleId(rule))
+        assert [item.definition.conditions_dropped for item in versions] == [True, True]
+        assert [
+            [getattr(action, "conditions", "-") for action in item.definition.actions]
+            for item in versions
+        ] == [[None, "-"], ["-", None, "-"]]
+
+        await downgrade(empty_database, "0098")
+        assert await stored() == ({1: [review], 2: [title, review]}, [False, why])
 
     async def test_revision_0099_reads_a_version_0095_left_without_conditions_as_dropped(
         self, empty_database: Database

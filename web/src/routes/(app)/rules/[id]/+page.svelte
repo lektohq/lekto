@@ -21,6 +21,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { reasonsText } from '#lib/reasons.ts';
 	import { canApplyRule, canChangeRule } from '#lib/permissions.ts';
+	import { conditionsDropped } from '#lib/rules/model.ts';
 	import { RuleLoader } from '#lib/rules/page.svelte.ts';
 	import { moves, placeLabel, placeOf } from '#lib/rules/places.ts';
 	import { session } from '#lib/session.svelte.ts';
@@ -176,7 +177,7 @@
 								· {m.rule_version_moved({ from: placed(from), to: placed(to) })}
 							</span>
 						{/if}
-						{#if version.conditions === null}
+						{#if conditionsDropped(version)}
 							<span class="text-muted-foreground">· {m.rule_conditions_dropped()}</span>
 						{/if}
 					</li>

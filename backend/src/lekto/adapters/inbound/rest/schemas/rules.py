@@ -327,15 +327,25 @@ class AskWebhookAction(BaseModel):
     )
 
 
+STEP_CONDITIONS = (
+    "On the document as the rule's steps before left it, and on `step` (what a step that asks "
+    "brought). If they do not hold, the rule ends here; its steps before count."
+)
+
+
 class ConditionStepAction(BaseModel):
     model_config = ConfigDict(extra="forbid")
     type: Literal["condition"]
-    conditions: AllGroup | AnyGroup = Field(
-        description=(
-            "On the document as the rule's steps before left it, and on `step` (what a step "
-            "that asks brought). If they do not hold, the rule ends here; its steps before "
-            "count."
-        )
+    conditions: AllGroup | AnyGroup = Field(description=STEP_CONDITIONS)
+
+
+class ConditionStepOut(BaseModel):
+    type: Literal["condition"]
+    conditions: AllGroup | AnyGroup | None = Field(
+        description=STEP_CONDITIONS
+        + " None: an update dropped every condition of the step (they named kinds of facts "
+        "Lekto no longer knows); it lets no document through, and the version is neither "
+        "saved, applied nor switched on (422, `rule_conditions_dropped`)."
     )
 
 
@@ -354,6 +364,22 @@ ActionSchema = Annotated[
     | ConditionStepAction,
     Field(discriminator="type"),
 ]
+ActionOutSchema = Annotated[
+    SetSpaceAction
+    | SetContactAction
+    | SetDocumentTypeAction
+    | SetTopicAction
+    | SetTitleAction
+    | AddTagsAction
+    | RemoveTagsAction
+    | SetFieldAction
+    | ForceReviewAction
+    | SendWebhookAction
+    | AskWebhookAction
+    | ConditionStepOut,
+    Field(discriminator="type"),
+]
+"""An action as Lekto answers with it: a condition step may have no conditions left."""
 
 
 _RULE_EXAMPLE: dict[str, Any] = {
@@ -484,7 +510,7 @@ class RuleVersionOut(_RuleDefinitionOut):
         "of facts Lekto no longer knows); it matches no document, and applying it is 422 "
         "(`rule_conditions_dropped`)."
     )
-    actions: list[ActionSchema]
+    actions: list[ActionOutSchema]
     rule_id: UUID
     version: int = Field(
         description="Counts from 1; every change of the content or of the space adds one."
@@ -514,7 +540,7 @@ class RuleVersionOut(_RuleDefinitionOut):
 
 class RuleOut(_RuleDefinitionOut):
     conditions: AllGroup | AnyGroup
-    actions: list[ActionSchema]
+    actions: list[ActionOutSchema]
     id: UUID
     scope: RuleScope
     space_id: UUID | None = Field(

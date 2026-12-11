@@ -639,8 +639,10 @@ def matches(
             facts = replace(facts, referred_types=seen)
             before = None if before is None else replace(before, referred_types=seen)
         conditions = rule.definition.conditions
-        if conditions is None or not evaluate(conditions, facts, definitions):
-            continue  # an update dropped them all: it holds for no document
+        if conditions is None or rule.definition.conditions_dropped:
+            continue  # an update dropped all of the head or of a step: it holds for no document
+        if not evaluate(conditions, facts, definitions):
+            continue
         if before is not None and evaluate(conditions, before, definitions):
             continue
         trusted = evaluate(conditions, facts, definitions, distrust=True) is True
