@@ -3017,6 +3017,8 @@
 	"reason_not_in_trash": "The document does not lie in the trash.",
 	"reason_merged_into_trashed": "It was merged into “{title}”, which lies in the trash: restore that one first.",
 	"reason_merged_into_trashed_unseen": "It was merged into a document you cannot see, which lies in the trash: that one has to be restored first.",
+	"reason_merged_into_uneditable": "It was merged into “{title}”, which you may not edit: restoring it would take versions from that one.",
+	"reason_merged_into_uneditable_unseen": "It was merged into a document you cannot see: restoring it would take versions from that one.",
 	"reason_no_trashed_twin": "Only a document whose file lies in the trash can be taken in or discarded this way.",
 	"reason_no_text_yet": "The document has no text yet.",
 	"reason_no_structure_yet": "The document has no structure yet.",

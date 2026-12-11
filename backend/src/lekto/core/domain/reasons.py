@@ -288,6 +288,8 @@ class ReasonCode(StrEnum):
     NOT_IN_TRASH = "not_in_trash"
     MERGED_INTO_TRASHED = "merged_into_trashed"
     MERGED_INTO_TRASHED_UNSEEN = "merged_into_trashed_unseen"
+    MERGED_INTO_UNEDITABLE = "merged_into_uneditable"
+    MERGED_INTO_UNEDITABLE_UNSEEN = "merged_into_uneditable_unseen"
     NO_TRASHED_TWIN = "no_trashed_twin"
     NO_TEXT_YET = "no_text_yet"
     NO_STRUCTURE_YET = "no_structure_yet"
@@ -913,6 +915,14 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.MERGED_INTO_TRASHED_UNSEEN: (
         "it was merged into a document you cannot see, which lies in the trash: it has to be "
         "restored first"
+    ),
+    ReasonCode.MERGED_INTO_UNEDITABLE: (
+        "it was merged into '{title}', which you may not edit: restoring it would take versions "
+        "from that one"
+    ),
+    ReasonCode.MERGED_INTO_UNEDITABLE_UNSEEN: (
+        "it was merged into a document you cannot see: restoring it would take versions from "
+        "that one"
     ),
     ReasonCode.NO_TRASHED_TWIN: (
         "document {id}: only a document whose file lies in the trash is taken in or discarded so"

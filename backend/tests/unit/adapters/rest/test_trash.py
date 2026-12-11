@@ -86,6 +86,11 @@ async def test_the_trash_names_what_a_document_went_into_to_its_readers_only(api
         assert listed["trash"]["merged_into"] == named
         read = (await api.client.get(f"{DOCUMENTS}/{scan}", headers=headers)).json()
         assert read["trash"]["merged_into"] == named
+    # Restoring it takes editing the target, which the colleague may not even read.
+    refused = await api.client.post(f"{DOCUMENTS}/{scan}/restore", headers=c)
+    assert refused.status_code == 403
+    assert refused.json()["reason"] == {"code": "merged_into_uneditable_unseen", "params": {}}
+    assert title not in refused.text
     # While the target lies in the trash too, only who may read it hears its title.
     assert (await api.client.delete(f"{DOCUMENTS}/{stack}", headers=o)).status_code == 204
     refused = await api.client.post(f"{DOCUMENTS}/{scan}/restore", headers=c)

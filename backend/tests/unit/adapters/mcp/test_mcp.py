@@ -738,6 +738,11 @@ async def test_the_trash_names_what_a_document_went_into_to_its_readers_only(api
     [theirs] = data(await call(api, auth(colleague), "trash_list"))["items"]
     assert theirs["id"] == short_id(UUID(scan))
     assert theirs["reason"] == "merged" and "into" not in theirs
+    # Restoring it takes editing the target, which the colleague may not even read.
+    refused = error(await call(api, auth(colleague), "documents_restore", id=theirs["id"]))
+    assert "merged into a document you cannot see" in refused and title not in refused
+    restored = data(await call(api, auth(owner), "documents_restore", id=theirs["id"]))
+    assert restored["id"] == short_id(UUID(scan))
 
 
 @pytest.mark.parametrize(

@@ -49,6 +49,8 @@ splitting a document none of whose parts became its new version
 - Restoring a merged document takes its versions back from the target, with their old numbers;
   the target keeps its pages and its current version. Where the target was merged on into a
   third document, the versions come back from that one.
+- Restoring it so takes editing the document that holds the versions too; the refusal names that
+  document only to whoever may read it.
 - A target restored so leaves the versions of the documents merged into it where they lie; those
   documents name the one that holds them from then on.
 - While the document that holds the versions lies in the trash for another reason, restore it

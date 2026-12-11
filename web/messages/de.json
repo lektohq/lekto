@@ -3017,6 +3017,8 @@
 	"reason_not_in_trash": "Das Dokument liegt nicht im Papierkorb.",
 	"reason_merged_into_trashed": "Es wurde in „{title}“ zusammengeführt, und das liegt im Papierkorb: stelle zuerst dieses wieder her.",
 	"reason_merged_into_trashed_unseen": "Es wurde in ein Dokument zusammengeführt, das Du nicht siehst, und das liegt im Papierkorb: es muss zuerst wiederhergestellt werden.",
+	"reason_merged_into_uneditable": "Es wurde in „{title}“ zusammengeführt, das Du nicht bearbeiten darfst: Wiederherstellen nähme diesem Dokument Fassungen weg.",
+	"reason_merged_into_uneditable_unseen": "Es wurde in ein Dokument zusammengeführt, das Du nicht siehst: Wiederherstellen nähme diesem Dokument Fassungen weg.",
 	"reason_no_trashed_twin": "Nur ein Dokument, dessen Datei im Papierkorb liegt, lässt sich so aufnehmen oder verwerfen.",
 	"reason_no_text_yet": "Das Dokument hat noch keinen Text.",
 	"reason_no_structure_yet": "Das Dokument hat noch keine Struktur.",

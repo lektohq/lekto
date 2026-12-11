@@ -107,7 +107,7 @@ def add_trash_tools(tools: Tools, context: ApiContext) -> None:
         "documents_restore",
         "Take a document out of the trash (edit access), as it was when it went there; "
         "processing that ran then starts again. One merged into another takes its versions "
-        "back.",
+        "back, which takes edit access to the document that holds them too.",
         idempotent=True,
         needs=TokenRight.DOCUMENTS_WRITE,
     )

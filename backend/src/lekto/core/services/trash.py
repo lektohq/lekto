@@ -6,10 +6,11 @@ red because its file lies there.
   cleanup deletes it (`MaintenanceService`).
 - A document merged into another comes back with its versions, which the other one held since
   (their old numbers); the other keeps its pages and current version. Where the other was
-  merged on into a third, it takes them back from the third, and so on. It waits while the one
-  that holds them lies in the trash for another reason, and goes for good with it. A document
-  restored so leaves the versions of the documents merged into it before where they lie: those
-  name the one that holds them from then on.
+  merged on into a third, it takes them back from the third, and so on; restoring it takes
+  editing the one that holds them too. It waits while the one that holds them lies in the trash
+  for another reason, and goes for good with it. A document restored so leaves the versions of
+  the documents merged into it before where they lie: those name the one that holds them from
+  then on.
 - A file that lies in the trash and comes in again holds its new document red
   (`PipelineService.receive`): a person takes it in (`PipelineService.take_in`), restores the
   old one in its place (`restore` with `replacing`) or discards it (`discard`).
@@ -125,15 +126,18 @@ class TrashService:
         self, actor: Actor, id: DocumentId, *, replacing: DocumentId | None = None
     ) -> DocumentView:
         """Editors and admins: take the document out of the trash, as it was when it went
-        there (`Document.restore`); one merged into another takes its versions back.
-        `replacing`: a document that came in red because its file is this one's
-        (`trash.holds`): it goes for good first, without the trash.
+        there (`Document.restore`); one merged into another takes its versions back, which
+        takes editing the one that holds them too. `replacing`: a document that came in red
+        because its file is this one's (`trash.holds`): it goes for good first, without the
+        trash.
 
-        NotFoundError if the caller cannot read it; InvalidTransitionError if it does not lie
-        in the trash (`not_in_trash`), if the one that holds its versions lies there
+        NotFoundError if the caller cannot read it; PermissionDeniedError if they only read it,
+        or may not edit the one that holds its versions (`merged_into_uneditable`,
+        `merged_into_uneditable_unseen`); InvalidTransitionError if it does not lie in the
+        trash (`not_in_trash`), if the one that holds its versions lies there
         (`merged_into_trashed`, `merged_into_trashed_unseen`) or if `replacing` is no such
-        document (`no_trashed_twin`);
-        DuplicateDocumentError if one of its files lies in Lekto again."""
+        document (`no_trashed_twin`); DuplicateDocumentError if one of its files lies in Lekto
+        again."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
             document, space = await self._trashed(uow, user, id, Action.RESTORE_DOCUMENT)
@@ -229,8 +233,10 @@ class TrashService:
         versions it gives back, each with its number then; for any other, none. The holder is
         the one it was merged into, or, where that one lies in the trash merged on into
         another, that one, and so on. InvalidTransitionError while the holder lies in the trash
-        for another reason: it names the holder if `user` may read it (`merged_into_trashed`),
-        else not (`merged_into_trashed_unseen`)."""
+        for another reason; PermissionDeniedError if it gives versions back and `user` may not
+        edit the holder. Either names the holder if `user` may read it (`merged_into_trashed`,
+        `merged_into_uneditable`), else not (`merged_into_trashed_unseen`,
+        `merged_into_uneditable_unseen`)."""
         trash = document.trash
         if trash is None or trash.reason is not TrashReason.MERGED:
             return None, []
@@ -256,6 +262,13 @@ class TrashService:
                 number = moved.get("version")
                 if isinstance(number, int):
                     back.append((version, number))
+        space = await uow.spaces.get(target.space_id)
+        if back and not can_edit_document(user, target, space):
+            raise PermissionDeniedError(
+                because(ReasonCode.MERGED_INTO_UNEDITABLE, title=target.title)
+                if can_read_document(user, target, space)
+                else because(ReasonCode.MERGED_INTO_UNEDITABLE_UNSEEN)
+            )
         return target, back
 
     async def _discard_twin(

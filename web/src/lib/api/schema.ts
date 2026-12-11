@@ -1868,7 +1868,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Restore a document from the trash
-		 * @description Editors of the document's space and admins. The document is back as it was when it went to the trash; processing that ran then starts again. One merged into another takes its versions back with their old numbers (where the other was merged on, from the document that holds them now); the other keeps its pages and current version. 409: `not_in_trash`; `merged_into_trashed` while the document that holds them lies in the trash for another reason (restore that one first; `merged_into_trashed_unseen` if the caller may not read it); `duplicate_of` if one of its files lies in Lekto again; `no_trashed_twin` if `replacing` is no document held for this one's file.
+		 * @description Editors of the document's space and admins. The document is back as it was when it went to the trash; processing that ran then starts again. One merged into another takes its versions back with their old numbers (where the other was merged on, from the document that holds them now), which takes editing that one too; the other keeps its pages and current version. 403: `merged_into_uneditable` if the caller may not edit the document that holds them (`merged_into_uneditable_unseen` if they may not read it). 409: `not_in_trash`; `merged_into_trashed` while the document that holds them lies in the trash for another reason (restore that one first; `merged_into_trashed_unseen` if the caller may not read it); `duplicate_of` if one of its files lies in Lekto again; `no_trashed_twin` if `replacing` is no document held for this one's file.
 		 */
 		post: operations['restore_document_api_v1_documents__id__restore_post'];
 		delete?: never;
@@ -11707,6 +11707,8 @@ export interface components {
 			| 'not_in_trash'
 			| 'merged_into_trashed'
 			| 'merged_into_trashed_unseen'
+			| 'merged_into_uneditable'
+			| 'merged_into_uneditable_unseen'
 			| 'no_trashed_twin'
 			| 'no_text_yet'
 			| 'no_structure_yet'

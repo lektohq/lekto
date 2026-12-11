@@ -474,6 +474,80 @@ async def test_the_trash_names_what_a_document_went_into_to_its_readers_only(
     assert refused.value.reason == because(ReasonCode.MERGED_INTO_TRASHED, title=title)
 
 
+async def test_restoring_a_merged_document_takes_editing_the_one_that_holds_its_versions(
+    world: World,
+) -> None:
+    """Who edits a merged document but not the one that holds its versions restores it not: that
+    would take versions from a document they may not change. The refusal names that one to its
+    readers only, and the other keeps its versions."""
+    owner, stack = await received(world)
+    colleague = await world.user()
+    shared = await world.spaces.create(
+        Actor(owner.id), "Shared", members={colleague.id: SpaceRole.EDIT}
+    )
+    scan = await world.pipeline().receive(Actor(owner.id), incoming(SCAN), filename="scan.pdf")
+    await world.drain()
+    await world.documents.move(Actor(owner.id), scan.id, shared.id)
+    await world.editing.edit(
+        Actor(owner.id), stack.id, [part(1, 2, (1, 1), replaces=True)], documents=[scan.id]
+    )
+    await world.drain()
+    async with world.uow() as uow:
+        held = await uow.document_versions.of_document(stack.id)
+
+    with pytest.raises(PermissionDeniedError) as refused:
+        await world.trash.restore(Actor(colleague.id), scan.id)
+    assert refused.value.reason == because(ReasonCode.MERGED_INTO_UNEDITABLE_UNSEEN)
+    office = await world.spaces.create(
+        Actor(owner.id), "Office", members={colleague.id: SpaceRole.READ}
+    )
+    await world.documents.move(Actor(owner.id), stack.id, office.id)
+    title = (await world.documents.get(Actor(owner.id), stack.id)).title
+    with pytest.raises(PermissionDeniedError) as refused:
+        await world.trash.restore(Actor(colleague.id), scan.id)
+    assert refused.value.reason == because(ReasonCode.MERGED_INTO_UNEDITABLE, title=title)
+    async with world.uow() as uow:
+        assert await uow.document_versions.of_document(stack.id) == held
+    assert (await world.documents.view(Actor(owner.id), scan.id)).document.trash is not None
+
+    await world.spaces.set_member(Actor(owner.id), office.id, colleague.id, SpaceRole.EDIT)
+    await world.trash.restore(Actor(colleague.id), scan.id)
+    assert (await world.documents.get(Actor(owner.id), scan.id)).trash is None
+
+
+async def test_restoring_after_a_chain_of_merges_takes_editing_the_last_one(
+    world: World,
+) -> None:
+    """Merged on, the versions lie with the last document: restoring any of the chain takes
+    editing that one, not the one it was merged into."""
+    owner, stack = await received(world)
+    colleague = await world.user()
+    shared = await world.spaces.create(
+        Actor(owner.id), "Shared", members={colleague.id: SpaceRole.EDIT}
+    )
+    scan = await world.pipeline().receive(Actor(owner.id), incoming(SCAN), filename="scan.pdf")
+    other = await world.pipeline().receive(Actor(owner.id), incoming(OTHER), filename="o.pdf")
+    await world.drain()
+    for document in (scan, stack):
+        await world.documents.move(Actor(owner.id), document.id, shared.id)
+    await world.editing.edit(
+        Actor(owner.id), stack.id, [part(1, 2, (1, 1), replaces=True)], documents=[scan.id]
+    )
+    await world.drain()
+    await world.editing.edit(
+        Actor(owner.id), other.id, [part(1, 2, (1, 1), replaces=True)], documents=[stack.id]
+    )
+    await world.drain()
+
+    for document in (scan, stack):
+        with pytest.raises(PermissionDeniedError) as refused:
+            await world.trash.restore(Actor(colleague.id), document.id)
+        assert refused.value.reason == because(ReasonCode.MERGED_INTO_UNEDITABLE_UNSEEN)
+    await world.documents.move(Actor(owner.id), other.id, shared.id)
+    await world.trash.restore(Actor(colleague.id), scan.id)
+    await world.trash.restore(Actor(colleague.id), stack.id)
+
+
 async def test_the_trash_names_the_parts_its_reader_may_read(world: World) -> None:
     owner, document = await received(world)
     reader = await world.user()
@@ -567,3 +641,29 @@ async def test_bulk_restores_and_admins_delete_for_good(world: World) -> None:
         (first.id, ReasonCode.NOT_IN_TRASH)
     ]
     assert await world.trash.count(Actor(owner.id)) == 0
+
+
+async def test_bulk_skips_a_merged_document_whose_versions_lie_with_one_the_caller_may_not_edit(
+    world: World,
+) -> None:
+    owner, stack = await received(world)
+    colleague = await world.user()
+    shared = await world.spaces.create(
+        Actor(owner.id), "Shared", members={colleague.id: SpaceRole.EDIT}
+    )
+    scan = await world.pipeline().receive(Actor(owner.id), incoming(SCAN), filename="scan.pdf")
+    await world.drain()
+    await world.documents.move(Actor(owner.id), scan.id, shared.id)
+    await world.editing.edit(
+        Actor(owner.id), stack.id, [part(1, 2, (1, 1), replaces=True)], documents=[scan.id]
+    )
+    await world.drain()
+    bulk = BulkService(world.uow, world.clock, world.documents, world.pipeline(), None, world.trash)
+    restoring = await bulk.start(
+        Actor(colleague.id), Selection(ids=(scan.id,)), BulkAction(BulkKind.RESTORE)
+    )
+    await builders.drain(bulk)
+    done = await bulk.get(Actor(colleague.id), restoring.id)
+    assert done.changed == 0
+    assert done.skipped == [(scan.id, because(ReasonCode.MERGED_INTO_UNEDITABLE_UNSEEN))]
+    assert (await world.documents.view(Actor(owner.id), scan.id)).document.trash is not None
