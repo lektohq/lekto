@@ -63,8 +63,6 @@
 			: (waitsFor(item, lookup) ?? m.inbox_open_fields({ count: formatNumber(item.open.length) }))
 	);
 	const deciding = $derived(item.tab === 'review' || item.tab === 'intervene');
-	// Small beside the row; on a phone only the icon, as wide as a finger.
-	const action = 'shrink-0 max-sm:w-11 max-sm:px-0';
 </script>
 
 <DocumentRow
@@ -110,8 +108,8 @@
 					<Button
 						{...props}
 						variant="outline"
-						size="sm"
-						class={action}
+						size="sm-phone-icon"
+						class="shrink-0"
 						{busy}
 						onclick={() => onseen(document.id)}
 					>
@@ -121,7 +119,13 @@
 				{/snippet}
 			</ShortcutTip>
 		{:else if done?.how === 'seen'}
-			<Button variant="ghost" size="sm" class={action} {busy} onclick={() => onunseen(document.id)}>
+			<Button
+				variant="ghost"
+				size="sm-phone-icon"
+				class="shrink-0"
+				{busy}
+				onclick={() => onunseen(document.id)}
+			>
 				<Undo2 aria-hidden="true" />
 				<span class="max-sm:sr-only">{m.inbox_unseen()}</span>
 			</Button>

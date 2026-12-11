@@ -223,7 +223,7 @@
 							<!-- On a phone only the icon, its name for a screen reader (as in the trash). -->
 							<Button
 								variant="outline"
-								size="sm"
+								size="sm-phone-icon"
 								class="shrink-0"
 								aria-label={m.user_restore_named({ name: plainName(user) })}
 								onclick={() => askRestore(user)}

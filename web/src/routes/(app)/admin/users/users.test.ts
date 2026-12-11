@@ -163,11 +163,13 @@ describe('the deleted users', () => {
 			await screen.findByRole('button', { name: new RegExp(m.users_deleted_count({ count: '1' })) })
 		);
 		const row = screen.getAllByRole('listitem')[2];
-		// The restore button is small and keeps its size; on a phone its word is for a screen reader.
+		// The restore button is small and keeps its size; on a phone its word is for a screen reader
+		// and the icon alone is a finger wide.
 		const restore = within(row).getByRole('button', {
 			name: m.user_restore_named({ name: 'Mustermann' })
 		});
 		expect(restore.className).toContain('h-8');
+		expect(restore.className).toContain('max-sm:w-11');
 		expect(restore.className).toContain('shrink-0');
 		expect(within(restore).getByText(m.user_restore()).className).toContain('max-sm:sr-only');
 		// The line below the name wraps rather than cuts the role and the date away.

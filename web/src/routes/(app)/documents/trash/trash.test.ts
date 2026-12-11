@@ -108,9 +108,14 @@ describe('the trash', () => {
 		const api = start([trashed('d1', 'Werbung')], {
 			'POST /api/v1/documents/d1/restore': () => json(documentOf({ id: 'd1' }))
 		});
-		await userEvent.click(
-			await screen.findByRole('button', { name: m.trash_restore_named({ title: 'Werbung' }) })
-		);
+		const restore = await screen.findByRole('button', {
+			name: m.trash_restore_named({ title: 'Werbung' })
+		});
+		// Small; on a phone its word is for a screen reader and the icon alone is a finger wide.
+		expect(restore.className).toContain('h-8');
+		expect(restore.className).toContain('max-sm:w-11');
+		expect(within(restore).getByText(m.trash_restore()).className).toContain('max-sm:sr-only');
+		await userEvent.click(restore);
 		await waitFor(() => expect(calls(api)).toContain('POST /api/v1/documents/d1/restore'));
 	});
 

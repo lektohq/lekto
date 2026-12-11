@@ -263,19 +263,22 @@ Chips and badges are pills; a pill is never a button that starts an action.
 | `destructive` | Delete, remove, revoke                                            |
 | `link`        | Text actions inside running text ("Alle anzeigen")                |
 
-| Size      | Height | Use                                                                                                    |
-| --------- | ------ | ------------------------------------------------------------------------------------------------------ |
-| `default` | 40 px  | Pages, headers, toolbars, dialog footers                                                               |
-| `sm`      | 32 px  | Rows and cards (desktop)                                                                               |
-| `lg`      | 48 px  | The sign-in page only                                                                                  |
-| `stack`   | 56 px  | Its icon over its word: the actions of a phone's selection bar of four (the pages of "PDF bearbeiten") |
-| `inline`  | text   | A button that reads as a word in a line                                                                |
+| Size            | Height | Use                                                                                                    |
+| --------------- | ------ | ------------------------------------------------------------------------------------------------------ |
+| `default`       | 40 px  | Pages, headers, toolbars, dialog footers                                                               |
+| `sm`            | 32 px  | Rows and cards (desktop)                                                                               |
+| `sm-phone-icon` | 32 px  | `sm` whose word is for a screen reader on a phone (`max-sm:sr-only`): there its icon alone, 44 px wide |
+| `lg`            | 48 px  | The sign-in page only                                                                                  |
+| `stack`         | 56 px  | Its icon over its word: the actions of a phone's selection bar of four (the pages of "PDF bearbeiten") |
+| `inline`        | text   | A button that reads as a word in a line                                                                |
 
 On the phone every button is at least 44 px tall (see [Touch targets](#touch-targets)). The
 component handles this. Pages and components do not give a `Button` or `IconButton` a height of
 their own (`h-*`, `size-*`, also through a class constant); a size from the table does it, and
 `design-system.test.ts` refuses one. A button in a row of small things (the inbox's "Als gesehen
-markieren") is `sm`.
+markieren") is `sm`; one that shows only its icon on a phone ("Als gesehen markieren",
+"Wiederherstellen" in the trash and of a deleted user) is `sm-phone-icon`, never `sm` narrowed by
+hand.
 
 **Icon buttons:** `IconButton` only. It takes a `label` (its tooltip and `aria-label`), a variant
 and a size (`default` 40 px, `sm` 32 px), optionally a shorter `hint` as tooltip. Spread a menu
@@ -613,10 +616,10 @@ first): the one folded group below a column of cards, not at the end of a card, 
 line (`border-t-0`), the cards inside indented as its rows are. A deleted user has no editor: their
 card stands in `bg-surface` (by class; no tone of `Card` is for it) with the name without
 "(gelöscht)" and the badge "Gelöscht" (`muted`, a state as "Deaktiviert"), below it username ·
-role · "Gelöscht am …" (wrapping, not cut), and "Wiederherstellen" (`outline`, `sm`, `RotateCcw`;
-on a phone the icon alone, as in the trash) as the one action of the row; a `ConfirmDialog` says
-what comes back. Restored, the user stands among the others and their name takes the focus
-(`returnTo`).
+role · "Gelöscht am …" (wrapping, not cut), and "Wiederherstellen" (`outline`, `sm-phone-icon`,
+`RotateCcw`; on a phone the icon alone, as in the trash) as the one action of the row; a
+`ConfirmDialog` says what comes back. Restored, the user stands among the others and their name
+takes the focus (`returnTo`).
 
 **Putting in order** (`OrderList`: the lenses, a lens's card fields): rows in one card
 (`inset`, 40 px, 44 px on a phone), each with `GripVertical`, the name, what the place adds,
@@ -2031,7 +2034,8 @@ worker, and Lekto works as a website.
 - The components implement this (`Button`, `IconButton`, `Chip`, `Segmented`, `TabBar`, `Select`,
   `Switch`, `ChoiceBox`, `InfoTip`, `BackLink`, `InboxMark`, the rows of `ui/dropdown-menu` and
   `ui/command`, the ✕ of `ui/dialog`, `ui/sheet` and a toast). Every small size of `Button`
-  (`xs`, `sm`, `icon-xs`, `icon-sm`) brings its hit area. Pages do not add sizes by hand.
+  (`xs`, `sm`, `sm-phone-icon`, `icon-xs`, `icon-sm`) brings its hit area. Pages do not add sizes
+  by hand.
 - **Exceptions**, each marked `data-small-target` in the markup, which the
   layout spec skips and `design-system.test.ts` allows only here:
   - The segments of the processing band (`ProcessingBand`): 32 px tall on a phone, the stripes

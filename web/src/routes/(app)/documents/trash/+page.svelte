@@ -295,7 +295,7 @@ shows the document in the Beam, a double click or a long press opens it. -->
 	{#if restorable(document)}
 		<Button
 			variant="outline"
-			size="sm"
+			size="sm-phone-icon"
 			class="shrink-0"
 			busy={restoring === document.id}
 			disabled={restoring !== null && restoring !== document.id}

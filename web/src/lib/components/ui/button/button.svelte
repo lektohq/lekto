@@ -5,6 +5,9 @@
 	import { cn, type WithElementRef } from '#lib/utils.ts';
 	import type { HTMLAnchorAttributes, HTMLButtonAttributes } from 'svelte/elements';
 
+	const SM =
+		"relative h-8 gap-1 rounded-lg px-2.5 text-meta max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-1.5 in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5";
+
 	export const buttonVariants = tv({
 		base: "focus-visible:border-ring aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 rounded-xl border border-transparent bg-clip-padding text-sm font-medium aria-invalid:ring-3 active:not-aria-[haspopup]:translate-y-px [&_svg:not([class*='size-'])]:size-4 group/button inline-flex shrink-0 items-center justify-center whitespace-nowrap transition-all select-none disabled:pointer-events-none disabled:opacity-50 aria-disabled:cursor-default aria-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
 		variants: {
@@ -26,7 +29,10 @@
 				default:
 					'h-10 gap-2 px-4 max-sm:h-11 has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3',
 				xs: "relative h-6 gap-1 rounded-md px-2 text-xs max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-2.5 in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3",
-				sm: "relative h-8 gap-1 rounded-lg px-2.5 text-meta max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-inset-y-1.5 in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3.5",
+				sm: SM,
+				/** `sm` whose word is for a screen reader on a phone (`max-sm:sr-only`): there its icon
+				 * alone, 44 px wide. */
+				'sm-phone-icon': `${SM} max-sm:w-11 max-sm:px-0`,
 				lg: 'h-12 gap-2 px-5 text-md font-semibold has-data-[icon=inline-end]:pr-4 has-data-[icon=inline-start]:pl-4',
 				icon: 'size-10 max-sm:size-11',
 				'icon-sm':
