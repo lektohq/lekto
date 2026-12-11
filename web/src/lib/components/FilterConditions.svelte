@@ -61,19 +61,28 @@
 	let latest = 0;
 	// Whether the dialog has closed: what the API refuses after that has no tree to stand under.
 	let closed = false;
+	// The reference the filters last took from the dialog, at first the one it opened with.
+	let taken = untrack(() => filters.conditions);
+	// Whether the conditions of the filters are still those a seal set off from, or those the
+	// dialog set last (the filters may follow late): else something else changed them meanwhile
+	// (a chip, a lens, Reset), also once the dialog has closed, and the answer is not taken.
+	const ours = (from: string | null) => filters.conditions === from || filters.conditions === taken;
 	async function seal() {
 		const conditions = currentConditions();
 		const json = JSON.stringify(conditions);
 		const mine = ++latest;
 		if (json === applied) return;
+		const from = filters.conditions;
 		try {
 			const ref = await sealConditions(conditions);
-			if (mine !== latest) return;
+			if (mine !== latest || !ours(from)) return;
 			applied = json;
 			problem = null;
+			taken = ref;
+			// On the filters as they stand now: what changed beside them meanwhile stays.
 			onchange({ ...filters, conditions: ref });
 		} catch (error) {
-			if (mine !== latest) return;
+			if (mine !== latest || !ours(from)) return;
 			// Under the tree while it is there; a toast once the dialog has closed.
 			if (closed) reportError(error);
 			else problem = describeError(error);

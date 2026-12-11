@@ -631,6 +631,75 @@ describe('FilterPanel', () => {
 		});
 	});
 
+	describe('the filters changed beside the dialog of the conditions before its seal is answered', () => {
+		const fact = { field: 'fact' as const, op: 'present' as const, fact_kind: 'iban' as const };
+
+		// The person changes a condition, closes the dialog (its seal is asked at once) and
+		// changes the filters elsewhere; the answer comes after that.
+		async function closedThenChanged(changed: Filters) {
+			const user = userEvent.setup();
+			let release: () => void = () => {};
+			const held = new Promise<void>((resolve) => (release = resolve));
+			let asked = 0;
+			vi.stubGlobal(
+				'fetch',
+				fakeApi({
+					'POST /api/v1/documents/conditions': async (request) => {
+						const { conditions } = (await request.json()) as { conditions: unknown };
+						asked += 1;
+						await held;
+						return { ref: 'r1', conditions };
+					}
+				})
+			);
+			rememberConditions('r0', { all: [fact], not: false });
+			rememberConditions('lens-ref', {
+				all: [{ ...fact, fact_kind: 'customer_number' }],
+				not: false
+			});
+			const onchange = vi.fn<(filters: Filters) => void>();
+			const { rerender } = render(FilterPanel, {
+				filters: { ...NO_FILTERS, conditions: 'r0' },
+				lookup,
+				facets,
+				showCounts: true,
+				onchange
+			});
+			const conditions = await dialog(user, m.facet_conditions());
+			await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'missing');
+			await user.keyboard('{Escape}');
+			await waitFor(() => expect(asked).toBe(1));
+			await rerender({ filters: changed });
+			release();
+			await settled();
+			await settled();
+			return onchange;
+		}
+
+		it('stays without the conditions their chip let go', async () => {
+			const onchange = await closedThenChanged(NO_FILTERS);
+			expect(onchange).not.toHaveBeenCalled();
+		});
+
+		it('keeps the conditions chosen there instead', async () => {
+			const onchange = await closedThenChanged({ ...NO_FILTERS, conditions: 'lens-ref' });
+			expect(onchange).not.toHaveBeenCalled();
+		});
+
+		it('takes the conditions on the filters as they stand, keeping what changed beside them', async () => {
+			const onchange = await closedThenChanged({
+				...NO_FILTERS,
+				contacts: ['nord'],
+				conditions: 'r0'
+			});
+			expect(onchange).toHaveBeenLastCalledWith({
+				...NO_FILTERS,
+				contacts: ['nord'],
+				conditions: 'r1'
+			});
+		});
+	});
+
 	describe('closing the dialog of the conditions before a seal is done', () => {
 		async function closedAfterCompleting(answer: () => Response | Promise<Response>) {
 			const user = userEvent.setup();
