@@ -35,7 +35,7 @@
 	import { spaceLabel } from '#lib/masterdata.svelte.ts';
 	import { PagedList } from '#lib/paging.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
-	import { canEdit } from '#lib/permissions.ts';
+	import { canRestore } from '#lib/permissions.ts';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { scope } from '#lib/scope.svelte.ts';
 	import { session } from '#lib/session.svelte.ts';
@@ -51,8 +51,9 @@
 	// for good; its title shows it in the Beam, whose "Dokument öffnen" opens it, read only, with
 	// the way back here. Its editors restore it from its row ("Wiederherstellen"); "Auswählen"
 	// turns on the selection mode, whose bar restores the chosen ones (on the right, the primary
-	// action) and, for admins, deletes them for good after asking (on the left). On a desktop a
-	// table, on a phone rows.
+	// action; of them the editors', the API skips the others) and, for admins, deletes them for
+	// good after asking (on the left). A reader is offered neither: no selection mode without an
+	// action. On a desktop a table, on a phone rows.
 	const list = new PagedList<Document>(async (cursor) => {
 		const page = await unwrap(
 			api.GET('/api/v1/documents/trash', {
@@ -68,7 +69,7 @@
 	});
 	const lookup = new PageLookup(reportError);
 	let total = $state<number | null>(null);
-	let selecting = $state(false);
+	let selectionMode = $state(false);
 	let chosen = $state<Record<string, true>>({});
 	let restoring = $state<string | null>(null);
 	let asking = $state(false);
@@ -80,6 +81,14 @@
 	const users = $derived(lookup.value?.users ?? []);
 	const admin = $derived(session.isAdmin);
 	const selection = $derived(Object.keys(chosen));
+	const restorable = (document: Document) => canRestore(document, session.user);
+	// Something to do with a selection: admins delete for good, editors restore.
+	const restorableAny = $derived(list.items.some(restorable));
+	const selectable = $derived(admin || restorableAny);
+	// The mode ends by itself where nothing is left to do (the list changed).
+	const selecting = $derived(selectionMode && selectable);
+	// A restore of the chosen ones does something where at least one of them may be restored.
+	const restorableChosen = $derived(list.items.some((item) => chosen[item.id] && restorable(item)));
 	const busy = $derived(run.busy);
 	// How long the trash keeps a document, as one of them shows it (`LEKTO_TRASH_DAYS`).
 	const kept = $derived(list.items[0]?.trash ? keptFor(list.items[0].trash) : null);
@@ -152,7 +161,7 @@
 	}
 
 	function endSelecting() {
-		selecting = false;
+		selectionMode = false;
 		chosen = {};
 	}
 
@@ -209,7 +218,6 @@
 		]
 			.filter(Boolean)
 			.join(' · ');
-	const restorable = (document: Document) => canEdit(document, session.user);
 </script>
 
 <svelte:head><title>{m.trash_title()} · {m.app_name()}</title></svelte:head>
@@ -256,10 +264,12 @@ Before the count on a desktop, after it on a phone. -->
 					{m.trash_purge()}
 				</Button>
 			{/if}
-			<Button size="sm" disabled={selection.length === 0} {busy} onclick={restoreChosen}>
-				<RotateCcw aria-hidden="true" />
-				{m.trash_restore()}
-			</Button>
+			{#if restorableAny}
+				<Button size="sm" disabled={!restorableChosen} {busy} onclick={restoreChosen}>
+					<RotateCcw aria-hidden="true" />
+					{m.trash_restore()}
+				</Button>
+			{/if}
 		{/snippet}
 	</SelectionBar>
 {/snippet}
@@ -305,12 +315,12 @@ shows the document in the Beam, a double click or a long press opens it. -->
 		{subtitle}
 	>
 		{#snippet actions()}
-			{#if list.items.length > 0}
+			{#if list.items.length > 0 && selectable}
 				<Button
 					variant="outline"
 					class={cn(selecting && 'border-primary bg-panel text-primary')}
 					aria-pressed={selecting}
-					onclick={() => (selecting ? endSelecting() : (selecting = true))}
+					onclick={() => (selecting ? endSelecting() : (selectionMode = true))}
 				>
 					<ListChecks aria-hidden="true" />
 					{m.bulk_mode()}
