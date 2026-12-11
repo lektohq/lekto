@@ -9,6 +9,7 @@
 		open = $bindable(false),
 		title,
 		description,
+		detail,
 		confirmLabel,
 		destructive = true,
 		onconfirm
@@ -16,6 +17,8 @@
 		open?: boolean;
 		title: string;
 		description: string;
+		/** A second paragraph below the description, where it says something else. */
+		detail?: string;
 		confirmLabel: string;
 		destructive?: boolean;
 		onconfirm: () => Promise<void>;
@@ -41,7 +44,14 @@
 	<AlertDialog.Content size="md">
 		<AlertDialog.Header>
 			<AlertDialog.Title>{title}</AlertDialog.Title>
-			<AlertDialog.Description>{description}</AlertDialog.Description>
+			{#if detail}
+				<AlertDialog.Description class="flex flex-col gap-2">
+					<span>{description}</span>
+					<span>{detail}</span>
+				</AlertDialog.Description>
+			{:else}
+				<AlertDialog.Description>{description}</AlertDialog.Description>
+			{/if}
 		</AlertDialog.Header>
 		<ConfirmFooter label={confirmLabel} {busy} {destructive} onconfirm={confirm} />
 	</AlertDialog.Content>

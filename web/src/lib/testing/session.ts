@@ -11,7 +11,7 @@ type Me = components['schemas']['Me'];
  */
 export function signIn(role: Role = 'user', who: { id?: string; username?: string } = {}): void {
 	session.start({
-		user: { id: who.id ?? 'u1', username: who.username ?? 'john', role },
+		user: { id: who.id ?? 'u1', username: who.username ?? 'john', role, active: true },
 		method: 'password',
 		expires_at: '2026-10-18T12:00:00Z',
 		csrf_token: 'token'
@@ -22,7 +22,7 @@ export function signIn(role: Role = 'user', who: { id?: string; username?: strin
  * second factor, no link of the shortcut. */
 export function meOf(overrides: Partial<Me> = {}): Me {
 	return {
-		user: { id: 'u1', username: 'john', role: 'user' },
+		user: { id: 'u1', username: 'john', role: 'user', active: true },
 		authenticated_with: 'session',
 		csrf_token: 'token',
 		session_expires_at: '2026-10-18T12:00:00Z',

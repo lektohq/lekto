@@ -14,9 +14,9 @@ import {
 } from './masterdata.svelte.ts';
 
 const users = [
-	{ id: 'u1', username: 'john', role: 'user' as const, personal_space_id: 'mine' },
-	{ id: 'u2', username: 'erika', role: 'user' as const, personal_space_id: 'erika' },
-	{ id: 'u3', username: 'bob', role: 'user' as const, personal_space_id: 'bobs' }
+	{ id: 'u1', username: 'john', role: 'user' as const, personal_space_id: 'mine', active: true },
+	{ id: 'u2', username: 'erika', role: 'user' as const, personal_space_id: 'erika', active: true },
+	{ id: 'u3', username: 'bob', role: 'user' as const, personal_space_id: 'bobs', active: true }
 ];
 const space = (id: string, changes: Partial<Space> = {}): Space => ({
 	id,
@@ -81,13 +81,26 @@ describe('spaces by name', () => {
 
 describe('the names of users', () => {
 	it('shows the display name, else the username', () => {
-		const named = { id: 'u4', username: 'jane', display_name: 'Jane Doe' };
+		const named = { id: 'u4', username: 'jane', display_name: 'Jane Doe', active: true };
 		expect(userLabel(named)).toBe('Jane Doe');
 		expect(userLabel({ username: 'jane', display_name: null })).toBe('jane');
 		expect(userName([...users, named], 'u4')).toBe('Jane Doe');
 		expect(userName(users, 'nobody')).toBe(m.user_unknown());
 		expect(userName(users, null)).toBe(m.user_unknown());
 		expect(spaceLabel({ name: 'Personal', personal_of: 'u4' }, [named], 'u1')).toBe('Jane Doe');
+	});
+
+	it('marks a deleted user where the history names them', () => {
+		const deleted = {
+			username: 'jane',
+			display_name: 'Jane Doe',
+			deleted_at: '2026-12-11T09:00:00Z'
+		};
+		expect(userLabel(deleted)).toBe(m.user_deleted_name({ name: 'Jane Doe' }));
+		expect(userChoice({ ...deleted, display_name: 'John Doe' })).toBe(
+			m.user_deleted_name({ name: 'John Doe (jane)' })
+		);
+		expect(userLabel({ ...deleted, deleted_at: null })).toBe('Jane Doe');
 	});
 });
 

@@ -105,7 +105,10 @@
 	<AlertDialog.Content size="md">
 		<AlertDialog.Header>
 			<AlertDialog.Title>{m.user_delete_named({ name: username })}</AlertDialog.Title>
-			<AlertDialog.Description>{m.user_delete_confirm()}</AlertDialog.Description>
+			<AlertDialog.Description class="flex flex-col gap-2">
+				<span>{m.user_delete_confirm({ name: username })}</span>
+				<span>{m.user_delete_keeps({ name: username })}</span>
+			</AlertDialog.Description>
 		</AlertDialog.Header>
 		{#if problem}
 			<LoadProblem {problem} onretry={load} />

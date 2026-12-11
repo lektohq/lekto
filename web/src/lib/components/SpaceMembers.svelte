@@ -45,7 +45,7 @@
 	let busy = $state(false);
 
 	const label = $derived(spaceLabel(space, users, session.user?.id));
-	// Members come with their names, a deactivated one too (whom the users list hides).
+	// Members come with their names; others are named by the users list.
 	const name = (id: string) => {
 		const member = space.members.find((entry) => entry.user_id === id);
 		return member ? userLabel(member) : userName(users, id);

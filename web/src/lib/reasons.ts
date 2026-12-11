@@ -304,6 +304,8 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	username_taken: entry(m.reason_username_taken),
 	last_admin: entry(m.reason_last_admin),
 	user_deletion_blocked: entry(m.reason_user_deletion_blocked, { spaces: 'list' }),
+	user_deleted: entry(m.reason_user_deleted),
+	user_not_deleted: entry(m.reason_user_not_deleted),
 	display_name_taken: entry(m.reason_display_name_taken),
 	username_of_other: entry(m.reason_username_of_other),
 	lenses_limit: entry(m.reason_lenses_limit, { max: 'number' }),

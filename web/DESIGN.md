@@ -133,7 +133,8 @@ All radii come from `--radius`. `rounded-3xl`, `rounded-4xl` and arbitrary radii
 any step without a row above (`design-system.test.ts`).
 
 **Borders:** one hairline, `border` in `border-border`. Cards use `border`, not `ring`. Dashed
-borders mean "empty" or "add": `EmptyNote` and the dashed "+ …" chip.
+borders mean "empty" or "add": `EmptyNote` and the dashed "+ …" chip; and "gone, yet kept": the
+card of a deleted user.
 
 **Shadows:** cards have none. Popovers, menus and dialogs use the component's shadow. Marks on a
 page image use `.mark-glass`; a pinned page of the viewer uses `shadow-pinned`. Three more: the
@@ -605,6 +606,12 @@ cards in a column. Each row has:
 
 **Delete, test, rotate secret, log and other actions live on the detail page or in the editor,**
 not in the row.
+
+**The deleted users** fold away below the others (`FoldedGroup`, "Gelöscht · 2", the last deleted
+first). A deleted user has no editor: their card has a dashed edge in `bg-surface`, the name
+without "(gelöscht)" and the badge "Gelöscht" (`outline`), below it username · role · "Gelöscht am
+…", and "Wiederherstellen" (`outline`, `RotateCcw`) as the one action of the row; a
+`ConfirmDialog` says what comes back.
 
 **Putting in order** (`OrderList`: the lenses, a lens's card fields): rows in one card
 (`inset`, 40 px, 44 px on a phone), each with `GripVertical`, the name, what the place adds,
@@ -2150,7 +2157,10 @@ they are kept (`printed` in `lib/identifiers.ts`). An input holds the value as k
 
 A person reads as their display name, else their username, everywhere: `userLabel` where the UI
 has the user, and a `name` the API sends for a user follows the same rule (`User.label`). A
-choice among users adds the username where it differs (`userChoice`: "Jane Doe (erika)").
+choice among users adds the username where it differs (`userChoice`: "Jane Doe (erika)"). A
+deleted user keeps their name where the history names them, with "(gelöscht)" after it
+(`userLabel`, `userChoice`). A choice offers the active users only; a deactivated or deleted
+user stands there only as the choice made before.
 
 A decision a person made through an API token (a script, an assistant over MCP) names the token
 after them, as it was named then: "John über Token „Claude“", "Bestätigt von Dir über Token

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { m } from '#lib/paraglide/messages.js';
 import { signIn } from '#lib/testing/session.ts';
 import { session } from '#lib/session.svelte.ts';
-import { fakeApi, masterData } from '#lib/testing/api.ts';
+import { calls, fakeApi, masterData } from '#lib/testing/api.ts';
 import Page from './+page.svelte';
 
 const USERS = [
@@ -62,5 +62,55 @@ describe('the users', () => {
 		// Without a display name the username is the name.
 		await userEvent.click(within(rows[1]).getByRole('button', { name: 'john' }));
 		expect(await screen.findByRole('dialog')).toBeTruthy();
+	});
+});
+
+describe('the deleted users', () => {
+	const MUSTERMANN = {
+		id: 'u3',
+		username: 'mustermann',
+		display_name: 'Mustermann',
+		role: 'user',
+		active: false,
+		deleted_at: '2026-12-11T09:00:00Z',
+		created_at: '2026-10-02T08:00:00Z'
+	};
+
+	it('fold away apart, without an editor, and are restored after a question', async () => {
+		let restored = false;
+		const api = fakeApi({
+			...masterData(),
+			'GET /api/v1/users': () =>
+				restored ? [...USERS, { ...MUSTERMANN, deleted_at: null }] : [...USERS, MUSTERMANN],
+			'POST /api/v1/users/u3/restore': () => {
+				restored = true;
+				return { ...MUSTERMANN, deleted_at: null };
+			}
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		const fold = await screen.findByRole('button', {
+			name: new RegExp(m.users_deleted_count({ count: '1' }))
+		});
+		// Closed at first: only the users that are kept.
+		expect(screen.getAllByRole('listitem')).toHaveLength(2);
+		await userEvent.click(fold);
+		const rows = screen.getAllByRole('listitem');
+		expect(rows).toHaveLength(3);
+		expect(rows[2].textContent).toContain(m.user_deleted_badge());
+		expect(within(rows[2]).queryByRole('button', { name: 'Mustermann' })).toBeNull();
+
+		await userEvent.click(
+			within(rows[2]).getByRole('button', { name: m.user_restore_named({ name: 'Mustermann' }) })
+		);
+		const dialog = await screen.findByRole('alertdialog');
+		expect(dialog.textContent).toContain(m.user_restore_confirm({ name: 'Mustermann' }));
+		await userEvent.click(within(dialog).getByRole('button', { name: m.user_restore() }));
+		expect(calls(api)).toContain('POST /api/v1/users/u3/restore');
+		// Back among the kept users, deactivated, and the fold is gone.
+		expect(await screen.findByRole('button', { name: 'Mustermann' })).toBeTruthy();
+		expect(
+			screen.queryByRole('button', { name: new RegExp(m.users_deleted_count({ count: '1' })) })
+		).toBeNull();
 	});
 });

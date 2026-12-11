@@ -69,10 +69,10 @@ describe('spaces', () => {
 
 	it('hands over to the other active users, into their personal spaces', () => {
 		const users = [
-			{ id: 'u1', personal_space_id: 'mine' },
-			{ id: 'u2', personal_space_id: 'erika' },
+			{ id: 'u1', personal_space_id: 'mine', active: true },
+			{ id: 'u2', personal_space_id: 'erika', active: true },
 			{ id: 'u4', personal_space_id: 'gone', active: false },
-			{ id: 'u5', personal_space_id: null }
+			{ id: 'u5', personal_space_id: null, active: true }
 		];
 		expect(ids(handOverTargets(users, me))).toEqual(['u2']);
 		expect(ids(handOverTargets(users, other))).toEqual(['u1']);
