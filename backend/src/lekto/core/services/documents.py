@@ -61,6 +61,7 @@ from lekto.core.domain.fields import (
     FieldType,
     FieldValue,
 )
+from lekto.core.domain.filters import Without
 from lekto.core.domain.first_runs import Decision
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.identity import ViaToken
@@ -1106,20 +1107,51 @@ class DocumentService:
 
             whole = expand(filter, tree)
             total = await documents.count(whole, user)
-            contacts = await grouped(replace(filter, contacts=None), FacetBy.CONTACT)
-            types = await grouped(replace(filter, document_types=None), FacetBy.DOCUMENT_TYPE)
-            topics = await grouped(replace(filter, topics=None), FacetBy.TOPIC)
+            without = filter.without
+            contacts = await grouped(
+                replace(
+                    filter,
+                    contacts=None,
+                    not_contacts=frozenset(),
+                    without=without - {Without.CONTACT},
+                ),
+                FacetBy.CONTACT,
+            )
+            types = await grouped(
+                replace(
+                    filter,
+                    document_types=None,
+                    not_document_types=frozenset(),
+                    without=without - {Without.DOCUMENT_TYPE},
+                ),
+                FacetBy.DOCUMENT_TYPE,
+            )
+            topics = await grouped(
+                replace(
+                    filter, topics=None, not_topics=frozenset(), without=without - {Without.TOPIC}
+                ),
+                FacetBy.TOPIC,
+            )
             days = await grouped(replace(filter, document_dates=None), FacetBy.DOCUMENT_DATE)
-            in_contact_groups = await grouped(replace(filter, contact_groups=()), FacetBy.CONTACT)
+            in_contact_groups = await grouped(
+                replace(filter, contact_groups=(), not_contact_groups=frozenset()),
+                FacetBy.CONTACT,
+            )
             in_type_groups = await grouped(
-                replace(filter, document_type_groups=()), FacetBy.DOCUMENT_TYPE
+                replace(filter, document_type_groups=(), not_document_type_groups=frozenset()),
+                FacetBy.DOCUMENT_TYPE,
             )
             # A tag with the tags below it, each document once; tags combine as all-of, so
-            # they count with the whole filter.
+            # they count with the whole filter. A tag left out counts the documents with it,
+            # as if none were left out.
             below: dict[UUID, Collection[TagId]] = {
                 tag.id: tree.with_descendants([tag.id]) for tag in tree.of_scope(TagScope.DOCUMENT)
             }
             tags = await documents.count_tagged(below, user, whole)
+            left_out = {id: held for id, held in below.items() if id in filter.not_tags}
+            if left_out:
+                kept = expand(replace(filter, not_tags=frozenset()), tree)
+                tags |= await documents.count_tagged(left_out, user, kept)
             contact_groups = {item.id: item.group_ids for item in await uow.contacts.list_all()}
             type_groups = {item.id: item.group_ids for item in await uow.document_types.list_all()}
         months: Counter[str] = Counter()

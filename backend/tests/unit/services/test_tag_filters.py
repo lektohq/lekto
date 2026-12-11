@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import pytest
 
 from lekto.core.domain.documents import Document, DocumentChanges
+from lekto.core.domain.filters import Without
 from lekto.core.domain.ids import DocumentId, FieldId, TagId, new_id
 from lekto.core.domain.master_data import Tag, TagScope
 from lekto.core.domain.rights import Actor
@@ -126,6 +127,48 @@ async def test_a_group_finds_the_documents_of_its_contacts_and_types(tags: Tags)
             )
             == set()
         )
+
+
+async def test_leaving_out_a_tag_or_group_leaves_out_those_below_it(tags: Tags) -> None:
+    every = {
+        tags.with_health.id,
+        tags.with_car_and_health.id,
+        tags.of_insurer.id,
+        tags.plain.id,
+    }
+    for found in (tags.listed, tags.searched):
+        assert await found(DocumentFilter(not_tags=frozenset({tags.insurance.id}))) == {
+            tags.of_insurer.id,
+            tags.plain.id,
+        }
+        assert await found(DocumentFilter(not_tags=frozenset({tags.car.id}))) == every - {
+            tags.with_car_and_health.id
+        }
+        assert await found(
+            DocumentFilter(tags=sets(tags.health), not_tags=frozenset({tags.car.id}))
+        ) == {tags.with_health.id}
+        assert await found(DocumentFilter(not_contact_groups=frozenset({tags.insurer.id}))) == (
+            every - {tags.of_insurer.id}
+        )
+        assert await found(
+            DocumentFilter(not_document_type_groups=frozenset({tags.bills.id}))
+        ) == every - {tags.of_insurer.id}
+        assert await found(DocumentFilter(without=frozenset({Without.TAGS}))) == {
+            tags.of_insurer.id,
+            tags.plain.id,
+        }
+        assert await found(
+            DocumentFilter(tags=sets(tags.car), without=frozenset({Without.TAGS}))
+        ) == {tags.with_car_and_health.id, tags.of_insurer.id, tags.plain.id}
+
+
+async def test_a_left_out_tag_counts_its_documents_in_the_facets(tags: Tags) -> None:
+    facets = await tags.setup.world.documents.facets(
+        Actor(tags.owner.id), DocumentFilter(not_tags=frozenset({tags.car.id}))
+    )
+    assert facets.total == 3
+    assert facets.tags[tags.car.id] == 1
+    assert facets.tags[tags.health.id] == 1
 
 
 async def test_the_search_checks_groups_against_the_database(tags: Tags) -> None:

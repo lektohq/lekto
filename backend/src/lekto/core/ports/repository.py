@@ -20,7 +20,7 @@ Why it is built so: `.knowledge/architecture/lekto-reasons-core-ports.md`.
 """
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from dataclasses import field as dataclass_field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -35,6 +35,7 @@ from lekto.core.domain.document_facts import DocumentFact, FactCriterion
 from lekto.core.domain.documents import Channel, Document, Sha256
 from lekto.core.domain.errors import ValidationError
 from lekto.core.domain.fields import FieldDefinition, sort_value
+from lekto.core.domain.filters import Without
 from lekto.core.domain.first_runs import FieldVerdict, FirstRun, Verdict
 from lekto.core.domain.folder_intake import (
     FolderOrigin,
@@ -226,7 +227,13 @@ class DocumentFilter:
     match). `facts`: the document has a fact that matches each
     (`FactCriterion`; none a person rejected). `ids`: the document's id ends with one of them
     (`ids.id_reference`: a short id or the whole one; not in the search index). `inbox`:
-    whether it stands open in an inbox (`InboxCriterion`; not in the search index)."""
+    whether it stands open in an inbox (`InboxCriterion`; not in the search index).
+    `not_contacts`, `not_document_types`, `not_topics`, `not_spaces`: the document's is none of
+    them (a document without one matches). `not_tags`: it carries none of them; the core gives
+    each with its descendants, as it does `not_topics`. `not_contact_groups`,
+    `not_document_type_groups` likewise: its contact (type) is in none of them. `without`: a
+    document without the kind matches too: with values chosen, one of them or none; without,
+    only those that have none (tags: all chosen tags, or no tag at all)."""
 
     contacts: frozenset[ContactId] | None = None
     document_types: frozenset[DocumentTypeId] | None = None
@@ -245,6 +252,14 @@ class DocumentFilter:
     facts: tuple[FactCriterion, ...] = ()
     ids: frozenset[str] | None = None
     inbox: InboxCriterion | None = None
+    not_contacts: frozenset[ContactId] = frozenset()
+    not_document_types: frozenset[DocumentTypeId] = frozenset()
+    not_topics: frozenset[TagId] = frozenset()
+    not_spaces: frozenset[SpaceId] = frozenset()
+    not_tags: frozenset[TagId] = frozenset()
+    not_contact_groups: frozenset[TagId] = frozenset()
+    not_document_type_groups: frozenset[TagId] = frozenset()
+    without: frozenset[Without] = frozenset()
 
     @classmethod
     def chosen(
@@ -300,11 +315,24 @@ class DocumentFilter:
     def matches(self, view: FilterView) -> bool:
         """Whether a document (as `view` shows it) matches; for the core and the in-memory
         adapters, where SQL and the search index have their query languages."""
+        without = self.without
         return (
-            (self.contacts is None or view.contact in self.contacts)
-            and (self.document_types is None or view.document_type in self.document_types)
-            and (self.topics is None or bool(self.topics & view.topics))
-            and all(tags & view.tags for tags in self.tags)
+            _one_of(self.contacts, view.contact, Without.CONTACT in without)
+            and _one_of(self.document_types, view.document_type, Without.DOCUMENT_TYPE in without)
+            and _held_one(self.topics, view.topics, Without.TOPIC in without)
+            and (
+                all(tags & view.tags for tags in self.tags)
+                if Without.TAGS not in without
+                else (bool(self.tags) and all(tags & view.tags for tags in self.tags))
+                or not view.tags
+            )
+            and view.contact not in self.not_contacts
+            and view.document_type not in self.not_document_types
+            and view.space not in self.not_spaces
+            and not self.not_topics & view.topics
+            and not self.not_tags & view.tags
+            and not self.not_contact_groups & view.contact_groups
+            and not self.not_document_type_groups & view.document_type_groups
             and all(groups & view.contact_groups for groups in self.contact_groups)
             and all(groups & view.document_type_groups for groups in self.document_type_groups)
             and (self.spaces is None or view.space in self.spaces)
@@ -333,6 +361,48 @@ class DocumentFilter:
             )
         )
 
+    @property
+    def excludes(self) -> bool:
+        """Whether it leaves out documents by a value or takes those without one (`not_*`,
+        `without`)."""
+        return bool(
+            self.not_contacts
+            or self.not_document_types
+            or self.not_topics
+            or self.not_spaces
+            or self.not_tags
+            or self.not_contact_groups
+            or self.not_document_type_groups
+            or self.without
+        )
+
+    @property
+    def beyond_index(self) -> bool:
+        """Whether it asks what the search index does not hold: values left out, kinds lacked
+        (`excludes`), the inbox. The search checks those against the database."""
+        return self.excludes or self.inbox is not None
+
+    def in_index(self) -> DocumentFilter:
+        """What of it the search index answers: never narrower than the whole (a kind a
+        document may lack asks for none of its values)."""
+        without = self.without
+        return replace(
+            self,
+            contacts=None if Without.CONTACT in without else self.contacts,
+            document_types=None if Without.DOCUMENT_TYPE in without else self.document_types,
+            topics=None if Without.TOPIC in without else self.topics,
+            tags=() if Without.TAGS in without else self.tags,
+            not_contacts=frozenset(),
+            not_document_types=frozenset(),
+            not_topics=frozenset(),
+            not_spaces=frozenset(),
+            not_tags=frozenset(),
+            not_contact_groups=frozenset(),
+            not_document_type_groups=frozenset(),
+            without=frozenset(),
+            inbox=None,
+        )
+
     def _value_matches(self, view: FilterView) -> bool:
         value = None if self.field is None else view.field_dates.get(self.field)
         return (
@@ -340,6 +410,20 @@ class DocumentFilter:
             and self.field_values is not None
             and value.overlaps(self.field_values)
         )
+
+
+def _one_of[T](chosen: frozenset[T] | None, value: T | None, without: bool) -> bool:
+    """A value of a kind with one value: one of `chosen` (None: any), or none with `without`."""
+    if value is None and without:
+        return True
+    return (chosen is None and not without) or (chosen is not None and value in chosen)
+
+
+def _held_one(chosen: frozenset[TagId] | None, held: frozenset[TagId], without: bool) -> bool:
+    """A topic (with those above it): one of `chosen` (None: any), or none with `without`."""
+    if not held and without:
+        return True
+    return (chosen is None and not without) or (chosen is not None and bool(chosen & held))
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -604,6 +688,13 @@ class DocumentRepository(Repository[DocumentId, Document], Protocol):
     async def count(self, filter: DocumentFilter, user: UserId | None) -> int:
         """How many documents match `filter` that the user may read (as `query_visible`;
         None: every document)."""
+        ...
+
+    async def matching_ids(
+        self, filter: DocumentFilter, user: UserId | None, among: Collection[DocumentId]
+    ) -> set[DocumentId]:
+        """Those of `among` that match `filter` and the user may read (as `count`): the hits
+        of a search checked against what the index does not hold."""
         ...
 
     async def count_grouped(

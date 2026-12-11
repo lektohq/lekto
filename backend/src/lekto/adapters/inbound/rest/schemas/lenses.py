@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from lekto.adapters.inbound.rest.schemas.refs import MAX_REF, fact_criterion, seal
 from lekto.adapters.inbound.schemas import RequestBody
 from lekto.core.domain.document_facts import FactCriterion
+from lekto.core.domain.filters import Without
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import (
     ContactId,
@@ -102,6 +103,18 @@ class LensFilterBody(BaseModel):
         max_length=MAX_FILTER_FACTS,
         description="Facts the documents have, each (`fact` of `GET /documents`).",
     )
+    not_contact_ids: list[UUID] = _ids()
+    not_document_type_ids: list[UUID] = _ids()
+    not_contact_group_ids: list[UUID] = _ids()
+    not_document_type_group_ids: list[UUID] = _ids()
+    not_topic_ids: list[UUID] = _ids()
+    not_tag_ids: list[UUID] = _ids()
+    not_space_ids: list[UUID] = _ids()
+    without: list[Without] = Field(
+        default_factory=list,
+        max_length=len(Without),
+        description="Kinds a document may also lack (`without` of `GET /documents`).",
+    )
 
     def domain(self, refs: RefCipher) -> LensFilter:
         return LensFilter(
@@ -119,6 +132,14 @@ class LensFilterBody(BaseModel):
             date_to=self.document_date_to,
             relative_period=self.document_period,
             facts=tuple(item.domain(refs) for item in self.facts),
+            not_contact_ids=tuple(ContactId(id) for id in self.not_contact_ids),
+            not_document_type_ids=tuple(DocumentTypeId(id) for id in self.not_document_type_ids),
+            not_contact_group_ids=tuple(TagId(id) for id in self.not_contact_group_ids),
+            not_document_type_group_ids=tuple(TagId(id) for id in self.not_document_type_group_ids),
+            not_topic_ids=tuple(TagId(id) for id in self.not_topic_ids),
+            not_tag_ids=tuple(TagId(id) for id in self.not_tag_ids),
+            not_space_ids=tuple(SpaceId(id) for id in self.not_space_ids),
+            without=tuple(self.without),
         )
 
 
@@ -139,6 +160,14 @@ class LensFilterOut(BaseModel):
     document_date_to: date | None
     document_period: RelativePeriod | None
     facts: list[FactFilterOut]
+    not_contact_ids: list[UUID]
+    not_document_type_ids: list[UUID]
+    not_contact_group_ids: list[UUID]
+    not_document_type_group_ids: list[UUID]
+    not_topic_ids: list[UUID]
+    not_tag_ids: list[UUID]
+    not_space_ids: list[UUID]
+    without: list[Without]
 
     @classmethod
     def of(cls, filter: LensFilter, refs: RefCipher) -> LensFilterOut:
@@ -157,6 +186,14 @@ class LensFilterOut(BaseModel):
             document_date_to=filter.date_to,
             document_period=filter.relative_period,
             facts=[FactFilterOut.of(item, refs) for item in filter.facts],
+            not_contact_ids=list(filter.not_contact_ids),
+            not_document_type_ids=list(filter.not_document_type_ids),
+            not_contact_group_ids=list(filter.not_contact_group_ids),
+            not_document_type_group_ids=list(filter.not_document_type_group_ids),
+            not_topic_ids=list(filter.not_topic_ids),
+            not_tag_ids=list(filter.not_tag_ids),
+            not_space_ids=list(filter.not_space_ids),
+            without=list(filter.without),
         )
 
 

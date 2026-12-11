@@ -36,6 +36,7 @@ from lekto.core.domain.aggregates import FieldSum, add_up
 from lekto.core.domain.document_facts import FactState
 from lekto.core.domain.documents import Channel, Document, Sha256
 from lekto.core.domain.fields import FieldType, FieldValue, Money, Url
+from lekto.core.domain.filters import Without
 from lekto.core.domain.ids import (
     ContactId,
     DocumentId,
@@ -223,6 +224,16 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
     async def count(self, filter: DocumentFilter, user: UserId | None) -> int:
         statement = select(func.count()).select_from(t.documents).where(*_criteria(user, filter))
         return int((await self._tx.read(statement)).scalar_one())
+
+    async def matching_ids(
+        self, filter: DocumentFilter, user: UserId | None, among: Collection[DocumentId]
+    ) -> set[DocumentId]:
+        if not among:
+            return set()
+        statement = select(t.documents.c.id).where(
+            t.documents.c.id.in_(sorted(among)), *_criteria(user, filter)
+        )
+        return {DocumentId(id) for id in (await self._tx.read(statement)).scalars()}
 
     async def count_grouped(
         self, filter: DocumentFilter, user: UserId | None, by: FacetBy
@@ -764,12 +775,24 @@ def _matching(filter: DocumentFilter) -> list[ColumnElement[bool]]:
     """The criteria of `filter` on the documents table."""
     documents = t.documents
     criteria: list[ColumnElement[bool]] = []
-    if filter.contacts is not None:
-        criteria.append(documents.c.contact_id.in_(sorted(filter.contacts)))
-    if filter.document_types is not None:
-        criteria.append(documents.c.document_type_id.in_(sorted(filter.document_types)))
-    if filter.topics is not None:
-        criteria.append(documents.c.topic_id.in_(sorted(filter.topics)))
+    without = filter.without
+    for column, chosen, kind, excluded in (
+        (documents.c.contact_id, filter.contacts, Without.CONTACT, filter.not_contacts),
+        (
+            documents.c.document_type_id,
+            filter.document_types,
+            Without.DOCUMENT_TYPE,
+            filter.not_document_types,
+        ),
+        (documents.c.topic_id, filter.topics, Without.TOPIC, filter.not_topics),
+    ):
+        criteria += _one_of(column, chosen, kind in without, excluded)
+    if filter.not_spaces:
+        criteria.append(documents.c.space_id.not_in(sorted(filter.not_spaces)))
+    tags = t.document_tags
+    if filter.not_tags:
+        tagged = select(tags.c.document_id).where(tags.c.tag_id.in_(sorted(filter.not_tags)))
+        criteria.append(documents.c.id.not_in(tagged))
     if filter.spaces is not None:
         criteria.append(documents.c.space_id.in_(sorted(filter.spaces)))
     if filter.ids is not None:
@@ -786,11 +809,15 @@ def _matching(filter: DocumentFilter) -> list[ColumnElement[bool]]:
                 filter.document_dates.start, filter.document_dates.end
             )
         )
-    for tag_set in filter.tags:
-        tags = t.document_tags
-        criteria.append(
-            documents.c.id.in_(select(tags.c.document_id).where(tags.c.tag_id.in_(sorted(tag_set))))
-        )
+    held = [
+        documents.c.id.in_(select(tags.c.document_id).where(tags.c.tag_id.in_(sorted(tag_set))))
+        for tag_set in filter.tags
+    ]
+    if Without.TAGS in without:
+        untagged = documents.c.id.not_in(select(tags.c.document_id))
+        criteria.append(or_(and_(*held), untagged) if held else untagged)
+    else:
+        criteria += held
     for criterion in filter.facts:
         facts = t.document_facts
         wanted = [
@@ -811,6 +838,17 @@ def _matching(filter: DocumentFilter) -> list[ColumnElement[bool]]:
         for group_set in groups:
             in_groups = owner.table.c.tag_id.in_(sorted(group_set))
             criteria.append(column.in_(select(owner).where(in_groups)))
+    for column, excluded, owner in (
+        (documents.c.contact_id, filter.not_contact_groups, t.contact_groups.c.contact_id),
+        (
+            documents.c.document_type_id,
+            filter.not_document_type_groups,
+            t.document_type_groups.c.document_type_id,
+        ),
+    ):
+        if excluded:
+            in_groups = owner.table.c.tag_id.in_(sorted(excluded))
+            criteria.append(or_(column.is_(None), column.not_in(select(owner).where(in_groups))))
     if filter.confirmed is not None:
         confirmed = documents.c.confirmed_at
         criteria.append(confirmed.is_not(None) if filter.confirmed else confirmed.is_(None))
@@ -846,6 +884,25 @@ def _matching(filter: DocumentFilter) -> list[ColumnElement[bool]]:
                 >= filter.field_values.start,
             ]
         criteria.append(documents.c.id.in_(select(fields.c.document_id).where(*wanted)))
+    return criteria
+
+
+def _one_of(
+    column: ColumnElement[Any],
+    chosen: frozenset[UUID] | None,
+    without: bool,
+    excluded: frozenset[UUID],
+) -> list[ColumnElement[bool]]:
+    """The criteria on a column of one value: one of `chosen` (None: any), or none with
+    `without`; never one of `excluded` (a document without one stays)."""
+    criteria: list[ColumnElement[bool]] = []
+    if chosen is not None:
+        one = column.in_(sorted(chosen))
+        criteria.append(or_(one, column.is_(None)) if without else one)
+    elif without:
+        criteria.append(column.is_(None))
+    if excluded:
+        criteria.append(or_(column.is_(None), column.not_in(sorted(excluded))))
     return criteria
 
 

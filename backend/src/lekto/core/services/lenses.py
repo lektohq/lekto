@@ -58,6 +58,20 @@ class LensService:
         period = Period.between(chosen.date_from, chosen.date_to)
         if chosen.relative_period is not None:
             period = chosen.relative_period.period(self._clock.now().date())
+        return replace(
+            self._chosen(chosen, period),
+            not_contacts=frozenset(chosen.not_contact_ids),
+            not_document_types=frozenset(chosen.not_document_type_ids),
+            not_contact_groups=frozenset(chosen.not_contact_group_ids),
+            not_document_type_groups=frozenset(chosen.not_document_type_group_ids),
+            not_topics=frozenset(chosen.not_topic_ids),
+            not_tags=frozenset(chosen.not_tag_ids),
+            not_spaces=frozenset(chosen.not_space_ids),
+            without=frozenset(chosen.without),
+        )
+
+    @staticmethod
+    def _chosen(chosen: LensFilter, period: Period | None) -> DocumentFilter:
         return DocumentFilter.chosen(
             contacts=chosen.contact_ids,
             document_types=chosen.document_type_ids,
@@ -204,17 +218,20 @@ class _Existing:
         filter = lens.filter
         kept = replace(
             filter,
-            contact_ids=tuple(id for id in filter.contact_ids if id in self.contacts),
-            document_type_ids=tuple(
-                id for id in filter.document_type_ids if id in self.document_types
-            ),
-            contact_group_ids=tuple(id for id in filter.contact_group_ids if id in self.tags),
-            document_type_group_ids=tuple(
-                id for id in filter.document_type_group_ids if id in self.tags
-            ),
-            topic_ids=tuple(id for id in filter.topic_ids if id in self.tags),
-            tag_ids=tuple(id for id in filter.tag_ids if id in self.tags),
-            space_ids=tuple(id for id in filter.space_ids if id in self.spaces),
+            contact_ids=_kept(filter.contact_ids, self.contacts),
+            document_type_ids=_kept(filter.document_type_ids, self.document_types),
+            contact_group_ids=_kept(filter.contact_group_ids, self.tags),
+            document_type_group_ids=_kept(filter.document_type_group_ids, self.tags),
+            topic_ids=_kept(filter.topic_ids, self.tags),
+            tag_ids=_kept(filter.tag_ids, self.tags),
+            space_ids=_kept(filter.space_ids, self.spaces),
+            not_contact_ids=_kept(filter.not_contact_ids, self.contacts),
+            not_document_type_ids=_kept(filter.not_document_type_ids, self.document_types),
+            not_contact_group_ids=_kept(filter.not_contact_group_ids, self.tags),
+            not_document_type_group_ids=_kept(filter.not_document_type_group_ids, self.tags),
+            not_topic_ids=_kept(filter.not_topic_ids, self.tags),
+            not_tag_ids=_kept(filter.not_tag_ids, self.tags),
+            not_space_ids=_kept(filter.not_space_ids, self.spaces),
             field_id=filter.field_id if filter.field_id in self.fields else None,
             # The period of the values only while the field is there and holds dates.
             field_from=filter.field_from if _dated(filter, self.fields) else None,
@@ -254,3 +271,7 @@ async def _existing(uow: UnitOfWork, user: User) -> _Existing:
         fields=await field_definitions(uow),
         admin=user.may(TokenRight.ADMIN_MANAGE),
     )
+
+
+def _kept[T: UUID](ids: tuple[T, ...], there: frozenset[UUID]) -> tuple[T, ...]:
+    return tuple(id for id in ids if id in there)

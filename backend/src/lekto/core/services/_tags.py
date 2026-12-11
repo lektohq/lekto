@@ -36,11 +36,24 @@ def expand(filter: DocumentFilter, tree: TagTree) -> DocumentFilter:
         contact_groups=widened(filter.contact_groups),
         document_type_groups=widened(filter.document_type_groups),
         topics=None if filter.topics is None else tree.with_descendants(filter.topics),
+        not_tags=tree.with_descendants(filter.not_tags),
+        not_topics=tree.with_descendants(filter.not_topics),
+        not_contact_groups=tree.with_descendants(filter.not_contact_groups),
+        not_document_type_groups=tree.with_descendants(filter.not_document_type_groups),
     )
 
 
 async def expanded(uow: UnitOfWork, filter: DocumentFilter) -> DocumentFilter:
-    if not (filter.tags or filter.contact_groups or filter.document_type_groups or filter.topics):
+    if not (
+        filter.tags
+        or filter.contact_groups
+        or filter.document_type_groups
+        or filter.topics
+        or filter.not_tags
+        or filter.not_topics
+        or filter.not_contact_groups
+        or filter.not_document_type_groups
+    ):
         return filter
     return expand(filter, await tag_tree(uow))
 
@@ -51,9 +64,9 @@ async def group_lookup(
     """The groups of each contact and type, as far as `filter` asks for them."""
     contacts: dict[ContactId, frozenset[TagId]] = {}
     types: dict[DocumentTypeId, frozenset[TagId]] = {}
-    if filter.contact_groups:
+    if filter.contact_groups or filter.not_contact_groups:
         contacts = {item.id: item.group_ids for item in await uow.contacts.list_all()}
-    if filter.document_type_groups:
+    if filter.document_type_groups or filter.not_document_type_groups:
         types = {item.id: item.group_ids for item in await uow.document_types.list_all()}
     return contacts, types
 

@@ -8,6 +8,7 @@ from collections.abc import Awaitable, Callable, Collection
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 import pytest
@@ -33,6 +34,7 @@ from lekto.core.domain.errors import (
     ValidationError,
 )
 from lekto.core.domain.fields import FieldDefinition, FieldType, Money, Url
+from lekto.core.domain.filters import Without
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
 from lekto.core.domain.identity import LoginMethod, Session
 from lekto.core.domain.ids import (
@@ -2366,6 +2368,86 @@ class UnitOfWorkContract:
             assert await uow.documents.count_tagged(sets, None) == {either: 2, only_paid: 1}
             assert await uow.documents.count_tagged(sets, owner.id) == {either: 2, only_paid: 1}
             assert await uow.documents.count_tagged(sets, stranger.id) == {}
+
+    async def test_query_leaves_out_values_and_takes_documents_without(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        owner, space = await owner_with_space(uow_factory)
+        stranger = builders.user()
+        await seed(uow_factory, stranger)
+        insurer = Tag.create(name="Insurer", now=NOW, scope=TagScope.CONTACT)
+        employer = Tag.create(name="Employer", now=NOW, scope=TagScope.CONTACT)
+        bills = Tag.create(name="Bills", now=NOW, scope=TagScope.DOCUMENT_TYPE)
+        tax, paid = Tag.create(name="tax", now=NOW), Tag.create(name="paid", now=NOW)
+        nord, sued = Contact.create(name="Nord", now=NOW), Contact.create(name="Süd", now=NOW)
+        nord.set_groups([insurer.id, employer.id])
+        sued.set_groups([employer.id])
+        invoice = DocumentType.create(name="Invoice", now=NOW)
+        invoice.set_groups([bills.id])
+        documents = []
+        for contact, kind, tags in (
+            (nord, invoice, {tax.id, paid.id}),
+            (sued, None, {tax.id}),
+            (None, None, set()),
+        ):
+            document = builders.processed(owner, space)
+            changes = DocumentChanges(
+                contact_id=None if contact is None else contact.id,
+                document_type_id=None if kind is None else kind.id,
+                tag_ids=frozenset(tags),
+            )
+            document.apply_changes(changes, {}, NOW)
+            documents.append(document)
+        async with uow_factory() as uow:
+            for tag in (insurer, employer, bills, tax, paid):
+                await uow.tags.add(tag)
+            await uow.contacts.add(nord)
+            await uow.contacts.add(sued)
+            await uow.document_types.add(invoice)
+            for document in documents:
+                await uow.documents.add(document)
+            await uow.commit()
+        numbers = {document.id: number for number, document in enumerate(documents)}
+
+        async with uow_factory() as uow:
+
+            async def found(**criteria: Any) -> set[int]:
+                filter = DocumentFilter(**criteria)
+                listed = await uow.documents.query(filter, limit=9)
+                assert listed == await uow.documents.query_visible(owner.id, filter, limit=9)
+                assert await uow.documents.count(filter, owner.id) == len(listed)
+                return {numbers[document.id] for document in listed}
+
+            assert await found(not_contacts=frozenset({nord.id})) == {1, 2}
+            assert await found(without=frozenset({Without.CONTACT})) == {2}
+            assert await found(
+                contacts=frozenset({nord.id}), without=frozenset({Without.CONTACT})
+            ) == {0, 2}
+            assert await found(not_document_types=frozenset({invoice.id})) == {1, 2}
+            assert await found(
+                document_types=frozenset({invoice.id}),
+                without=frozenset({Without.DOCUMENT_TYPE}),
+            ) == {0, 1, 2}
+            assert await found(not_tags=frozenset({paid.id})) == {1, 2}
+            assert await found(not_tags=frozenset({tax.id})) == {2}
+            assert await found(without=frozenset({Without.TAGS})) == {2}
+            assert await found(tags=(frozenset({paid.id}),), without=frozenset({Without.TAGS})) == {
+                0,
+                2,
+            }
+            assert await found(tags=(frozenset({tax.id}),), not_tags=frozenset({paid.id})) == {1}
+            assert await found(not_contact_groups=frozenset({insurer.id})) == {1, 2}
+            assert await found(not_contact_groups=frozenset({employer.id})) == {2}
+            assert await found(not_document_type_groups=frozenset({bills.id})) == {1, 2}
+            assert await found(not_spaces=frozenset({space.id})) == set()
+            assert await found(without=frozenset({Without.TOPIC})) == {0, 1, 2}
+
+            first, second = documents[0].id, documents[1].id
+            left_out = DocumentFilter(not_tags=frozenset({paid.id}))
+            assert await uow.documents.matching_ids(left_out, owner.id, [first, second]) == {second}
+            assert await uow.documents.matching_ids(left_out, None, [first, second]) == {second}
+            assert await uow.documents.matching_ids(left_out, stranger.id, [second]) == set()
+            assert await uow.documents.matching_ids(left_out, owner.id, []) == set()
 
     async def test_query_sorts_by_date_and_title_and_filters_by_field(
         self, uow_factory: UnitOfWorkFactory

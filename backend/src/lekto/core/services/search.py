@@ -50,8 +50,10 @@ from lekto.core.ports.search_index import (
     MAX_HITS,
     MAX_LIMIT,
     SEARCH_PAGE,
+    SearchHit,
     SearchIndex,
     SearchQuery,
+    SearchResult,
     TextMatch,
     check_search,
 )
@@ -64,7 +66,8 @@ from lekto.core.services._access import (
 )
 from lekto.core.services._filters import check_filter
 from lekto.core.services._tags import expanded, group_lookup, matches
-from lekto.core.services.inbox import in_inbox
+from lekto.core.services.inbox import in_inbox as open_in_inbox
+from lekto.core.services.inbox import inbox_filter
 from lekto.core.services.objects import load_layout, load_text
 
 log = logging.getLogger(__name__)
@@ -239,10 +242,12 @@ class SearchService:
         semantic_ratio: float | None = None,
         order: DocumentOrder | None = None,
         all_users: bool = False,
+        in_inbox: bool | None = None,
     ) -> SearchPage:
         """Documents within the caller's reach that match `text` (and `filter`), by relevance
         or in `order`; with `all_users` (admins only), any document. Each says whether it stands
-        open in the caller's inbox (with `all_users`, in every user's).
+        open in the caller's inbox (with `all_users`, in every user's); `in_inbox` keeps those
+        that do (true) or do not (false), checked against the database (`inbox_filter`).
 
         ValidationError for an empty text, a paging outside the limits or an order by a field,
         AuthenticationError for a deactivated caller, PermissionDeniedError for `all_users`
@@ -257,28 +262,31 @@ class SearchService:
             user = await load_lister(uow, actor, all_users, Action.SEARCH_ALL_DOCUMENTS)
             await check_filter(uow, user, filter)
             spaces = await uow.spaces.list_accessible(actor.id)
-            filter = await expanded(uow, filter)
+            filter = await expanded(
+                uow, inbox_filter(filter, actor.id, in_inbox, all_users=all_users)
+            )
         if offset >= MAX_HITS:
             return SearchPage([], 0, None, SearchMode.WORDS)
         limit = min(limit, MAX_HITS - offset)
 
         meaning = await self._meaning(actor, text) if ratio > 0 else _Meaning(None)
+        checked = filter.beyond_index
+        query = SearchQuery(
+            text=text,
+            visibility=replace(Visibility.of(Reach.of(actor.id, spaces)), everything=all_users),
+            filter=filter.in_index() if checked else filter,
+            vector=meaning.vector,
+            semantic_ratio=ratio,
+            order=order,
+            offset=offset,
+            limit=limit,
+            meaning_min_score=self._policy.meaning_min_score,
+        )
         try:
-            result = await self._index.search(
-                SearchQuery(
-                    text=text,
-                    visibility=replace(
-                        Visibility.of(Reach.of(actor.id, spaces)), everything=all_users
-                    ),
-                    filter=filter,
-                    vector=meaning.vector,
-                    semantic_ratio=ratio,
-                    order=order,
-                    offset=offset,
-                    limit=limit,
-                    meaning_min_score=self._policy.meaning_min_score,
-                )
-            )
+            if checked:
+                result = await self._checked(query, filter, None if all_users else actor.id)
+            else:
+                result = await self._index.search(query)
         except SearchUnavailableError as error:
             log.warning("the search index cannot be reached: %s", error)
             raise SearchUnavailableError(because(ReasonCode.SEARCH_INDEX_UNAVAILABLE)) from error
@@ -302,11 +310,11 @@ class SearchService:
                 if (
                     not allowed
                     or access is None
-                    or not matches(document, filter, contacts, types, facts)
+                    or not (checked or matches(document, filter, contacts, types, facts))
                 ):
                     continue  # the index is behind: a membership or a lane has changed
                 items.append(SearchItem(document, access, hit.score, hit.snippet))
-            waiting = await in_inbox(
+            waiting = await open_in_inbox(
                 uow, actor.id, [item.document for item in items], all_users=all_users
             )
         items = [replace(item, in_inbox=item.document.id in waiting) for item in items]
@@ -318,7 +326,14 @@ class SearchService:
 
         end = offset + len(result.hits)
         # With meaning, paging goes on up to `MAX_HITS`, whatever the estimate of the words.
-        reach = MAX_HITS if result.semantic else min(result.estimated_total, MAX_HITS)
+        # Checked against the database, the total is exact.
+        reach = (
+            result.estimated_total
+            if checked
+            else MAX_HITS
+            if result.semantic
+            else min(result.estimated_total, MAX_HITS)
+        )
         more = len(result.hits) == limit and end < reach
         if result.semantic:
             mode, reason, pending = SearchMode.HYBRID, None, False
@@ -333,6 +348,33 @@ class SearchService:
             reason,
             pending,
             word_total=words,
+        )
+
+    async def _checked(
+        self, query: SearchQuery, filter: DocumentFilter, user: UserId | None
+    ) -> SearchResult:
+        """The page of `query` among its hits that the database finds `filter` matches, as
+        far as the index reaches (`MAX_HITS`), best first, with their exact number: the index
+        is asked with what it answers (`DocumentFilter.in_index`), the database with the
+        rest."""
+        ranked: list[SearchHit] = []
+        semantic = False
+        while len(ranked) < MAX_HITS:
+            page = await self._index.search(
+                replace(query, offset=len(ranked), limit=min(MAX_LIMIT, MAX_HITS - len(ranked)))
+            )
+            ranked += page.hits
+            semantic = semantic or page.semantic
+            if len(page.hits) < MAX_LIMIT:
+                break
+        async with self._uow() as uow:
+            kept = await uow.documents.matching_ids(filter, user, [hit.id for hit in ranked])
+        hits = [hit for hit in ranked if hit.id in kept]
+        return SearchResult(
+            hits=hits[query.offset : query.offset + query.limit],
+            estimated_total=len(hits),
+            semantic=semantic,
+            word_total=len(hits),
         )
 
     async def places(self, actor: Actor, document: DocumentId, text: str) -> SearchPlaces:

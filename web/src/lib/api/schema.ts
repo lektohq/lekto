@@ -8546,6 +8546,25 @@ export interface components {
 			 * @description Facts the documents have, each (`fact` of `GET /documents`).
 			 */
 			facts?: components['schemas']['FactFilterBody'][];
+			/** Not Contact Ids */
+			not_contact_ids?: string[];
+			/** Not Document Type Ids */
+			not_document_type_ids?: string[];
+			/** Not Contact Group Ids */
+			not_contact_group_ids?: string[];
+			/** Not Document Type Group Ids */
+			not_document_type_group_ids?: string[];
+			/** Not Topic Ids */
+			not_topic_ids?: string[];
+			/** Not Tag Ids */
+			not_tag_ids?: string[];
+			/** Not Space Ids */
+			not_space_ids?: string[];
+			/**
+			 * Without
+			 * @description Kinds a document may also lack (`without` of `GET /documents`).
+			 */
+			without?: components['schemas']['Without'][];
 		};
 		/**
 		 * LensFilterOut
@@ -8579,6 +8598,22 @@ export interface components {
 			document_period: components['schemas']['RelativePeriod'] | null;
 			/** Facts */
 			facts: components['schemas']['FactFilterOut'][];
+			/** Not Contact Ids */
+			not_contact_ids: string[];
+			/** Not Document Type Ids */
+			not_document_type_ids: string[];
+			/** Not Contact Group Ids */
+			not_contact_group_ids: string[];
+			/** Not Document Type Group Ids */
+			not_document_type_group_ids: string[];
+			/** Not Topic Ids */
+			not_topic_ids: string[];
+			/** Not Tag Ids */
+			not_tag_ids: string[];
+			/** Not Space Ids */
+			not_space_ids: string[];
+			/** Without */
+			without: components['schemas']['Without'][];
 		};
 		/**
 		 * LensOrder
@@ -14371,6 +14406,12 @@ export interface components {
 			/** @description The request to the language model the webhook takes over, for every document: `propose` (the proposal of `signal_llm`) or `extract` (the values of the fields the proposal did not give, in `fields`). Lekto sends it as a task with a fixed contract (`external.propose`, `external.extract` under `webhooks`), whatever `body` says. Only an admin gives it to an admin's webhook; of the active webhooks at most one serves each kind (409). Its consumer answers at Lekto's public URL: without one, an active webhook serves none (422). null: none. Left out: it stays. */
 			model_call?: components['schemas']['WebhookModelCallIn'] | null;
 		};
+		/**
+		 * Without
+		 * @description A kind a filter also takes documents without (`DocumentFilter.without`).
+		 * @enum {string}
+		 */
+		Without: 'contact' | 'document_type' | 'topic' | 'tags';
 		/** YearCount */
 		YearCount: {
 			/** Year */
@@ -24590,6 +24631,8 @@ export interface operations {
 				semantic_ratio?: number | null;
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets and the search take it; an action on many does not. */
+				in_inbox?: boolean | null;
 				contact_id?: string[] | null;
 				document_type_id?: string[] | null;
 				tag_id?: string[] | null;
@@ -24607,6 +24650,15 @@ export interface operations {
 				document_date_to?: string | null;
 				/** @description A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind. */
 				fact?: string[] | null;
+				not_contact_id?: string[] | null;
+				not_document_type_id?: string[] | null;
+				not_tag_id?: string[] | null;
+				not_space_id?: string[] | null;
+				not_contact_group_id?: string[] | null;
+				not_document_type_group_id?: string[] | null;
+				not_topic_id?: string[] | null;
+				/** @description Kinds a document may also lack: with values of the kind chosen, one of them or none; without, only documents that have none (`tags`: all chosen tags, or no tag at all). */
+				without?: components['schemas']['Without'][] | null;
 			};
 			header?: never;
 			path?: never;
@@ -25231,6 +25283,15 @@ export interface operations {
 				document_date_to?: string | null;
 				/** @description A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind. */
 				fact?: string[] | null;
+				not_contact_id?: string[] | null;
+				not_document_type_id?: string[] | null;
+				not_tag_id?: string[] | null;
+				not_space_id?: string[] | null;
+				not_contact_group_id?: string[] | null;
+				not_document_type_group_id?: string[] | null;
+				not_topic_id?: string[] | null;
+				/** @description Kinds a document may also lack: with values of the kind chosen, one of them or none; without, only documents that have none (`tags`: all chosen tags, or no tag at all). */
+				without?: components['schemas']['Without'][] | null;
 			};
 			header?: never;
 			path?: never;
@@ -25484,6 +25545,15 @@ export interface operations {
 				document_date_to?: string | null;
 				/** @description A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind. */
 				fact?: string[] | null;
+				not_contact_id?: string[] | null;
+				not_document_type_id?: string[] | null;
+				not_tag_id?: string[] | null;
+				not_space_id?: string[] | null;
+				not_contact_group_id?: string[] | null;
+				not_document_type_group_id?: string[] | null;
+				not_topic_id?: string[] | null;
+				/** @description Kinds a document may also lack: with values of the kind chosen, one of them or none; without, only documents that have none (`tags`: all chosen tags, or no tag at all). */
+				without?: components['schemas']['Without'][] | null;
 			};
 			header?: never;
 			path?: never;
@@ -25828,7 +25898,7 @@ export interface operations {
 				offset?: number;
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count and its facets take it; an action on many and the search do not. */
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets and the search take it; an action on many does not. */
 				in_inbox?: boolean | null;
 				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;
@@ -25849,6 +25919,15 @@ export interface operations {
 				document_date_to?: string | null;
 				/** @description A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind. */
 				fact?: string[] | null;
+				not_contact_id?: string[] | null;
+				not_document_type_id?: string[] | null;
+				not_tag_id?: string[] | null;
+				not_space_id?: string[] | null;
+				not_contact_group_id?: string[] | null;
+				not_document_type_group_id?: string[] | null;
+				not_topic_id?: string[] | null;
+				/** @description Kinds a document may also lack: with values of the kind chosen, one of them or none; without, only documents that have none (`tags`: all chosen tags, or no tag at all). */
+				without?: components['schemas']['Without'][] | null;
 			};
 			header?: never;
 			path?: never;
@@ -26692,7 +26771,7 @@ export interface operations {
 			query?: {
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count and its facets take it; an action on many and the search do not. */
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets and the search take it; an action on many does not. */
 				in_inbox?: boolean | null;
 				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;
@@ -26713,6 +26792,15 @@ export interface operations {
 				document_date_to?: string | null;
 				/** @description A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind. */
 				fact?: string[] | null;
+				not_contact_id?: string[] | null;
+				not_document_type_id?: string[] | null;
+				not_tag_id?: string[] | null;
+				not_space_id?: string[] | null;
+				not_contact_group_id?: string[] | null;
+				not_document_type_group_id?: string[] | null;
+				not_topic_id?: string[] | null;
+				/** @description Kinds a document may also lack: with values of the kind chosen, one of them or none; without, only documents that have none (`tags`: all chosen tags, or no tag at all). */
+				without?: components['schemas']['Without'][] | null;
 			};
 			header?: never;
 			path?: never;
@@ -26806,7 +26894,7 @@ export interface operations {
 				sum_field_id: string[];
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count and its facets take it; an action on many and the search do not. */
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets and the search take it; an action on many does not. */
 				in_inbox?: boolean | null;
 				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;
@@ -26827,6 +26915,15 @@ export interface operations {
 				document_date_to?: string | null;
 				/** @description A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind. */
 				fact?: string[] | null;
+				not_contact_id?: string[] | null;
+				not_document_type_id?: string[] | null;
+				not_tag_id?: string[] | null;
+				not_space_id?: string[] | null;
+				not_contact_group_id?: string[] | null;
+				not_document_type_group_id?: string[] | null;
+				not_topic_id?: string[] | null;
+				/** @description Kinds a document may also lack: with values of the kind chosen, one of them or none; without, only documents that have none (`tags`: all chosen tags, or no tag at all). */
+				without?: components['schemas']['Without'][] | null;
 			};
 			header?: never;
 			path?: never;
@@ -26918,7 +27015,7 @@ export interface operations {
 			query?: {
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count and its facets take it; an action on many and the search do not. */
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets and the search take it; an action on many does not. */
 				in_inbox?: boolean | null;
 				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;
@@ -26939,6 +27036,15 @@ export interface operations {
 				document_date_to?: string | null;
 				/** @description A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind. */
 				fact?: string[] | null;
+				not_contact_id?: string[] | null;
+				not_document_type_id?: string[] | null;
+				not_tag_id?: string[] | null;
+				not_space_id?: string[] | null;
+				not_contact_group_id?: string[] | null;
+				not_document_type_group_id?: string[] | null;
+				not_topic_id?: string[] | null;
+				/** @description Kinds a document may also lack: with values of the kind chosen, one of them or none; without, only documents that have none (`tags`: all chosen tags, or no tag at all). */
+				without?: components['schemas']['Without'][] | null;
 			};
 			header?: never;
 			path?: never;

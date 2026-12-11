@@ -816,6 +816,12 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
     async def count(self, filter: DocumentFilter, user: UserId | None) -> int:
         return len(await self._matching(filter, user))
 
+    async def matching_ids(
+        self, filter: DocumentFilter, user: UserId | None, among: Collection[DocumentId]
+    ) -> set[DocumentId]:
+        wanted = set(among)
+        return {item.id for item in await self._matching(filter, user) if item.id in wanted}
+
     async def count_grouped(
         self, filter: DocumentFilter, user: UserId | None, by: FacetBy
     ) -> dict[UUID | date | None, int]:
