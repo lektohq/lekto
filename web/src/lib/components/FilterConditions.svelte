@@ -81,6 +81,14 @@
 	// A condition completed a moment before the dialog closes is sealed at once, not lost.
 	$effect(() => () => apply.flush());
 
+	/** Let go of what is still on its way to the filters: the seal that waits is dropped, and the
+	 * answer of one already asked is not taken. For the panel to call before it clears the
+	 * conditions, so that no change of the person's seals them again. */
+	export function discard() {
+		apply.cancel();
+		latest += 1;
+	}
+
 	const count = $derived(conditionsOf(tree).length);
 	const waiting = $derived(
 		conditionsOf(tree).some((node) => !isComplete(node as FilterNode, lookup.fields))

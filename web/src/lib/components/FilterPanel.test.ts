@@ -583,4 +583,50 @@ describe('FilterPanel', () => {
 		await settled();
 		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r2' });
 	});
+
+	describe('clearing the conditions', () => {
+		const fact = { field: 'fact' as const, op: 'present' as const, fact_kind: 'iban' as const };
+
+		async function changedThenCleared(held?: Promise<void>) {
+			const user = userEvent.setup();
+			const sealed: unknown[] = [];
+			vi.stubGlobal(
+				'fetch',
+				fakeApi({
+					'POST /api/v1/documents/conditions': async (request) => {
+						const { conditions } = (await request.json()) as { conditions: unknown };
+						sealed.push(conditions);
+						if (held) await held;
+						return { ref: 'r1', conditions };
+					}
+				})
+			);
+			rememberConditions('r0', { all: [fact], not: false });
+			const onchange = panel({ ...NO_FILTERS, conditions: 'r0' });
+			const conditions = await dialog(user, m.facet_conditions());
+			await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'missing');
+			return { user, sealed, onchange, conditions };
+		}
+
+		it('stays cleared when a change still waited for its seal', async () => {
+			const { user, sealed, onchange, conditions } = await changedThenCleared();
+			await user.click(within(conditions).getByRole('button', { name: m.filter_dialog_clear() }));
+			await settled();
+			await settled();
+			expect(sealed).toEqual([]);
+			expect(onchange.mock.calls.map(([filters]) => filters.conditions)).toEqual([null]);
+		});
+
+		it('stays cleared when the seal of a change was asked but not answered yet', async () => {
+			let release: () => void = () => {};
+			const held = new Promise<void>((resolve) => (release = resolve));
+			const { user, sealed, onchange, conditions } = await changedThenCleared(held);
+			await waitFor(() => expect(sealed.length).toBe(1));
+			await user.click(within(conditions).getByRole('button', { name: m.filter_dialog_clear() }));
+			release();
+			await settled();
+			await settled();
+			expect(onchange.mock.calls.map(([filters]) => filters.conditions)).toEqual([null]);
+		});
+	});
 });
