@@ -3,11 +3,12 @@
 A filter's conditions (`filters`) come as a person writes them; before an adapter sees them,
 the core prepares them into `DocumentFilter.checks`: a lens becomes its filter (`Within`), a
 field condition takes its field's definition, and a condition that compares texts as the rules
-do takes the documents it holds for (`compares_text`, `Check.holders`): no query language
-compares alike (regardless of case in every script, whole words, each address of a mail). The
-rest the adapters ask in one query.
+do takes the documents it holds for (`compares_text`, `Check.holders`, compared in a worker
+thread): no query language compares alike (regardless of case in every script, whole words, each
+address of a mail). The rest the adapters ask in one query.
 """
 
+import asyncio
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from datetime import date
@@ -255,15 +256,14 @@ class _Preparing:
     async def holders(
         self, condition: Condition, definition: FieldDefinition | None
     ) -> frozenset[DocumentId]:
-        """The documents `condition` holds for, as the rules compare (`rule_conditions`)."""
+        """The documents `condition` holds for, as the rules compare (`rule_conditions`): the
+        texts of every document compared in a worker thread, not in the event loop."""
         if definition is not None:
             values = self._values.get(definition.id)
             if values is None:
                 values = await self.uow.documents.field_values(definition.id)
                 self._values[definition.id] = values
-            return frozenset(
-                id for id, value in values.items() if field_holds(condition, definition, value)
-            )
+            return await asyncio.to_thread(_field_holders, condition, definition, values)
         if condition.field in FOLDER_FIELDS:
             if self._folders is None:
                 origins = await self.uow.folder_origins.list_all()
@@ -272,9 +272,7 @@ class _Preparing:
                     for origin in origins
                     if (folder := FolderOf.of(origin)) is not None
                 }
-            return frozenset(
-                id for id, folder in self._folders.items() if folder_holds(condition, folder)
-            )
+            return await asyncio.to_thread(_folder_holders, condition, self._folders)
         return await self.mail_holders(condition)
 
     async def mail_holders(self, condition: Condition) -> frozenset[DocumentId]:
@@ -284,12 +282,36 @@ class _Preparing:
         if condition.field is ConditionField.MAIL_KEYWORD:
             if self._marks is None:
                 self._marks = await self.uow.mail_origins.marks()
-            return frozenset(
-                id for id, marks in self._marks.items() if keyword_holds(marks, op, value)
-            )
+            return await asyncio.to_thread(_keyword_holders, self._marks, op, value)
         trait = mail_trait(condition.field)
         texts = self._texts.get(trait)
         if texts is None:
             texts = await self.uow.mail_origins.texts(trait)
             self._texts[trait] = texts
-        return frozenset(id for id, items in texts.items() if texts_hold(items, op, str(value)))
+        return await asyncio.to_thread(_text_holders, texts, op, str(value))
+
+
+def _field_holders(
+    condition: Condition, definition: FieldDefinition, values: Mapping[DocumentId, FieldValue]
+) -> frozenset[DocumentId]:
+    return frozenset(
+        id for id, value in values.items() if field_holds(condition, definition, value)
+    )
+
+
+def _folder_holders(
+    condition: Condition, folders: Mapping[DocumentId, FolderOf]
+) -> frozenset[DocumentId]:
+    return frozenset(id for id, folder in folders.items() if folder_holds(condition, folder))
+
+
+def _keyword_holders(
+    marks: Mapping[DocumentId, MailMarks], op: str, value: str | None
+) -> frozenset[DocumentId]:
+    return frozenset(id for id, item in marks.items() if keyword_holds(item, op, value))
+
+
+def _text_holders(
+    texts: Mapping[DocumentId, tuple[str, ...]], op: str, value: str
+) -> frozenset[DocumentId]:
+    return frozenset(id for id, items in texts.items() if texts_hold(items, op, value))
