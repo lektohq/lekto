@@ -1,9 +1,13 @@
 """The intake folders on the local file system pass the contract, leave links out and report
 what the file system refuses."""
 
+import errno
 import os
+import shutil
+import uuid
 from datetime import datetime
 from pathlib import Path, PurePosixPath
+from typing import Any
 
 import pytest
 
@@ -14,6 +18,7 @@ from tests.contracts.folder_files import EARLY, FolderFilesContract
 
 _ROOT_USER = hasattr(os, "geteuid") and os.geteuid() == 0
 _needs_permissions = pytest.mark.skipif(_ROOT_USER, reason="root may read and write anything")
+_SHM = Path("/dev/shm")
 
 
 class _World:
@@ -165,3 +170,95 @@ async def test_a_file_or_a_folder_that_became_a_link_counts_as_gone(
     assert world.read(elsewhere / "secret.pdf") == b"%PDF secret"
     assert not (tmp_path / "copy").exists()
     assert Path(inbox / "a.pdf").is_symlink()
+
+
+@pytest.fixture
+def across(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Every folder on a file system of its own: a rename from one into another fails as across
+    mounts, and the move copies."""
+    rename = os.rename
+
+    def renaming(
+        source: Any, target: Any, *, src_dir_fd: Any = None, dst_dir_fd: Any = None
+    ) -> None:
+        if src_dir_fd != dst_dir_fd:
+            raise OSError(errno.EXDEV, os.strerror(errno.EXDEV))
+        rename(source, target, src_dir_fd=src_dir_fd, dst_dir_fd=dst_dir_fd)
+
+    monkeypatch.setattr(os, "rename", renaming)
+
+
+@_needs_permissions
+@pytest.mark.usefixtures("across")
+async def test_a_file_its_folder_will_not_let_go_is_not_copied_across(world: _World) -> None:
+    files = FilesystemFolderFiles()
+    inbox, done = world.root / "inbox", world.root / "archive"
+    world.write(inbox / "scan.pdf", b"%PDF scan", modified_at=EARLY)
+    Path(inbox).chmod(0o555)  # a share mounted read-only, say
+    try:
+        for _ in range(3):  # a run each, as the intake tries a file again
+            with pytest.raises(FolderFilesError) as raised:
+                await files.move(inbox, "scan.pdf", done)
+            assert raised.value.reason.code is ReasonCode.FOLDER_NOT_WRITABLE
+            assert raised.value.reason.params["path"] == str(inbox)
+        assert not Path(done).exists() or list(Path(done).iterdir()) == []
+    finally:
+        Path(inbox).chmod(0o755)
+
+    assert await files.move(inbox, "scan.pdf", done) == done / "scan.pdf"
+    assert sorted(path.name for path in Path(done).iterdir()) == ["scan.pdf"]
+    assert (world.read(done / "scan.pdf"), world.read(inbox / "scan.pdf")) == (b"%PDF scan", None)
+
+
+@pytest.mark.usefixtures("across")
+async def test_a_copy_across_that_fails_leaves_nothing_behind(
+    world: _World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    files = FilesystemFolderFiles()
+    inbox, done = world.root / "inbox", world.root / "archive"
+    world.write(inbox / "scan.pdf", b"%PDF scan", modified_at=EARLY)
+    copying, unlink = shutil.copyfileobj, os.unlink
+
+    def full(*_: object) -> None:
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+    def kept(path: Any, *, dir_fd: Any = None) -> None:
+        if path == "scan.pdf":
+            raise PermissionError(errno.EPERM, os.strerror(errno.EPERM))
+        unlink(path, dir_fd=dir_fd)
+
+    monkeypatch.setattr(shutil, "copyfileobj", full)  # the disk full halfway
+    with pytest.raises(FolderFilesError) as raised:
+        await files.move(inbox, "scan.pdf", done)
+    assert raised.value.reason.code is ReasonCode.FOLDER_IO_FAILED
+    monkeypatch.setattr(shutil, "copyfileobj", copying)
+    monkeypatch.setattr(os, "unlink", kept)  # the file stays though its folder is open
+    with pytest.raises(FolderFilesError):
+        await files.move(inbox, "scan.pdf", done)
+
+    assert list(Path(done).iterdir()) == []
+    assert world.read(inbox / "scan.pdf") == b"%PDF scan"
+
+
+@_needs_permissions
+@pytest.mark.skipif(not _SHM.is_dir(), reason="needs a tmpfs at /dev/shm")
+async def test_a_move_to_another_file_system_copies_once(world: _World) -> None:
+    """An absolute target on another mount, here a tmpfs, and a folder Lekto may only read."""
+    inbox = world.root / "inbox"
+    world.write(inbox / "scan.pdf", b"%PDF scan", modified_at=EARLY)
+    assert os.stat(inbox).st_dev != os.stat(_SHM).st_dev
+    done = PurePosixPath(_SHM / f"lekto-test-{uuid.uuid4().hex}")
+    files = FilesystemFolderFiles()
+    try:
+        Path(inbox).chmod(0o555)
+        for _ in range(3):
+            with pytest.raises(FolderFilesError):
+                await files.move(inbox, "scan.pdf", done)
+        Path(inbox).chmod(0o755)
+        await files.move(inbox, "scan.pdf", done)
+        copies = sorted(path.name for path in Path(done).iterdir())
+    finally:
+        Path(inbox).chmod(0o755)
+        shutil.rmtree(done, ignore_errors=True)
+
+    assert copies == ["scan.pdf"]

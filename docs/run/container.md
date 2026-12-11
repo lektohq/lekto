@@ -72,6 +72,10 @@ and does not move a file where a link stands in place of `done/`, `failed/` or a
 them; the file stays and the folder names the link. The folder's path and an absolute target
 may be links, as you set them up.
 
+An absolute target on another mount gets a copy of the file, and the file is then deleted. Lekto
+copies only a file it may delete, and leaves no copy behind where that fails: a folder it may
+only read keeps its files, and the target gets none, however often Lekto tries again.
+
 ## Health
 
 The image has a Docker health check, every 30 seconds, with 120 seconds to start:

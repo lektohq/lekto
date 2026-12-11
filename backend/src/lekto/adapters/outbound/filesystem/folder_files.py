@@ -9,13 +9,15 @@ Nothing below a folder or a target is reached through a link, also where one too
 a file or a folder after the listing: each level is opened from the one above it without
 following a link (`O_NOFOLLOW`), and the file is read, deleted or moved from there. The folder's
 path and an absolute target are taken as set up. A move tries a rename and copies across file
-systems (an absolute target on another mount).
+systems (an absolute target on another mount): only a file its folder lets go, through a hidden
+part file, so that no run leaves a copy beside a file that stays.
 """
 
 import asyncio
 import errno
 import logging
 import os
+import secrets
 import shutil
 import stat
 from collections.abc import Collection, Iterator, Sequence
@@ -276,19 +278,33 @@ def _move(folder: Path, path: PurePosixPath, to: Path) -> PurePosixPath:
 
 
 def _copy_across(name: str, source: int, copy: str, target: int) -> None:
-    """Another file system: copy `name` of the folder `source` to `copy` in `target`, with its
-    time of change, then delete it."""
-    with ExitStack() as closing:
-        read = closing.enter_context(os.fdopen(os.open(name, _FILE, dir_fd=source), "rb"))
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
-        written = closing.enter_context(os.fdopen(os.open(copy, flags, 0o644, dir_fd=target), "wb"))
-        shutil.copyfileobj(read, written)
-        written.flush()
-        found = os.fstat(read.fileno())
-        with suppress(OSError):  # a share that keeps no times or modes still takes the file
-            os.fchmod(written.fileno(), stat.S_IMODE(found.st_mode))
-            os.utime(written.fileno(), ns=(found.st_atime_ns, found.st_mtime_ns))
-    os.unlink(name, dir_fd=source)
+    """Another file system: copy `name` of the folder `source`, with its time of change, to a
+    hidden part file in `target` (`.lekto-….part`, which no listing shows), delete `name`, then
+    name the copy `copy`. A file its folder will not let go is not copied at all, and a copy
+    left half or beside a file that stays is removed: a run that tries again makes no second
+    one."""
+    if not os.access(".", os.W_OK | os.X_OK, dir_fd=source):
+        raise PermissionError(errno.EACCES, os.strerror(errno.EACCES))
+    part = f".lekto-{secrets.token_hex(8)}.part"
+    try:
+        with ExitStack() as closing:
+            read = closing.enter_context(os.fdopen(os.open(name, _FILE, dir_fd=source), "rb"))
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
+            made = os.open(part, flags, 0o644, dir_fd=target)
+            written = closing.enter_context(os.fdopen(made, "wb"))
+            shutil.copyfileobj(read, written)
+            written.flush()
+            found = os.fstat(read.fileno())
+            with suppress(OSError):  # a share that keeps no times or modes still takes the file
+                os.fchmod(written.fileno(), stat.S_IMODE(found.st_mode))
+                os.utime(written.fileno(), ns=(found.st_atime_ns, found.st_mtime_ns))
+            os.fsync(written.fileno())  # whole on the disk before the file goes
+        os.unlink(name, dir_fd=source)
+    except BaseException:
+        with suppress(OSError):
+            os.unlink(part, dir_fd=target)
+        raise
+    os.rename(part, copy, src_dir_fd=target, dst_dir_fd=target)
 
 
 def _free(name: str, folder: int) -> str:
