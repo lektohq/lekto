@@ -1129,7 +1129,8 @@ the card keeps its height and is never cut to fit (`tests/e2e/layout.spec.ts`).
   period of its value) and its facts (`fact`) stand as chips among the conditions, to let go.
   Choices apply at once; "Auswahl leeren" lets go of the kind, "Fertig" closes. Closing seals a
   change still waiting at once; clearing drops it, and no answer of a seal already asked sets the
-  conditions again.
+  conditions again. What the API refuses stands under the tree; where the dialog has closed
+  by then (the seal on closing) a toast says it, with the reason.
 - **"Häufig in dieser Auswahl"** under the rows, while counts are known: the most frequent
   values that narrow the choice further, the four with most of two contacts and two types
   (only while none of their kind is chosen), one topic (likewise) and two tags. Filter toggles as in

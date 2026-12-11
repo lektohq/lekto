@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_FILTERS, type Filters } from '#lib/filters.ts';
 import { formatList } from '#lib/i18n.ts';
@@ -7,7 +8,7 @@ import { m } from '#lib/paraglide/messages.js';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
 import { rememberConditions } from '#lib/filter-conditions.svelte.ts';
-import { fakeApi } from '#lib/testing/api.ts';
+import { fakeApi, problem } from '#lib/testing/api.ts';
 import { dialog, facets, lookup, panel, row, rows, tag } from '#lib/testing/filter-bar.ts';
 import { choose, optionsOf } from '#lib/testing/select.ts';
 import { settled } from '#lib/testing/time.ts';
@@ -627,6 +628,42 @@ describe('FilterPanel', () => {
 			await settled();
 			await settled();
 			expect(onchange.mock.calls.map(([filters]) => filters.conditions)).toEqual([null]);
+		});
+	});
+
+	describe('closing the dialog of the conditions before a seal is done', () => {
+		async function closedAfterCompleting(answer: () => Response | Promise<Response>) {
+			const user = userEvent.setup();
+			vi.stubGlobal('fetch', fakeApi({ 'POST /api/v1/documents/conditions': answer }));
+			const told = vi.spyOn(toast, 'error').mockImplementation(() => '');
+			const fielded = lookupOf({ fields: [{ id: 'f2', name: 'Zähler', data_type: 'text' }] });
+			const onchange = panel(NO_FILTERS, true, { lookup: { ...lookup, fields: fielded.fields } });
+			const conditions = await dialog(user, m.facet_conditions());
+			await choose(user, within(conditions).getByLabelText(m.rule_condition_field()), 'Zähler');
+			await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'present');
+			await user.keyboard('{Escape}'); // closes before the moment of the seal is up
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			await settled();
+			await settled();
+			return { told, onchange };
+		}
+
+		it('tells why the API refused the condition, by a toast', async () => {
+			const { told, onchange } = await closedAfterCompleting(() =>
+				problem(422, { code: 'conditions_too_long', detail: 'too long' })
+			);
+			expect(onchange).not.toHaveBeenCalled();
+			expect(told).toHaveBeenCalledOnce();
+			expect(told).toHaveBeenCalledWith(m.reason_conditions_too_long());
+		});
+
+		it('tells that the server cannot be reached, by a toast', async () => {
+			const { told, onchange } = await closedAfterCompleting(() => {
+				throw new TypeError('Failed to fetch');
+			});
+			expect(onchange).not.toHaveBeenCalled();
+			expect(told).toHaveBeenCalledOnce();
+			expect(told).toHaveBeenCalledWith(m.error_network());
 		});
 	});
 });

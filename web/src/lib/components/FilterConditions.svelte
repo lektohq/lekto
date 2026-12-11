@@ -4,7 +4,7 @@
 	import ConditionGroup, { type RowMoves } from '#lib/components/rules/ConditionGroup.svelte';
 	import ConditionRow from '#lib/components/rules/ConditionRow.svelte';
 	import { coalesced } from '#lib/coalesce.ts';
-	import { describeError } from '#lib/errors.ts';
+	import { describeError, reportError } from '#lib/errors.ts';
 	import { conditionsOfRef, sealConditions } from '#lib/filter-conditions.svelte.ts';
 	import {
 		asRule,
@@ -27,7 +27,8 @@
 	// the rules' editor (`ConditionGroup`, `ConditionRow`) on what the rows have no value for, a
 	// lens too, no pattern. A complete condition applies at once: the complete ones are sealed
 	// into their reference (`sealConditions`) a moment after the last change, and the filters
-	// take it; a half one waits. What the API refuses it says under the tree.
+	// take it; a half one waits. What the API refuses it says under the tree, or by a toast where the
+	// dialog has closed by then.
 	let {
 		filters,
 		lookup,
@@ -58,6 +59,8 @@
 	const apply = coalesced(() => void seal(), 400);
 	// The latest call of `seal`: the answer of an earlier one, come late, is dropped.
 	let latest = 0;
+	// Whether the dialog has closed: what the API refuses after that has no tree to stand under.
+	let closed = false;
 	async function seal() {
 		const conditions = currentConditions();
 		const json = JSON.stringify(conditions);
@@ -70,7 +73,10 @@
 			problem = null;
 			onchange({ ...filters, conditions: ref });
 		} catch (error) {
-			if (mine === latest) problem = describeError(error);
+			if (mine !== latest) return;
+			// Under the tree while it is there; a toast once the dialog has closed.
+			if (closed) reportError(error);
+			else problem = describeError(error);
 		}
 	}
 	// Every change of the tree, deep: the complete conditions apply a moment later.
@@ -79,7 +85,10 @@
 		apply();
 	});
 	// A condition completed a moment before the dialog closes is sealed at once, not lost.
-	$effect(() => () => apply.flush());
+	$effect(() => () => {
+		closed = true;
+		apply.flush();
+	});
 
 	/** Let go of what is still on its way to the filters: the seal that waits is dropped, and the
 	 * answer of one already asked is not taken. For the panel to call before it clears the
