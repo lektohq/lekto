@@ -1257,10 +1257,11 @@ describe('the design system (web/DESIGN.md)', () => {
 
 	it('says on every detail page that its address names nothing, without a retry', () => {
 		// "States": not found is a `LoadProblem` with the way back, in the page's words. A page below
-		// a parameter loads through `describeLoad` (the rule pages through `RuleLoader`), the
-		// document's page says it itself.
+		// a parameter loads through `describeLoad` (the rule pages through `RuleLoader`, the pages of
+		// a folder and of a mailbox through `ChannelPage`), the document's page says it itself.
 		const own = new Set(['/src/routes/(app)/documents/[id]/+page.svelte']);
-		const through = /\bdescribeLoad\(|\bnew RuleLoader\b|<(?:Mail|Folder)RulePage\b/;
+		const through =
+			/\bdescribeLoad\(|\bnew RuleLoader\b|\bnew ChannelPage\b|<(?:Mail|Folder)RulePage\b/;
 		expect(
 			Object.entries(sources)
 				.filter(([path]) => /^\/src\/routes\/.*\[[^\]]+\].*\/\+page\.svelte$/.test(path))
@@ -1268,6 +1269,7 @@ describe('the design system (web/DESIGN.md)', () => {
 				.map(([path]) => path)
 		).toEqual([]);
 		expect(sources['/src/lib/components/rules/MailRulePage.svelte']).toMatch(/\bdescribeLoad\(/);
+		expect(scripts['/src/lib/channel-page.svelte.ts']).toMatch(/\bdescribeLoad\(/);
 		// And no retry beside it that ignores what the loader found.
 		expect(offenders((source) => line(source, /onretry=\{\(\) => loader\.retry\(\)\}/))).toEqual(
 			[]
