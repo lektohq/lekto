@@ -206,11 +206,12 @@ class SqlProcessingFacts(ProcessingFacts):
 
 
 def _runs_of(scope: FactsScope) -> Select[Any]:
-    """The first runs of the documents of `scope` whose first lane is known, with that lane."""
+    """The first runs of the documents of `scope` in use whose first lane is known, with that
+    lane."""
     query = (
         select(_documents.c.first_lane.label("first_lane"))
         .select_from(_runs.join(_documents, _documents.c.id == _runs.c.document_id))
-        .where(_documents.c.first_lane.is_not(None))
+        .where(_documents.c.first_lane.is_not(None), _documents.c.trashed_at.is_(None))
     )
     if scope.channels is not None:
         query = query.where(_documents.c.channel.in_([channel.value for channel in scope.channels]))
@@ -220,9 +221,12 @@ def _runs_of(scope: FactsScope) -> Select[Any]:
 
 
 def _verdicts_of(scope: FactsScope) -> Select[Any]:
-    """The verdicts of the documents of `scope`, by when they were decided, with their field."""
-    query = select(_verdicts.c.field.label("field")).select_from(
-        _verdicts.join(_documents, _documents.c.id == _verdicts.c.document_id)
+    """The verdicts of the documents of `scope` in use, by when they were decided, with their
+    field."""
+    query = (
+        select(_verdicts.c.field.label("field"))
+        .select_from(_verdicts.join(_documents, _documents.c.id == _verdicts.c.document_id))
+        .where(_documents.c.trashed_at.is_(None))
     )
     if scope.channels is not None:
         query = query.where(_documents.c.channel.in_([channel.value for channel in scope.channels]))

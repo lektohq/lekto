@@ -99,6 +99,23 @@ async def test_the_report_counts_lanes_flow_and_who_decided(world: World) -> Non
     assert every.lanes[Lane.GREEN] == 3
 
 
+async def test_a_document_in_the_trash_leaves_the_numbers(world: World) -> None:
+    owner = await world.user()
+    await seed(world, owner)
+    gone = await seed(world, owner, verdicts={CONTACT: Verdict.TAKEN})
+    report = await service(world).report(Actor(owner.id), zone=UTC)
+    assert (report.lanes[Lane.GREEN], report.decided) == (2, 1)
+
+    await world.documents.delete(Actor(owner.id), gone.id)
+
+    report = await service(world).report(Actor(owner.id), zone=UTC)
+    assert (report.lanes[Lane.GREEN], report.decided) == (1, 0)
+    assert report.flow == (Flow(Lane.GREEN, Lane.GREEN, 1),)
+    restored = await world.trash.restore(Actor(owner.id), gone.id)
+    assert restored.document.trash is None
+    assert (await service(world).report(Actor(owner.id), zone=UTC)).lanes[Lane.GREEN] == 2
+
+
 async def test_times_are_median_and_p90_per_document_and_step(world: World) -> None:
     owner = await world.user()
     for seconds in (10, 20, 30, 40, 1000):

@@ -162,7 +162,9 @@ class MemoryProcessingFacts(ProcessingFacts):
 
 
 def _in(document: Document, scope: FactsScope) -> bool:
-    return scope.channels is None or document.channel in scope.channels
+    """Whether the statistics of `scope` count `document`: one in use, come in through its
+    channels."""
+    return document.trash is None and (scope.channels is None or document.channel in scope.channels)
 
 
 def _made(verdict: FieldVerdict, scope: FactsScope) -> bool:

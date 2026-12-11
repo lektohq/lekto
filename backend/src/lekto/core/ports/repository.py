@@ -1129,10 +1129,11 @@ class DecidedVia(StrEnum):
 
 @dataclass(frozen=True)
 class FactsScope:
-    """The documents statistics count: those that came in through `channels` (None: through
-    any), and since `since` (None: ever): whose first run stopped then or later, or, for the
-    verdicts, whose field a person decided then or later; the verdicts made `via` a session or
-    a token (None: either), also for whether a document counts as decided (`LaneCount`)."""
+    """The documents statistics count: those in use (not in the trash) that came in through
+    `channels` (None: through any), and since `since` (None: ever): whose first run stopped
+    then or later, or, for the verdicts, whose field a person decided then or later; the
+    verdicts made `via` a session or a token (None: either), also for whether a document counts
+    as decided (`LaneCount`)."""
 
     channels: frozenset[Channel] | None = None
     since: datetime | None = None
