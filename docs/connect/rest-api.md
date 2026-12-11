@@ -68,8 +68,9 @@ lack a kind too.
   `?conditions=`). Only you open a reference to conditions; Lekto stores nothing for it. A lens
   gives the reference to its conditions with them (`conditions_ref`). A reference has at most
   8,000 characters: conditions that would need more are refused (`conditions_too_long`).
-- A lens also keeps `in_inbox`: only the documents that stand open in your inbox, or those that
-  do not; as a condition of another lens, too.
+- `in_inbox` keeps only the documents that stand open in your inbox, or those that do not; the
+  list, its count, sums and facets, the search, the stream and an action on many take it. A
+  lens keeps it too, as a condition of another lens as well.
 
 ## Uploads
 

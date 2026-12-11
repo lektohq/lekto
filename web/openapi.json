@@ -11529,10 +11529,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search and an action on many take it.",
+              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it.",
               "title": "In Inbox"
             },
-            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search and an action on many take it."
+            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it."
           },
           {
             "name": "contact_id",
@@ -12682,10 +12682,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search and an action on many take it.",
+              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it.",
               "title": "In Inbox"
             },
-            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search and an action on many take it."
+            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it."
           },
           {
             "name": "ids",
@@ -13434,7 +13434,7 @@
           "documents"
         ],
         "summary": "The documents in a stream",
-        "description": "The documents the filters of `GET /documents` find among those the caller reads (with `all_users`, an admin's, every user's), in lanes: a series (one contact and type, and one contract or customer number, at a steady interval) with the relation target its documents refer to at its start and the document it expects next; branches (documents that refer to one of a series or to its target, with the chain of theirs); chains of documents related only among themselves; and the rest in one lane. At most the 500 newest documents (`truncated`); beyond 24 lanes of series and chains the rest come folded.",
+        "description": "The documents the filters of `GET /documents` find among those the caller reads (with `all_users`, an admin's, every user's), `in_inbox` too, in lanes: a series (one contact and type, and one contract or customer number, at a steady interval) with the relation target its documents refer to at its start and the document it expects next; branches (documents that refer to one of a series or to its target, with the chain of theirs); chains of documents related only among themselves; and the rest in one lane. At most the 500 newest documents (`truncated`); beyond 24 lanes of series and chains the rest come folded.",
         "operationId": "stream_api_v1_documents_stream_get",
         "parameters": [
           {
@@ -13448,6 +13448,24 @@
               "title": "All Users"
             },
             "description": "Every user's documents instead of the caller's reach (admins)."
+          },
+          {
+            "name": "in_inbox",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it.",
+              "title": "In Inbox"
+            },
+            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it."
           },
           {
             "name": "contact_id",
@@ -14606,10 +14624,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search and an action on many take it.",
+              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it.",
               "title": "In Inbox"
             },
-            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search and an action on many take it."
+            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it."
           },
           {
             "name": "ids",
@@ -15913,10 +15931,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search and an action on many take it.",
+              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it.",
               "title": "In Inbox"
             },
-            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search and an action on many take it."
+            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it."
           },
           {
             "name": "ids",
@@ -16545,10 +16563,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search and an action on many take it.",
+              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it.",
               "title": "In Inbox"
             },
-            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search and an action on many take it."
+            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it."
           },
           {
             "name": "ids",
@@ -17160,10 +17178,10 @@
                   "type": "null"
                 }
               ],
-              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search and an action on many take it.",
+              "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it.",
               "title": "In Inbox"
             },
-            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search and an action on many take it."
+            "description": "Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it."
           },
           {
             "name": "ids",

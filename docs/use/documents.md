@@ -197,5 +197,5 @@ and documents that refer only to each other form a chain. The rest stands under 
 
 On a wide screen the months run from left to right, opened at the newest end; on a phone each
 track runs from top to bottom, newest first. The stream shows the newest 500 documents of the
-filters at most, and folds tracks beyond 24 away (**… more tracks**). A search with words shows a
-list.
+filters at most, **Status** among them, and folds tracks beyond 24 away (**… more tracks**).
+A search with words shows a list.
