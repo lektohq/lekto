@@ -65,6 +65,7 @@ from lekto.core.domain.identifiers import (
     IdentifierKind,
     IdentifierSource,
     Key,
+    kind_named,
 )
 from lekto.core.domain.ids import ContactId, DocumentTypeId, SpaceId, TagId, UserId
 from lekto.core.domain.json_value import (
@@ -632,11 +633,14 @@ def signals_of(entries: Mapping[Node, NodeRun]) -> Signals:
 
 
 def _identifier_key(item: JsonValue) -> tuple[IdentifierKind, str] | None:
+    """A fact as the facts signal keeps it, of a kind Lekto knows (a merged one as the kind it
+    became, `kind_named`); None otherwise."""
     entry = as_object(item) or {}
-    kind, value = as_text(entry.get("kind")), as_text(entry.get("value"))
-    if kind is None or value is None or kind not in IdentifierKind:
+    name, value = as_text(entry.get("kind")), as_text(entry.get("value"))
+    kind = None if name is None else kind_named(name)
+    if kind is None or value is None:
         return None
-    return IdentifierKind(kind), value
+    return kind, value
 
 
 def model_facts(entries: Mapping[Node, NodeRun]) -> list[ReadFact] | None:

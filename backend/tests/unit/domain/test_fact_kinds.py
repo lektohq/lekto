@@ -8,6 +8,10 @@ from pathlib import Path
 
 import pytest
 
+from lekto.adapters.outbound.sql.migrations.versions import v0095_fewer_fact_kinds as v0095
+from lekto.adapters.outbound.sql.migrations.versions import (
+    v0099_templates_name_known_kinds as v0099,
+)
 from lekto.core.domain.document_facts import (
     NUMBER_KINDS,
     found_facts,
@@ -22,6 +26,7 @@ from lekto.core.domain.identifiers import (
     IdentifierKind,
     IdentifierSource,
     identifiers_in,
+    kind_named,
     kinds_with,
     matches,
     mine_identifiers,
@@ -184,6 +189,23 @@ def test_no_code_outside_the_catalog_names_a_kind() -> None:
         and NAMED.search(path.read_text())
     )
     assert naming == sorted(NAMING_ALLOWED)
+
+
+@pytest.mark.parametrize(
+    ("merged", "gone"),
+    [(v0095.MERGED, v0095.GONE), (v0099.MERGED, v0099.GONE)],
+    ids=["0095", "0099"],
+)
+def test_the_catalog_reads_a_kind_a_revision_merged_as_its_new_kind(
+    merged: dict[str, str], gone: tuple[str, ...]
+) -> None:
+    """A stored name of a kind merged into another (a language model's answer read again) means
+    the new kind, as the revision wrote the facts; a gone kind's means none."""
+    assert {name: kind_named(name) for name in merged} == {
+        name: IdentifierKind(new) for name, new in merged.items()
+    }
+    assert [kind_named(name) for name in gone] == [None] * len(gone)
+    assert kind_named("invoice_number") is K.INVOICE_NUMBER
 
 
 def test_the_catalog_answers_by_capability() -> None:
