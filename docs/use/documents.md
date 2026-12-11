@@ -22,7 +22,7 @@ filters and searches.
 
 The filters stand in a sidebar, on a phone in a sheet: **Period**, then a row each for
 **Contact**, **Document type**, **Topic**, **Tags**, **Space** (with more than one space),
-**Status** and **Conditions**. Each row shows what is chosen as chips; **›** opens every value of
+**Status** and **Conditions**. Each row shows what is chosen as chips; › opens every value of
 the row. Each value shows how many documents of the current choice carry it; a value without any
 stays folded away. **Search filters** finds a value in all of them.
 
