@@ -164,7 +164,9 @@ export const NO_LENS_FILTER: Lens['filter'] = {
 	not_tag_ids: [],
 	not_space_ids: [],
 	without: [],
-	conditions: null
+	in_inbox: null,
+	conditions: null,
+	conditions_ref: null
 };
 
 /** The lens `l1` "Zu bezahlen" in a grid, without words, sort or filter unless given. */

@@ -12,6 +12,7 @@ from lekto.adapters.inbound.rest.schemas.conditions import (
     FilterAnyGroup,
     conditions_domain,
     conditions_out,
+    seal_conditions,
 )
 from lekto.adapters.inbound.rest.schemas.refs import MAX_REF, fact_criterion, seal
 from lekto.adapters.inbound.schemas import RequestBody
@@ -24,6 +25,7 @@ from lekto.core.domain.ids import (
     FieldId,
     SpaceId,
     TagId,
+    UserId,
 )
 from lekto.core.domain.lenses import (
     MAX_CARD_FIELDS,
@@ -122,6 +124,13 @@ class LensFilterBody(BaseModel):
         max_length=len(Without),
         description="Kinds a document may also lack (`without` of `GET /documents`).",
     )
+    in_inbox: bool | None = Field(
+        default=None,
+        description=(
+            "Only the documents that stand open in the owner's inbox (true) or those that do "
+            "not (false), as `in_inbox` of `GET /documents`."
+        ),
+    )
     conditions: FilterAllGroup | FilterAnyGroup | None = Field(
         default=None,
         description=(
@@ -154,12 +163,14 @@ class LensFilterBody(BaseModel):
             not_tag_ids=tuple(TagId(id) for id in self.not_tag_ids),
             not_space_ids=tuple(SpaceId(id) for id in self.not_space_ids),
             without=tuple(self.without),
+            in_inbox=self.in_inbox,
             conditions=None if self.conditions is None else conditions_domain(self.conditions),
         )
 
 
 class LensFilterOut(BaseModel):
-    """The filters of a lens as `LensFilterBody`, each fact with its value."""
+    """The filters of a lens as `LensFilterBody`, each fact with its value, the conditions with
+    their reference."""
 
     contact_ids: list[UUID]
     document_type_ids: list[UUID]
@@ -183,10 +194,14 @@ class LensFilterOut(BaseModel):
     not_tag_ids: list[UUID]
     not_space_ids: list[UUID]
     without: list[Without]
+    in_inbox: bool | None
     conditions: FilterAllGroup | FilterAnyGroup | None
+    conditions_ref: str | None = Field(
+        description="The conditions' reference, for `conditions` of `GET /documents`."
+    )
 
     @classmethod
-    def of(cls, filter: LensFilter, refs: RefCipher) -> LensFilterOut:
+    def of(cls, filter: LensFilter, refs: RefCipher, owner: UserId) -> LensFilterOut:
         return cls(
             contact_ids=list(filter.contact_ids),
             document_type_ids=list(filter.document_type_ids),
@@ -210,7 +225,11 @@ class LensFilterOut(BaseModel):
             not_tag_ids=list(filter.not_tag_ids),
             not_space_ids=list(filter.not_space_ids),
             without=list(filter.without),
+            in_inbox=filter.in_inbox,
             conditions=None if filter.conditions is None else conditions_out(filter.conditions),
+            conditions_ref=None
+            if filter.conditions is None
+            else seal_conditions(refs, owner, filter.conditions),
         )
 
 
@@ -318,7 +337,7 @@ class LensOut(BaseModel):
             id=lens.id,
             name=lens.name,
             position=lens.position,
-            filter=LensFilterOut.of(lens.filter, refs),
+            filter=LensFilterOut.of(lens.filter, refs, lens.owner_id),
             query=lens.query,
             sort=lens.sort,
             sort_field_id=lens.sort_field_id,

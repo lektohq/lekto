@@ -170,12 +170,14 @@ from lekto.core.ports.repository import (
     FacetBy,
     FieldDefinitionRepository,
     FilterView,
+    InboxCriterion,
     ProcessingLog,
     ProfileRepository,
     SpaceRepository,
     TagRepository,
     TrashPosition,
     UserRepository,
+    Within,
 )
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.ports.wakeup import Channel
@@ -860,7 +862,7 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
             {row.id: row.group_ids for row in self._uow._rows(CONTACTS)},
             {row.id: row.group_ids for row in self._uow._rows(DOCUMENT_TYPES)},
             {row.id: fact_tokens(row.facts) for row in self._uow._rows(DOCUMENT_FACTS)},
-            None if filter.inbox is None else self._uow.inbox.open_for(filter.inbox),
+            _inboxes(filter, self._uow.inbox.open_for),
         )
         if filter.checks is None:
             return groups
@@ -1481,7 +1483,8 @@ class _Groups:
     contacts: Mapping[UUID, frozenset[TagId]]
     document_types: Mapping[UUID, frozenset[TagId]]
     facts: Mapping[UUID, frozenset[str]] = field(default_factory=dict)  # `fact_tokens`
-    in_inbox: Collection[DocumentId] | None = None  # open in the filter's inbox (if it asks)
+    # The documents open in each inbox the filter and its lenses ask (`InboxCriterion.inbox`).
+    open_in: Mapping[tuple[UserId, bool], Collection[DocumentId]] | None = None
     # What a filter's conditions look at, if it has them.
     conditions: bool = False
     kept_facts: Mapping[UUID, tuple[DocumentFact, ...]] = field(default_factory=dict)
@@ -1506,9 +1509,29 @@ class _Groups:
                 document.document_type_id or UUID(int=0), frozenset()
             ),
             facts=self.facts.get(document.id, frozenset()),
-            in_inbox=None if self.in_inbox is None else document.id in self.in_inbox,
+            open_in=None
+            if self.open_in is None
+            else frozenset(inbox for inbox, ids in self.open_in.items() if document.id in ids),
             conditions=conditions,
         )
+
+
+def _inboxes(
+    filter: DocumentFilter, open_for: Callable[[InboxCriterion], Collection[DocumentId]]
+) -> dict[tuple[UserId, bool], Collection[DocumentId]] | None:
+    """The documents open in each inbox `filter` and the lenses of its conditions ask; None
+    where none asks."""
+    asked: dict[tuple[UserId, bool], InboxCriterion] = {}
+
+    def gather(each: DocumentFilter) -> None:
+        if each.inbox is not None:
+            asked.setdefault(each.inbox.inbox, each.inbox)
+        for item in each.checks.conditions() if each.checks is not None else ():
+            if isinstance(item, Within) and item.filter is not None:
+                gather(item.filter)
+
+    gather(filter)
+    return {inbox: open_for(criterion) for inbox, criterion in asked.items()} or None
 
 
 def _query(

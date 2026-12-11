@@ -134,8 +134,9 @@ class LensFilter:
     or `field_to`: a date between them, a period sharing a day with them), the document date
     either between `date_from` and `date_to` (both included, either open) or in
     `relative_period`, and each of the `facts`. `not_…_ids`: none of them (`DocumentFilter`);
-    `without`: the kinds a document may also lack. `conditions`: a tree of conditions
-    (`filters`), checked as it is built."""
+    `without`: the kinds a document may also lack. `in_inbox`: only the documents that stand
+    open in the owner's inbox (true) or those that do not (false). `conditions`: a tree of
+    conditions (`filters`), checked as it is built."""
 
     contact_ids: tuple[ContactId, ...] = ()
     document_type_ids: tuple[DocumentTypeId, ...] = ()
@@ -159,6 +160,7 @@ class LensFilter:
     not_tag_ids: tuple[TagId, ...] = ()
     not_space_ids: tuple[SpaceId, ...] = ()
     without: tuple[Without, ...] = ()
+    in_inbox: bool | None = None
     conditions: Group[FilterCondition] | None = None
 
     def __post_init__(self) -> None:

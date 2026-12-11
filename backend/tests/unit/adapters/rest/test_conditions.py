@@ -110,3 +110,26 @@ async def test_a_lens_keeps_its_conditions(api: Api) -> None:
     )
     assert round.status_code == 422
     assert round.json()["reason"]["code"] == "lens_condition_cycle"
+
+
+async def test_a_lens_gives_the_reference_of_its_conditions_and_keeps_its_status(
+    api: Api,
+) -> None:
+    owner = await api.user()
+    plain = await post(api, "/lenses", {"name": "Plain"}, auth(owner))
+    assert plain["filter"]["conditions_ref"] is None
+    assert plain["filter"]["in_inbox"] is None
+    lens = await post(
+        api,
+        "/lenses",
+        {"name": "Open", "filter": {"conditions": CONDITIONS, "in_inbox": True}},
+        auth(owner),
+    )
+    assert lens["filter"]["in_inbox"] is True
+    ref = lens["filter"]["conditions_ref"]
+    opened = await api.client.get(f"{PREFIX}/documents/conditions/{ref}", headers=auth(owner))
+    assert opened.status_code == 200
+    assert opened.json()["ref"] == ref
+    assert bare(opened.json()["conditions"]) == bare(lens["filter"]["conditions"])
+    shown = await api.client.get(f"{PREFIX}/lenses/{lens['id']}", headers=auth(owner))
+    assert shown.json()["filter"]["conditions_ref"] == ref

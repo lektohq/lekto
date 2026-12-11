@@ -63,7 +63,10 @@ lack a kind too.
   most 3 deep. Groups combine them with `all`, `any` and `not`, up to 50 conditions together.
 - A value you wrote never stands in an address: a fact goes by its reference
   (`POST /identifiers/refs`), conditions go by theirs (`POST /documents/conditions`, then
-  `?conditions=`). Only you open a reference to conditions; Lekto stores nothing for it.
+  `?conditions=`). Only you open a reference to conditions; Lekto stores nothing for it. A lens
+  gives the reference to its conditions with them (`conditions_ref`).
+- A lens also keeps `in_inbox`: only the documents that stand open in your inbox, or those that
+  do not; as a condition of another lens, too.
 
 ## Uploads
 

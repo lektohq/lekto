@@ -8797,6 +8797,11 @@ export interface components {
 			 */
 			without?: components['schemas']['Without'][];
 			/**
+			 * In Inbox
+			 * @description Only the documents that stand open in the owner's inbox (true) or those that do not (false), as `in_inbox` of `GET /documents`.
+			 */
+			in_inbox?: boolean | null;
+			/**
 			 * Conditions
 			 * @description Conditions as `POST /documents/conditions` takes them, here as written: the lens's own. Nested at most 5 deep, at most 50 conditions, those of the lenses they name counted in; lenses within lenses at most 3 deep. A lens that searches for words is no condition.
 			 */
@@ -8807,7 +8812,8 @@ export interface components {
 		};
 		/**
 		 * LensFilterOut
-		 * @description The filters of a lens as `LensFilterBody`, each fact with its value.
+		 * @description The filters of a lens as `LensFilterBody`, each fact with its value, the conditions with
+		 *     their reference.
 		 */
 		LensFilterOut: {
 			/** Contact Ids */
@@ -8853,11 +8859,18 @@ export interface components {
 			not_space_ids: string[];
 			/** Without */
 			without: components['schemas']['Without'][];
+			/** In Inbox */
+			in_inbox: boolean | null;
 			/** Conditions */
 			conditions:
 				| components['schemas']['AllGroup_FilterConditionSchema_-Output']
 				| components['schemas']['AnyGroup_FilterConditionSchema_-Output']
 				| null;
+			/**
+			 * Conditions Ref
+			 * @description The conditions' reference, for `conditions` of `GET /documents`.
+			 */
+			conditions_ref: string | null;
 		};
 		/**
 		 * LensOrder

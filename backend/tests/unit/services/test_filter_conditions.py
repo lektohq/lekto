@@ -19,6 +19,7 @@ from lekto.core.domain.ids import (
     IntakeFolderId,
     MailboxId,
     MailRecordId,
+    UserId,
     new_id,
 )
 from lekto.core.domain.lenses import Lens, LensChanges, LensFilter
@@ -28,7 +29,8 @@ from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import FOLDER_FIELDS, MAIL_FIELDS, Condition, ConditionField, Operator
 from lekto.core.domain.users import Role, User
-from lekto.core.ports.repository import DocumentFilter
+from lekto.core.ports.repository import DocumentFilter, InboxCriterion
+from lekto.core.services._filters import lens_filter
 from lekto.core.services.search import SearchService
 from tests import builders
 from tests.unit.services.search_support import Setup
@@ -241,3 +243,14 @@ def test_a_filter_names_every_field_of_the_mail_and_the_folder() -> None:
     assert {ConditionField.CHANNEL, *rows, *MAIL_FIELDS, *FOLDER_FIELDS} == FILTER_FIELDS
     operators = {op.value for op in Operator} - {Operator.MATCHES.value}
     assert {op.value for op in FilterOp} == operators | {"is_not"}
+
+
+def test_a_lens_asks_its_owners_inbox() -> None:
+    owner = UserId(new_id())
+    lens = Lens.create(owner_id=owner, name="Open", position=0, now=builders.NOW)
+    assert lens_filter(lens, builders.NOW.date()).inbox is None
+    for open in (True, False):
+        lens.filter = LensFilter(in_inbox=open)
+        assert lens_filter(lens, builders.NOW.date()).inbox == InboxCriterion(
+            owner, everyone=False, open=open
+        )

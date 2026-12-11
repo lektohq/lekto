@@ -31,7 +31,13 @@ from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rule_conditions import FolderOf, field_holds, folder_holds
 from lekto.core.domain.rules import FOLDER_FIELDS, Condition, ConditionField, mail_trait
 from lekto.core.domain.users import User
-from lekto.core.ports.repository import Check, DocumentFilter, Within, compares_text
+from lekto.core.ports.repository import (
+    Check,
+    DocumentFilter,
+    InboxCriterion,
+    Within,
+    compares_text,
+)
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.services._access import check_fact_filter, field_definitions
 
@@ -60,8 +66,8 @@ async def _check_field_values(uow: UnitOfWork, filter: DocumentFilter) -> None:
 
 def lens_filter(lens: Lens, today: date) -> DocumentFilter:
     """The filter of the documents list that `lens` holds, as of `today` (the web UI reckons a
-    relative period in the viewer's time zone), its conditions as written; its words are
-    `lens.query`."""
+    relative period in the viewer's time zone), its conditions as written, its inbox the
+    owner's; its words are `lens.query`."""
     chosen = lens.filter
     period = Period.between(chosen.date_from, chosen.date_to)
     if chosen.relative_period is not None:
@@ -88,6 +94,9 @@ def lens_filter(lens: Lens, today: date) -> DocumentFilter:
         not_tags=frozenset(chosen.not_tag_ids),
         not_spaces=frozenset(chosen.not_space_ids),
         without=frozenset(chosen.without),
+        inbox=None
+        if chosen.in_inbox is None
+        else InboxCriterion(lens.owner_id, everyone=False, open=chosen.in_inbox),
         conditions=chosen.conditions,
     )
 

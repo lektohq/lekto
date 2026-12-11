@@ -216,6 +216,12 @@ class InboxCriterion:
     everyone: bool
     open: bool
 
+    @property
+    def inbox(self) -> tuple[UserId, bool]:
+        """Which inbox it asks, whether a document stands open there aside: `viewer`'s, with
+        `everyone` every user's."""
+        return (self.viewer, self.everyone)
+
 
 @dataclass(frozen=True, kw_only=True)
 class DocumentFilter:
@@ -369,7 +375,13 @@ class DocumentFilter:
             and (self.field_values is None or self._value_matches(view))
             and all(criterion.token in view.facts for criterion in self.facts)
             and (self.ids is None or (view.id is not None and ends_with(view.id, self.ids)))
-            and (self.inbox is None or view.in_inbox is self.inbox.open)
+            and (
+                self.inbox is None
+                or (
+                    view.open_in is not None
+                    and (self.inbox.inbox in view.open_in) is self.inbox.open
+                )
+            )
             and (
                 self.document_dates is None
                 or (
@@ -536,9 +548,9 @@ class FilterView:
     labelled: bool = False  # not in the search index
     facts: frozenset[str] = frozenset()  # `document_facts.fact_tokens`
     id: DocumentId | None = None  # not in the search index
-    # Whether it stands open in the inbox of the filter's `InboxCriterion` (None: unknown, as
-    # to the search index; matches neither way).
-    in_inbox: bool | None = None
+    # The inboxes it stands open in, of those the filter and its lenses ask
+    # (`InboxCriterion.inbox`); None: unknown, as to the search index, which matches neither way.
+    open_in: frozenset[tuple[UserId, bool]] | None = None
     # What a filter's conditions look at (`Check`); the in-memory adapter's, not the index's.
     conditions: Facts | None = None
 
@@ -550,7 +562,7 @@ class FilterView:
         contact_groups: frozenset[TagId] = frozenset(),
         document_type_groups: frozenset[TagId] = frozenset(),
         facts: frozenset[str] = frozenset(),
-        in_inbox: bool | None = None,
+        open_in: frozenset[tuple[UserId, bool]] | None = None,
         conditions: Facts | None = None,
     ) -> FilterView:
         return cls(
@@ -569,7 +581,7 @@ class FilterView:
             labelled=document.confirmed_at is not None or document.space_confirmed_at is not None,
             facts=facts,
             id=document.id,
-            in_inbox=in_inbox,
+            open_in=open_in,
             conditions=conditions,
         )
 
