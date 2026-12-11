@@ -68,7 +68,8 @@ red, before any model reads it. The inbox offers:
 - **Take in anyway**: Lekto processes the new document; the old one stays in the trash until its
   time.
 - **Restore the old one**: the new one goes at once, and the old one comes back.
-- **Discard**: the new one goes at once.
+- **Discard**: the new one goes at once, for good, with its origin and its details; Lekto asks
+  first, because this cannot be undone.
 
 Restoring a document is refused while its file lies in Lekto again: every file exists once.
 

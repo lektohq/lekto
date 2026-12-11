@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDate, quoted } from '#lib/i18n.ts';
@@ -41,6 +41,7 @@ afterEach(() => {
 
 const props = (more: Record<string, unknown> = {}) => ({
 	documentId: 'new',
+	title: 'Scan Dezember',
 	twinId: 'old',
 	users: USERS,
 	editable: true,
@@ -69,12 +70,31 @@ describe('a file that lies in the trash and came in again', () => {
 		expect(calls(api)).toContain('POST /api/v1/documents/old/restore?replacing=new');
 	});
 
-	it('discards the new one, and leaves', async () => {
+	it('asks before it discards the new one for good, and leaves after the answer', async () => {
 		const onleave = vi.fn();
 		render(TrashTwin, props({ onleave }));
 		await userEvent.click(screen.getByRole('button', { name: m.trash_discard() }));
+		const dialog = await screen.findByRole('alertdialog', {
+			name: m.trash_discard_title({ title: quoted('Scan Dezember') })
+		});
+		expect(dialog.textContent).toContain(m.trash_discard_description());
+		// Nothing is deleted before the answer.
+		expect(calls(api)).not.toContain('POST /api/v1/documents/new/discard');
+		expect(onleave).not.toHaveBeenCalled();
+		await userEvent.click(within(dialog).getByRole('button', { name: m.trash_discard() }));
 		await waitFor(() => expect(onleave).toHaveBeenCalled());
 		expect(calls(api)).toContain('POST /api/v1/documents/new/discard');
+	});
+
+	it('keeps the new one when the question is not confirmed', async () => {
+		const onleave = vi.fn();
+		render(TrashTwin, props({ onleave }));
+		await userEvent.click(screen.getByRole('button', { name: m.trash_discard() }));
+		const dialog = await screen.findByRole('alertdialog');
+		await userEvent.click(within(dialog).getByRole('button', { name: m.cancel() }));
+		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		expect(calls(api)).not.toContain('POST /api/v1/documents/new/discard');
+		expect(onleave).not.toHaveBeenCalled();
 	});
 
 	it('says only that it lies in a space the caller does not see', () => {

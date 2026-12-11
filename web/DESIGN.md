@@ -1277,7 +1277,9 @@ A deleted document lies in the trash (`lib/trash.ts`) until Lekto deletes it for
 - **A file that lies in the trash** and comes in again waits red: `document/TrashTwin` in the
   form, a `caution` alert in place of the failed step's, names the old one (or says that it lies
   in a space the person does not see) with "Trotzdem aufnehmen", "Altes wiederherstellen" (its
-  editors) and "Verwerfen" (`destructive`).
+  editors) and "Verwerfen" (`destructive`). "Verwerfen" asks with `ConfirmDialog` (the title
+  names the new document, the text says that it is deleted for good, past the trash, and that
+  this cannot be undone): unlike the trash, it has no way back.
 
 ### Settings
 
