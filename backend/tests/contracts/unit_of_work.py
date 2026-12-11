@@ -1050,7 +1050,7 @@ class UnitOfWorkContract:
     async def test_numbers_of_users(self, uow_factory: UnitOfWorkFactory) -> None:
         """A learned identifier keeps the user it belongs to and the spaces it was learned in;
         the numbers that name a user go when the user is deleted (`remove_identifiers_of`), and
-        the contact gets a new version."""
+        the contact gets a new version; a contact that does not name her keeps its version."""
         erika, bob = builders.user(), builders.user()
         await seed(uow_factory, erika, bob)
         spaces = frozenset({SpaceId(new_id()), SpaceId(new_id())})
@@ -1063,10 +1063,13 @@ class UnitOfWorkContract:
             IdentifierKind.CONTRACT_NUMBER, "V778899", IdentifierSource.LEARNED, learned_in=spaces
         )
         bobs = Identifier(IdentifierKind.CUSTOMER_NUMBER, "K0815", user_id=bob.id)
+        bobs_too = Identifier(IdentifierKind.CUSTOMER_NUMBER, "K0816", user_id=bob.id)
         contact = Contact.create(name="Employer", now=NOW, identifiers=[contract, bobs])
         contact.set_learned([personnel, iban])
+        other = Contact.create(name="Insurer", now=NOW, identifiers=[bobs_too])
         async with uow_factory() as uow:
             await uow.contacts.add(contact)
+            await uow.contacts.add(other)
             await uow.commit()
         async with uow_factory() as uow:
             assert (await uow.contacts.get(contact.id)).identifiers == [
@@ -1081,6 +1084,7 @@ class UnitOfWorkContract:
             kept = await uow.contacts.get(contact.id)
             assert kept.identifiers == [bobs, iban]
             assert kept.version == contact.version + 1
+            assert (await uow.contacts.get(other.id)).version == other.version
 
     async def test_field_definition_round_trip(self, uow_factory: UnitOfWorkFactory) -> None:
         """Scope and choices; a field required for some of its types or, global, everywhere.
