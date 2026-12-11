@@ -18,9 +18,10 @@ from enum import StrEnum
 from typing import Self
 
 from lekto.core.domain.changes import UNSET, Unset, apply_changes
+from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.filters import Without
+from lekto.core.domain.filters import FilterCondition, Without, check_tree
 from lekto.core.domain.ids import (
     ContactId,
     DocumentTypeId,
@@ -133,7 +134,8 @@ class LensFilter:
     or `field_to`: a date between them, a period sharing a day with them), the document date
     either between `date_from` and `date_to` (both included, either open) or in
     `relative_period`, and each of the `facts`. `not_…_ids`: none of them (`DocumentFilter`);
-    `without`: the kinds a document may also lack."""
+    `without`: the kinds a document may also lack. `conditions`: a tree of conditions
+    (`filters`), checked as it is built."""
 
     contact_ids: tuple[ContactId, ...] = ()
     document_type_ids: tuple[DocumentTypeId, ...] = ()
@@ -157,8 +159,11 @@ class LensFilter:
     not_tag_ids: tuple[TagId, ...] = ()
     not_space_ids: tuple[SpaceId, ...] = ()
     without: tuple[Without, ...] = ()
+    conditions: Group[FilterCondition] | None = None
 
     def __post_init__(self) -> None:
+        if self.conditions is not None:
+            check_tree(self.conditions)
         facts = tuple(dict.fromkeys(self.facts))
         if len(facts) > MAX_FILTER_FACTS:
             raise ValidationError(f"facts: at most {MAX_FILTER_FACTS}")

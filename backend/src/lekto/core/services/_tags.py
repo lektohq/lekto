@@ -11,11 +11,19 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from uuid import UUID
 
+from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.documents import Document
 from lekto.core.domain.ids import ContactId, DocumentTypeId, TagId, UserId
 from lekto.core.domain.master_data import Contact, DocumentType, TagScope
 from lekto.core.domain.tag_tree import TagTree
-from lekto.core.ports.repository import CountBy, DocumentFilter, FilterView, TagSets
+from lekto.core.ports.repository import (
+    Check,
+    CountBy,
+    DocumentFilter,
+    FilterView,
+    TagSets,
+    Within,
+)
 from lekto.core.ports.unit_of_work import UnitOfWork
 
 
@@ -40,7 +48,21 @@ def expand(filter: DocumentFilter, tree: TagTree) -> DocumentFilter:
         not_topics=tree.with_descendants(filter.not_topics),
         not_contact_groups=tree.with_descendants(filter.not_contact_groups),
         not_document_type_groups=tree.with_descendants(filter.not_document_type_groups),
+        checks=None if filter.checks is None else _expanded_checks(filter.checks, tree),
     )
+
+
+def _expanded_checks(group: Group[Check | Within], tree: TagTree) -> Group[Check | Within]:
+    """The lenses of the tree with their tags widened, as `expand` widens a filter's."""
+    items: list[Check | Within | Group[Check | Within]] = []
+    for item in group.items:
+        if isinstance(item, Group):
+            items.append(_expanded_checks(item, tree))
+        elif isinstance(item, Within) and item.filter is not None:
+            items.append(replace(item, filter=expand(item.filter, tree)))
+        else:
+            items.append(item)
+    return replace(group, items=tuple(items))
 
 
 async def expanded(uow: UnitOfWork, filter: DocumentFilter) -> DocumentFilter:
@@ -53,6 +75,7 @@ async def expanded(uow: UnitOfWork, filter: DocumentFilter) -> DocumentFilter:
         or filter.not_topics
         or filter.not_contact_groups
         or filter.not_document_type_groups
+        or filter.checks is not None
     ):
         return filter
     return expand(filter, await tag_tree(uow))

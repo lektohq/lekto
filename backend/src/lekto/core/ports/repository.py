@@ -31,11 +31,12 @@ from uuid import UUID
 from lekto.core.domain.aggregates import FieldSum
 from lekto.core.domain.bulk import BulkOperation
 from lekto.core.domain.classifier import ClassifierModel
+from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.document_facts import DocumentFact, FactCriterion
 from lekto.core.domain.documents import Channel, Document, Sha256
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.fields import FieldDefinition, sort_value
-from lekto.core.domain.filters import Without
+from lekto.core.domain.fields import FieldDefinition, FieldType, FieldValue, sort_value
+from lekto.core.domain.filters import FilterCondition, Without
 from lekto.core.domain.first_runs import FieldVerdict, FirstRun, Verdict
 from lekto.core.domain.folder_intake import (
     FolderOrigin,
@@ -82,7 +83,15 @@ from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Lane, Node, NodeRun
 from lekto.core.domain.profiles import Profile
 from lekto.core.domain.relations import Relation
-from lekto.core.domain.rules import Rule, RuleApplication, RuleVersion
+from lekto.core.domain.rule_conditions import Facts, holds
+from lekto.core.domain.rules import (
+    Condition,
+    ConditionField,
+    Operator,
+    Rule,
+    RuleApplication,
+    RuleVersion,
+)
 from lekto.core.domain.sorting import sort_key
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.tasks import Task
@@ -233,7 +242,10 @@ class DocumentFilter:
     each with its descendants, as it does `not_topics`. `not_contact_groups`,
     `not_document_type_groups` likewise: its contact (type) is in none of them. `without`: a
     document without the kind matches too: with values chosen, one of them or none; without,
-    only those that have none (tags: all chosen tags, or no tag at all)."""
+    only those that have none (tags: all chosen tags, or no tag at all).
+    `conditions`: a tree of conditions as a person writes it (`filters`), lenses by their id;
+    the core prepares it into `checks` before it asks an adapter, which never sees it (not in
+    the search index). `checks`: the tree ready to ask (`Check`, `Within`)."""
 
     contacts: frozenset[ContactId] | None = None
     document_types: frozenset[DocumentTypeId] | None = None
@@ -260,6 +272,8 @@ class DocumentFilter:
     not_contact_groups: frozenset[TagId] = frozenset()
     not_document_type_groups: frozenset[TagId] = frozenset()
     without: frozenset[Without] = frozenset()
+    conditions: Group[FilterCondition] | None = None
+    checks: Group[Check | Within] | None = None
 
     @classmethod
     def chosen(
@@ -314,7 +328,10 @@ class DocumentFilter:
 
     def matches(self, view: FilterView) -> bool:
         """Whether a document (as `view` shows it) matches; for the core and the in-memory
-        adapters, where SQL and the search index have their query languages."""
+        adapters, where SQL and the search index have their query languages. ValueError for
+        `conditions` not prepared."""
+        if self.conditions is not None:
+            raise ValueError("the core prepares a filter's conditions before it asks")
         without = self.without
         return (
             _one_of(self.contacts, view.contact, Without.CONTACT in without)
@@ -359,6 +376,7 @@ class DocumentFilter:
                     and self.document_dates.start <= view.document_date <= self.document_dates.end
                 )
             )
+            and (self.checks is None or self.checks.holds(lambda item: item.holds(view)))
         )
 
     @property
@@ -379,8 +397,13 @@ class DocumentFilter:
     @property
     def beyond_index(self) -> bool:
         """Whether it asks what the search index does not hold: values left out, kinds lacked
-        (`excludes`), the inbox. The search checks those against the database."""
-        return self.excludes or self.inbox is not None
+        (`excludes`), the inbox, conditions. The search checks those against the database."""
+        return (
+            self.excludes
+            or self.inbox is not None
+            or self.conditions is not None
+            or self.checks is not None
+        )
 
     def in_index(self) -> DocumentFilter:
         """What of it the search index answers: never narrower than the whole (a kind a
@@ -401,6 +424,8 @@ class DocumentFilter:
             not_document_type_groups=frozenset(),
             without=frozenset(),
             inbox=None,
+            conditions=None,
+            checks=None,
         )
 
     def _value_matches(self, view: FilterView) -> bool:
@@ -410,6 +435,69 @@ class DocumentFilter:
             and self.field_values is not None
             and value.overlaps(self.field_values)
         )
+
+
+@dataclass(frozen=True, kw_only=True)
+class Check:
+    """A condition of a filter (`filters`), ready to ask. `field`: the definition of the field a
+    field condition looks at (None: it is gone; the condition holds for no document).
+    `holders`: the documents it holds for, where the core compares texts as the rules do
+    (`compares_text`); an adapter takes the set as it is."""
+
+    condition: Condition
+    field: FieldDefinition | None = None
+    holders: frozenset[DocumentId] | None = None
+
+    def holds(self, view: FilterView) -> bool:
+        if self.holders is not None:
+            return view.id is not None and view.id in self.holders
+        if view.conditions is None:
+            raise ValueError("a view without what conditions look at")
+        definitions = {} if self.field is None else {self.field.id: self.field}
+        return holds(self.condition, view.conditions, definitions)
+
+
+@dataclass(frozen=True, kw_only=True)
+class Within:
+    """The documents of a lens (`inside`), or the others: its filter, prepared and expanded
+    (None: the lens is gone, no document is in it)."""
+
+    filter: DocumentFilter | None
+    inside: bool = True
+
+    def holds(self, view: FilterView) -> bool:
+        return (self.filter is not None and self.filter.matches(view)) is self.inside
+
+
+TEXT_OPERATORS = frozenset({Operator.IS, Operator.IN, Operator.CONTAINS})
+"""The operators by which a condition on a text or a link field compares texts."""
+TEXT_FIELDS = frozenset(
+    {
+        ConditionField.MAIL_SENDER,
+        ConditionField.MAIL_RECIPIENT,
+        ConditionField.MAIL_TO,
+        ConditionField.MAIL_CC,
+        ConditionField.MAIL_SUBJECT,
+        ConditionField.MAIL_KEYWORD,
+        ConditionField.FOLDER_SUBFOLDER,
+        ConditionField.FOLDER_FILENAME,
+    }
+)
+"""The conditions on texts of a mail or a file: a mail's addresses (each name and address
+itself), subject and keywords, a file's subfolder and name."""
+
+
+def compares_text(condition: Condition, field: FieldDefinition | None) -> bool:
+    """Whether a condition compares texts as the rules do (regardless of case, whole words,
+    addresses one by one): the core finds the documents it holds for (`Check.holders`), no
+    query language does it alike."""
+    if condition.field is ConditionField.FIELD:
+        return (
+            field is not None
+            and field.data_type in (FieldType.TEXT, FieldType.LINK)
+            and condition.op in TEXT_OPERATORS
+        )
+    return condition.field in TEXT_FIELDS
 
 
 def _one_of[T](chosen: frozenset[T] | None, value: T | None, without: bool) -> bool:
@@ -450,6 +538,8 @@ class FilterView:
     # Whether it stands open in the inbox of the filter's `InboxCriterion` (None: unknown, as
     # to the search index; matches neither way).
     in_inbox: bool | None = None
+    # What a filter's conditions look at (`Check`); the in-memory adapter's, not the index's.
+    conditions: Facts | None = None
 
     @classmethod
     def of(
@@ -460,6 +550,7 @@ class FilterView:
         document_type_groups: frozenset[TagId] = frozenset(),
         facts: frozenset[str] = frozenset(),
         in_inbox: bool | None = None,
+        conditions: Facts | None = None,
     ) -> FilterView:
         return cls(
             contact=document.contact_id,
@@ -478,6 +569,7 @@ class FilterView:
             facts=facts,
             id=document.id,
             in_inbox=in_inbox,
+            conditions=conditions,
         )
 
 
@@ -589,6 +681,11 @@ class DocumentRepository(Repository[DocumentId, Document], Protocol):
     (`domain.trash`) is as good as gone, unless the call asks for it (`with_trash`,
     `find_in_trash`, `query_trash`). `update` and `remove` take either; `exists` and
     `field_in_use` count the documents in the trash too (they still refer to what they name)."""
+
+    async def field_values(self, field: FieldId) -> dict[DocumentId, FieldValue]:
+        """The values of `field`, by document, those in the trash too (a filter's condition on a
+        text)."""
+        ...
 
     async def find_many(
         self, ids: Collection[DocumentId], *, with_trash: bool = False
@@ -1348,6 +1445,10 @@ class MailOriginRepository(Protocol):
         """The origins of the documents one mail brought, by letter, the cover letter first."""
         ...
 
+    async def list_all(self) -> list[MailOrigin]:
+        """Every origin, in no order (a filter's condition on the mail's texts)."""
+        ...
+
 
 class IntakeFolderRepository(Protocol):
     """The folders Lekto reads files from (`domain.intake_folders`)."""
@@ -1460,6 +1561,10 @@ class FolderOriginRepository(Protocol):
 
     async def find(self, document: DocumentId) -> FolderOrigin | None:
         """None if the document came from no folder (or is gone)."""
+        ...
+
+    async def list_all(self) -> list[FolderOrigin]:
+        """Every origin, in no order (a filter's condition on the file's subfolder or name)."""
         ...
 
 

@@ -4,7 +4,6 @@
 from collections.abc import Collection, Mapping, Sequence
 from datetime import date, datetime
 from decimal import Decimal
-from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
@@ -29,8 +28,10 @@ from sqlalchemy import (
 )
 
 from lekto.adapters.outbound.sql import tables as t
+from lekto.adapters.outbound.sql.conditions import checks_criterion
 from lekto.adapters.outbound.sql.repositories import KEYS_PER_QUERY, SqlRepository, Values
 from lekto.adapters.outbound.sql.spaces import member_space_ids, visible_to
+from lekto.adapters.outbound.sql.tables import ValueKind
 from lekto.adapters.outbound.sql.transaction import Transaction
 from lekto.core.domain.aggregates import FieldSum, add_up
 from lekto.core.domain.document_facts import FactState
@@ -97,6 +98,11 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
             found |= {item.id: item for item in loaded}
         return found
 
+    async def field_values(self, field: FieldId) -> dict[DocumentId, FieldValue]:
+        values = t.document_fields
+        rows = await self._tx.read(select(values).where(values.c.field_id == field))
+        return {DocumentId(row.document_id): _field_value(row) for row in rows}
+
     async def find_by_sha256(self, sha256: Sha256) -> Document | None:
         found = await self._load(t.documents.c.sha256 == sha256.hex)
         return found[0] if found else None
@@ -128,7 +134,7 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
         if space is not None:
             criteria.append(documents.c.space_id == space)
         if ids is not None:
-            criteria.extend(_matching(DocumentFilter(ids=ids)))
+            criteria.extend(_matching(DocumentFilter(ids=ids), None))
         if after is not None:
             criteria.append(
                 or_(
@@ -622,19 +628,6 @@ _EMPTY_VALUE: Values = {
 }
 
 
-class ValueKind(StrEnum):
-    """The kind of a stored field value (`document_fields.kind`): which typed column holds it
-    and how to read it back."""
-
-    TEXT = "text"
-    URL = "url"
-    DECIMAL = "decimal"
-    MONEY = "money"
-    DATE = "date"
-    PERIOD = "period"
-    BOOLEAN = "boolean"
-
-
 def _value_columns(value: FieldValue) -> Values:
     """The columns of `document_fields` that hold a field value."""
     match value:
@@ -767,12 +760,16 @@ def _criteria(
     return [
         _IN_USE,
         *([] if user is None else [visible_to(user)]),
-        *([] if filter is None else _matching(filter)),
+        *([] if filter is None else _matching(filter, user)),
     ]
 
 
-def _matching(filter: DocumentFilter) -> list[ColumnElement[bool]]:
-    """The criteria of `filter` on the documents table."""
+def _matching(filter: DocumentFilter, user: UserId | None) -> list[ColumnElement[bool]]:
+    """The criteria of `filter` on the documents table; `user`: whose documents a relation of a
+    condition may refer to (None: anyone's). ValueError for conditions the core did not
+    prepare: never asked without them."""
+    if filter.conditions is not None:
+        raise ValueError("the core prepares a filter's conditions before it asks")
     documents = t.documents
     criteria: list[ColumnElement[bool]] = []
     without = filter.without
@@ -884,6 +881,8 @@ def _matching(filter: DocumentFilter) -> list[ColumnElement[bool]]:
                 >= filter.field_values.start,
             ]
         criteria.append(documents.c.id.in_(select(fields.c.document_id).where(*wanted)))
+    if filter.checks is not None:
+        criteria.append(checks_criterion(filter.checks, user, lambda inner: _matching(inner, user)))
     return criteria
 
 

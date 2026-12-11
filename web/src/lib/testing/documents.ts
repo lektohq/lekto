@@ -155,7 +155,16 @@ export const NO_LENS_FILTER: Lens['filter'] = {
 	document_date_from: null,
 	document_date_to: null,
 	document_period: null,
-	facts: []
+	facts: [],
+	not_contact_ids: [],
+	not_document_type_ids: [],
+	not_contact_group_ids: [],
+	not_document_type_group_ids: [],
+	not_topic_ids: [],
+	not_tag_ids: [],
+	not_space_ids: [],
+	without: [],
+	conditions: null
 };
 
 /** The lens `l1` "Zu bezahlen" in a grid, without words, sort or filter unless given. */

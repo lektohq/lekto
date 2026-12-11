@@ -13,7 +13,9 @@ from fastapi.exceptions import RequestValidationError
 
 from lekto.adapters.inbound.lanes import LANES, LaneFilter
 from lekto.adapters.inbound.limits import MAX_SELECTED
+from lekto.adapters.inbound.rest.auth import CurrentUser
 from lekto.adapters.inbound.rest.context import Context
+from lekto.adapters.inbound.rest.schemas.conditions import MAX_CONDITIONS_REF, open_conditions
 from lekto.adapters.inbound.rest.schemas.refs import fact_criterion
 from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.errors import ValidationError
@@ -101,8 +103,21 @@ def document_filter(
             ),
         ),
     ] = None,
+    conditions: Annotated[
+        str | None,
+        Query(
+            max_length=MAX_CONDITIONS_REF,
+            description=(
+                "Conditions as the rules have them (a field, a fact, the documents it refers "
+                "to, the channel, the mail and the folder it came with, a lens), by their "
+                "reference from `POST /documents/conditions`, never as written: only the "
+                "caller's own opens (422 otherwise)."
+            ),
+        ),
+    ] = None,
     *,
     context: Context,
+    user: CurrentUser,
 ) -> DocumentFilter:
     """The query parameters of the document list as a filter (the search takes the same).
     Several contacts, types, spaces, contact groups, type groups or topics: one of them (each
@@ -137,6 +152,9 @@ def document_filter(
         not_document_type_groups=frozenset(TagId(id) for id in not_document_type_group_id or ()),
         not_topics=frozenset(TagId(id) for id in not_topic_id or ()),
         without=frozenset(without or ()),
+        conditions=None
+        if conditions is None
+        else open_conditions(context.refs, user.id, conditions),
     )
 
 

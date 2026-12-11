@@ -260,7 +260,7 @@ class SearchService:
             raise ValidationError("sort: the search cannot sort by a field")
         async with self._uow() as uow:
             user = await load_lister(uow, actor, all_users, Action.SEARCH_ALL_DOCUMENTS)
-            await check_filter(uow, user, filter)
+            filter = await check_filter(uow, user, filter, self._clock.now().date())
             spaces = await uow.spaces.list_accessible(actor.id)
             filter = await expanded(
                 uow, inbox_filter(filter, actor.id, in_inbox, all_users=all_users)

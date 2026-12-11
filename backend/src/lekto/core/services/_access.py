@@ -50,7 +50,7 @@ from lekto.core.domain.permissions import (
 from lekto.core.domain.pipeline import Node, NodeRun
 from lekto.core.domain.reasons import Action, Reason, ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
-from lekto.core.domain.rules import ConditionField, RuleDefinition
+from lekto.core.domain.rules import Condition, ConditionField, RuleDefinition
 from lekto.core.domain.spaces import Space, SpaceRole
 from lekto.core.domain.users import User
 from lekto.core.domain.versions import DocumentVersion, VersionKind
@@ -518,10 +518,15 @@ async def _readable(
 
 def check_fact_filter(user: User, filter: DocumentFilter) -> None:
     """Only admins find documents by a person's facts: of a kind a person's alone (a tax ID
-    found on a document is that person's); PermissionDeniedError otherwise."""
+    found on a document is that person's), as a fact or a condition; PermissionDeniedError
+    otherwise."""
     if user.may(TokenRight.ADMIN_MANAGE):
         return
-    if any(of_a_person(item) for item in filter.facts):
+    conditions = () if filter.conditions is None else filter.conditions.conditions()
+    if any(of_a_person(item) for item in filter.facts) or any(
+        isinstance(item, Condition) and item.fact_kind is not None and person_only(item.fact_kind)
+        for item in conditions
+    ):
         raise PermissionDeniedError(because(ReasonCode.FACT_FILTER_OF_PERSON))
 
 

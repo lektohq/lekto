@@ -144,3 +144,11 @@ class MemoryFolderOriginRepository(MemoryRows[DocumentId, FolderOrigin], FolderO
         if self._uow._row(DOCUMENTS, document) is _REMOVED:
             return None
         return await super().find(document)
+
+    async def list_all(self) -> list[FolderOrigin]:
+        return [
+            origin
+            for origin in await super().list_all()
+            if (document := self._uow._row(DOCUMENTS, origin.document_id)) is not None
+            and document is not _REMOVED
+        ]

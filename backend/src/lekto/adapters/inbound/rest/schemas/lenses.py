@@ -6,6 +6,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from lekto.adapters.inbound.rest.schemas.conditions import (
+    CONDITIONS_HELP,
+    FilterAllGroup,
+    FilterAnyGroup,
+    conditions_domain,
+    conditions_out,
+)
 from lekto.adapters.inbound.rest.schemas.refs import MAX_REF, fact_criterion, seal
 from lekto.adapters.inbound.schemas import RequestBody
 from lekto.core.domain.document_facts import FactCriterion
@@ -115,6 +122,13 @@ class LensFilterBody(BaseModel):
         max_length=len(Without),
         description="Kinds a document may also lack (`without` of `GET /documents`).",
     )
+    conditions: FilterAllGroup | FilterAnyGroup | None = Field(
+        default=None,
+        description=(
+            "Conditions as `POST /documents/conditions` takes them, here as written: the "
+            f"lens's own. {CONDITIONS_HELP} A lens that searches for words is no condition."
+        ),
+    )
 
     def domain(self, refs: RefCipher) -> LensFilter:
         return LensFilter(
@@ -140,6 +154,7 @@ class LensFilterBody(BaseModel):
             not_tag_ids=tuple(TagId(id) for id in self.not_tag_ids),
             not_space_ids=tuple(SpaceId(id) for id in self.not_space_ids),
             without=tuple(self.without),
+            conditions=None if self.conditions is None else conditions_domain(self.conditions),
         )
 
 
@@ -168,6 +183,7 @@ class LensFilterOut(BaseModel):
     not_tag_ids: list[UUID]
     not_space_ids: list[UUID]
     without: list[Without]
+    conditions: FilterAllGroup | FilterAnyGroup | None
 
     @classmethod
     def of(cls, filter: LensFilter, refs: RefCipher) -> LensFilterOut:
@@ -194,6 +210,7 @@ class LensFilterOut(BaseModel):
             not_tag_ids=list(filter.not_tag_ids),
             not_space_ids=list(filter.not_space_ids),
             without=list(filter.without),
+            conditions=None if filter.conditions is None else conditions_out(filter.conditions),
         )
 
 

@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Row, Select, and_, delete, or_, select
+from sqlalchemy import ColumnElement, FromClause, Row, Select, and_, delete, or_, select
 
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.repositories import SqlRepository, Values
@@ -82,10 +82,9 @@ class SqlSpaceRepository(SqlRepository[SpaceId, Space], SpaceRepository):
         await self._tx.write(delete(t.space_members).where(t.space_members.c.space_id.in_(ids)))
 
 
-def visible_to(user: UserId) -> ColumnElement[bool]:
+def visible_to(user: UserId, documents: FromClause = t.documents) -> ColumnElement[bool]:
     """The reach of `lekto.core.domain.permissions`: every document in the spaces the user
-    edits, the green ones in the spaces they read."""
-    documents = t.documents
+    edits, the green ones in the spaces they read; of `documents`, the table or an alias."""
     return or_(
         documents.c.space_id.in_(member_space_ids(user, SpaceRole.EDIT)),
         and_(

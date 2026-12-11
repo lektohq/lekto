@@ -265,6 +265,9 @@ class ReasonCode(StrEnum):
     DISPLAY_NAME_TAKEN = "display_name_taken"
     USERNAME_OF_OTHER = "username_of_other"
     LENSES_LIMIT = "lenses_limit"
+    LENS_CONDITION_CYCLE = "lens_condition_cycle"
+    LENS_CONDITION_DEPTH = "lens_condition_depth"
+    LENS_CONDITION_WORDS = "lens_condition_words"
     RULES_LIMIT = "rules_limit"
     WEBHOOKS_LIMIT = "webhooks_limit"
     MODEL_CALL_TAKEN = "model_call_taken"
@@ -863,6 +866,11 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.DISPLAY_NAME_TAKEN: "'{name}' is the name of another user",
     ReasonCode.USERNAME_OF_OTHER: "username '{username}' is another user's name",
     ReasonCode.LENSES_LIMIT: "at most {max:number} lenses per user",
+    ReasonCode.LENS_CONDITION_CYCLE: "a lens cannot contain itself, not through other lenses",
+    ReasonCode.LENS_CONDITION_DEPTH: "lenses may contain lenses at most {max:number} deep",
+    ReasonCode.LENS_CONDITION_WORDS: (
+        "lens '{name}' searches for words: a condition cannot take a search"
+    ),
     ReasonCode.RULES_LIMIT: "at most {max:number} rules per space",
     ReasonCode.WEBHOOKS_LIMIT: "at most {max:number} webhooks per user",
     ReasonCode.MODEL_CALL_TAKEN: "webhook '{webhook}' serves as the model call '{kind}' already",

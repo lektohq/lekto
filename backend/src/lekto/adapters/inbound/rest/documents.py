@@ -46,6 +46,15 @@ from lekto.adapters.inbound.rest.cursors import (
 )
 from lekto.adapters.inbound.rest.params import AllDocuments, AllInboxes, InInbox, Listed
 from lekto.adapters.inbound.rest.problems import problem_responses
+from lekto.adapters.inbound.rest.schemas.conditions import (
+    MAX_CONDITIONS_REF,
+    ConditionsIn,
+    ConditionsOut,
+    conditions_domain,
+    conditions_out,
+    open_conditions,
+    seal_conditions,
+)
 from lekto.adapters.inbound.rest.schemas.documents import (
     DocumentAccepted,
     DocumentChanged,
@@ -609,6 +618,52 @@ async def document_facets(
 ) -> DocumentFacetsOut:
     facets = await context.documents.facets(user, filter, all_users=all_users, in_inbox=in_inbox)
     return DocumentFacetsOut.of(facets)
+
+
+@router.post(
+    "/conditions",
+    openapi_extra=READS,
+    summary="The reference to conditions of the filter",
+    description=(
+        "The reference to a tree of conditions for addresses (`conditions` of "
+        "`GET /documents` and the search): the conditions go in the body, the reference in "
+        "the URL, so no value stands in an address. Only the caller opens it; nothing is "
+        "stored. 404 for a lens that is not the caller's, 403 for a condition on a person's "
+        "facts (as the `fact` filter), 422 for what does not fit: a field that is missing or "
+        "whose type takes not the operator or value, a lens that contains itself, lenses "
+        "within lenses more than 3 deep, a lens that searches for words."
+    ),
+    response_model=ConditionsOut,
+    responses=problem_responses(401, 403, 404, 422),
+)
+async def make_conditions_ref(
+    body: ConditionsIn, user: CurrentUser, context: Context
+) -> ConditionsOut:
+    conditions = conditions_domain(body.conditions)
+    await context.documents.check_conditions(user, conditions)
+    return ConditionsOut(
+        conditions=conditions_out(conditions),
+        ref=seal_conditions(context.refs, user.id, conditions),
+    )
+
+
+@router.get(
+    "/conditions/{ref}",
+    summary="The conditions a reference names",
+    description=(
+        "To show the conditions of an address. Only who made the reference opens it: 422 "
+        "for another's, or one that names nothing."
+    ),
+    response_model=ConditionsOut,
+    responses=problem_responses(401, 422),
+)
+async def open_conditions_ref(
+    ref: Annotated[str, FastApiPath(max_length=MAX_CONDITIONS_REF)],
+    user: CurrentUser,
+    context: Context,
+) -> ConditionsOut:
+    conditions = open_conditions(context.refs, user.id, ref)
+    return ConditionsOut(conditions=conditions_out(conditions), ref=ref)
 
 
 @router.get(

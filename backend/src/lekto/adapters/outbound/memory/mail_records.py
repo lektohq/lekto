@@ -118,3 +118,10 @@ class MemoryMailOriginRepository(MemoryRows[DocumentId, MailOrigin], MailOriginR
         ]
         rows.sort(key=lambda row: (row.letter, row.role != "cover", row.document_id))
         return [_copy(row) for row in rows]
+
+    async def list_all(self) -> list[MailOrigin]:
+        return [
+            _copy(row)
+            for row in self._all()
+            if self._uow._row(DOCUMENTS, row.document_id) is not None
+        ]

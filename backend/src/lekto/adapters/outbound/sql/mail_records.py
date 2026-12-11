@@ -281,6 +281,9 @@ class SqlMailOriginRepository(MailOriginRepository):
         )
         return [_origin(row) for row in rows]
 
+    async def list_all(self) -> list[MailOrigin]:
+        return [_origin(row) for row in await self._tx.read(select(_origins))]
+
 
 def marks_values(marks: MailMarks | None) -> dict[str, Any]:
     """The columns of a mail's marks: keywords NULL when they are not known."""
