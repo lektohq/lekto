@@ -529,6 +529,7 @@ class ReasonCode(StrEnum):
     FOLDER_FILE_GONE = "folder_file_gone"
     FOLDER_FILE_UNREADABLE = "folder_file_unreadable"
     FOLDER_IO_FAILED = "folder_io_failed"
+    FOLDER_LINK = "folder_link"
     FOLDER_RULE_PERSON_GONE = "folder_rule_person_gone"
     FOLDER_RULE_SPACE_UNREACHABLE = "folder_rule_space_unreachable"
     FOLDER_RULE_UNREADABLE = "folder_rule_unreadable"
@@ -1268,6 +1269,7 @@ TEMPLATES: Mapping[ReasonCode, str] = {
     ReasonCode.FOLDER_FILE_GONE: "the file '{file}' is no longer there",
     ReasonCode.FOLDER_FILE_UNREADABLE: "Lekto may not read the file '{file}'",
     ReasonCode.FOLDER_IO_FAILED: "the file system refused at {path}: {detail}",
+    ReasonCode.FOLDER_LINK: "{path} is a link; Lekto follows no link in a folder or its targets",
     ReasonCode.FOLDER_RULE_PERSON_GONE: ("the person it takes files for is deleted or deactivated"),
     ReasonCode.FOLDER_RULE_SPACE_UNREACHABLE: (
         "its space is deleted, or the person it takes files for no longer edits it"

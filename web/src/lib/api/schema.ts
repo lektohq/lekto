@@ -11943,6 +11943,7 @@ export interface components {
 			| 'folder_file_gone'
 			| 'folder_file_unreadable'
 			| 'folder_io_failed'
+			| 'folder_link'
 			| 'folder_rule_person_gone'
 			| 'folder_rule_space_unreachable'
 			| 'folder_rule_unreadable'

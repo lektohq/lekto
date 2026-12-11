@@ -3213,6 +3213,7 @@
 	"reason_folder_file_gone": "The file “{file}” is no longer there.",
 	"reason_folder_file_unreadable": "Lekto may not read the file “{file}”.",
 	"reason_folder_io_failed": "The file system refused at {path}: {detail}",
+	"reason_folder_link": "{path} is a link. Lekto follows no link in a folder or its targets.",
 	"reason_folder_rule_person_gone": "The person it takes files for is deleted or deactivated.",
 	"reason_folder_rule_space_unreachable": "Its space is deleted, or the person no longer edits it.",
 	"reason_folder_rule_unreadable": "Its stored conditions cannot be read: {detail}. Edit it and save it with them anew.",

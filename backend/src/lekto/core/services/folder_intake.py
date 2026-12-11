@@ -349,9 +349,10 @@ class FolderIntakeService:
             )
             await self._failed(folder, replace(record, reason=reason), count)
             return
-        source = PurePosixPath(folder.path, file.path)
         try:
-            head = await self._files.head(source, media_types.SNIFF_SIZE)
+            head = await self._files.head(
+                PurePosixPath(folder.path), file.path, media_types.SNIFF_SIZE
+            )
             media_types.of_upload(head)
         except FolderFilesError as error:
             if error.reason.code is not ReasonCode.FOLDER_FILE_GONE:
@@ -431,7 +432,7 @@ class FolderIntakeService:
 
         with tempfile.TemporaryDirectory(prefix="lekto-folder-") as temporary:
             path = Path(temporary) / "file"
-            await self._files.copy(PurePosixPath(folder.path, record.path), path)
+            await self._files.copy(PurePosixPath(folder.path), record.path, path)
             file = await asyncio.to_thread(IncomingFile.of, path)
             try:
                 document = await self._pipeline.receive(
@@ -470,15 +471,14 @@ class FolderIntakeService:
         """Delete the file or move it, as the folder says; a failed one to `failed_to`. What
         goes wrong is noted at the folder, and the next run tries again; a file gone counts as
         gone."""
-        source = PurePosixPath(folder.path, record.path)
+        root = PurePosixPath(folder.path)
         try:
             if record.outcome is not FolderOutcome.FAILED and folder.after is AfterTaking.DELETE:
-                await self._files.delete(source)
+                await self._files.delete(root, record.path)
                 done = replace(record, after=FileAfter.DELETED)
             else:
                 to = folder.failed_to if record.outcome is FolderOutcome.FAILED else folder.move_to
-                moved = await self._files.move(source, folder.target(to) / record.path)
-                root = PurePosixPath(folder.path)
+                moved = await self._files.move(root, record.path, folder.target(to))
                 shown = moved.relative_to(root) if moved.is_relative_to(root) else moved
                 done = replace(record, after=FileAfter.MOVED, moved_to=shown.as_posix())
         except FolderFilesError as error:

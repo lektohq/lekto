@@ -67,6 +67,11 @@ volumes:
 A scanner that writes to a share often writes the file in pieces: Lekto takes a file only once it
 has stood still for two looks and at least 30 seconds.
 
+Lekto follows no link inside an intake folder or its targets: it leaves out links when it reads,
+and does not move a file where a link stands in place of `done/`, `failed/` or a folder below
+them; the file stays and the folder names the link. The folder's path and an absolute target
+may be links, as you set them up.
+
 ## Health
 
 The image has a Docker health check, every 30 seconds, with 120 seconds to start:

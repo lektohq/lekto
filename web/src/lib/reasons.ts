@@ -572,6 +572,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	folder_file_gone: entry(m.reason_folder_file_gone),
 	folder_file_unreadable: entry(m.reason_folder_file_unreadable),
 	folder_io_failed: entry(m.reason_folder_io_failed),
+	folder_link: entry(m.reason_folder_link),
 	folder_rule_person_gone: entry(m.reason_folder_rule_person_gone),
 	folder_rule_space_unreachable: entry(m.reason_folder_rule_space_unreachable),
 	folder_rule_unreadable: entry(m.reason_folder_rule_unreadable),
