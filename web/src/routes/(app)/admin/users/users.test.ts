@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDate } from '#lib/i18n.ts';
+import { userLabel } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { signIn } from '#lib/testing/session.ts';
 import { session } from '#lib/session.svelte.ts';
@@ -109,7 +110,9 @@ describe('the deleted users', () => {
 			within(rows[2]).getByRole('button', { name: m.user_restore_named({ name: 'Mustermann' }) })
 		);
 		const dialog = await screen.findByRole('alertdialog');
+		// What comes back, and below it what is to be done then.
 		expect(dialog.textContent).toContain(m.user_restore_confirm({ name: 'Mustermann' }));
+		expect(dialog.textContent).toContain(m.user_restore_next());
 		await userEvent.click(within(dialog).getByRole('button', { name: m.user_restore() }));
 		expect(calls(api)).toContain('POST /api/v1/users/u3/restore');
 		// Back among the kept users, deactivated, and the fold is gone.
@@ -117,6 +120,37 @@ describe('the deleted users', () => {
 		expect(
 			screen.queryByRole('button', { name: new RegExp(m.users_deleted_count({ count: '1' })) })
 		).toBeNull();
+	});
+
+	it('stand the last deleted first, each by their name without the mark of the deleted', async () => {
+		const johndoe = {
+			id: 'u4',
+			username: 'johndoe',
+			display_name: null,
+			role: 'admin',
+			active: false,
+			deleted_at: '2026-11-02T08:00:00Z',
+			created_at: '2026-10-03T08:00:00Z'
+		};
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({ ...masterData(), 'GET /api/v1/users': () => [...USERS, johndoe, MUSTERMANN] })
+		);
+		render(Page);
+		await userEvent.click(
+			await screen.findByRole('button', { name: new RegExp(m.users_deleted_count({ count: '2' })) })
+		);
+		const rows = screen.getAllByRole('listitem').slice(2);
+		expect(
+			rows.map((row) => within(row).getAllByRole('button').at(-1)?.getAttribute('aria-label'))
+		).toEqual([
+			m.user_restore_named({ name: 'Mustermann' }),
+			m.user_restore_named({ name: 'johndoe' })
+		]);
+		// The badge says it: the name stands without "(gelöscht)".
+		expect(within(rows[0]).getByText('Mustermann')).toBeTruthy();
+		expect(within(rows[1]).getByText('johndoe')).toBeTruthy();
+		expect(rows[0].textContent).not.toContain(userLabel(MUSTERMANN));
 	});
 
 	it('leave the room on a phone to the name, the role and the date', async () => {

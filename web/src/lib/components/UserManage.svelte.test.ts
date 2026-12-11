@@ -149,4 +149,15 @@ describe('UserManage', () => {
 			within(gone).getByRole('button', { name: m.user_delete_named({ name: 'john' }) })
 		).toBeTruthy();
 	});
+
+	it('says before deleting what goes and, below it, what is kept', async () => {
+		const user = userEvent.setup();
+		render(UserManage, { open: true, userId: 'john', onchanged: vi.fn() });
+		await user.click(await screen.findByRole('button', { name: m.user_delete() }));
+		const gone = await screen.findByRole('alertdialog', {
+			name: m.user_delete_named({ name: 'john' })
+		});
+		expect(within(gone).getByText(m.user_delete_confirm({ name: 'john' }))).toBeTruthy();
+		expect(within(gone).getByText(m.user_delete_keeps({ name: 'john' }))).toBeTruthy();
+	});
 });
