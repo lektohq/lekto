@@ -77,6 +77,7 @@ from lekto.core.domain.lenses import Lens
 from lekto.core.domain.mail import Mailbox
 from lekto.core.domain.mail_intake import MailOrigin, MailOutcome, MailRecord
 from lekto.core.domain.mail_rules import MailRule
+from lekto.core.domain.mail_traits import MailMarks
 from lekto.core.domain.master_data import Contact, DocumentType, Tag, TagScope
 from lekto.core.domain.open_identifiers import Sighting
 from lekto.core.domain.periods import Period
@@ -1445,8 +1446,15 @@ class MailOriginRepository(Protocol):
         """The origins of the documents one mail brought, by letter, the cover letter first."""
         ...
 
-    async def list_all(self) -> list[MailOrigin]:
-        """Every origin, in no order (a filter's condition on the mail's texts)."""
+    async def texts(self, trait: str) -> dict[DocumentId, tuple[str, ...]]:
+        """By document that came by mail, the texts of `trait` of the mail's head as
+        `MailHead.texts` gives them (`sender`, `recipient`, `to`, `cc`, `subject`): a filter's
+        condition on them. Only what the trait needs is read. ValueError for another trait."""
+        ...
+
+    async def marks(self) -> dict[DocumentId, MailMarks]:
+        """By document that came by mail, the marks of the mail on the server, where Lekto
+        knows them: a filter's condition on its keywords."""
         ...
 
 

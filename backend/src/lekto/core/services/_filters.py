@@ -25,16 +25,11 @@ from lekto.core.domain.filters import (
 )
 from lekto.core.domain.ids import DocumentId, FieldId, LensId
 from lekto.core.domain.lenses import Lens
+from lekto.core.domain.mail_traits import MailMarks, keyword_holds, texts_hold
 from lekto.core.domain.periods import Period
 from lekto.core.domain.reasons import ReasonCode, because
-from lekto.core.domain.rule_conditions import (
-    FolderOf,
-    MailOf,
-    field_holds,
-    folder_holds,
-    mail_holds,
-)
-from lekto.core.domain.rules import FOLDER_FIELDS, Condition
+from lekto.core.domain.rule_conditions import FolderOf, field_holds, folder_holds
+from lekto.core.domain.rules import FOLDER_FIELDS, Condition, ConditionField, mail_trait
 from lekto.core.domain.users import User
 from lekto.core.ports.repository import Check, DocumentFilter, Within, compares_text
 from lekto.core.ports.unit_of_work import UnitOfWork
@@ -162,7 +157,8 @@ class _Preparing:
     lenses: Mapping[LensId, Lens]
     compare: bool = True
     counted: int = 0
-    _mails: dict[DocumentId, MailOf] | None = None
+    _texts: dict[str, dict[DocumentId, tuple[str, ...]]] = field(default_factory=dict)
+    _marks: dict[DocumentId, MailMarks] | None = None
     _folders: dict[DocumentId, FolderOf] | None = None
     _values: dict[FieldId, dict[DocumentId, FieldValue]] = field(default_factory=dict)
 
@@ -231,11 +227,21 @@ class _Preparing:
             return frozenset(
                 id for id, folder in self._folders.items() if folder_holds(condition, folder)
             )
-        if self._mails is None:
-            mails = await self.uow.mail_origins.list_all()
-            self._mails = {
-                origin.document_id: mail
-                for origin in mails
-                if (mail := MailOf.of(origin)) is not None
-            }
-        return frozenset(id for id, mail in self._mails.items() if mail_holds(condition, mail))
+        return await self.mail_holders(condition)
+
+    async def mail_holders(self, condition: Condition) -> frozenset[DocumentId]:
+        """As `rule_conditions.mail_holds`, from the one part of the mails the condition reads:
+        a document without a mail holds none."""
+        op, value = condition.op.value, None if condition.value is None else str(condition.value)
+        if condition.field is ConditionField.MAIL_KEYWORD:
+            if self._marks is None:
+                self._marks = await self.uow.mail_origins.marks()
+            return frozenset(
+                id for id, marks in self._marks.items() if keyword_holds(marks, op, value)
+            )
+        trait = mail_trait(condition.field)
+        texts = self._texts.get(trait)
+        if texts is None:
+            texts = await self.uow.mail_origins.texts(trait)
+            self._texts[trait] = texts
+        return frozenset(id for id, items in texts.items() if texts_hold(items, op, str(value)))
