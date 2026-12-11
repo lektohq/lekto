@@ -35,6 +35,7 @@ from tests.builders import incoming
 from tests.unit.services.support import STACK, TRASH_DAYS, World, part, received
 
 SCAN = fake_pdf(2, "scan")
+OTHER = fake_pdf(2, "other")
 
 
 async def test_the_trash_lists_what_the_caller_may_read(world: World) -> None:
@@ -330,6 +331,74 @@ async def test_a_merged_document_waits_for_its_target_and_goes_with_it(world: Wo
     while await service.run_next_job():
         pass
     assert not await world.object_store.exists(original_key(scan.sha256))
+
+
+async def _chain(world: World) -> tuple[User, Document, Document, Document]:
+    """`scan` merged into `stack`, then `stack` into `other`: the owner and the three."""
+    owner, stack = await received(world)
+    scan = await world.pipeline().receive(Actor(owner.id), incoming(SCAN), filename="scan.pdf")
+    other = await world.pipeline().receive(Actor(owner.id), incoming(OTHER), filename="o.pdf")
+    await world.drain()
+    await world.editing.edit(
+        Actor(owner.id), stack.id, [part(1, 2, (1, 1), replaces=True)], documents=[scan.id]
+    )
+    await world.drain()
+    await world.editing.edit(
+        Actor(owner.id), other.id, [part(1, 2, (1, 1), replaces=True)], documents=[stack.id]
+    )
+    await world.drain()
+    return owner, scan, stack, other
+
+
+@pytest.mark.parametrize("stack_first", [True, False], ids=["stack first", "scan first"])
+async def test_each_merged_document_restores_after_a_chain_of_merges(
+    world: World, stack_first: bool
+) -> None:
+    owner, scan, stack, other = await _chain(world)
+    merged = await world.documents.get(Actor(owner.id), other.id)
+
+    if stack_first:
+        await world.trash.restore(Actor(owner.id), stack.id)
+        # Its versions of scan stay with other, which scan names from now on.
+        assert dict((await world.documents.view(Actor(owner.id), scan.id)).into) == {
+            other.id: merged.title
+        }
+        await world.trash.restore(Actor(owner.id), scan.id)
+    else:
+        # Scan takes its versions back from other, where stack went with them.
+        await world.trash.restore(Actor(owner.id), scan.id)
+        await world.trash.restore(Actor(owner.id), stack.id)
+
+    async with world.uow() as uow:
+        versions = {
+            document.id: [
+                (version.number, version.sha256, "moved" in version.detail)
+                for version in await uow.document_versions.of_document(document.id)
+            ]
+            for document in (scan, stack, other)
+        }
+    assert versions[scan.id] == [(1, scan.sha256, False)]
+    assert [(number, moved) for number, _, moved in versions[stack.id]] == [(1, False), (3, False)]
+    assert versions[stack.id][0][1] == stack.sha256
+    assert [number for number, _, _ in versions[other.id]] == [1, 5]
+    for document in (scan, stack):
+        assert (await world.documents.get(Actor(owner.id), document.id)).trash is None
+
+
+async def test_a_chain_of_merges_waits_for_the_document_that_holds_the_versions(
+    world: World,
+) -> None:
+    owner, scan, stack, other = await _chain(world)
+    admin = await world.user(role=Role.ADMIN)
+    await world.trash.restore(Actor(owner.id), stack.id)
+    await world.documents.delete(Actor(owner.id), other.id)
+    with pytest.raises(InvalidTransitionError) as refused:
+        await world.trash.restore(Actor(owner.id), scan.id)
+    title = (await world.documents.view(Actor(owner.id), other.id)).document.title
+    assert refused.value.reason == because(ReasonCode.MERGED_INTO_TRASHED, title=title)
+    # Scan goes for good with the one that holds its versions.
+    assert await world.trash.purge(Actor(admin.id), other.id) == 2
+    assert await world.trash.count(Actor(owner.id)) == 0
 
 
 async def test_a_split_document_comes_back_beside_its_parts(world: World) -> None:

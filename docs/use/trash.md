@@ -46,9 +46,12 @@ splitting a document none of whose parts became its new version
 ([Editing the PDF](documents.md#editing-the-pdf)).
 
 - Restoring a merged document takes its versions back from the target, with their old numbers;
-  the target keeps its pages and its current version.
-- While the target lies in the trash too, restore the target first. When the target goes for
-  good, the documents merged into it go with it.
+  the target keeps its pages and its current version. Where the target was merged on into a
+  third document, the versions come back from that one.
+- A target restored so leaves the versions of the documents merged into it where they lie; those
+  documents name the one that holds them from then on.
+- While the document that holds the versions lies in the trash for another reason, restore it
+  first. When it goes for good, the documents merged into it go with it.
 - A split document comes back beside its parts.
 
 ## A file that lies in the trash

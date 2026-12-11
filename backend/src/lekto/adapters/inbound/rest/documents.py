@@ -871,10 +871,11 @@ Replacing = Annotated[
     description=(
         EDITORS + ". The document is back as it was when it went to the trash; processing "
         "that ran then starts again. One merged into another takes its versions back with "
-        "their old numbers; the other keeps its pages and current version. 409: "
-        "`not_in_trash`; `merged_into_trashed` while the other lies in the trash (restore "
-        "that one first; `merged_into_trashed_unseen` if the caller may not read it); "
-        "`duplicate_of` if one of its files lies in Lekto again; "
+        "their old numbers (where the other was merged on, from the document that holds them "
+        "now); the other keeps its pages and current version. 409: `not_in_trash`; "
+        "`merged_into_trashed` while the document that holds them lies in the trash for "
+        "another reason (restore that one first; `merged_into_trashed_unseen` if the caller "
+        "may not read it); `duplicate_of` if one of its files lies in Lekto again; "
         "`no_trashed_twin` if `replacing` is no document held for this one's file."
     ),
     response_model=DocumentDetails,

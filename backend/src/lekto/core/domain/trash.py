@@ -22,7 +22,8 @@ DEFAULT_DAYS = 30
 
 class TrashReason(StrEnum):
     DELETED = "deleted"  # a person deleted it
-    # Merged into another document, which took its versions (`detail`: `document`, `title`).
+    # Merged into another document, which took its versions (`detail`: `document`, `title`;
+    # `merged_detail`).
     MERGED = "merged"
     # Split into other documents, none of which became it (`detail`: `documents`, each with
     # `id` and `title`).
@@ -58,6 +59,11 @@ class Trash:
         else:
             return ()
         return tuple(DocumentId(UUID(item)) for item in named if isinstance(item, str))
+
+
+def merged_detail(into: DocumentId, title: str) -> JsonObject:
+    """The detail of a document merged into `into`, which holds its versions (`MERGED`)."""
+    return {"document": str(into), "title": title}
 
 
 def kept_for(days: int) -> timedelta:

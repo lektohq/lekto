@@ -5,8 +5,11 @@ red because its file lies there.
   it for good there, everyone else waits for its time (`LEKTO_TRASH_DAYS`), after which the
   cleanup deletes it (`MaintenanceService`).
 - A document merged into another comes back with its versions, which the other one held since
-  (their old numbers); the other keeps its pages and current version. It waits while the other
-  lies in the trash too, and goes for good with it.
+  (their old numbers); the other keeps its pages and current version. Where the other was
+  merged on into a third, it takes them back from the third, and so on. It waits while the one
+  that holds them lies in the trash for another reason, and goes for good with it. A document
+  restored so leaves the versions of the documents merged into it before where they lie: those
+  name the one that holds them from then on.
 - A file that lies in the trash and comes in again holds its new document red
   (`PipelineService.receive`): a person takes it in (`PipelineService.take_in`), restores the
   old one in its place (`restore` with `replacing`) or discards it (`discard`).
@@ -127,7 +130,7 @@ class TrashService:
         (`trash.holds`): it goes for good first, without the trash.
 
         NotFoundError if the caller cannot read it; InvalidTransitionError if it does not lie
-        in the trash (`not_in_trash`), if the one it was merged into lies there
+        in the trash (`not_in_trash`), if the one that holds its versions lies there
         (`merged_into_trashed`, `merged_into_trashed_unseen`) or if `replacing` is no such
         document (`no_trashed_twin`);
         DuplicateDocumentError if one of its files lies in Lekto again."""
@@ -135,7 +138,7 @@ class TrashService:
             user = await load_actor(uow, actor)
             document, space = await self._trashed(uow, user, id, Action.RESTORE_DOCUMENT)
             now = self._clock.now()
-            back = await self._versions_back(uow, user, document)
+            holder, back = await self._versions_back(uow, user, document)
             if replacing is not None:
                 await self._discard_twin(uow, user, document, back, replacing, now)
             moving = {version.sha256 for version, _ in back}
@@ -145,6 +148,11 @@ class TrashService:
                 await uow.document_versions.move(
                     version, replace(version, document_id=document.id, number=number, detail=detail)
                 )
+            if holder is not None:
+                # The documents merged into this one before left their versions with the holder.
+                for source in await uow.documents.merged_into(document.id):
+                    source.merged_on(holder.id, holder.title)
+                    await uow.documents.update(source)
             due = document.restore(now)
             await uow.documents.update(document)
             await uow.document_versions.mark_trashed(document.id, False)
@@ -214,25 +222,31 @@ class TrashService:
 
     async def _versions_back(
         self, uow: UnitOfWork, user: User, document: Document
-    ) -> list[tuple[DocumentVersion, int]]:
-        """The versions a document merged into another gives back, each with its number then;
-        none for any other. InvalidTransitionError while the other lies in the trash: it names
-        the other if `user` may read it (`merged_into_trashed`), else not
-        (`merged_into_trashed_unseen`)."""
+    ) -> tuple[Document | None, list[tuple[DocumentVersion, int]]]:
+        """For a document merged into another: the document that holds its versions, and the
+        versions it gives back, each with its number then; for any other, none. The holder is
+        the one it was merged into, or, where that one lies in the trash merged on into
+        another, that one, and so on. InvalidTransitionError while the holder lies in the trash
+        for another reason: it names the holder if `user` may read it (`merged_into_trashed`),
+        else not (`merged_into_trashed_unseen`)."""
         trash = document.trash
         if trash is None or trash.reason is not TrashReason.MERGED:
-            return []
-        [into] = trash.into()
-        target = await uow.documents.find_with_trash(into)
-        if target is None:  # it goes for good with its sources (`purge_trashed`)
-            raise NotFoundError("document", into)
-        if target.trash is not None:
-            space = await uow.spaces.get(target.space_id)
-            raise InvalidTransitionError(
-                because(ReasonCode.MERGED_INTO_TRASHED, title=target.title)
-                if can_read_document(user, target, space)
-                else because(ReasonCode.MERGED_INTO_TRASHED_UNSEEN)
-            )
+            return None, []
+        while True:
+            [into] = trash.into()
+            target = await uow.documents.find_with_trash(into)
+            if target is None:  # it goes for good with its sources (`purge_trashed`)
+                raise NotFoundError("document", into)
+            if target.trash is None:
+                break
+            if target.trash.reason is not TrashReason.MERGED:
+                space = await uow.spaces.get(target.space_id)
+                raise InvalidTransitionError(
+                    because(ReasonCode.MERGED_INTO_TRASHED, title=target.title)
+                    if can_read_document(user, target, space)
+                    else because(ReasonCode.MERGED_INTO_TRASHED_UNSEEN)
+                )
+            trash = target.trash
         back = []
         for version in await uow.document_versions.of_document(target.id):
             moved = version.detail.get(MOVED)
@@ -240,7 +254,7 @@ class TrashService:
                 number = moved.get("version")
                 if isinstance(number, int):
                     back.append((version, number))
-        return back
+        return target, back
 
     async def _discard_twin(
         self,
