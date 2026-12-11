@@ -2,11 +2,13 @@
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services.md`."""
 
+from collections.abc import Awaitable, Callable
 from dataclasses import replace
 from datetime import timedelta
 
 import pytest
 
+from lekto.adapters.outbound.memory.crypto import FakePasswordHasher
 from lekto.core.domain.bulk import BulkAction, BulkKind, BulkOperation
 from lekto.core.domain.errors import (
     AuthenticationError,
@@ -245,6 +247,36 @@ async def test_password_reset_by_an_admin(world: World) -> None:
         assert await uow.push_devices.find(device.id) is None
     with pytest.raises(ValidationError):
         await world.users.reset_password(Actor(admin.id), user.id, "short")
+
+
+class DeletingHasher(FakePasswordHasher):
+    """Runs `meanwhile` while a password is being hashed."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.meanwhile: Callable[[], Awaitable[None]] | None = None
+
+    async def hash(self, password: str) -> str:
+        if self.meanwhile is not None:
+            action, self.meanwhile = self.meanwhile, None
+            await action()
+        return await super().hash(password)
+
+
+async def test_a_user_deleted_while_their_password_is_reset_gets_none(world: World) -> None:
+    admin, other = await world.account("root", Role.ADMIN), await world.account("boss", Role.ADMIN)
+    alice = await world.account("alice")
+    hasher = DeletingHasher()
+    users = UserService(world.uow, world.clock, hasher)
+
+    async def meanwhile() -> None:
+        await world.users.delete_user(Actor(other.id), alice.id)
+
+    hasher.meanwhile = meanwhile
+    with pytest.raises(ConflictError, match="restore the user first"):
+        await users.reset_password(Actor(admin.id), alice.id, NEW_PASSWORD)
+    async with world.uow() as uow:
+        assert await uow.credentials.find(alice.id) is None
 
 
 async def test_admins_turn_totp_off(world: World) -> None:
