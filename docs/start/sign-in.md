@@ -26,7 +26,15 @@ Admins manage the accounts under **Users**:
 - **Delete user** asks what becomes of the spaces they leave behind: the documents of their
   personal space move into another space; a shared space they alone edit goes with them
   (**Delete with the user**, if empty), moves its documents (**Move the documents, then delete**)
-  or gets another editor (**New editor, the space stays**). Their documents keep no uploader.
+  or gets another editor (**New editor, the space stays**). Their sign-in data, profile, lenses,
+  webhooks and personal space go; the user stays, deleted. A deleted user signs in to nothing and
+  is offered for nothing, and wherever the history names them (**Uploaded by**, versions, the
+  trash) the name stands with **(deleted)** after it. Their username and display name stay
+  taken.
+- **Deleted** folds the deleted users away at the end of the list. **Restore** brings one back,
+  deactivated, with a new, empty personal space and nothing else: no password, profile, spaces,
+  lenses or webhooks. Activate them and set a password as for any user. To give a deleted user's
+  name to someone again, restore that user.
 
 Each person manages their own sign-in in **Settings › Sign-in**: the password, the second
 factor, the link to the identity provider and their sessions.
