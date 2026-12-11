@@ -8,6 +8,7 @@
 	import { toast } from 'svelte-sonner';
 	import { api } from '#lib/api/client.ts';
 	import { unwrap } from '#lib/api/call.ts';
+	import { ApiError } from '#lib/api/problem.ts';
 	import type { components } from '#lib/api/schema.ts';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import FoldedGroup from '#lib/components/FoldedGroup.svelte';
@@ -89,12 +90,21 @@
 		await load();
 	}
 
-	// Run by the restore dialog (`ConfirmDialog`): it closes when it succeeds.
+	// Run by the restore dialog (`ConfirmDialog`): it closes when it succeeds. A conflict (the
+	// user is no longer deleted) closes it too and reads the list anew; its message still shows.
 	async function restore() {
 		if (!restoring) return;
-		await unwrap(
-			api.POST('/api/v1/users/{id}/restore', { params: { path: { id: restoring.id } } })
-		);
+		try {
+			await unwrap(
+				api.POST('/api/v1/users/{id}/restore', { params: { path: { id: restoring.id } } })
+			);
+		} catch (failure) {
+			if (failure instanceof ApiError && failure.status === 409) {
+				restoring = null;
+				await load();
+			}
+			throw failure;
+		}
 		toast.success(m.user_restored());
 		await load();
 	}

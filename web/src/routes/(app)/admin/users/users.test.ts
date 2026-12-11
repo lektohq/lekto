@@ -1,11 +1,12 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDate } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { signIn } from '#lib/testing/session.ts';
 import { session } from '#lib/session.svelte.ts';
-import { calls, fakeApi, masterData } from '#lib/testing/api.ts';
+import { calls, fakeApi, masterData, problem } from '#lib/testing/api.ts';
 import Page from './+page.svelte';
 
 const USERS = [
@@ -138,5 +139,36 @@ describe('the deleted users', () => {
 			m.user_deleted_on({ date: formatDate(MUSTERMANN.deleted_at) })
 		);
 		expect(line.className).not.toContain('truncate');
+	});
+
+	it('are read anew when one was restored meanwhile, and the dialog says so', async () => {
+		const failed = vi.spyOn(toast, 'error');
+		let restoredElsewhere = false;
+		const api = fakeApi({
+			...masterData(),
+			'GET /api/v1/users': () =>
+				restoredElsewhere
+					? [...USERS, { ...MUSTERMANN, deleted_at: null }]
+					: [...USERS, MUSTERMANN],
+			'POST /api/v1/users/u3/restore': () => {
+				restoredElsewhere = true;
+				return problem(409, { code: 'user_not_deleted', params: { username: 'mustermann' } });
+			}
+		});
+		vi.stubGlobal('fetch', api);
+		render(Page);
+		await userEvent.click(
+			await screen.findByRole('button', { name: new RegExp(m.users_deleted_count({ count: '1' })) })
+		);
+		await userEvent.click(
+			screen.getByRole('button', { name: m.user_restore_named({ name: 'Mustermann' }) })
+		);
+		const dialog = await screen.findByRole('alertdialog');
+		await userEvent.click(within(dialog).getByRole('button', { name: m.user_restore() }));
+		// The list is read anew: Mustermann stands among the kept users, the dialog is closed.
+		expect(await screen.findByRole('button', { name: 'Mustermann' })).toBeTruthy();
+		expect(calls(api).filter((call) => call === 'GET /api/v1/users')).toHaveLength(2);
+		await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+		expect(failed).toHaveBeenCalledWith(m.reason_user_not_deleted({ username: 'mustermann' }));
 	});
 });
