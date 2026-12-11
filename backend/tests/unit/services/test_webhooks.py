@@ -408,6 +408,43 @@ async def test_a_template_body_is_checked_when_saved(world: World) -> None:
     assert (full.body, full.body_template) == (BodyFormat.FULL, None)
 
 
+async def test_switching_on_checks_the_template_body_again(world: World) -> None:
+    user = await world.user()
+    service = world.webhooks
+    good = '{"n": {{ facts.invoice_number | json }}}'
+    hook = (
+        await service.create(
+            Actor(user.id),
+            name="HA",
+            url=URL,
+            event_types=["*"],
+            body=BodyFormat.TEMPLATE,
+            body_template=good,
+        )
+    ).webhook
+    # As an update leaves a webhook whose body writes a kind of fact Lekto no longer knows.
+    async with world.uow() as uow:
+        webhook = await uow.webhooks.get(hook.id)
+        webhook.body_template = '{"n": {{ facts.vat_id | json }}}'
+        webhook.active = False
+        webhook.disabled_reason = because(ReasonCode.WEBHOOK_TEMPLATE_FACT_KIND_GONE, kind="vat_id")
+        await uow.webhooks.update(webhook)
+        await uow.commit()
+
+    with pytest.raises(ValidationError) as refused:
+        await service.update(Actor(user.id), hook.id, active=True)
+    assert refused.value.reason.code is ReasonCode.TEMPLATE_UNKNOWN_VALUE_AT
+    assert refused.value.reason.params["value"] == "facts.vat_id"
+    assert not (await service.get(Actor(user.id), hook.id)).active
+    # Changed otherwise it stays off; with a body it knows it goes on.
+    renamed = await service.update(Actor(user.id), hook.id, name="Renamed")
+    assert renamed.disabled_reason is not None
+    again = await service.update(
+        Actor(user.id), hook.id, active=True, body=BodyFormat.TEMPLATE, body_template=good
+    )
+    assert (again.active, again.disabled_reason, again.body_template) == (True, None, good)
+
+
 def test_new_secrets_do_not_repeat() -> None:
     assert new_secret() != new_secret()
 

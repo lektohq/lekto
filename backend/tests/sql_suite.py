@@ -38,7 +38,7 @@ from lekto.core.domain.errors import ConflictError, ValidationError
 from lekto.core.domain.events import DomainEvent
 from lekto.core.domain.fields import FieldDefinition, FieldType, Money, field_to_json
 from lekto.core.domain.identity import TokenScope
-from lekto.core.domain.ids import DocumentTypeId, RuleId, UserId, new_id
+from lekto.core.domain.ids import DocumentTypeId, RuleId, UserId, WebhookId, new_id
 from lekto.core.domain.jobs import Job
 from lekto.core.domain.mail import MailAction, MailStep
 from lekto.core.domain.mail_rules import (
@@ -50,7 +50,7 @@ from lekto.core.domain.mail_rules import (
 )
 from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import NODES, Node, NodeResult, NodeRun, Outcome
-from lekto.core.domain.reasons import ReasonCode
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import TokenRight
 from lekto.core.domain.rules import ForceReview, RuleScope
 from lekto.core.domain.spaces import Space, SpaceRole
@@ -4484,14 +4484,86 @@ class MigrationSuite:
             (deleted, 1): {"all": []},
         }
 
+    async def test_revision_0099_switches_off_the_webhooks_whose_body_writes_a_gone_kind(
+        self, empty_database: Database
+    ) -> None:
+        """Revision 0099, from 0.21.0 on: an active webhook whose body (`template`) writes a gone
+        kind, after its template is written anew, is switched off and says why; its body stays.
+        One switched off before keeps its reason; the others stay on."""
+        await migrate(empty_database, "0094")
+        owner = new_id()
+        names = ("gone", "merged", "failing", "thin")
+        ids = {name: new_id() for name in names}
+        failing = {"code": "webhook_failing", "params": {}}
+
+        def hook(name: str, body: str | None, **values: Any) -> dict[str, Any]:
+            return {
+                "id": ids[name],
+                "owner_id": owner,
+                "name": name,
+                "url": "https://hooks.example.org/x",
+                "event_types": [],
+                "body": "thin" if body is None else "template",
+                "body_template": body,
+                "active": True,
+                "failed_streak": 0,
+            } | values
+
+        await _insert(
+            empty_database,
+            [
+                (t.users, _user(owner)),
+                (t.webhooks, hook("gone", '{"n": "{{ facts.refers.tax_number }}"}')),
+                (t.webhooks, hook("merged", '{"n": "{{ facts.claim_number }}"}')),
+                (
+                    t.webhooks,
+                    hook(
+                        "failing",
+                        '{"n": "{{ facts.vat_id }}"}',
+                        active=False,
+                        failed_streak=5,
+                        disabled_reason=failing,
+                    ),
+                ),
+                (t.webhooks, hook("thin", None)),
+            ],
+        )
+        await migrate(empty_database, "0099")
+        async with empty_database.reading() as connection:
+            hooks = {
+                id: rest
+                for id, *rest in await _read_all(
+                    connection,
+                    select(
+                        t.webhooks.c.id,
+                        t.webhooks.c.active,
+                        t.webhooks.c.disabled_reason,
+                        t.webhooks.c.body_template,
+                    ),
+                )
+            }
+
+        gone = {"code": "webhook_template_fact_kind_gone", "params": {"kind": "tax_number"}}
+        assert {name: hooks[ids[name]] for name in names} == {
+            "gone": [False, gone, '{"n": "{{ facts.tax_number }}"}'],
+            "merged": [True, None, '{"n": "{{ facts.file_reference }}"}'],
+            "failing": [False, failing, '{"n": "{{ facts.vat_id }}"}'],
+            "thin": [True, None, None],
+        }
+        async with SqlUnitOfWorkFactory(empty_database)() as uow:
+            webhook = await uow.webhooks.get(WebhookId(ids["gone"]))
+        assert webhook.disabled_reason == because(
+            ReasonCode.WEBHOOK_TEMPLATE_FACT_KIND_GONE, kind="tax_number"
+        )
+
     async def test_after_the_upgrade_no_live_template_names_a_value_templates_do_not_know(
         self, empty_database: Database
     ) -> None:
         """From 0.21.0 (revision 0094) on, with every kind of fact a template could name then, as
         `facts.<kind>` and `facts.refers.<kind>`, in every place: after the upgrade the templates
-        of the enabled rules, of the title patterns whose rule is enabled and of the webhooks
-        name nothing templates do not know (`templates.unknown_values`), but a webhook's body a
-        gone kind; only the rules of a gone kind are disabled."""
+        of the enabled rules, of the title patterns whose rule is enabled and of the active
+        webhooks name nothing templates do not know (`templates.unknown_values`); only the rules
+        and the webhooks of a gone kind are switched off."""
         await migrate(empty_database, "0094")
         owner, field = new_id(), str(new_id())
         paths = [
@@ -4562,9 +4634,10 @@ class MigrationSuite:
                     connection, select(t.rule_versions.c.rule_id, t.rule_versions.c.actions)
                 )
             )
-            bodies = [
-                body for (body,) in await _read_all(connection, select(t.webhooks.c.body_template))
-            ]
+            hooks = await _read_all(
+                connection,
+                select(t.webhooks.c.name, t.webhooks.c.active, t.webhooks.c.body_template),
+            )
             patterns = dict(
                 await _read_all(
                     connection, select(t.document_types.c.id, t.document_types.c.title_pattern)
@@ -4581,12 +4654,12 @@ class MigrationSuite:
             for action in items
         ]
         live += [patterns[type_id] for type_id, type_rule in typed.values() if enabled[type_rule]]
+        live += [body for _, active, body in hooks if active]
         assert [path for template in live for path in unknown(template)] == []
-        gone = {f"facts.{kind}" for kind in v0095.GONE}
-        assert [path for body in bodies for path in unknown(body) if path not in gone] == []
         off = {path for path in paths if not enabled[rules[path]]}
         assert off == {path for path in paths if path.rpartition(".")[2] in v0095.GONE}
         assert off == {path for path in paths if not enabled[typed[path][1]]}
+        assert off == {name for name, active, _ in hooks if not active}
 
     async def test_mail_rules_get_the_tree_with_revision_0062_and_back(
         self, empty_database: Database

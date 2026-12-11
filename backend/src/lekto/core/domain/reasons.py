@@ -516,6 +516,7 @@ class ReasonCode(StrEnum):
     MAIL_RULE_TYPE_GONE = "mail_rule_type_gone"
     MAIL_FALLBACK_PERSON_GONE = "mail_fallback_person_gone"
     WEBHOOK_FAILING = "webhook_failing"
+    WEBHOOK_TEMPLATE_FACT_KIND_GONE = "webhook_template_fact_kind_gone"
     DELIVERY_WEBHOOK_OFF = "delivery_webhook_off"
     DELIVERY_OWNER_INACTIVE = "delivery_owner_inactive"
     DELIVERY_DOCUMENT_UNAVAILABLE = "delivery_document_unavailable"
@@ -1275,6 +1276,9 @@ TEMPLATES: Mapping[ReasonCode, str] = {
         "such mails are not taken now"
     ),
     ReasonCode.WEBHOOK_FAILING: "Lekto switched it off after repeated failed deliveries",
+    ReasonCode.WEBHOOK_TEMPLATE_FACT_KIND_GONE: (
+        "Lekto switched it off: its body writes '{kind}', a kind of number Lekto no longer knows"
+    ),
     ReasonCode.DELIVERY_WEBHOOK_OFF: "the webhook is switched off",
     ReasonCode.DELIVERY_OWNER_INACTIVE: "the owner's account is not active",
     ReasonCode.DELIVERY_DOCUMENT_UNAVAILABLE: "the document is not available to the owner",

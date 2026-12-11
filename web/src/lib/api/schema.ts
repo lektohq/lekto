@@ -2548,7 +2548,7 @@ export interface paths {
 		head?: never;
 		/**
 		 * Change or switch a webhook on or off
-		 * @description Its owner, or an admin (who also changes, deletes and tests other users' webhooks and sees the secret only when renewing it). Other users' webhooks are not found (404).
+		 * @description Switching on checks a template body again (422, as when it is saved). Its owner, or an admin (who also changes, deletes and tests other users' webhooks and sees the secret only when renewing it). Other users' webhooks are not found (404).
 		 */
 		patch: operations['update_webhook_api_v1_webhooks__id__patch'];
 		trace?: never;
@@ -11931,6 +11931,7 @@ export interface components {
 			| 'mail_rule_type_gone'
 			| 'mail_fallback_person_gone'
 			| 'webhook_failing'
+			| 'webhook_template_fact_kind_gone'
 			| 'delivery_webhook_off'
 			| 'delivery_owner_inactive'
 			| 'delivery_document_unavailable'

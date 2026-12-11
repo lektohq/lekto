@@ -391,7 +391,8 @@ class Webhook:
     body_template: str | None = None
     active: bool = True
     disabled_reason: Reason | None = None
-    """Why Lekto switched it off (`WEBHOOK_FAILING`); None while active or switched by a person."""
+    """Why Lekto switched it off (`WEBHOOK_FAILING`, `WEBHOOK_TEMPLATE_FACT_KIND_GONE`); None while
+    active or switched by a person."""
     failed_streak: int = 0
     previous_secret: bytes | None = field(default=None, repr=False)
     previous_valid_until: datetime | None = None

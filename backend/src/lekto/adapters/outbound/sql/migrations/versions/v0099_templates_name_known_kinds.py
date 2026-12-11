@@ -23,8 +23,11 @@ An enabled rule whose current version lost a condition on a gone kind or asked f
 document refers to in a step, or writes a gone kind in a template (`facts.vat_id`), is disabled
 and says why, as 0095 and 0096 say it; the template stays. So is the rule of a title pattern that
 writes one: it is on again once the type's pattern names nothing Lekto does not know. A rule
-disabled before or deleted keeps its state and its reason. A webhook's body that writes a gone
-kind stays as it is.
+disabled before or deleted keeps its state and its reason.
+
+An active webhook whose body (`template`) writes a gone kind is switched off and says why, as
+Lekto switches off one that keeps failing; its body stays, and switching it on checks the body
+again. One switched off before keeps its state and its reason.
 
 A version 0095 left without any condition kept an empty group (`{"all": []}`), which reads as no
 rule; it has none now (`rule_versions.conditions` NULL): its conditions were dropped by the
@@ -73,6 +76,7 @@ MERGED = {
 EMPTY: dict[str, list[Any]] = {"all": []}
 """What 0095 left of the conditions of a version without any."""
 TEMPLATE_GONE = "rule_template_fact_kind_gone"
+WEBHOOK_GONE = "webhook_template_fact_kind_gone"
 CONDITION_GONE = "rule_fact_kind_gone"
 ROLE_GONE = "rule_fact_role_gone"
 REASON_TEXTS = {
@@ -92,6 +96,7 @@ def upgrade() -> None:
     _dropped_conditions(bind)
     rewrite_templates(bind, _renamed)
     _disable_rules(bind, _condition_steps(bind))
+    _disable_webhooks(bind)
 
 
 def downgrade() -> None:
@@ -241,3 +246,30 @@ def _disable_rules(bind: sa.Connection, steps: dict[Any, Why]) -> None:
                 disabled_reasons=[{"code": code, "params": {"kind": named}}],
             )
         )
+
+
+def _disable_webhooks(bind: sa.Connection) -> None:
+    """Switch off each active webhook whose body (`template`) writes a gone kind, and say why."""
+    webhooks = sa.table(
+        "webhooks",
+        sa.column("id"),
+        sa.column("body"),
+        sa.column("body_template"),
+        sa.column("active", sa.Boolean()),
+        sa.column("disabled_reason", types.json_type()),
+    )
+    query = sa.select(webhooks.c.id, webhooks.c.body_template).where(
+        webhooks.c.active.is_(True),
+        webhooks.c.body == "template",
+        webhooks.c.body_template.is_not(None),
+    )
+    for id, template in bind.execute(query).all():
+        kind = _gone([template])
+        if kind is not None:
+            bind.execute(
+                webhooks.update()
+                .where(webhooks.c.id == id)
+                .values(
+                    active=False, disabled_reason={"code": WEBHOOK_GONE, "params": {"kind": kind}}
+                )
+            )

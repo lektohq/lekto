@@ -561,6 +561,7 @@ export const REASONS: Record<Exclude<ReasonCode, 'text' | 'error'>, ReasonEntry>
 	mail_fallback_person_gone: entry(m.reason_mail_fallback_person_gone),
 	webhook_headers_again: entry(m.reason_webhook_headers_again),
 	webhook_failing: entry(m.reason_webhook_failing),
+	webhook_template_fact_kind_gone: entry(m.reason_webhook_template_fact_kind_gone),
 	delivery_webhook_off: entry(m.reason_delivery_webhook_off),
 	delivery_owner_inactive: entry(m.reason_delivery_owner_inactive),
 	delivery_document_unavailable: entry(m.reason_delivery_document_unavailable),

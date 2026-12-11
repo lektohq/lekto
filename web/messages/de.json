@@ -335,6 +335,7 @@
 	"reason_mail_fallback_person_gone": "„{user}“, für die es jede Mail ohne Regel übernahm, ist gelöscht oder deaktiviert: Solche Mails übernimmt es jetzt nicht.",
 	"reason_webhook_headers_again": "Für eine andere Adresse gib die Werte der Header neu ein.",
 	"reason_webhook_failing": "Lekto hat ihn nach wiederholt gescheiterten Zustellungen pausiert.",
+	"reason_webhook_template_fact_kind_gone": "Das Template seines Inhalts schreibt einen Fakt einer Art, die Lekto nicht mehr liest. Lekto hat ihn pausiert.",
 	"reason_delivery_webhook_off": "Der Webhook ist pausiert.",
 	"reason_delivery_owner_inactive": "Das Konto des Inhabers ist nicht aktiv.",
 	"reason_delivery_document_unavailable": "Das Dokument ist für den Inhaber nicht verfügbar.",
