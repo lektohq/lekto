@@ -721,11 +721,11 @@ class LlmSignal(_ModelStep):
     async def _facts(
         self, document: Document, sent: Shortened, calls: list[ModelCall], images: _Images
     ) -> _Facts:
-        """The facts with their role the model reads, and whose the IBANs the patterns read in
-        the text sent are (`facts-4`): a second request that begins as the first (system prompt
-        and document). What goes wrong is in the output and never fails the signal; a model that
-        cannot be reached is an `outage`, for the node to be run again (the proposal stands
-        without facts after the last attempt)."""
+        """The facts the model reads, and whose the IBANs the patterns read in the text sent are
+        (`facts-4`): a second request that begins as the first (system prompt and document).
+        What goes wrong is in the output and never fails the signal; a model that cannot be
+        reached is an `outage`, for the node to be run again (the proposal stands without facts
+        after the last attempt)."""
         found = await asyncio.to_thread(identifiers_in, sent.text)
         numbers = _holder_numbers(found)
         try:

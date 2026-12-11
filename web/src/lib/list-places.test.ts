@@ -36,6 +36,7 @@ describe('the documents of the list a document was opened from', () => {
 				({
 					items: page(Number(url.searchParams.get('offset'))),
 					estimated_total: 5000,
+					total_at_least: false,
 					word_total: 5000,
 					next_offset: null,
 					semantic: false,

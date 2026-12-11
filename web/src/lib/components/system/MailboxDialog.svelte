@@ -47,12 +47,16 @@
 	let {
 		open = $bindable(false),
 		mailbox,
-		onsaved
+		onsaved,
+		ondeleted
 	}: {
 		open?: boolean;
 		/** The mailbox to change; null for a new one. */
 		mailbox: Mailbox | null;
+		/** After saving: a new or changed one. */
 		onsaved: () => Promise<void> | void;
+		/** After deleting it from the footer: the one the dialog shows is gone. */
+		ondeleted: () => Promise<void> | void;
 	} = $props();
 
 	let form = $state<MailboxForm>(formOf(null));
@@ -84,8 +88,7 @@
 		untrack(() => {
 			form = formOf(mailbox);
 			part = 'connection';
-			tested = null;
-			testProblem = null;
+			forgetTest();
 			void loadChoices();
 		});
 	});
@@ -144,14 +147,27 @@
 		const security = value as MailSecurity;
 		form.port = portAfter(form, security);
 		form.security = security;
+		forgetTest();
+	}
+
+	// The latest test: what answers an earlier one, or one the form has left behind, is dropped.
+	let latestTest = 0;
+
+	/** What a test found says nothing of another connection: forget it when one of the fields it
+	 * asks with changes. */
+	function forgetTest() {
+		latestTest += 1;
+		testing = false;
+		tested = null;
+		testProblem = null;
 	}
 
 	async function test() {
+		forgetTest();
+		const mine = latestTest;
 		testing = true;
-		tested = null;
-		testProblem = null;
 		try {
-			tested = await unwrap(
+			const found = await unwrap(
 				api.POST('/api/v1/mailboxes/test', {
 					body: {
 						host: form.host.trim(),
@@ -163,12 +179,14 @@
 					}
 				})
 			);
+			if (mine !== latestTest) return;
+			tested = found;
 			// A new mailbox goes on to its folders once the test found them.
-			if (creating && !tested.error) part = 'fetch';
+			if (creating && !found.error) part = 'fetch';
 		} catch (error) {
-			testProblem = describeError(error);
+			if (mine === latestTest) testProblem = describeError(error);
 		} finally {
-			testing = false;
+			if (mine === latestTest) testing = false;
 		}
 	}
 
@@ -215,7 +233,7 @@
 		if (!mailbox) return;
 		await unwrap(api.DELETE('/api/v1/mailboxes/{id}', { params: { path: { id: mailbox.id } } }));
 		open = false;
-		await onsaved();
+		await ondeleted();
 	}
 </script>
 
@@ -244,6 +262,7 @@
 				<Input
 					id="mailbox-host"
 					bind:value={form.host}
+					oninput={forgetTest}
 					maxlength={LIMITS.host}
 					autocomplete="off"
 					spellcheck={false}
@@ -252,7 +271,13 @@
 			</Field.Field>
 			<Field.Field>
 				<Field.Label for="mailbox-port">{m.mail_port()}</Field.Label>
-				<Input id="mailbox-port" bind:value={form.port} inputmode="numeric" maxlength={5} />
+				<Input
+					id="mailbox-port"
+					bind:value={form.port}
+					oninput={forgetTest}
+					inputmode="numeric"
+					maxlength={5}
+				/>
 			</Field.Field>
 			<Field.Field>
 				<HintLabel for="mailbox-security" label={m.mail_security()} hint={m.mail_security_hint()} />
@@ -270,6 +295,7 @@
 				<Input
 					id="mailbox-username"
 					bind:value={form.username}
+					oninput={forgetTest}
 					maxlength={LIMITS.username}
 					autocomplete="off"
 					autocapitalize="none"
@@ -283,6 +309,7 @@
 					id="mailbox-password"
 					type="password"
 					bind:value={form.password}
+					oninput={forgetTest}
 					maxlength={LIMITS.password}
 					autocomplete="new-password"
 					placeholder={creating ? undefined : m.mail_password_stored()}

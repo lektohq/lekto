@@ -12,6 +12,8 @@
  */
 
 import { isoDayLocal } from '#lib/dates.ts';
+import { forgetRefs } from '#lib/fact-refs.svelte.ts';
+import { forgetConditions } from '#lib/filter-conditions.svelte.ts';
 import { isFiltered, parseFilters, writeFilters, type Filters } from '#lib/filters.ts';
 import type { FieldDefinition } from '#lib/masterdata.svelte.ts';
 import { m } from '#lib/paraglide/messages.js';
@@ -225,9 +227,17 @@ export function rememberedFilters(user: string | undefined): Filters | null {
 	return isFiltered(filters) ? filters : null;
 }
 
+/** Forget what the page learned about the values behind the filters' references (the conditions,
+ * the facts' values): the next person in this tab must not see them. */
+export function forgetFilterValues(): void {
+	forgetConditions();
+	forgetRefs();
+}
+
 /** Forget the remembered filters: on signing out, nothing of them stays on the device. */
 export function forgetFilters(): void {
 	store(KEYS.filters, null);
+	forgetFilterValues();
 }
 
 /** Whether the panel of filters beside the list stands collapsed; open at first. */

@@ -2,7 +2,7 @@
 	import ArrowDown from '@lucide/svelte/icons/arrow-down';
 	import ArrowUp from '@lucide/svelte/icons/arrow-up';
 	import GripVertical from '@lucide/svelte/icons/grip-vertical';
-	import type { Snippet } from 'svelte';
+	import { tick, type Snippet } from 'svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import * as Card from '#lib/components/ui/card/index.ts';
 	import { m } from '#lib/paraglide/messages.js';
@@ -40,6 +40,17 @@
 		next.splice(to, 0, item);
 		items = next;
 	}
+
+	// An arrow moves the row by one. Where that is the end, the arrow is disabled and would drop
+	// the focus: it goes to the other arrow of the row, which moves the row back.
+	async function step(event: MouseEvent, index: number, by: 1 | -1) {
+		const row = (event.currentTarget as HTMLElement).closest('li');
+		const to = index + by;
+		move(index, to);
+		if (to !== 0 && to !== items.length - 1) return;
+		await tick();
+		row?.querySelector<HTMLElement>(`[data-order="${by === -1 ? 'down' : 'up'}"]`)?.focus();
+	}
 </script>
 
 <Card.Root
@@ -70,7 +81,8 @@
 				size="sm"
 				label={m.order_up({ name: label })}
 				disabled={index === 0}
-				onclick={() => move(index, index - 1)}
+				data-order="up"
+				onclick={(event) => step(event, index, -1)}
 			>
 				<ArrowUp aria-hidden="true" />
 			</IconButton>
@@ -78,7 +90,8 @@
 				size="sm"
 				label={m.order_down({ name: label })}
 				disabled={index === items.length - 1}
-				onclick={() => move(index, index + 1)}
+				data-order="down"
+				onclick={(event) => step(event, index, 1)}
 			>
 				<ArrowDown aria-hidden="true" />
 			</IconButton>

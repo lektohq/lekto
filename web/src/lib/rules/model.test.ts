@@ -16,6 +16,7 @@ import {
 	changeField,
 	changeConditionField,
 	changeOperator,
+	conditionsDropped,
 	conditionsOf,
 	fromApi,
 	move,
@@ -639,6 +640,22 @@ describe('steps of a rule', () => {
 		const condition = model.actions[1];
 		expect(condition.type === 'condition' && condition.conditions.kind).toBe('group');
 		expect(toApi(model)).toEqual(stepsDefinition);
+	});
+
+	it('asks for the conditions of a step an update emptied before the rule is saved again', () => {
+		const [ask, , tags] = stepsDefinition.actions;
+		const emptied: ApiDefinition = {
+			...stepsDefinition,
+			actions: [ask, { type: 'condition', conditions: null }, tags]
+		};
+		expect(conditionsDropped(emptied)).toBe(true);
+		expect(conditionsDropped(stepsDefinition)).toBe(false);
+		expect(conditionsDropped({ ...stepsDefinition, conditions: null })).toBe(true);
+		const model = fromApi(emptied);
+		const step = model.actions[1];
+		if (step.type !== 'condition') throw new Error('step');
+		expect(step.conditions.items).toEqual([]);
+		expect(validate(model, FIELDS)[step.conditions.key]).toEqual({ code: 'group_empty' });
 	});
 
 	it('runs a rule that asks on arrival only', () => {

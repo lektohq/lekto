@@ -24,6 +24,9 @@ import {
 	yearPeriod,
 	type Filters
 } from './filters.ts';
+import openapi from '../../openapi.json';
+
+type Operations = Record<string, Record<string, { parameters?: { name: string; in: string }[] }>>;
 
 describe('the kinds of the filters, listed once', () => {
 	it('names every value of the filters', () => {
@@ -78,6 +81,28 @@ describe('the kinds of the filters, listed once', () => {
 			period: null
 		});
 		expect(cleared(filters, 'contact')).toEqual({ ...filters, contacts: [] });
+	});
+});
+
+describe('the filters each address takes', () => {
+	// Every address the filters go to (`apiQuery`) takes each of them: a parameter it does not
+	// know it lets go without a word, and it finds more than the list does.
+	const addresses = [
+		['get', '/api/v1/documents'],
+		['get', '/api/v1/documents/count'],
+		['get', '/api/v1/documents/sums'],
+		['get', '/api/v1/documents/facets'],
+		['post', '/api/v1/documents/search'],
+		['get', '/api/v1/documents/stream'],
+		['post', '/api/v1/documents/bulk']
+	] as const;
+	it.each(addresses)('%s %s takes every filter', (method, path) => {
+		const operation = (openapi.paths as unknown as Operations)[path][method];
+		const taken = new Set(
+			(operation.parameters ?? []).filter((item) => item.in === 'query').map((item) => item.name)
+		);
+		const sent = Object.keys(apiQuery(NO_FILTERS, true));
+		expect(sent.filter((name) => !taken.has(name))).toEqual([]);
 	});
 });
 

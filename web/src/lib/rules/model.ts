@@ -41,11 +41,24 @@ export type Value =
 export type ApiCondition = Schemas['ConditionSchema'];
 export type ApiGroup =
 	Schemas['AllGroup_ConditionSchema_-Output'] | Schemas['AnyGroup_ConditionSchema_-Output'];
+/** An action as the API answers with it: a condition step whose conditions an update dropped
+ * has none (`conditions` null). */
 export type ApiAction = Schemas['RuleOut']['actions'][number];
+/** An action as the builder writes it: a condition step has its conditions. */
+export type WrittenAction =
+	Exclude<ApiAction, { type: 'condition' }> | { type: 'condition'; conditions: ApiGroup };
 export type ActionType = ApiAction['type'];
 export type Missing = Schemas['Missing'];
 export type ApiDefinition = Pick<
 	Schemas['RuleOut'],
+	'name' | 'priority' | 'triggers' | 'conditions' | 'actions'
+>;
+/** A rule as the builder writes it (`toApi`) and the API takes it. */
+export type WrittenDefinition = Omit<ApiDefinition, 'actions'> & { actions: WrittenAction[] };
+/** A rule or one of its versions to read: a version whose conditions an update dropped has
+ * none (`conditions` null), and so has a condition step of it. */
+export type ReadDefinition = Pick<
+	Schemas['RuleVersionOut'],
 	'name' | 'priority' | 'triggers' | 'conditions' | 'actions'
 >;
 
@@ -281,9 +294,12 @@ export function fromApi(definition: ApiDefinition): RuleModel {
 	};
 }
 
+/** A condition step whose conditions an update dropped comes with an empty group: the builder
+ * asks for a condition there before the rule is saved. */
 function actionFromApi(action: ApiAction): ActionNode {
 	if (action.type === 'condition') {
-		return { key: nextKey(), type: 'condition', conditions: groupFromApi(action.conditions) };
+		const conditions = action.conditions === null ? newGroup() : groupFromApi(action.conditions);
+		return { key: nextKey(), type: 'condition', conditions };
 	}
 	return { ...clone(action), key: nextKey() };
 }
@@ -306,8 +322,17 @@ function conditionFromApi(condition: ApiCondition): ConditionNode {
 	};
 }
 
+/** Whether an update dropped every condition of the rule's head or of one of its condition
+ * steps: the version matches no document, and is neither saved, applied nor switched on. */
+export function conditionsDropped(definition: ReadDefinition): boolean {
+	return (
+		definition.conditions === null ||
+		definition.actions.some((action) => action.type === 'condition' && action.conditions === null)
+	);
+}
+
 /** The definition in the form the API answers with (and accepts). */
-export function toApi(model: RuleModel): ApiDefinition {
+export function toApi(model: RuleModel): WrittenDefinition {
 	return {
 		name: model.name,
 		priority: model.priority,
@@ -335,13 +360,13 @@ function conditionToApi(condition: ConditionNode): ApiCondition {
 	};
 }
 
-function actionToApi(node: ActionNode): ApiAction {
+function actionToApi(node: ActionNode): WrittenAction {
 	if (node.type === 'condition')
 		return { type: 'condition', conditions: groupToApi(node.conditions) };
 	const action = clone(node) as Partial<ActionNode> & { templated?: boolean };
 	delete action.key;
 	delete action.templated;
-	const plain = action as ApiAction;
+	const plain = action as WrittenAction;
 	if (plain.type === 'add_tags' || plain.type === 'remove_tags') {
 		return { ...plain, tag_ids: [...plain.tag_ids].sort() };
 	}

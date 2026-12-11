@@ -36,11 +36,15 @@ export async function restoreDocument(id: string, replacing?: string): Promise<D
 }
 
 /** Why a document lies in the trash: "Gelöscht von Erika Mustermann", "Zusammengeführt in
- * „Nebenkosten 2025“", "Geteilt in 2 Dokumente „A“ und „B“". */
+ * „Nebenkosten 2025“", "Geteilt in 2 Dokumente „A“ und „B“"; the API names only the documents
+ * the person may read. */
 export function trashReason(trash: Trash, users: readonly UserName[]): string {
-	if (trash.reason === 'merged' && trash.merged_into)
-		return m.trash_reason_merged({ title: quoted(trash.merged_into.title) });
-	if (trash.reason === 'split' && trash.split_into.length > 0) {
+	if (trash.reason === 'merged')
+		return trash.merged_into
+			? m.trash_reason_merged({ title: quoted(trash.merged_into.title) })
+			: m.trash_reason_merged_unseen();
+	if (trash.reason === 'split') {
+		if (trash.split_into.length === 0) return m.trash_reason_split_unseen();
 		const titles = formatList(trash.split_into.map((part) => quoted(part.title)));
 		return trash.split_into.length === 1
 			? m.trash_reason_split_one({ titles })
@@ -92,17 +96,21 @@ function trashedText(title: string | null, count: number): string {
 
 /** After deleting: where it lies now, with the way there ("Papierkorb", on the left) and back
  * ("Rückgängig", on the right; only where the deleted ones are known by id). `undo` restores
- * them and says so; a failure is reported. */
+ * them and says so; a failure is reported. `description` says more (documents that did not go
+ * there). */
 export function trashedToast({
 	title = null,
 	count = 1,
+	description,
 	undo = null
 }: {
 	title?: string | null;
 	count?: number;
+	description?: string;
 	undo?: (() => Promise<void>) | null;
 }): void {
 	toast.success(trashedText(title, count), {
+		...(description && { description }),
 		cancel: { label: m.trash_title(), onClick: () => void goto(TRASH_PATH) },
 		...(undo && {
 			action: {

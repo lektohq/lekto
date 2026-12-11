@@ -5,10 +5,11 @@ rules leave it out; it is read in the trash only (`.knowledge/plans/trash.md`)."
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import StrEnum
+from uuid import UUID
 
 from lekto.core.domain.errors import ValidationError
-from lekto.core.domain.ids import UserId
-from lekto.core.domain.json_value import JsonObject
+from lekto.core.domain.ids import DocumentId, UserId
+from lekto.core.domain.json_value import JsonObject, JsonValue
 from lekto.core.domain.pipeline import NodeResult, Outcome
 from lekto.core.domain.reasons import ReasonCode
 from lekto.core.domain.validation import require_utc
@@ -21,7 +22,8 @@ DEFAULT_DAYS = 30
 
 class TrashReason(StrEnum):
     DELETED = "deleted"  # a person deleted it
-    # Merged into another document, which took its versions (`detail`: `document`, `title`).
+    # Merged into another document, which took its versions (`detail`: `document`, `title`;
+    # `merged_detail`).
     MERGED = "merged"
     # Split into other documents, none of which became it (`detail`: `documents`, each with
     # `id` and `title`).
@@ -40,6 +42,28 @@ class Trash:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "at", require_utc(self.at, "trashed_at"))
+
+    def into(self) -> tuple[DocumentId, ...]:
+        """The documents it went into, as `detail` names them for its reason: the one it was
+        merged into, or the parts it was split into in their order; none if it was deleted."""
+        detail = self.detail
+        if self.reason is TrashReason.MERGED:
+            named: list[JsonValue] = [detail.get("document")]
+        elif self.reason is TrashReason.SPLIT:
+            parts = detail.get("documents")
+            named = [
+                part.get("id")
+                for part in (parts if isinstance(parts, list) else [])
+                if isinstance(part, dict)
+            ]
+        else:
+            return ()
+        return tuple(DocumentId(UUID(item)) for item in named if isinstance(item, str))
+
+
+def merged_detail(into: DocumentId, title: str) -> JsonObject:
+    """The detail of a document merged into `into`, which holds its versions (`MERGED`)."""
+    return {"document": str(into), "title": title}
 
 
 def kept_for(days: int) -> timedelta:

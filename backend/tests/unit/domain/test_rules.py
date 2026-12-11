@@ -245,7 +245,8 @@ def nested(depth: int) -> Group[Condition]:
 
 
 def test_conditions_nest_at_most_max_depth() -> None:
-    assert definition(conditions=nested(MAX_DEPTH)).conditions.depth == MAX_DEPTH
+    deepest = definition(conditions=nested(MAX_DEPTH)).conditions
+    assert deepest is not None and deepest.depth == MAX_DEPTH
     with pytest.raises(ValidationError, match=f"nested at most {MAX_DEPTH} deep"):
         definition(conditions=nested(MAX_DEPTH + 1))
 

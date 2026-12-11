@@ -3,6 +3,8 @@ references go away.
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-services-judging.md`."""
 
+from dataclasses import replace
+
 import pytest
 
 from lekto.adapters.outbound.regex import RegexPatternMatcher
@@ -14,7 +16,7 @@ from lekto.core.domain.errors import (
 )
 from lekto.core.domain.events import DocumentMoved
 from lekto.core.domain.fields import FieldType
-from lekto.core.domain.ids import ContactId, SpaceId, new_id
+from lekto.core.domain.ids import ContactId, RuleId, SpaceId, new_id
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
@@ -23,17 +25,25 @@ from lekto.core.domain.rules import (
     ForceReview,
     Rule,
     RuleScope,
+    RuleVersion,
     SetContact,
     SetDocumentType,
     SetField,
     SetSpace,
     SetTitle,
+    StepCondition,
 )
 from lekto.core.domain.spaces import SpaceRole
 from lekto.core.services.rules import RuleService, management
 from tests import builders
 from tests.builders import TEMPLATES
-from tests.unit.services.rules_support import channel_api, definition, rule_world, text_matches
+from tests.unit.services.rules_support import (
+    all_of,
+    channel_api,
+    definition,
+    rule_world,
+    text_matches,
+)
 from tests.unit.services.support import World
 
 
@@ -154,6 +164,133 @@ async def test_rules_refer_only_to_what_exists_and_file_where_the_owner_may(worl
         await r.personal_rule(
             owner, definition("C", channel_api(), SetContact(ContactId(new_id())))
         )
+
+
+async def test_a_version_whose_conditions_an_update_dropped_is_read_and_neither_saved_nor_applied(
+    world: World,
+) -> None:
+    r = await rule_world(world)
+    owner = await world.user()
+    tag = await r.tag("tax")
+    kept = definition("Tax", channel_api(), AddTags(frozenset({tag.id})))
+    space = (
+        await r.personal_rule(owner, definition("Other", channel_api(), SetTitle("T")))
+    ).space_id
+    dropped = replace(kept, conditions=None)
+    # A rule as an update leaves one whose conditions named only kinds Lekto no longer knows.
+    id, now = RuleId(new_id()), world.clock.now()
+    version = RuleVersion(
+        rule_id=id,
+        number=1,
+        definition=dropped,
+        created_at=now,
+        created_by=owner.id,
+        space_id=space,
+    )
+    stored = Rule(
+        id=id,
+        scope=RuleScope.SPACE,
+        space_id=space,
+        current=version,
+        created_at=now,
+        updated_at=now,
+    )
+    async with world.uow() as uow:
+        await uow.rules.add(stored)
+        await uow.commit()
+
+    # It holds for no document.
+    assert (await r.arrive(owner)).tag_ids == set()
+    assert (await r.applications.preview(Actor(owner.id), id)).items == ()
+    refused = because(ReasonCode.RULE_CONDITIONS_DROPPED, rule="Tax")
+    for save in (
+        r.rules.change(Actor(owner.id), id, dropped),
+        r.rules.create(Actor(owner.id), RuleScope.SPACE, dropped),
+    ):
+        with pytest.raises(ValidationError) as saving:
+            await save
+        assert saving.value.reason == refused
+    await r.rules.change(Actor(owner.id), id, kept)
+    document = await r.arrive(owner)
+    with pytest.raises(ValidationError) as applying:
+        await r.applications.start(Actor(owner.id), id, version=1, documents=[document.id])
+    assert applying.value.reason == refused
+
+    await r.rules.delete(Actor(owner.id), id)
+    versions = await r.rules.versions(Actor(owner.id), id)
+    assert [item.definition.conditions for item in versions] == [None, kept.conditions]
+    assert (await r.rules.version(Actor(owner.id), id, 1)).definition == dropped
+
+
+async def test_a_version_whose_condition_step_an_update_emptied_is_never_applied(
+    world: World,
+) -> None:
+    """A condition step an update left without any condition lets no document through: its
+    version holds for none, and is neither saved, applied (also an earlier version, also of a
+    disabled rule) nor switched on, as one whose head lost every condition."""
+    r = await rule_world(world)
+    owner = await world.user()
+    tag = await r.tag("tax")
+    kept = definition(
+        "Tax",
+        channel_api(),
+        SetTitle("Before the step"),
+        StepCondition(all_of(channel_api())),
+        AddTags(frozenset({tag.id})),
+    )
+    dropped = replace(kept, actions=(kept.actions[0], StepCondition(None), kept.actions[2]))
+    assert dropped.conditions_dropped and not kept.conditions_dropped
+    space = (
+        await r.personal_rule(owner, definition("Other", channel_api(), SetTitle("T")))
+    ).space_id
+    # A rule as an update leaves one whose step named only kinds Lekto no longer knows; even
+    # switched on it holds for no document, the actions before the step included.
+    id, now = RuleId(new_id()), world.clock.now()
+    version = RuleVersion(
+        rule_id=id,
+        number=1,
+        definition=dropped,
+        created_at=now,
+        created_by=owner.id,
+        space_id=space,
+    )
+    stored = Rule(
+        id=id,
+        scope=RuleScope.SPACE,
+        space_id=space,
+        current=version,
+        created_at=now,
+        updated_at=now,
+    )
+    async with world.uow() as uow:
+        await uow.rules.add(stored)
+        await uow.commit()
+    arrived = await r.arrive(owner)
+    assert (arrived.title, arrived.tag_ids) == ("T", set())
+    await r.rules.set_enabled(Actor(owner.id), id, False)
+
+    refused = because(ReasonCode.RULE_CONDITIONS_DROPPED, rule="Tax")
+    assert (await r.applications.preview(Actor(owner.id), id)).items == ()
+    for refusing in (
+        r.applications.start(Actor(owner.id), id, version=1, documents=[arrived.id]),
+        r.rules.set_enabled(Actor(owner.id), id, True),
+        r.rules.change(Actor(owner.id), id, dropped),
+        r.rules.create(Actor(owner.id), RuleScope.SPACE, dropped),
+    ):
+        with pytest.raises(ValidationError) as refusal:
+            await refusing
+        assert refusal.value.reason == refused
+    assert not (await r.rules.get(Actor(owner.id), id)).enabled
+
+    # Changed, the rule is switched on again; its earlier version is still never applied.
+    await r.rules.change(Actor(owner.id), id, kept)
+    await r.rules.set_enabled(Actor(owner.id), id, True)
+    with pytest.raises(ValidationError) as earlier:
+        await r.applications.start(Actor(owner.id), id, version=1, documents=[arrived.id])
+    assert earlier.value.reason == refused
+    await r.applications.start(Actor(owner.id), id, version=2, documents=[arrived.id])
+    versions = await r.rules.versions(Actor(owner.id), id)
+    assert [item.definition for item in versions] == [dropped, kept]
 
 
 async def test_a_deleted_rule_never_runs_and_its_versions_stay_readable(world: World) -> None:

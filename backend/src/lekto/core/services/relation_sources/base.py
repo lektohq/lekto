@@ -109,15 +109,6 @@ async def with_fact(
     )
 
 
-def of_contact(documents: Iterable[Document], document: Document) -> list[Document]:
-    """The documents of `document`'s contact; all of them where it has none."""
-    return [
-        item
-        for item in documents
-        if document.contact_id is None or item.contact_id == document.contact_id
-    ]
-
-
 def age_of(document: Document) -> tuple[date, datetime, str]:
     """Where the document stands in time, as relations point (`age`)."""
     return age((document.id, document.document_date, document.created_at))

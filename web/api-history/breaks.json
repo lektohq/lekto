@@ -37,6 +37,13 @@
     "field required: FactFilterBody.kind": "A fact criterion (lens, filter `fact=kind:ref`) names its kind; without a role a criterion without a kind would match every fact.",
     "schema removed: FactRole": "Facts have no role any more: a fact is its kind and its value, and the kind says what it does (a number that names the contact, what a series is about, or links documents).",
     "value removed: ReasonCode=fact_role_missing": "An added fact needs no role any more.",
-    "value removed: ReasonCode=fact_role_unknown": "The `fact` filter no longer names a role."
+    "value removed: ReasonCode=fact_role_unknown": "The `fact` filter no longer names a role.",
+    "field changed: RuleVersionOut.conditions": "A saved version of a rule whose every condition named a kind of number Lekto no longer reads lost them all with the update: its `conditions` are null; it matches no document, and applying it is refused (`rule_conditions_dropped`).",
+    "field changed: RuleOut.actions": "A condition step whose every condition named a kind of number Lekto no longer reads lost them all with the update: it reads as `ConditionStepOut` with `conditions` null; it lets no document through, and its version is neither saved, applied nor switched on (`rule_conditions_dropped`).",
+    "field changed: RuleVersionOut.actions": "A condition step whose every condition named a kind of number Lekto no longer reads lost them all with the update: it reads as `ConditionStepOut` with `conditions` null; it lets no document through, and its version is neither saved, applied nor switched on (`rule_conditions_dropped`).",
+    "schema removed: ConditionStepAction-Output": "A condition step whose every condition named a kind of number Lekto no longer reads lost them all with the update: it reads as `ConditionStepOut` with `conditions` null; it lets no document through, and its version is neither saved, applied nor switched on (`rule_conditions_dropped`).",
+    "field changed: RuleCreate.actions": "The condition step a rule is saved with is `ConditionStepAction` alone, as what Lekto answers with may have no conditions (`ConditionStepOut`); what a client sends is the same.",
+    "field changed: RuleChange.actions": "The condition step a rule is saved with is `ConditionStepAction` alone, as what Lekto answers with may have no conditions (`ConditionStepOut`); what a client sends is the same.",
+    "schema removed: ConditionStepAction-Input": "The condition step a rule is saved with is `ConditionStepAction` alone, as what Lekto answers with may have no conditions (`ConditionStepOut`); what a client sends is the same."
   }
 }

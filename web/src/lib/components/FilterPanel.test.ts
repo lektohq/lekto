@@ -1,5 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
+import { toast } from 'svelte-sonner';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_FILTERS, type Filters } from '#lib/filters.ts';
 import { formatList } from '#lib/i18n.ts';
@@ -7,9 +8,10 @@ import { m } from '#lib/paraglide/messages.js';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
 import { rememberConditions } from '#lib/filter-conditions.svelte.ts';
-import { fakeApi } from '#lib/testing/api.ts';
+import { fakeApi, problem } from '#lib/testing/api.ts';
 import { dialog, facets, lookup, panel, row, rows, tag } from '#lib/testing/filter-bar.ts';
 import { choose, optionsOf } from '#lib/testing/select.ts';
+import { settled } from '#lib/testing/time.ts';
 import FilterPanel from './FilterPanel.svelte';
 
 describe('FilterPanel', () => {
@@ -527,5 +529,210 @@ describe('FilterPanel', () => {
 		});
 		await user.click(chip);
 		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
+	});
+
+	it('keeps a condition completed just before the dialog closes', async () => {
+		const user = userEvent.setup();
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'POST /api/v1/documents/conditions': async (request) => {
+					const { conditions } = (await request.json()) as { conditions: unknown };
+					return { ref: 'r1', conditions };
+				}
+			})
+		);
+		const fielded = lookupOf({ fields: [{ id: 'f2', name: 'Zähler', data_type: 'text' }] });
+		const onchange = panel(NO_FILTERS, true, { lookup: { ...lookup, fields: fielded.fields } });
+		const conditions = await dialog(user, m.facet_conditions());
+		await choose(user, within(conditions).getByLabelText(m.rule_condition_field()), 'Zähler');
+		await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'present');
+		await user.keyboard('{Escape}'); // closes the dialog before the moment of the seal is up
+		await waitFor(() =>
+			expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r1' })
+		);
+	});
+
+	it('applies the conditions as they stand, whatever answer of a seal comes last', async () => {
+		const user = userEvent.setup();
+		let release: () => void = () => {};
+		const held = new Promise<void>((resolve) => (release = resolve));
+		let calls = 0;
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'POST /api/v1/documents/conditions': async (request) => {
+					const { conditions } = (await request.json()) as { conditions: unknown };
+					calls += 1;
+					const ref = `r${calls}`;
+					if (calls === 1) await held; // the first answer is slow
+					return { ref, conditions };
+				}
+			})
+		);
+		const fielded = lookupOf({ fields: [{ id: 'f2', name: 'Zähler', data_type: 'text' }] });
+		const onchange = panel(NO_FILTERS, true, { lookup: { ...lookup, fields: fielded.fields } });
+		const conditions = await dialog(user, m.facet_conditions());
+		await choose(user, within(conditions).getByLabelText(m.rule_condition_field()), 'Zähler');
+		await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'present');
+		await waitFor(() => expect(calls).toBe(1)); // r1 asked, not answered
+		await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'missing');
+		await waitFor(() =>
+			expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r2' })
+		);
+		release(); // the answer for `present` comes now
+		await settled();
+		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r2' });
+	});
+
+	describe('clearing the conditions', () => {
+		const fact = { field: 'fact' as const, op: 'present' as const, fact_kind: 'iban' as const };
+
+		async function changedThenCleared(held?: Promise<void>) {
+			const user = userEvent.setup();
+			const sealed: unknown[] = [];
+			vi.stubGlobal(
+				'fetch',
+				fakeApi({
+					'POST /api/v1/documents/conditions': async (request) => {
+						const { conditions } = (await request.json()) as { conditions: unknown };
+						sealed.push(conditions);
+						if (held) await held;
+						return { ref: 'r1', conditions };
+					}
+				})
+			);
+			rememberConditions('r0', { all: [fact], not: false });
+			const onchange = panel({ ...NO_FILTERS, conditions: 'r0' });
+			const conditions = await dialog(user, m.facet_conditions());
+			await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'missing');
+			return { user, sealed, onchange, conditions };
+		}
+
+		it('stays cleared when a change still waited for its seal', async () => {
+			const { user, sealed, onchange, conditions } = await changedThenCleared();
+			await user.click(within(conditions).getByRole('button', { name: m.filter_dialog_clear() }));
+			await settled();
+			await settled();
+			expect(sealed).toEqual([]);
+			expect(onchange.mock.calls.map(([filters]) => filters.conditions)).toEqual([null]);
+		});
+
+		it('stays cleared when the seal of a change was asked but not answered yet', async () => {
+			let release: () => void = () => {};
+			const held = new Promise<void>((resolve) => (release = resolve));
+			const { user, sealed, onchange, conditions } = await changedThenCleared(held);
+			await waitFor(() => expect(sealed.length).toBe(1));
+			await user.click(within(conditions).getByRole('button', { name: m.filter_dialog_clear() }));
+			release();
+			await settled();
+			await settled();
+			expect(onchange.mock.calls.map(([filters]) => filters.conditions)).toEqual([null]);
+		});
+	});
+
+	describe('the filters changed beside the dialog of the conditions before its seal is answered', () => {
+		const fact = { field: 'fact' as const, op: 'present' as const, fact_kind: 'iban' as const };
+
+		// The person changes a condition, closes the dialog (its seal is asked at once) and
+		// changes the filters elsewhere; the answer comes after that.
+		async function closedThenChanged(changed: Filters) {
+			const user = userEvent.setup();
+			let release: () => void = () => {};
+			const held = new Promise<void>((resolve) => (release = resolve));
+			let asked = 0;
+			vi.stubGlobal(
+				'fetch',
+				fakeApi({
+					'POST /api/v1/documents/conditions': async (request) => {
+						const { conditions } = (await request.json()) as { conditions: unknown };
+						asked += 1;
+						await held;
+						return { ref: 'r1', conditions };
+					}
+				})
+			);
+			rememberConditions('r0', { all: [fact], not: false });
+			rememberConditions('lens-ref', {
+				all: [{ ...fact, fact_kind: 'customer_number' }],
+				not: false
+			});
+			const onchange = vi.fn<(filters: Filters) => void>();
+			const { rerender } = render(FilterPanel, {
+				filters: { ...NO_FILTERS, conditions: 'r0' },
+				lookup,
+				facets,
+				showCounts: true,
+				onchange
+			});
+			const conditions = await dialog(user, m.facet_conditions());
+			await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'missing');
+			await user.keyboard('{Escape}');
+			await waitFor(() => expect(asked).toBe(1));
+			await rerender({ filters: changed });
+			release();
+			await settled();
+			await settled();
+			return onchange;
+		}
+
+		it('stays without the conditions their chip let go', async () => {
+			const onchange = await closedThenChanged(NO_FILTERS);
+			expect(onchange).not.toHaveBeenCalled();
+		});
+
+		it('keeps the conditions chosen there instead', async () => {
+			const onchange = await closedThenChanged({ ...NO_FILTERS, conditions: 'lens-ref' });
+			expect(onchange).not.toHaveBeenCalled();
+		});
+
+		it('takes the conditions on the filters as they stand, keeping what changed beside them', async () => {
+			const onchange = await closedThenChanged({
+				...NO_FILTERS,
+				contacts: ['nord'],
+				conditions: 'r0'
+			});
+			expect(onchange).toHaveBeenLastCalledWith({
+				...NO_FILTERS,
+				contacts: ['nord'],
+				conditions: 'r1'
+			});
+		});
+	});
+
+	describe('closing the dialog of the conditions before a seal is done', () => {
+		async function closedAfterCompleting(answer: () => Response | Promise<Response>) {
+			const user = userEvent.setup();
+			vi.stubGlobal('fetch', fakeApi({ 'POST /api/v1/documents/conditions': answer }));
+			const told = vi.spyOn(toast, 'error').mockImplementation(() => '');
+			const fielded = lookupOf({ fields: [{ id: 'f2', name: 'Zähler', data_type: 'text' }] });
+			const onchange = panel(NO_FILTERS, true, { lookup: { ...lookup, fields: fielded.fields } });
+			const conditions = await dialog(user, m.facet_conditions());
+			await choose(user, within(conditions).getByLabelText(m.rule_condition_field()), 'Zähler');
+			await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'present');
+			await user.keyboard('{Escape}'); // closes before the moment of the seal is up
+			await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+			await settled();
+			await settled();
+			return { told, onchange };
+		}
+
+		it('tells why the API refused the condition, by a toast', async () => {
+			const { told, onchange } = await closedAfterCompleting(() =>
+				problem(422, { code: 'conditions_too_long', detail: 'too long' })
+			);
+			expect(onchange).not.toHaveBeenCalled();
+			expect(told).toHaveBeenCalledOnce();
+			expect(told).toHaveBeenCalledWith(m.reason_conditions_too_long());
+		});
+
+		it('tells that the server cannot be reached, by a toast', async () => {
+			const { told, onchange } = await closedAfterCompleting(() => {
+				throw new TypeError('Failed to fetch');
+			});
+			expect(onchange).not.toHaveBeenCalled();
+			expect(told).toHaveBeenCalledOnce();
+			expect(told).toHaveBeenCalledWith(m.error_network());
+		});
 	});
 });

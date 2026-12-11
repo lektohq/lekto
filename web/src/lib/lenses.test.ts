@@ -6,11 +6,12 @@ import {
 	lensFilters,
 	lensParams,
 	lensReady,
+	lensUnreadable,
 	rememberLensFacts
 } from './lenses.ts';
 import { rememberConditions } from './filter-conditions.svelte.ts';
 import { factFilterLabel } from './facts.ts';
-import { fakeApi } from '#lib/testing/api.ts';
+import { fakeApi, problem } from '#lib/testing/api.ts';
 import { lensOf } from '#lib/testing/documents.ts';
 
 const TODAY = new Date(2026, 9, 20); // 20 October 2026
@@ -229,5 +230,20 @@ describe('the conditions and the status of a lens', () => {
 		expect(lensReady({ ...NO_FILTERS, conditions: 'ref-known' })).toBe(true);
 		expect(lensReady(NO_FILTERS)).toBe(true);
 		expect(lensReady(filters)).toBe(false);
+	});
+
+	it('keeps no conditions the API refused to read, and says so', async () => {
+		// Another user's, damaged, or sealed with an older key: a lens would keep none of them.
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({ 'GET /api/v1/documents/conditions/ref-refused': () => problem(404) })
+		);
+		const filters = { ...NO_FILTERS, conditions: 'ref-refused' };
+		expect(lensReady(filters)).toBe(false); // asks the API
+		await vi.waitFor(() => expect(lensUnreadable(filters)).toBe(true));
+		expect(lensReady(filters)).toBe(false);
+		rememberConditions('ref-read', { all: [], not: false });
+		expect(lensUnreadable({ ...NO_FILTERS, conditions: 'ref-read' })).toBe(false);
+		expect(lensUnreadable(NO_FILTERS)).toBe(false);
 	});
 });

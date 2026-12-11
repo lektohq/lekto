@@ -1394,8 +1394,7 @@ class UnitOfWorkContract:
             due = await uow.documents.trash_due(NOW, limit=9)
             assert [item.id for item in due] == [first.id]
             assert await uow.documents.trash_due(NOW - timedelta(seconds=1), limit=9) == []
-            assert [item.id for item in await uow.documents.merged_into(kept.id)] == [second.id]
-            assert await uow.documents.merged_into(first.id) == []
+            assert await uow.documents.merged_in_trash() == {second.id: kept.id}
 
             # Out of the trash, it is in sight again.
             trashed.restore(NOW + timedelta(minutes=2))

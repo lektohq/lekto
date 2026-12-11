@@ -84,22 +84,25 @@ class FolderFilesContract:
     async def test_reads_the_head_and_copies_a_file(
         self, folder_files: FolderFiles, world: FolderWorld, tmp_path: Path
     ) -> None:
-        file = world.root / "inbox" / "a.pdf"
-        world.write(file, b"%PDF-1.7 body", modified_at=EARLY)
+        inbox = world.root / "inbox"
+        world.write(inbox / "post" / "a.pdf", b"%PDF-1.7 body", modified_at=EARLY)
 
-        assert await folder_files.head(file, 4) == b"%PDF"
-        assert await folder_files.head(file, 100) == b"%PDF-1.7 body"
+        assert await folder_files.head(inbox, "post/a.pdf", 4) == b"%PDF"
+        assert await folder_files.head(inbox, "post/a.pdf", 100) == b"%PDF-1.7 body"
         copy = tmp_path / "copy"
-        await folder_files.copy(file, copy)
+        await folder_files.copy(inbox, "post/a.pdf", copy)
         assert copy.read_bytes() == b"%PDF-1.7 body"
-        assert world.read(file) == b"%PDF-1.7 body"  # it stays
+        assert world.read(inbox / "post" / "a.pdf") == b"%PDF-1.7 body"  # it stays
 
     async def test_a_file_gone_cannot_be_read(
         self, folder_files: FolderFiles, world: FolderWorld, tmp_path: Path
     ) -> None:
-        world.make_folder(world.root / "inbox")
-        gone = world.root / "inbox" / "gone.pdf"
-        for read in (folder_files.head(gone, 4), folder_files.copy(gone, tmp_path / "copy")):
+        inbox = world.root / "inbox"
+        world.make_folder(inbox)
+        for read in (
+            folder_files.head(inbox, "gone.pdf", 4),
+            folder_files.copy(inbox, "gone.pdf", tmp_path / "copy"),
+        ):
             with pytest.raises(FolderFilesError) as raised:
                 await read
             assert raised.value.reason.code is ReasonCode.FOLDER_FILE_GONE
@@ -107,33 +110,39 @@ class FolderFilesContract:
     async def test_deletes_a_file_and_one_gone_counts_as_deleted(
         self, folder_files: FolderFiles, world: FolderWorld
     ) -> None:
-        file = world.root / "inbox" / "a.pdf"
-        world.write(file, b"a", modified_at=EARLY)
+        inbox = world.root / "inbox"
+        world.write(inbox / "post" / "a.pdf", b"a", modified_at=EARLY)
 
-        await folder_files.delete(file)
-        await folder_files.delete(file)
+        await folder_files.delete(inbox, "post/a.pdf")
+        await folder_files.delete(inbox, "post/a.pdf")
+        await folder_files.delete(inbox, "gone/a.pdf")
 
-        assert world.read(file) is None
+        assert world.read(inbox / "post" / "a.pdf") is None
 
     async def test_moves_a_file_making_the_folders_and_numbering_the_name(
         self, folder_files: FolderFiles, world: FolderWorld
     ) -> None:
-        inbox, archive = world.root / "inbox", world.root / "archive"
+        inbox, archive = world.root / "inbox", world.root / "archive" / "scans"
         world.write(inbox / "post" / "brief.pdf", b"one", modified_at=EARLY)
         world.write(inbox / "brief.pdf", b"two", modified_at=EARLY)
         world.write(inbox / "x.tar.gz", b"three", modified_at=EARLY)
+        world.write(inbox / "failed.pdf", b"four", modified_at=EARLY)
 
-        first = await folder_files.move(inbox / "post" / "brief.pdf", archive / "brief.pdf")
-        second = await folder_files.move(inbox / "brief.pdf", archive / "brief.pdf")
+        first = await folder_files.move(inbox, "post/brief.pdf", archive)
+        world.write(archive / "brief.pdf", b"there", modified_at=EARLY)
+        second = await folder_files.move(inbox, "brief.pdf", archive)
         world.write(archive / "x.tar.gz", b"there", modified_at=EARLY)
-        third = await folder_files.move(inbox / "x.tar.gz", archive / "x.tar.gz")
+        third = await folder_files.move(inbox, "x.tar.gz", archive)
+        fourth = await folder_files.move(inbox, "failed.pdf", inbox / "failed")
 
-        assert first == archive / "brief.pdf"
+        assert first == archive / "post" / "brief.pdf"
         assert second == archive / "brief (2).pdf"
         assert third == archive / "x.tar (2).gz"
+        assert fourth == inbox / "failed" / "failed.pdf"
         assert world.read(first) == b"one"
         assert world.read(second) == b"two"
         assert world.read(third) == b"three"
+        assert world.read(fourth) == b"four"
         assert world.read(inbox / "brief.pdf") is None
 
     async def test_a_file_gone_cannot_be_moved(
@@ -141,5 +150,5 @@ class FolderFilesContract:
     ) -> None:
         world.make_folder(world.root / "inbox")
         with pytest.raises(FolderFilesError) as raised:
-            await folder_files.move(world.root / "inbox" / "gone.pdf", world.root / "done" / "a")
+            await folder_files.move(world.root / "inbox", "gone.pdf", world.root / "done")
         assert raised.value.reason.code is ReasonCode.FOLDER_FILE_GONE

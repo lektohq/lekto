@@ -45,7 +45,8 @@
 	// channel's latest items; it reads only. The items it would take stand in one group per
 	// time (at the next run, or already dealt with) whose head says what it does to them; items
 	// its conditions hold for but a rule of higher priority takes first stand last, a yellow
-	// group per such rule. A paused rule is switched on in the bar (`onswitchon`).
+	// group per such rule. A paused rule is switched on in the bar (`onswitchon`). What it does
+	// (`doing`) is a fixed list of texts, which may repeat: its rows are told apart by place.
 	let {
 		items,
 		enabled,
@@ -126,7 +127,7 @@
 					onfold={() => fold(group.key)}
 				>
 					{#snippet head()}
-						{#each doing as text (text)}
+						{#each doing as text, index (index)}
 							<span class="text-sm font-medium">{text}</span>
 						{/each}
 						<span class="text-sm text-muted-foreground">{group.note}</span>

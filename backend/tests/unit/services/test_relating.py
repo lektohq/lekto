@@ -454,6 +454,26 @@ async def test_without_a_shared_number_the_only_target_is_set_and_one_of_several
     assert pairs(await s.relate(later)) == {(later.id, second.id, RelationState.SUGGESTED)}
 
 
+async def test_a_third_party_s_number_tells_no_target_without_a_contact(world: World) -> None:
+    """Without a contact, a number of a third party (in the bookings of a statement) neither
+    finds a target nor is found by one; a document's own number suggests one."""
+    s = await Scene.of(world)
+    utility = await s.contact("Stadtwerke")
+    contract_type = await s.document_type("Liefervertrag", target=True)
+    statement_type = await s.document_type("Kontoauszug")
+    number = ((K.CUSTOMER_NUMBER, "100200300"),)
+    contract = await s.document(
+        contact=utility, kind=contract_type, dated=date(2026, 1, 1), facts=number
+    )
+    statement = await s.document(kind=statement_type, dated=date(2026, 3, 31), third=number)
+    assert pairs(await s.relate(statement)) == set()
+    bill = await s.document(dated=date(2026, 3, 1), facts=number)
+    assert pairs(await s.relate(bill)) == {(bill.id, contract.id, RelationState.SUGGESTED)}
+    # A target without a contact finds the bill by its number, not the statement.
+    unknown = await s.document(kind=contract_type, dated=date(2026, 2, 1), facts=number)
+    assert pairs(await s.relate(unknown)) == {(bill.id, unknown.id, RelationState.SUGGESTED)}
+
+
 async def test_a_target_with_another_number_of_its_kind_is_not_the_one(world: World) -> None:
     """The electricity contract is in force for the electricity bill, though the gas contract is
     younger."""
@@ -766,6 +786,32 @@ async def test_a_relation_lekto_made_goes_when_no_source_finds_it_any_more(world
         await uow.commit()
     assert (related.made, len(related.dropped)) == ((), 1)
     assert await s.relations(reminder) == []
+
+
+async def test_a_relation_with_a_document_in_the_trash_stays(world: World) -> None:
+    """The sources see no document in the trash: relating another end again, also as the first
+    of a matter now, leaves Lekto's relations with it as they are, for when it is restored."""
+    s = await Scene.of(world)
+    shop = await s.contact("Versandhaus")
+    number = ((K.INVOICE_NUMBER, "VB889911"),)
+    invoice = await s.document(contact=shop, dated=date(2026, 5, 12), facts=number)
+    reminder = await s.document(contact=shop, dated=date(2026, 6, 10), facts=number)
+    last = await s.document(contact=shop, dated=date(2026, 7, 10), facts=number)
+    await s.relate(reminder)
+    await s.relate(last)
+    expected = {
+        (reminder.id, invoice.id, RelationState.SET),
+        (last.id, invoice.id, RelationState.SET),
+    }
+    assert pairs(await s.relations(invoice)) == expected
+
+    await world.documents.delete(Actor(s.owner.id), invoice.id)
+    await s.relate(reminder)  # the first of the matter now: it takes the last one over
+    await s.relate(last)
+    assert pairs(await s.relations(invoice)) == expected  # shown dimmed, "in the trash"
+    await world.trash.restore(Actor(s.owner.id), invoice.id)
+
+    assert pairs(await s.relations(invoice)) == expected
 
 
 async def test_a_suggestion_without_a_contact_stays_when_the_other_end_looks_again(

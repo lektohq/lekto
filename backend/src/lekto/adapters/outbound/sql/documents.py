@@ -28,6 +28,7 @@ from sqlalchemy import (
 )
 
 from lekto.adapters.outbound.sql import tables as t
+from lekto.adapters.outbound.sql.conditions import among as among_ids
 from lekto.adapters.outbound.sql.conditions import checks_criterion
 from lekto.adapters.outbound.sql.repositories import KEYS_PER_QUERY, SqlRepository, Values
 from lekto.adapters.outbound.sql.spaces import member_space_ids, visible_to
@@ -168,16 +169,24 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
         )
         return await self._entities((await self._tx.read(statement)).all())
 
-    async def merged_into(self, target: DocumentId) -> list[Document]:
-        # Few lie there merged; their detail is read here, not by the database.
-        merged = await self._load(
-            t.documents.c.trash_reason == TrashReason.MERGED.value, trash=True
+    async def merged_in_trash(self) -> dict[DocumentId, DocumentId]:
+        # Their detail is read here, not by the database: the same on every dialect.
+        documents = t.documents
+        rows = await self._tx.read(
+            select(
+                documents.c.id,
+                documents.c.trashed_at,
+                documents.c.trashed_by,
+                documents.c.trash_reason,
+                documents.c.trash_detail,
+            ).where(_IN_TRASH, documents.c.trash_reason == TrashReason.MERGED.value)
         )
-        return [
-            document
-            for document in merged
-            if document.trash is not None and document.trash.detail.get("document") == str(target)
-        ]
+        found: dict[DocumentId, DocumentId] = {}
+        for row in rows:
+            trash = _trash(row)
+            assert trash is not None  # in the trash
+            found |= {DocumentId(row.id): into for into in trash.into()}
+        return found
 
     async def field_in_use(
         self,
@@ -237,7 +246,7 @@ class SqlDocumentRepository(SqlRepository[DocumentId, Document], DocumentReposit
         if not among:
             return set()
         statement = select(t.documents.c.id).where(
-            t.documents.c.id.in_(sorted(among)), *_criteria(user, filter)
+            among_ids(t.documents.c.id, among), *_criteria(user, filter)
         )
         return {DocumentId(id) for id in (await self._tx.read(statement)).scalars()}
 

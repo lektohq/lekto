@@ -1160,7 +1160,7 @@ export interface paths {
 		head?: never;
 		/**
 		 * Enable or disable a rule
-		 * @description A space rule: the editors of its space and admins (its references are checked for the caller, who saves it). A global rule: admins. Makes no version. Enabling checks the references again: a rule disabled because something it uses was deleted stays disabled until it is changed.
+		 * @description A space rule: the editors of its space and admins (its references are checked for the caller, who saves it). A global rule: admins. Makes no version. Enabling checks the references again: a rule disabled because something it uses was deleted stays disabled until it is changed, as does one whose current version lost every condition of its head or of a condition step with an update (422, `rule_conditions_dropped`).
 		 */
 		patch: operations['patch_rule_api_v1_rules__id__patch'];
 		trace?: never;
@@ -1256,7 +1256,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Apply a rule to existing documents
-		 * @description Applies the given version to the selected documents in the background; follow it at `GET /rule-applications/{id}`. Rights are checked again for every document. Conflicts are applied only for documents in `accept_conflicts`; forced reviews do not act. A space rule: the editors of its space and admins, on the documents in its space. A global rule: anyone, on the documents they may edit (admins: every document). Documents in processing are left out.
+		 * @description Applies the given version to the selected documents in the background; follow it at `GET /rule-applications/{id}`. Rights are checked again for every document. Conflicts are applied only for documents in `accept_conflicts`; forced reviews do not act. A version that lost every condition of its head or of a condition step with an update is 422 (`rule_conditions_dropped`). A space rule: the editors of its space and admins, on the documents in its space. A global rule: anyone, on the documents they may edit (admins: every document). Documents in processing are left out.
 		 */
 		post: operations['apply_rule_api_v1_rules__id__apply_post'];
 		delete?: never;
@@ -1436,7 +1436,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Change many documents at once
-		 * @description Does one action to the selected documents in the background; follow it at `GET /documents/bulk/{id}`. The selection: `document_ids` (at most 500), or every document the query parameters find, as `GET /documents` (at most 10000, more: 422) or with `q` in the body as `POST /documents/search` (the hits it reaches, at most 1000); it is fixed now. Each document goes through the same change as one by hand, rights included: one the caller may not edit, one being processed (except to delete, restore or purge it) or one that changed meanwhile is skipped with the reason, one that is as the action wants it already stays as it is. `delete` puts documents in the trash; `restore` takes them out, `purge` (admins, others: 403) deletes them for good: both act on documents in the trash, named by `document_ids`, and skip others with `not_in_trash`. A tag, contact, type, topic, space or field the action names that does not exist: 404; a value that does not fit its field: 422. Admins act on every user's documents with `all_users` (others: 403).
+		 * @description Does one action to the selected documents in the background; follow it at `GET /documents/bulk/{id}`. The selection: `document_ids` (at most 500), or every document the query parameters find, as `GET /documents` (at most 10000, more: 422) or with `q` in the body as `POST /documents/search` (the hits it reaches, at most 1000; 422 `bulk_search_too_wide` where its total is a lower bound, `total_at_least`); it is fixed now. Each document goes through the same change as one by hand, rights included: one the caller may not edit, one being processed (except to delete, restore or purge it) or one that changed meanwhile is skipped with the reason, one that is as the action wants it already stays as it is. `delete` puts documents in the trash; `restore` takes them out, `purge` (admins, others: 403) deletes them for good: both act on documents in the trash, named by `document_ids`, and skip others with `not_in_trash`. A tag, contact, type, topic, space or field the action names that does not exist: 404; a value that does not fit its field: 422. Admins act on every user's documents with `all_users` (others: 403).
 		 */
 		post: operations['start_bulk_api_v1_documents_bulk_post'];
 		delete?: never;
@@ -1474,7 +1474,7 @@ export interface paths {
 		};
 		/**
 		 * The documents in a stream
-		 * @description The documents the filters of `GET /documents` find among those the caller reads (with `all_users`, an admin's, every user's), in lanes: a series (one contact and type, and one contract or customer number, at a steady interval) with the relation target its documents refer to at its start and the document it expects next; branches (documents that refer to one of a series or to its target, with the chain of theirs); chains of documents related only among themselves; and the rest in one lane. At most the 500 newest documents (`truncated`); beyond 24 lanes of series and chains the rest come folded.
+		 * @description The documents the filters of `GET /documents` find among those the caller reads (with `all_users`, an admin's, every user's), `in_inbox` too, in lanes: a series (one contact and type, and one contract or customer number, at a steady interval) with the relation target its documents refer to at its start and the document it expects next; branches (documents that refer to one of a series or to its target, with the chain of theirs); chains of documents related only among themselves; and the rest in one lane. At most the 500 newest documents (`truncated`); beyond 24 lanes of series and chains the rest come folded.
 		 */
 		get: operations['stream_api_v1_documents_stream_get'];
 		put?: never;
@@ -1700,7 +1700,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * The reference to conditions of the filter
-		 * @description The reference to a tree of conditions for addresses (`conditions` of `GET /documents` and the search): the conditions go in the body, the reference in the URL, so no value stands in an address. Only the caller opens it; nothing is stored. 404 for a lens that is not the caller's, 403 for a condition on a person's facts (as the `fact` filter), 422 for what does not fit: a field that is missing or whose type takes not the operator or value, a lens that contains itself, lenses within lenses more than 3 deep, a lens that searches for words.
+		 * @description The reference to a tree of conditions for addresses (`conditions` of `GET /documents` and the search): the conditions go in the body, the reference in the URL, so no value stands in an address. Only the caller opens it; nothing is stored. 404 for a lens that is not the caller's, 403 for a condition on a person's facts (as the `fact` filter), 422 for what does not fit: a field that is missing or whose type takes not the operator or value, a lens that contains itself, lenses within lenses more than 3 deep, a lens that searches for words, and conditions whose reference would be longer than 8000 characters (`conditions_too_long`): no address would take it.
 		 */
 		post: operations['make_conditions_ref_api_v1_documents_conditions_post'];
 		delete?: never;
@@ -1868,7 +1868,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Restore a document from the trash
-		 * @description Editors of the document's space and admins. The document is back as it was when it went to the trash; processing that ran then starts again. One merged into another takes its versions back with their old numbers; the other keeps its pages and current version. 409: `not_in_trash`; `merged_into_trashed` while the other lies in the trash (restore that one first); `duplicate_of` if one of its files lies in Lekto again; `no_trashed_twin` if `replacing` is no document held for this one's file.
+		 * @description Editors of the document's space and admins. The document is back as it was when it went to the trash; processing that ran then starts again. One merged into another takes its versions back with their old numbers (where the other was merged on, from the document that holds them now), which takes editing that one too; the other keeps its pages and current version. 403: `merged_into_uneditable` if the caller may not edit the document that holds them (`merged_into_uneditable_unseen` if they may not read it). 409: `not_in_trash`; `merged_into_trashed` while the document that holds them lies in the trash for another reason (restore that one first; `merged_into_trashed_unseen` if the caller may not read it); `duplicate_of` if one of its files lies in Lekto again; `no_trashed_twin` if `replacing` is no document held for this one's file.
 		 */
 		post: operations['restore_document_api_v1_documents__id__restore_post'];
 		delete?: never;
@@ -2548,7 +2548,7 @@ export interface paths {
 		head?: never;
 		/**
 		 * Change or switch a webhook on or off
-		 * @description Its owner, or an admin (who also changes, deletes and tests other users' webhooks and sees the secret only when renewing it). Other users' webhooks are not found (404).
+		 * @description Switching on checks a template body again (422, as when it is saved). Its owner, or an admin (who also changes, deletes and tests other users' webhooks and sees the secret only when renewing it). Other users' webhooks are not found (404).
 		 */
 		patch: operations['update_webhook_api_v1_webhooks__id__patch'];
 		trace?: never;
@@ -4740,8 +4740,8 @@ export interface components {
 		 *     folder a document came from (none: every folder condition fails): folder: `is`, `in` (the
 		 *     folder ids), `present`, `missing`; folder_subfolder (the path below the folder, empty in
 		 *     the folder itself), folder_filename: `contains`, `is`, `starts_with`, `ends_with`
-		 *     (regardless of case), `matches` (a pattern of paths: `*`, `?`, `[...]` within a name,
-		 *     `**` over folders; no regular expression).
+		 *     (regardless of case), `matches` (a pattern of paths: `*`, `?`, `[...]` within a name, at
+		 *     most four `*` in one, `**` over folders; no regular expression).
 		 * @example {
 		 *       "field": "contact",
 		 *       "op": "is",
@@ -4803,7 +4803,7 @@ export interface components {
 			fact_kind?: components['schemas']['IdentifierKind'] | null;
 		};
 		/** ConditionStepAction */
-		'ConditionStepAction-Input': {
+		ConditionStepAction: {
 			/**
 			 * @description discriminator enum property added by openapi-typescript
 			 * @enum {string}
@@ -4817,8 +4817,8 @@ export interface components {
 				| components['schemas']['AllGroup_ConditionSchema_-Input']
 				| components['schemas']['AnyGroup_ConditionSchema_-Input'];
 		};
-		/** ConditionStepAction */
-		'ConditionStepAction-Output': {
+		/** ConditionStepOut */
+		ConditionStepOut: {
 			/**
 			 * @description discriminator enum property added by openapi-typescript
 			 * @enum {string}
@@ -4826,11 +4826,12 @@ export interface components {
 			type: 'condition';
 			/**
 			 * Conditions
-			 * @description On the document as the rule's steps before left it, and on `step` (what a step that asks brought). If they do not hold, the rule ends here; its steps before count.
+			 * @description On the document as the rule's steps before left it, and on `step` (what a step that asks brought). If they do not hold, the rule ends here; its steps before count. None: an update dropped every condition of the step (they named kinds of facts Lekto no longer knows); it lets no document through, and the version is neither saved, applied nor switched on (422, `rule_conditions_dropped`).
 			 */
 			conditions:
 				| components['schemas']['AllGroup_ConditionSchema_-Output']
-				| components['schemas']['AnyGroup_ConditionSchema_-Output'];
+				| components['schemas']['AnyGroup_ConditionSchema_-Output']
+				| null;
 		};
 		/**
 		 * ConditionsIn
@@ -7395,7 +7396,7 @@ export interface components {
 			priority?: number | null;
 			/**
 			 * Conditions
-			 * @description A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items are conditions or groups again, nested at most 5 deep, at most 50 conditions. Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` (regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, `**` any number of levels, `?` one character; `post/**` is `post` and all below it); `file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file.
+			 * @description A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items are conditions or groups again, nested at most 5 deep, at most 50 conditions. Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` (regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, at most 4 in one, `**` any number of levels, `?` one character; `post/**` is `post` and all below it; one that runs out of time matches not); `file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file.
 			 */
 			conditions?:
 				| components['schemas']['AllGroup_FolderConditionBody_-Input']
@@ -7448,7 +7449,7 @@ export interface components {
 			priority?: number | null;
 			/**
 			 * Conditions
-			 * @description A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items are conditions or groups again, nested at most 5 deep, at most 50 conditions. Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` (regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, `**` any number of levels, `?` one character; `post/**` is `post` and all below it); `file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file.
+			 * @description A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items are conditions or groups again, nested at most 5 deep, at most 50 conditions. Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` (regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, at most 4 in one, `**` any number of levels, `?` one character; `post/**` is `post` and all below it; one that runs out of time matches not); `file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file.
 			 */
 			conditions?:
 				| components['schemas']['AllGroup_FolderConditionBody_-Input']
@@ -7498,7 +7499,7 @@ export interface components {
 			priority: number;
 			/**
 			 * Conditions
-			 * @description A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items are conditions or groups again, nested at most 5 deep, at most 50 conditions. Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` (regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, `**` any number of levels, `?` one character; `post/**` is `post` and all below it); `file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file.
+			 * @description A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items are conditions or groups again, nested at most 5 deep, at most 50 conditions. Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` (regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, at most 4 in one, `**` any number of levels, `?` one character; `post/**` is `post` and all below it; one that runs out of time matches not); `file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file.
 			 */
 			conditions:
 				| components['schemas']['AllGroup_FolderConditionBody_-Output']
@@ -7542,7 +7543,7 @@ export interface components {
 			priority?: number | null;
 			/**
 			 * Conditions
-			 * @description A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items are conditions or groups again, nested at most 5 deep, at most 50 conditions. Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` (regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, `**` any number of levels, `?` one character; `post/**` is `post` and all below it); `file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file.
+			 * @description A tree as a document rule's: a group of `all` or `any`, `not` turns it around; its items are conditions or groups again, nested at most 5 deep, at most 50 conditions. Fields: `subfolder` (the folder below the intake folder the file lies in; a file directly in it has none) and `filename` with `contains`, `is`, `starts_with`, `ends_with` (regardless of case) and `matches` (a pattern as in `.gitignore`: `*` within one level, at most 4 in one, `**` any number of levels, `?` one character; `post/**` is `post` and all below it; one that runs out of time matches not); `file_type` with `is` (`pdf`, `image`, `mail`, by the file's content). Null: every file.
 			 */
 			conditions?:
 				| components['schemas']['AllGroup_FolderConditionBody_-Input']
@@ -8300,6 +8301,8 @@ export interface components {
 			fallback: components['schemas']['Fallback'];
 			/** Fallback User Id */
 			fallback_user_id: string | null;
+			/** @description Why Lekto set the fallback to nothing: the person it took everything for was deleted or deactivated. Null otherwise; choosing the fallback anew clears it. */
+			fallback_reason: components['schemas']['ReasonOut'] | null;
 			after: components['schemas']['AfterTaking'];
 			/** Move To */
 			move_to: string;
@@ -8803,7 +8806,7 @@ export interface components {
 			in_inbox?: boolean | null;
 			/**
 			 * Conditions
-			 * @description Conditions as `POST /documents/conditions` takes them, here as written: the lens's own. Nested at most 5 deep, at most 50 conditions, those of the lenses they name counted in; lenses within lenses at most 3 deep. A lens that searches for words is no condition.
+			 * @description Conditions as `POST /documents/conditions` takes them, here as written: the lens's own. Nested at most 5 deep, at most 50 conditions, those of the lenses they name counted in; lenses within lenses at most 3 deep. A lens that searches for words is no condition; conditions too long for the reference of an address are refused (`conditions_too_long`), and so are those that would make a lens containing this one, however deep, fail (`lens_condition_breaks`, naming it).
 			 */
 			conditions?:
 				| components['schemas']['AllGroup_FilterConditionSchema_-Input']
@@ -9987,6 +9990,8 @@ export interface components {
 			fallback: components['schemas']['Fallback'];
 			/** Fallback User Id */
 			fallback_user_id: string | null;
+			/** @description Why Lekto set the fallback to nothing: the person it took everything for was deleted or deactivated. Null otherwise; choosing the fallback anew clears it. */
+			fallback_reason: components['schemas']['ReasonOut'] | null;
 			/** Body Type Id */
 			body_type_id: string | null;
 			/** Enabled */
@@ -11683,6 +11688,9 @@ export interface components {
 			| 'lens_condition_cycle'
 			| 'lens_condition_depth'
 			| 'lens_condition_words'
+			| 'lens_condition_breaks'
+			| 'conditions_limit'
+			| 'conditions_too_long'
 			| 'rules_limit'
 			| 'webhooks_limit'
 			| 'model_call_taken'
@@ -11699,6 +11707,9 @@ export interface components {
 			| 'in_trash'
 			| 'not_in_trash'
 			| 'merged_into_trashed'
+			| 'merged_into_trashed_unseen'
+			| 'merged_into_uneditable'
+			| 'merged_into_uneditable_unseen'
 			| 'no_trashed_twin'
 			| 'no_text_yet'
 			| 'no_structure_yet'
@@ -11769,6 +11780,8 @@ export interface components {
 			| 'rule_webhook_gone'
 			| 'rule_fact_kind_gone'
 			| 'rule_fact_role_gone'
+			| 'rule_template_fact_kind_gone'
+			| 'rule_conditions_dropped'
 			| 'rule_webhook_unreadable'
 			| 'task_no_answer'
 			| 'task_error'
@@ -11786,6 +11799,7 @@ export interface components {
 			| 'skip_changed_meanwhile'
 			| 'skip_not_available'
 			| 'bulk_too_many'
+			| 'bulk_search_too_wide'
 			| 'bulk_ids_and_filter'
 			| 'not_iban'
 			| 'not_customer_number'
@@ -11916,7 +11930,9 @@ export interface components {
 			| 'mail_rule_person_gone'
 			| 'mail_rule_space_unreachable'
 			| 'mail_rule_type_gone'
+			| 'mail_fallback_person_gone'
 			| 'webhook_failing'
+			| 'webhook_template_fact_kind_gone'
 			| 'delivery_webhook_off'
 			| 'delivery_owner_inactive'
 			| 'delivery_document_unavailable'
@@ -11931,15 +11947,18 @@ export interface components {
 			| 'folder_scan_failed'
 			| 'folder_paused'
 			| 'folder_overlaps'
+			| 'folder_own_data'
 			| 'folder_file_too_large'
 			| 'folder_file_failed'
 			| 'folder_after_failed'
 			| 'folder_file_gone'
 			| 'folder_file_unreadable'
 			| 'folder_io_failed'
+			| 'folder_link'
 			| 'folder_rule_person_gone'
 			| 'folder_rule_space_unreachable'
-			| 'folder_rule_unreadable';
+			| 'folder_rule_unreadable'
+			| 'folder_fallback_person_gone';
 		/**
 		 * ReasonOut
 		 * @description A reason with its code: a client translates `code` with `params`; the English text
@@ -12391,7 +12410,7 @@ export interface components {
 				| components['schemas']['ForceReviewAction']
 				| components['schemas']['SendWebhookAction']
 				| components['schemas']['AskWebhookAction']
-				| components['schemas']['ConditionStepAction-Input']
+				| components['schemas']['ConditionStepAction']
 			)[];
 			/** @description Moves the rule: `space`, into `space_id` (one the caller edits; default: the caller's personal space); `global` (admins). Without it the rule stays where it is. */
 			scope?: components['schemas']['RuleScope'] | null;
@@ -12481,7 +12500,7 @@ export interface components {
 				| components['schemas']['ForceReviewAction']
 				| components['schemas']['SendWebhookAction']
 				| components['schemas']['AskWebhookAction']
-				| components['schemas']['ConditionStepAction-Input']
+				| components['schemas']['ConditionStepAction']
 			)[];
 			/**
 			 * @description `space`: a rule of the space `space_id` (one the caller edits; default: the caller's personal space), for the documents in it. `global` (admins): for every document.
@@ -12554,7 +12573,7 @@ export interface components {
 				| components['schemas']['ForceReviewAction']
 				| components['schemas']['SendWebhookAction']
 				| components['schemas']['AskWebhookAction']
-				| components['schemas']['ConditionStepAction-Output']
+				| components['schemas']['ConditionStepOut']
 			)[];
 			/**
 			 * Id
@@ -12682,10 +12701,14 @@ export interface components {
 			priority: number;
 			/** Triggers */
 			triggers: components['schemas']['Trigger'][];
-			/** Conditions */
+			/**
+			 * Conditions
+			 * @description None: an update dropped every condition of this version (they named kinds of facts Lekto no longer knows); it matches no document, and applying it is 422 (`rule_conditions_dropped`).
+			 */
 			conditions:
 				| components['schemas']['AllGroup_ConditionSchema_-Output']
-				| components['schemas']['AnyGroup_ConditionSchema_-Output'];
+				| components['schemas']['AnyGroup_ConditionSchema_-Output']
+				| null;
 			/** Actions */
 			actions: (
 				| components['schemas']['SetSpaceAction']
@@ -12699,7 +12722,7 @@ export interface components {
 				| components['schemas']['ForceReviewAction']
 				| components['schemas']['SendWebhookAction']
 				| components['schemas']['AskWebhookAction']
-				| components['schemas']['ConditionStepAction-Output']
+				| components['schemas']['ConditionStepOut']
 			)[];
 			/**
 			 * Rule Id
@@ -12796,12 +12819,17 @@ export interface components {
 			items: components['schemas']['SearchResultItem'][];
 			/**
 			 * Estimated Total
-			 * @description An estimate of the hits, not exact. At most 1000 hits can be reached.
+			 * @description An estimate of the hits, not exact. At most 1000 hits can be reached. With a filter the index does not hold (a value left out, `without`, `in_inbox`, `conditions`), the hits among the first 10000 of the index, checked and counted exactly; a lower bound where the index has more (`total_at_least`).
 			 */
 			estimated_total: number;
 			/**
+			 * Total At Least
+			 * @description `estimated_total` is a lower bound: with a filter the index does not hold, the index has more hits than the 10000 checked. An action on all hits (`POST /documents/bulk` with `q`) is refused then (`bulk_search_too_wide`).
+			 */
+			total_at_least: boolean;
+			/**
 			 * Word Total
-			 * @description An estimate of the hits of the words, not exact: what the words find. With the meaning, the hits beyond were found by it alone; for a single word those that hold it come first.
+			 * @description An estimate of the hits of the words, not exact: what the words find. With the meaning, the hits beyond were found by it alone; for a single word those that hold it come first. With a filter the index does not hold, the hits of the words among those `estimated_total` counts; a lower bound like it (`total_at_least`).
 			 */
 			word_total: number;
 			/**
@@ -14100,11 +14128,11 @@ export interface components {
 			trashed_by: string | null;
 			/** @description `deleted`: a person deleted it; `merged`: it was merged into another document (`merged_into`), which took its versions; `split`: it was split into other documents (`split_into`). */
 			reason: components['schemas']['TrashReason'];
-			/** @description With `merged` only. */
+			/** @description With `merged` only, if the caller may read that document. */
 			merged_into: components['schemas']['TrashedInto'] | null;
 			/**
 			 * Split Into
-			 * @description With `split` only.
+			 * @description With `split` only: those of the parts the caller may read.
 			 */
 			split_into: components['schemas']['TrashedInto'][];
 			/**
@@ -14134,7 +14162,7 @@ export interface components {
 		TrashReason: 'deleted' | 'merged' | 'split';
 		/**
 		 * TrashedInto
-		 * @description A document a document in the trash went into.
+		 * @description A document a document in the trash went into, one the caller may read.
 		 */
 		TrashedInto: {
 			/**
@@ -14144,7 +14172,7 @@ export interface components {
 			id: string;
 			/**
 			 * Title
-			 * @description Its title then.
+			 * @description Its title now.
 			 */
 			title: string;
 		};
@@ -24891,7 +24919,7 @@ export interface operations {
 				semantic_ratio?: number | null;
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search and an action on many take it. */
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it. */
 				in_inbox?: boolean | null;
 				contact_id?: string[] | null;
 				document_type_id?: string[] | null;
@@ -25526,7 +25554,7 @@ export interface operations {
 			query?: {
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search and an action on many take it. */
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it. */
 				in_inbox?: boolean | null;
 				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;
@@ -25794,6 +25822,8 @@ export interface operations {
 			query?: {
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it. */
+				in_inbox?: boolean | null;
 				contact_id?: string[] | null;
 				document_type_id?: string[] | null;
 				tag_id?: string[] | null;
@@ -26166,7 +26196,7 @@ export interface operations {
 				offset?: number;
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search and an action on many take it. */
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it. */
 				in_inbox?: boolean | null;
 				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;
@@ -27041,7 +27071,7 @@ export interface operations {
 			query?: {
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search and an action on many take it. */
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it. */
 				in_inbox?: boolean | null;
 				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;
@@ -27166,7 +27196,7 @@ export interface operations {
 				sum_field_id: string[];
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search and an action on many take it. */
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it. */
 				in_inbox?: boolean | null;
 				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;
@@ -27289,7 +27319,7 @@ export interface operations {
 			query?: {
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search and an action on many take it. */
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search, the stream and an action on many take it. */
 				in_inbox?: boolean | null;
 				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;

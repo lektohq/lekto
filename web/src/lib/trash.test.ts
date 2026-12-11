@@ -42,6 +42,11 @@ describe('why a document lies in the trash', () => {
 		const one = trash({ reason: 'split', split_into: [{ id: 'a', title: 'A' }] });
 		expect(trashReason(one, users)).toBe(m.trash_reason_split_one({ titles: quoted('A') }));
 	});
+
+	it('says it was merged or split without naming what the person may not read', () => {
+		expect(trashReason(trash({ reason: 'merged' }), users)).toBe(m.trash_reason_merged_unseen());
+		expect(trashReason(trash({ reason: 'split' }), users)).toBe(m.trash_reason_split_unseen());
+	});
 });
 
 describe('how long the trash keeps it', () => {

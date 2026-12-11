@@ -108,7 +108,7 @@ async def get_webhook(id: UUID, user: CurrentUser, context: Context) -> WebhookO
 @router.patch(
     "/{id}",
     summary="Change or switch a webhook on or off",
-    description=WHO,
+    description="Switching on checks a template body again (422, as when it is saved). " + WHO,
     response_model=WebhookOut,
     responses=problem_responses(401, 403, 404, 409, 422),
 )

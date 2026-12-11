@@ -741,14 +741,13 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
             :limit
         ]
 
-    async def merged_into(self, target: DocumentId) -> list[Document]:
-        return [
-            _copy(row)
+    async def merged_in_trash(self) -> dict[DocumentId, DocumentId]:
+        return {
+            row.id: into
             for row in self._trash()
-            if row.trash is not None
-            and row.trash.reason is TrashReason.MERGED
-            and row.trash.detail.get("document") == str(target)
-        ]
+            if row.trash is not None and row.trash.reason is TrashReason.MERGED
+            for into in row.trash.into()
+        }
 
     async def _trash_of(self, user: UserId | None) -> list[Document]:
         if user is None:

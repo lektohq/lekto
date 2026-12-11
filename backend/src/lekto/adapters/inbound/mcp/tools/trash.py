@@ -4,7 +4,6 @@ because their file lies in the trash stay in the web UI."""
 
 from datetime import date, datetime, timedelta
 from typing import Annotated
-from uuid import UUID
 
 from mcp.server.mcpserver import Context
 from pydantic import BaseModel, Field
@@ -15,17 +14,17 @@ from lekto.adapters.inbound.mcp.output import compact
 from lekto.adapters.inbound.mcp.registry import Tools, principal_of
 from lekto.adapters.inbound.mcp.tools.listing import LIST_MAX, LIST_SIZE
 from lekto.adapters.inbound.schemas import MAX_POSITION
-from lekto.core.domain.documents import Document
 from lekto.core.domain.ids import short_id
 from lekto.core.domain.rights import TokenRight
-from lekto.core.domain.trash import Trash, TrashReason
+from lekto.core.domain.trash import TrashReason
+from lekto.core.services.documents import DocumentView
 
 
 class IntoOut(BaseModel):
     """A document a document in the trash went into."""
 
     id: str
-    title: str  # its title then
+    title: str
 
 
 class TrashItem(BaseModel):
@@ -35,7 +34,7 @@ class TrashItem(BaseModel):
     document_type: str | None
     document_date: date | None
     reason: TrashReason
-    into: list[IntoOut] = []  # merged or split: the documents it went into
+    into: list[IntoOut] = []  # merged or split: the documents it went into the caller reads
     trashed_at: datetime
     purge_at: datetime  # when Lekto deletes it for good
 
@@ -100,11 +99,7 @@ def add_trash_tools(tools: Tools, context: ApiContext) -> None:
         user = principal_of(ctx).actor
         names = await Names.load(context, user)
         page = await context.trash.query(user, offset=offset, limit=limit)
-        items = [
-            _item(view.document, view.document.trash, kept, names)
-            for view in page.items
-            if view.document.trash is not None
-        ]
+        items = [_item(view, kept, names) for view in page.items]
         following = offset + limit if page.next is not None else None
         return compact(TrashOut(items=items, next_offset=following))
 
@@ -112,7 +107,7 @@ def add_trash_tools(tools: Tools, context: ApiContext) -> None:
         "documents_restore",
         "Take a document out of the trash (edit access), as it was when it went there; "
         "processing that ran then starts again. One merged into another takes its versions "
-        "back.",
+        "back, which takes edit access to the document that holds them too.",
         idempotent=True,
         needs=TokenRight.DOCUMENTS_WRITE,
     )
@@ -129,7 +124,9 @@ def add_trash_tools(tools: Tools, context: ApiContext) -> None:
         )
 
 
-def _item(document: Document, trash: Trash, kept: timedelta, names: Names) -> TrashItem:
+def _item(view: DocumentView, kept: timedelta, names: Names) -> TrashItem:
+    document, trash = view.document, view.document.trash
+    assert trash is not None  # it lies in the trash
     return TrashItem(
         id=short_id(document.id),
         title=document.title,
@@ -137,26 +134,7 @@ def _item(document: Document, trash: Trash, kept: timedelta, names: Names) -> Tr
         document_type=names.document_type(document.document_type_id),
         document_date=document.document_date,
         reason=trash.reason,
-        into=_into(trash),
+        into=[IntoOut(id=short_id(id), title=title) for id, title in view.into.items()],
         trashed_at=trash.at,
         purge_at=trash.at + kept,
     )
-
-
-def _into(trash: Trash) -> list[IntoOut]:
-    """The documents it went into, as `Trash.detail` names them for its reason."""
-    detail = trash.detail
-    if trash.reason is TrashReason.MERGED:
-        parts = [{"id": detail.get("document"), "title": detail.get("title")}]
-    elif trash.reason is TrashReason.SPLIT:
-        listed = detail.get("documents")
-        parts = (
-            [part for part in listed if isinstance(part, dict)] if isinstance(listed, list) else []
-        )
-    else:
-        return []
-    return [
-        IntoOut(id=short_id(UUID(str(part["id"]))), title=str(part.get("title") or ""))
-        for part in parts
-        if part.get("id") is not None
-    ]

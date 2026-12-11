@@ -127,7 +127,7 @@ from lekto.core.services._first_runs import keep_verdicts
 from lekto.core.services._identifiers import as_seen, knows, member_spaces
 from lekto.core.services._moves import move_by_person, move_target
 from lekto.core.services._tags import expand, expanded, tag_counts, tag_tree
-from lekto.core.services._trash import put_in_trash
+from lekto.core.services._trash import put_in_trash, went_into
 from lekto.core.services.fact_decisions import FactDecision, decide_fact
 from lekto.core.services.inbox import Review, inbox_filter, node_reviews, open_nodes
 from lekto.core.services.inbox import in_inbox as open_in_inbox
@@ -178,10 +178,12 @@ class MetadataChange:
 
 @dataclass(frozen=True)
 class DocumentView:
-    """A document with the caller's access to it."""
+    """A document with the caller's access to it; for one in the trash, the documents it went
+    into (`Trash.into`) by their title now, those the caller may read (`went_into`)."""
 
     document: Document
     access: SpaceRole
+    into: Mapping[DocumentId, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -514,8 +516,9 @@ class DocumentService:
             user = await load_actor(uow, actor)
             document, space = await readable_document(uow, user, id, with_trash=True)
             access = document_access(user, document, space)
+            into = await went_into(uow, user, document)
         assert access is not None  # readable
-        return DocumentView(document, access)
+        return DocumentView(document, access, into)
 
     async def read_text(
         self, actor: Actor, id: DocumentId, *, offset: int = 0, limit: int | None = None

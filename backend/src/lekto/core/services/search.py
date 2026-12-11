@@ -47,10 +47,10 @@ from lekto.core.ports.embeddings import Embeddings
 from lekto.core.ports.object_store import ObjectStore
 from lekto.core.ports.repository import DocumentFilter, DocumentOrder, SortKey
 from lekto.core.ports.search_index import (
+    MAX_CHECKED,
     MAX_HITS,
     MAX_LIMIT,
     SEARCH_PAGE,
-    SearchHit,
     SearchIndex,
     SearchQuery,
     SearchResult,
@@ -120,13 +120,19 @@ class SearchMode(StrEnum):
 
 @dataclass(frozen=True)
 class SearchPage:
+    """`estimated_total`: of the hits, as far as the caller may see them; not exact. With a
+    filter the index does not hold, the hits among the first `MAX_CHECKED` of the index,
+    counted exactly, and `word_total` the words' hits among them; `total_at_least` where the
+    index has more: both are lower bounds then."""
+
     items: list[SearchItem]  # best first; may be fewer than asked for
-    estimated_total: int  # of the hits, as far as the caller may see them; not exact
+    estimated_total: int
     next_offset: int | None  # where the next page starts; None after the last one
     mode: SearchMode
     reason: Reason | None = None  # why by words alone, where the meaning was to take part
     meaning_pending: bool = False  # the meaning is still being made: `SearchMeaningReady` follows
     word_total: int = 0  # of the hits of the words; those beyond were found by the meaning
+    total_at_least: bool = False  # `estimated_total` is a lower bound
 
     @property
     def semantic(self) -> bool:
@@ -219,9 +225,12 @@ class SearchService:
         *,
         all_users: bool = False,
         in_inbox: bool | None = None,
+        complete: bool = False,
     ) -> tuple[DocumentId, ...]:
-        """Every hit of `search`, as far as the index reaches (`MAX_HITS`), best first: what an
-        action on many and a count over documents with words take."""
+        """Every hit of `search`, as far as its pages reach (`MAX_HITS`), best first: what an
+        action on many and a count over documents with words take. `complete`: ValidationError
+        (`bulk_search_too_wide`) where the total of the search is a lower bound
+        (`SearchPage.total_at_least`), so that its hits are not all known."""
         found: dict[DocumentId, None] = {}
         offset: int | None = 0
         while offset is not None and offset < MAX_HITS:
@@ -234,6 +243,8 @@ class SearchService:
                 all_users=all_users,
                 in_inbox=in_inbox,
             )
+            if complete and page.total_at_least:
+                raise ValidationError(because(ReasonCode.BULK_SEARCH_TOO_WIDE, max=MAX_CHECKED))
             found.update((item.document.id, None) for item in page.items)
             offset = page.next_offset
         return tuple(found)
@@ -289,9 +300,11 @@ class SearchService:
             limit=limit,
             meaning_min_score=self._policy.meaning_min_score,
         )
+        at_least = False
         try:
             if checked:
-                result = await self._checked(query, filter, None if all_users else actor.id)
+                user_id = None if all_users else actor.id
+                result, at_least = await self._checked(query, filter, user_id)
             else:
                 result = await self._index.search(query)
         except SearchUnavailableError as error:
@@ -333,15 +346,10 @@ class SearchService:
 
         end = offset + len(result.hits)
         # With meaning, paging goes on up to `MAX_HITS`, whatever the estimate of the words.
-        # Checked against the database, the total is exact.
-        reach = (
-            result.estimated_total
-            if checked
-            else MAX_HITS
-            if result.semantic
-            else min(result.estimated_total, MAX_HITS)
-        )
-        more = len(result.hits) == limit and end < reach
+        # Checked against the database, the total counts the hits among the first `MAX_CHECKED`
+        # of the index: exactly, or as a lower bound where the index has more (`at_least`).
+        reach = MAX_HITS if result.semantic and not checked else result.estimated_total
+        more = len(result.hits) == limit and end < min(reach, MAX_HITS)
         if result.semantic:
             mode, reason, pending = SearchMode.HYBRID, None, False
         else:
@@ -355,34 +363,35 @@ class SearchService:
             reason,
             pending,
             word_total=words,
+            total_at_least=at_least,
         )
 
     async def _checked(
         self, query: SearchQuery, filter: DocumentFilter, user: UserId | None
-    ) -> SearchResult:
-        """The page of `query` among its hits that the database finds `filter` matches, as
-        far as the index reaches (`MAX_HITS`), best first, with their exact number: the index
-        is asked with what it answers (`DocumentFilter.in_index`), the database with the
-        rest."""
-        ranked: list[SearchHit] = []
-        semantic = False
-        while len(ranked) < MAX_HITS:
-            page = await self._index.search(
-                replace(query, offset=len(ranked), limit=min(MAX_LIMIT, MAX_HITS - len(ranked)))
-            )
-            ranked += page.hits
-            semantic = semantic or page.semantic
-            if len(page.hits) < MAX_LIMIT:
-                break
-        async with self._uow() as uow:
-            kept = await uow.documents.matching_ids(filter, user, [hit.id for hit in ranked])
-        hits = [hit for hit in ranked if hit.id in kept]
-        return SearchResult(
-            hits=hits[query.offset : query.offset + query.limit],
-            estimated_total=len(hits),
-            semantic=semantic,
-            word_total=len(hits),
+    ) -> tuple[SearchResult, bool]:
+        """The page of `query` among its hits that the database finds `filter` matches, best
+        first, and their number: the index is asked for its first `MAX_CHECKED` hits by what it
+        holds (`DocumentFilter.in_index`), without snippets, the database with the rest; then the
+        index once more for the snippets of the page. The words' total counts the hits the words
+        found among them. And whether the index gave all `MAX_CHECKED`: it may have more, the
+        numbers are lower bounds."""
+        ranked = await self._index.search(
+            replace(query, offset=0, limit=MAX_CHECKED, snippets=False)
         )
+        async with self._uow() as uow:
+            kept = await uow.documents.matching_ids(filter, user, [hit.id for hit in ranked.hits])
+        hits = [hit for hit in ranked.hits if hit.id in kept]
+        page = hits[query.offset : query.offset + query.limit]
+        if page:
+            among = frozenset(hit.id for hit in page)
+            shown = await self._index.search(replace(query, offset=0, limit=len(page), among=among))
+            snippets = {hit.id: hit.snippet for hit in shown.hits}
+            page = [replace(hit, snippet=snippets.get(hit.id, ())) for hit in page]
+        words = None if ranked.word_total is None else sum(1 for hit in hits if hit.worded)
+        result = SearchResult(
+            hits=page, estimated_total=len(hits), semantic=ranked.semantic, word_total=words
+        )
+        return result, len(ranked.hits) >= MAX_CHECKED
 
     async def places(self, actor: Actor, document: DocumentId, text: str) -> SearchPlaces:
         """Where the words of a search for `text` stand in `document`, as the search matches

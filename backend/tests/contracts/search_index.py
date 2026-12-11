@@ -32,7 +32,7 @@ from lekto.core.domain.periods import Period
 from lekto.core.domain.pipeline import Lane
 from lekto.core.domain.search import EmbeddingStamp, IndexDocument, Visibility
 from lekto.core.ports.repository import DocumentFilter, DocumentOrder, SortKey, TagSets
-from lekto.core.ports.search_index import SearchIndex, SearchQuery, SimilarQuery
+from lekto.core.ports.search_index import MAX_LIMIT, SearchIndex, SearchQuery, SimilarQuery
 from tests.builders import index_document, search_query
 
 DIMENSIONS = 3
@@ -614,6 +614,31 @@ class SearchIndexContract:
         past_the_end = await search_index.search(query("Rechnung", who, offset=9, limit=3))
         assert past_the_end.hits == []
 
+    async def test_hits_without_snippets_and_a_page_by_its_documents(
+        self, search_index: SearchIndex
+    ) -> None:
+        """What the service checks against the database: the hits by id alone, many at once;
+        then the snippets of the page it keeps."""
+        owner = SpaceId(new_id())
+        documents = [
+            index_document(space_id=owner, title=f"Brief {n}", text=f"Die Rechnung {n} ist offen")
+            for n in range(5)
+        ]
+        await search_index.upsert(documents)
+        who = visibility(owner)
+        ranked = await search_index.search(
+            query("Rechnung", who, limit=MAX_LIMIT + 1, snippets=False)
+        )
+        shown = await search_index.search(query("Rechnung", who))
+        assert [hit.id for hit in ranked.hits] == [hit.id for hit in shown.hits]
+        assert all(hit.snippet == () for hit in ranked.hits)
+        page = frozenset({documents[1].id, documents[3].id})
+        among = await search_index.search(query("Rechnung", who, among=page))
+        assert ids(among.hits) == page
+        assert all(any(part.match for part in hit.snippet) for hit in among.hits)
+        nobody = await search_index.search(query("Rechnung", visibility(), among=page))
+        assert nobody.hits == []
+
     # --- vectors --------------------------------------------------------------------------------
 
     async def test_vector_search_finds_by_meaning(self, search_index: SearchIndex) -> None:
@@ -663,12 +688,14 @@ class SearchIndexContract:
             query("Kündigung", who, vector=(0.0, 1.0, 0.0), semantic_ratio=0.5)
         )
         assert ids(hybrid.hits) == {by_word.id, by_meaning.id}
+        assert {hit.id for hit in hybrid.hits if hit.worded} == {by_word.id}
         assert hybrid.semantic
         assert hybrid.word_total == 1
         words_only = await search_index.search(
             query("Kündigung", who, vector=(0.0, 1.0, 0.0), semantic_ratio=0.0)
         )
         assert ids(words_only.hits) == {by_word.id}
+        assert all(hit.worded for hit in words_only.hits)
         assert not words_only.semantic
 
     async def test_a_single_word_shows_the_documents_that_hold_it_first(

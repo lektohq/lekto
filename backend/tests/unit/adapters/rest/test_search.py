@@ -137,6 +137,7 @@ async def test_a_hit_has_the_document_a_snippet_and_a_score(api: Api) -> None:
     assert page["semantic"] is False  # no embeddings in this installation
     assert page["next_offset"] is None
     assert page["estimated_total"] >= 1
+    assert page["total_at_least"] is False
 
 
 @pytest.mark.parametrize(

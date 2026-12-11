@@ -35,6 +35,7 @@ from lekto.core.domain.identifiers import (
     TYPES,
     IdentifierKind,
     Key,
+    kind_named,
     normalise_identifier,
     of_person,
     type_of,
@@ -292,9 +293,8 @@ def checked_read(
     A value that is one of a person's (`personal`: their numbers in the text and in the users'
     profiles, `of_person`), under whatever kind, is none. Why not, otherwise. `normalised` is
     `normalise(text)`, if known."""
-    try:
-        kind = IdentifierKind(read.kind)
-    except ValueError:
+    kind = kind_named(read.kind)
+    if kind is None:
         return because(ReasonCode.FACT_KIND_UNKNOWN, kind=read.kind)
     if kind not in kinds:
         return because(ReasonCode.FACT_NOT_ASKED, kind=read.kind)

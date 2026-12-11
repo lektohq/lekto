@@ -71,6 +71,7 @@ class MailboxRepositoryContract:
             )
         )
         plain = a_mailbox("Plain")
+        plain.drop_fallback(because(ReasonCode.MAIL_FALLBACK_PERSON_GONE, user="anna"), now=NOW)
         async with uow_factory() as uow:
             await uow.mailboxes.add(mailbox)
             await uow.mailboxes.add(plain)

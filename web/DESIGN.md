@@ -166,6 +166,8 @@ of the viewer's pages and of a page tile (`PageTile`) `shadow-sm`, "Nach oben" (
   search counts what its words find: with the meaning, the rest are
   "ähnliche nach Bedeutung", never part of the number ("Treffer: etwa 15, dazu ähnliche nach
   Bedeutung"; nothing for the words: "Keine Treffer für die Wörter, ähnliche nach Bedeutung").
+  Where it does not know all its hits (`total_at_least`), the number is a lower bound
+  ("Treffer: mindestens 3.500"; "Treffer: mindestens 15, dazu ähnliche nach Bedeutung").
 - **Subtitle** (optional): one line in `text-sm text-muted-foreground` under the title.
 - **Actions**: right of the title, at its height. The primary action of the page is last
   (rightmost). On the phone, a page action may become an icon button. It keeps its label as
@@ -651,7 +653,9 @@ search), each field's second line says "Betrag · passt zu 2 von 3", those for a
 `warning` alert names how many are skipped and the button "Für 2 setzen". On the
 phone the bar sits at the bottom: X, the count and "Auswählen" above, the hint as a line of its
 own, the four actions sharing the width below. With all hits chosen the choice is the search
-and filters, not ids, and the bar says so (with words, how far the search reaches). Each action
+and filters, not ids, and the bar says so (with words, how far the search reaches). A search that
+does not know all its hits ("Treffer: mindestens …") offers no "Alle N Treffer auswählen", and the
+hint says why. Each action
 but "Bestätigen" opens a `FormDialog` (deleting: a `ConfirmDialog` naming the count). The
 action runs in the background, owned by the page (`BulkRun`), not by the bar: the bar shows a
 `Progress` with "412 von 1.234 …" in place of its actions; at the end a toast says what it did,
@@ -1123,7 +1127,10 @@ the card keeps its height and is never cut to fit (`tests/e2e/layout.spec.ts`).
   ist."). Each item of a root "Alle" is a chip of its own, a group or another root one chip in
   words; one let go takes the rest of them. The field of an older address (`field`, with the
   period of its value) and its facts (`fact`) stand as chips among the conditions, to let go.
-  Choices apply at once; "Auswahl leeren" lets go of the kind, "Fertig" closes.
+  Choices apply at once; "Auswahl leeren" lets go of the kind, "Fertig" closes. Closing seals a
+  change still waiting at once; clearing drops it, and no answer of a seal already asked sets the
+  conditions again. What the API refuses stands under the tree; where the dialog has closed
+  by then (the seal on closing) a toast says it, with the reason.
 - **"Häufig in dieser Auswahl"** under the rows, while counts are known: the most frequent
   values that narrow the choice further, the four with most of two contacts and two types
   (only while none of their kind is chosen), one topic (likewise) and two tags. Filter toggles as in
@@ -1244,7 +1251,9 @@ A deleted document lies in the trash (`lib/trash.ts`) until Lekto deletes it for
 - **Into the trash** without asking: "In den Papierkorb" in the document's menu (key `#`) and in
   the bar of the documents list. The toast says where it lies ("„Strom“ liegt im Papierkorb.",
   "3 Dokumente liegen im Papierkorb.") with "Papierkorb" (`cancel`, on the left: the way there)
-  and "Rückgängig" (`action`, on the right: restore). Every hit of a search and filters goes
+  and "Rückgängig" (`action`, on the right: restore). Where some of the chosen documents were
+  skipped, the toast still says where the others lie, names how many were skipped (the bar keeps
+  their "Details") and "Rückgängig" brings back only those. Every hit of a search and filters goes
   after a `ConfirmDialog` with the count, without "Rückgängig".
 - **The way there**: "Papierkorb" in the documents list's lenses, right after "Alle Dokumente"
   ([Lenses](#lenses)), with how many lie there as the lenses show theirs, in the chips too; none at
@@ -1259,8 +1268,9 @@ A deleted document lies in the trash (`lib/trash.ts`) until Lekto deletes it for
   selection mode: a `ChoiceBox` before each row and the `SelectionBar` with an X, the
   `SelectionChooser` as in the documents list ("Diese Seite auswählen", "Keine auswählen",
   "Auswahl beenden"), the count, the hint while none is chosen, then "Endgültig löschen"
-  (`outline`, destructive text, admins only) and "Wiederherstellen" (`default`, last).
-  "Endgültig löschen" asks.
+  (`outline`, destructive text, admins only) and "Wiederherstellen" (`default`, last; it works
+  once a chosen document may be restored, the API skips the others). "Endgültig löschen" asks.
+  A reader, who may neither, is offered no "Auswählen".
 - **A document in the trash** is read only: no pen, no menu, no move, no form, the badge "Im
   Papierkorb" (`muted`, `Trash2`) in place of the lane. `document/TrashBanner` below the head
   says since when and why it lies there and when it goes, with "Endgültig löschen"
@@ -1270,7 +1280,9 @@ A deleted document lies in the trash (`lib/trash.ts`) until Lekto deletes it for
 - **A file that lies in the trash** and comes in again waits red: `document/TrashTwin` in the
   form, a `caution` alert in place of the failed step's, names the old one (or says that it lies
   in a space the person does not see) with "Trotzdem aufnehmen", "Altes wiederherstellen" (its
-  editors) and "Verwerfen" (`destructive`).
+  editors) and "Verwerfen" (`destructive`). "Verwerfen" asks with `ConfirmDialog` (the title
+  names the new document, the text says that it is deleted for good, past the trash, and that
+  this cannot be undone): unlike the trash, it has no way back.
 
 ### Settings
 
@@ -1471,7 +1483,9 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
   (`red`, `OctagonX`) or "Noch nicht abgerufen" (`muted`, no icon). Below: server · folders ·
   interval · the last fetch · counts, and the reason of a failure as a line in `destructive`; a
   mail left out because it was too large (beyond `api.max_upload_size` with its Base64) as a
-  line in `lane-yellow-foreground`: "Ausgelassen am …: Die Mail „…“ hat … MB …".
+  line in `lane-yellow-foreground`: "Ausgelassen am …: Die Mail „…“ hat … MB …". When Lekto set
+  the fallback to nothing because its person was deleted or deactivated, the reason stands
+  first in the same yellow, until the fallback is chosen anew.
   Trailing: the `Switch` (Aktiv / Pausiert, no badge for it) and the `EditButton`, which opens
   the dialog. The lines under the name are `ChannelLines`, the same in the head of its page.
 - **The page of a mailbox** (`/system/mailboxes/<id>`), built as the page of a webhook: `PageHeader`
@@ -1496,7 +1510,8 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
   "Verbindung · Abruf"; one save stores both.
   - **Verbindung:** name; server, port and encryption in one row; user and password (empty keeps
     the stored one; it is never shown); "Verbindung testen" (`outline`) with what it found in a
-    line beside it (`role="status"`), and in `muted-foreground` when the server stores no
+    line beside it (`role="status"`; a change of server, port, encryption, user or password
+    empties it, and a late answer for the old connection is dropped), and in `muted-foreground` when the server stores no
     keywords of Lekto's own ("Eigene Schlagwörter speichert dieser Server nicht."). A stored mailbox that is not paused has "Jetzt abrufen"
     (`outline`, `RefreshCw`) beside the test; a toast says the fetch is asked for.
   - **Abruf:** the folders as a `MultiPicker` of what the test found and what is chosen, at
@@ -1512,8 +1527,8 @@ with words of their own: the row, the head of the page (`ChannelHead`), the stat
 - **The row of a folder** is the row of a mailbox: "Einlesen in Ordnung", "Einlesen gestört",
   "Noch nicht eingelesen"; below: path · with or without subfolders · interval · the last run ·
   counts · what becomes of a taken file ("danach löschen", "danach nach done/"), the reason of a
-  failure in `destructive` and the latest file Lekto could not take, delete or move in
-  `lane-yellow-foreground`.
+  failure in `destructive`, and in `lane-yellow-foreground` why Lekto set the fallback to
+  nothing (as a mailbox's) and the latest file Lekto could not take, delete or move.
 - **The page of a folder** (`/system/folders/<id>`) is the page of a mailbox with "Jetzt
   einlesen"; the `Segmented` has Alle, Übernommen, Ohne Regel, Schon bekannt, Fehlgeschlagen; the
   table: Eingelesen · Datei (its name; the subfolder below in `font-mono`) · Ergebnis (as a mail's,
@@ -1741,7 +1756,10 @@ true })`, read from `page.state` (`lib/words.ts` for the words of the documents)
   user (`by`) and count for that user only; the remembered filters of the documents are kept with
   their user, apply for that user only and are removed on signing out. When another user signs in
   than the tab knew before, the app starts afresh (a full load) and keeps nothing it held in
-  memory. Preferences without content (sort, layout, a table's size) stay per browser.
+  memory. Signing out, and a session that ends, also empty what the page learned about the
+  references (the conditions of the filters, the values of the facts): the next person in the
+  tab does not see them. Signing out empties them twice, before the session ends and again
+  after: the page still open asks for them anew in between, and what it was told then goes too. Preferences without content (sort, layout, a table's size) stay per browser.
 
 ### Selection by link
 

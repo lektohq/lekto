@@ -52,7 +52,7 @@ from lekto.core.domain.pipeline import (
 from lekto.core.domain.reasons import Action, ReasonCode, because
 from lekto.core.domain.relations import Relation
 from lekto.core.domain.rights import Actor
-from lekto.core.domain.trash import TrashReason
+from lekto.core.domain.trash import TrashReason, merged_detail
 from lekto.core.domain.users import User
 from lekto.core.domain.versions import VersionKind
 from lekto.core.ports.clock import Clock
@@ -320,7 +320,7 @@ class EditingService:
                         now,
                         by=user.id,
                         reason=TrashReason.MERGED,
-                        detail={"document": str(document.id), "title": document.title},
+                        detail=merged_detail(document.id, document.title),
                     )
                 await uow.outbox.add(relation_events(moved, now))
             remaining = iter(created)
@@ -340,25 +340,24 @@ class EditingService:
         self, uow: UnitOfWork, target: Document, others: Sequence[Document], current: int
     ) -> dict[Sha256, int]:
         """Make the versions of `others` the target's, numbered after `current` in their order;
-        returns the number each one's current file has at the target."""
+        returns the number each one's current file has at the target. Each names where it came
+        from (`MOVED`); one merged into another of them before keeps naming its own document,
+        which takes it back from the target (`TrashService.restore`)."""
         number = current
         taken: dict[Sha256, int] = {}
         for other in others:
             for version in await uow.document_versions.of_document(other.id):
                 number += 1
-                moved: JsonObject = {
-                    "document": str(other.id),
-                    "title": other.title,
-                    "version": version.number,
-                }
+                detail = version.detail
+                if MOVED not in detail:
+                    moved: JsonObject = {
+                        "document": str(other.id),
+                        "title": other.title,
+                        "version": version.number,
+                    }
+                    detail = {**detail, MOVED: moved}
                 await uow.document_versions.move(
-                    version,
-                    replace(
-                        version,
-                        document_id=target.id,
-                        number=number,
-                        detail={**version.detail, MOVED: moved},
-                    ),
+                    version, replace(version, document_id=target.id, number=number, detail=detail)
                 )
                 taken[version.sha256] = number
         return taken

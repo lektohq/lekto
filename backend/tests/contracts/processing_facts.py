@@ -16,6 +16,7 @@ from lekto.core.domain.ids import DocumentId, FieldId, new_id
 from lekto.core.domain.json_value import JsonValue
 from lekto.core.domain.pipeline import Lane, Node
 from lekto.core.domain.spaces import Space
+from lekto.core.domain.trash import Trash, TrashReason
 from lekto.core.domain.users import User
 from lekto.core.ports.repository import DecidedVia, FactsScope, LaneCount, SignalCount
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
@@ -205,6 +206,38 @@ class ProcessingFactsContract:
             assert await uow.processing_facts.first_run(document.id) is None
             assert await uow.processing_facts.verdicts(document.id) == []
             assert await uow.processing_facts.lane_counts(FactsScope()) == []
+
+    async def test_a_document_in_the_trash_is_out_of_the_numbers(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        owner, space = await owner_with_space(uow_factory)
+        kept, gone = green(owner, space), green(owner, space)
+        await store(uow_factory, kept, gone)
+        async with uow_factory() as uow:
+            for document in (kept, gone):
+                await uow.processing_facts.add_first_run(first_run(document))
+                await uow.processing_facts.add_verdicts(
+                    [verdict(document, signals={Node.SIGNAL_LLM: True})]
+                )
+            trashed = await uow.documents.get(gone.id)
+            trashed.put_in_trash(Trash(at=NOW, by=owner.id, reason=TrashReason.DELETED))
+            await uow.documents.update(trashed)
+            await uow.commit()
+
+        scope = FactsScope()
+        async with uow_factory() as uow:
+            facts = uow.processing_facts
+            assert await facts.lane_counts(scope) == [
+                LaneCount(first_lane=Lane.GREEN, lane=Lane.GREEN, decided=True, count=1)
+            ]
+            assert await facts.lanes_by_period(scope, [NOW]) == [{Lane.GREEN: 1}]
+            assert (await facts.run_times(scope)).durations == [10 * MICROS]
+            assert await facts.verdict_counts(scope) == {(CONTACT, Verdict.TAKEN): 1}
+            assert await facts.signal_counts(scope) == {
+                (CONTACT, Node.SIGNAL_LLM): SignalCount(hits=1, misses=0)
+            }
+            # Its own facts stay, for when it is restored.
+            assert await facts.first_run(gone.id) is not None
 
     async def test_lanes_count_the_first_lane_the_lane_now_and_decided(
         self, uow_factory: UnitOfWorkFactory

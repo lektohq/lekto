@@ -79,6 +79,7 @@
 		lensDiffers,
 		lensFilter,
 		lensReady,
+		lensUnreadable,
 		lensParams,
 		rememberLensFacts,
 		type Lens,
@@ -215,6 +216,7 @@
 		filter: lensFilter(filters),
 		conditionsRef: filters.conditions,
 		ready: lensReady(filters),
+		unreadable: lensUnreadable(filters),
 		query: query || null,
 		sort: params.has('sort') ? (sort as LensSort) : null,
 		sortField,
@@ -391,6 +393,10 @@
 	// What the words of a search found, where the meaning took part: the meaning ranks every
 	// document, so the hits beyond are "similar ones by meaning", not a count of hits.
 	let worded = $state<{ total: number; meaning: boolean } | null>(null);
+	// The total of a search is a lower bound, and so is that of its words: with a filter the
+	// index does not hold, it has more hits than the search checks. No action takes all of them
+	// then.
+	let atLeast = $state(false);
 
 	// One page of documents at a time, 50 to a page or as chosen and remembered (25, 50, 100);
 	// the page stands in the link (`?page=`). The list counts its documents as the filters do; a
@@ -417,6 +423,7 @@
 			if (offset === 0) {
 				searchNote.answered(words, data);
 				worded = { total: data.word_total, meaning: data.mode === 'hybrid' };
+				atLeast = data.total_at_least;
 			}
 			const items = data.items.map((hit) => ({ document: hit.document, snippet: hit.snippet }));
 			return { items, total: data.estimated_total };
@@ -1022,7 +1029,10 @@ row of filters, on a desktop narrow by the title. -->
 	<DocumentsBulkBar
 		count={chosenCount}
 		all={allHits}
-		offerAll={beyondPage && hits !== null && (searching || hits <= MAX_DOCUMENTS) ? hits : null}
+		offerAll={beyondPage && hits !== null && (searching ? !atLeast : hits <= MAX_DOCUMENTS)
+			? hits
+			: null}
+		unknown={searching && list.loaded && atLeast}
 		limit={!allHits && !searching && hits !== null && hits > MAX_DOCUMENTS ? MAX_DOCUMENTS : null}
 		capped={allHits && searching && list.loaded && list.total > MAX_HITS ? MAX_HITS : null}
 		{selection}
@@ -1115,9 +1125,13 @@ is its own. -->
 			{#if searching && list.loaded}
 				<p class="text-sm text-muted-foreground" aria-live="polite">
 					{#if !worded?.meaning || list.total <= worded.total}
-						{m.search_total({ count: formatNumber(list.total) })}
+						{(atLeast ? m.search_total_at_least : m.search_total)({
+							count: formatNumber(list.total)
+						})}
 					{:else if worded.total > 0}
-						{m.search_total_meaning({ count: formatNumber(worded.total) })}
+						{(atLeast ? m.search_total_meaning_at_least : m.search_total_meaning)({
+							count: formatNumber(worded.total)
+						})}
 					{:else}
 						{m.search_meaning_only()}
 					{/if}
@@ -1311,7 +1325,8 @@ is its own. -->
 				{#if lens && changed}
 					<LensChanges
 						name={lens.name}
-						busy={keeping || !draft.ready}
+						busy={keeping || !(draft.ready || draft.unreadable)}
+						problem={draft.unreadable ? m.lens_conditions_unreadable() : undefined}
 						onsave={keep}
 						onsaveas={() => edit(null)}
 						ondiscard={() => lens && go(lensParams(lens, today), lens.query ?? '')}

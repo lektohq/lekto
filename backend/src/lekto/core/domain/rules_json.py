@@ -43,7 +43,9 @@ def definition_to_json(definition: RuleDefinition) -> JsonObject:
         "name": definition.name,
         "priority": definition.priority,
         "triggers": _strings(sorted(trigger.value for trigger in definition.triggers)),
-        "conditions": group_to_json(definition.conditions),
+        "conditions": None
+        if definition.conditions is None
+        else group_to_json(definition.conditions),
         "actions": [action_to_json(action) for action in definition.actions],
     }
 
@@ -96,7 +98,10 @@ def action_to_json(action: Action) -> JsonObject:
                 "missing": action.missing.value,
             }
         case StepCondition(conditions=group):
-            return {"type": action.type, "conditions": group_to_json(group)}
+            return {
+                "type": action.type,
+                "conditions": None if group is None else group_to_json(group),
+            }
 
 
 def definition_from_json(data: JsonValue) -> RuleDefinition:
@@ -115,11 +120,13 @@ def definition_from_json(data: JsonValue) -> RuleDefinition:
     name = object_.get("name")
     if not isinstance(name, str):
         raise ValidationError("name: expected text")
+    # `null`: an update dropped every condition (`RuleDefinition.conditions`).
+    dropped = "conditions" in object_ and object_["conditions"] is None
     return RuleDefinition(
         name=name,
         priority=priority,
         triggers=frozenset(_enum(Trigger, item, "triggers") for item in triggers),
-        conditions=group_from_json(object_.get("conditions"), "conditions"),
+        conditions=None if dropped else group_from_json(object_.get("conditions"), "conditions"),
         actions=tuple(
             action_from_json(item, f"actions[{index}]") for index, item in enumerate(actions)
         ),
@@ -223,6 +230,9 @@ def action_from_json(data: JsonValue, where: str = "action") -> Action:
                 )
             case "condition":
                 _only(object_, {"type", "conditions"}, where)
+                # `null`: an update dropped every condition of the step (`StepCondition`).
+                if "conditions" in object_ and object_["conditions"] is None:
+                    return StepCondition(None)
                 return StepCondition(group_from_json(object_.get("conditions"), "conditions"))
     except ValidationError as error:
         raise ValidationError(f"{where}: {error}") from None

@@ -3,15 +3,18 @@
 
 Why it is built so: `.knowledge/architecture/lekto-reasons-tests-adapters.md`."""
 
+import contextlib
 import re
+import time
 
 import pytest
 
 from lekto.adapters.outbound.regex import RegexPatternMatcher
 from lekto.adapters.outbound.regex.matcher import _compile
 from lekto.adapters.outbound.regex.size import MAX_SPELLED_OUT
-from lekto.core.domain.errors import ValidationError
+from lekto.core.domain.errors import PatternTimeoutError, ValidationError
 from lekto.core.domain.reasons import ReasonCode
+from lekto.core.domain.text_match import path_regex, path_subject
 from tests.contracts.patterns import PatternMatcherContract
 
 TIMEOUT = 0.05  # seconds
@@ -39,6 +42,27 @@ async def test_patterns_follow_the_syntax_of_re(pattern_matcher: RegexPatternMat
         expected = re.search(pattern, text) is not None
     assert expected
     assert await pattern_matcher.search(pattern, text, case_sensitive=True) is expected
+
+
+@pytest.mark.parametrize(
+    ("pattern", "path"),
+    [
+        ("*?" * 9 + "#", "Scan_2026-12-11_Rechnung_Stadtwerke.pdf"),  # seconds with `re`
+        ("/".join(["*?*?*?*?#"] * 50), "/".join(["Scan_2026-12-11_Rechnung"] * 100)),
+        ("/".join(["**", "a*"] * 60), "/".join(["a"] * 200) + "/b"),
+    ],
+)
+async def test_a_pattern_of_paths_ends_within_its_time_limit(
+    pattern_matcher: RegexPatternMatcher, pattern: str, path: str
+) -> None:
+    """A pattern of paths as the rules run it (`text_match.path_regex`), however it is built."""
+    subject = path_subject(path)
+    assert subject is not None
+    started = time.perf_counter()
+    with contextlib.suppress(PatternTimeoutError):
+        found = await pattern_matcher.search(path_regex(pattern), subject, case_sensitive=False)
+        assert not found
+    assert time.perf_counter() - started < 0.5
 
 
 async def test_an_invalid_pattern_names_the_pattern(pattern_matcher: RegexPatternMatcher) -> None:

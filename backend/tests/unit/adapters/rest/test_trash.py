@@ -4,8 +4,11 @@ upload of a file there comes in red and is taken in or discarded.
 
 Why it is built so: `.knowledge/plans/trash.md`."""
 
+import json
 from datetime import timedelta
 
+from lekto.core.domain.rights import Actor
+from lekto.core.domain.spaces import SpaceRole
 from tests.api import auth
 from tests.unit.adapters.rest.support import DOCUMENTS, Api, unique_pdf, upload
 
@@ -58,6 +61,44 @@ async def test_the_trash_lists_counts_and_restores(api: Api) -> None:
     assert again.status_code == 409
     assert again.json()["reason"]["code"] == "not_in_trash"
     assert (await api.client.get(f"{TRASH}/count", headers=o)).json() == {"total": 2}
+
+
+async def test_the_trash_names_what_a_document_went_into_to_its_readers_only(api: Api) -> None:
+    owner, colleague = await api.user(), await api.user()
+    o, c = auth(owner), auth(colleague)
+    shared = await api.services.spaces.create(Actor(owner.id), "Shared")
+    await api.services.spaces.set_member(Actor(owner.id), shared.id, colleague.id, SpaceRole.EDIT)
+    # The target lies in the owner's personal space, the merged one in a space of two.
+    stack = await upload(api, o)
+    scan = await upload(api, o, content=unique_pdf("scan"), space=str(shared.id))
+    merge = [{"pages": [{"page": 1}, {"source": 1, "page": 1}], "replaces": True}]
+    merged = await api.client.post(
+        f"{DOCUMENTS}/{stack}/edit",
+        files=[("parts", (None, json.dumps(merge))), ("documents", (None, json.dumps([scan])))],
+        headers=o,
+    )
+    assert merged.status_code == 202, merged.text
+    await api.drain()
+    title = (await api.client.get(f"{DOCUMENTS}/{stack}", headers=o)).json()["title"]
+
+    for headers, named in ((o, {"id": stack, "title": title}), (c, None)):
+        [listed] = (await api.client.get(TRASH, headers=headers)).json()["items"]
+        assert listed["trash"]["merged_into"] == named
+        read = (await api.client.get(f"{DOCUMENTS}/{scan}", headers=headers)).json()
+        assert read["trash"]["merged_into"] == named
+    # Restoring it takes editing the target, which the colleague may not even read.
+    refused = await api.client.post(f"{DOCUMENTS}/{scan}/restore", headers=c)
+    assert refused.status_code == 403
+    assert refused.json()["reason"] == {"code": "merged_into_uneditable_unseen", "params": {}}
+    assert title not in refused.text
+    # While the target lies in the trash too, only who may read it hears its title.
+    assert (await api.client.delete(f"{DOCUMENTS}/{stack}", headers=o)).status_code == 204
+    refused = await api.client.post(f"{DOCUMENTS}/{scan}/restore", headers=c)
+    assert refused.status_code == 409
+    assert refused.json()["reason"] == {"code": "merged_into_trashed_unseen", "params": {}}
+    assert title not in refused.text
+    refused = await api.client.post(f"{DOCUMENTS}/{scan}/restore", headers=o)
+    assert refused.json()["reason"] == {"code": "merged_into_trashed", "params": {"title": title}}
 
 
 async def test_only_admins_delete_for_good(api: Api) -> None:

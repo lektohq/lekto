@@ -12,6 +12,7 @@ from lekto.adapters.inbound.rest.schemas.conditions import (
     FilterAnyGroup,
     conditions_domain,
     conditions_out,
+    conditions_ref,
     seal_conditions,
 )
 from lekto.adapters.inbound.rest.schemas.refs import MAX_REF, fact_criterion, seal
@@ -135,11 +136,19 @@ class LensFilterBody(BaseModel):
         default=None,
         description=(
             "Conditions as `POST /documents/conditions` takes them, here as written: the "
-            f"lens's own. {CONDITIONS_HELP} A lens that searches for words is no condition."
+            f"lens's own. {CONDITIONS_HELP} A lens that searches for words is no condition; "
+            "conditions too long for the reference of an address are refused "
+            "(`conditions_too_long`), and so are those that would make a lens containing "
+            "this one, however deep, fail (`lens_condition_breaks`, naming it)."
         ),
     )
 
-    def domain(self, refs: RefCipher) -> LensFilter:
+    def domain(self, refs: RefCipher, owner: UserId) -> LensFilter:
+        """The filter for the lens of `owner`; ValidationError (`conditions_too_long`) for
+        conditions no address would take the reference of (`conditions_ref`)."""
+        conditions = None if self.conditions is None else conditions_domain(self.conditions)
+        if conditions is not None:
+            conditions_ref(refs, owner, conditions)
         return LensFilter(
             contact_ids=tuple(ContactId(id) for id in self.contact_ids),
             document_type_ids=tuple(DocumentTypeId(id) for id in self.document_type_ids),
@@ -164,7 +173,7 @@ class LensFilterBody(BaseModel):
             not_space_ids=tuple(SpaceId(id) for id in self.not_space_ids),
             without=tuple(self.without),
             in_inbox=self.in_inbox,
-            conditions=None if self.conditions is None else conditions_domain(self.conditions),
+            conditions=conditions,
         )
 
 

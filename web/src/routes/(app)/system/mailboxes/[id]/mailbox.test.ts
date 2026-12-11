@@ -2,15 +2,16 @@
 // keeps, as the API says; a mailbox that is not there has one problem on the page.
 //
 // Why it is built so: `.knowledge/architecture/lekto-reasons-web-tests-routes.md`.
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { goto } from '$app/navigation';
 import type { MailItem } from '#lib/mail-log.ts';
 import { signIn } from '#lib/testing/session.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { session } from '#lib/session.svelte.ts';
 import { events } from '#lib/events.svelte.ts';
-import { calls, fakeApi, notFound, problem } from '#lib/testing/api.ts';
+import { calls, fakeApi, noContent, notFound, problem } from '#lib/testing/api.ts';
 import { goTo } from '#lib/testing/page-state.svelte.ts';
 import Page from './+page.svelte';
 import { mailboxOf } from '#lib/testing/system.ts';
@@ -170,5 +171,39 @@ describe('the page of a mailbox', () => {
 		expect(screen.queryByRole('button', { name: m.retry() })).toBeNull();
 		expect(screen.queryByText(m.mailbox_log())).toBeNull();
 		expect(calls(api).filter((call) => call.includes('/mails'))).toEqual([]);
+	});
+
+	it('goes back to the intake channels after deleting the mailbox in its dialog, as from its head', async () => {
+		let gone = false;
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'GET /api/v1/mailboxes/m1': () => (gone ? notFound('mailbox', 'm1') : MAILBOX),
+				'GET /api/v1/mailboxes/m1/mails': () => ({ items: [], total: 0, next_offset: null }),
+				'GET /api/v1/mailboxes/m1/mails/summary': () => ({
+					counts: {},
+					rules: [],
+					waiting: [],
+					kept: 300
+				}),
+				'GET /api/v1/users': () => [],
+				'GET /api/v1/document-types': () => [],
+				'DELETE /api/v1/mailboxes/m1': () => {
+					gone = true;
+					return noContent();
+				}
+			})
+		);
+		render(Page);
+		const user = userEvent.setup();
+		await user.click(await screen.findByRole('button', { name: m.edit_do() }));
+		const dialog = await screen.findByRole('dialog');
+		await user.click(
+			within(dialog).getByRole('button', { name: m.mailbox_delete_title({ name: MAILBOX.name }) })
+		);
+		const ask = await screen.findByRole('alertdialog');
+		await user.click(within(ask).getByRole('button', { name: m.delete_title() }));
+		await waitFor(() => expect(goto).toHaveBeenCalledWith('/ui/system?tab=intake'));
+		expect(screen.queryByText(m.mailbox_not_found())).toBeNull();
 	});
 });

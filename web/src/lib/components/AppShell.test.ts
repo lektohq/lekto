@@ -3,6 +3,9 @@ import { createRawSnippet, tick } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LANGUAGE_NAMES, locales } from '#lib/i18n.ts';
 import { signIn } from '#lib/testing/session.ts';
+import { conditionsOfRef, rememberConditions } from '#lib/filter-conditions.svelte.ts';
+import { refValue, rememberRef } from '#lib/fact-refs.svelte.ts';
+import { fakeApi } from '#lib/testing/api.ts';
 import { NO_FILTERS } from '#lib/filters.ts';
 import { inbox } from '#lib/inbox.svelte.ts';
 import { rememberedFilters, rememberFilters } from '#lib/listing.ts';
@@ -228,6 +231,26 @@ describe('AppShell', () => {
 		await vi.waitFor(() => expect(logout).toHaveBeenCalled());
 		expect(rememberedFilters(id)).toBeNull();
 		expect(localStorage.getItem('lekto.documents.filters')).toBeNull();
+	});
+
+	it('forgets what the page knows of the filters, the conditions and facts, on signing out', async () => {
+		phone.override(false);
+		signIn('user');
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({}, () => new Promise<Response>(() => {}))
+		);
+		rememberConditions('ref-1', { all: [], not: false });
+		rememberRef('iban', 'ref-2', 'DE89 3704 0044 0532 0130 00');
+		const logout = vi.spyOn(session, 'logout').mockResolvedValue();
+		render(AppShell, { children });
+
+		const menu = await openAccountMenu();
+		await fireEvent.click(within(menu).getByRole('menuitem', { name: m.sign_out() }));
+
+		await vi.waitFor(() => expect(logout).toHaveBeenCalled());
+		expect(conditionsOfRef('ref-1')).toBeUndefined();
+		expect(refValue('iban', 'ref-2')).toBeNull();
 	});
 
 	it('gives the device up before the session ends: no more notifications of this person', async () => {

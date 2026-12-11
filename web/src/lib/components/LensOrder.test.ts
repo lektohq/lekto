@@ -70,6 +70,27 @@ describe('ordering the lenses', () => {
 		});
 	});
 
+	it('keeps the focus on the row when an arrow reaches the end and goes dark', async () => {
+		api([HOME, TAX, CAR]);
+		const user = userEvent.setup();
+		const { frame } = dialog([HOME, TAX, CAR]);
+		const button = (kind: 'up' | 'down', name: string) =>
+			within(frame).getByRole('button', {
+				name: kind === 'up' ? m.order_up({ name }) : m.order_down({ name })
+			});
+		await user.click(button('up', 'Auto'));
+		expect(document.activeElement).toBe(button('up', 'Auto'));
+		// At the top: "up" is disabled now, "down" takes the focus.
+		await user.click(button('up', 'Auto'));
+		expect(names(frame)).toEqual(['Auto', 'Haushalt', 'Steuer']);
+		await waitFor(() => expect(document.activeElement).toBe(button('down', 'Auto')));
+		// And at the bottom the other way round.
+		await user.click(button('down', 'Auto'));
+		await user.click(button('down', 'Auto'));
+		expect(names(frame)).toEqual(['Haushalt', 'Steuer', 'Auto']);
+		await waitFor(() => expect(document.activeElement).toBe(button('up', 'Auto')));
+	});
+
 	it('drops a lens deleted meanwhile and puts one added meanwhile at the end', async () => {
 		// In another tab, "Steuer" was deleted and "Garten" added.
 		api([HOME, CAR, GARDEN]);

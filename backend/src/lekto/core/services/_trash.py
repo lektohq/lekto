@@ -1,14 +1,19 @@
 """Putting a document in the trash and deleting it for good, in the transaction of the unit
-that does so (`domain.trash`): deleting, merging and splitting, the trash and its cleanup."""
+that does so (`domain.trash`): deleting, merging and splitting, the trash and its cleanup; and
+what a document in the trash went into, as its reader may see it."""
 
+from collections.abc import Mapping
 from datetime import datetime
 
 from lekto.core.domain.documents import Document
-from lekto.core.domain.ids import UserId
+from lekto.core.domain.ids import DocumentId, SpaceId, UserId
 from lekto.core.domain.json_value import JsonObject
-from lekto.core.domain.permissions import in_reach
+from lekto.core.domain.permissions import can_read_document, in_reach
+from lekto.core.domain.spaces import Space
 from lekto.core.domain.trash import Trash, TrashReason
+from lekto.core.domain.users import User
 from lekto.core.ports.unit_of_work import UnitOfWork
+from lekto.core.services._access import cached_space
 from lekto.core.services.objects import REMOVE_FILES_JOB, RemoveFiles
 from lekto.core.services.tasks.settling import cancel_tasks
 
@@ -55,14 +60,65 @@ async def purge_document(uow: UnitOfWork, document: Document, now: datetime) -> 
     )
 
 
-async def purge_trashed(uow: UnitOfWork, document: Document, now: datetime) -> int:
+class Merged:
+    """Which documents in the trash were merged into which (`merged_in_trash`), read once for
+    all a transaction deletes for good, and which of them it deleted since."""
+
+    def __init__(self, into: Mapping[DocumentId, DocumentId]) -> None:
+        self._sources: dict[DocumentId, list[DocumentId]] = {}
+        for source, target in into.items():
+            self._sources.setdefault(target, []).append(source)
+        self._gone: set[DocumentId] = set()
+
+    @classmethod
+    async def read(cls, uow: UnitOfWork) -> Merged:
+        return cls(await uow.documents.merged_in_trash())
+
+    def into(self, target: DocumentId) -> list[DocumentId]:
+        """The documents in the trash merged into `target`, whose versions are its."""
+        return [id for id in self._sources.get(target, []) if id not in self._gone]
+
+    def gone(self, id: DocumentId) -> bool:
+        """Whether the document was deleted for good since (`purge_trashed`)."""
+        return id in self._gone
+
+    def deleted(self, id: DocumentId) -> None:
+        self._gone.add(id)
+
+
+async def purge_trashed(
+    uow: UnitOfWork, document: Document, now: datetime, merged: Merged | None = None
+) -> int:
     """Delete `document`, which lies in the trash, for good, and with it the documents in the
-    trash merged into it, whose versions are its (`purge_document`). Returns how many went."""
+    trash merged into it, whose versions are its (`purge_document`). Returns how many went.
+    `merged`: read once for several documents of one transaction."""
+    merged = await Merged.read(uow) if merged is None else merged
     purged = 0
-    for source in await uow.documents.merged_into(document.id):
-        purged += await purge_trashed(uow, source, now)
+    sources = await uow.documents.find_many(merged.into(document.id), with_trash=True)
+    for source in sources.values():
+        purged += await purge_trashed(uow, source, now, merged)
     await purge_document(uow, document, now)
+    merged.deleted(document.id)
     return purged + 1
+
+
+async def went_into(
+    uow: UnitOfWork, user: User, document: Document, spaces: dict[SpaceId, Space] | None = None
+) -> dict[DocumentId, str]:
+    """The documents `document`, in the trash, went into (`Trash.into`) by their title now,
+    those `user` may read (also in the trash); none for a document in use. `spaces`: the spaces
+    the request read already (`cached_space`)."""
+    if document.trash is None:
+        return {}
+    spaces = {} if spaces is None else spaces
+    found: dict[DocumentId, str] = {}
+    for id in document.trash.into():
+        other = await uow.documents.find_with_trash(id)
+        if other is not None:
+            space = await cached_space(uow, spaces, other.space_id)
+            if can_read_document(user, other, space):
+                found[other.id] = other.title
+    return found
 
 
 async def readers(uow: UnitOfWork, document: Document) -> list[UserId]:

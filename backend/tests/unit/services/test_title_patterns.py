@@ -8,6 +8,7 @@ from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ConflictError
 from lekto.core.domain.fields import FieldType
 from lekto.core.domain.pipeline import Lane, Node
+from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor
 from lekto.core.domain.rules import Rule, SetTitle
 from lekto.core.domain.users import User
@@ -89,6 +90,37 @@ async def test_renaming_a_field_renames_it_in_the_pattern_and_its_rule(world: Wo
         )
     (rule,) = await title_rules(r)
     assert rule.definition.actions == (SetTitle("Lohn {{ field.gesamtbrutto }}"),)
+
+
+async def test_a_rule_off_for_a_kind_lekto_no_longer_knows_is_on_again_with_a_known_pattern(
+    world: World,
+) -> None:
+    """The upgrade disables the rule of a pattern that writes a kind Lekto no longer knows and
+    leaves the pattern: a pattern that still names it keeps the rule off, a good one turns it
+    on."""
+    r = await rule_world(world)
+    service = world.master_data
+    kind = await service.create_document_type(
+        Actor(r.admin.id), "Rechnung", title_pattern="{{ filename }}"
+    )
+    gone = because(ReasonCode.RULE_TEMPLATE_FACT_KIND_GONE, kind="vat_id")
+    (rule,) = await title_rules(r)
+    async with world.uow() as uow:
+        stored = await uow.document_types.get(kind.id)
+        stored.set_title_pattern("{{ facts.vat_id }}")
+        await uow.document_types.update(stored)
+        rule.disable(world.clock.now(), gone)
+        await uow.rules.update(rule)
+        await uow.commit()
+
+    await service.change_document_type(Actor(r.admin.id), kind.id, name="Beleg")
+    (rule,) = await title_rules(r)
+    assert not rule.enabled and rule.disabled_reason == gone
+
+    await service.change_document_type(Actor(r.admin.id), kind.id, title_pattern="{{ title }}")
+    (rule,) = await title_rules(r)
+    assert rule.enabled and rule.disabled_reason is None
+    assert rule.definition.actions == (SetTitle("{{ title }}"),)
 
 
 async def test_the_pattern_titles_the_type_s_documents(world: World) -> None:

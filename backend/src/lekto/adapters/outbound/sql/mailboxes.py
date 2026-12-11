@@ -38,6 +38,9 @@ class SqlMailboxRepository(SqlRepository[MailboxId, Mailbox], MailboxRepository)
             since=row.since,
             fallback=Fallback(row.fallback),
             fallback_user_id=None if row.fallback_user_id is None else UserId(row.fallback_user_id),
+            fallback_reason=(
+                None if row.fallback_reason is None else Reason.from_json(row.fallback_reason)
+            ),
             body_type_id=None if row.body_type_id is None else DocumentTypeId(row.body_type_id),
             enabled=row.enabled,
             status=MailboxStatus(
@@ -77,6 +80,9 @@ class SqlMailboxRepository(SqlRepository[MailboxId, Mailbox], MailboxRepository)
             "since": entity.since,
             "fallback": entity.fallback.value,
             "fallback_user_id": entity.fallback_user_id,
+            "fallback_reason": (
+                None if entity.fallback_reason is None else entity.fallback_reason.to_json()
+            ),
             "body_type_id": entity.body_type_id,
             "enabled": entity.enabled,
             "last_attempt_at": status.last_attempt_at,
