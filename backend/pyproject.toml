@@ -60,7 +60,7 @@ dev = [
     "types-pyyaml==6.0.12.20261122",
     # The migration client's own dependencies (its way to Lekto, its plan), for the flow tests
     # that run it.
-    "pylekto==0.20.0",
+    "pylekto==0.20.1",
     "ruamel.yaml==0.19.1",
     "yamllint==1.38.0",
     # Builds the documentation site docs.lekto.dev from docs/ (zensical.toml in the repository root).
