@@ -1370,7 +1370,7 @@
 	"users_deleted_hint": "Gelöschte Nutzer können sich nicht anmelden und werden nirgends angeboten. In der Geschichte bleibt ihr Name, mit „(gelöscht)“.",
 	"user_restore": "Wiederherstellen",
 	"user_restore_named": "{name} wiederherstellen",
-	"user_restore_confirm": "{name} kommt deaktiviert zurück, mit einem leeren persönlichen Space; ohne Passwort, Profil, Spaces, Lenses und Webhooks.",
+	"user_restore_confirm": "{name} kommt deaktiviert zurück, in der Rolle Nutzer, mit einem leeren persönlichen Space; ohne Passwort, Profil, Spaces, Lenses und Webhooks.",
 	"user_restore_next": "Danach aktivierst Du den Nutzer und setzt ein Passwort. In der Geschichte steht der Name wieder ohne „(gelöscht)“.",
 	"user_restored": "Nutzer wiederhergestellt.",
 	"oidc_error_denied": "Der Identitätsanbieter hat Dich nicht angemeldet.",

@@ -1370,7 +1370,7 @@
 	"users_deleted_hint": "Deleted users cannot sign in and are offered nowhere. In the history their name stays, with “(deleted)”.",
 	"user_restore": "Restore",
 	"user_restore_named": "Restore {name}",
-	"user_restore_confirm": "{name} comes back deactivated, with an empty personal space; without password, profile, spaces, lenses and webhooks.",
+	"user_restore_confirm": "{name} comes back deactivated, in the role User, with an empty personal space; without password, profile, spaces, lenses and webhooks.",
 	"user_restore_next": "Then you activate the user and set a password. In the history the name stands without “(deleted)” again.",
 	"user_restored": "User restored.",
 	"oidc_error_denied": "The identity provider did not sign you in.",
