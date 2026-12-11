@@ -32,9 +32,10 @@ Admins manage the accounts under **Users**:
   trash) the name stands as **Jane Doe (deleted)**. Their username and display name stay
   taken.
 - **Deleted** folds the deleted users away at the end of the list. **Restore** brings one back,
-  deactivated, with a new, empty personal space and nothing else: no password, profile, spaces,
-  lenses or webhooks. Activate them and set a password as for any user. To give a deleted user's
-  name to someone again, restore that user.
+  deactivated and with the role **User**, even if they were an admin (an admin makes them one
+  again, as for any user), with a new, empty personal space and nothing else: no password,
+  profile, spaces, lenses or webhooks. Activate them and set a password as for any user. To give
+  a deleted user's name to someone again, restore that user.
 
 Each person manages their own sign-in in **Settings › Sign-in**: the password, the second
 factor, the link to the identity provider and their sessions.
