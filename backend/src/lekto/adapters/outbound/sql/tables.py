@@ -9,6 +9,7 @@ The migrations in `migrations/versions` must create exactly these tables; a test
 Why they are built so: `.knowledge/architecture/lekto-reasons-sql.md`.
 """
 
+from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import (
@@ -408,13 +409,27 @@ document_questions = Table(
     Column("question", Text, primary_key=True),  # `domain.inbox.InboxGroup`
 )
 
+
 # One typed column per kind of value; `kind` says which one is set and how to read it.
+class ValueKind(StrEnum):
+    """The kind of a stored field value (`document_fields.kind`): which typed column holds it
+    and how to read it back."""
+
+    TEXT = "text"
+    URL = "url"
+    DECIMAL = "decimal"
+    MONEY = "money"
+    DATE = "date"
+    PERIOD = "period"
+    BOOLEAN = "boolean"
+
+
 document_fields = Table(
     "document_fields",
     metadata,
     Column("document_id", Uuid, ForeignKey("documents.id", ondelete="CASCADE"), primary_key=True),
     Column("field_id", Uuid, ForeignKey("field_definitions.id"), primary_key=True, index=True),
-    Column("kind", Text, nullable=False),  # `documents.ValueKind`
+    Column("kind", Text, nullable=False),  # `ValueKind`
     Column("value_text", Text, nullable=True),
     Column("value_decimal", ExactDecimal, nullable=True),
     Column("value_currency", String(3), nullable=True),

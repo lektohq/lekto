@@ -1436,7 +1436,7 @@ export interface paths {
 		put?: never;
 		/**
 		 * Change many documents at once
-		 * @description Does one action to the selected documents in the background; follow it at `GET /documents/bulk/{id}`. The selection: `document_ids` (at most 500), or every document the query parameters find, as `GET /documents` (without `in_inbox`; at most 10000, more: 422) or with `q` in the body as `POST /documents/search` (the hits it reaches, at most 1000); it is fixed now. Each document goes through the same change as one by hand, rights included: one the caller may not edit, one being processed (except to delete, restore or purge it) or one that changed meanwhile is skipped with the reason, one that is as the action wants it already stays as it is. `delete` puts documents in the trash; `restore` takes them out, `purge` (admins, others: 403) deletes them for good: both act on documents in the trash, named by `document_ids`, and skip others with `not_in_trash`. A tag, contact, type, topic, space or field the action names that does not exist: 404; a value that does not fit its field: 422. Admins act on every user's documents with `all_users` (others: 403).
+		 * @description Does one action to the selected documents in the background; follow it at `GET /documents/bulk/{id}`. The selection: `document_ids` (at most 500), or every document the query parameters find, as `GET /documents` (at most 10000, more: 422) or with `q` in the body as `POST /documents/search` (the hits it reaches, at most 1000); it is fixed now. Each document goes through the same change as one by hand, rights included: one the caller may not edit, one being processed (except to delete, restore or purge it) or one that changed meanwhile is skipped with the reason, one that is as the action wants it already stays as it is. `delete` puts documents in the trash; `restore` takes them out, `purge` (admins, others: 403) deletes them for good: both act on documents in the trash, named by `document_ids`, and skip others with `not_in_trash`. A tag, contact, type, topic, space or field the action names that does not exist: 404; a value that does not fit its field: 422. Admins act on every user's documents with `all_users` (others: 403).
 		 */
 		post: operations['start_bulk_api_v1_documents_bulk_post'];
 		delete?: never;
@@ -1681,6 +1681,46 @@ export interface paths {
 		 * @description How many documents within the caller's reach that match the filter (the parameters of `GET /documents`) have each contact, type, group of contacts and types, topic, tag and month of their document date. Contacts, types, groups, topics and the period combine as either-or: each counts without its own choice, so it tells what one more would add. Tags combine as all-of and count with the whole filter. A tag, topic or group counts the documents with it or one below it, each once. Admins count every document with `all_users` (others: 403).
 		 */
 		get: operations['document_facets_api_v1_documents_facets_get'];
+		put?: never;
+		post?: never;
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/documents/conditions': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		get?: never;
+		put?: never;
+		/**
+		 * The reference to conditions of the filter
+		 * @description The reference to a tree of conditions for addresses (`conditions` of `GET /documents` and the search): the conditions go in the body, the reference in the URL, so no value stands in an address. Only the caller opens it; nothing is stored. 404 for a lens that is not the caller's, 403 for a condition on a person's facts (as the `fact` filter), 422 for what does not fit: a field that is missing or whose type takes not the operator or value, a lens that contains itself, lenses within lenses more than 3 deep, a lens that searches for words.
+		 */
+		post: operations['make_conditions_ref_api_v1_documents_conditions_post'];
+		delete?: never;
+		options?: never;
+		head?: never;
+		patch?: never;
+		trace?: never;
+	};
+	'/api/v1/documents/conditions/{ref}': {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		/**
+		 * The conditions a reference names
+		 * @description To show the conditions of an address. Only who made the reference opens it: 422 for another's, or one that names nothing.
+		 */
+		get: operations['open_conditions_ref_api_v1_documents_conditions__ref__get'];
 		put?: never;
 		post?: never;
 		delete?: never;
@@ -3762,6 +3802,24 @@ export interface components {
 			 */
 			not: boolean;
 		};
+		/** AllGroup[FilterConditionSchema] */
+		'AllGroup_FilterConditionSchema_-Input': {
+			all: components['schemas']['GroupItems_FilterConditionSchema_-Input'];
+			/**
+			 * Not
+			 * @default false
+			 */
+			not: boolean;
+		};
+		/** AllGroup[FilterConditionSchema] */
+		'AllGroup_FilterConditionSchema_-Output': {
+			all: components['schemas']['GroupItems_FilterConditionSchema_-Output'];
+			/**
+			 * Not
+			 * @default false
+			 */
+			not: boolean;
+		};
 		/** AllGroup[FolderConditionBody] */
 		'AllGroup_FolderConditionBody_-Input': {
 			all: components['schemas']['GroupItems_FolderConditionBody_-Input'];
@@ -3826,6 +3884,24 @@ export interface components {
 		/** AnyGroup[ConditionSchema] */
 		'AnyGroup_ConditionSchema_-Output': {
 			any: components['schemas']['GroupItems_ConditionSchema_-Output'];
+			/**
+			 * Not
+			 * @default false
+			 */
+			not: boolean;
+		};
+		/** AnyGroup[FilterConditionSchema] */
+		'AnyGroup_FilterConditionSchema_-Input': {
+			any: components['schemas']['GroupItems_FilterConditionSchema_-Input'];
+			/**
+			 * Not
+			 * @default false
+			 */
+			not: boolean;
+		};
+		/** AnyGroup[FilterConditionSchema] */
+		'AnyGroup_FilterConditionSchema_-Output': {
+			any: components['schemas']['GroupItems_FilterConditionSchema_-Output'];
 			/**
 			 * Not
 			 * @default false
@@ -4755,6 +4831,55 @@ export interface components {
 			conditions:
 				| components['schemas']['AllGroup_ConditionSchema_-Output']
 				| components['schemas']['AnyGroup_ConditionSchema_-Output'];
+		};
+		/**
+		 * ConditionsIn
+		 * @example {
+		 *       "conditions": {
+		 *         "all": [
+		 *           {
+		 *             "field": "mail_sender",
+		 *             "op": "ends_with",
+		 *             "value": "@example.org"
+		 *           },
+		 *           {
+		 *             "any": [
+		 *               {
+		 *                 "fact_kind": "iban",
+		 *                 "field": "fact",
+		 *                 "op": "present"
+		 *               },
+		 *               {
+		 *                 "field": "lens",
+		 *                 "op": "is_not",
+		 *                 "value": "01999d5e-6666-7c1e-b6a3-2f4d5e6f7a8b"
+		 *               }
+		 *             ]
+		 *           }
+		 *         ]
+		 *       }
+		 *     }
+		 */
+		ConditionsIn: {
+			/**
+			 * Conditions
+			 * @description Nested at most 5 deep, at most 50 conditions, those of the lenses they name counted in; lenses within lenses at most 3 deep.
+			 */
+			conditions:
+				| components['schemas']['AllGroup_FilterConditionSchema_-Input']
+				| components['schemas']['AnyGroup_FilterConditionSchema_-Input'];
+		};
+		/** ConditionsOut */
+		ConditionsOut: {
+			/** Conditions */
+			conditions:
+				| components['schemas']['AllGroup_FilterConditionSchema_-Output']
+				| components['schemas']['AnyGroup_FilterConditionSchema_-Output'];
+			/**
+			 * Ref
+			 * @description The conditions' reference for addresses (`conditions` of `GET /documents`): only the caller opens it; the same conditions give the same one while the instance's secret key stays.
+			 */
+			ref: string;
 		};
 		/**
 		 * ConfigurationOut
@@ -6901,6 +7026,102 @@ export interface components {
 		 */
 		FileType: 'pdf' | 'image' | 'mail';
 		/**
+		 * FilterConditionSchema
+		 * @description `field` `op` `value`, as a rule's condition (`ConditionSchema`) on what the rows of the
+		 *     filter do not have: field (by its type: number, amount, date: `is`, `gt`, `lt`; text and
+		 *     link: `is`, `in`, `contains`; choice: `is`, `in`; boolean: `is`; period: `is`,
+		 *     `overlaps`, `gt`, `lt`; each also `present`, `missing`), fact (`is`, `in`, `present`,
+		 *     `missing`), relation, channel, the mail a document came with (`mail_…`) and the intake
+		 *     folder (`folder…`). No regular expression and no pattern of paths (`matches`), not the
+		 *     text: the search finds words. And a lens of the caller's own: `is` (its documents) or
+		 *     `is_not` (the others), its id the value; lenses within lenses at most
+		 *     `MAX_LENS_DEPTH` deep.
+		 * @example {
+		 *       "field": "field",
+		 *       "field_id": "01999d5e-5555-7c1e-b6a3-2f4d5e6f7a8b",
+		 *       "op": "gt",
+		 *       "value": {
+		 *         "amount": "100.00",
+		 *         "currency": "EUR"
+		 *       }
+		 *     }
+		 * @example {
+		 *       "field": "mail_sender",
+		 *       "op": "ends_with",
+		 *       "value": "@example.org"
+		 *     }
+		 * @example {
+		 *       "field": "lens",
+		 *       "op": "is_not",
+		 *       "value": "01999d5e-6666-7c1e-b6a3-2f4d5e6f7a8b"
+		 *     }
+		 */
+		FilterConditionSchema: {
+			field: components['schemas']['FilterField'];
+			op: components['schemas']['FilterOp'];
+			/**
+			 * Value
+			 * @description None for `present` and `missing`, a list for `in`, otherwise one value: an id (of a lens too), a channel, a text, a date `YYYY-MM-DD` (also for `gt` and `lt` of a period field) or a field value as in `fields` of a document.
+			 */
+			value?:
+				| string
+				| boolean
+				| number
+				| components['schemas']['MoneyValue']
+				| components['schemas']['PeriodValue']
+				| string[]
+				| (string | boolean | number)[]
+				| null;
+			/**
+			 * Field Id
+			 * @description Only when `field` is `field`.
+			 */
+			field_id?: string | null;
+			/** @description Only when `field` is `fact`: the kind of the facts. */
+			fact_kind?: components['schemas']['IdentifierKind'] | null;
+		};
+		/**
+		 * FilterField
+		 * @description What a filter's condition looks at: a rule's condition field (`FILTER_FIELDS`) or a lens
+		 *     (`LensCondition`).
+		 * @enum {string}
+		 */
+		FilterField:
+			| 'field'
+			| 'fact'
+			| 'relation'
+			| 'channel'
+			| 'mail_mailbox'
+			| 'mail_sender'
+			| 'mail_recipient'
+			| 'mail_to'
+			| 'mail_cc'
+			| 'mail_subject'
+			| 'mail_importance'
+			| 'mail_keyword'
+			| 'mail_flag'
+			| 'folder'
+			| 'folder_subfolder'
+			| 'folder_filename'
+			| 'lens';
+		/**
+		 * FilterOp
+		 * @description The operators of a filter's conditions: a rule's, but `matches`; `is_not` of a lens.
+		 * @enum {string}
+		 */
+		FilterOp:
+			| 'is'
+			| 'in'
+			| 'contains'
+			| 'gt'
+			| 'lt'
+			| 'overlaps'
+			| 'present'
+			| 'missing'
+			| 'starts_with'
+			| 'ends_with'
+			| 'is_not';
+		/**
 		 * FlagColor
 		 * @description Apple Mail's colours of a flag, in the order of their numbers.
 		 * @enum {string}
@@ -7499,6 +7720,16 @@ export interface components {
 			| components['schemas']['ConditionSchema']
 			| components['schemas']['AllGroup_ConditionSchema_-Output']
 			| components['schemas']['AnyGroup_ConditionSchema_-Output']
+		)[];
+		'GroupItems_FilterConditionSchema_-Input': (
+			| components['schemas']['FilterConditionSchema']
+			| components['schemas']['AllGroup_FilterConditionSchema_-Input']
+			| components['schemas']['AnyGroup_FilterConditionSchema_-Input']
+		)[];
+		'GroupItems_FilterConditionSchema_-Output': (
+			| components['schemas']['FilterConditionSchema']
+			| components['schemas']['AllGroup_FilterConditionSchema_-Output']
+			| components['schemas']['AnyGroup_FilterConditionSchema_-Output']
 		)[];
 		'GroupItems_FolderConditionBody_-Input': (
 			| components['schemas']['FolderConditionBody']
@@ -8546,10 +8777,43 @@ export interface components {
 			 * @description Facts the documents have, each (`fact` of `GET /documents`).
 			 */
 			facts?: components['schemas']['FactFilterBody'][];
+			/** Not Contact Ids */
+			not_contact_ids?: string[];
+			/** Not Document Type Ids */
+			not_document_type_ids?: string[];
+			/** Not Contact Group Ids */
+			not_contact_group_ids?: string[];
+			/** Not Document Type Group Ids */
+			not_document_type_group_ids?: string[];
+			/** Not Topic Ids */
+			not_topic_ids?: string[];
+			/** Not Tag Ids */
+			not_tag_ids?: string[];
+			/** Not Space Ids */
+			not_space_ids?: string[];
+			/**
+			 * Without
+			 * @description Kinds a document may also lack (`without` of `GET /documents`).
+			 */
+			without?: components['schemas']['Without'][];
+			/**
+			 * In Inbox
+			 * @description Only the documents that stand open in the owner's inbox (true) or those that do not (false), as `in_inbox` of `GET /documents`.
+			 */
+			in_inbox?: boolean | null;
+			/**
+			 * Conditions
+			 * @description Conditions as `POST /documents/conditions` takes them, here as written: the lens's own. Nested at most 5 deep, at most 50 conditions, those of the lenses they name counted in; lenses within lenses at most 3 deep. A lens that searches for words is no condition.
+			 */
+			conditions?:
+				| components['schemas']['AllGroup_FilterConditionSchema_-Input']
+				| components['schemas']['AnyGroup_FilterConditionSchema_-Input']
+				| null;
 		};
 		/**
 		 * LensFilterOut
-		 * @description The filters of a lens as `LensFilterBody`, each fact with its value.
+		 * @description The filters of a lens as `LensFilterBody`, each fact with its value, the conditions with
+		 *     their reference.
 		 */
 		LensFilterOut: {
 			/** Contact Ids */
@@ -8579,6 +8843,34 @@ export interface components {
 			document_period: components['schemas']['RelativePeriod'] | null;
 			/** Facts */
 			facts: components['schemas']['FactFilterOut'][];
+			/** Not Contact Ids */
+			not_contact_ids: string[];
+			/** Not Document Type Ids */
+			not_document_type_ids: string[];
+			/** Not Contact Group Ids */
+			not_contact_group_ids: string[];
+			/** Not Document Type Group Ids */
+			not_document_type_group_ids: string[];
+			/** Not Topic Ids */
+			not_topic_ids: string[];
+			/** Not Tag Ids */
+			not_tag_ids: string[];
+			/** Not Space Ids */
+			not_space_ids: string[];
+			/** Without */
+			without: components['schemas']['Without'][];
+			/** In Inbox */
+			in_inbox: boolean | null;
+			/** Conditions */
+			conditions:
+				| components['schemas']['AllGroup_FilterConditionSchema_-Output']
+				| components['schemas']['AnyGroup_FilterConditionSchema_-Output']
+				| null;
+			/**
+			 * Conditions Ref
+			 * @description The conditions' reference, for `conditions` of `GET /documents`.
+			 */
+			conditions_ref: string | null;
 		};
 		/**
 		 * LensOrder
@@ -11388,6 +11680,9 @@ export interface components {
 			| 'display_name_taken'
 			| 'username_of_other'
 			| 'lenses_limit'
+			| 'lens_condition_cycle'
+			| 'lens_condition_depth'
+			| 'lens_condition_words'
 			| 'rules_limit'
 			| 'webhooks_limit'
 			| 'model_call_taken'
@@ -14371,6 +14666,12 @@ export interface components {
 			/** @description The request to the language model the webhook takes over, for every document: `propose` (the proposal of `signal_llm`) or `extract` (the values of the fields the proposal did not give, in `fields`). Lekto sends it as a task with a fixed contract (`external.propose`, `external.extract` under `webhooks`), whatever `body` says. Only an admin gives it to an admin's webhook; of the active webhooks at most one serves each kind (409). Its consumer answers at Lekto's public URL: without one, an active webhook serves none (422). null: none. Left out: it stays. */
 			model_call?: components['schemas']['WebhookModelCallIn'] | null;
 		};
+		/**
+		 * Without
+		 * @description A kind a filter also takes documents without (`DocumentFilter.without`).
+		 * @enum {string}
+		 */
+		Without: 'contact' | 'document_type' | 'topic' | 'tags';
 		/** YearCount */
 		YearCount: {
 			/** Year */
@@ -24590,6 +24891,8 @@ export interface operations {
 				semantic_ratio?: number | null;
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search and an action on many take it. */
+				in_inbox?: boolean | null;
 				contact_id?: string[] | null;
 				document_type_id?: string[] | null;
 				tag_id?: string[] | null;
@@ -24607,6 +24910,17 @@ export interface operations {
 				document_date_to?: string | null;
 				/** @description A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind. */
 				fact?: string[] | null;
+				not_contact_id?: string[] | null;
+				not_document_type_id?: string[] | null;
+				not_tag_id?: string[] | null;
+				not_space_id?: string[] | null;
+				not_contact_group_id?: string[] | null;
+				not_document_type_group_id?: string[] | null;
+				not_topic_id?: string[] | null;
+				/** @description Kinds a document may also lack: with values of the kind chosen, one of them or none; without, only documents that have none (`tags`: all chosen tags, or no tag at all). */
+				without?: components['schemas']['Without'][] | null;
+				/** @description Conditions as the rules have them (a field, a fact, the documents it refers to, the channel, the mail and the folder it came with, a lens), by their reference from `POST /documents/conditions`, never as written: only the caller's own opens (422 otherwise). */
+				conditions?: string | null;
 			};
 			header?: never;
 			path?: never;
@@ -25212,6 +25526,8 @@ export interface operations {
 			query?: {
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search and an action on many take it. */
+				in_inbox?: boolean | null;
 				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;
 				contact_id?: string[] | null;
@@ -25231,6 +25547,17 @@ export interface operations {
 				document_date_to?: string | null;
 				/** @description A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind. */
 				fact?: string[] | null;
+				not_contact_id?: string[] | null;
+				not_document_type_id?: string[] | null;
+				not_tag_id?: string[] | null;
+				not_space_id?: string[] | null;
+				not_contact_group_id?: string[] | null;
+				not_document_type_group_id?: string[] | null;
+				not_topic_id?: string[] | null;
+				/** @description Kinds a document may also lack: with values of the kind chosen, one of them or none; without, only documents that have none (`tags`: all chosen tags, or no tag at all). */
+				without?: components['schemas']['Without'][] | null;
+				/** @description Conditions as the rules have them (a field, a fact, the documents it refers to, the channel, the mail and the folder it came with, a lens), by their reference from `POST /documents/conditions`, never as written: only the caller's own opens (422 otherwise). */
+				conditions?: string | null;
 			};
 			header?: never;
 			path?: never;
@@ -25484,6 +25811,17 @@ export interface operations {
 				document_date_to?: string | null;
 				/** @description A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind. */
 				fact?: string[] | null;
+				not_contact_id?: string[] | null;
+				not_document_type_id?: string[] | null;
+				not_tag_id?: string[] | null;
+				not_space_id?: string[] | null;
+				not_contact_group_id?: string[] | null;
+				not_document_type_group_id?: string[] | null;
+				not_topic_id?: string[] | null;
+				/** @description Kinds a document may also lack: with values of the kind chosen, one of them or none; without, only documents that have none (`tags`: all chosen tags, or no tag at all). */
+				without?: components['schemas']['Without'][] | null;
+				/** @description Conditions as the rules have them (a field, a fact, the documents it refers to, the channel, the mail and the folder it came with, a lens), by their reference from `POST /documents/conditions`, never as written: only the caller's own opens (422 otherwise). */
+				conditions?: string | null;
 			};
 			header?: never;
 			path?: never;
@@ -25828,7 +26166,7 @@ export interface operations {
 				offset?: number;
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count and its facets take it; an action on many and the search do not. */
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search and an action on many take it. */
 				in_inbox?: boolean | null;
 				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;
@@ -25849,6 +26187,17 @@ export interface operations {
 				document_date_to?: string | null;
 				/** @description A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind. */
 				fact?: string[] | null;
+				not_contact_id?: string[] | null;
+				not_document_type_id?: string[] | null;
+				not_tag_id?: string[] | null;
+				not_space_id?: string[] | null;
+				not_contact_group_id?: string[] | null;
+				not_document_type_group_id?: string[] | null;
+				not_topic_id?: string[] | null;
+				/** @description Kinds a document may also lack: with values of the kind chosen, one of them or none; without, only documents that have none (`tags`: all chosen tags, or no tag at all). */
+				without?: components['schemas']['Without'][] | null;
+				/** @description Conditions as the rules have them (a field, a fact, the documents it refers to, the channel, the mail and the folder it came with, a lens), by their reference from `POST /documents/conditions`, never as written: only the caller's own opens (422 otherwise). */
+				conditions?: string | null;
 			};
 			header?: never;
 			path?: never;
@@ -26692,7 +27041,7 @@ export interface operations {
 			query?: {
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count and its facets take it; an action on many and the search do not. */
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search and an action on many take it. */
 				in_inbox?: boolean | null;
 				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;
@@ -26713,6 +27062,17 @@ export interface operations {
 				document_date_to?: string | null;
 				/** @description A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind. */
 				fact?: string[] | null;
+				not_contact_id?: string[] | null;
+				not_document_type_id?: string[] | null;
+				not_tag_id?: string[] | null;
+				not_space_id?: string[] | null;
+				not_contact_group_id?: string[] | null;
+				not_document_type_group_id?: string[] | null;
+				not_topic_id?: string[] | null;
+				/** @description Kinds a document may also lack: with values of the kind chosen, one of them or none; without, only documents that have none (`tags`: all chosen tags, or no tag at all). */
+				without?: components['schemas']['Without'][] | null;
+				/** @description Conditions as the rules have them (a field, a fact, the documents it refers to, the channel, the mail and the folder it came with, a lens), by their reference from `POST /documents/conditions`, never as written: only the caller's own opens (422 otherwise). */
+				conditions?: string | null;
 			};
 			header?: never;
 			path?: never;
@@ -26806,7 +27166,7 @@ export interface operations {
 				sum_field_id: string[];
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count and its facets take it; an action on many and the search do not. */
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search and an action on many take it. */
 				in_inbox?: boolean | null;
 				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;
@@ -26827,6 +27187,17 @@ export interface operations {
 				document_date_to?: string | null;
 				/** @description A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind. */
 				fact?: string[] | null;
+				not_contact_id?: string[] | null;
+				not_document_type_id?: string[] | null;
+				not_tag_id?: string[] | null;
+				not_space_id?: string[] | null;
+				not_contact_group_id?: string[] | null;
+				not_document_type_group_id?: string[] | null;
+				not_topic_id?: string[] | null;
+				/** @description Kinds a document may also lack: with values of the kind chosen, one of them or none; without, only documents that have none (`tags`: all chosen tags, or no tag at all). */
+				without?: components['schemas']['Without'][] | null;
+				/** @description Conditions as the rules have them (a field, a fact, the documents it refers to, the channel, the mail and the folder it came with, a lens), by their reference from `POST /documents/conditions`, never as written: only the caller's own opens (422 otherwise). */
+				conditions?: string | null;
 			};
 			header?: never;
 			path?: never;
@@ -26918,7 +27289,7 @@ export interface operations {
 			query?: {
 				/** @description Every user's documents instead of the caller's reach (admins). */
 				all_users?: boolean;
-				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count and its facets take it; an action on many and the search do not. */
+				/** @description Only the documents that stand open in the caller's inbox (true) or those that do not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in processing, to review, to intervene, or new and not seen by the caller since; in the spaces the caller edits, with `all_users` in every user's inbox (with the caller's own seen). The list, its count, its sums, its facets, the search and an action on many take it. */
 				in_inbox?: boolean | null;
 				/** @description Documents by id: the whole id, or its end of at least 8 characters (a short id, as MCP names documents; an end several documents share finds each). Several: any of them. The list, its count, its facets and an action on many take it; the search does not. */
 				ids?: string[] | null;
@@ -26939,6 +27310,17 @@ export interface operations {
 				document_date_to?: string | null;
 				/** @description A fact the document has (none a person rejected), as `kind:ref`: the value by its reference (`ref`, from `POST /identifiers/refs` or an answer that names the value), never as written; `kind` alone for any value (`invoice_number`, `contract_number:<ref>`). Several: all of them. A person's facts (the kinds that are a person's alone) only for admins (403); 422 for an unknown kind or a reference that names no value of the kind. */
 				fact?: string[] | null;
+				not_contact_id?: string[] | null;
+				not_document_type_id?: string[] | null;
+				not_tag_id?: string[] | null;
+				not_space_id?: string[] | null;
+				not_contact_group_id?: string[] | null;
+				not_document_type_group_id?: string[] | null;
+				not_topic_id?: string[] | null;
+				/** @description Kinds a document may also lack: with values of the kind chosen, one of them or none; without, only documents that have none (`tags`: all chosen tags, or no tag at all). */
+				without?: components['schemas']['Without'][] | null;
+				/** @description Conditions as the rules have them (a field, a fact, the documents it refers to, the channel, the mail and the folder it came with, a lens), by their reference from `POST /documents/conditions`, never as written: only the caller's own opens (422 otherwise). */
+				conditions?: string | null;
 			};
 			header?: never;
 			path?: never;
@@ -26984,6 +27366,205 @@ export interface operations {
 					 *       "title": "Forbidden",
 					 *       "status": 403,
 					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	make_conditions_ref_api_v1_documents_conditions_post: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path?: never;
+			cookie?: never;
+		};
+		requestBody: {
+			content: {
+				'application/json': components['schemas']['ConditionsIn'];
+			};
+		};
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ConditionsOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Forbidden */
+			403: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Forbidden",
+					 *       "status": 403,
+					 *       "detail": "only editors and admins control the processing of this document"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Not Found */
+			404: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Not Found",
+					 *       "status": 404,
+					 *       "detail": "document 01999d5e-8a7f-7c1e-b6a3-2f4d5e6f7a8b not found"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Content Too Large */
+			413: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Content Too Large",
+					 *       "status": 413,
+					 *       "detail": "the request body is larger than 1048576 bytes"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Unprocessable Content */
+			422: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unprocessable Content",
+					 *       "status": 422,
+					 *       "detail": "from_node: Input should be 'ocr', 'parse', ..."
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+			/** @description Internal Server Error */
+			500: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Internal Server Error",
+					 *       "status": 500,
+					 *       "detail": "an unexpected error occurred"
+					 *     }
+					 */
+					'application/problem+json': components['schemas']['Problem'];
+				};
+			};
+		};
+	};
+	open_conditions_ref_api_v1_documents_conditions__ref__get: {
+		parameters: {
+			query?: never;
+			header?: never;
+			path: {
+				ref: string;
+			};
+			cookie?: never;
+		};
+		requestBody?: never;
+		responses: {
+			/** @description Successful Response */
+			200: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					'application/json': components['schemas']['ConditionsOut'];
+				};
+			};
+			/** @description Unauthorized */
+			401: {
+				headers: {
+					[name: string]: unknown;
+				};
+				content: {
+					/**
+					 * @example {
+					 *       "type": "about:blank",
+					 *       "title": "Unauthorized",
+					 *       "status": 401,
+					 *       "detail": "authentication is required"
 					 *     }
 					 */
 					'application/problem+json': components['schemas']['Problem'];

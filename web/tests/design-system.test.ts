@@ -216,7 +216,6 @@ const NOT_IN_STYLE_GUIDE = [
 	'DocumentVersions',
 	'DocumentsBulkBar',
 	'FacetChips',
-	'FactFilter',
 	'FilingBox',
 	'FilterPanel',
 	'GlobalShortcuts',

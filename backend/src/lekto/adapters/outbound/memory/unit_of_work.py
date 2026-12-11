@@ -13,7 +13,7 @@ import copy
 import dataclasses
 from collections import Counter
 from collections.abc import Callable, Collection, Hashable, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, timedelta
 from types import TracebackType
 from typing import Any, Self, cast
@@ -119,8 +119,9 @@ from lekto.core.domain.documents import Document, Sha256
 from lekto.core.domain.entity import Identified
 from lekto.core.domain.errors import ConcurrencyError, ConflictError, NotFoundError
 from lekto.core.domain.events import DomainEvent
-from lekto.core.domain.fields import FieldDefinition
+from lekto.core.domain.fields import FieldDefinition, FieldValue
 from lekto.core.domain.first_runs import FieldVerdict, FirstRun
+from lekto.core.domain.folder_intake import FolderOrigin
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import (
     ContactId,
@@ -137,13 +138,15 @@ from lekto.core.domain.ids import (
 from lekto.core.domain.inbox import Confirmation
 from lekto.core.domain.jobs import FinishedJob, Job, JobCount, JobOverview, JobState, JobStatus
 from lekto.core.domain.json_value import JsonObject, JsonValue
+from lekto.core.domain.mail_intake import MailOrigin
 from lekto.core.domain.master_data import Contact, DocumentType, MasterData, Tag, TagScope
 from lekto.core.domain.open_identifiers import Sighting
 from lekto.core.domain.permissions import Reach
 from lekto.core.domain.pipeline import NodeRun
 from lekto.core.domain.profiles import Profile
 from lekto.core.domain.reasons import ReasonCode, because
-from lekto.core.domain.relations import Relation
+from lekto.core.domain.relations import Relation, RelationState, ordered
+from lekto.core.domain.rule_conditions import Facts, FolderOf, MailOf
 from lekto.core.domain.spaces import Space
 from lekto.core.domain.trash import TrashReason
 from lekto.core.domain.users import User
@@ -167,12 +170,14 @@ from lekto.core.ports.repository import (
     FacetBy,
     FieldDefinitionRepository,
     FilterView,
+    InboxCriterion,
     ProcessingLog,
     ProfileRepository,
     SpaceRepository,
     TagRepository,
     TrashPosition,
     UserRepository,
+    Within,
 )
 from lekto.core.ports.unit_of_work import UnitOfWork
 from lekto.core.ports.wakeup import Channel
@@ -692,6 +697,11 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
         rows = super()._all() if with_trash else self._all()
         return {row.id: _copy(row) for row in rows if row.id in wanted}
 
+    async def field_values(self, field: FieldId) -> dict[DocumentId, FieldValue]:
+        return {
+            row.id: value for row in super()._all() if (value := row.fields.get(field)) is not None
+        }
+
     async def find_by_sha256(self, sha256: Sha256) -> Document | None:
         return next((_copy(row) for row in self._all() if row.sha256 == sha256), None)
 
@@ -779,7 +789,7 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
         return _query(
             visible,
             filter,
-            self._groups(filter),
+            await self._groups(filter, user),
             order=order,
             after=after,
             limit=limit,
@@ -799,7 +809,7 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
         return _query(
             every,
             filter,
-            self._groups(filter),
+            await self._groups(filter, None),
             order=order,
             after=after,
             limit=limit,
@@ -810,11 +820,17 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
         documents = (
             [_copy(row) for row in self._all()] if user is None else await self._visible_to(user)
         )
-        groups = self._groups(filter)
+        groups = await self._groups(filter, user)
         return [document for document in documents if filter.matches(groups.view(document))]
 
     async def count(self, filter: DocumentFilter, user: UserId | None) -> int:
         return len(await self._matching(filter, user))
+
+    async def matching_ids(
+        self, filter: DocumentFilter, user: UserId | None, among: Collection[DocumentId]
+    ) -> set[DocumentId]:
+        wanted = set(among)
+        return {item.id for item in await self._matching(filter, user) if item.id in wanted}
 
     async def count_grouped(
         self, filter: DocumentFilter, user: UserId | None, by: FacetBy
@@ -841,13 +857,42 @@ class MemoryDocumentRepository(MemoryRepository[DocumentId, Document], DocumentR
             if (value := summand(document, field)) is not None
         )
 
-    def _groups(self, filter: DocumentFilter) -> _Groups:
-        return _Groups(
+    async def _groups(self, filter: DocumentFilter, user: UserId | None) -> _Groups:
+        groups = _Groups(
             {row.id: row.group_ids for row in self._uow._rows(CONTACTS)},
             {row.id: row.group_ids for row in self._uow._rows(DOCUMENT_TYPES)},
             {row.id: fact_tokens(row.facts) for row in self._uow._rows(DOCUMENT_FACTS)},
-            None if filter.inbox is None else self._uow.inbox.open_for(filter.inbox),
+            _inboxes(filter, self._uow.inbox.open_for),
         )
+        if filter.checks is None:
+            return groups
+        return replace(
+            groups,
+            conditions=True,
+            kept_facts={row.id: tuple(row.facts) for row in self._uow._rows(DOCUMENT_FACTS)},
+            referred=await self._referred(user),
+            mails={row.document_id: row for row in await self._uow.mail_origins.list_all()},
+            folders={row.document_id: row for row in await self._uow.folder_origins.list_all()},
+        )
+
+    async def _referred(self, user: UserId | None) -> dict[UUID, list[DocumentTypeId | None]]:
+        """The types of the documents each refers to by a set relation, the direction as
+        their dates are now, those in use within `user`'s reach (None: anyone's)."""
+        in_use = {row.id: row for row in self._all()}
+        reach = in_use if user is None else {item.id for item in await self._visible_to(user)}
+        referred: dict[UUID, list[DocumentTypeId | None]] = {}
+        for row in self._uow._rows(DOCUMENT_RELATIONS):
+            relation = row.relation
+            first, second = in_use.get(relation.newer), in_use.get(relation.older)
+            if relation.state is not RelationState.SET or first is None or second is None:
+                continue
+            newer, older = ordered(
+                (first.id, first.document_date, first.created_at),
+                (second.id, second.document_date, second.created_at),
+            )
+            if older in reach:
+                referred.setdefault(newer, []).append(in_use[older].document_type_id)
+        return referred
 
     async def count_tagged(
         self,
@@ -1438,9 +1483,25 @@ class _Groups:
     contacts: Mapping[UUID, frozenset[TagId]]
     document_types: Mapping[UUID, frozenset[TagId]]
     facts: Mapping[UUID, frozenset[str]] = field(default_factory=dict)  # `fact_tokens`
-    in_inbox: Collection[DocumentId] | None = None  # open in the filter's inbox (if it asks)
+    # The documents open in each inbox the filter and its lenses ask (`InboxCriterion.inbox`).
+    open_in: Mapping[tuple[UserId, bool], Collection[DocumentId]] | None = None
+    # What a filter's conditions look at, if it has them.
+    conditions: bool = False
+    kept_facts: Mapping[UUID, tuple[DocumentFact, ...]] = field(default_factory=dict)
+    referred: Mapping[UUID, list[DocumentTypeId | None]] = field(default_factory=dict)
+    mails: Mapping[UUID, MailOrigin] = field(default_factory=dict)
+    folders: Mapping[UUID, FolderOrigin] = field(default_factory=dict)
 
     def view(self, document: Document) -> FilterView:
+        conditions = None
+        if self.conditions:
+            conditions = Facts.of(
+                document,
+                kept_facts=self.kept_facts.get(document.id, ()),
+                referred_types=self.referred.get(document.id, ()),
+                mail=MailOf.of(self.mails.get(document.id)),
+                folder=FolderOf.of(self.folders.get(document.id)),
+            )
         return FilterView.of(
             document,
             contact_groups=self.contacts.get(document.contact_id or UUID(int=0), frozenset()),
@@ -1448,8 +1509,29 @@ class _Groups:
                 document.document_type_id or UUID(int=0), frozenset()
             ),
             facts=self.facts.get(document.id, frozenset()),
-            in_inbox=None if self.in_inbox is None else document.id in self.in_inbox,
+            open_in=None
+            if self.open_in is None
+            else frozenset(inbox for inbox, ids in self.open_in.items() if document.id in ids),
+            conditions=conditions,
         )
+
+
+def _inboxes(
+    filter: DocumentFilter, open_for: Callable[[InboxCriterion], Collection[DocumentId]]
+) -> dict[tuple[UserId, bool], Collection[DocumentId]] | None:
+    """The documents open in each inbox `filter` and the lenses of its conditions ask; None
+    where none asks."""
+    asked: dict[tuple[UserId, bool], InboxCriterion] = {}
+
+    def gather(each: DocumentFilter) -> None:
+        if each.inbox is not None:
+            asked.setdefault(each.inbox.inbox, each.inbox)
+        for item in each.checks.conditions() if each.checks is not None else ():
+            if isinstance(item, Within) and item.filter is not None:
+                gather(item.filter)
+
+    gather(filter)
+    return {inbox: open_for(criterion) for inbox, criterion in asked.items()} or None
 
 
 def _query(

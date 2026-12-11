@@ -17,9 +17,9 @@ from uuid import UUID
 from lekto.core.domain.changes import UNSET
 from lekto.core.domain.errors import ConflictError, NotFoundError, ValidationError
 from lekto.core.domain.fields import SORTABLE_TYPES, FieldDefinition, FieldType, holds_dates
+from lekto.core.domain.filters import lens_ids
 from lekto.core.domain.ids import FieldId, LensId
 from lekto.core.domain.lenses import Grouping, Lens, LensChanges, LensFilter
-from lekto.core.domain.periods import Period
 from lekto.core.domain.reasons import ReasonCode, because
 from lekto.core.domain.rights import Actor, TokenRight
 from lekto.core.domain.users import User
@@ -32,6 +32,7 @@ from lekto.core.services._access import (
     load_actor,
     of_a_person,
 )
+from lekto.core.services._filters import check_conditions, lens_filter
 from lekto.core.services._identifiers import knows
 
 MAX_LENSES = 100
@@ -53,24 +54,9 @@ class LensService:
 
     def documents_of(self, lens: Lens) -> DocumentFilter:
         """The filter of the documents list that `lens` holds, as of today in UTC (the web UI
-        reckons a relative period in the viewer's time zone); its words are `lens.query`."""
-        chosen = lens.filter
-        period = Period.between(chosen.date_from, chosen.date_to)
-        if chosen.relative_period is not None:
-            period = chosen.relative_period.period(self._clock.now().date())
-        return DocumentFilter.chosen(
-            contacts=chosen.contact_ids,
-            document_types=chosen.document_type_ids,
-            tags=chosen.tag_ids,
-            contact_groups=chosen.contact_group_ids,
-            document_type_groups=chosen.document_type_group_ids,
-            topics=chosen.topic_ids,
-            spaces=chosen.space_ids,
-            field=chosen.field_id,
-            field_values=Period.between(chosen.field_from, chosen.field_to),
-            document_dates=period,
-            facts=chosen.facts,
-        )
+        reckons a relative period in the viewer's time zone); its words are `lens.query`. Its
+        conditions as written: the services prepare them."""
+        return lens_filter(lens, self._clock.now().date())
 
     async def get(self, actor: Actor, id: LensId) -> Lens:
         async with self._uow() as uow:
@@ -93,6 +79,7 @@ class LensService:
             lens.change(changes, now=now)
             _check_fields(lens, await field_definitions(uow))
             await _check_facts(uow, user, lens.filter)
+            await self._check_conditions(uow, user, lens)
             await uow.lenses.add(lens)
             await uow.commit()
             return lens
@@ -107,9 +94,23 @@ class LensService:
             lens.change(changes, now=self._clock.now())
             _check_fields(lens, existing.fields)
             await _check_facts(uow, user, lens.filter, kept)
+            await self._check_conditions(uow, user, lens)
             await uow.lenses.update(lens)
             await uow.commit()
             return lens
+
+    async def _check_conditions(self, uow: UnitOfWork, user: User, lens: Lens) -> None:
+        """The lens's conditions as a filter takes them (`_filters.check_conditions`); a lens
+        that searches for words is no other lens's condition (ValidationError)."""
+        if lens.filter.conditions is not None:
+            today = self._clock.now().date()
+            await check_conditions(uow, user, lens.filter.conditions, today, lens=lens.id)
+        if lens.query and any(
+            lens.id in lens_ids(other.filter.conditions)
+            for other in await uow.lenses.list_for_owner(user.id)
+            if other.id != lens.id and other.filter.conditions is not None
+        ):
+            raise ValidationError(because(ReasonCode.LENS_CONDITION_WORDS, name=lens.name))
 
     async def delete(self, actor: Actor, id: LensId) -> None:
         async with self._uow() as uow:
@@ -204,17 +205,20 @@ class _Existing:
         filter = lens.filter
         kept = replace(
             filter,
-            contact_ids=tuple(id for id in filter.contact_ids if id in self.contacts),
-            document_type_ids=tuple(
-                id for id in filter.document_type_ids if id in self.document_types
-            ),
-            contact_group_ids=tuple(id for id in filter.contact_group_ids if id in self.tags),
-            document_type_group_ids=tuple(
-                id for id in filter.document_type_group_ids if id in self.tags
-            ),
-            topic_ids=tuple(id for id in filter.topic_ids if id in self.tags),
-            tag_ids=tuple(id for id in filter.tag_ids if id in self.tags),
-            space_ids=tuple(id for id in filter.space_ids if id in self.spaces),
+            contact_ids=_kept(filter.contact_ids, self.contacts),
+            document_type_ids=_kept(filter.document_type_ids, self.document_types),
+            contact_group_ids=_kept(filter.contact_group_ids, self.tags),
+            document_type_group_ids=_kept(filter.document_type_group_ids, self.tags),
+            topic_ids=_kept(filter.topic_ids, self.tags),
+            tag_ids=_kept(filter.tag_ids, self.tags),
+            space_ids=_kept(filter.space_ids, self.spaces),
+            not_contact_ids=_kept(filter.not_contact_ids, self.contacts),
+            not_document_type_ids=_kept(filter.not_document_type_ids, self.document_types),
+            not_contact_group_ids=_kept(filter.not_contact_group_ids, self.tags),
+            not_document_type_group_ids=_kept(filter.not_document_type_group_ids, self.tags),
+            not_topic_ids=_kept(filter.not_topic_ids, self.tags),
+            not_tag_ids=_kept(filter.not_tag_ids, self.tags),
+            not_space_ids=_kept(filter.not_space_ids, self.spaces),
             field_id=filter.field_id if filter.field_id in self.fields else None,
             # The period of the values only while the field is there and holds dates.
             field_from=filter.field_from if _dated(filter, self.fields) else None,
@@ -254,3 +258,7 @@ async def _existing(uow: UnitOfWork, user: User) -> _Existing:
         fields=await field_definitions(uow),
         admin=user.may(TokenRight.ADMIN_MANAGE),
     )
+
+
+def _kept[T: UUID](ids: tuple[T, ...], there: frozenset[UUID]) -> tuple[T, ...]:
+    return tuple(id for id in ids if id in there)

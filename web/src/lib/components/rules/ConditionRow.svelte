@@ -50,16 +50,20 @@
 		type Operator
 	} from '#lib/rules/model.ts';
 	import IconButton from '#lib/components/IconButton.svelte';
+	import { LENS, LENS_OPS, toLens, type LensOp } from '#lib/filter-tree.ts';
 
 	// One condition: condition field (and the field), comparison and the value it needs.
 	// `onunreadable` says while the value's text cannot be read (see `ValueInput`). In a
 	// condition step (`steps`: the names of the steps before that ask) it may look at what a
-	// step brought too.
+	// step brought too. In the filters of the documents (`subjects`, `lenses`) it looks at what
+	// they offer, a lens too, and compares without a pattern (web/DESIGN.md, "Filter bar").
 	let {
 		condition,
 		lookup,
 		error,
 		steps = null,
+		subjects = null,
+		lenses = null,
 		name,
 		onremove,
 		onup,
@@ -70,6 +74,10 @@
 		lookup: Lookup;
 		error?: string;
 		steps?: readonly string[] | null;
+		/** What it may look at; null: what a rule's head (or a step) may. */
+		subjects?: readonly ConditionField[] | null;
+		/** A filter's condition: the lenses it may name; no pattern. */
+		lenses?: readonly { id: string; name: string }[] | null;
 		onunreadable?: (unreadable: boolean) => void;
 		/** Which condition of its group it is ("Bedingung 2"). */
 		name?: string;
@@ -82,16 +90,32 @@
 	// A person's kinds only for admins; a kind saved otherwise (over the API) is shown all the
 	// same.
 	const factKindOptions = $derived(kindOptions(session.isAdmin, condition.factKind || null));
-	const operators = $derived(operatorsFor(condition, lookup.fields));
+	// A lens (a filter's condition) is no field of a rule: its own comparisons and value.
+	const lensRow = $derived((condition.field as string) === LENS);
+	const patterns = $derived(lenses === null);
+	const operators = $derived(
+		lensRow
+			? []
+			: operatorsFor(condition, lookup.fields).filter((op) => patterns || op !== 'matches')
+	);
+	const LENS_OP_LABELS: Record<LensOp, () => string> = {
+		is: m.filter_lens_is,
+		is_not: m.filter_lens_is_not
+	};
 	// A source's parts follow it ("Mail", "Ordner") in a second choice, as a field follows
 	// "Feld". The mailbox and the folder only where they are known (an admin's); the part a
 	// condition has stays.
 	const source = $derived(sourceOf(condition.field));
+	const offered = $derived(subjects ?? (steps === null ? CONDITION_FIELDS : STEP_CONDITION_FIELDS));
 	const conditionFieldOptions = $derived([
-		...(steps === null ? CONDITION_FIELDS : STEP_CONDITION_FIELDS)
+		...offered
 			.filter((field) => !sourceOf(field))
 			.map((field) => ({ value: field, label: fieldLabel(field) })),
-		...SOURCES.map((each) => ({ value: each, label: SOURCE_LABELS[each]() }))
+		...SOURCES.filter((each) => offered.some((field) => sourceOf(field) === each)).map((each) => ({
+			value: each,
+			label: SOURCE_LABELS[each]()
+		})),
+		...(lenses ? [{ value: LENS, label: m.filter_lens() }] : [])
 	]);
 	/** The mailboxes or folders a part on them chooses from; null for another part. */
 	function namesFor(field: ConditionField): readonly { id: string; name: string }[] | null {
@@ -102,6 +126,7 @@
 	const partOptions = $derived(
 		source
 			? SOURCE_PARTS[source]
+					.filter((field) => offered.includes(field) || condition.field === field)
 					.filter((field) => (namesFor(field)?.length ?? 1) > 0 || condition.field === field)
 					.map((field) => ({ value: field, label: partLabel(field) }))
 			: []
@@ -109,12 +134,23 @@
 	/** The part a source starts with: one everybody may choose. */
 	const FIRST_PARTS = { mail: 'mail_sender', folder: 'folder_subfolder' } as const;
 	function changeSubject(subject: string) {
-		const chosen = sourceOf(subject);
-		if (chosen && SOURCES.includes(subject as typeof chosen)) {
-			if (source !== chosen) changeConditionField(condition, FIRST_PARTS[chosen], lookup.fields);
+		if (subject === LENS) {
+			toLens(condition);
 			return;
 		}
-		changeConditionField(condition, subject as ConditionField, lookup.fields);
+		const chosen = sourceOf(subject);
+		if (chosen && SOURCES.includes(subject as typeof chosen)) {
+			if (source !== chosen) changePart(FIRST_PARTS[chosen]);
+			return;
+		}
+		changePart(subject as ConditionField);
+	}
+	/** Another field to look at, with its first comparison that is no pattern where none is. */
+	function changePart(field: ConditionField) {
+		changeConditionField(condition, field, lookup.fields);
+		if (patterns || condition.op !== 'matches') return;
+		const first = operatorsFor(condition, lookup.fields).find((op) => op !== 'matches');
+		if (first) changeOperator(condition, first, lookup.fields);
 	}
 	// What a step condition compares with: a text, a number or true/false; after or before a
 	// number or a date.
@@ -255,7 +291,7 @@
 			aria-label={SOURCE_PART_LABELS[source]()}
 			value={condition.field}
 			options={partOptions}
-			onchange={(field) => changeConditionField(condition, field as ConditionField, lookup.fields)}
+			onchange={(field) => changePart(field as ConditionField)}
 			class="w-full sm:w-44"
 		/>
 	{/if}
@@ -293,169 +329,188 @@
 			class="w-full sm:w-44"
 		/>
 	{/if}
-	<Select
-		aria-label={m.rule_condition_operator()}
-		value={condition.op}
-		options={operatorOptions}
-		onchange={(op) => changeOperator(condition, op as Operator, lookup.fields)}
-		class="w-full sm:w-48"
-	/>
-	<div class="min-w-0 flex-1 basis-56">
-		{#if takesNoValue(condition.op)}
-			<span class="sr-only">{m.rule_no_value()}</span>
-		{:else if tagScope}
-			<!-- Tags of every kind and a topic are chosen in the tag picker, as in the actions
-			     (web/DESIGN.md, "Fields"): one, or several for "ist eines von". -->
-			<TagPicker
-				id="condition-{condition.key}"
-				label={valueLabel}
-				title={TAG_TITLES[tagScope]()}
-				scope={tagScope}
-				tags={lookup.tags}
-				selected={condition.op === 'in' ? list : single ? [single] : []}
-				onchange={(next) => (condition.value = condition.op === 'in' ? next : (next[0] ?? ''))}
-				single={condition.op !== 'in'}
-				creating={false}
-			/>
-		{:else if condition.op === 'in' && choices}
-			<MultiPicker
-				label={valueLabel}
-				{invalid}
-				options={choices}
-				selected={list}
-				onchange={(next) => (condition.value = next)}
-			/>
-		{:else if condition.op === 'in'}
-			<div class="flex flex-col gap-2">
-				{#each list as entry, index (index)}
-					<div class="flex gap-1">
-						<Input
-							aria-label={valueLabel}
-							aria-invalid={invalid || undefined}
-							value={entry}
-							oninput={(event) =>
-								(condition.value = list.map((item, at) =>
-									at === index ? event.currentTarget.value : item
-								))}
-						/>
-						<IconButton
-							label={m.rule_remove_value({ name: entry })}
-							onclick={() => (condition.value = list.filter((_, at) => at !== index))}
-						>
-							<X aria-hidden="true" />
-						</IconButton>
-					</div>
-				{/each}
-				<Button
-					variant="outline"
-					size="sm"
-					class="w-fit"
-					onclick={() => (condition.value = [...list, ''])}
-				>
-					{m.rule_add_value()}
-				</Button>
-			</div>
-		{:else if trait}
-			<MailValueInput
-				{trait}
-				label={valueLabel}
-				{invalid}
-				value={single}
-				{keywords}
-				onchange={(next) => (condition.value = next)}
-			/>
-		{:else if choices && searched}
-			<!-- One of many by searching, as everywhere a contact or document type is chosen. -->
-			<SearchSelect
-				aria-label={valueLabel}
-				aria-invalid={invalid || undefined}
-				title={searched}
-				value={single}
-				options={choices}
-				placeholder={m.rule_choose()}
-				onchange={(next) => (condition.value = next)}
-			/>
-		{:else if choices && condition.field !== 'field'}
+	{#if lensRow}
+		<Select
+			aria-label={m.rule_condition_operator()}
+			value={condition.op}
+			options={LENS_OPS.map((op) => ({ value: op, label: LENS_OP_LABELS[op]() }))}
+			onchange={(op) => (condition.op = op as Operator)}
+			class="w-full sm:w-48"
+		/>
+		<div class="min-w-0 flex-1 basis-56">
 			<Select
 				aria-label={valueLabel}
 				aria-invalid={invalid || undefined}
 				value={single}
-				options={withChoice(choices, single)}
+				options={withChoice(namedOptions(lenses ?? []), single)}
 				onchange={(next) => (condition.value = next)}
 			/>
-		{:else if condition.field === 'step'}
-			<div class="flex gap-1">
-				{#if kinds.length > 1}
-					<Select
-						aria-label={m.rule_value_kind()}
-						value={kind}
-						options={kinds}
-						onchange={setKind}
-						class="w-28 shrink-0"
-					/>
-				{/if}
-				{#if kind === 'date'}
-					<DateInput
-						label={valueLabel}
-						{invalid}
-						value={single}
-						onchange={stepInput}
-						class="min-w-0 flex-1"
-					/>
-				{:else if kind === 'number' || kind === 'text'}
+		</div>
+	{:else}
+		<Select
+			aria-label={m.rule_condition_operator()}
+			value={condition.op}
+			options={operatorOptions}
+			onchange={(op) => changeOperator(condition, op as Operator, lookup.fields)}
+			class="w-full sm:w-48"
+		/>
+		<div class="min-w-0 flex-1 basis-56">
+			{#if takesNoValue(condition.op)}
+				<span class="sr-only">{m.rule_no_value()}</span>
+			{:else if tagScope}
+				<!-- Tags of every kind and a topic are chosen in the tag picker, as in the actions
+			     (web/DESIGN.md, "Fields"): one, or several for "ist eines von". -->
+				<TagPicker
+					id="condition-{condition.key}"
+					label={valueLabel}
+					title={TAG_TITLES[tagScope]()}
+					scope={tagScope}
+					tags={lookup.tags}
+					selected={condition.op === 'in' ? list : single ? [single] : []}
+					onchange={(next) => (condition.value = condition.op === 'in' ? next : (next[0] ?? ''))}
+					single={condition.op !== 'in'}
+					creating={false}
+				/>
+			{:else if condition.op === 'in' && choices}
+				<MultiPicker
+					label={valueLabel}
+					{invalid}
+					options={choices}
+					selected={list}
+					onchange={(next) => (condition.value = next)}
+				/>
+			{:else if condition.op === 'in'}
+				<div class="flex flex-col gap-2">
+					{#each list as entry, index (index)}
+						<div class="flex gap-1">
+							<Input
+								aria-label={valueLabel}
+								aria-invalid={invalid || undefined}
+								value={entry}
+								oninput={(event) =>
+									(condition.value = list.map((item, at) =>
+										at === index ? event.currentTarget.value : item
+									))}
+							/>
+							<IconButton
+								label={m.rule_remove_value({ name: entry })}
+								onclick={() => (condition.value = list.filter((_, at) => at !== index))}
+							>
+								<X aria-hidden="true" />
+							</IconButton>
+						</div>
+					{/each}
+					<Button
+						variant="outline"
+						size="sm"
+						class="w-fit"
+						onclick={() => (condition.value = [...list, ''])}
+					>
+						{m.rule_add_value()}
+					</Button>
+				</div>
+			{:else if trait}
+				<MailValueInput
+					{trait}
+					label={valueLabel}
+					{invalid}
+					value={single}
+					{keywords}
+					onchange={(next) => (condition.value = next)}
+				/>
+			{:else if choices && searched}
+				<!-- One of many by searching, as everywhere a contact or document type is chosen. -->
+				<SearchSelect
+					aria-label={valueLabel}
+					aria-invalid={invalid || undefined}
+					title={searched}
+					value={single}
+					options={choices}
+					placeholder={m.rule_choose()}
+					onchange={(next) => (condition.value = next)}
+				/>
+			{:else if choices && condition.field !== 'field'}
+				<Select
+					aria-label={valueLabel}
+					aria-invalid={invalid || undefined}
+					value={single}
+					options={withChoice(choices, single)}
+					onchange={(next) => (condition.value = next)}
+				/>
+			{:else if condition.field === 'step'}
+				<div class="flex gap-1">
+					{#if kinds.length > 1}
+						<Select
+							aria-label={m.rule_value_kind()}
+							value={kind}
+							options={kinds}
+							onchange={setKind}
+							class="w-28 shrink-0"
+						/>
+					{/if}
+					{#if kind === 'date'}
+						<DateInput
+							label={valueLabel}
+							{invalid}
+							value={single}
+							onchange={stepInput}
+							class="min-w-0 flex-1"
+						/>
+					{:else if kind === 'number' || kind === 'text'}
+						<Input
+							type={kind === 'number' ? 'number' : 'text'}
+							aria-label={valueLabel}
+							aria-invalid={invalid || undefined}
+							value={kind === 'number' ? shownNumber : single}
+							oninput={(event) => stepInput(event.currentTarget.value)}
+						/>
+					{/if}
+				</div>
+			{:else if condition.field === 'document_date'}
+				<DateInput
+					label={valueLabel}
+					{invalid}
+					value={single}
+					onchange={(next) => (condition.value = next)}
+				/>
+			{:else if condition.field === 'field'}
+				<ValueInput
+					{field}
+					{textual}
+					{invalid}
+					label={valueLabel}
+					value={condition.value}
+					onchange={(next) => (condition.value = next)}
+					{onunreadable}
+				/>
+			{:else if pattern}
+				<!-- A pattern of paths, explained beside it, as in a folder rule. -->
+				<div class="flex items-center gap-1">
 					<Input
-						type={kind === 'number' ? 'number' : 'text'}
 						aria-label={valueLabel}
 						aria-invalid={invalid || undefined}
-						value={kind === 'number' ? shownNumber : single}
-						oninput={(event) => stepInput(event.currentTarget.value)}
+						placeholder={m.rule_path_pattern_placeholder()}
+						value={single}
+						oninput={(event) => (condition.value = event.currentTarget.value)}
+						class="font-mono"
 					/>
-				{/if}
-			</div>
-		{:else if condition.field === 'document_date'}
-			<DateInput
-				label={valueLabel}
-				{invalid}
-				value={single}
-				onchange={(next) => (condition.value = next)}
-			/>
-		{:else if condition.field === 'field'}
-			<ValueInput
-				{field}
-				{textual}
-				{invalid}
-				label={valueLabel}
-				value={condition.value}
-				onchange={(next) => (condition.value = next)}
-				{onunreadable}
-			/>
-		{:else if pattern}
-			<!-- A pattern of paths, explained beside it, as in a folder rule. -->
-			<div class="flex items-center gap-1">
+					<InfoTip label={m.hint_about({ name: m.rule_path_pattern() })} size="sm" class="w-80">
+						<p>{m.rule_path_pattern_hint()}</p>
+					</InfoTip>
+				</div>
+			{:else}
 				<Input
 					aria-label={valueLabel}
 					aria-invalid={invalid || undefined}
-					placeholder={m.rule_path_pattern_placeholder()}
 					value={single}
 					oninput={(event) => (condition.value = event.currentTarget.value)}
-					class="font-mono"
 				/>
-				<InfoTip label={m.hint_about({ name: m.rule_path_pattern() })} size="sm" class="w-80">
-					<p>{m.rule_path_pattern_hint()}</p>
-				</InfoTip>
-			</div>
-		{:else}
-			<Input
-				aria-label={valueLabel}
-				aria-invalid={invalid || undefined}
-				value={single}
-				oninput={(event) => (condition.value = event.currentTarget.value)}
-			/>
-		{/if}
-		{#if isRegex(condition)}
-			<Choice bind:checked={condition.caseSensitive} class="mt-2">
-				{m.rule_case_sensitive()}
-			</Choice>
-		{/if}
-	</div>
+			{/if}
+			{#if isRegex(condition)}
+				<Choice bind:checked={condition.caseSensitive} class="mt-2">
+					{m.rule_case_sensitive()}
+				</Choice>
+			{/if}
+		</div>
+	{/if}
 </RuleRow>

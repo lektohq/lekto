@@ -41,6 +41,7 @@
 </script>
 
 <script lang="ts">
+	import Ban from '@lucide/svelte/icons/ban';
 	import { mergeProps } from 'bits-ui';
 	import LucideIcon from '#lib/components/LucideIcon.svelte';
 	import Tip from '#lib/components/Tip.svelte';
@@ -64,7 +65,9 @@
 	// width it has unchosen (web/DESIGN.md, "Chips", "Steady layout"); `end` follows the name (a
 	// count), `tooltip` names it beyond its name (a tag's path). With `change` it shows a change
 	// of the tags (web/DESIGN.md, "Change preview"): an added tag green, a removed one red and
-	// struck through, each in the lane's tone instead of its own colour.
+	// struck through, each in the lane's tone instead of its own colour. `excluded`: a value the
+	// filters leave out, in its colour with ⊘ and a dashed edge in the warning colour, "nicht"
+	// for a screen reader; a toggle `aria-pressed="mixed"` (web/DESIGN.md, "Filter bar").
 	let {
 		tag,
 		group = false,
@@ -82,7 +85,8 @@
 		tooltip,
 		end,
 		name,
-		change
+		change,
+		excluded = false
 	}: {
 		tag: Pick<Tag, 'id' | 'name' | 'path'> & Partial<Pick<Tag, 'icon' | 'color' | 'closed'>>;
 		group?: boolean;
@@ -106,6 +110,7 @@
 		/** The name drawn by the caller, where it marks letters in it (the filters' search). */
 		name?: Snippet;
 		change?: 'added' | 'removed';
+		excluded?: boolean;
 	} = $props();
 
 	const path = $derived(pathLabel(tag));
@@ -114,7 +119,19 @@
 	const closed = $derived(!change && pressed === undefined && tag.closed === true);
 	const style = $derived(change || closed ? null : chipStyle(tag.color));
 	const tip = $derived(closed ? m.tag_closed_title({ path }) : path);
+	// After the look of its kind, so its edge wins.
+	const left = 'border border-dashed border-destructive/70';
 </script>
+
+{#snippet mark()}
+	{#if excluded}
+		<Ban
+			class={cn('shrink-0 text-destructive', size === 'sm' ? 'size-3' : 'size-3.5')}
+			aria-hidden="true"
+		/>
+		<span class="sr-only">{m.filter_not()}</span>
+	{/if}
+{/snippet}
 
 {#if pressed !== undefined}
 	<Tooltip.Root>
@@ -123,7 +140,7 @@
 				<button
 					{...mergeProps(props, { onclick })}
 					type="button"
-					aria-pressed={pressed}
+					aria-pressed={excluded ? 'mixed' : pressed}
 					{disabled}
 					{style}
 					class={cn(
@@ -135,12 +152,15 @@
 						// all within the pill (web/DESIGN.md, "Chips"); an edged chip's own edge is one
 						// of the 2 px.
 						pressed &&
+							!excluded &&
 							(topic || group
 								? 'border-primary ring-3 inset-ring-1 ring-card inset-ring-primary ring-inset'
 								: 'ring-4 inset-ring-2 ring-card inset-ring-primary ring-inset'),
+						excluded && left,
 						'disabled:cursor-default disabled:opacity-50'
 					)}
 				>
+					{@render mark()}
 					{#if tag.icon}
 						<LucideIcon name={tag.icon} class={size === 'sm' ? 'size-3' : 'size-3.5'} />
 					{/if}
@@ -173,12 +193,14 @@
 							)
 						: chipLook(closed ? 'closed' : topic ? 'topic' : group ? 'group' : 'tag', tag.color),
 					size === 'sm' ? 'h-6 pl-2 text-xs' : 'h-8 pl-3 text-sm',
-					onremove ? (size === 'sm' ? 'pr-0.75' : 'pr-1') : size === 'sm' ? 'pr-2' : 'pr-3'
+					onremove ? (size === 'sm' ? 'pr-0.75' : 'pr-1') : size === 'sm' ? 'pr-2' : 'pr-3',
+					excluded && left
 				)}
 				{style}
 				data-color={tag.color ?? undefined}
 				data-closed={closed || undefined}
 			>
+				{@render mark()}
 				{#if tag.icon}
 					<LucideIcon name={tag.icon} class={size === 'sm' ? 'size-3' : 'size-3.5'} />
 				{/if}

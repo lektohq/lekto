@@ -18,8 +18,10 @@ from enum import StrEnum
 from typing import Self
 
 from lekto.core.domain.changes import UNSET, Unset, apply_changes
+from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.errors import ValidationError
+from lekto.core.domain.filters import FilterCondition, Without, check_tree
 from lekto.core.domain.ids import (
     ContactId,
     DocumentTypeId,
@@ -114,6 +116,13 @@ ID_LISTS = (
     "topic_ids",
     "tag_ids",
     "space_ids",
+    "not_contact_ids",
+    "not_document_type_ids",
+    "not_contact_group_ids",
+    "not_document_type_group_ids",
+    "not_topic_ids",
+    "not_tag_ids",
+    "not_space_ids",
 )
 """The filters of a lens that are lists of ids (`LensFilter`), as the adapters store them."""
 
@@ -124,7 +133,10 @@ class LensFilter:
     groups, topics and spaces each, all of the tags, a value for `field_id` (with `field_from`
     or `field_to`: a date between them, a period sharing a day with them), the document date
     either between `date_from` and `date_to` (both included, either open) or in
-    `relative_period`, and each of the `facts`."""
+    `relative_period`, and each of the `facts`. `not_…_ids`: none of them (`DocumentFilter`);
+    `without`: the kinds a document may also lack. `in_inbox`: only the documents that stand
+    open in the owner's inbox (true) or those that do not (false). `conditions`: a tree of
+    conditions (`filters`), checked as it is built."""
 
     contact_ids: tuple[ContactId, ...] = ()
     document_type_ids: tuple[DocumentTypeId, ...] = ()
@@ -140,12 +152,25 @@ class LensFilter:
     date_to: date | None = None
     relative_period: RelativePeriod | None = None
     facts: tuple[FactCriterion, ...] = ()
+    not_contact_ids: tuple[ContactId, ...] = ()
+    not_document_type_ids: tuple[DocumentTypeId, ...] = ()
+    not_contact_group_ids: tuple[TagId, ...] = ()
+    not_document_type_group_ids: tuple[TagId, ...] = ()
+    not_topic_ids: tuple[TagId, ...] = ()
+    not_tag_ids: tuple[TagId, ...] = ()
+    not_space_ids: tuple[SpaceId, ...] = ()
+    without: tuple[Without, ...] = ()
+    in_inbox: bool | None = None
+    conditions: Group[FilterCondition] | None = None
 
     def __post_init__(self) -> None:
+        if self.conditions is not None:
+            check_tree(self.conditions)
         facts = tuple(dict.fromkeys(self.facts))
         if len(facts) > MAX_FILTER_FACTS:
             raise ValidationError(f"facts: at most {MAX_FILTER_FACTS}")
         object.__setattr__(self, "facts", facts)
+        object.__setattr__(self, "without", tuple(dict.fromkeys(self.without)))
         for name in ID_LISTS:
             values = tuple(dict.fromkeys(getattr(self, name)))  # once each, in order
             object.__setattr__(self, name, values)

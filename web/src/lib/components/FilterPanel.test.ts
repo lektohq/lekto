@@ -6,7 +6,10 @@ import { formatList } from '#lib/i18n.ts';
 import { m } from '#lib/paraglide/messages.js';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { tooltipOf } from '#lib/testing/tooltip.ts';
+import { rememberConditions } from '#lib/filter-conditions.svelte.ts';
+import { fakeApi } from '#lib/testing/api.ts';
 import { dialog, facets, lookup, panel, row, rows, tag } from '#lib/testing/filter-bar.ts';
+import { choose, optionsOf } from '#lib/testing/select.ts';
 import FilterPanel from './FilterPanel.svelte';
 
 describe('FilterPanel', () => {
@@ -32,9 +35,12 @@ describe('FilterPanel', () => {
 				name: m.filter_topic_remove({ name: 'Wohnung' })
 			})
 		).toBeTruthy();
-		// Nothing chosen: all; the rest says what it holds.
+		// Nothing chosen: all; the conditions say what they look at.
 		expect(row(m.facet_type()).textContent).toContain(m.facet_all());
-		expect(row(m.facet_further()).textContent).toContain(m.facet_facts());
+		expect(row(m.facet_status()).textContent).toContain(m.facet_all());
+		expect(row(m.facet_conditions()).textContent).toContain(m.filter_conditions_hint());
+		// One space: no row of it.
+		expect(screen.queryByRole('group', { name: m.field_space() })).toBeNull();
 	});
 
 	it('opens every contact in a dialog, most first, those without documents folded', async () => {
@@ -59,7 +65,7 @@ describe('FilterPanel', () => {
 		expect(folded.getAttribute('aria-expanded')).toBe('false');
 		await user.click(folded);
 		expect(rows(list)).toContain('P Post 0');
-		await user.click(within(list).getByLabelText(/Süd/));
+		await user.click(within(list).getByRole('checkbox', { name: /Süd/ }));
 		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, contacts: ['süd'] });
 	});
 
@@ -269,7 +275,9 @@ describe('FilterPanel', () => {
 		const user = userEvent.setup();
 		panel({ ...NO_FILTERS, contacts: ['post'] }, false);
 		const contacts = await dialog(user, m.facet_contact());
-		expect((within(contacts).getByLabelText(/Post/) as HTMLInputElement).checked).toBe(true);
+		expect(
+			within(contacts).getByRole('checkbox', { name: /Post/ }).getAttribute('aria-checked')
+		).toBe('true');
 		expect(within(contacts).queryByText('5')).toBeNull();
 		expect(within(contacts).queryByText(m.filter_dialog_count({ count: '12' }))).toBeNull();
 		expect(rows(within(contacts).getByRole('group', { name: m.facet_contacts() }))).toHaveLength(8);
@@ -338,38 +346,186 @@ describe('FilterPanel', () => {
 		expect(screen.queryByRole('group', { name: m.filter_suggestions() })).toBeNull();
 	});
 
-	it("takes the period of a date or period field's value, not of another field", async () => {
+	it('moves a value on with each tap: chosen, left out, neither', async () => {
 		const user = userEvent.setup();
-		const fields = lookupOf({
-			fields: [
-				{ id: 'f1', name: 'Bezugszeitraum', data_type: 'period' },
-				{ id: 'f2', name: 'Zähler', data_type: 'text' }
-			]
-		}).fields;
 		const onchange = vi.fn<(filters: Filters) => void>();
-		const filters = { ...NO_FILTERS, field: 'f1' };
-		const { rerender } = render(FilterPanel, {
-			filters,
-			lookup: { ...lookup, fields },
-			facets,
-			showCounts: true,
-			onchange
+		const props = { lookup, facets, showCounts: true, onchange };
+		const { rerender } = render(FilterPanel, { ...props, filters: NO_FILTERS });
+		const contacts = await dialog(user, m.facet_contact());
+		const nord = () => within(contacts).getByRole('checkbox', { name: /Nord/ });
+		expect(nord().getAttribute('aria-checked')).toBe('false');
+		await user.click(nord());
+		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, contacts: ['nord'] });
+		await rerender({ ...props, filters: { ...NO_FILTERS, contacts: ['nord'] } });
+		expect(nord().getAttribute('aria-checked')).toBe('true');
+		await user.click(nord());
+		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, notContacts: ['nord'] });
+		await rerender({ ...props, filters: { ...NO_FILTERS, notContacts: ['nord'] } });
+		// Left out: "nicht" to hear.
+		expect(nord().getAttribute('aria-checked')).toBe('mixed');
+		expect(nord().textContent).toContain(m.filter_not());
+		await user.click(nord());
+		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
+		// A group the same, as its chip.
+		const versorger = within(contacts).getByRole('button', { name: /^Versorger/ });
+		await rerender({ ...props, filters: { ...NO_FILTERS, notContactGroups: ['g1'] } });
+		expect(versorger.getAttribute('aria-pressed')).toBe('mixed');
+		await user.click(versorger);
+		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
+	});
+
+	it('shows a value left out and the documents without a kind as their chips', async () => {
+		const user = userEvent.setup();
+		const filters = { ...NO_FILTERS, notContacts: ['nord'], without: ['contact' as const] };
+		const onchange = panel({ ...filters, notTags: ['t1'] });
+		const contact = row(m.facet_contact());
+		const nord = within(contact).getByRole('button', {
+			name: m.filter_not_remove({ name: 'Nord' })
 		});
-		const more = await dialog(user, m.facet_further());
-		const values = within(more).getByRole('group', {
-			name: m.filter_field_values({ name: 'Bezugszeitraum' })
+		expect(nord.closest('span')?.className).toContain('border-dashed');
+		expect(nord.closest('span')?.textContent).toContain(m.filter_not());
+		await user.click(
+			within(contact).getByRole('button', {
+				name: m.filter_remove({ name: m.filter_without_contact() })
+			})
+		);
+		expect(onchange).toHaveBeenLastCalledWith({ ...filters, notTags: ['t1'], without: [] });
+		// A tag left out in its colour, marked.
+		const steuer = within(row(m.facet_tags())).getByRole('button', {
+			name: m.filter_not_remove({ name: 'Steuer' })
 		});
-		const written = within(values).getByLabelText(m.field_period_notation());
-		await user.type(written, '2026-Q3{Enter}');
-		expect(onchange).toHaveBeenLastCalledWith({
-			...filters,
-			fieldFrom: '2026-07-01',
-			fieldTo: '2026-09-30'
+		expect(steuer.closest('span')?.getAttribute('style')).toContain('--tag-amber-foreground');
+		expect(steuer.closest('span')?.className).toContain('border-dashed');
+	});
+
+	it('takes the documents without a contact too, with their count', async () => {
+		const user = userEvent.setup();
+		const onchange = panel();
+		const contacts = await dialog(user, m.facet_contact());
+		const lacking = within(contacts).getByRole('button', {
+			name: new RegExp(`^${m.filter_without_contact()}`)
 		});
-		// Another field lets the period go; a field of text has none.
-		await rerender({ filters: { ...NO_FILTERS, field: 'f2' } });
+		expect(lacking.textContent).toContain('2');
+		expect(lacking.getAttribute('aria-pressed')).toBe('false');
+		await user.click(lacking);
+		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, without: ['contact'] });
+	});
+
+	it('has a row of the spaces where there are several, and one of the status', async () => {
+		const user = userEvent.setup();
+		const spaced = lookupOf({ spaces: [{ id: 'Familie' }, { id: 'Firma' }] });
+		const onchange = panel({ ...NO_FILTERS, notSpaces: ['Firma'], inbox: false }, true, {
+			lookup: { ...lookup, spaces: spaced.spaces }
+		});
 		expect(
-			within(more).queryByRole('group', { name: m.filter_field_values({ name: 'Zähler' }) })
-		).toBeNull();
+			within(row(m.field_space())).getByRole('button', {
+				name: m.filter_not_remove({ name: 'Firma' })
+			})
+		).toBeTruthy();
+		const spaces = await dialog(user, m.field_space());
+		const familie = within(spaces).getByRole('button', { name: /^Familie/ });
+		await user.click(familie);
+		expect(onchange).toHaveBeenLastCalledWith({
+			...NO_FILTERS,
+			spaces: ['Familie'],
+			notSpaces: ['Firma'],
+			inbox: false
+		});
+		await user.click(within(spaces).getByRole('button', { name: m.facet_done() }));
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+		// Not in the inbox: the chip says so; a tap in the dialog lets it go.
+		expect(
+			within(row(m.facet_status())).getByRole('button', {
+				name: m.filter_not_remove({ name: m.in_inbox() })
+			})
+		).toBeTruthy();
+		const status = await dialog(user, m.facet_status());
+		const inbox = within(status).getByRole('button', { name: new RegExp(m.in_inbox()) });
+		expect(inbox.getAttribute('aria-pressed')).toBe('mixed');
+		await user.click(inbox);
+		expect(onchange).toHaveBeenLastCalledWith({
+			...NO_FILTERS,
+			notSpaces: ['Firma'],
+			inbox: null
+		});
+	});
+
+	it('applies a complete condition at once, by its reference, and waits for a half one', async () => {
+		const user = userEvent.setup();
+		const sealed: unknown[] = [];
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'POST /api/v1/documents/conditions': async (request) => {
+					const { conditions } = (await request.json()) as { conditions: unknown };
+					sealed.push(conditions);
+					return { ref: `r${sealed.length}`, conditions };
+				}
+			})
+		);
+		const fielded = lookupOf({ fields: [{ id: 'f2', name: 'Zähler', data_type: 'text' }] });
+		const onchange = panel(NO_FILTERS, true, { lookup: { ...lookup, fields: fielded.fields } });
+		const conditions = await dialog(user, m.facet_conditions());
+		// A condition without its field waits.
+		expect(within(conditions).getByText(m.filter_conditions_waiting())).toBeTruthy();
+		await choose(user, within(conditions).getByLabelText(m.rule_condition_field()), 'Zähler');
+		await choose(user, within(conditions).getByLabelText(m.rule_condition_operator()), 'present');
+		await waitFor(() =>
+			expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r1' })
+		);
+		expect(sealed).toEqual([
+			{ all: [{ field: 'field', op: 'present', field_id: 'f2', value: null }], not: false }
+		]);
+		expect(within(conditions).queryByText(m.filter_conditions_waiting())).toBeNull();
+		// No pattern to compare with.
+		const operators = await optionsOf(
+			within(conditions).getByLabelText(m.rule_condition_operator())
+		);
+		expect(operators.map((option) => option.value)).not.toContain('matches');
+	});
+
+	it('shows each condition as its chip, a lens by its name, and seals the rest of one let go', async () => {
+		const user = userEvent.setup();
+		const sealed: unknown[] = [];
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'POST /api/v1/documents/conditions': async (request) => {
+					const { conditions } = (await request.json()) as { conditions: unknown };
+					sealed.push(conditions);
+					return { ref: 'r2', conditions };
+				}
+			})
+		);
+		const lens = { field: 'lens' as const, op: 'is_not' as const, value: 'l1' };
+		const fact = { field: 'fact' as const, op: 'present' as const, fact_kind: 'iban' as const };
+		rememberConditions('r1', { all: [lens, fact], not: false });
+		const onchange = panel({ ...NO_FILTERS, conditions: 'r1' }, true, {
+			lenses: [{ id: 'l1', name: 'Erledigt' }]
+		});
+		const conditions = row(m.facet_conditions());
+		const notIn = m.filter_lens_not_in({ name: 'Erledigt' });
+		expect(conditions.textContent).toContain(notIn);
+		await user.click(
+			within(conditions).getByRole('button', { name: m.filter_remove({ name: notIn }) })
+		);
+		await waitFor(() =>
+			expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, conditions: 'r2' })
+		);
+		expect(sealed).toEqual([{ all: [{ ...fact, value: null }], not: false }]);
+	});
+
+	it('shows the field of an older address among the conditions, to let it go', async () => {
+		const user = userEvent.setup();
+		const fielded = lookupOf({
+			fields: [{ id: 'f1', name: 'Bezugszeitraum', data_type: 'period' }]
+		});
+		const filters = { ...NO_FILTERS, field: 'f1', fieldFrom: '2026-07-01' };
+		const onchange = panel(filters, true, { lookup: { ...lookup, fields: fielded.fields } });
+		const chip = within(row(m.facet_conditions())).getByRole('button', {
+			name: /Bezugszeitraum/
+		});
+		await user.click(chip);
+		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
 	});
 });

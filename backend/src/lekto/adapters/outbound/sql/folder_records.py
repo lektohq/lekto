@@ -209,14 +209,19 @@ class SqlFolderOriginRepository(FolderOriginRepository):
         row = (
             await self._tx.read(select(_origins).where(_origins.c.document_id == document))
         ).first()
-        if row is None:
-            return None
-        return FolderOrigin(
-            document_id=DocumentId(row.document_id),
-            record_id=FolderRecordId(row.record_id),
-            folder_id=IntakeFolderId(row.folder_id),
-            folder=row.folder,
-            rule=row.rule,
-            path=row.path,
-            read_at=row.read_at,
-        )
+        return None if row is None else _origin(row)
+
+    async def list_all(self) -> list[FolderOrigin]:
+        return [_origin(row) for row in await self._tx.read(select(_origins))]
+
+
+def _origin(row: Row[Any]) -> FolderOrigin:
+    return FolderOrigin(
+        document_id=DocumentId(row.document_id),
+        record_id=FolderRecordId(row.record_id),
+        folder_id=IntakeFolderId(row.folder_id),
+        folder=row.folder,
+        rule=row.rule,
+        path=row.path,
+        read_at=row.read_at,
+    )

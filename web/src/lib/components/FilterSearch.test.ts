@@ -1,8 +1,9 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { render, screen, waitFor, within } from '@testing-library/svelte';
 import { userEvent } from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { NO_FILTERS, yearPeriod, type Filters } from '#lib/filters.ts';
 import { m } from '#lib/paraglide/messages.js';
+import { fakeApi } from '#lib/testing/api.ts';
 import { lookupOf } from '#lib/testing/master-data.ts';
 import { coarsePointer } from '#lib/touch.svelte.ts';
 import { dialog, facets, lookup, panel } from '#lib/testing/filter-bar.ts';
@@ -69,8 +70,19 @@ describe('FilterSearch', () => {
 		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
 	});
 
-	it('takes another field without the period of the one before', async () => {
+	it('takes a field as a condition, and lets the field of an older address go', async () => {
 		const user = userEvent.setup();
+		const sealed: unknown[] = [];
+		vi.stubGlobal(
+			'fetch',
+			fakeApi({
+				'POST /api/v1/documents/conditions': async (request) => {
+					const { conditions } = (await request.json()) as { conditions: unknown };
+					sealed.push(conditions);
+					return { ref: `r${sealed.length}`, conditions };
+				}
+			})
+		);
 		const fields = lookupOf({
 			fields: [
 				{ id: 'f1', name: 'Bezugszeitraum', data_type: 'period' },
@@ -86,10 +98,15 @@ describe('FilterSearch', () => {
 			showCounts: true,
 			onchange
 		});
-		// The API refuses a period for a field without dates.
+		// A field found: the documents with a value for it, by the reference of the conditions.
 		await user.type(field(), 'zähler{Enter}');
-		expect(onchange).toHaveBeenLastCalledWith({ ...NO_FILTERS, field: 'f2' });
-		// The chosen field taken again lets it go, with its period.
+		await waitFor(() =>
+			expect(onchange).toHaveBeenLastCalledWith({ ...filters, conditions: 'r1' })
+		);
+		expect(sealed).toEqual([
+			{ all: [{ field: 'field', op: 'present', field_id: 'f2', value: null }], not: false }
+		]);
+		// The field of the older address taken again lets it go, with its period.
 		await user.type(field(), 'bezugs{Enter}');
 		expect(onchange).toHaveBeenLastCalledWith(NO_FILTERS);
 	});
@@ -196,7 +213,7 @@ describe('FilterSearch', () => {
 	it('leaves the key F to an open dialog and its lists', async () => {
 		const user = userEvent.setup();
 		panel();
-		const more = await dialog(user, m.facet_further());
+		const more = await dialog(user, m.facet_conditions());
 		const done = within(more).getByRole('button', { name: m.facet_done() });
 		done.focus();
 		await user.keyboard('f');

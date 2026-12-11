@@ -70,17 +70,21 @@ BATCH = 25
 
 @dataclass(frozen=True)
 class Selection:
-    """The documents an action is for: `ids`, or (None) every document `filter` finds, with
-    `text` every hit of the search; with `all_users` (admins only) any user's."""
+    """The documents an action is for: `ids`, or (None) every document `filter` and `in_inbox`
+    find (`inbox_filter`), with `text` every hit of the search; with `all_users` (admins only)
+    any user's."""
 
     ids: tuple[DocumentId, ...] | None = None
     filter: DocumentFilter = field(default_factory=DocumentFilter)
     text: str | None = None
     all_users: bool = False
+    in_inbox: bool | None = None
 
     def __post_init__(self) -> None:
         """Ids or a filter and words, not both."""
-        if self.ids is not None and (self.text is not None or self.filter != DocumentFilter()):
+        if self.ids is not None and (
+            self.text is not None or self.filter != DocumentFilter() or self.in_inbox is not None
+        ):
             raise ValidationError(because(ReasonCode.BULK_IDS_AND_FILTER))
 
 
@@ -167,7 +171,9 @@ class BulkService:
             return tuple(dict.fromkeys(selection.ids))
         if selection.text is not None:
             return await self._hits(actor, selection)
-        total = await self._documents.count(actor, selection.filter, all_users=selection.all_users)
+        total = await self._documents.count(
+            actor, selection.filter, all_users=selection.all_users, in_inbox=selection.in_inbox
+        )
         if total > MAX_DOCUMENTS:
             raise ValidationError(because(ReasonCode.BULK_TOO_MANY, max=MAX_DOCUMENTS))
         found: dict[DocumentId, None] = {}
@@ -179,6 +185,7 @@ class BulkService:
                 after=after,
                 limit=PAGE_LIMIT,
                 all_users=selection.all_users,
+                in_inbox=selection.in_inbox,
             )
             found.update((item.document.id, None) for item in page)
             if len(page) < PAGE_LIMIT or len(found) >= MAX_DOCUMENTS:
@@ -191,7 +198,11 @@ class BulkService:
             raise SearchUnavailableError("the installation has no search index")
         assert selection.text is not None
         return await self._search.hits(
-            actor, selection.text, selection.filter, all_users=selection.all_users
+            actor,
+            selection.text,
+            selection.filter,
+            all_users=selection.all_users,
+            in_inbox=selection.in_inbox,
         )
 
     # --- worker ----------------------------------------------------------------------------------

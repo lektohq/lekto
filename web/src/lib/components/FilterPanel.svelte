@@ -6,30 +6,38 @@
 	import ChosenFilterChip from '#lib/components/ChosenFilterChip.svelte';
 	import ContactAvatar from '#lib/components/ContactAvatar.svelte';
 	import FacetChips, { type ChipItem } from '#lib/components/FacetChips.svelte';
-	import FactFilter from '#lib/components/FactFilter.svelte';
+	import FilterConditions from '#lib/components/FilterConditions.svelte';
 	import FilterDialog from '#lib/components/FilterDialog.svelte';
 	import FilterSearch from '#lib/components/FilterSearch.svelte';
 	import FilterValues, { type FilterValue } from '#lib/components/FilterValues.svelte';
 	import IconButton from '#lib/components/IconButton.svelte';
 	import PeriodFacet from '#lib/components/PeriodFacet.svelte';
-	import PeriodInput from '#lib/components/PeriodInput.svelte';
-	import Select from '#lib/components/Select.svelte';
 	import TagChip from '#lib/components/TagChip.svelte';
 	import TypeIcon from '#lib/components/TypeIcon.svelte';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import * as Card from '#lib/components/ui/card/index.ts';
-	import { filterChips } from '#lib/filter-chips.ts';
+	import {
+		dropChip,
+		filterChips,
+		WITHOUT_NAMES,
+		type FilterChip,
+		type LensName
+	} from '#lib/filter-chips.ts';
 	import { valuesByKind, type KindValue } from '#lib/filter-values.ts';
 	import { suggestionsOf } from '#lib/suggestions.ts';
+	import { reportError } from '#lib/errors.ts';
 	import {
 		cleared,
-		fieldValues,
 		FILTER_ROWS,
 		isFiltered,
+		LEFT_OUT,
 		NO_FILTERS,
-		withField,
+		stepped,
+		withWithout,
+		type ChosenList,
 		type FilterKind,
-		type Filters
+		type Filters,
+		type Without
 	} from '#lib/filters.ts';
 	import { formatList, formatNumber } from '#lib/i18n.ts';
 	import type { Lookup, Tag } from '#lib/masterdata.svelte.ts';
@@ -42,11 +50,13 @@
 	type Kind = Exclude<FilterKind, 'period'>;
 
 	// The filters of the documents (web/DESIGN.md, "Filter bar"), beside the list (or in a sheet
-	// on a phone), as one card: a search over every value, the period, then a row for each kind (contact, type, topic, tags,
-	// the rest) with what is chosen as chips that let it go, and a "›" that opens every value of
-	// the kind in a dialog; at the foot how many documents the filters leave of all and a reset.
-	// Counts (`facets`) say how many documents each value holds; none while searching
-	// (`showCounts`). Within a kind one of the chosen must match; tags all of them.
+	// on a phone), as one card: a search over every value, the period, then a row for each kind
+	// (contact, type, topic, tags, space, status, conditions) with what is chosen as chips that
+	// let it go, and a "›" that opens every value of the kind in a dialog; at the foot how many
+	// documents the filters leave of all and a reset. Counts (`facets`) say how many documents
+	// each value holds; none while searching (`showCounts`). Within a kind one of the chosen must
+	// match (tags all of them), none of those left out; "Ohne …" takes the documents that lack
+	// the kind too. The conditions are those of the rules, on what no row has.
 	let {
 		filters,
 		lookup,
@@ -56,6 +66,7 @@
 		shown = null,
 		total = null,
 		archive = [],
+		lenses = [],
 		footer = true
 	}: {
 		filters: Filters;
@@ -69,6 +80,8 @@
 		total?: number | null;
 		/** The years of the whole archive with documents, which the axis of the period spans. */
 		archive?: readonly number[];
+		/** The user's lenses, which a condition may name. */
+		lenses?: readonly LensName[];
 		/** The count and the reset at the foot; a phone's sheet has its own. */
 		footer?: boolean;
 	} = $props();
@@ -89,6 +102,16 @@
 	function set(patch: Partial<Filters>) {
 		onchange({ ...filters, ...patch });
 	}
+	/** A value of `list` one step on: chosen, left out, neither. */
+	const step = (list: ChosenList, value: string) => set(stepped(filters, list, value));
+	/** Lets `chip` go; a part of the conditions seals the rest first. */
+	async function remove(chip: FilterChip) {
+		try {
+			onchange(await dropChip(filters, chip));
+		} catch (error) {
+			reportError(error);
+		}
+	}
 
 	// The values of each kind, counted from the facets of the choice, most first: for the rows,
 	// the dialogs and the search.
@@ -105,7 +128,11 @@
 	/** Tags as their chips (colour, icon): every one but a closed tag (one chosen stays to take
 	 * off), and nothing moves; one without documents in the choice greyed (web/DESIGN.md,
 	 * "Steady layout"). */
-	function chips(list: readonly KindValue<Tag>[], chosen: readonly string[]): ChipItem[] {
+	function chips(
+		list: readonly KindValue<Tag>[],
+		chosen: readonly string[],
+		left: readonly string[]
+	): ChipItem[] {
 		return list.map(({ id, label, count, value: tag }) => ({
 			id,
 			label,
@@ -113,7 +140,7 @@
 			count,
 			color: tag.color,
 			icon: tag.icon,
-			disabled: count === 0 && !chosen.includes(id)
+			disabled: count === 0 && !chosen.includes(id) && !left.includes(id)
 		}));
 	}
 
@@ -142,10 +169,12 @@
 		}));
 	}
 
-	const contactGroups = $derived(chips(byKind.contactGroups, filters.contactGroups));
-	const typeGroups = $derived(chips(byKind.typeGroups, filters.typeGroups));
-	const topics = $derived(chips(byKind.topics, filters.topics));
-	const tags = $derived(chips(byKind.tags, filters.tags));
+	const contactGroups = $derived(
+		chips(byKind.contactGroups, filters.contactGroups, filters.notContactGroups)
+	);
+	const typeGroups = $derived(chips(byKind.typeGroups, filters.typeGroups, filters.notTypeGroups));
+	const topics = $derived(chips(byKind.topics, filters.topics, filters.notTopics));
+	const tags = $derived(chips(byKind.tags, filters.tags, filters.notTags));
 	const contactValues = $derived(inGroups(byKind.contacts, filters.contactGroups));
 	const typeValues = $derived(inGroups(byKind.types, filters.typeGroups));
 	const contacts = $derived(
@@ -155,22 +184,26 @@
 		valueRows(typeValues, filters.typeGroups.length > 0, (type) => ({ icon: type.icon ?? null }))
 	);
 	const spaces = $derived(byKind.spaces.map(({ id, label }) => ({ id, label, count: null })));
-	const fields = $derived([
-		{ value: '', label: m.filter_field() },
-		...byKind.fields.map((field) => ({ value: field.id, label: field.label }))
-	]);
-
-	// A date or period field: the filter takes a period its value lies in (`field_from`,
-	// `field_to`).
-	const datedField = $derived(
-		lookup.fields.find(
-			(field) =>
-				field.id === filters.field && (field.data_type === 'date' || field.data_type === 'period')
-		) ?? null
-	);
+	// The status of a document in the user's eyes: open in the inbox (true), or not (false).
+	const INBOX = 'inbox';
+	const statuses = $derived([{ id: INBOX, label: m.in_inbox(), count: null }]);
+	function stepInbox() {
+		set({ inbox: filters.inbox === null ? true : filters.inbox ? false : null });
+	}
+	/** How many documents lack a contact or a type, from the facets; null where unknown. */
+	function lacking(kind: Without): number | null {
+		if (!counting || !facets) return null;
+		const list =
+			kind === 'contact'
+				? facets.contacts
+				: kind === 'document_type'
+					? facets.document_types
+					: null;
+		return list ? (list.find((entry) => entry.id === null)?.count ?? 0) : null;
+	}
 
 	// What is chosen, as the chips each row shows.
-	const chosen = $derived(filterChips(filters, lookup));
+	const chosen = $derived(filterChips(filters, lookup, lenses));
 	const period = $derived(chosen.find((chip) => chip.kind === 'period') ?? null);
 
 	const TITLES: Record<Kind, () => string> = {
@@ -178,32 +211,29 @@
 		type: m.facet_type,
 		topic: m.facet_topic,
 		tags: m.facet_tags,
-		more: m.facet_further
+		space: m.field_space,
+		status: m.facet_status,
+		conditions: m.facet_conditions
 	};
-	// A row for each kind there is something of; the rest always (facts).
+	// A row for each kind there is something of (a space where there are several); the status
+	// and the conditions always; a row with a chosen value stays.
 	const there = $derived<Record<Kind, boolean>>({
 		contact: lookup.contacts.length + contactGroups.length > 0,
 		type: lookup.documentTypes.length + typeGroups.length > 0,
 		topic: topics.length > 0,
 		tags: tags.length > 0,
-		more: true
+		space: spaces.length > 1,
+		status: true,
+		conditions: true
 	});
 	const rows = $derived(
-		FILTER_ROWS.filter((kind): kind is Kind => kind !== 'period' && there[kind]).map((kind) => ({
-			kind,
-			title: TITLES[kind](),
-			chips: chosen.filter((chip) => chip.kind === kind)
-		}))
-	);
-	// What the rest holds, while nothing of it is chosen.
-	const furtherHint = $derived(
-		formatList(
-			[
-				spaces.length > 1 ? m.facet_spaces() : null,
-				lookup.fields.length > 0 ? m.facet_hint_field() : null,
-				m.facet_facts()
-			].filter((hint) => hint !== null)
-		)
+		FILTER_ROWS.filter((kind): kind is Kind => kind !== 'period')
+			.map((kind) => ({
+				kind,
+				title: TITLES[kind](),
+				chips: chosen.filter((chip) => chip.kind === kind)
+			}))
+			.filter((row) => there[row.kind] || row.chips.length > 0)
 	);
 
 	// "Häufig in dieser Auswahl", while counts are known (`suggestionsOf`).
@@ -220,6 +250,8 @@
 
 	let dialogOpen = $state(false);
 	let kind = $state<Kind>('contact');
+	// A new editor of the conditions after "Auswahl leeren", which lets them go.
+	let conditionsRun = $state(0);
 	// The places of the chips in the dialog: most first as the counts stood when it opened, kept
 	// while it is open; a choice, which changes the counts, moves none of them (web/DESIGN.md,
 	// "Chips": a value without documents "stays where it stands").
@@ -243,6 +275,8 @@
 		groupsLabel: string;
 		values: FilterValue[];
 		valueKey: 'contacts' | 'types';
+		/** The kind a document may lack. */
+		lack: Without;
 		/** The name of the rows: all of the kind, or those in the chosen groups. */
 		label: string;
 		searchLabel: string;
@@ -256,6 +290,7 @@
 			groupsLabel: m.facet_contact_groups(),
 			values: contacts,
 			valueKey: 'contacts',
+			lack: 'contact',
 			label:
 				filters.contactGroups.length > 0
 					? m.facet_contacts_in({ groups: groupNames(filters.contactGroups, 'disjunction') })
@@ -272,6 +307,7 @@
 			groupsLabel: m.facet_type_groups(),
 			values: types,
 			valueKey: 'types',
+			lack: 'document_type',
 			label:
 				filters.typeGroups.length > 0
 					? m.facet_types_in({ groups: groupNames(filters.typeGroups, 'disjunction') })
@@ -294,7 +330,26 @@
 	);
 </script>
 
-<!-- The dialog of contacts and of types: the groups as chips, the values as rows. -->
+<!-- "Ohne …": the documents that lack the kind too, as their chip in the row. -->
+{#snippet lack(without: Without)}
+	{@const on = filters.without.includes(without)}
+	{@const count = lacking(without)}
+	<div>
+		<Chip
+			{size}
+			pressed={on}
+			mark={on ? 'none' : undefined}
+			onclick={() => onchange(withWithout(filters, without, !on))}
+		>
+			{WITHOUT_NAMES[without]()}{#if count !== null}<span class="ml-1 tabular-nums opacity-70">
+					{formatNumber(count)}
+				</span>{/if}
+		</Chip>
+	</div>
+{/snippet}
+
+<!-- The dialog of contacts and of types: the groups as chips, the values as rows; each value
+     chosen, left out or neither. -->
 {#snippet groupsAndValues(body: Grouped)}
 	{#if body.groups.length > 0}
 		<div class="flex flex-col gap-1.5">
@@ -304,18 +359,21 @@
 				label={body.groupsLabel}
 				items={placed(body.groups)}
 				selected={filters[body.groupKey]}
-				onchange={(next) => set({ [body.groupKey]: next })}
+				excluded={filters[LEFT_OUT[body.groupKey]]}
+				onstep={(value) => step(body.groupKey, value)}
 			/>
 		</div>
 	{/if}
 	<FilterValues
 		items={body.values}
 		selected={filters[body.valueKey]}
-		onchange={(next) => set({ [body.valueKey]: next })}
+		excluded={filters[LEFT_OUT[body.valueKey]]}
+		onstep={(value) => step(body.valueKey, value)}
 		label={body.label}
 		searchLabel={body.searchLabel}
 		folded={{ count: body.folded, hint: m.facet_folded_hint() }}
 	/>
+	{@render lack(body.lack)}
 {/snippet}
 
 <Card.Root size="flush" class="overflow-hidden">
@@ -355,10 +413,10 @@
 				<span id="{id}-{row.kind}" class="w-24 shrink-0 text-sm font-medium">{row.title}</span>
 				<div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 py-0.5 max-sm:gap-y-3">
 					{#each row.chips as value (value.key)}
-						<ChosenFilterChip chip={value} {size} onremove={() => set(value.without)} />
+						<ChosenFilterChip chip={value} {size} onremove={() => void remove(value)} />
 					{:else}
 						<span class="truncate text-sm text-muted-foreground">
-							{row.kind === 'more' ? furtherHint : m.facet_all()}
+							{row.kind === 'conditions' ? m.filter_conditions_hint() : m.facet_all()}
 						</span>
 					{/each}
 				</div>
@@ -444,7 +502,12 @@
 	bind:open={dialogOpen}
 	title={TITLES[kind]()}
 	count={counting ? (facets?.total ?? null) : null}
-	onclear={kindChosen ? () => onchange(cleared(filters, kind)) : undefined}
+	onclear={kindChosen
+		? () => {
+				if (kind === 'conditions') conditionsRun += 1;
+				onchange(cleared(filters, kind));
+			}
+		: undefined}
 >
 	{#if kind === 'contact' || kind === 'type'}
 		<!-- One body each: a dialog of types never keeps the search of the contacts. -->
@@ -457,54 +520,41 @@
 			label={m.facet_topics()}
 			items={placed(topics)}
 			selected={filters.topics}
-			onchange={(next) => set({ topics: next })}
+			excluded={filters.notTopics}
+			onstep={(value) => step('topics', value)}
 		/>
+		{@render lack('topic')}
 	{:else if kind === 'tags'}
 		<FacetChips
 			look="tag"
 			label={m.facet_tags()}
 			items={placed(tags)}
 			selected={filters.tags}
-			onchange={(next) => set({ tags: next })}
+			excluded={filters.notTags}
+			onstep={(value) => step('tags', value)}
+		/>
+		{@render lack('tags')}
+	{:else if kind === 'space'}
+		<FacetChips
+			look="plain"
+			label={m.facet_spaces()}
+			items={spaces}
+			selected={filters.spaces}
+			excluded={filters.notSpaces}
+			onstep={(value) => step('spaces', value)}
+		/>
+	{:else if kind === 'status'}
+		<FacetChips
+			look="plain"
+			label={m.facet_status()}
+			items={statuses}
+			selected={filters.inbox === true ? [INBOX] : []}
+			excluded={filters.inbox === false ? [INBOX] : []}
+			onstep={stepInbox}
 		/>
 	{:else}
-		{#if spaces.length > 1}
-			<FacetChips
-				look="plain"
-				label={m.facet_spaces()}
-				items={spaces}
-				selected={filters.spaces}
-				onchange={(next) => set({ spaces: next })}
-			/>
-		{/if}
-		{#if lookup.fields.length > 0}
-			<Select
-				aria-label={m.filter_field()}
-				value={filters.field ?? ''}
-				options={fields}
-				onchange={(value) => onchange(withField(filters, value || null))}
-				class="w-full"
-			/>
-			{#if datedField}
-				<div class="flex flex-col gap-1.5" role="group" aria-labelledby="{id}-values">
-					<span id="{id}-values" class="text-xs text-muted-foreground">
-						{m.filter_field_values({ name: datedField.name })}
-					</span>
-					<PeriodInput
-						label={datedField.name}
-						value={{ start: filters.fieldFrom ?? '', end: filters.fieldTo ?? '' }}
-						onchange={(values) => set(fieldValues(values.start, values.end))}
-					/>
-				</div>
-			{/if}
-		{/if}
-		<div class="flex flex-col gap-1.5" role="group" aria-labelledby="{id}-facts">
-			<span id="{id}-facts" class="text-xs text-muted-foreground">{m.facet_facts()}</span>
-			<FactFilter
-				facts={filters.facts}
-				admin={session.isAdmin}
-				onchange={(next) => set({ facts: next })}
-			/>
-		</div>
+		{#key conditionsRun}
+			<FilterConditions {filters} {lookup} {lenses} {onchange} />
+		{/key}
 	{/if}
 </FilterDialog>

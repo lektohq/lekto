@@ -13,10 +13,13 @@ from fastapi.exceptions import RequestValidationError
 
 from lekto.adapters.inbound.lanes import LANES, LaneFilter
 from lekto.adapters.inbound.limits import MAX_SELECTED
+from lekto.adapters.inbound.rest.auth import CurrentUser
 from lekto.adapters.inbound.rest.context import Context
+from lekto.adapters.inbound.rest.schemas.conditions import MAX_CONDITIONS_REF, open_conditions
 from lekto.adapters.inbound.rest.schemas.refs import fact_criterion
 from lekto.core.domain.document_facts import FactCriterion
 from lekto.core.domain.errors import ValidationError
+from lekto.core.domain.filters import Without
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import ContactId, DocumentTypeId, FieldId, SpaceId, TagId, id_reference
 from lekto.core.domain.lenses import MAX_FILTER_FACTS, MAX_FILTER_VALUES
@@ -82,15 +85,48 @@ def document_filter(
             ),
         ),
     ] = None,
+    not_contact_id: Ids = None,
+    not_document_type_id: Ids = None,
+    not_tag_id: Ids = None,
+    not_space_id: Ids = None,
+    not_contact_group_id: Ids = None,
+    not_document_type_group_id: Ids = None,
+    not_topic_id: Ids = None,
+    without: Annotated[
+        list[Without] | None,
+        Query(
+            max_length=len(Without),
+            description=(
+                "Kinds a document may also lack: with values of the kind chosen, one of them or "
+                "none; without, only documents that have none (`tags`: all chosen tags, or no "
+                "tag at all)."
+            ),
+        ),
+    ] = None,
+    conditions: Annotated[
+        str | None,
+        Query(
+            max_length=MAX_CONDITIONS_REF,
+            description=(
+                "Conditions as the rules have them (a field, a fact, the documents it refers "
+                "to, the channel, the mail and the folder it came with, a lens), by their "
+                "reference from `POST /documents/conditions`, never as written: only the "
+                "caller's own opens (422 otherwise)."
+            ),
+        ),
+    ] = None,
     *,
     context: Context,
+    user: CurrentUser,
 ) -> DocumentFilter:
     """The query parameters of the document list as a filter (the search takes the same).
     Several contacts, types, spaces, contact groups, type groups or topics: one of them (each
     kind one set). Each tag is a set of its own: all of them. The service adds the tags below
     them. `document_date_from`, `document_date_to`: the document date lies between them, both
     days included (either end may stay open). `field_from`, `field_to` likewise for the value of
-    the field `field_id`: a date lies between them, a period shares a day with them."""
+    the field `field_id`: a date lies between them, a period shares a day with them. `not_…`:
+    none of them (a document without one of the kind stays; a tag, group or topic with those
+    below it)."""
 
     chosen = DocumentFilter.chosen(
         contacts=(ContactId(id) for id in contact_id or ()),
@@ -105,7 +141,21 @@ def document_filter(
         document_dates=_dates(document_date_from, document_date_to),
         facts=(_fact(item, context.refs) for item in dict.fromkeys(fact or ())),
     )
-    return replace(chosen, lanes=frozenset(LANES[item] for item in lane) if lane else None)
+    return replace(
+        chosen,
+        lanes=frozenset(LANES[item] for item in lane) if lane else None,
+        not_contacts=frozenset(ContactId(id) for id in not_contact_id or ()),
+        not_document_types=frozenset(DocumentTypeId(id) for id in not_document_type_id or ()),
+        not_tags=frozenset(TagId(id) for id in not_tag_id or ()),
+        not_spaces=frozenset(SpaceId(id) for id in not_space_id or ()),
+        not_contact_groups=frozenset(TagId(id) for id in not_contact_group_id or ()),
+        not_document_type_groups=frozenset(TagId(id) for id in not_document_type_group_id or ()),
+        not_topics=frozenset(TagId(id) for id in not_topic_id or ()),
+        without=frozenset(without or ()),
+        conditions=None
+        if conditions is None
+        else open_conditions(context.refs, user.id, conditions),
+    )
 
 
 def _fact(written: str, refs: RefCipher) -> FactCriterion:
@@ -182,8 +232,8 @@ InInbox = Annotated[
             "not (false), as `in_inbox` marks them and `GET /inbox/summary` counts them: in "
             "processing, to review, to intervene, or new and not seen by the caller since; in "
             "the spaces the caller edits, with `all_users` in every user's inbox (with the "
-            "caller's own seen). The list, its count and its facets take it; an action on many "
-            "and the search do not."
+            "caller's own seen). The list, its count, its sums, its facets, the search and an "
+            "action on many take it."
         )
     ),
 ]

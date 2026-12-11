@@ -151,6 +151,8 @@ ENDPOINTS: dict[str, str | Excluded] = {
     "GET /identifiers/open/{kind}/{ref}": "identifiers_open",
     "POST /identifiers/open/decisions": MASTER_DATA,
     "POST /identifiers/open/recommended": MASTER_DATA,
+    "POST /documents/conditions": BROWSER,
+    "GET /documents/conditions/{ref}": BROWSER,
     "POST /identifiers/refs": BROWSER,
     "GET /identifiers/refs/{kind}/{ref}": BROWSER,
     "GET /identifiers/places/{kind}/{ref}": "identifiers_find",

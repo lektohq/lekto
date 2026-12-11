@@ -253,6 +253,36 @@ async def test_paging_goes_through_all_hits(scene: Scene) -> None:
     assert pages == 3
 
 
+async def test_what_the_index_does_not_hold_is_checked_and_counted_exactly(
+    scene: Scene,
+) -> None:
+    world = scene.setup.world
+    numbers = []
+    for number in range(5):
+        document = await scene.setup.document(scene.owner, f"Rechnung {number} Telefon")
+        numbers.append(document.id)
+    await world.documents.move(Actor(scene.owner.id), numbers[0], scene.shared.id)
+    await scene.setup.settle()
+    left_out = DocumentFilter(not_spaces=frozenset({scene.shared.id}))
+    seen: list[DocumentId] = []
+    offset: int | None = 0
+    while offset is not None:
+        page = await scene.search(embeddings=None).search(
+            Actor(scene.owner.id), "Rechnung", left_out, offset=offset, limit=2
+        )
+        assert page.estimated_total == 4
+        seen += [item.document.id for item in page.items]
+        offset = page.next_offset
+    assert set(seen) == set(numbers[1:])
+    assert len(seen) == 4
+    # The inbox is the database's alone: the search asks it there.
+    waiting = await scene.search(embeddings=None).search(
+        Actor(scene.owner.id), "Rechnung", in_inbox=False
+    )
+    assert {item.document.id for item in waiting.items} <= set(numbers) | {scene.shared_document.id}
+    assert all(not item.in_inbox for item in waiting.items)
+
+
 async def test_a_page_with_dropped_hits_still_leads_to_the_next(scene: Scene) -> None:
     world = scene.setup.world
     for number in range(3):

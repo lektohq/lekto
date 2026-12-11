@@ -16,6 +16,8 @@ from lekto.core.domain.mail_intake import (
     MailOutcome,
     MailRecord,
 )
+from lekto.core.domain.mail_traits import MailMarks
+from lekto.core.domain.rule_conditions import MailOf
 from lekto.core.ports.repository import PAGE_SIZE, MailOriginRepository, MailRecordRepository
 
 
@@ -118,3 +120,25 @@ class MemoryMailOriginRepository(MemoryRows[DocumentId, MailOrigin], MailOriginR
         ]
         rows.sort(key=lambda row: (row.letter, row.role != "cover", row.document_id))
         return [_copy(row) for row in rows]
+
+    async def list_all(self) -> list[MailOrigin]:
+        """Every origin of a document still there, in no order (the unit of work's filter)."""
+        return [
+            _copy(row)
+            for row in self._all()
+            if self._uow._row(DOCUMENTS, row.document_id) is not None
+        ]
+
+    async def texts(self, trait: str) -> dict[DocumentId, tuple[str, ...]]:
+        return {
+            origin.document_id: head.texts(trait)
+            for origin in await self.list_all()
+            if (head := MailOf.of(origin)) is not None
+        }
+
+    async def marks(self) -> dict[DocumentId, MailMarks]:
+        return {
+            origin.document_id: origin.marks
+            for origin in await self.list_all()
+            if origin.marks is not None
+        }

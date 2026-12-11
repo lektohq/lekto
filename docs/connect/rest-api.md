@@ -49,6 +49,25 @@ kinds by it, with every token.
   task's token are marked `format: password` in the OpenAPI document, as passwords are: a
   generated client can keep them out of its logs.
 
+## Filters
+
+`GET /documents`, its count, sums and facets, the search, the stream and a lens take the same
+filters. Several values of a kind are one of them, several tags all of them; `not_…` leaves
+values out (a document without one of the kind stays), and `without` takes the documents that
+lack a kind too.
+
+- **Conditions** are those of the [rules](../use/rules.md#conditions) on what the filters have no
+  parameter for: a field, a fact, the documents it refers to, the channel, the mail and the
+  folder it came with; no pattern and not the text, which the search finds. A condition may be
+  a lens of your own: its documents (`is`) or the others (`is_not`), lenses within lenses at
+  most 3 deep. Groups combine them with `all`, `any` and `not`, up to 50 conditions together.
+- A value you wrote never stands in an address: a fact goes by its reference
+  (`POST /identifiers/refs`), conditions go by theirs (`POST /documents/conditions`, then
+  `?conditions=`). Only you open a reference to conditions; Lekto stores nothing for it. A lens
+  gives the reference to its conditions with them (`conditions_ref`).
+- A lens also keeps `in_inbox`: only the documents that stand open in your inbox, or those that
+  do not; as a condition of another lens, too.
+
 ## Uploads
 
 `POST /api/v1/documents` takes a file as `multipart/form-data` (`file`), and optionally the

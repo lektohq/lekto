@@ -13,13 +13,24 @@
 	import TagChip from '#lib/components/TagChip.svelte';
 	import Eyebrow from '#lib/components/page/Eyebrow.svelte';
 	import TypeAvatar from '#lib/components/TypeAvatar.svelte';
+	import { reportError } from '#lib/errors.ts';
+	import { conditionsOf, sealConditions } from '#lib/filter-conditions.svelte.ts';
+	import {
+		fieldPresent,
+		holdsCondition,
+		withCondition,
+		withoutCondition
+	} from '#lib/filter-tree.ts';
 	import {
 		cleared,
+		LEFT_OUT,
 		periodOf,
+		stateOf,
+		stepped,
 		withField,
 		yearPeriod,
-		type Filters,
-		type IdList
+		type ChosenList,
+		type Filters
 	} from '#lib/filters.ts';
 	import { formatNumber } from '#lib/i18n.ts';
 	import { isShortcut, isShown } from '#lib/key-shortcut.ts';
@@ -28,13 +39,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { phone } from '#lib/phone.svelte.ts';
 	import { coarsePointer } from '#lib/touch.svelte.ts';
-	import {
-		flipped,
-		markedWords,
-		matchesWords,
-		searchWords,
-		type MarkedPart
-	} from '#lib/picking.ts';
+	import { markedWords, matchesWords, searchWords, type MarkedPart } from '#lib/picking.ts';
 
 	// One search over every value the filters know (web/DESIGN.md, "Filter bar"): years, contact
 	// groups, contacts, type groups, types, topics, tags, spaces and fields. While words stand, the
@@ -42,7 +47,8 @@
 	// a contact with its `ContactAvatar` and group, a type with its `TypeAvatar`), the matched
 	// letters marked in the colour of their text, which shows on every chip; counts from the
 	// facets of the choice. A combobox: the arrows move through the matches, Enter takes the marked
-	// one (the first at first), Escape clears the words; a match taken toggles its value. The key F
+	// one (the first at first), Escape clears the words; a match taken toggles its value (one left
+	// out it lets go; a field is a condition: the field has a value). The key F
 	// brings the focus here, as `/` does to the search of the documents (not while one types).
 	let {
 		filters,
@@ -88,6 +94,11 @@
 		return matchesWords(label, words) ? markedWords(label, words) : null;
 	}
 
+	// The conditions of the filters, where a field's match may stand.
+	const conditions = $derived(
+		filters.conditions ? (conditionsOf(filters.conditions) ?? null) : null
+	);
+
 	const groups = $derived.by(() => {
 		if (!words) return [];
 		const chosenYear = (() => {
@@ -115,7 +126,7 @@
 				key: `${kind}:${value.id}`,
 				label: value.label,
 				count: value.count,
-				chosen: filters[kind].includes(value.id),
+				chosen: stateOf(filters, kind, value.id) !== null,
 				match: { kind, id: value.id, tag: value.value } as Match
 			}));
 		return [
@@ -145,7 +156,7 @@
 					key: `contacts:${value.id}`,
 					label: value.label,
 					count: value.count,
-					chosen: filters.contacts.includes(value.id),
+					chosen: stateOf(filters, 'contacts', value.id) !== null,
 					match: { kind: 'contacts', id: value.id, contact: value.value }
 				}))
 			),
@@ -158,7 +169,7 @@
 					key: `types:${value.id}`,
 					label: value.label,
 					count: value.count,
-					chosen: filters.types.includes(value.id),
+					chosen: stateOf(filters, 'types', value.id) !== null,
 					match: { kind: 'types', id: value.id, type: value.value }
 				}))
 			),
@@ -172,7 +183,7 @@
 					key: `spaces:${value.id}`,
 					label: value.label,
 					count: null,
-					chosen: filters.spaces.includes(value.id),
+					chosen: stateOf(filters, 'spaces', value.id) !== null,
 					match: { kind: 'spaces', id: value.id }
 				}))
 			),
@@ -184,7 +195,7 @@
 					key: `field:${value.id}`,
 					label: value.label,
 					count: null,
-					chosen: filters.field === value.id,
+					chosen: filters.field === value.id || holdsCondition(conditions, fieldPresent(value.id)),
 					match: { kind: 'field', id: value.id }
 				}))
 			)
@@ -198,21 +209,40 @@
 	});
 	const optionId = (index: number) => `${id}-option-${index}`;
 
-	function take(found: Found) {
+	/** The filters with `found` taken, or let go. */
+	async function taken(found: Found): Promise<Filters> {
 		const match = found.match;
-		let next: Filters;
 		if (match.kind === 'year') {
-			next = found.chosen
+			return found.chosen
 				? cleared(filters, 'period')
 				: { ...filters, ...yearPeriod(match.year), period: null };
-		} else if (match.kind === 'field') {
-			// A field goes with the period of its values (`withField`).
-			next = withField(filters, found.chosen ? null : match.id);
-		} else {
-			const list: IdList = match.kind;
-			next = { ...filters, [list]: flipped(filters[list], match.id) };
 		}
-		onchange(next);
+		if (match.kind === 'field') {
+			// A field of an older address goes with the period of its values (`withField`).
+			if (filters.field === match.id) return withField(filters, null);
+			const condition = fieldPresent(match.id);
+			const next = found.chosen
+				? withoutCondition(conditions, condition)
+				: withCondition(conditions, condition);
+			return { ...filters, conditions: await sealConditions(next) };
+		}
+		const list: ChosenList = match.kind;
+		if (!found.chosen) return { ...filters, ...stepped(filters, list, match.id) };
+		const left = LEFT_OUT[list];
+		return {
+			...filters,
+			[list]: filters[list].filter((entry) => entry !== match.id),
+			[left]: filters[left].filter((entry) => entry !== match.id)
+		};
+	}
+
+	async function take(found: Found) {
+		try {
+			onchange(await taken(found));
+		} catch (error) {
+			reportError(error);
+			return;
+		}
 		query = '';
 		// Back into the field for the next words; not under a finger.
 		if (!coarsePointer.current) input?.focus();
@@ -232,7 +262,7 @@
 			document.getElementById(optionId(active))?.scrollIntoView({ block: 'nearest' });
 		} else if (event.key === 'Enter') {
 			event.preventDefault();
-			take(all[active]);
+			void take(all[active]);
 		}
 	}
 
@@ -324,7 +354,7 @@
 			index === active ? 'bg-secondary' : 'hover:bg-secondary',
 			found.count === 0 && !found.chosen && 'text-muted-foreground'
 		]}
-		onclick={() => take(found)}
+		onclick={() => void take(found)}
 		onpointermove={() => (active = index)}
 	>
 		{#if match.kind === 'contactGroups' || match.kind === 'typeGroups' || match.kind === 'topics' || match.kind === 'tags'}

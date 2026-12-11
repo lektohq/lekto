@@ -3,7 +3,7 @@ tabs of an inbox, and the cleanup. The rule itself is `domain.inbox.inbox_state`
 checks that an adapter selects by it."""
 
 from collections.abc import Awaitable, Callable, Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from uuid import UUID
 
@@ -15,6 +15,7 @@ from lekto.core.domain.classification import (
     FieldCheck,
     checks_to_json,
 )
+from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.documents import Document
 from lekto.core.domain.errors import ConflictError
 from lekto.core.domain.ids import DocumentId, TagId, UserId, new_id
@@ -30,6 +31,7 @@ from lekto.core.ports.repository import (
     InboxCriterion,
     InboxEntry,
     InboxPosition,
+    Within,
 )
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from tests import builders
@@ -355,6 +357,35 @@ class InboxRepositoryContract:
                 assert await documents.count(criteria, None) == len(expected)
                 grouped = await documents.count_grouped(criteria, None, FacetBy.CONTACT)
                 assert sum(grouped.values()) == len(expected)
+
+    async def test_a_lens_among_the_conditions_asks_its_own_inbox(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """A lens among a filter's conditions (`Within`) asks its inbox as a filter of its own
+        would, also beside another inbox the filter itself asks."""
+        scene = await inbox(uow_factory)
+        owner = scene.owner.id
+        admin = (await builders.seed_user(uow_factory)).id
+        mine = set(scene.ids("processing", "yellow", "red", "new", "new_again"))
+        every = {document.id for document in scene.documents.values()}
+
+        def within(inside: bool, *, open: bool = True) -> DocumentFilter:
+            lens = DocumentFilter(inbox=InboxCriterion(owner, everyone=False, open=open))
+            return DocumentFilter(
+                checks=Group(mode="all", items=(Within(filter=lens, inside=inside),))
+            )
+
+        async with uow_factory() as uow:
+
+            async def ids(filter: DocumentFilter) -> set[DocumentId]:
+                return {document.id for document in await uow.documents.query(filter, limit=50)}
+
+            assert await ids(within(True)) == mine
+            assert await ids(within(False)) == every - mine
+            assert await ids(within(True, open=False)) == every - mine
+            # The admin's view of every inbox leaves out what the admin has seen.
+            both = replace(within(False), inbox=InboxCriterion(admin, everyone=True, open=True))
+            assert await ids(both) == set(scene.ids("seen", "seen_long_ago", "other"))
 
     async def test_the_document_filter_goes_by_the_role_the_marks_and_their_time(
         self, uow_factory: UnitOfWorkFactory

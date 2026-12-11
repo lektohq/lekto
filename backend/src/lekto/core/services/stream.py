@@ -85,7 +85,7 @@ class StreamService:
         `all_users`, an admin's, every user's); documents in processing included."""
         async with self._uow() as uow:
             user = await load_lister(uow, actor, all_users, Action.LIST_ALL_DOCUMENTS)
-            await check_filter(uow, user, filter)
+            filter = await check_filter(uow, user, filter, self._clock.now().date())
             filter = await expanded(uow, filter)
             if all_users:
                 found = await uow.documents.query(filter, limit=LIMIT + 1)

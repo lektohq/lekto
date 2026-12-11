@@ -1272,6 +1272,17 @@ async def test_tags_with_scopes_trees_and_groups(api: Api) -> None:
     # Several groups: the contact (type) in one of them.
     assert await listed(contact_group_id=[str(UUID(int=9)), insurer["id"]]) == [document]
     assert await listed(document_type_group_id=[bills["id"], insurer["id"]]) == [document]
+    # Left out with those below it; a kind lacked.
+    assert await listed(not_tag_id=insurance["id"]) == []
+    assert await listed(not_contact_group_id=insurer["id"]) == []
+    assert await listed(not_document_type_group_id=insurer["id"]) == [document]
+    assert await listed(not_contact_id=contact["id"]) == []
+    assert await listed(not_document_type_id=kind["id"]) == []
+    assert await listed(without="contact") == []
+    assert await listed(contact_id=str(UUID(int=9)), without="contact") == []
+    assert await listed(tag_id=insurance["id"], without="tags") == [document]
+    wrong_kind = await api.client.get(f"{PREFIX}/documents", params={"without": "space"}, headers=o)
+    assert wrong_kind.status_code == 422, wrong_kind.text
 
     # The tree in order, with counts; one scope.
     response = await api.client.get(f"{PREFIX}/tags", params={"document_counts": True}, headers=o)

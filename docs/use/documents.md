@@ -20,19 +20,31 @@ filters and searches.
 
 ## Filters
 
-The filters stand in a sidebar, on a phone in a sheet: **Period**, **Contacts**,
-**Document types**, **Topics**, **Tags**, **Facts** and, under **More**, the **Spaces** and a
-**Field with a value**. Each value shows how many documents of the current choice carry it; a
-value without any stays folded away. **Search filters** finds a value in all of them.
+The filters stand in a sidebar, on a phone in a sheet: **Period**, then a row each for
+**Contact**, **Document type**, **Topic**, **Tags**, **Space** (with more than one space),
+**Status** and **Conditions**. Each row shows what is chosen as chips; › opens every value of
+the row. Each value shows how many documents of the current choice carry it; a value without any
+stays folded away. **Search filters** finds a value in all of them.
 
 - **Period** offers **This year**, **12 months** and **Last year**, the years as tiles and the
   months of a year as bars, or a span with **From** and **To**. A quick choice moves with the
   day, in a lens and a bookmark too.
-- **Contacts** and **Document types** show their groups first, then their values: those chosen
+- A tap on a value chooses it, a second leaves it out (marked ⊘), a third lets it go. Of the
+  chosen values of a row one must match (of the tags all of them), none of those left out.
+- **Without contact**, **Without document type**, **Without topic** and **Without tags** take the
+  documents that have none, alone or beside the chosen values.
+- **Contact** and **Document type** show their groups first, then their values: those chosen
   when the list opens first, then the rest, each the most frequent first.
+- **Status**: **In the inbox** keeps the documents that stand open in your inbox; left out, it
+  keeps the others.
+- **Conditions** are those of the [rules](rules.md#conditions) on what no row has: a field, a
+  fact, a relation, the channel, the mail or the folder a document came with, and a lens
+  (**is in**, **is not in**). Groups combine them as in a rule. A condition applies once it is
+  complete. There is no condition on the text: the search finds it.
 - The chosen filters stand as chips above the list; **Reset filters** clears them.
 - Outside a lens, the browser keeps the filters and whether the sidebar is open. A link with
-  filters, a search or a lens goes first.
+  filters, a search or a lens goes first. The values of conditions never stand in a link: it
+  carries a reference that only you can open.
 
 While words search, the values show no counts.
 
@@ -55,6 +67,8 @@ to three **Fields on the card**, with a **Preview** of the card.
   **No deadline**), **Document type** or **Contact**.
 - Change the filters, words or sort of an open lens, and it offers **Save in “…”**,
   **Save as a new lens** or **Discard**.
+- A lens keeps every filter, the status and the conditions too. Another lens can be a condition
+  (**is in**, **is not in**); a lens with words cannot.
 - Amount and number fields on the card are added up: the head names the sum over all documents
   of the lens, each group title over the documents of the group shown, and the selection bar
   over the documents selected. Amounts in different currencies are added up

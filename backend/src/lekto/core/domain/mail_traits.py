@@ -198,7 +198,13 @@ class MailHead:
     def text_holds(self, field: str, op: str, wanted: str) -> bool:
         """Whether a text of `field` `is`, `starts_with`, `ends_with` or `contains` `wanted`,
         regardless of case. ValueError for another `op`."""
-        return any(text_match.text_holds(op, text, wanted) for text in self.texts(field))
+        return texts_hold(self.texts(field), op, wanted)
+
+
+def texts_hold(texts: Iterable[str], op: str, wanted: str) -> bool:
+    """Whether one of `texts` `is`, `starts_with`, `ends_with` or `contains` `wanted`, regardless
+    of case. ValueError for another `op`."""
+    return any(text_match.text_holds(op, text, wanted) for text in texts)
 
 
 def importance_holds(importance: Importance | None, wanted: str) -> bool:

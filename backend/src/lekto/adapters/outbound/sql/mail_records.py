@@ -20,7 +20,7 @@ from lekto.core.domain.mail_intake import (
     MailRecord,
     OriginRole,
 )
-from lekto.core.domain.mail_message import Address
+from lekto.core.domain.mail_message import Address, address_texts
 from lekto.core.domain.mail_traits import FlagColor, Importance, MailMarks
 from lekto.core.domain.reasons import Reason
 from lekto.core.ports.repository import PAGE_SIZE, MailOriginRepository, MailRecordRepository
@@ -280,6 +280,43 @@ class SqlMailOriginRepository(MailOriginRepository):
             .order_by(_origins.c.letter, _origins.c.role.desc(), _origins.c.document_id)
         )
         return [_origin(row) for row in rows]
+
+    async def texts(self, trait: str) -> dict[DocumentId, tuple[str, ...]]:
+        if trait == "subject":
+            rows = await self._tx.read(select(_origins.c.document_id, _origins.c.subject))
+            return {DocumentId(row.document_id): (row.subject,) for row in rows}
+        columns = _ADDRESSES.get(trait)
+        if columns is None:
+            raise ValueError(f"a mail's head has no texts of {trait!r}")
+        rows = await self._tx.read(select(_origins.c.document_id, *columns))
+        return {DocumentId(row.document_id): _address_texts(row) for row in rows}
+
+    async def marks(self) -> dict[DocumentId, MailMarks]:
+        rows = await self._tx.read(
+            select(_origins.c.document_id, _origins.c.keywords, _origins.c.flag).where(
+                _origins.c.keywords.is_not(None)
+            )
+        )
+        return {
+            DocumentId(row.document_id): marks
+            for row in rows
+            if (marks := marks_of(row.keywords, row.flag)) is not None
+        }
+
+
+_ADDRESSES = {
+    "sender": (_origins.c.sender,),
+    "recipient": (_origins.c.recipients, _origins.c.copies),
+    "to": (_origins.c.recipients,),
+    "cc": (_origins.c.copies,),
+}
+"""The columns of a mail's addresses by trait (`MailHead.texts`): `recipient` is To and Cc."""
+
+
+def _address_texts(row: Row[Any]) -> tuple[str, ...]:
+    """The texts of the addresses in the columns after the document's id."""
+    columns: tuple[Any, ...] = tuple(row)[1:]
+    return address_texts(address for data in columns for address in addresses_of(data))
 
 
 def marks_values(marks: MailMarks | None) -> dict[str, Any]:

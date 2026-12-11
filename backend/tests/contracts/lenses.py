@@ -13,6 +13,7 @@ from lekto.core.domain.errors import (
     NotFoundError,
     ValidationError,
 )
+from lekto.core.domain.filters import Without
 from lekto.core.domain.ids import (
     ContactId,
     DocumentTypeId,
@@ -66,6 +67,14 @@ class LensRepositoryContract:
                 field_to=date(2026, 9, 30),
                 date_from=date(2026, 1, 1),
                 date_to=date(2026, 12, 31),
+                not_contact_ids=(ContactId(new_id()),),
+                not_document_type_ids=(DocumentTypeId(new_id()),),
+                not_contact_group_ids=(TagId(new_id()),),
+                not_document_type_group_ids=(TagId(new_id()),),
+                not_topic_ids=(TagId(new_id()),),
+                not_tag_ids=(TagId(new_id()), TagId(new_id())),
+                not_space_ids=(SpaceId(new_id()),),
+                without=(Without.CONTACT, Without.TAGS),
             ),
             sort=LensSort.FIELD,
             sort_field_id=due,

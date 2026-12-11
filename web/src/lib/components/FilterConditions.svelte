@@ -1,0 +1,111 @@
+<script lang="ts">
+	// Why it is built so: `.knowledge/architecture/lekto-reasons-web-documents.md`.
+	import { untrack } from 'svelte';
+	import ConditionGroup, { type RowMoves } from '#lib/components/rules/ConditionGroup.svelte';
+	import ConditionRow from '#lib/components/rules/ConditionRow.svelte';
+	import { coalesced } from '#lib/coalesce.ts';
+	import { describeError } from '#lib/errors.ts';
+	import { conditionsOf as openConditions, sealConditions } from '#lib/filter-conditions.svelte.ts';
+	import {
+		asRule,
+		completeTree,
+		conditionsOfTree,
+		FILTER_CONDITION_FIELDS,
+		isComplete,
+		newFilterCondition,
+		newTree,
+		treeOf,
+		type FilterNode,
+		type FilterTree
+	} from '#lib/filter-tree.ts';
+	import type { Filters } from '#lib/filters.ts';
+	import type { Lookup } from '#lib/masterdata.svelte.ts';
+	import { m } from '#lib/paraglide/messages.js';
+	import { conditionsOf, levelOf, TREE_LIMITS } from '#lib/rules/tree.ts';
+
+	// The conditions of the filters in their dialog (web/DESIGN.md, "Filter bar"): the tree of
+	// the rules' editor (`ConditionGroup`, `ConditionRow`) on what the rows have no value for, a
+	// lens too, no pattern. A complete condition applies at once: the complete ones are sealed
+	// into their reference (`sealConditions`) a moment after the last change, and the filters
+	// take it; a half one waits. What the API refuses it says under the tree.
+	let {
+		filters,
+		lookup,
+		lenses,
+		onchange
+	}: {
+		filters: Filters;
+		lookup: Lookup;
+		lenses: readonly { id: string; name: string }[];
+		onchange: (filters: Filters) => void;
+	} = $props();
+
+	// The tree as it stood when the dialog opened, then the user's.
+	const start = untrack(() => {
+		const known = filters.conditions ? openConditions(filters.conditions) : null;
+		return known ? treeOf(known) : newTree();
+	});
+	let tree = $state<FilterTree>(start);
+	let problem = $state<string | null>(null);
+	// What the filters last took, as JSON: a change that leaves it is no new reference.
+	let applied = untrack(() => JSON.stringify(currentConditions()));
+
+	function currentConditions() {
+		const complete = completeTree(tree, lookup.fields);
+		return complete ? conditionsOfTree(complete) : null;
+	}
+
+	const apply = coalesced(() => void seal(), 400);
+	async function seal() {
+		const conditions = currentConditions();
+		const json = JSON.stringify(conditions);
+		if (json === applied) return;
+		try {
+			const ref = await sealConditions(conditions);
+			applied = json;
+			problem = null;
+			onchange({ ...filters, conditions: ref });
+		} catch (error) {
+			problem = describeError(error);
+		}
+	}
+	// Every change of the tree, deep: the complete conditions apply a moment later.
+	$effect(() => {
+		JSON.stringify(tree);
+		apply();
+	});
+	$effect(() => () => apply.cancel());
+
+	const count = $derived(conditionsOf(tree).length);
+	const waiting = $derived(
+		conditionsOf(tree).some((node) => !isComplete(node as FilterNode, lookup.fields))
+	);
+	const errors = $derived<Record<string, string>>(problem ? { [tree.key]: problem } : {});
+</script>
+
+{#snippet row(condition: FilterNode, moves: RowMoves)}
+	<ConditionRow
+		condition={asRule(condition)}
+		{lookup}
+		subjects={FILTER_CONDITION_FIELDS}
+		{lenses}
+		{...moves}
+	/>
+{/snippet}
+
+<div class="flex flex-col gap-2">
+	<ConditionGroup
+		group={tree}
+		root
+		{errors}
+		{row}
+		newCondition={newFilterCondition}
+		canAddCondition={count < TREE_LIMITS.conditions}
+		canAddGroup={(group) =>
+			count < TREE_LIMITS.conditions && levelOf(tree, group.key) < TREE_LIMITS.depth}
+		empty={m.filter_conditions_empty()}
+	/>
+	{#if waiting}
+		<p class="text-sm text-muted-foreground">{m.filter_conditions_waiting()}</p>
+	{/if}
+</div>

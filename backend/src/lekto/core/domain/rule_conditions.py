@@ -31,6 +31,8 @@ from lekto.core.domain.mail_message import address_texts
 from lekto.core.domain.mail_traits import MailHead, flag_holds, importance_holds, keyword_holds
 from lekto.core.domain.periods import Period
 from lekto.core.domain.rules import (
+    FOLDER_FIELDS,
+    MAIL_FIELDS,
     TEXT_TARGET,
     Condition,
     ConditionField,
@@ -217,6 +219,14 @@ def evaluate(
     return result
 
 
+def holds(
+    condition: Condition, facts: Facts, definitions: Mapping[FieldId, FieldDefinition]
+) -> bool:
+    """Whether one condition holds, as `evaluate` sees it without `distrust` (a filter's
+    condition, `ports.repository.Check`)."""
+    return _condition(condition, facts, definitions, distrust=False) is True
+
+
 _DISTRUSTED = {
     ConditionField.CONTACT: CONTACT,
     ConditionField.CONTACT_GROUP: CONTACT,
@@ -303,36 +313,10 @@ def _condition(
                 case Operator.MISSING:
                     return not facts.referred_types
             return any(str(kind) in values for kind in facts.referred_types if kind is not None)
-        case ConditionField.MAIL_MAILBOX:
-            mailbox = None if facts.mail is None else str(facts.mail.mailbox_id)
-            return _reference(op, mailbox, values)
-        case ConditionField.MAIL_IMPORTANCE:
-            return facts.mail is not None and importance_holds(
-                facts.mail.importance, str(condition.value)
-            )
-        case ConditionField.MAIL_KEYWORD:
-            value = None if condition.value is None else str(condition.value)
-            return facts.mail is not None and keyword_holds(facts.mail.marks, op.value, value)
-        case ConditionField.MAIL_FLAG:
-            value = None if condition.value is None else str(condition.value)
-            return facts.mail is not None and flag_holds(facts.mail.marks, op.value, value)
-        case (
-            ConditionField.MAIL_SENDER
-            | ConditionField.MAIL_RECIPIENT
-            | ConditionField.MAIL_TO
-            | ConditionField.MAIL_CC
-            | ConditionField.MAIL_SUBJECT
-        ):
-            return facts.mail is not None and facts.mail.text_holds(
-                mail_trait(condition.field), op.value, str(condition.value)
-            )
-        case ConditionField.FOLDER:
-            folder = None if facts.folder is None else str(facts.folder.folder_id)
-            return _reference(op, folder, values)
-        case ConditionField.FOLDER_SUBFOLDER | ConditionField.FOLDER_FILENAME:
-            return facts.folder is not None and facts.folder.text_holds(
-                condition.field, op, str(condition.value)
-            )
+        case field if field in MAIL_FIELDS:
+            return mail_holds(condition, facts.mail)
+        case field if field in FOLDER_FIELDS:
+            return folder_holds(condition, facts.folder)
         case ConditionField.FACT:
             # Never unknown.
             held = [fact.value for fact in fact_values(condition, facts.kept_facts)]
@@ -345,6 +329,36 @@ def _condition(
                     key = (condition.target, str(condition.value), condition.case_sensitive)
                     return facts.patterns.get(key, False)
             return any(value in values for value in held)
+    raise ValueError(f"no condition on {condition.field}")
+
+
+def mail_holds(condition: Condition, mail: MailOf | None) -> bool:
+    """Whether a condition on the mail a document came with holds (`MAIL_FIELDS`); none
+    holds without a mail but `missing` of the mailbox."""
+    op = condition.op
+    value = None if condition.value is None else str(condition.value)
+    match condition.field:
+        case ConditionField.MAIL_MAILBOX:
+            mailbox = None if mail is None else str(mail.mailbox_id)
+            return _reference(op, mailbox, condition.values)
+        case ConditionField.MAIL_IMPORTANCE:
+            return mail is not None and importance_holds(mail.importance, str(value))
+        case ConditionField.MAIL_KEYWORD:
+            return mail is not None and keyword_holds(mail.marks, op.value, value)
+        case ConditionField.MAIL_FLAG:
+            return mail is not None and flag_holds(mail.marks, op.value, value)
+    return mail is not None and mail.text_holds(mail_trait(condition.field), op.value, str(value))
+
+
+def folder_holds(condition: Condition, folder: FolderOf | None) -> bool:
+    """Whether a condition on the intake folder a document came from holds (`FOLDER_FIELDS`);
+    none holds without a folder but `missing` of the folder."""
+    if condition.field is ConditionField.FOLDER:
+        current = None if folder is None else str(folder.folder_id)
+        return _reference(condition.op, current, condition.values)
+    return folder is not None and folder.text_holds(
+        condition.field, condition.op, str(condition.value)
+    )
 
 
 _MISSING = object()
@@ -473,17 +487,26 @@ def _ordered[T: (date, Decimal)](op: Operator, current: T | None, values: list[T
 
 
 def _field(condition: Condition, definition: FieldDefinition, facts: Facts) -> bool:
+    if condition.op is Operator.MATCHES:
+        if definition.id not in facts.fields:
+            return False
+        key = (str(definition.id), str(condition.value), condition.case_sensitive)
+        return facts.patterns.get(key, False)
+    return field_holds(condition, definition, facts.fields.get(definition.id))
+
+
+def field_holds(
+    condition: Condition, definition: FieldDefinition, value: FieldValue | None
+) -> bool:
+    """Whether a condition on the field `definition` holds for its `value` (None: none); never
+    for `matches`, whose result is computed beforehand (`Facts.patterns`)."""
     op = condition.op
-    value = facts.fields.get(definition.id)
     if op is Operator.PRESENT:
         return value is not None
     if op is Operator.MISSING:
         return value is None
-    if value is None:
+    if value is None or op is Operator.MATCHES:
         return False
-    if op is Operator.MATCHES:
-        key = (str(definition.id), str(condition.value), condition.case_sensitive)
-        return facts.patterns.get(key, False)
     if op is Operator.CONTAINS:
         return contains(normalise(_text_of(value)), str(condition.value))
     try:

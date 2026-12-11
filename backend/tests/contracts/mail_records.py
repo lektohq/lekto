@@ -36,6 +36,7 @@ from lekto.core.domain.mail_rules import (
 )
 from lekto.core.domain.mail_traits import FlagColor, Importance, MailMarks
 from lekto.core.domain.reasons import ReasonCode, because
+from lekto.core.domain.rule_conditions import MailOf
 from lekto.core.ports.unit_of_work import UnitOfWorkFactory
 from tests import builders
 from tests.builders import HOUR, NOW
@@ -396,6 +397,65 @@ class MailOriginRepositoryContract:
         async with uow_factory() as uow:
             assert await uow.mail_origins.find(attachment.id) is None
             assert len(await uow.mail_origins.of_record(record)) == 1
+
+    async def test_texts_and_marks_as_the_conditions_see_them(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        owner, space = await owner_with_space(uow_factory)
+        first, second, gone = (builders.document(owner, space) for _ in range(3))
+        mailbox = await a_mailbox(uow_factory)
+
+        def origin(document: DocumentId, **parts: object) -> MailOrigin:
+            values: dict[str, object] = {
+                "document_id": document,
+                "record_id": MailRecordId(new_id()),
+                "mailbox_id": mailbox.id,
+                "mailbox": "Household",
+                "rule": None,
+                "role": OriginRole.COVER,
+                "letter": 0,
+                "message_id": None,
+                "sender": (Address("Stadtwerke", "rechnung@stadtwerke.example"),),
+                "to": (Address("", "erika@example.test"),),
+                "cc": (),
+                "subject": "Rechnung",
+                "sent_at": None,
+                "arrived_at": NOW,
+            }
+            values.update(parts)
+            return MailOrigin(**values)  # type: ignore[arg-type]
+
+        origins = {
+            first.id: origin(
+                first.id,
+                to=(Address("Erika", "erika@example.test"), Address("", "ben@example.test")),
+                cc=(Address("Ben", "ben@example.test"),),
+                subject="Abschlag März",
+                marks=MailMarks(keywords=("Strom",), flag=FlagColor.RED),
+            ),
+            second.id: origin(second.id, sender=(), subject=""),
+        }
+        async with uow_factory() as uow:
+            for document in (first, second, gone):
+                await uow.documents.add(document)
+            for item in (*origins.values(), origin(gone.id)):
+                await uow.mail_origins.add(item)
+            await uow.commit()
+        async with uow_factory() as uow:
+            await uow.documents.remove(gone.id)
+            await uow.commit()
+        async with uow_factory() as uow:
+            for trait in ("sender", "recipient", "to", "cc", "subject"):
+                assert await uow.mail_origins.texts(trait) == {
+                    id: head.texts(trait)
+                    for id, item in origins.items()
+                    if (head := MailOf.of(item)) is not None
+                }
+            assert await uow.mail_origins.marks() == {
+                first.id: MailMarks(keywords=("Strom",), flag=FlagColor.RED)
+            }
+            with pytest.raises(ValueError):
+                await uow.mail_origins.texts("mailbox")
 
 
 class MailRuleRepositoryContract:

@@ -8,7 +8,7 @@ from fastapi import APIRouter, Query, Response
 from lekto.adapters.inbound.rest.auth import PROTECTED, READS, CurrentUser, area, right
 from lekto.adapters.inbound.rest.context import Indexing, Search
 from lekto.adapters.inbound.rest.documents import DocumentSort, order_of
-from lekto.adapters.inbound.rest.params import ADMINS_ONLY, AllDocuments, Filter
+from lekto.adapters.inbound.rest.params import ADMINS_ONLY, AllDocuments, Filter, InInbox
 from lekto.adapters.inbound.rest.problems import problem_responses
 from lekto.adapters.inbound.rest.schemas.documents import ListedDocument
 from lekto.adapters.inbound.rest.schemas.search import (
@@ -69,6 +69,7 @@ async def search_documents(
         ),
     ] = None,
     all_users: AllDocuments = False,
+    in_inbox: InInbox = None,
 ) -> SearchResultPage:
     page = await search.search(
         user,
@@ -79,6 +80,7 @@ async def search_documents(
         semantic_ratio=semantic_ratio,
         order=None if sort == "relevance" else order_of(sort),
         all_users=all_users,
+        in_inbox=in_inbox,
     )
     return SearchResultPage(
         items=[

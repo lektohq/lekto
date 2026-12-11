@@ -25,17 +25,25 @@
 	// Values of the filters as the chips they are everywhere (web/DESIGN.md, "Chips"): a tag, a
 	// topic or a group as a `TagChip` toggle in its colour, chosen with a ring; a plain value as a
 	// `Chip` toggle, chosen in the selected look; the count in the chip. 24 px on a desktop, 32 px
-	// with a finger's 44 px of hit area on a phone.
+	// with a finger's 44 px of hit area on a phone. With `excluded` each chip has three states,
+	// a tap moves it on (`onstep`: chosen → left out → neither; web/DESIGN.md, "Filter bar"); one
+	// left out with ⊘ and a dashed edge.
 	let {
 		items,
 		selected,
 		onchange,
+		excluded,
+		onstep,
 		look = 'tag',
 		label
 	}: {
 		items: readonly ChipItem[];
 		selected: readonly string[];
-		onchange: (next: string[]) => void;
+		/** Two states: the chosen after a tap. */
+		onchange?: (next: string[]) => void;
+		/** Three states: the values left out, and a tap on `id`. */
+		excluded?: readonly string[];
+		onstep?: (id: string) => void;
 		look?: 'tag' | 'topic' | 'group' | 'plain';
 		/** The name of the group of chips, for screen readers. */
 		label: string;
@@ -44,7 +52,8 @@
 	const size = $derived(phone.current ? 'md' : 'sm');
 
 	function toggle(id: string) {
-		onchange(flipped(selected, id));
+		if (onstep) onstep(id);
+		else onchange?.(flipped(selected, id));
 	}
 </script>
 
@@ -58,8 +67,15 @@
 		>
 			{#each items as item (item.id)}
 				{@const active = selected.includes(item.id)}
+				{@const left = excluded?.includes(item.id) ?? false}
 				{#if look === 'plain'}
-					<Chip {size} pressed={active} disabled={item.disabled} onclick={() => toggle(item.id)}>
+					<Chip
+						{size}
+						pressed={active}
+						mark={left ? 'not' : undefined}
+						disabled={item.disabled}
+						onclick={() => toggle(item.id)}
+					>
 						{#snippet icon()}
 							{#if item.icon}<LucideIcon name={item.icon} class="size-3 shrink-0" />{/if}
 						{/snippet}
@@ -80,6 +96,7 @@
 						group={look === 'group'}
 						{size}
 						pressed={active}
+						excluded={left}
 						disabled={item.disabled}
 						tooltip={item.tooltip}
 						onclick={() => toggle(item.id)}

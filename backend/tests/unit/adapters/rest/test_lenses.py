@@ -28,7 +28,11 @@ async def test_a_lens_is_created_changed_ordered_and_deleted(api: Api) -> None:
         "due_field_id": due["id"],
         "card_field_ids": [due["id"]],
     }
+    body["filter"] |= {"not_tag_ids": [tag["id"]], "without": ["contact", "contact"]}
     created = await post(api, "/lenses", body, auth(user))
+    assert created["filter"]["not_tag_ids"] == [tag["id"]]
+    assert created["filter"]["without"] == ["contact"]
+    assert created["filter"]["not_space_ids"] == []
     assert created["position"] == 0 and created["layout"] == "grid"
     assert created["filter"]["tag_ids"] == [tag["id"]]
     assert created["filter"]["document_period"] == "last_12_months"

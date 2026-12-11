@@ -556,6 +556,7 @@ async def test_me_names_the_shortcut_the_server_offers() -> None:
 # nothing, so a `read` token may call it. A new one that only reads belongs here.
 READING_POSTS = {
     "/documents/search",
+    "/documents/conditions",
     "/documents/{id}/search-places",
     "/documents/{id}/dry-run",
     "/identifiers/open/search",

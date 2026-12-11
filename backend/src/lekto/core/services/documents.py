@@ -21,6 +21,7 @@ from lekto.core.domain import media_types
 from lekto.core.domain.aggregates import Aggregate, FieldSum, GroupBy, aggregate
 from lekto.core.domain.classification import CONFIRMING, SPACE
 from lekto.core.domain.codes import Code, GiroCode, code_identifiers, giro_code
+from lekto.core.domain.condition_tree import Group
 from lekto.core.domain.document_facts import (
     NUMBER_KINDS,
     DocumentFact,
@@ -61,6 +62,7 @@ from lekto.core.domain.fields import (
     FieldType,
     FieldValue,
 )
+from lekto.core.domain.filters import FilterCondition, Without
 from lekto.core.domain.first_runs import Decision
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.identity import ViaToken
@@ -120,7 +122,7 @@ from lekto.core.services._access import (
     readable_document,
     readable_log,
 )
-from lekto.core.services._filters import check_filter
+from lekto.core.services._filters import check_conditions, check_filter
 from lekto.core.services._first_runs import keep_verdicts
 from lekto.core.services._identifiers import as_seen, knows, member_spaces
 from lekto.core.services._moves import move_by_person, move_target
@@ -707,6 +709,14 @@ class DocumentService:
         except NotFoundError:
             raise ConflictError(because(ReasonCode.NO_STRUCTURE_YET)) from None
 
+    async def check_conditions(self, actor: Actor, conditions: Group[FilterCondition]) -> None:
+        """Whether the caller may filter documents by `conditions` (`_filters.check_conditions`):
+        PermissionDeniedError for a person's facts, NotFoundError for a lens not theirs,
+        ValidationError for what does not fit."""
+        async with self._uow() as uow:
+            user = await load_actor(uow, actor)
+            await check_conditions(uow, user, conditions, self._clock.now().date())
+
     async def check_referable(self, actor: Actor, kind: IdentifierKind) -> None:
         """Whether the caller may turn a value of `kind` into its reference or a reference back
         into its value (`/identifiers/refs`): a person's kinds only admins, as the `fact` filter
@@ -807,7 +817,7 @@ class DocumentService:
         limit = max(1, min(limit, PAGE_LIMIT))
         async with self._uow() as uow:
             user = await load_lister(uow, actor, all_users, Action.LIST_ALL_DOCUMENTS)
-            await check_filter(uow, user, filter)
+            filter = await check_filter(uow, user, filter, self._clock.now().date())
             await _check_sortable(uow, order)
             position = await _position(uow, user, order, after, everyone=all_users)
             filter = await expanded(
@@ -858,7 +868,7 @@ class DocumentService:
         amount nor a number."""
         async with self._uow() as uow:
             user = await load_actor(uow, actor)
-            await check_filter(uow, user, filter)
+            filter = await check_filter(uow, user, filter, self._clock.now().date())
             if field is not None:
                 definition = (await field_definitions(uow)).get(field)
                 if definition is None or definition.data_type not in SUMMED_TYPES:
@@ -1037,7 +1047,7 @@ class DocumentService:
             lister = await load_lister(
                 uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_COUNT_ALL
             )
-            await check_filter(uow, lister, filter)
+            filter = await check_filter(uow, lister, filter, self._clock.now().date())
             tree = await tag_tree(uow)
             filter = inbox_filter(filter, actor.id, in_inbox, all_users=all_users)
             return await uow.documents.count(expand(filter, tree), None if all_users else actor.id)
@@ -1063,7 +1073,7 @@ class DocumentService:
             lister = await load_lister(
                 uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_DOCUMENTS_ALL
             )
-            await check_filter(uow, lister, filter)
+            filter = await check_filter(uow, lister, filter, self._clock.now().date())
             for id in fields:
                 definition = await uow.fields.find(id)
                 if definition is None or definition.data_type not in SUMMED_TYPES:
@@ -1093,7 +1103,7 @@ class DocumentService:
             lister = await load_lister(
                 uow, actor, all_users, Action.COUNT_ALL_DOCUMENTS, TokenRight.ADMIN_COUNT_ALL
             )
-            await check_filter(uow, lister, filter)
+            filter = await check_filter(uow, lister, filter, self._clock.now().date())
             user = None if all_users else actor.id
             tree = await tag_tree(uow)
             documents = uow.documents
@@ -1106,20 +1116,51 @@ class DocumentService:
 
             whole = expand(filter, tree)
             total = await documents.count(whole, user)
-            contacts = await grouped(replace(filter, contacts=None), FacetBy.CONTACT)
-            types = await grouped(replace(filter, document_types=None), FacetBy.DOCUMENT_TYPE)
-            topics = await grouped(replace(filter, topics=None), FacetBy.TOPIC)
+            without = filter.without
+            contacts = await grouped(
+                replace(
+                    filter,
+                    contacts=None,
+                    not_contacts=frozenset(),
+                    without=without - {Without.CONTACT},
+                ),
+                FacetBy.CONTACT,
+            )
+            types = await grouped(
+                replace(
+                    filter,
+                    document_types=None,
+                    not_document_types=frozenset(),
+                    without=without - {Without.DOCUMENT_TYPE},
+                ),
+                FacetBy.DOCUMENT_TYPE,
+            )
+            topics = await grouped(
+                replace(
+                    filter, topics=None, not_topics=frozenset(), without=without - {Without.TOPIC}
+                ),
+                FacetBy.TOPIC,
+            )
             days = await grouped(replace(filter, document_dates=None), FacetBy.DOCUMENT_DATE)
-            in_contact_groups = await grouped(replace(filter, contact_groups=()), FacetBy.CONTACT)
+            in_contact_groups = await grouped(
+                replace(filter, contact_groups=(), not_contact_groups=frozenset()),
+                FacetBy.CONTACT,
+            )
             in_type_groups = await grouped(
-                replace(filter, document_type_groups=()), FacetBy.DOCUMENT_TYPE
+                replace(filter, document_type_groups=(), not_document_type_groups=frozenset()),
+                FacetBy.DOCUMENT_TYPE,
             )
             # A tag with the tags below it, each document once; tags combine as all-of, so
-            # they count with the whole filter.
+            # they count with the whole filter. A tag left out counts the documents with it,
+            # as if none were left out.
             below: dict[UUID, Collection[TagId]] = {
                 tag.id: tree.with_descendants([tag.id]) for tag in tree.of_scope(TagScope.DOCUMENT)
             }
             tags = await documents.count_tagged(below, user, whole)
+            left_out = {id: held for id, held in below.items() if id in filter.not_tags}
+            if left_out:
+                kept = expand(replace(filter, not_tags=frozenset()), tree)
+                tags |= await documents.count_tagged(left_out, user, kept)
             contact_groups = {item.id: item.group_ids for item in await uow.contacts.list_all()}
             type_groups = {item.id: item.group_ids for item in await uow.document_types.list_all()}
         months: Counter[str] = Counter()

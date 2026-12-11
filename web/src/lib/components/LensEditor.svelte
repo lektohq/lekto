@@ -3,9 +3,12 @@
 	import type { LensFilter, LensSort } from '#lib/lenses.ts';
 	import type { Layout } from '#lib/listing.ts';
 
-	/** What a new lens takes from the documents page: its filters, words, sort and layout. */
+	/** What a new lens takes from the documents page: its filters, words, sort and layout; the
+	 * reference of its conditions for their chips, and whether they are known (`lensReady`). */
 	export interface LensDraft {
 		filter: LensFilter;
+		conditionsRef: string | null;
+		ready: boolean;
 		query: string | null;
 		sort: LensSort | null;
 		sortField: string | null;
@@ -54,6 +57,7 @@
 		lookup,
 		sample = null,
 		today,
+		lenses = [],
 		onsaved,
 		ondeleted
 	}: {
@@ -63,6 +67,8 @@
 		lookup: Lookup;
 		sample?: Listed | null;
 		today: Date;
+		/** The user's lenses, which a condition may name. */
+		lenses?: readonly { id: string; name: string }[];
 		onsaved: (lens: Lens, created: boolean) => void;
 		ondeleted: (id: string) => void;
 	} = $props();
@@ -100,7 +106,8 @@
 	// The filters as chips; a moving period stands as such above them.
 	const shown = $derived({
 		...filtersOf(filter, today),
-		...(filter.document_period ? { dateFrom: null, dateTo: null, period: null } : {})
+		...(filter.document_period ? { dateFrom: null, dateTo: null, period: null } : {}),
+		...(initial ? {} : { conditions: draft.conditionsRef })
 	});
 	const empty = $derived(!query && !filter.document_period && !isFiltered(shown));
 	const fields = $derived(lookup.fields);
@@ -188,7 +195,7 @@
 	title={initial ? m.lens_edit() : m.lens_create()}
 	shortTitle={m.lens_short()}
 	submitLabel={m.save()}
-	disabled={name.trim() === ''}
+	disabled={name.trim() === '' || (!initial && !draft.ready)}
 	action={save}
 	ondelete={initial ? remove : undefined}
 	deleteTitle={m.lens_delete({ name: initial?.name ?? '' })}
@@ -214,7 +221,7 @@
 						<Chip>{m.lens_query({ words: query })}</Chip>
 					{/if}
 				</div>
-				<ActiveFilters filters={shown} {lookup} readonly />
+				<ActiveFilters filters={shown} {lookup} {lenses} readonly />
 				{#if empty}
 					<p class="text-sm text-muted-foreground">{m.lens_filter_none()}</p>
 				{/if}

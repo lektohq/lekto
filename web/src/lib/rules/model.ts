@@ -709,7 +709,9 @@ function checkGroup(
 	}
 }
 
-function checkCondition(
+/** What keeps a condition from being complete, or null: the rules' editor, and the filters,
+ * where a complete condition applies at once. */
+export function checkCondition(
 	condition: ConditionNode,
 	fields: readonly FieldInfo[],
 	steps: readonly string[] = []

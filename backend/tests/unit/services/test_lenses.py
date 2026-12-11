@@ -6,6 +6,7 @@ import pytest
 
 from lekto.core.domain.errors import ConflictError, NotFoundError, ValidationError
 from lekto.core.domain.fields import FieldType
+from lekto.core.domain.filters import Without
 from lekto.core.domain.ids import FieldId, new_id
 from lekto.core.domain.lenses import Grouping, LensChanges, LensFilter, LensSort
 from lekto.core.domain.master_data import TagScope
@@ -90,6 +91,9 @@ async def test_what_is_gone_is_left_out(world: World) -> None:
             filter=LensFilter(
                 tag_ids=(paid.id, tax.id),
                 contact_group_ids=(group.id,),
+                not_tag_ids=(tax.id, paid.id),
+                not_contact_group_ids=(group.id,),
+                without=(Without.TOPIC,),
                 field_id=due.id,
                 field_from=date(2026, 1, 1),
             ),
@@ -105,6 +109,10 @@ async def test_what_is_gone_is_left_out(world: World) -> None:
     shown = await world.lenses.get(Actor(user.id), lens.id)
     assert shown.filter.tag_ids == (tax.id,)
     assert shown.filter.contact_group_ids == (group.id,)
+    assert shown.filter.not_tag_ids == (tax.id,)
+    assert shown.filter.not_contact_group_ids == (group.id,)
+    listed = world.lenses.documents_of(shown)
+    assert (listed.not_tags, listed.without) == (frozenset({tax.id}), frozenset({Without.TOPIC}))
     # The period of a field's values goes with the field.
     assert (shown.filter.field_id, shown.filter.field_from) == (None, None)
     assert shown.card_field_ids == (total.id,)

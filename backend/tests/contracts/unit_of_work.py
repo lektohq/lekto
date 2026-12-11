@@ -8,6 +8,7 @@ from collections.abc import Awaitable, Callable, Collection
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
 import pytest
@@ -33,6 +34,8 @@ from lekto.core.domain.errors import (
     ValidationError,
 )
 from lekto.core.domain.fields import FieldDefinition, FieldType, Money, Url
+from lekto.core.domain.filters import Without
+from lekto.core.domain.folder_intake import FolderOrigin
 from lekto.core.domain.identifiers import Identifier, IdentifierKind, IdentifierSource
 from lekto.core.domain.identity import LoginMethod, Session
 from lekto.core.domain.ids import (
@@ -41,12 +44,19 @@ from lekto.core.domain.ids import (
     DocumentId,
     DocumentTypeId,
     FieldId,
+    FolderRecordId,
+    IntakeFolderId,
+    MailboxId,
+    MailRecordId,
     SpaceId,
     TagId,
     UserId,
     new_id,
     short_id,
 )
+from lekto.core.domain.mail_intake import MailOrigin, OriginRole
+from lekto.core.domain.mail_message import Address
+from lekto.core.domain.mail_traits import FlagColor, Importance, MailMarks
 from lekto.core.domain.master_data import Assignment, Contact, DocumentType, Tag, TagScope
 from lekto.core.domain.periods import Period
 from lekto.core.domain.permissions import can_read_document
@@ -81,6 +91,7 @@ from lekto.core.domain.verdict import KnownLabels
 from lekto.core.domain.versions import DocumentVersion, VersionKind
 from lekto.core.ports.repository import (
     NEWEST_FIRST,
+    Check,
     CountBy,
     DocumentFilter,
     DocumentOrder,
@@ -89,6 +100,7 @@ from lekto.core.ports.repository import (
     SortKey,
     TagSets,
     TrashPosition,
+    Within,
 )
 from lekto.core.ports.unit_of_work import UnitOfWork, UnitOfWorkFactory
 from tests import builders
@@ -2366,6 +2378,340 @@ class UnitOfWorkContract:
             assert await uow.documents.count_tagged(sets, None) == {either: 2, only_paid: 1}
             assert await uow.documents.count_tagged(sets, owner.id) == {either: 2, only_paid: 1}
             assert await uow.documents.count_tagged(sets, stranger.id) == {}
+
+    async def test_query_leaves_out_values_and_takes_documents_without(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        owner, space = await owner_with_space(uow_factory)
+        stranger = builders.user()
+        await seed(uow_factory, stranger)
+        insurer = Tag.create(name="Insurer", now=NOW, scope=TagScope.CONTACT)
+        employer = Tag.create(name="Employer", now=NOW, scope=TagScope.CONTACT)
+        bills = Tag.create(name="Bills", now=NOW, scope=TagScope.DOCUMENT_TYPE)
+        tax, paid = Tag.create(name="tax", now=NOW), Tag.create(name="paid", now=NOW)
+        nord, sued = Contact.create(name="Nord", now=NOW), Contact.create(name="Süd", now=NOW)
+        nord.set_groups([insurer.id, employer.id])
+        sued.set_groups([employer.id])
+        invoice = DocumentType.create(name="Invoice", now=NOW)
+        invoice.set_groups([bills.id])
+        documents = []
+        for contact, kind, tags in (
+            (nord, invoice, {tax.id, paid.id}),
+            (sued, None, {tax.id}),
+            (None, None, set()),
+        ):
+            document = builders.processed(owner, space)
+            changes = DocumentChanges(
+                contact_id=None if contact is None else contact.id,
+                document_type_id=None if kind is None else kind.id,
+                tag_ids=frozenset(tags),
+            )
+            document.apply_changes(changes, {}, NOW)
+            documents.append(document)
+        async with uow_factory() as uow:
+            for tag in (insurer, employer, bills, tax, paid):
+                await uow.tags.add(tag)
+            await uow.contacts.add(nord)
+            await uow.contacts.add(sued)
+            await uow.document_types.add(invoice)
+            for document in documents:
+                await uow.documents.add(document)
+            await uow.commit()
+        numbers = {document.id: number for number, document in enumerate(documents)}
+
+        async with uow_factory() as uow:
+
+            async def found(**criteria: Any) -> set[int]:
+                filter = DocumentFilter(**criteria)
+                listed = await uow.documents.query(filter, limit=9)
+                assert listed == await uow.documents.query_visible(owner.id, filter, limit=9)
+                assert await uow.documents.count(filter, owner.id) == len(listed)
+                return {numbers[document.id] for document in listed}
+
+            assert await found(not_contacts=frozenset({nord.id})) == {1, 2}
+            assert await found(without=frozenset({Without.CONTACT})) == {2}
+            assert await found(
+                contacts=frozenset({nord.id}), without=frozenset({Without.CONTACT})
+            ) == {0, 2}
+            assert await found(not_document_types=frozenset({invoice.id})) == {1, 2}
+            assert await found(
+                document_types=frozenset({invoice.id}),
+                without=frozenset({Without.DOCUMENT_TYPE}),
+            ) == {0, 1, 2}
+            assert await found(not_tags=frozenset({paid.id})) == {1, 2}
+            assert await found(not_tags=frozenset({tax.id})) == {2}
+            assert await found(without=frozenset({Without.TAGS})) == {2}
+            assert await found(tags=(frozenset({paid.id}),), without=frozenset({Without.TAGS})) == {
+                0,
+                2,
+            }
+            assert await found(tags=(frozenset({tax.id}),), not_tags=frozenset({paid.id})) == {1}
+            assert await found(not_contact_groups=frozenset({insurer.id})) == {1, 2}
+            assert await found(not_contact_groups=frozenset({employer.id})) == {2}
+            assert await found(not_document_type_groups=frozenset({bills.id})) == {1, 2}
+            assert await found(not_spaces=frozenset({space.id})) == set()
+            assert await found(without=frozenset({Without.TOPIC})) == {0, 1, 2}
+
+            first, second = documents[0].id, documents[1].id
+            left_out = DocumentFilter(not_tags=frozenset({paid.id}))
+            assert await uow.documents.matching_ids(left_out, owner.id, [first, second]) == {second}
+            assert await uow.documents.matching_ids(left_out, None, [first, second]) == {second}
+            assert await uow.documents.matching_ids(left_out, stranger.id, [second]) == set()
+            assert await uow.documents.matching_ids(left_out, owner.id, []) == set()
+
+    async def test_query_asks_the_conditions_of_a_filter(
+        self, uow_factory: UnitOfWorkFactory
+    ) -> None:
+        """Every condition a filter takes, in groups, turned around and as a lens: a document
+        without a value is taken where a criterion on it is turned around."""
+        owner, space = await owner_with_space(uow_factory)
+        stranger, elsewhere = await owner_with_space(uow_factory)
+        nord = Contact.create(name="Nord", now=NOW)
+        invoice = DocumentType.create(name="Invoice", now=NOW)
+        contract = DocumentType.create(name="Contract", now=NOW)
+        amount = FieldDefinition.create(name="Amount", data_type=FieldType.AMOUNT, now=NOW)
+        number = FieldDefinition.create(name="Number", data_type=FieldType.NUMBER, now=NOW)
+        due = FieldDefinition.create(name="Due", data_type=FieldType.DATE, now=NOW)
+        term = FieldDefinition.create(name="Term", data_type=FieldType.PERIOD, now=NOW)
+        paid = FieldDefinition.create(name="Paid", data_type=FieldType.BOOLEAN, now=NOW)
+        status = FieldDefinition.create(
+            name="Status", data_type=FieldType.CHOICE, choices=("open", "done"), now=NOW
+        )
+        fields = {item.id: item for item in (amount, number, due, term, paid, status)}
+        rows: list[tuple[Space, str, Contact | None, DocumentType | None, date, dict[Any, Any]]]
+        rows = [
+            (
+                space,
+                "mail",
+                nord,
+                invoice,
+                date(2026, 3, 1),
+                {
+                    amount.id: Money(Decimal("120.00"), "EUR"),
+                    number.id: Decimal("5"),
+                    due.id: date(2026, 3, 1),
+                    paid.id: True,
+                    status.id: "open",
+                },
+            ),
+            (
+                space,
+                "web",
+                None,
+                None,
+                date(2026, 4, 1),
+                {
+                    amount.id: Money(Decimal("80.00"), "EUR"),
+                    number.id: Decimal("7.5"),
+                    term.id: Period(date(2026, 1, 1), date(2026, 12, 31)),
+                    paid.id: False,
+                    status.id: "done",
+                },
+            ),
+            (
+                space,
+                "api",
+                None,
+                None,
+                date(2026, 6, 1),
+                {
+                    amount.id: Money(Decimal("100"), "USD"),
+                },
+            ),
+            (elsewhere, "api", None, contract, date(2026, 1, 1), {}),
+        ]
+        documents = []
+        for where, channel, contact, kind, day, values in rows:
+            document = builders.processed(stranger if where is elsewhere else owner, where)
+            document.channel = Channel(channel)
+            changes = DocumentChanges(
+                contact_id=None if contact is None else contact.id,
+                document_type_id=None if kind is None else kind.id,
+                document_date=day,
+                fields=values,
+            )
+            document.apply_changes(changes, fields, NOW)
+            documents.append(document)
+        first, second, third, foreign = documents
+        mailbox, folder = new_id(), new_id()
+
+        def mail(document: Document, marks: MailMarks | None) -> MailOrigin:
+            return MailOrigin(
+                document_id=document.id,
+                record_id=MailRecordId(new_id()),
+                mailbox_id=MailboxId(mailbox if marks is not None else new_id()),
+                mailbox="Household",
+                rule=None,
+                role=OriginRole.COVER,
+                letter=0,
+                message_id=None,
+                sender=(Address("Stadtwerke", "rechnung@stadtwerke.example"),),
+                to=(),
+                cc=(),
+                subject="Rechnung",
+                sent_at=None,
+                arrived_at=NOW,
+                importance=Importance.HIGH if marks is not None else None,
+                marks=marks,
+            )
+
+        def related(newer: Document, older: Document) -> Relation:
+            return Relation(
+                newer=newer.id,
+                older=older.id,
+                origin=RelationOrigin.PERSON,
+                state=RelationState.SET,
+                evidence={},
+                created_at=NOW,
+            )
+
+        async with uow_factory() as uow:
+            await uow.contacts.add(nord)
+            for item in (invoice, contract):
+                await uow.document_types.add(item)
+            for field in fields.values():
+                await uow.fields.add(field)
+            for document in documents:
+                await uow.documents.add(document)
+            iban = IdentifierKind.IBAN
+            await uow.document_facts.replace_found(
+                first.id, [found(iban, "DE02120300000000202051")]
+            )
+            rejected = found(iban, "DE89370400440532013000")
+            await uow.document_facts.replace_found(third.id, [rejected])
+            await uow.document_facts.decide(third.id, replace(rejected, state=FactState.REJECTED))
+            await uow.mail_origins.add(
+                mail(first, MailMarks(keywords=("Paid",), flag=FlagColor.RED))
+            )
+            await uow.mail_origins.add(mail(third, None))
+            await uow.folder_origins.add(
+                FolderOrigin(
+                    document_id=second.id,
+                    record_id=FolderRecordId(new_id()),
+                    folder_id=IntakeFolderId(folder),
+                    folder="Scanner",
+                    rule=None,
+                    path="post/brief.pdf",
+                    read_at=NOW,
+                )
+            )
+            # Stored the other way round; by the dates now the second refers to the first.
+            await uow.document_relations.put(related(first, second))
+            await uow.document_relations.put(related(third, foreign))
+            await uow.commit()
+        numbers = {document.id: number for number, document in enumerate(documents)}
+
+        def check(field: ConditionField, op: Operator, value: Any = None, **parts: Any) -> Check:
+            definition = parts.pop("definition", None)
+            condition = Condition(field=field, op=op, value=value, **parts)
+            return Check(condition=condition, field=definition)
+
+        def on(field: FieldDefinition, op: Operator, value: Any = None) -> Check:
+            condition = Condition(field=ConditionField.FIELD, op=op, value=value, field_id=field.id)
+            return Check(condition=condition, field=field)
+
+        def tree(*items: Any, mode: Any = "all", negate: bool = False) -> Group[Any]:
+            return Group(mode=mode, items=items, negate=negate)
+
+        async with uow_factory() as uow:
+
+            async def found_by(
+                *items: Any, user: UserId | None = owner.id, **tree_: Any
+            ) -> set[int]:
+                filter = DocumentFilter(checks=tree(*items, **tree_))
+                if user is None:
+                    listed = await uow.documents.query(filter, limit=9)
+                else:
+                    listed = await uow.documents.query_visible(user, filter, limit=9)
+                assert await uow.documents.count(filter, user) == len(listed)
+                ids = [document.id for document in documents]
+                assert await uow.documents.matching_ids(filter, user, ids) == {
+                    document.id for document in listed
+                }
+                return {numbers[document.id] for document in listed}
+
+            euros = {"amount": "100.00", "currency": "EUR"}
+            assert await found_by(on(amount, Operator.GT, euros)) == {0}
+            assert await found_by(on(amount, Operator.LT, euros)) == {1}
+            assert await found_by(
+                on(amount, Operator.IS, {"amount": "100", "currency": "USD"})
+            ) == {2}
+            assert await found_by(on(number, Operator.GT, 6)) == {1}
+            assert await found_by(on(number, Operator.IS, "5.0")) == {0}
+            assert await found_by(on(due, Operator.LT, "2026-04-01")) == {0}
+            assert await found_by(on(due, Operator.IS, "2026-03-01")) == {0}
+            june = {"start": "2026-06-01", "end": "2026-06-30"}
+            assert await found_by(on(term, Operator.OVERLAPS, june)) == {1}
+            assert await found_by(on(term, Operator.GT, "2025-12-31")) == {1}
+            assert await found_by(on(term, Operator.LT, "2026-12-31")) == set()
+            assert await found_by(on(paid, Operator.IS, True)) == {0}
+            assert await found_by(on(paid, Operator.IS, False)) == {1}
+            assert await found_by(on(status, Operator.IN, ["done"])) == {1}
+            assert await found_by(on(amount, Operator.PRESENT)) == {0, 1, 2}
+            assert await found_by(on(number, Operator.MISSING)) == {2}
+            gone = Check(condition=on(number, Operator.MISSING).condition, field=None)
+            assert await found_by(gone) == set()
+
+            fact = ConditionField.FACT
+            assert await found_by(check(fact, Operator.PRESENT, fact_kind=iban)) == {0}
+            assert await found_by(check(fact, Operator.MISSING, fact_kind=iban)) == {1, 2}
+            assert await found_by(
+                check(fact, Operator.IS, "DE02 1203 0000 0000 2020 51", fact_kind=iban)
+            ) == {0}
+
+            relation = ConditionField.RELATION
+            assert await found_by(check(relation, Operator.PRESENT)) == {1}
+            assert await found_by(check(relation, Operator.PRESENT), user=None) == {1, 2}
+            assert await found_by(check(relation, Operator.MISSING)) == {0, 2}
+            assert await found_by(check(relation, Operator.IS, str(invoice.id))) == {1}
+            assert await found_by(check(relation, Operator.IN, [str(contract.id)]), user=None) == {
+                2
+            }
+
+            assert await found_by(check(ConditionField.CHANNEL, Operator.IS, "mail")) == {0}
+            mailboxes = ConditionField.MAIL_MAILBOX
+            assert await found_by(check(mailboxes, Operator.PRESENT)) == {0, 2}
+            assert await found_by(check(mailboxes, Operator.MISSING)) == {1}
+            assert await found_by(check(mailboxes, Operator.IS, str(mailbox))) == {0}
+            assert await found_by(check(ConditionField.MAIL_IMPORTANCE, Operator.IS, "high")) == {0}
+            flag = ConditionField.MAIL_FLAG
+            assert await found_by(check(flag, Operator.PRESENT)) == {0}
+            assert await found_by(check(flag, Operator.MISSING)) == set()  # marks unknown
+            assert await found_by(check(flag, Operator.IS, "red")) == {0}
+            folders = ConditionField.FOLDER
+            assert await found_by(check(folders, Operator.IS, str(folder))) == {1}
+            assert await found_by(check(folders, Operator.MISSING)) == {0, 2}
+            subject = Condition(field=ConditionField.MAIL_SUBJECT, op=Operator.CONTAINS, value="x")
+            assert await found_by(Check(condition=subject, holders=frozenset({second.id}))) == {1}
+            assert await found_by(Check(condition=subject, holders=frozenset())) == set()
+
+            assert await found_by(
+                on(amount, Operator.GT, euros), on(paid, Operator.IS, False), mode="any"
+            ) == {0, 1}
+            assert await found_by(check(mailboxes, Operator.PRESENT), negate=True) == {1}
+            assert await found_by(
+                tree(on(paid, Operator.IS, True), check(folders, Operator.PRESENT), mode="any"),
+                negate=True,
+            ) == {2}
+
+            # A lens: a document without a contact is not in a lens of a contact.
+            by_nord = DocumentFilter(contacts=frozenset({nord.id}))
+            assert await found_by(Within(filter=by_nord)) == {0}
+            assert await found_by(Within(filter=by_nord, inside=False)) == {1, 2}
+            assert await found_by(Within(filter=by_nord), negate=True) == {1, 2}
+            assert await found_by(tree(Within(filter=by_nord), negate=True), negate=True) == {0}
+            assert await found_by(Within(filter=None)) == set()
+            assert await found_by(Within(filter=None, inside=False)) == {0, 1, 2}
+            dear = DocumentFilter(checks=tree(on(amount, Operator.GT, euros)))
+            assert await found_by(Within(filter=dear, inside=False)) == {1, 2}
+            assert await found_by(
+                Within(filter=by_nord, inside=False), on(amount, Operator.PRESENT)
+            ) == {1, 2}
+
+            # Conditions as a person writes them are the core's to prepare first.
+            unprepared = DocumentFilter(conditions=tree(on(amount, Operator.PRESENT).condition))
+            with pytest.raises(ValueError, match="prepares"):
+                await uow.documents.count(unprepared, owner.id)
 
     async def test_query_sorts_by_date_and_title_and_filters_by_field(
         self, uow_factory: UnitOfWorkFactory

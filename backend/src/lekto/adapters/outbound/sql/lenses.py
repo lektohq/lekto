@@ -9,6 +9,7 @@ from sqlalchemy import Row, delete, select
 from lekto.adapters.outbound.sql import tables as t
 from lekto.adapters.outbound.sql.repositories import SqlRepository, Values
 from lekto.core.domain.document_facts import FactCriterion
+from lekto.core.domain.filters import Without, conditions_from_json, conditions_to_json
 from lekto.core.domain.identifiers import IdentifierKind
 from lekto.core.domain.ids import (
     ContactId,
@@ -100,6 +101,9 @@ def _filter_json(filter: LensFilter) -> dict[str, Any]:
         "date_to": None if filter.date_to is None else filter.date_to.isoformat(),
         "relative_period": None if filter.relative_period is None else filter.relative_period.value,
         "facts": [{"kind": item.kind.value, "value": item.value} for item in filter.facts],
+        "without": [item.value for item in filter.without],
+        "in_inbox": filter.in_inbox,
+        "conditions": None if filter.conditions is None else conditions_to_json(filter.conditions),
     }
 
 
@@ -113,6 +117,7 @@ def _filter(data: dict[str, Any]) -> LensFilter:
 
     relative = data.get("relative_period")
     field = data.get("field_id")
+    conditions = data.get("conditions")
     return LensFilter(
         contact_ids=tuple(ContactId(id) for id in ids("contact_ids")),
         document_type_ids=tuple(DocumentTypeId(id) for id in ids("document_type_ids")),
@@ -121,6 +126,16 @@ def _filter(data: dict[str, Any]) -> LensFilter:
         topic_ids=tuple(TagId(id) for id in ids("topic_ids")),
         tag_ids=tuple(TagId(id) for id in ids("tag_ids")),
         space_ids=tuple(SpaceId(id) for id in ids("space_ids")),
+        not_contact_ids=tuple(ContactId(id) for id in ids("not_contact_ids")),
+        not_document_type_ids=tuple(DocumentTypeId(id) for id in ids("not_document_type_ids")),
+        not_contact_group_ids=tuple(TagId(id) for id in ids("not_contact_group_ids")),
+        not_document_type_group_ids=tuple(TagId(id) for id in ids("not_document_type_group_ids")),
+        not_topic_ids=tuple(TagId(id) for id in ids("not_topic_ids")),
+        not_tag_ids=tuple(TagId(id) for id in ids("not_tag_ids")),
+        not_space_ids=tuple(SpaceId(id) for id in ids("not_space_ids")),
+        without=tuple(Without(item) for item in data.get("without", ())),
+        in_inbox=data.get("in_inbox"),
+        conditions=None if conditions is None else conditions_from_json(conditions),
         field_id=None if field is None else FieldId(UUID(field)),
         field_from=day("field_from"),
         field_to=day("field_to"),

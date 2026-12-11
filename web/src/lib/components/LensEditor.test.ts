@@ -26,6 +26,8 @@ const lookup = lookupOf({
 
 const draft: LensDraft = {
 	filter: { tag_ids: ['t1'], document_period: 'last_12_months' },
+	conditionsRef: null,
+	ready: true,
 	query: null,
 	sort: null,
 	sortField: null,
