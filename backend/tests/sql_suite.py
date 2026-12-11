@@ -4308,21 +4308,37 @@ class MigrationSuite:
         await migrate(empty_database, "0096")
         async with empty_database.reading() as connection:
             before = await connection.run_sync(_schema)
-        erika = new_id()
-        await _insert(empty_database, [(t.users, _user(erika))])
+        erika, inactive = new_id(), new_id()
+        await _insert(
+            empty_database,
+            [
+                (t.users, _user(erika)),
+                (
+                    t.users,
+                    {**_user(inactive), "username": "b", "username_key": "b", "active": False},
+                ),
+            ],
+        )
         await migrate(empty_database, "0097")
         async with empty_database.reading() as connection:
-            states = await _read_all(connection, select(t.users.c.active, t.users.c.deleted_at))
-        assert states == [(True, None)]
+            states = await _read_all(
+                connection,
+                select(t.users.c.active, t.users.c.deleted_at).order_by(t.users.c.username),
+            )
+        assert states == [(True, None), (False, None)]
         async with empty_database.writing() as connection:
-            await connection.execute(sa.update(t.users).values(active=False, deleted_at=NOW))
+            await connection.execute(
+                sa.update(t.users).where(t.users.c.id == erika).values(active=False, deleted_at=NOW)
+            )
         await downgrade(empty_database, "0096")
         async with empty_database.reading() as connection:
             assert await connection.run_sync(_schema) == before
-            users = sa.table("users", sa.column("id", sa.Uuid()), sa.column("active"))
-            assert await _read_all(connection, select(users.c.id, users.c.active)) == [
-                (erika, False)
-            ]
+            users = sa.table(
+                "users", sa.column("id", sa.Uuid()), sa.column("username"), sa.column("active")
+            )
+            assert await _read_all(
+                connection, select(users.c.id, users.c.active).order_by(users.c.username)
+            ) == [(erika, False), (inactive, False)]
 
     async def test_mail_rules_get_the_tree_with_revision_0062_and_back(
         self, empty_database: Database
